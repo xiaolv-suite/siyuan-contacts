@@ -2013,6 +2013,16 @@ html[data-theme-mode="dark"] .lvct-people__batchbar {
     font-size: 24px;
 }
 
+/* DL2 阶段3：空态吉祥物（受 mascot 偏好门控，关闭回退线性图标） */
+.lvct-empty__mascot {
+    color: var(--lvct-accent);
+}
+
+.lvct-empty__mascot svg {
+    width: 84px;
+    height: 74px;
+}
+
 .lvct-empty__actions {
     display: flex;
     flex-wrap: wrap;
