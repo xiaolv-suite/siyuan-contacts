@@ -387,6 +387,10 @@ body[data-theme-mode="dark"] .lvct-sheet,
     --lvct-accent-hover: var(--lv-brand-hover);
     --lvct-on-accent: #ffffff;
     --lvct-accent-soft: var(--lv-brand-soft);
+    --lvct-primary: var(--lvct-accent);
+    --lvct-r-xs: 6px;
+    --lvct-radius-sm: var(--lvct-r-sm);
+    --lvct-sp-1_5: 6px;
     --lvct-success: #4ade80;
     --lvct-success-soft: rgba(74, 222, 128, 0.14);
     --lvct-danger: #f87171;
