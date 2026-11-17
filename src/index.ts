@@ -3127,7 +3127,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             closeBtn.className = "b3-dialog__close lvct-mobile-dialog-close";
             closeBtn.setAttribute("aria-label", "关闭工作台");
             closeBtn.innerHTML = "✕";
-            closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--b3-theme-on-surface,#5f6368);cursor:pointer;touch-action:manipulation;";
+            closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--lvct-text-2,#5f6368);cursor:pointer;touch-action:manipulation;";
             closeBtn.onclick = () => this.workbenchDialog?.destroy();
             header.appendChild(closeBtn);
         }

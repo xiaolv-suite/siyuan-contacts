@@ -256,7 +256,7 @@
                                     title="复制电话号码"
                                 >
                                     {#if copiedPhone}
-                                        <Check size={11} color="var(--b3-theme-success, #10b981)" />
+                                        <Check size={11} color="var(--lvct-success, #10b981)" />
                                     {:else}
                                         <Copy size={11} />
                                     {/if}
@@ -275,7 +275,7 @@
                                     title="复制微信号"
                                 >
                                     {#if copiedWechat}
-                                        <Check size={11} color="var(--b3-theme-success, #10b981)" />
+                                        <Check size={11} color="var(--lvct-success, #10b981)" />
                                     {:else}
                                         <Copy size={11} />
                                     {/if}
@@ -464,8 +464,8 @@
         max-width: 100%;
         flex: 0 0 auto;
         height: 100%;
-        background: var(--lvct-bg-app, var(--b3-theme-background));
-        border-left: 1px solid var(--lvct-border-subtle, var(--b3-border-color));
+        background: var(--lvct-bg-app, var(--lvct-bg-canvas));
+        border-left: 1px solid var(--lvct-border-subtle, var(--lvct-border-subtle));
         overflow: hidden;
         box-sizing: border-box;
 

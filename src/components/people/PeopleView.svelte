@@ -2668,7 +2668,7 @@
                 <button
                     type="button"
                     class="b3-button b3-button--text b3-button--small"
-                    style="color: var(--b3-theme-primary); text-decoration: underline; padding: 0 4px;"
+                    style="color: var(--lvct-accent); text-decoration: underline; padding: 0 4px;"
                     onclick={() => {
                         onOpenPersonDoc?.(batchFlashcardsDocInfo!.docId);
                     }}
