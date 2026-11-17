@@ -15,6 +15,15 @@ import { createDailyNote, querySql } from "../api/client";
 import { buildDailyNoteInteractionMarkdown, buildDailyNoteOccasionMarkdown, buildDailyNoteFollowUpTaskMarkdown, type DiaryFollowUpTaskInput } from "../domain/diary-sync.ts";
 import type { InteractionType } from "../domain/interactions.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
+import { findTodayDailyNoteDocId, resolveDailyNotebookId } from "../libs/lv-notice-kit";
+
+async function resolveSafeDailyNotebookId(fallbackNb?: string): Promise<string> {
+    try {
+        const resolved = await resolveDailyNotebookId();
+        if (resolved) return resolved;
+    } catch { /* ignore */ }
+    return fallbackNb || "";
+}
 
 export interface AppendInteractionToDailyNoteInput {
     personDocId: string;
@@ -30,19 +39,26 @@ export async function appendInteractionToDailyNote(
     notebookId: string,
     input: AppendInteractionToDailyNoteInput,
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
-    if (!notebookId || !input.personDocId || !input.localDate) return null;
+    const targetNb = await resolveSafeDailyNotebookId(notebookId);
+    if (!targetNb || !input.personDocId || !input.localDate) return null;
     
     try {
-        let dailyDoc = await findDailyNoteDocument(notebookId, input.localDate);
+        let dailyDoc = await findDailyNoteDocument(targetNb, input.localDate);
         const todayStr = toLocalDateKey(new Date());
         
-        // 若当天日记尚未生成且属于今天的互动，尝试通过官方内核端点触发创建今日日记
+        // 若当天日记尚未生成且属于今天的互动，优先多级查找全库日记正身，最后才兜底创建
         if (!dailyDoc && input.localDate === todayStr) {
             try {
-                const createdDocId = await createDailyNote(notebookId);
-                if (createdDocId) {
-                    await flushBlockIndex();
-                    dailyDoc = (await findDailyNoteDocument(notebookId, input.localDate)) ?? { docId: createdDocId, hpath: "" };
+                const foundToday = await findTodayDailyNoteDocId(targetNb);
+                if (foundToday) {
+                    dailyDoc = { docId: foundToday, hpath: "" };
+                } else {
+                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
+                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    if (createdDocId) {
+                        await flushBlockIndex();
+                        dailyDoc = (await findDailyNoteDocument(targetNb, input.localDate)) ?? { docId: createdDocId, hpath: "" };
+                    }
                 }
             } catch {
                 // 部分旧版本或特定只读模式可能不支持 createDailyNote，静默容错
@@ -93,18 +109,25 @@ export async function appendOccasionToDailyNote(
     notebookId: string,
     input: AppendOccasionToDailyNoteInput,
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
-    if (!notebookId || !input.title || !input.date) return null;
+    const targetNb = await resolveSafeDailyNotebookId(notebookId);
+    if (!targetNb || !input.title || !input.date) return null;
 
     try {
-        let dailyDoc = await findDailyNoteDocument(notebookId, input.date);
+        let dailyDoc = await findDailyNoteDocument(targetNb, input.date);
         const todayStr = toLocalDateKey(new Date());
 
         if (!dailyDoc && input.date === todayStr) {
             try {
-                const createdDocId = await createDailyNote(notebookId);
-                if (createdDocId) {
-                    await flushBlockIndex();
-                    dailyDoc = (await findDailyNoteDocument(notebookId, input.date)) ?? { docId: createdDocId, hpath: "" };
+                const foundToday = await findTodayDailyNoteDocId(targetNb);
+                if (foundToday) {
+                    dailyDoc = { docId: foundToday, hpath: "" };
+                } else {
+                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
+                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    if (createdDocId) {
+                        await flushBlockIndex();
+                        dailyDoc = (await findDailyNoteDocument(targetNb, input.date)) ?? { docId: createdDocId, hpath: "" };
+                    }
                 }
             } catch {
                 // 忽略非阻塞错误
@@ -138,18 +161,25 @@ export async function appendFollowUpToDailyNote(
     notebookId: string,
     input: DiaryFollowUpTaskInput,
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
-    if (!notebookId || !input.personDocId || !input.dueDate) return null;
+    const targetNb = await resolveSafeDailyNotebookId(notebookId);
+    if (!targetNb || !input.personDocId || !input.dueDate) return null;
 
     try {
-        let dailyDoc = await findDailyNoteDocument(notebookId, input.dueDate);
+        let dailyDoc = await findDailyNoteDocument(targetNb, input.dueDate);
         const todayStr = toLocalDateKey(new Date());
 
         if (!dailyDoc && input.dueDate === todayStr) {
             try {
-                const createdDocId = await createDailyNote(notebookId);
-                if (createdDocId) {
-                    await flushBlockIndex();
-                    dailyDoc = (await findDailyNoteDocument(notebookId, input.dueDate)) ?? { docId: createdDocId, hpath: "" };
+                const foundToday = await findTodayDailyNoteDocId(targetNb);
+                if (foundToday) {
+                    dailyDoc = { docId: foundToday, hpath: "" };
+                } else {
+                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
+                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    if (createdDocId) {
+                        await flushBlockIndex();
+                        dailyDoc = (await findDailyNoteDocument(targetNb, input.dueDate)) ?? { docId: createdDocId, hpath: "" };
+                    }
                 }
             } catch (error) {
                 console.warn("[LvContacts] 创建今日日记文档失败：", error);

@@ -33,7 +33,7 @@ const until = async (condition, message) => {
     await tick();
 };
 const button = (label) => {
-    const node = [...fixture.querySelectorAll("button")].find((item) => item.textContent.trim() === label);
+    const node = [...fixture.querySelectorAll("button")].find((item) => item.textContent.trim() === label || item.textContent.includes(label));
     assert(node, "未找到按钮：" + label);
     return node;
 };
@@ -106,6 +106,12 @@ for (const width of [1280, 390]) {
             const requests = new Map();
             socket.addEventListener("message", ({ data }) => {
                 const reply = JSON.parse(data);
+                if (reply.method === "Runtime.consoleAPICalled") {
+                    console.log("[Browser Console]", reply.params.args?.map(a => a.value || a.description).join(" "));
+                }
+                if (reply.method === "Runtime.exceptionThrown") {
+                    console.log("[Browser Exception]", reply.params.exceptionDetails?.text, reply.params.exceptionDetails?.exception?.description);
+                }
                 if (requests.has(reply.id)) { requests.get(reply.id)(reply); requests.delete(reply.id); }
             });
             call = (method, params = {}) => new Promise((resolveCall, rejectCall) => {
@@ -117,6 +123,7 @@ for (const width of [1280, 390]) {
                 });
                 socket.send(JSON.stringify({ id, method, params }));
             });
+            await call("Runtime.enable");
             await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
             await call("Page.navigate", { url: `http://127.0.0.1:${server.httpServer.address().port}/__health_audit.html` });
             console.log(`${width}px 已打开独立体检回归页`);

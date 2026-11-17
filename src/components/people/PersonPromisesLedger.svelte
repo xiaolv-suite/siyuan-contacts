@@ -7,6 +7,7 @@
     } from "../../domain/promises.ts";
     import { translateText } from "../../domain/translation";
     import { toLocalDateKey } from "../../domain/date-key.ts";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import {
         Handshake,
         Plus,
@@ -179,6 +180,14 @@
 
     async function handleRemove(promiseId: string) {
         if (saving || Boolean(busyActionId)) return;
+        const confirmed = await confirmDialog({
+            title: text("confirmDeletePromiseTitle", "删除信诺约定"),
+            message: text("confirmDeletePromiseMsg", "确认删除这条承诺记录吗？删除后不可恢复。"),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("commonCancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         busyActionId = promiseId;
         errorText = "";
         try {

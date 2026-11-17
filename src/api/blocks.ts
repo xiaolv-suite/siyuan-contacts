@@ -6,6 +6,7 @@
 import {
     assertKernelRecord,
     assertSafeBlockId,
+    BLOCK_ID_REGEX,
     cleanBlockRefText,
     escapeSqlString,
     decodeDocumentExport,
@@ -616,22 +617,40 @@ export async function findFollowUpTaskBlocks(
     for (const raw of rows) {
         const row = assertKernelRecord("/api/query/sql", raw);
         if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)
-            || typeof row.ial !== "string" || typeof row.markdown !== "string") {
+            || typeof row.markdown !== "string") {
             throw new KernelProtocolError("/api/query/sql", "跟进任务查询返回异常形状");
         }
-        const match = row.ial.match(new RegExp(`${FOLLOW_UP_ATTR}="([^"]+)"`));
-        if (match?.[1]) result.push({ blockId: row.id, followUpId: match[1], markdown: row.markdown });
+        let followUpId = "";
+        if (typeof row.ial === "string") {
+            const match = row.ial.match(new RegExp(`${FOLLOW_UP_ATTR}="([^"]+)"`));
+            if (match?.[1]) followUpId = match[1];
+        } else if (row.ial && typeof row.ial === "object") {
+            followUpId = String((row.ial as Record<string, unknown>)[FOLLOW_UP_ATTR] || "");
+        }
+        if (followUpId) result.push({ blockId: row.id, followUpId, markdown: row.markdown });
     }
     return result;
 }
 
 /** 查询指定日期的日记文档（优先从指定笔记本按 hpath 查找；支持 YYYY-MM-DD 或 YYYYMMDD） */
-export async function findDailyNoteDocument(notebookId: string, dateStr: string): Promise<{ docId: string; hpath: string } | null> {
-    assertSafeBlockId(notebookId, "notebookId");
+export async function findDailyNoteDocument(notebookId: string | undefined, dateStr: string): Promise<{ docId: string; hpath: string } | null> {
     const safeDate = escapeSqlString(dateStr);
     const compact = escapeSqlString(dateStr.replace(/-/g, ""));
+    const notConflict = "AND content NOT LIKE '%(冲突%' AND content NOT LIKE '%conflict%' AND content NOT LIKE '%(Conflicted%' AND hpath NOT LIKE '%(冲突%' AND hpath NOT LIKE '%conflict%' AND hpath NOT LIKE '%(Conflicted%'";
+    const dateFilter = `(ial LIKE '%custom-dailynote-${compact}%' OR hpath LIKE '%${safeDate}%' OR hpath LIKE '%${compact}%')`;
+    // 1. 若指定了合法的笔记本，优先在指定笔记本中查找
+    if (notebookId && BLOCK_ID_REGEX.test(notebookId)) {
+        const rows = await querySql<unknown>(
+            `SELECT id, hpath FROM blocks WHERE type='d' AND box='${notebookId}' AND ${dateFilter} ${notConflict} ORDER BY created ASC LIMIT 1`,
+        );
+        if (rows.length) {
+            const row = assertKernelRecord("/api/query/sql", rows[0]);
+            return { docId: String(row.id), hpath: String(row.hpath) };
+        }
+    }
+    // 2. 若指定笔记本无该日记或未传有效笔记本，全库兜底查找既有日记正身，绝对杜绝跨笔记本重复创建分立日记
     const rows = await querySql<unknown>(
-        `SELECT id, hpath FROM blocks WHERE type='d' AND box='${notebookId}' AND (hpath LIKE '%${safeDate}%' OR hpath LIKE '%${compact}%') ORDER BY updated DESC LIMIT 1`,
+        `SELECT id, hpath FROM blocks WHERE type='d' AND ${dateFilter} ${notConflict} ORDER BY created ASC LIMIT 1`,
     );
     if (!rows.length) return null;
     const row = assertKernelRecord("/api/query/sql", rows[0]);

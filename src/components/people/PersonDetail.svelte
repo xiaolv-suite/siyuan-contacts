@@ -124,6 +124,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { orgMembershipStatusLabel } from "../../domain/org-membership";
     import type { OrgAffiliationKind, OrgMembership, OrgMembershipPatch, OrgMembershipStatus } from "../../domain/org-membership";
     import { confirmDialog } from "../../libs/confirm-dialog";
+    import { deleteBlock } from "../../api/blocks";
     import { copyPlainText } from "../../shared/clipboard";
     import { convertGiftIdeaToExchange, newGiftIdeaId, type GiftIdeaItem, type GiftIdeaStatus, type GiftIdeaType } from "../../domain/gift-ideas";
     import {
@@ -2886,16 +2887,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
-    async function confirmDelete() {
+    let deleteModalOpen = $state(false);
+    let deleteDocToo = $state(false);
+
+    function confirmDelete() {
         if (deleting || busy) return;
-        const confirmed = await confirmDialog({
-            title: "移除联系人",
-            message: `确定从人脉名册移除「${current.name}」吗？人物文档会保留。`,
-            confirmLabel: "移除",
-            cancelLabel: "取消",
-            danger: true,
-        });
-        if (!confirmed) return;
+        deleteDocToo = false;
+        deleteModalOpen = true;
+    }
+
+    async function executeDeleteContact() {
+        if (deleting || busy) return;
         deleting = true;
         errorText = "";
         try {
@@ -2904,6 +2906,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             } else {
                 await removeContact(settings, current);
             }
+            if (deleteDocToo && current.docId) {
+                try {
+                    await deleteBlock(current.docId);
+                } catch (docErr) {
+                    console.warn("[小驴人脉] 同步删除人物文档失败:", docErr);
+                }
+            }
+            deleteModalOpen = false;
             onDeleted();
         } catch (error) {
             errorText = requestErrorMessage(error);
@@ -5298,8 +5308,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <option value="paused">{text("cadenceOptionPaused", "暂停提醒")}</option>
                 </select>
                 {#if cadenceMode === "custom"}
-                    <input type="number" inputMode="numeric" class="b3-text-field" min="1" max="365" aria-label="自定义天数" bind:value={cadenceDays} disabled={cadenceSaving} />
-                    inputMode="numeric"
+                    <input type="number" inputmode="numeric" class="b3-text-field" min="1" max="365" aria-label="自定义天数" bind:value={cadenceDays} disabled={cadenceSaving} />
                 {/if}
                 <button class="b3-button b3-button--text" onclick={() => void saveCadence()} disabled={cadenceSaving}>
                     {cadenceSaving ? text("cadenceSaving", "保存中…") : text("cadenceSave", "保存节奏")}
@@ -6598,6 +6607,39 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         <button class="b3-button b3-button--cancel lvct-detail__delete" onclick={confirmDelete} disabled={busy || deleting}>{deleting ? text("detailRemoving", "移除中…") : text("detailRemove", "从人脉移除")}</button>
     </div>
 </div>
+
+{#if deleteModalOpen}
+    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} onClose={() => (deleteModalOpen = false)}>
+        <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 16px;">
+            <div style="line-height: 1.6; color: var(--b3-theme-on-surface); font-size: 13.5px;">
+                {text("detailRemoveConfirmPrompt", "确定从人脉名册中移除「{name}」吗？", { name: current.name })}
+                <p style="margin: 8px 0 0; font-size: 12px; color: var(--b3-theme-on-surface-light);">
+                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中撤下，元数据快照将移入联系人回收站（30 天内可恢复）。")}
+                </p>
+            </div>
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; padding: 10px 12px; background: var(--b3-theme-surface-lighter, rgba(0,0,0,0.03)); border-radius: 8px; border: 1px solid var(--b3-border-color);">
+                <input type="checkbox" bind:checked={deleteDocToo} style="margin-top: 3px; cursor: pointer;" />
+                <span style="font-size: 13px; line-height: 1.5; color: var(--b3-theme-on-surface);">
+                    <strong>{text("detailRemoveDeleteDocLabel", "同时删除人物笔记文档")}</strong>
+                    <span style="display: block; font-size: 12px; color: var(--b3-theme-on-surface-light); margin-top: 2px;">
+                        {text("detailRemoveDeleteDocDesc", "勾选后将一并移入思源文档回收站，彻底避免在文档树中残留无主孤儿文档。")}
+                    </span>
+                </span>
+            </label>
+            {#if errorText}
+                <div class="lvct-form__error" role="alert">{errorText}</div>
+            {/if}
+            <div class="lvct-form__actions" style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 10px;">
+                <button class="b3-button b3-button--cancel" onclick={() => (deleteModalOpen = false)} disabled={deleting}>
+                    {text("closeDialog", "取消")}
+                </button>
+                <button class="b3-button b3-button--error" onclick={executeDeleteContact} disabled={deleting || busy}>
+                    {deleting ? text("detailRemoving", "移除中…") : (deleteDocToo ? text("detailRemoveWithDoc", "确认移除并删除文档") : text("detailRemove", "从人脉移除"))}
+                </button>
+            </div>
+        </div>
+    </LvctDialog>
+{/if}
 
 {#if editing}
     <LvctDialog title={`编辑资料 · ${current.name}`} onClose={() => (editing = false)}>

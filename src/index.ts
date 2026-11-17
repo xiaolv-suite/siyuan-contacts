@@ -156,7 +156,7 @@ import { loadCoolingRadarSummary } from "./services/cooling-radar.ts";
 import { importInteractionJson, previewInteractionImport } from "./services/interaction-import";
 import { previewInteractionImportDiff } from "./services/interaction-import";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
-import { handleProtyleEvent, type PanelContext } from "./panels/person-panel";
+import { handleProtyleEvent, handleProtyleDestroy, type PanelContext } from "./panels/person-panel";
 import { svelteDialog } from "./libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu } from "./libs/open-document";
 import { emitDataChanged, emitWorkspaceState, requestWorkbenchNavigation, subscribeDataChanged } from "./libs/data-events";
@@ -444,17 +444,22 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         const onProtyleEvent = (event: Parameters<typeof this.onProtyleEvent>[0]) => {
             if (this.isLifecycleActive(lifecycleToken)) this.onProtyleEvent(event);
         };
+        const onProtyleDestroyed = (event: Parameters<typeof this.onProtyleEvent>[0]) => {
+            handleProtyleDestroy(event);
+        };
         this.eventBus.on("open-menu-content", onMenuContent);
 
-        // 人物文档档案条：文档加载/切换时按 rootID 判定是否注入
+        // 人物文档档案条：文档加载/切换时按 rootID 判定是否注入，关闭时解绑
         this.eventBus.on("loaded-protyle-static", onProtyleEvent);
         this.eventBus.on("loaded-protyle-dynamic", onProtyleEvent);
         this.eventBus.on("switch-protyle", onProtyleEvent);
+        this.eventBus.on("destroy-protyle", onProtyleDestroyed as any);
         this.eventCleanup = () => {
             this.eventBus.off("open-menu-content", onMenuContent);
             this.eventBus.off("loaded-protyle-static", onProtyleEvent);
             this.eventBus.off("loaded-protyle-dynamic", onProtyleEvent);
             this.eventBus.off("switch-protyle", onProtyleEvent);
+            this.eventBus.off("destroy-protyle", onProtyleDestroyed as any);
         };
 
         // 对外人员服务桥（任务管理等插件经 window.LvContacts 查人/建人/记交集）
@@ -463,21 +468,6 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         // 跨插件生态联动事件监听（打卡、拾遗、闪卡、考试）
         const unsubs = [
             subscribeEcosystemEvent(ECOSYSTEM_EVENTS.CHECKIN_RECORDED, () => {
-                if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) {
-                    this.onDataChanged();
-                }
-            }),
-            subscribeEcosystemEvent(ECOSYSTEM_EVENTS.GLEAN_DATA_CHANGED, () => {
-                if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) {
-                    this.onDataChanged();
-                }
-            }),
-            subscribeEcosystemEvent(ECOSYSTEM_EVENTS.CARDS_REVIEWED, () => {
-                if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) {
-                    this.onDataChanged();
-                }
-            }),
-            subscribeEcosystemEvent(ECOSYSTEM_EVENTS.EXAM_STATS, () => {
                 if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) {
                     this.onDataChanged();
                 }
@@ -686,7 +676,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         event.detail.menu.addItem({
             id: "lvct-capture",
             iconHTML: "",
-            label: this.i18n.captureFromNote ?? "人脉：捕获本文人员",
+            label: this.i18n.captureFromNote ?? "小驴人脉：捕获本文人员",
             click: () => {
                 if (this.isLifecycleActive(lifecycleToken)) this.openCaptureDialog(rootId);
             },
@@ -699,7 +689,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             event.detail.menu.addItem({
                 id: "lvct-selection-to-interaction",
                 iconHTML: "",
-                label: "👥 人脉：记一笔互动",
+                label: "👥 小驴人脉：记一笔互动",
                 click: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {
                         void this.openSelectionToInteraction({
@@ -713,7 +703,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             event.detail.menu.addItem({
                 id: "lvct-recognize-selection",
                 iconHTML: "",
-                label: `人脉：识别资料（选中文本，${[...selectionText.trim()].length} 字）`,
+                label: `小驴人脉：识别资料（选中文本，${[...selectionText.trim()].length} 字）`,
                 click: () => {
                     if (this.isLifecycleActive(lifecycleToken)) void this.openRecognizeDialog(selectionText, rootId);
                 },
@@ -722,7 +712,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         event.detail.menu.addItem({
             id: "lvct-recognize-doc",
             iconHTML: "",
-            label: "人脉：识别资料（整篇文档）",
+            label: "小驴人脉：识别资料（整篇文档）",
             click: () => {
                 if (this.isLifecycleActive(lifecycleToken)) void this.openRecognizeDialog(protyleElement?.innerText ?? "", rootId);
             },
@@ -1981,8 +1971,13 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     }
 
     async dumpData(): Promise<Record<string, unknown>> {
-        const bundleJson = await this.exportMigrationBundle();
-        return JSON.parse(bundleJson) as Record<string, unknown>;
+        try {
+            const bundleJson = await this.exportMigrationBundle();
+            return JSON.parse(bundleJson) as Record<string, unknown>;
+        } catch (err) {
+            console.error("[LvContacts] dumpData 解析失败:", err);
+            return {};
+        }
     }
 
     async restoreData(data: Record<string, unknown>): Promise<boolean> {

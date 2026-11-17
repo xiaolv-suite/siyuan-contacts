@@ -1105,6 +1105,8 @@ html[data-theme-mode="dark"] .lvct-seg {
     .lvct-people__conditions {
         flex-wrap: nowrap;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
         scrollbar-width: thin;
         white-space: nowrap;
     }
@@ -12651,6 +12653,12 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
         align-items: center;
         justify-content: center;
         transition: opacity var(--lvct-dur-fast) var(--lvct-ease), color var(--lvct-dur-fast) var(--lvct-ease), background var(--lvct-dur-fast) var(--lvct-ease);
+
+        @media (pointer: coarse), (max-width: 640px) {
+            opacity: 0.7;
+            min-width: 44px;
+            min-height: 44px;
+        }
 
         &:hover {
             opacity: 1 !important;

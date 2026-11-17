@@ -65,7 +65,7 @@ function fixture(initial?: (docId: string) => TestBlock[]) {
             if (state.writes.length && state.failReadback) throw new Error("虚构回读断开");
             if (!body.stmt.includes("root_id")) return accepted(state.exists ? [{ id: docId }, ...(state.rootsDuplicate ? [{ id: docId }] : [])] : []);
             assert.match(body.stmt, /ial LIKE '%custom-lvct-person-fields="%' OR content LIKE '补充资料' \|\| char\(10\) \|\| '\{%'/);
-            return accepted(structuredClone(state.blocks.filter((row) => row.ial.includes('custom-lvct-person-fields="') || row.content.startsWith("补充资料\n{"))));
+            return accepted(structuredClone(state.blocks.filter((row) => String(row.ial || "").includes('custom-lvct-person-fields="') || row.content.startsWith("补充资料\n{"))));
         }
         if (route === "/api/block/insertBlock" || route === "/api/block/updateBlock") {
             state.writes.push({ route, body: structuredClone(body) });

@@ -574,7 +574,8 @@
                     (target ?? resultHeading)?.focus();
                 });
             });
-            returnObserver.observe(document.body, { childList: true, subtree: true });
+            // 性能护栏：思源 Dialog 挂载于 body 顶层，仅监听顶层子节点增删，绝不开启 subtree: true
+            returnObserver.observe(document.body, { childList: true, subtree: false });
         });
     }
 
@@ -1071,7 +1072,7 @@
                 const width = container?.clientWidth ?? 420;
                 const height = container?.clientHeight ?? 360;
                 hoverPosition = {
-                    x: Math.min(Math.max(8, position.x + 16), Math.max(8, width - 228)),
+                    x: Math.min(Math.max(8, position.x + 16), Math.max(8, width - 296)),
                     y: Math.min(Math.max(8, position.y + 16), Math.max(8, height - 150)),
                 };
                 hoveredPerson = null;
@@ -1087,7 +1088,7 @@
             const width = container?.clientWidth ?? 420;
             const height = container?.clientHeight ?? 360;
             hoverPosition = {
-                x: Math.min(Math.max(8, position.x + 16), Math.max(8, width - 228)),
+                x: Math.min(Math.max(8, position.x + 16), Math.max(8, width - 296)),
                 y: Math.min(Math.max(8, position.y + 16), Math.max(8, height - 150)),
             };
             hoveredPerson = person;
@@ -1153,7 +1154,10 @@
             ],
             // 同步完成布局，避免筛选/切页销毁画布后动画帧继续访问 renderer。
             // 大规模节点（>150）下自适应适度收缩迭代步数与斥力半径，实现秒级收敛并杜绝卡顿。
-            layout: activeLayout === "concentric"
+            // 无连线图改用确定性网格均布：cose 缺少边约束时 fit 后标签相互压叠（2026-11-17 走查）。
+            layout: graph.edges.length === 0 && activeLayout === "cose"
+                ? { name: "grid", animate: false, padding: 40, spacingFactor: 1.5, avoidOverlap: true, nodeDimensionsIncludeLabels: true }
+                : activeLayout === "concentric"
                 ? { name: "concentric", animate: false, padding: 40, concentric: (n: any) => n.degree(), levelWidth: () => 2 }
                 : activeLayout === "breadthfirst"
                 ? { name: "breadthfirst", animate: false, padding: 40, directed: false, circle: false, spacingFactor: 1.3 }

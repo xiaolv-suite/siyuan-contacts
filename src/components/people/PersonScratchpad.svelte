@@ -5,6 +5,7 @@
         type ScratchpadColor,
     } from "../../domain/person-scratchpad.ts";
     import { translateText } from "../../domain/translation";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import {
         StickyNote,
         Pin,
@@ -96,6 +97,14 @@
 
     async function handleRemove(noteId: string) {
         if (removingId || saving) return;
+        const confirmed = await confirmDialog({
+            title: text("confirmDeleteNoteTitle", "删除速记便签"),
+            message: text("confirmDeleteNoteMsg", "确定要删除这条速记便签吗？删除后不可恢复。"),
+            confirmLabel: text("commonDelete", "删除"),
+            cancelLabel: text("commonCancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         removingId = noteId;
         errorText = "";
         try {

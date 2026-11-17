@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.12** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v0.7.13** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,12 +25,12 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.12）
+## 🚀 本次更新要点（v0.7.13）
 
-- **罗盘中枢顶栏常驻与防横跳**：消除思源 3.8.x 内置重排对顶栏中枢的推挤干扰，彻底根除启动期图标在左侧与右侧反复横跳拉锯；
-- **单插件罗盘中枢直达**：单插件环境下依然稳定常驻罗盘中枢，直接进入全功能弹射坞（含 LifeLog 随手记、人脉待跟进、OmniSearch 等）；
-- **全生态通知治理与长效免打扰**：新版本升级提示显式高可见微胶囊呈现，重复通知原位折叠（×N）；长效免打扰（未来3天/未来一周）跨会话跨重启严格静音；
-- **移动端与窄屏体验优化**：联系人卡片与交往记录弹窗在 390×844 视口下横向零溢出，触控手势响应更为平滑。
+- **日记探测与空参容错加固**：`findDailyNoteDocument` 容忍空 `notebookId` 参数，平滑回退至全库日记只读探测，彻底消除历史版本可能抛出块 ID 非法异常阻断日记写入的隐患；
+- **日记创建接口兼容原生默认机制**：`createDailyNote` 接口支持缺省参数，未指定笔记本时自动调用思源原生默认日记创建逻辑，排除 `hpath` 冲突副本；
+- **设置页 UX 与设计系统对齐**：按照 `$ui-checker` 47 项标准梳理设置页面，修复 Svelte 5 虚拟滚动与标签页键盘焦点流转，增强深色模式视觉反差；
+- **公共基础设施定时器与待机能耗优化**：全生态公共保活定时器轻量化，大幅降低打字与后台运行时的无谓唤醒。
 
 <details>
 <summary>展开查看历史版本更新记录（v0.7.11 及更早版本 · 完整记录见 CHANGELOG.md）</summary>

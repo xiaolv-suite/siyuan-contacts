@@ -63,6 +63,16 @@ export function handleProtyleEvent(context: PanelContext, event: ProtyleEvent): 
     void updateStrip(context, protyle, rootId);
 }
 
+/** 释放关闭的编辑器档案条引用，杜绝 DOM 内存泄漏 */
+export function handleProtyleDestroy(event: ProtyleEvent): void {
+    const el = event.detail?.protyle?.element;
+    if (el) {
+        stripRequests.set(el, (stripRequests.get(el) ?? 0) + 1);
+        el.querySelector(`.${STRIP_CLASS}`)?.remove();
+        activeStrips.delete(el);
+    }
+}
+
 export function disposePersonPanels(plugin: Plugin): void {
     const detach = lifecycleCleanups.get(plugin);
     lifecycleCleanups.delete(plugin);
@@ -133,9 +143,11 @@ async function updateStrip(context: PanelContext, protyle: ProtyleLike, rootId: 
             ).catch(() => []);
             if (!isCurrent()) return;
             if (cityRows.length > 0) {
-                const row = cityRows[0] as { ial?: string; content?: string };
-                const match = row.ial?.match(new RegExp(`${CITY_TOPIC_ATTR}="([^"]+)"`));
-                const cityName = match?.[1] || row.content || "未知";
+                const row = cityRows[0] as { ial?: unknown; content?: string };
+                const ialStr = typeof row.ial === "string" ? row.ial : (row.ial && typeof row.ial === "object" ? JSON.stringify(row.ial) : "");
+                const match = ialStr.match(new RegExp(`${CITY_TOPIC_ATTR}="([^"]+)"`));
+                const objVal = typeof row.ial === "object" && row.ial ? (row.ial as Record<string, unknown>)[CITY_TOPIC_ATTR] : undefined;
+                const cityName = match?.[1] || (objVal ? String(objVal) : row.content) || "未知";
                 const cityContactsCount = roster.filter((p) => extractNormalizedRegion(p).city === cityName).length;
                 const strip = buildCityStrip(context, protyle, cityName, cityContactsCount);
                 const title = protyle.element.querySelector(".protyle-title");

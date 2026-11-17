@@ -29,6 +29,14 @@ export function openMobileFileById(app, docId) {
     documentNavigation.mobileHandler(app, docId);
 }
 
+export function confirm(title, text, confirmCallback, cancelCallback) {
+    if (typeof confirmCallback === "function") confirmCallback();
+}
+
+export function getActiveEditor() {
+    return null;
+}
+
 export function fetchPost(route, body, callback) {
     Promise.resolve().then(() => kernel.handler(route, body)).then(
         (data) => callback({ code: 0, msg: "", data }),

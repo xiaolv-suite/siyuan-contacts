@@ -43,7 +43,7 @@
     import { buildDraftFromQuickInput } from "../../domain/quick-fill.ts";
     import { translateText } from "../../domain/translation";
     import { isAbortError } from "../../shared/async";
-    import { confirmDialog } from "../../libs/confirm-dialog";
+    import { confirmDialog, promptDialog } from "../../libs/confirm-dialog";
     import { getFocusableElements } from "../../shared/focusable-elements";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import type { ContactExtendedDraft } from "../../domain/contact-create";
@@ -1238,7 +1238,12 @@
     }
 
     async function saveCurrentAsView() {
-        const name = (window.prompt("视图名称（保存当前的搜索、分组、标签、更多筛选与排序）") ?? "").trim();
+        const name = (await promptDialog({
+            title: "保存视图",
+            message: "视图名称（保存当前的搜索、分组、标签、更多筛选与排序）：",
+            placeholder: "视图名称",
+            confirmLabel: "保存",
+        }) ?? "").trim();
         if (!name) {
             viewsOpen = false;
             return;
@@ -1274,7 +1279,12 @@
     }
 
     async function renameSavedView(view: SavedView) {
-        const name = (window.prompt("重命名视图", view.name) ?? "").trim();
+        const name = (await promptDialog({
+            title: "重命名视图",
+            message: "请输入新的视图名称：",
+            defaultValue: view.name,
+            confirmLabel: "重命名",
+        }) ?? "").trim();
         if (!name || name === view.name) return;
         const duplicate = findSavedViewByName(localViews, name);
         if (duplicate && duplicate.id !== view.id) {

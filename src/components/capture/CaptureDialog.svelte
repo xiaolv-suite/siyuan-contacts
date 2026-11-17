@@ -53,6 +53,28 @@
     let result: CaptureResult | null = $state(null);
     let loadError: string = $state("");
     let aiRunning: boolean = $state(false);
+    let aiElapsedSec: number = $state(0);
+    $effect(() => {
+        let timer: any = null;
+        if (aiRunning) {
+            aiElapsedSec = 0;
+            timer = setInterval(() => {
+                aiElapsedSec += 1;
+            }, 1000);
+        } else {
+            aiElapsedSec = 0;
+            if (timer) clearInterval(timer);
+        }
+        return () => {
+            if (timer) clearInterval(timer);
+        };
+    });
+    const aiStageText = $derived.by(() => {
+        if (aiElapsedSec < 3) return "🔍 正在通读上下文并识别文本段落…";
+        if (aiElapsedSec < 8) return "👥 正在智能识别人名、企业职位、联系方式与称谓…";
+        if (aiElapsedSec < 16) return "🏷️ 正在归纳关键互动场景、约定事项与标签…";
+        return "✨ 正在结构化生成人脉候选卡片，马上就好…";
+    });
     let aiError: string = $state("");
     let aiDone: boolean = $state(false);
     let aiMatchedIds: string[] = $state([]);
@@ -579,11 +601,15 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                     {aiRunning ? text("captureAiRunning", "AI 分析中…") : aiDone ? text("captureAiDone", "AI 已分析（可再次分析）") : text("captureAiButton", "AI 分析本页（识别未链接的人名/日期/地点）")}
                 </button>
                 {#if aiRunning}
-                    <div class="lvct-capture__ai-progress" role="status" aria-live="polite" aria-busy="true">
-                        <span class="lvct-skeleton" aria-hidden="true"></span>
-                        {text("captureAiProgress", "正在准备或分析本次文本…")}
+                    <div class="lv-ai-thinking" role="status" aria-live="polite" style="margin-top: 8px; padding: 14px 10px; background: color-mix(in srgb, var(--b3-theme-surface) 95%, transparent); border: 1px solid var(--b3-border-color); border-radius: 10px;">
+                        <div class="lv-ai-thinking__glow" style="width: 40px; height: 40px;">
+                            <span class="lv-ai-thinking__icon" style="font-size: 20px;">👥</span>
+                        </div>
+                        <div class="lv-ai-thinking__stage">{aiStageText}</div>
+                        <div class="lv-ai-thinking__timer">已分析 <b>{aiElapsedSec}</b> 秒</div>
+                        <div class="lv-ai-thinking__progress"><div class="lv-ai-thinking__bar"></div></div>
+                        <button class="b3-button b3-button--cancel lv-ai-thinking__cancel" onclick={cancelAi}>{text("captureCancelAi", "取消 AI，忽略结果")}</button>
                     </div>
-                    <button class="b3-button b3-button--cancel" onclick={cancelAi}>{text("captureCancelAi", "取消 AI，忽略结果")}</button>
                 {/if}
                 {#if aiError}
                     <p class="ft__smaller lvct-text-danger" role="alert">{aiError}</p>

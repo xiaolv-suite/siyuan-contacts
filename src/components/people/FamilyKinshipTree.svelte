@@ -6,6 +6,7 @@
         type KinshipRole,
     } from "../../domain/kinship.ts";
     import { translateText } from "../../domain/translation";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import {
         Heart,
         Plus,
@@ -83,6 +84,16 @@
 
     async function handleRemove(memberId: string) {
         if (saving || removingId) return;
+        const target = items.find((x: KinshipMemberItem) => x.id === memberId);
+        const name = target?.name ? `「${target.name}」` : "该亲属";
+        const confirmed = await confirmDialog({
+            title: "移除亲属",
+            message: `确认从亲属树谱中移除${name}吗？`,
+            confirmLabel: "移除",
+            cancelLabel: "取消",
+            danger: true,
+        });
+        if (!confirmed) return;
         removingId = memberId;
         errorText = "";
         try {

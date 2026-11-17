@@ -329,9 +329,12 @@ export async function createDocWithMd(notebookId: string, hPath: string, markdow
 }
 
 /** 创建或获取当天的日记文档（Daily Note） */
-export async function createDailyNote(notebookId: string, app = ""): Promise<string> {
+export async function createDailyNote(notebookId?: string, app = ""): Promise<string> {
+    const payload: Record<string, unknown> = {};
+    if (notebookId?.trim()) payload.notebook = notebookId.trim();
+    if (app?.trim()) payload.app = app.trim();
     return retryWhileDocMetadataNotReady(() =>
-        kernelPost("/api/filetree/createDailyNote", { notebook: notebookId, app }, {
+        kernelPost("/api/filetree/createDailyNote", payload, {
             decode: (data) => decodeNodeId("/api/filetree/createDailyNote", data),
         }),
     );

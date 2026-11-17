@@ -4,6 +4,7 @@ export interface SvgExportOptions {
     bg?: string;
     padding?: number;
     title?: string;
+    textColor?: string;
 }
 
 export interface PngExportOptions {
@@ -42,6 +43,9 @@ export function exportCytoscapeSvg(cy: cytoscape.Core, options: SvgExportOptions
     const height = Math.max(100, Math.ceil(bb.h + padding * 2));
 
     const bgRect = options.bg ? `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${escapeXml(options.bg)}" />` : "";
+    const isDarkBg = options.bg ? /^#(?:[0-2][0-9a-f]{5}|[0-2][0-9a-f]{2})$/i.test(options.bg) || options.bg === "black" : false;
+    const defaultTextColor = isDarkBg ? "#f8fafc" : "#1e293b";
+    const textColor = options.textColor || defaultTextColor;
 
     // 绘制边
     const edgeSvgLines: string[] = [];
@@ -91,7 +95,7 @@ export function exportCytoscapeSvg(cy: cytoscape.Core, options: SvgExportOptions
         if (label) {
             const textY = (pos.y + radius + 14).toFixed(1);
             nodeSvgLines.push(
-                `<text x="${pos.x.toFixed(1)}" y="${textY}" text-anchor="middle" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#1e293b">${escapeXml(label)}</text>`
+                `<text x="${pos.x.toFixed(1)}" y="${textY}" text-anchor="middle" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="${escapeXml(textColor)}">${escapeXml(label)}</text>`
             );
         }
     }

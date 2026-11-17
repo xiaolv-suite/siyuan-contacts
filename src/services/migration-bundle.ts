@@ -253,11 +253,19 @@ function parseBundle(text: string): MigrationBundle {
     return bundle;
 }
 
+function safeParseJson<T>(raw: string, fallback: T): T {
+    try {
+        return raw ? JSON.parse(raw) as T : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
     const [interactions, followUps, cadences, reminderDismissals, registry, templatesStore, exchanges, aliases, identity, orgMemberships, organizationProfiles, relationshipLabels, topics, giftIdeas, occasions,
         anniversaries, promises, kinships, projects, itineraries, scratchpads, socialPreferences, lifecycleStage, personOrigins] = await Promise.all([
-        JSON.parse(await exportInteractionJson(plugin)) as BundleModules["interactions"],
-        JSON.parse(await exportFollowUpsJson(plugin)) as BundleModules["followUps"],
+        safeParseJson(await exportInteractionJson(plugin), {} as BundleModules["interactions"]),
+        safeParseJson(await exportFollowUpsJson(plugin), {} as BundleModules["followUps"]),
         loadCadenceMapStrict(plugin),
         loadReminderDismissalsStrict(plugin),
         loadRegistryStrict(plugin),
