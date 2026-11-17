@@ -19,6 +19,17 @@ English | [简体中文](README.md)
 
 ---
 
+## 🚀 What's New in v0.7.13 (Cumulative Updates)
+
+- **First-Meeting Provenance & Introducer Network**: Tracks "Introduced by whom / Encounter occasion" directed links, rendering radial referral paths in Cytoscape graph view to uncover 1st-degree icebreaking mutual contacts;
+- **30-Second Pre-Meeting Brief Card**: Instant pre-meeting summary compiling shared organizations, recent interactions, social radar metrics, and outstanding promises, copyable as standard Markdown Callouts;
+- **Relationship Thermometer & Proactive Care Radar**: Categorizes contacts into active, cooling, and overdue based on contact cadences; pairs with reciprocity balance for proactive reconnect nudges;
+- **Daily Note Sync Hardening & Null-Safe Probing**: `findDailyNoteDocument` tolerates empty `notebookId` with graceful fallback to workspace-wide probing; `createDailyNote` defaults to native daily notes with double conflict file filtering;
+- **Launchpad Anchor Stabilization**: Jitter-free topbar presence with instant Bento Launchpad access even in single-plugin installations;
+- **Architecture Integrity & Accessible Settings**: Enforces strict CJS non-chunking discipline without runtime dynamic imports; modernizes settings UX per `$ui-checker` 47-point standards.
+
+---
+
 ## 🎯 What Problem Does Lv Contacts Solve?
 
 Personal connections are often fragmented across phone address books, chat remarks, and scattered meeting notes — making it easy to forget what you last discussed, who introduced whom, dietary taboos before a dinner, or when an important relationship has quietly gone cold.
