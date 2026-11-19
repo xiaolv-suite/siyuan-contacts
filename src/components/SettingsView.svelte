@@ -34,18 +34,10 @@ import { lvEcosystem } from "../libs/lv-notice-kit";
 // DL2 阶段0：生态统一「外观与动效」偏好分组（庆祝/吉祥物/光效可关）
 import { createLvUiPrefsSection } from "../libs/lv-ui-prefs";
 
-/** 挂载生态外观偏好分组（svelte action：随通用面板挂载/卸载，支持自动解绑） */
+/** 挂载生态外观偏好分组（svelte action：随通用面板挂载/卸载） */
 function mountLvUiPrefsSectionAction(node: HTMLElement) {
-    const sec = createLvUiPrefsSection();
-    node.appendChild(sec);
-    return {
-        destroy() {
-            try {
-                (sec as any).__lvDestroy?.();
-                sec.remove();
-            } catch { /* ignore */ }
-        },
-    };
+    node.appendChild(createLvUiPrefsSection());
+    return {};
 }
 
     let {
@@ -1137,11 +1129,9 @@ function mountLvUiPrefsSectionAction(node: HTMLElement) {
             mappingBusy = false;
         }
     }
-
-    import { lvxAutoRoot } from "../libs/ui/svelte-action";
 </script>
 
-<div class="lvct-settings" use:lvxAutoRoot data-lvct-theme={draft.themeScheme || "cognac"}>
+<div class="lvct-settings" data-lvct-theme={draft.themeScheme || "cognac"}>
     <div class="lvct-settings__topbar">
         <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onBack)}>← {text("settingsBack", "返回工作台")}</button>
         <div class="lvct-settings__heading">
