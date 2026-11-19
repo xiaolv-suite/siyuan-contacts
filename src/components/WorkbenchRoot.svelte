@@ -8,6 +8,7 @@
     import type { WorkspaceState } from "../domain/workspace-state";
     import { onMount } from "svelte";
     import { LVCT_WORKSPACE_STATE } from "../libs/data-events";
+    import { lvxAutoRoot } from "../libs/ui/svelte-action";
 
     let { facade, initialView }: { facade: ContactsPluginFacade; initialView?: WorkbenchView } = $props();
 
@@ -34,6 +35,7 @@
     });
 </script>
 
+<div class="lvct-app-root" use:lvxAutoRoot={{ surface: "tab" }} style="width: 100%; height: 100%; box-sizing: border-box; overflow: hidden;">
 {#if workspaceState.kind === "ready" && settings}
     <Workbench
         {facade}
@@ -55,3 +57,4 @@
         onReady={(value) => { settings = value; workspaceState = { kind: "ready" }; }}
     />
 {/if}
+</div>
