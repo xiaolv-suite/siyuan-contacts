@@ -723,11 +723,13 @@
             void submit();
         }
     }
+
+    import { lvxAutoRoot } from "../../libs/ui/svelte-action";
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="lvct-form">
+<div class="lvct-form" use:lvxAutoRoot>
     <div class="lvct-form__toolbar">
         <button type="button" class="b3-button b3-button--text lvct-form__toolbar-btn" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (quickFillOpen = true)} disabled={running}>
             <ClipboardPaste size={14} strokeWidth={1.6} />{text("qfOpen", "粘贴并识别")}
