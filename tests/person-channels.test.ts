@@ -103,3 +103,53 @@ test("person-channels: getChannelActionHref 产出正确的呼叫与跳转动作
         null,
     );
 });
+
+test("person-channels: channelsSectionMarkdown 与 parseChannelsSectionMarkdown 正文落盘与双向往返保真", async () => {
+    const { channelsSectionMarkdown, parseChannelsSectionMarkdown, CHANNELS_SECTION_ATTR } = await import("../src/domain/doc-section.ts");
+    assert.equal(CHANNELS_SECTION_ATTR, "custom-lvct-channels-section");
+
+    const channels: ContactChannel[] = [
+        { id: "chan-p1", type: "phone", label: "工作手机", value: "13800008888", isPrimary: true },
+        { id: "chan-w1", type: "wechat", label: "微信", value: "wx_developer" },
+        { id: "chan-e1", type: "email", label: "工作邮箱", value: "dev@xiaolv.com" },
+        { id: "chan-a1", type: "address", label: "常驻地址", value: "四川省成都市高新区天府大道100号", isPrimary: true },
+        { id: "chan-s1", type: "social", label: "GitHub", value: "https://github.com/xiaolv" },
+    ];
+
+    const md = channelsSectionMarkdown(channels);
+    assert.ok(md.includes("## 📞 通讯与联系方式"));
+    assert.ok(md.includes("- 📱 **手机号** [工作手机]：13800008888 *(主)* <!-- id:chan-p1 -->"));
+    assert.ok(md.includes("- 💬 **微信号**：wx_developer <!-- id:chan-w1 -->"));
+    assert.ok(md.includes("- ✉️ **电子邮箱** [工作邮箱]：dev@xiaolv.com <!-- id:chan-e1 -->"));
+    assert.ok(md.includes("- 📍 **地址** [常驻地址]：四川省成都市高新区天府大道100号 *(主)* <!-- id:chan-a1 -->"));
+    assert.ok(md.includes("- 🌐 **社交主页** [GitHub]：https://github.com/xiaolv <!-- id:chan-s1 -->"));
+
+    // 反向解析
+    const parsed = parseChannelsSectionMarkdown(md);
+    assert.equal(parsed.length, 5);
+    assert.equal(parsed[0].type, "phone");
+    assert.equal(parsed[0].label, "工作手机");
+    assert.equal(parsed[0].value, "13800008888");
+    assert.equal(parsed[0].isPrimary, true);
+    assert.equal(parsed[0].id, "chan-p1");
+
+    assert.equal(parsed[1].type, "wechat");
+    assert.equal(parsed[1].value, "wx_developer");
+    assert.equal(parsed[1].id, "chan-w1");
+
+    assert.equal(parsed[2].type, "email");
+    assert.equal(parsed[2].value, "dev@xiaolv.com");
+
+    assert.equal(parsed[3].type, "address");
+    assert.equal(parsed[3].label, "常驻地址");
+    assert.equal(parsed[3].value, "四川省成都市高新区天府大道100号");
+    assert.equal(parsed[3].isPrimary, true);
+
+    assert.equal(parsed[4].type, "social");
+    assert.equal(parsed[4].label, "GitHub");
+    assert.equal(parsed[4].value, "https://github.com/xiaolv");
+
+    // 空条目返回空串
+    assert.equal(channelsSectionMarkdown([]), "");
+    assert.deepEqual(parseChannelsSectionMarkdown(""), []);
+});

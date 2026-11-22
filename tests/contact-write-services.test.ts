@@ -1528,6 +1528,13 @@ test("E-31 merge service: executeContactMerge 完整合并主次人物，迁移�
     const orgStore = state.store.get("org-membership.json") as { memberships: { personDocId: string }[] };
     assert.equal(orgStore.memberships[0].personDocId, personDocId);
 
+    // 验证亲属关系已迁移给 primary，secondary 键已移除
+    const kinStore = state.store.get("person-kinship.json") as { kinships: Record<string, { personDocId: string; name: string; role: string; linkedDocId?: string }[]> };
+    assert.ok(kinStore.kinships[personDocId]);
+    assert.equal(kinStore.kinships[personDocId][0].personDocId, personDocId);
+    assert.equal(kinStore.kinships[personDocId][0].name, "次配偶");
+    assert.equal(kinStore.kinships[secondaryDocId], undefined);
+
     // 验证初识溯源与引荐人已迁移给 primary，且第三人的 introducedByDocId 已重定向到 primary
     const originStore = state.store.get("person-origins.json") as { origins: Record<string, { metAt?: string; introducedByDocId?: string }> };
     assert.equal(originStore.origins[personDocId]?.metAt, "2024深圳技术峰会");
@@ -1552,4 +1559,96 @@ test("E-31 merge service: executeContactMerge 完整合并主次人物，迁移�
     assert.ok(trashStore && trashStore.entries.length === 1);
     assert.equal(trashStore.entries[0].docId, secondaryDocId);
     assert.equal(trashStore.entries[0].name, "次要人物");
+});
+
+test("E-31 merge service: executeContactMerge 防御亲属关系自引用与第三方重复", async () => {
+    const { state, settings, plugin } = fixture();
+    const primaryDocId = "20261004000000-doc0001";
+    const primaryItemId = "20261004000000-row0001";
+    const secondaryDocId = "20261004000000-doc0002";
+    const secondaryItemId = "20261004000000-row0002";
+    const childDocId = "20261004000000-doc0003";
+
+    state.docs.add(secondaryDocId);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [
+            { valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } },
+            { valueType: "phone", value: { keyID: "phone", type: "phone", phone: { content: "13900002222" } } },
+        ],
+    } as AvRow);
+
+    // 预填具有自引用风险与第三方重复的亲属谱系：
+    // 1. primary 曾把 secondary 当配偶；
+    // 2. secondary 曾把 primary 当配偶（互为配偶，实为同人）；
+    // 3. child 曾分别把 primary 和 secondary 都当父亲（同一角色重复记录）；
+    state.store.set("person-kinship.json", {
+        schemaVersion: 1,
+        kinships: {
+            [primaryDocId]: [
+                { id: "kin-p-sec", personDocId: primaryDocId, role: "spouse", name: "次要分身", linkedDocId: secondaryDocId, createdAt: 1000 },
+                { id: "kin-p-friend", personDocId: primaryDocId, role: "relative", name: "远房表亲", createdAt: 1000 },
+            ],
+            [secondaryDocId]: [
+                { id: "kin-s-pri", personDocId: secondaryDocId, role: "spouse", name: "主要真身", linkedDocId: primaryDocId, createdAt: 1000 },
+                { id: "kin-s-other", personDocId: secondaryDocId, role: "sibling", name: "亲弟弟", createdAt: 1000 },
+            ],
+            [childDocId]: [
+                { id: "kin-c-pri", personDocId: childDocId, role: "parent", name: "爸爸", linkedDocId: primaryDocId, createdAt: 1000 },
+                { id: "kin-c-sec", personDocId: childDocId, role: "parent", name: "爸爸旧号", linkedDocId: secondaryDocId, createdAt: 1000 },
+            ],
+        },
+    });
+
+    const primaryContact: ContactSummary = {
+        docId: primaryDocId,
+        itemId: primaryItemId,
+        name: "主要人物",
+        phone: "13800001111",
+        email: "",
+        wechat: "",
+        website: "",
+        birthday: "",
+        isLunar: false,
+        group: "",
+        tags: [],
+        relatedItemIds: [],
+    };
+
+    const secondaryContact: ContactSummary = {
+        docId: secondaryDocId,
+        itemId: secondaryItemId,
+        name: "次要人物",
+        phone: "13900002222",
+        email: "",
+        wechat: "",
+        website: "",
+        birthday: "",
+        isLunar: false,
+        group: "",
+        tags: [],
+        relatedItemIds: [],
+    };
+
+    const plan = buildDefaultMergePlan(primaryContact, secondaryContact);
+    await executeContactMerge(plugin, settings, plan);
+
+    const kinStore = state.store.get("person-kinship.json") as { kinships: Record<string, { personDocId: string; name: string; role: string; linkedDocId?: string }[]> };
+
+    // 1. primary 不得包含任何指向自己的自引用配偶项，但合法远房亲戚与次人物的亲弟弟得以保留
+    const primaryKin = kinStore.kinships[primaryDocId];
+    assert.ok(primaryKin);
+    assert.equal(primaryKin.some((k) => k.linkedDocId === primaryDocId), false, "绝不能包含指向自身的自引用亲属");
+    assert.equal(primaryKin.some((k) => k.linkedDocId === secondaryDocId), false, "绝不能残留指向已销毁次人物的亲属");
+    assert.ok(primaryKin.some((k) => k.name === "远房表亲"));
+    assert.ok(primaryKin.some((k) => k.name === "亲弟弟"));
+
+    // 2. secondary 键必须已彻底清除
+    assert.equal(kinStore.kinships[secondaryDocId], undefined);
+
+    // 3. 第三方（child）此前同时记录了主次人物为父亲，合并后必须去重为仅有一项 parent 且指向 primaryDocId
+    const childKin = kinStore.kinships[childDocId];
+    assert.ok(childKin);
+    const parents = childKin.filter((k) => k.role === "parent" && k.linkedDocId === primaryDocId);
+    assert.equal(parents.length, 1, "第三方的重复亲属关联必须被成功去重合并为 1 项");
 });

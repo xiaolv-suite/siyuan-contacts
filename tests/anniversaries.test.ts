@@ -1,6 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+import { registerHooks } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+registerHooks({
+    resolve(specifier, context, nextResolve) {
+        if (specifier === "siyuan") return {
+            shortCircuit: true,
+            url: "data:text/javascript," + encodeURIComponent(
+                "export function fetchPost(route,body,callback,timeout,failure){if(globalThis.__lvctAnnivTestRequest)globalThis.__lvctAnnivTestRequest(route,body).then(callback,failure);else callback({code:0,data:[]});}export function fetchSyncPost(){return Promise.resolve({code:0,data:[]});}",
+            ),
+        };
+        if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
+            const candidate = new URL(specifier.endsWith(".ts") ? specifier : specifier + ".ts", context.parentURL);
+            if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+        }
+        return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+        if (url.startsWith("file:") && url.endsWith(".ts")) return {
+            shortCircuit: true,
+            format: "module",
+            source: ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
+                compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+            }).outputText,
+        };
+        return nextLoad(url, context);
+    },
+});
+
+const {
     addAnniversaryToStore,
     emptyAnniversaryStore,
     newAnniversaryId,
@@ -12,10 +43,10 @@ import {
     updateAnniversaryInStore,
     validateAnniversary,
     MAX_ANNIVERSARIES_PER_PERSON,
-    type AnniversaryItem,
-} from "../src/domain/anniversaries.ts";
-import { StoreIntegrityError } from "../src/domain/store-integrity.ts";
-import {
+} = await import("../src/domain/anniversaries.ts");
+type AnniversaryItem = import("../src/domain/anniversaries.ts").AnniversaryItem;
+const { StoreIntegrityError } = await import("../src/domain/store-integrity.ts");
+const {
     addPersonAnniversary,
     listUpcomingAnniversaries,
     loadAnniversaryStoreStrict,
@@ -23,8 +54,8 @@ import {
     removePersonAnniversary,
     updatePersonAnniversary,
     ANNIVERSARIES_STORAGE_KEY,
-} from "../src/data/anniversaries.ts";
-import type { Plugin } from "siyuan";
+} = await import("../src/data/anniversaries.ts");
+type Plugin = import("siyuan").Plugin;
 
 const personDocId = "20261019000000-doc0001";
 
@@ -95,6 +126,15 @@ test("E-36 anniversary: nextAnniversary 公历周年换算、届数与平闰年�
     assert.equal(leapProj.nextDate.getFullYear(), 2027);
     assert.equal(leapProj.nextDate.getMonth(), 2);
     assert.equal(leapProj.nextDate.getDate(), 1);
+
+    // 4. 未知年份 0000-MM-DD：正常计算下一次纪念日，yearsCount 为 undefined
+    const unknownYearItem = mockAnniv({ date: "0000-10-25", isLunar: false });
+    const unknownProj = nextAnniversary(unknownYearItem, now);
+    assert.ok(unknownProj);
+    assert.equal(unknownProj.daysUntil, 5);
+    assert.equal(unknownProj.yearsCount, undefined);
+    assert.equal(unknownProj.displayDate, "10月25日");
+    assert.equal(unknownProj.nextDate.getFullYear(), 2026);
 });
 
 test("E-36 anniversary: nextAnniversary 农历纪念日循环换算", () => {

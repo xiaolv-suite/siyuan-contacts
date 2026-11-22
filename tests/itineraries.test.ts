@@ -42,6 +42,9 @@ test("validateItineraryItem：有效性与字符上限校验", () => {
     // 缺标题
     assert.match(validateItineraryItem({ title: "" })[0], /行程主题不能为空/);
 
+    // 非法日历日期（如不存在的 2 月 31 日）
+    assert.match(validateItineraryItem(makeItinerary({ targetDate: "2026-02-31" }))[0], /有效公历日期/);
+
     // 标题超长
     assert.match(validateItineraryItem({ title: "a".repeat(101) })[0], /不能超过 100 字符/);
 
@@ -86,11 +89,23 @@ test("deriveInteractionFromItinerary：将行程转为交往互动事件", () =>
     assert.equal(event.personDocId, docId);
     assert.equal(event.externalRef, item.id);
     assert.equal(event.source, "manual");
+    assert.equal(event.type, "meeting", "行程派生互动类型必须为 meeting");
     assert.match(event.note ?? "", /【会面拜访】在 深圳南山科技园腾讯大厦 18F 与 李明远 会见交流/);
     assert.match(event.note ?? "", /• 主题：探讨战略算力芯片合作/);
     assert.match(event.note ?? "", /• 随行\/参会人员：李总（CTO）、王博士/);
     assert.match(event.note ?? "", /• 行前准备：1\/2 项已备妥/);
     assert.match(event.note ?? "", /• 事项备忘：重点关注散热性能指标/);
+
+    // 未显式提供 occurredAt 时，自适应根据 targetDate 与 targetTime 精确推导
+    const autoEvent = deriveInteractionFromItinerary(item, "李明远");
+    assert.equal(autoEvent.type, "meeting");
+    assert.equal(autoEvent.localDate, "2026-11-15");
+    const d = new Date(autoEvent.occurredAt);
+    assert.equal(d.getFullYear(), 2026);
+    assert.equal(d.getMonth(), 10);
+    assert.equal(d.getDate(), 15);
+    assert.equal(d.getHours(), 14);
+    assert.equal(d.getMinutes(), 30);
 });
 
 test("filterItineraries：状态分类与关键词过滤", () => {

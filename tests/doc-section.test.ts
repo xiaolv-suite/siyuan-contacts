@@ -14,6 +14,9 @@ import {
     EXCHANGES_SECTION_ATTR,
     ANNIVERSARIES_SECTION_ATTR,
     FACTS_SECTION_ATTR,
+    CHANNELS_SECTION_ATTR,
+    SOCIAL_PREFERENCES_SECTION_ATTR,
+    PROMISES_SECTION_ATTR,
     buildFactsSectionMarkdown,
     parseFactsSectionMarkdown,
     type PersonFactItem,
@@ -31,6 +34,10 @@ test("doc-section 属性标记常量契约稳定", () => {
     assert.equal(FOLLOWUPS_SECTION_ATTR, "custom-lvct-followups");
     assert.equal(EXCHANGES_SECTION_ATTR, "custom-lvct-exchanges");
     assert.equal(ANNIVERSARIES_SECTION_ATTR, "custom-lvct-anniversaries");
+    assert.equal(FACTS_SECTION_ATTR, "custom-lvct-facts");
+    assert.equal(CHANNELS_SECTION_ATTR, "custom-lvct-channels-section");
+    assert.equal(SOCIAL_PREFERENCES_SECTION_ATTR, "custom-lvct-social-preferences");
+    assert.equal(PROMISES_SECTION_ATTR, "custom-lvct-promises");
 });
 
 test("profileSectionMarkdown：生成人脉基本档案 Markdown 区块", () => {

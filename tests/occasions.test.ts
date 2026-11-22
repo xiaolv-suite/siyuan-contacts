@@ -70,6 +70,16 @@ test("生日显示：农历使用农历月日，公历明确标注口径", () =>
     assert.equal(formatBirthdayDisplay("invalid", true), "invalid");
 });
 
+test("未知年份公历生日 0000-MM-DD：正常计算下一次生日，age 为 undefined", () => {
+    const now = new Date(2026, 8, 20); // 9月20日
+    const proj = nextBirthday("0000-10-01", false, now);
+    assert.ok(proj);
+    assert.equal(proj.daysUntil, 11);
+    assert.equal(proj.age, undefined);
+    assert.equal(proj.label, "10月1日");
+    assert.equal(proj.date.getFullYear(), 2026);
+});
+
 test("农历年龄按下一次生日周岁计算，当天不加虚岁、已过生日取下一农历年", () => {
     const occurrence = lunarToSolar(2026, 1, 1);
     assert.ok(occurrence);

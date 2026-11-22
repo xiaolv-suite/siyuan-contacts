@@ -51,11 +51,12 @@ test("事项投影同时包含来源、日期、地点与参与人双链", () =>
     assert.match(person, /同行人员.*20261002000000-per0002/);
 });
 
-test("C-14：escapeLinkLabel 链接标签转义方括号、反斜杠与换行，防止破坏 Markdown 语法", () => {
+test("C-14：escapeLinkLabel 链接标签转义方括号、反斜杠、单引号与换行，防止破坏 Markdown 与思源块引语法", () => {
     assert.equal(escapeLinkLabel("普通姓名"), "普通姓名");
     assert.equal(escapeLinkLabel("李[四]"), "李\\[四\\]");
     assert.equal(escapeLinkLabel("公司\\分部"), "公司\\\\分部");
     assert.equal(escapeLinkLabel("第一行\r\n第二行"), "第一行 第二行");
+    assert.equal(escapeLinkLabel("O'Connor"), "O’Connor", "单引号自动转全角右单引号，防破坏 (( id '锚文本' ))");
 });
 
 test("E-30 场合受控投影：备注自动追加与无地点/无备注场景安全降级", () => {

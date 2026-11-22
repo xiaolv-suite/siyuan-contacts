@@ -91,3 +91,19 @@ test("kinship domain：新增、更新、移除与层级分组", () => {
     assert.equal(store.kinships["doc-person-1"].length, 2);
     assert.equal(store.kinships["doc-person-1"].some((m) => m.name === "张小宝"), false);
 });
+
+test("kinship domain：防御自身自引用 linkedDocId", () => {
+    const norm = normalizeKinshipStore({
+        schemaVersion: 1,
+        kinships: {
+            "doc-self": [
+                { id: "k-self", personDocId: "doc-self", linkedDocId: "doc-self", role: "spouse", name: "张三" },
+                { id: "k-other", personDocId: "doc-self", linkedDocId: "doc-other", role: "spouse", name: "李四" },
+            ],
+        },
+    });
+
+    assert.equal(norm.kinships["doc-self"].length, 2);
+    assert.equal(norm.kinships["doc-self"][0].linkedDocId, undefined, "指向自身的 linkedDocId 必须被自动剥离，防止成环与自引用");
+    assert.equal(norm.kinships["doc-self"][1].linkedDocId, "doc-other", "指向第三方的 linkedDocId 正常保留");
+});

@@ -1638,7 +1638,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         const aff = current.profile?.affiliations?.state === "known" ? current.profile.affiliations.value.work?.[0] : undefined;
-        const region = extractNormalizedRegion(current);
+        const region = extractNormalizedRegion({ ...current, channels });
         const cityStr = region.city !== "未知" ? region.city : (region.province && region.province !== "未知" ? region.province : "");
         noteText = renderTemplate(template.content, {
             name: current.name,
@@ -3525,7 +3525,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    const personRegion = $derived(extractNormalizedRegion(current));
+    const personRegion = $derived(extractNormalizedRegion({ ...current, channels }));
     const isStarred = $derived(preferences ? isPersonStarred(preferences, current.docId) : false);
     const detailSuggestedTags = $derived(inferPersonaTags({
         name: current.name,
@@ -5538,7 +5538,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     });
                     if (!ok) return;
                 }
+                recordType = "meeting";
                 noteText = draft;
+                recorded = false;
+                recordInputEl?.focus();
             }}
             {i18n}
         />

@@ -2102,7 +2102,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 </div>
 
 {#if reviewOpen}
-    <LvctDialog title="交往回顾报表" wide onClose={() => (reviewOpen = false)}>
+    <LvctDialog title={text("dash.reviewReportTitle", "交往回顾报表")} closeLabel={text("dialog.close", "关闭")} wide onClose={() => (reviewOpen = false)}>
         <ReviewReportDialog
             i18n={facade.i18n}
             buildReport={(range) => facade.buildReviewReport(range.from, range.to)}

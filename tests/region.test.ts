@@ -189,3 +189,95 @@ test("extractNormalizedRegion: 配合 focusLabel 城市筛选规则精准下钻"
     assert.equal(contacts.filter(p => matchCityFocus(p, "城市 · 广东")).length, 1);
     assert.equal(contacts.filter(p => matchCityFocus(p, "城市 · 未知")).length, 1);
 });
+
+test("extractNormalizedRegion: 算法重构——优先从通讯多维资料地址条目精准提取取代单一组织推断", () => {
+    // 场景 1：公司总部在上海，但联系人通讯条目中明确标注常驻在成都
+    const p1 = createMockPerson({
+        id: "p1",
+        name: "小李",
+        company: "上海哔哩哔哩科技有限公司", // 原逻辑会单一推断为“上海”
+        channels: [
+            { id: "c1", type: "address", label: "常驻地", value: "四川省成都市高新区天府大道100号" },
+        ],
+    });
+    const reg1 = extractNormalizedRegion(p1);
+    assert.equal(reg1.city, "成都");
+    assert.equal(reg1.province, "四川");
+
+    // 场景 2：同时具有公司地址与家庭住址，常驻/主条目优先于公司地址
+    const p2 = createMockPerson({
+        id: "p2",
+        name: "张总",
+        company: "某某跨国集团（深圳总部）",
+        channels: [
+            { id: "c1", type: "address", label: "公司地址", value: "深圳市南山区高新南九道" },
+            { id: "c2", type: "address", label: "常驻地址", value: "北京市朝阳区酒仙桥路" },
+        ],
+    });
+    const reg2 = extractNormalizedRegion(p2);
+    assert.equal(reg2.city, "北京");
+    assert.equal(reg2.province, "北京");
+
+    // 场景 3：主条目标记 (isPrimary) 拥有最高优先级
+    const p3 = createMockPerson({
+        id: "p3",
+        name: "王经理",
+        channels: [
+            { id: "c1", type: "address", label: "常用地址", value: "浙江省杭州市西湖区文三路", isPrimary: true },
+            { id: "c2", type: "address", label: "常驻地", value: "江苏省南京市玄武区" },
+        ],
+    });
+    const reg3 = extractNormalizedRegion(p3);
+    assert.equal(reg3.city, "杭州");
+    assert.equal(reg3.province, "浙江");
+
+    // 场景 4：兼容从 custom-lvct-channels 属性序列化字符串自动还原解析
+    const p4 = createMockPerson({
+        id: "p4",
+        name: "陈工",
+        company: "广州网易计算机系统有限公司",
+        customLvctChannels: encodeURIComponent(JSON.stringify([
+            { id: "c1", type: "address", label: "常驻城市", value: "湖北省武汉市东湖高新区" }
+        ])),
+    });
+    const reg4 = extractNormalizedRegion(p4);
+    assert.equal(reg4.city, "武汉");
+    assert.equal(reg4.province, "湖北");
+
+    // 场景 5：仅在没有任何地址条目时，安全回退到公司或组织推断
+    const p5 = createMockPerson({
+        id: "p5",
+        name: "刘总",
+        company: "广州市某某贸易有限公司",
+    });
+    const reg5 = extractNormalizedRegion(p5);
+    assert.equal(reg5.city, "广州");
+    assert.equal(reg5.province, "广东");
+});
+
+test("filterPeopleByRegion: 支持从多维通讯条目中按具体地址内容模糊检索", () => {
+    const contacts: Person[] = [
+        createMockPerson({
+            id: "p1",
+            name: "李四",
+            channels: [
+                { id: "c1", type: "address", label: "工作地址", value: "成都市高新区天府大道二段" }
+            ],
+        }),
+        createMockPerson({
+            id: "p2",
+            name: "赵六",
+            channels: [
+                { id: "c2", type: "address", label: "家庭地址", value: "深圳市南山区科技园" }
+            ],
+        }),
+    ];
+
+    const chengdu = filterPeopleByRegion(contacts, "天府大道");
+    assert.equal(chengdu.length, 1);
+    assert.equal(chengdu[0].name, "李四");
+
+    const shenzhen = filterPeopleByRegion(contacts, "南山");
+    assert.equal(shenzhen.length, 1);
+    assert.equal(shenzhen[0].name, "赵六");
+});

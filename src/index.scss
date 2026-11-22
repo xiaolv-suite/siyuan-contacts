@@ -888,6 +888,19 @@ html[data-theme-mode="dark"] .lvct-wizard {
     }
 }
 
+/* 2026-11-21 走查修复：触控设备（手机/平板）下拉与搜索主入口提升至 44px 触控基线；桌面维持 38px 密度 */
+@media (pointer: coarse) {
+    .lvct-people__toolbar select.b3-select,
+    .lvct-people__desktop-search {
+        height: 44px;
+        min-height: 44px;
+        max-height: 44px;
+    }
+    .lvct-people__toolbar select.b3-select {
+        line-height: 42px;
+    }
+}
+
 .lvct-people__mobile-search {
     flex: 1 0 100%;
     min-height: var(--lvct-control-h-compact);
@@ -3289,18 +3302,19 @@ html[data-theme-mode="dark"] .lvct-people__batchbar {
     gap: 8px;
     width: fit-content;
     max-width: 100%;
-    padding: 6px 14px;
-    border: 1px solid color-mix(in srgb, var(--lvct-accent) 26%, transparent);
-    border-radius: var(--lv-r-pill, 9999px);
-    background: color-mix(in srgb, var(--lvct-accent) 9%, var(--lvct-bg-surface));
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--lvct-accent) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--lvct-text-1) 12%, transparent);
-    color: var(--lvct-text-1);
+    padding: 7px 14px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-left: 3px solid var(--lv-brand);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--lv-brand) 5%, var(--lvct-bg-surface));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    color: var(--lvct-text-2);
     font-size: var(--lvct-fs-caption);
     font-weight: 500;
     box-sizing: border-box;
 
     > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
-    > svg { flex: 0 0 auto; color: var(--lvct-accent); }
+    > svg { flex: 0 0 auto; color: var(--lv-brand); }
 }
 
 .lvct-notice--error {
@@ -3443,34 +3457,45 @@ html[data-theme-mode="dark"] .lvct-notice {
     display: grid;
     place-items: center;
     font-size: 16px;
-    font-weight: 700;
-    color: var(--lvct-color-white, #ffffff);
+    font-weight: 600;
+    color: var(--lv-brand);
     flex-shrink: 0;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-accent) 80%, var(--lvct-color-white, #ffffff) 20%), var(--lvct-accent));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-accent) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
+    border: 1px solid color-mix(in srgb, var(--lv-brand) 22%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     transition: transform var(--lvct-dur-fast) var(--lvct-ease), box-shadow var(--lvct-dur-fast) var(--lvct-ease);
 }
 
-/* UX-01.4：分组头像背景色（家人红/朋友绿/工作蓝/同学珊瑚/其他灰），Squircle 微渐变配方 */
+/* UX-01.4：分组头像背景色，高奢柔和低饱和淡雅调配方 */
 .lvct-person-card__avatar[data-group="家人"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-family) 78%, var(--lvct-color-white, #ffffff)), var(--lvct-group-family));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-family) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lvct-group-family);
+    background: color-mix(in srgb, var(--lvct-group-family) 12%, var(--lvct-bg-surface));
+    border-color: color-mix(in srgb, var(--lvct-group-family) 24%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 .lvct-person-card__avatar[data-group="朋友"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-friend) 78%, var(--lvct-color-white, #ffffff)), var(--lvct-group-friend));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-friend) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lvct-group-friend);
+    background: color-mix(in srgb, var(--lvct-group-friend) 12%, var(--lvct-bg-surface));
+    border-color: color-mix(in srgb, var(--lvct-group-friend) 24%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 .lvct-person-card__avatar[data-group="同事"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-work) 78%, var(--lvct-color-white, #ffffff)), var(--lvct-group-work));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-work) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lvct-group-work);
+    background: color-mix(in srgb, var(--lvct-group-work) 12%, var(--lvct-bg-surface));
+    border-color: color-mix(in srgb, var(--lvct-group-work) 24%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 .lvct-person-card__avatar[data-group="同学"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-school) 78%, var(--lvct-color-white, #ffffff)), var(--lvct-group-school));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-school) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lvct-group-school);
+    background: color-mix(in srgb, var(--lvct-group-school) 12%, var(--lvct-bg-surface));
+    border-color: color-mix(in srgb, var(--lvct-group-school) 24%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 .lvct-person-card__avatar[data-group="其他"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-other) 78%, var(--lvct-color-white, #ffffff)), var(--lvct-group-other));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-other) 25%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lvct-group-other);
+    background: color-mix(in srgb, var(--lvct-group-other) 12%, var(--lvct-bg-surface));
+    border-color: color-mix(in srgb, var(--lvct-group-other) 24%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .lvct-person-card__main {
@@ -6890,19 +6915,17 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
     display: flex;
     flex-wrap: wrap;
     align-items: stretch;
-    background: var(--lvct-bg-surface);
-    border: 1px solid var(--lvct-color-border-200);
-    border-radius: var(--lvct-r-card, 16px);
-    box-shadow: 0 4px 18px -2px rgba(28, 24, 21, 0.04);
-    padding: 12px 10px;
-    gap: 4px 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    gap: 12px;
     box-sizing: border-box;
 }
 
 .lvct-dash__stat-top {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
     align-items: center;
     justify-content: space-between;
     width: 100%;
@@ -6910,36 +6933,41 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 }
 
 .lvct-dash__stat-tag {
-    font-size: 10px;
+    font-size: 10.5px;
     font-weight: 600;
     padding: 2px 8px;
     border-radius: var(--lv-r-pill, 9999px);
-    background: color-mix(in srgb, var(--lvct-border-subtle) 60%, transparent);
-    color: var(--lvct-text-2);
+    background: color-mix(in srgb, var(--lv-brand) 8%, transparent);
+    color: var(--lv-brand);
     line-height: 1.4;
 
     &--hl {
-        background: var(--lv-data-amber-soft, rgba(217, 119, 6, 0.12));
-        color: var(--lv-data-amber, #d97706);
+        background: color-mix(in srgb, #f43f5e 10%, transparent);
+        color: #e11d48;
     }
 
     &--warn {
-        background: var(--lvct-danger-soft);
-        color: var(--lvct-danger);
+        background: color-mix(in srgb, #f59e0b 10%, transparent);
+        color: #d97706;
     }
 }
 
-/* 统计优先：指标之间用竖分隔而不是卡片包裹 */
+.lvct-dash__stat--relations .lvct-dash__stat-tag {
+    background: color-mix(in srgb, #0ea5e9 10%, transparent);
+    color: #0284c7;
+}
+
+/* 现代化 Bento 指标磁贴卡片架构 */
 .lvct-dash__stat {
-    flex: 1 1 132px;
+    flex: 1 1 140px;
     min-width: 0;
     position: relative;
     overflow: clip;
-    background: transparent !important;
-    border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    padding: 8px 14px;
+    background: var(--lvct-bg-surface) !important;
+    border: 1px solid var(--lvct-border-subtle) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -6947,21 +6975,17 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
     cursor: pointer;
     text-align: left;
     box-sizing: border-box;
-    transition: background var(--lvct-dur-fast) var(--lvct-ease);
+    transition: transform var(--lvct-dur-fast) var(--lvct-ease), box-shadow var(--lvct-dur-fast) var(--lvct-ease), border-color var(--lvct-dur-fast) var(--lvct-ease);
 
     &:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--lv-brand, #ea580c) 4%, transparent) !important;
-        border-radius: 10px !important;
+        background: var(--lvct-bg-surface) !important;
+        border-color: color-mix(in srgb, var(--lv-brand) 30%, var(--lvct-border-subtle)) !important;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.06) !important;
     }
 
     &:not(:last-child)::after {
-        content: "";
-        position: absolute;
-        right: 0;
-        top: 14%;
-        bottom: 14%;
-        width: 1px;
-        background: var(--lvct-border-subtle);
+        display: none;
     }
 
     b {
@@ -7214,21 +7238,21 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
+        width: 28px;
+        height: 28px;
         border-radius: 8px;
-        background: var(--lvct-accent-soft);
-        color: var(--lvct-accent);
+        background: color-mix(in srgb, var(--lv-brand) 10%, transparent);
+        color: var(--lv-brand);
         margin-bottom: 2px;
 
         &--hl {
-            background: var(--lvct-highlight-soft);
-            color: var(--lvct-highlight);
+            background: color-mix(in srgb, #f43f5e 12%, transparent);
+            color: #e11d48;
         }
 
         &--warn {
-            background: var(--lvct-danger-soft);
-            color: var(--lvct-danger);
+            background: color-mix(in srgb, #f59e0b 12%, transparent);
+            color: #d97706;
         }
     }
 
@@ -7266,6 +7290,11 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 
         &::before { opacity: 0; }
     }
+}
+
+.lvct-dash__stat--relations .lvct-dash__stat-ic {
+    background: color-mix(in srgb, #0ea5e9 12%, transparent);
+    color: #0284c7;
 }
 
 .lvct-dash__skeleton {
@@ -7491,32 +7520,43 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
     overflow: hidden;
     display: grid;
     place-items: center;
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--lvct-on-accent);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lv-brand);
     flex-shrink: 0;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-accent) 80%, var(--lvct-color-white) 20%), var(--lvct-accent));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-accent) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
+    border: 1px solid color-mix(in srgb, var(--lv-brand) 22%, transparent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 
     &[data-group="家人"] {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-family) 78%, var(--lvct-color-white)), var(--lvct-group-family));
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-family) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        color: var(--lvct-group-family);
+        background: color-mix(in srgb, var(--lvct-group-family) 12%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-group-family) 24%, transparent);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     }
     &[data-group="朋友"] {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-friend) 78%, var(--lvct-color-white)), var(--lvct-group-friend));
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-friend) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        color: var(--lvct-group-friend);
+        background: color-mix(in srgb, var(--lvct-group-friend) 12%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-group-friend) 24%, transparent);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     }
     &[data-group="同事"] {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-work) 78%, var(--lvct-color-white)), var(--lvct-group-work));
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-work) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        color: var(--lvct-group-work);
+        background: color-mix(in srgb, var(--lvct-group-work) 12%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-group-work) 24%, transparent);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     }
     &[data-group="同学"] {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-school) 78%, var(--lvct-color-white)), var(--lvct-group-school));
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-school) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        color: var(--lvct-group-school);
+        background: color-mix(in srgb, var(--lvct-group-school) 12%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-group-school) 24%, transparent);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     }
     &[data-group="其他"] {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lvct-group-other) 78%, var(--lvct-color-white)), var(--lvct-group-other));
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-group-other) 25%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        color: var(--lvct-group-other);
+        background: color-mix(in srgb, var(--lvct-group-other) 12%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-group-other) 24%, transparent);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     }
 }
 
