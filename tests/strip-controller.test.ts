@@ -257,3 +257,30 @@ test("updateStrip: 生产链路自动使用 context.stripController 实例，绝
     controller.dispose();
     assert.equal(controller.activeCount, 0);
 });
+
+test("StripController: 严格单处构造与单次登记，真卸载时仅 dispose 1 次", () => {
+    let disposeCount = 0;
+    const disposer = new DisposerRegistry();
+    const controller = new StripController();
+    const originalDispose = controller.dispose.bind(controller);
+    controller.dispose = () => {
+        disposeCount++;
+        originalDispose();
+    };
+
+    // 模拟 onload 单处构造与单次登记到 disposer
+    disposer.add(() => controller.dispose());
+
+    assert.equal(disposeCount, 0);
+    assert.equal(controller.isDisposed, false);
+
+    // 模拟 onunload 触发释放
+    disposer.dispose();
+
+    assert.equal(disposeCount, 1, "卸载时 dispose 必须严格执行且仅执行 1 次");
+    assert.equal(controller.isDisposed, true);
+
+    // 再次调用 dispose 验证幂等性
+    disposer.dispose();
+    assert.equal(disposeCount, 1);
+});

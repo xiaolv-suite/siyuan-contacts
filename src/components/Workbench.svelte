@@ -16,7 +16,7 @@
     import LvctIcon from "./LvctIcon.svelte";
     import SettingsView from "./SettingsView.svelte";
     import { getContext, onDestroy, onMount, setContext, tick } from "svelte";
-    import { CONTACTS_CONTEXT_KEY } from "../core/context";
+    import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
     import { subscribeDataChangedDebounced, subscribePersonNavigation, subscribeWorkbenchNavigation } from "../libs/data-events";
     import { lvLaunchpad } from "../libs/lv-notice-kit";
@@ -35,7 +35,7 @@
     import { normalizeOrganizationProfileDraft } from "../domain/organization-profile";
 
     let {
-        facade,
+        facade: facadeProp,
         settings,
         preferences,
         initialView,
@@ -43,7 +43,7 @@
         onPreferencesUpdated,
         onOpenPersonDoc,
     }: {
-        facade: ContactsPluginFacade;
+        facade?: ContactsPluginContext;
         settings: ContactsSettings;
         preferences: ViewPreferences;
         initialView?: WorkbenchView;
@@ -52,6 +52,10 @@
         onOpenPersonDoc: (docId: string) => void;
     } = $props();
 
+    // 优先从 context 消费 ContactsPluginContext 窄契约，缺失时回退 props
+    const contextFacade = getContext<ContactsPluginContext>(CONTACTS_CONTEXT_KEY);
+    // svelte-ignore state_referenced_locally
+    const facade = (facadeProp ?? contextFacade) as ContactsPluginFacade;
     // svelte-ignore state_referenced_locally
     setContext(CONTACTS_CONTEXT_KEY, facade);
 

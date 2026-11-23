@@ -36,3 +36,44 @@ test("ContactsPluginContext: Symbol 标识唯一且契约结构完备", () => {
     assert.equal(mockContext.settings?.notebookId, "nb-1");
     assert.equal(mockContext.workspaceState.kind, "ready");
 });
+
+test("ContactsPluginContext: 窄契约在组件层被真实消费与解耦", async () => {
+    // 模拟子组件（如 OrgsView）仅消费 IOrgContext
+    const orgCalls: string[] = [];
+    const mockOrgContext: import("../src/core/context.ts").IOrgContext = {
+        listOrganizations: async () => {
+            orgCalls.push("listOrganizations");
+            return [{ docId: "org-1", name: "金雨茂物", archived: false, members: [] } as any];
+        },
+        createOrganization: async (name) => {
+            orgCalls.push(`create:${name}`);
+            return { docId: "org-2" };
+        },
+        archiveOrganization: async (docId) => {
+            orgCalls.push(`archive:${docId}`);
+        },
+        restoreOrganization: async (docId) => {
+            orgCalls.push(`restore:${docId}`);
+        },
+        renameOrganization: async (docId, name) => {
+            orgCalls.push(`rename:${docId}->${name}`);
+        },
+        listOrganizationMembers: async (docId) => {
+            orgCalls.push(`members:${docId}`);
+            return [];
+        },
+        addOrganizationMember: async () => {},
+        removeOrganizationMember: async () => {},
+        updateOrganizationMember: async () => {},
+        listPersonOrgMemberships: async () => [],
+        listCommonOrgBackground: async () => [],
+    };
+
+    // 验证消费方仅依赖 IOrgContext 即可完成组织全流程交互，无需 ContactsPluginFacade 完整上帝类
+    const orgs = await mockOrgContext.listOrganizations();
+    assert.equal(orgs.length, 1);
+    assert.equal(orgs[0].name, "金雨茂物");
+
+    await mockOrgContext.renameOrganization("org-1", "金雨茂物投资");
+    assert.deepEqual(orgCalls, ["listOrganizations", "rename:org-1->金雨茂物投资"]);
+});

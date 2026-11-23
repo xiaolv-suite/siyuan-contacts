@@ -30,7 +30,7 @@ import type { ContactsPluginFacade, WorkbenchView } from "./types";
 import type { WorkspaceState } from "./domain/workspace-state";
 import { OrganizationService } from "./services/org-service";
 import { KinshipService } from "./services/kinship-service";
-import { createPreferenceRequests } from "./services/preferences";
+import { loadViewPreferences as loadViewPreferencesService, saveViewPreferences as saveViewPreferencesService, createPreferenceRequests } from "./services/preferences";
 import { invalidateRoster } from "./services/roster";
 import { ECOSYSTEM_EVENTS, subscribeEcosystemEvent } from "./libs/ecosystem-bridge-kit";
 import { contactFacadeMethods } from "./services/contact-facade-methods";
@@ -96,15 +96,12 @@ export default class LvContactsPlugin extends Plugin {
         getWorkspaceStateKind: () => this.workspaceState.kind,
         emitDataChanged: (payload) => this.lifecycleToken && emitDataChanged(payload, this.lifecycleToken),
     });
-    stripController: StripController = new StripController(
-        () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
-        updateStrip,
-    );
+    stripController!: StripController;
 
     private createPreferenceRequests(token: LifecycleToken): any {
         return createPreferenceRequests({
-            load: () => this.loadViewPreferences(),
-            save: (preferences, baseline) => this.saveViewPreferences(preferences, baseline),
+            load: () => loadViewPreferencesService(this),
+            save: (preferences, baseline) => saveViewPreferencesService(this, preferences, baseline),
             apply: (preferences) => {
                 if (!this.isLifecycleActive(token)) return;
                 this.viewPreferences = preferences;
@@ -127,6 +124,7 @@ export default class LvContactsPlugin extends Plugin {
             updateStrip,
         );
         this.disposer.add(() => this.stripController.dispose());
+        this.disposer.add(() => this.kinshipService.dispose());
         this.lifecycleToken = createLifecycleToken();
         const lifecycleToken = this.lifecycleToken;
         this.requestedWorkbenchView = undefined;
@@ -292,8 +290,6 @@ export default class LvContactsPlugin extends Plugin {
             this.omnisearchCleaner = undefined;
             cancelIdleDataSovereigntyAutoHeal();
         });
-        d.add(() => this.stripController.dispose());
-        d.add(() => this.kinshipService.dispose());
         d.dispose();
     }
 

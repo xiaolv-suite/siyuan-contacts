@@ -579,3 +579,52 @@ test("名片私密信息隐私保护盾偏好（privacyShieldEnabled）：默认
     const patched = applyPreferencePatch(baseline, diff);
     assert.equal(patched.privacyShieldEnabled, true);
 });
+
+test("偏好服务单向委托：createPreferenceRequests 经由 services/preferences 存取且无自递归", async () => {
+    let rawReadCount = 0;
+    let rawWriteCount = 0;
+    let currentStore: Record<string, unknown> = { schemaVersion: 1, revision: 0, defaultView: "people" };
+
+    const mockPlugin: any = {
+        name: "siyuan-contacts",
+        displayName: "小驴人脉",
+        loadData: async () => {
+            rawReadCount++;
+            return JSON.parse(JSON.stringify(currentStore));
+        },
+        saveData: async (_name: string, data: unknown) => {
+            rawWriteCount++;
+            currentStore = JSON.parse(JSON.stringify(data));
+        },
+    };
+
+    let verified = false;
+    let appliedPref: ViewPreferences | null = null;
+    const reqs = createPreferenceRequests({
+        load: () => loadViewPreferences(mockPlugin),
+        save: (pref, baseline) => saveViewPreferences(mockPlugin, pref, baseline),
+        apply: (pref) => {
+            verified = true;
+            appliedPref = pref;
+        },
+    });
+
+    // 1. 模拟 onload 读取偏好：不发生 RangeError 自递归
+    const loaded = await reqs.load();
+    assert.equal(loaded.defaultView, "people");
+    assert.equal(verified, true);
+    assert.equal(appliedPref?.defaultView, "people");
+    assert.equal(rawReadCount, 1);
+
+    // 2. 模拟保存偏好：写入后单向返回最新 revision 并更新
+    const next: ViewPreferences = { ...loaded, defaultView: "home" };
+    const saved = await reqs.save(next, loaded);
+    assert.equal(saved.defaultView, "home");
+    assert.equal(saved.revision, 1);
+    assert.equal(rawWriteCount, 1);
+
+    // 3. 再次读取：验证单向持久化与最新值一致
+    const reread = await reqs.load();
+    assert.equal(reread.defaultView, "home");
+    assert.equal(reread.revision, 1);
+});
