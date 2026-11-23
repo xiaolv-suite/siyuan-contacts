@@ -78,28 +78,9 @@ import {
     logCheckinEventSafely,
     registerRaikiriModuleSafely,
 } from "./libs/ecosystem-bridge-kit";
-import {
-    listOrganizationsWithMembers,
-    listOrganizationsPage,
-    createOrganization,
-    listOrganizationMembers,
-    listOrganizationMembersPage,
-    archiveOrganization,
-    restoreOrganization,
-    removeOrganization,
-    renameOrganization,
-    removeOrgLinkBlocks,
-    listPersonOrgMemberships,
-    listCommonOrgBackground,
-    getOrganizationProfile,
-    updateOrganizationProfile,
-    ensureDefaultFamilyOrganization,
-    invalidateOrganizationScan,
-} from "./services/org";
+import { OrganizationService } from "./services/org-service";
+import { ensureDefaultFamilyOrganization } from "./services/org";
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "./services/migration-bundle";
-import { previewOrganizationProjections, repairOrganizationProjection } from "./services/org-projections";
-import { listPendingOrganizationOperations, inspectOrganizationOperation, resumeOrganizationOperation } from "./services/organization-writes";
-import { saveOrganizationMember, editOrganizationMember, deleteOrganizationMember, replaceOrganizationMemberWithProjection, moveOrganizationMemberWithProjection } from "./services/org-member-writes";
 import { loadViewPreferences, saveViewPreferences, createPreferenceRequests } from "./services/preferences";
 import { exportInteractionJson } from "./services/interaction-export";
 import {
@@ -166,7 +147,6 @@ import { queryBlockIal } from "./api/sql-coalescer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal, backfillAllPersonDocuments } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
-import { syncOrganizationDocSection } from "./services/org-dossier";
 import type { ContactsSettings } from "./domain/model";
 import { setBlockAttrs, flushBlockIndex } from "./api/blocks";
 import { querySql, assertKernelRecord } from "./api/client";
@@ -245,6 +225,12 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     private readonly tabMounts = new Map<Element, LifecycleToken>();
     private readonly ownedDialogDisposers = new Set<() => void>();
     private disposer = new DisposerRegistry();
+    readonly orgService = new OrganizationService({
+        plugin: this,
+        get settings() { return this.settings; },
+        get lifecycleToken() { return this.lifecycleToken; },
+        isLifecycleActive: (token) => this.isLifecycleActive(token),
+    });
     private eventCleanup: (() => void) | null = null;
     private noticeHubCleaner?: () => void;
     private backupCleaner?: () => void;
@@ -1819,173 +1805,113 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
 
     /** B13.3：组织列举（含成员记录） */
     async listOrganizations(options?: { includeRemoved?: boolean }) {
-        return listOrganizationsWithMembers(this, options);
+        return this.orgService.listOrganizations(options);
     }
 
     /** B13.5c：组织标记 keyset 分页 */
     async listOrganizationsPage(options?: { afterRootId?: string; limit?: number; includeRemoved?: boolean }) {
-        return listOrganizationsPage(this, options);
+        return this.orgService.listOrganizationsPage(options);
     }
 
     /** B13.3：新建组织（文档 + custom-lvct-org 标记区块；同名拒绝） */
     async createOrganization(name: string, profile?: import("./domain/organization-profile").OrganizationProfileDraft) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const result = await createOrganization(this.settings, name, this, profile);
-        emitDataChanged({ topics: ["organizations"] }, token);
-        return result;
+        return this.orgService.createOrganization(name, profile);
     }
 
     async loadOrganizationProfile(orgDocId: string) {
-        if (!this.isLifecycleActive() || !this.settings) throw new Error("人脉工作空间尚未初始化");
-        return getOrganizationProfile(this, orgDocId);
+        return this.orgService.loadOrganizationProfile(orgDocId);
     }
 
     async saveOrganizationProfile(orgDocId: string, profile: import("./domain/organization-profile").OrganizationProfileDraft, expected?: import("./domain/organization-profile").OrganizationProfileDraft | null) {
-        if (!this.isLifecycleActive() || !this.settings) throw new Error("人脉工作空间尚未初始化");
-        const result = await updateOrganizationProfile(this, orgDocId, profile, expected);
-        if (!this.isLifecycleActive()) return result;
-        await syncOrganizationDocSection(this, orgDocId).catch(() => {});
-        emitDataChanged({ topics: ["organizations"] }, this.lifecycleToken);
-        return result;
+        return this.orgService.saveOrganizationProfile(orgDocId, profile, expected);
     }
 
     /** B13.3：组织成员列举（join 名册姓名） */
     async listOrganizationMembers(orgDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return listOrganizationMembers(this, this.settings, orgDocId);
+        return this.orgService.listOrganizationMembers(orgDocId);
     }
 
     /** B13.5b：组织成员筛选与稳定分页 */
     async listOrganizationMembersPage(orgDocId: string, options?: { query?: string; status?: "all" | "active" | "former"; offset?: number; limit?: number }) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return listOrganizationMembersPage(this, this.settings, orgDocId, options);
+        return this.orgService.listOrganizationMembersPage(orgDocId, options);
     }
 
     /** B13.3：添加组织成员（active） */
     async addOrganizationMember(orgDocId: string, personDocId: string, extra?: { department?: string; title?: string; joinedOn?: string; leftOn?: string; status?: import("./domain/org-membership").OrgMembershipStatus; statusLabel?: string; affiliationKind?: import("./domain/org-membership").OrgAffiliationKind; note?: string }) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const report = await saveOrganizationMember(this, this.settings, { ...extra, orgDocId, personDocId });
-        await syncOrganizationDocSection(this, orgDocId).catch(() => {});
-        emitDataChanged({}, token);
-        return report;
+        return this.orgService.addOrganizationMember(orgDocId, personDocId, extra);
     }
 
     /** B13.3：移除组织成员记录 */
     async removeOrganizationMember(id: string, expected?: import("./domain/org-membership").OrgMembership) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const report = await deleteOrganizationMember(this, this.settings, id, expected);
-        if (expected?.orgDocId) {
-            await syncOrganizationDocSection(this, expected.orgDocId).catch(() => {});
-        }
-        emitDataChanged({}, token);
-        return report;
+        return this.orgService.removeOrganizationMember(id, expected);
     }
 
     /** B13.4：更新成员记录字段（部门/职位/入职/离职/状态；身份字段不可变） */
     async updateOrganizationMember(id: string, patch: import("./domain/org-membership").OrgMembershipPatch, expected?: import("./domain/org-membership").OrgMembership) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const report = await editOrganizationMember(this, this.settings, id, patch, expected);
-        if (expected?.orgDocId) {
-            await syncOrganizationDocSection(this, expected.orgDocId).catch(() => {});
-        }
-        emitDataChanged({}, token);
-        return report;
+        return this.orgService.updateOrganizationMember(id, patch, expected);
     }
 
     async moveOrganizationMember(id: string, targetOrgDocId: string, expected?: import("./domain/org-membership").OrgMembership) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const report = await moveOrganizationMemberWithProjection(this, this.settings, id, targetOrgDocId, expected);
-        emitDataChanged({}, token);
-        return report;
+        return this.orgService.moveOrganizationMember(id, targetOrgDocId, expected);
     }
 
     async replaceOrganizationMember(formerMembershipId: string, successorPersonDocId: string, extra: { department?: string; title?: string; joinedOn: string; leftOn: string; affiliationKind?: import("./domain/org-membership").OrgAffiliationKind }, expected?: import("./domain/org-membership").OrgMembership) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const report = await replaceOrganizationMemberWithProjection(this, this.settings, { ...extra, formerId: formerMembershipId, personDocId: successorPersonDocId }, expected);
-        emitDataChanged({}, token);
-        return report;
+        return this.orgService.replaceOrganizationMember(formerMembershipId, successorPersonDocId, extra, expected);
     }
 
     /** B13：归档组织（标记区块值 archived；文档与成员记录保留可恢复） */
     async archiveOrganization(orgDocId: string) {
-        const token = this.lifecycleToken;
-        await archiveOrganization(orgDocId);
-        emitDataChanged({ topics: ["organizations", "memberships"], docIds: [orgDocId] }, token);
+        return this.orgService.archiveOrganization(orgDocId);
     }
 
     /** B13：恢复归档组织 */
     async restoreOrganization(orgDocId: string) {
-        const token = this.lifecycleToken;
-        await restoreOrganization(orgDocId);
-        emitDataChanged({ topics: ["organizations", "memberships"], docIds: [orgDocId] }, token);
+        return this.orgService.restoreOrganization(orgDocId);
     }
 
     /** 从插件移除，原生组织文档和成员记录保留，可从组织管理恢复。 */
     async removeOrganization(orgDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        await removeOrganization(orgDocId);
-        emitDataChanged({ topics: ["organizations", "memberships"], docIds: [orgDocId] }, token);
+        return this.orgService.removeOrganization(orgDocId);
     }
 
     /** B13.4：组织改名（同名检查；标记块文案同步，归档值保持） */
     async renameOrganization(orgDocId: string, name: string) {
-        const token = this.lifecycleToken;
-        await renameOrganization(orgDocId, name, this);
-        emitDataChanged({ topics: ["organizations", "memberships"], docIds: [orgDocId] }, token);
+        return this.orgService.renameOrganization(orgDocId, name);
     }
 
     async listPendingOrganizationOperations() {
-        return listPendingOrganizationOperations(this);
+        return this.orgService.listPendingOrganizationOperations();
     }
 
     async inspectOrganizationOperation(requestId: string) {
-        const report = await inspectOrganizationOperation(this, requestId);
-        if (report.status === "complete") invalidateOrganizationScan();
-        return report;
+        return this.orgService.inspectOrganizationOperation(requestId);
     }
 
     async resumeOrganizationOperation(requestId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const report = await resumeOrganizationOperation(this, this.settings, requestId);
-        if (report.status === "complete") invalidateOrganizationScan();
-        return report;
+        return this.orgService.resumeOrganizationOperation(requestId);
     }
 
     /** B13.9：移除悬空的 org-links 区块（体检修复入口；逐块隔离返回失败清单） */
     async removeOrgLinkBlocks(blockIds: readonly string[]) {
-        return removeOrgLinkBlocks(blockIds);
+        return this.orgService.removeOrgLinkBlocks(blockIds);
     }
 
     /** B12：某人的组织归属投影（成员记录 join 组织名） */
     async listPersonOrgMemberships(personDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return listPersonOrgMemberships(this, personDocId);
+        return this.orgService.listPersonOrgMemberships(personDocId);
     }
 
     async previewOrganizationProjections(docIds?: readonly string[]) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return previewOrganizationProjections(this, this.settings, docIds);
+        return this.orgService.previewOrganizationProjections(docIds);
     }
 
     async repairOrganizationProjection(preview: import("./services/org-projections").OrgProjectionPreview, retryKey: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const result = await repairOrganizationProjection(this, this.settings, preview, retryKey);
-        if (result.status === "applied" || result.status === "unchanged") emitDataChanged({}, token);
-        return result;
+        return this.orgService.repairOrganizationProjection(preview, retryKey);
     }
 
     /** B13.6：共同背景（同组织联系人，重叠期间/同期口径，零写入） */
     async listCommonOrgBackground(personDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return listCommonOrgBackground(this, this.settings, personDocId);
+        return this.orgService.listCommonOrgBackground(personDocId);
     }
 
     /** B13.3：打开组织管理弹窗（B13.6a：携目标组织定位；成员行可跨弹窗导航到工作台人物详情） */
