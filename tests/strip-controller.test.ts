@@ -10,7 +10,13 @@ registerHooks({
         if (specifier === "siyuan") {
             return {
                 shortCircuit: true,
-                url: "data:text/javascript," + encodeURIComponent("export function fetchPost(){}"),
+                url: "data:text/javascript," + encodeURIComponent("export function fetchPost(){} export class Dialog {} export class Plugin {}"),
+            };
+        }
+        if (specifier.endsWith(".svelte") || specifier.includes(".svelte")) {
+            return {
+                shortCircuit: true,
+                url: "data:text/javascript," + encodeURIComponent("export default class {};"),
             };
         }
         if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
@@ -153,5 +159,101 @@ test("StripController: dispose 满足 Disposer 树状级联清理契约", () => 
 
     assert.equal(controller.isDisposed, true);
     assert.equal(removed, true);
+    assert.equal(controller.activeCount, 0);
+});
+
+test("StripController: 插件生命周期集成回归（onload → event → renderer → onunload 单实例归零）", async () => {
+    const token = createLifecycleToken();
+    let rendered = false;
+    let unmounted = false;
+
+    const mockStripElement = {
+        remove: () => {
+            unmounted = true;
+        },
+    };
+    const mockDomElement = {
+        isConnected: true,
+        querySelector: (sel: string) => (sel === `.${STRIP_CLASS}` ? mockStripElement : null),
+    } as unknown as HTMLElement;
+
+    const mockPlugin: any = {
+        settings: { notebookId: "nb", avId: "av", dbBlockId: "db" },
+        lifecycleToken: token,
+        isLifecycleActive: () => token.isAlive(),
+    };
+
+    const disposer = new DisposerRegistry();
+    let controllerInstance!: typeof StripController.prototype;
+
+    controllerInstance = new StripController(
+        () => ({
+            plugin: mockPlugin,
+            settings: mockPlugin.settings,
+            lifecycleToken: mockPlugin.lifecycleToken,
+            stripController: controllerInstance,
+        }),
+        async (ctx, protyle, rootId) => {
+            rendered = true;
+            controllerInstance.registerActive(protyle.element, { context: ctx, protyle, rootId });
+        },
+    );
+    disposer.add(() => controllerInstance.dispose());
+    mockPlugin.stripController = controllerInstance;
+
+    // 1. 模拟 protyle 事件到达触发控制器调度
+    controllerInstance.handleProtyleEvent({
+        detail: {
+            protyle: {
+                element: mockDomElement,
+                block: { rootID: "20261023000000-doc0001" },
+            },
+        },
+    });
+
+    // 允许异步微任务调度运行
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 断言：单一生产 controller 实例成功调度并登记活跃条带
+    assert.equal(rendered, true);
+    assert.equal(controllerInstance.activeCount, 1);
+    assert.equal(controllerInstance.isDisposed, false);
+
+    // 2. 模拟 onunload 触发 disposer.dispose() 逆序释放
+    disposer.dispose();
+
+    // 断言：单实例状态彻底归零！无影子残留！
+    assert.equal(controllerInstance.isDisposed, true);
+    assert.equal(controllerInstance.activeCount, 0);
+    assert.equal(unmounted, true);
+    assert.equal(controllerInstance.hasDataSubscription, false);
+});
+
+test("updateStrip: 生产链路自动使用 context.stripController 实例，绝不依赖影子单例", async () => {
+    let rendererHit = false;
+    const token = createLifecycleToken();
+    const controller = new StripController(
+        undefined,
+        async () => {
+            rendererHit = true;
+        },
+    );
+
+    const mockElement = { isConnected: true, querySelector: () => null } as unknown as HTMLElement;
+    const mockProtyle = { element: mockElement, block: { rootID: "20261023000000-doc0002" } };
+
+    const context: any = {
+        plugin: { stripController: controller },
+        settings: { notebookId: "nb", avId: "av", dbBlockId: "db" },
+        lifecycleToken: token,
+    };
+
+    const { updateStrip } = await import("../src/panels/person-panel.ts");
+    await updateStrip(context, mockProtyle, "20261023000000-doc0002");
+
+    assert.equal(rendererHit, true);
+    assert.equal(controller.activeCount, 1);
+
+    controller.dispose();
     assert.equal(controller.activeCount, 0);
 });

@@ -35,8 +35,8 @@ import type { Plugin } from "siyuan";
 import type { ContactSummary } from "../domain/person";
 
 import {
-    defaultStripController,
     STRIP_CLASS,
+    StripController,
     type PanelContext,
     type ProtyleLike,
     type ProtyleEvent,
@@ -46,38 +46,36 @@ let stripOverflowSequence = 0;
 
 export type { PanelContext, ProtyleLike, ProtyleEvent };
 
-/** protyle 事件入口（loaded-protyle-static/dynamic、switch-protyle） */
-export function handleProtyleEvent(context: PanelContext, event: ProtyleEvent): void {
-    defaultStripController.handleProtyleEvent(event, context);
-}
+export async function updateStrip(
+    context: PanelContext,
+    protyle: ProtyleLike,
+    rootId: string,
+    isCurrentFn?: () => boolean,
+    controller?: StripController,
+): Promise<void> {
+    const activeController = controller ?? context.stripController ?? (context.plugin as any)?.stripController;
 
-/** 释放关闭的编辑器档案条引用，杜绝 DOM 内存泄漏 */
-export function handleProtyleDestroy(event: ProtyleEvent): void {
-    defaultStripController.handleProtyleDestroy(event);
-}
+    // 当且仅当外部直接裸调 updateStrip（非 Controller 内部回调），委托至 activeController 调度
+    if (activeController && !isCurrentFn) {
+        return activeController.updateStrip(context, protyle, rootId);
+    }
 
-export function disposePersonPanels(_plugin?: Plugin): void {
-    defaultStripController.dispose();
-}
-
-export async function updateStrip(context: PanelContext, protyle: ProtyleLike, rootId: string): Promise<void> {
     if (context.lifecycleToken && !context.lifecycleToken.isAlive()) return;
-    const request = defaultStripController.nextRequest(protyle.element);
-    const isCurrent = () => defaultStripController.isCurrent(protyle.element, request, rootId, protyle, context);
+    const isCurrent = isCurrentFn ?? (() => true);
+
     protyle.element.querySelector(`.${STRIP_CLASS}`)?.remove();
     if (!rootId || !context.settings || !/^\d{14}-[0-9a-z]{7}$/.test(rootId)) {
-        defaultStripController.unregisterActive(protyle.element);
+        activeController?.unregisterActive(protyle.element);
         return;
     }
 
     // 轨道 A 快路径过滤：名册已就绪且普通笔记不在集合内时 O(1) 短路退出，0 次 SQL 探测
     if (isRosterReady() && !isKnownContactOrRelatedDoc(rootId)) {
         safePerfMark("lvct-strip-fast-exit");
-        defaultStripController.unregisterActive(protyle.element);
+        activeController?.unregisterActive(protyle.element);
         return;
     }
 
-    defaultStripController.registerActive(protyle.element, { context, protyle, rootId });
     safePerfMark("lvct-strip-check-start");
     try {
         const roster = await getRoster(context.settings);
@@ -132,7 +130,7 @@ export async function updateStrip(context: PanelContext, protyle: ProtyleLike, r
                 return;
             }
 
-            defaultStripController.unregisterActive(protyle.element);
+            activeController?.unregisterActive(protyle.element);
             safePerfMark("lvct-strip-check-end");
             safePerfMeasure("lvct-strip-check", "lvct-strip-check-start", "lvct-strip-check-end");
             return;

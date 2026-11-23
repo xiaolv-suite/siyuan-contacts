@@ -137,7 +137,7 @@ import { loadCoolingRadarSummary } from "./services/cooling-radar.ts";
 import { importInteractionJson, previewInteractionImport } from "./services/interaction-import";
 import { previewInteractionImportDiff } from "./services/interaction-import";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
-import { StripController } from "./panels/strip-controller";
+import { StripController, type PanelContext } from "./panels/strip-controller";
 import { updateStrip } from "./panels/person-panel";
 import { svelteDialog } from "./libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu } from "./libs/open-document";
@@ -236,8 +236,8 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         getWorkspaceStateKind: () => this.workspaceState.kind,
         emitDataChanged: (payload) => emitDataChanged(payload, this.lifecycleToken),
     });
-    readonly stripController = new StripController(
-        () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken }),
+    stripController: StripController = new StripController(
+        (): PanelContext => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
         updateStrip,
     );
     private eventCleanup: (() => void) | null = null;
@@ -278,6 +278,11 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         safePerfMark("lvct-onload-start");
         this.disposeLifecycle();
         this.disposer = new DisposerRegistry();
+        this.stripController = new StripController(
+            () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
+            updateStrip,
+        );
+        this.disposer.add(() => this.stripController.dispose());
         this.lifecycleToken = createLifecycleToken();
         const lifecycleToken = this.lifecycleToken;
         this.requestedWorkbenchView = undefined;
