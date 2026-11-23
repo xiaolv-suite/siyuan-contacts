@@ -10,10 +10,7 @@
     import { getContext, onDestroy, untrack, tick } from "svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
 
-    type OrgViewContext = IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void };
-
     let {
-        facade,
         revision = 0,
         i18n,
         onOpenOrgManager,
@@ -23,7 +20,6 @@
         onOpenGraphOrg,
         onOpenPerson,
     }: {
-        facade?: OrgViewContext;
         revision?: number;
         i18n?: Readonly<Record<string, string>>;
         onOpenOrgManager: (docId?: string) => void;
@@ -34,10 +30,11 @@
         onOpenPerson?: (docId: string) => void;
     } = $props();
 
-    // 真正从 Context 消费 IOrgContext 窄契约
-    const orgContext = getContext<OrgViewContext>(CONTACTS_CONTEXT_KEY);
-    // svelte-ignore state_referenced_locally
-    const activeOrg = facade ?? orgContext;
+    // 真正从 Context 消费 IOrgContext 窄契约！
+    const activeOrg = getContext<IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void }>(CONTACTS_CONTEXT_KEY);
+    if (!activeOrg) {
+        throw new Error("[OrgsView] 缺少必要的 IOrgContext 上下文");
+    }
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
 

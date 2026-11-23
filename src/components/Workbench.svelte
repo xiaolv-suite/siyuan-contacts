@@ -15,7 +15,7 @@
     import { createCloseScope, anyDirtyChanges } from "./close-guard";
     import LvctIcon from "./LvctIcon.svelte";
     import SettingsView from "./SettingsView.svelte";
-    import { getContext, onDestroy, onMount, setContext, tick } from "svelte";
+    import { getContext, onDestroy, onMount, tick } from "svelte";
     import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
     import { subscribeDataChangedDebounced, subscribePersonNavigation, subscribeWorkbenchNavigation } from "../libs/data-events";
@@ -35,7 +35,6 @@
     import { normalizeOrganizationProfileDraft } from "../domain/organization-profile";
 
     let {
-        facade: facadeProp,
         settings,
         preferences,
         initialView,
@@ -43,7 +42,6 @@
         onPreferencesUpdated,
         onOpenPersonDoc,
     }: {
-        facade?: ContactsPluginContext;
         settings: ContactsSettings;
         preferences: ViewPreferences;
         initialView?: WorkbenchView;
@@ -52,12 +50,12 @@
         onOpenPersonDoc: (docId: string) => void;
     } = $props();
 
-    // 优先从 context 消费 ContactsPluginContext 窄契约，缺失时回退 props
-    const contextFacade = getContext<ContactsPluginContext>(CONTACTS_CONTEXT_KEY);
-    // svelte-ignore state_referenced_locally
-    const facade = (facadeProp ?? contextFacade) as ContactsPluginFacade;
-    // svelte-ignore state_referenced_locally
-    setContext(CONTACTS_CONTEXT_KEY, facade);
+    // 真正从 Context 消费 ContactsPluginContext 窄契约
+    const context = getContext<ContactsPluginContext>(CONTACTS_CONTEXT_KEY);
+    if (!context) {
+        throw new Error("[Workbench] 缺少必要的 ContactsPluginContext 上下文");
+    }
+    const facade = context as unknown as ContactsPluginFacade;
 
     type ViewId = WorkbenchView;
     const validViewIds: readonly ViewId[] = ["home", "people", "graph", "orgs", "settings"];
@@ -541,7 +539,7 @@
             const docIdSet = new Set(focus.memberDocIds);
             const source = peopleOrder.length > 0 ? peopleOrder : await facade.listContacts().catch(() => []);
             if (!lifecycleToken.isAlive()) return;
-            targetItemIds = source.filter((p) => docIdSet.has(p.docId)).map((p) => p.itemId);
+            targetItemIds = source.filter((p: any) => docIdSet.has(p.docId)).map((p: any) => p.itemId);
         }
 
         peopleFocusIds = targetItemIds;
@@ -942,7 +940,7 @@
                         }
                         if (details.aliases.trim()) {
                             const existingAliases = await facade.listPersonAliases(person.docId);
-                            const existing = new Set(existingAliases.map((alias) => alias.alias.trim().toLocaleLowerCase()));
+                            const existing = new Set(existingAliases.map((alias: any) => alias.alias.trim().toLocaleLowerCase()));
                             const aliases = details.aliases.split(/[、,，\n]/).map((alias) => alias.trim()).filter(Boolean);
                             for (const alias of aliases) {
                                 const key = alias.toLocaleLowerCase();
@@ -974,7 +972,6 @@
                 />
             {:else if current === "orgs"}
                 <OrgsView
-                    {facade}
                     revision={dataRevision}
                     i18n={facade.i18n}
                     onOpenOrgManager={(docId) => void openOrganization(docId)}

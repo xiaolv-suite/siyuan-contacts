@@ -40,7 +40,6 @@
 
 {#if workspaceState.kind === "ready" && settings}
     <Workbench
-        {facade}
         {settings}
         {preferences}
         {initialView}
