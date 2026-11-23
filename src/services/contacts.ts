@@ -372,8 +372,10 @@ export interface ContactCreationPreview {
 }
 
 export class ContactNameAmbiguityError extends Error {
-    constructor(readonly preview: ContactCreationPreview) {
+    readonly preview: ContactCreationPreview;
+    constructor(preview: ContactCreationPreview) {
         super(`联系人「${preview.name}」已存在同名候选，请选择具体文档或明确创建独立人物；未自动收编`);
+        this.preview = preview;
         this.name = "ContactNameAmbiguityError";
     }
 }
@@ -387,8 +389,10 @@ export interface ContactCreationRequest {
 }
 
 export class ContactCreationError extends Error {
-    constructor(message: string, readonly request: ContactCreationRequest, options?: ErrorOptions) {
+    readonly request: ContactCreationRequest;
+    constructor(message: string, request: ContactCreationRequest, options?: ErrorOptions) {
         super(`${message}；原请求 ${request.checkpoint.requestId}${request.checkpoint.docId ? `，人物文档 ${request.checkpoint.docId}` : ""} 已保留，请核实后续做`, options);
+        this.request = request;
         this.name = "ContactCreationError";
     }
 }

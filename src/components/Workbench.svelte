@@ -50,12 +50,11 @@
         onOpenPersonDoc: (docId: string) => void;
     } = $props();
 
-    // 真正从 Context 消费 ContactsPluginContext 窄契约
-    const context = getContext<ContactsPluginContext>(CONTACTS_CONTEXT_KEY);
-    if (!context) {
+    // 真正从 Context 消费 ContactsPluginContext 窄契约（零强转！）
+    const facade = getContext<ContactsPluginContext>(CONTACTS_CONTEXT_KEY);
+    if (!facade) {
         throw new Error("[Workbench] 缺少必要的 ContactsPluginContext 上下文");
     }
-    const facade = context as unknown as ContactsPluginFacade;
 
     type ViewId = WorkbenchView;
     const validViewIds: readonly ViewId[] = ["home", "people", "graph", "orgs", "settings"];

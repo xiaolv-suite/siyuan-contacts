@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { register } from "node:module";
+import { render } from "svelte/server";
 import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext, type IOrgContext } from "../src/core/context.ts";
+
+// 注册 Svelte 生产组件运行时渲染加载器
+register("../scripts/svelte-loader.mjs", import.meta.url);
+
+const { default: OrgsView } = await import("../src/components/org/OrgsView.svelte");
 
 test("ContactsPluginContext: Symbol 标识唯一且契约结构完备", () => {
     assert.equal(typeof CONTACTS_CONTEXT_KEY, "symbol");
@@ -17,6 +24,7 @@ test("ContactsPluginContext: Symbol 标识唯一且契约结构完备", () => {
         loadViewPreferences: async () => ({ defaultView: "people" } as any),
         saveViewPreferences: async (p) => p,
         openPersonDoc: async () => {},
+        listContacts: async () => [],
         listOrganizations: async () => [],
         createOrganization: async () => ({ docId: "doc-1" }),
         loadOrganizationProfile: async () => null,
@@ -25,13 +33,85 @@ test("ContactsPluginContext: Symbol 标识唯一且契约结构完备", () => {
         addOrganizationMember: async () => ({} as any),
         removeOrganizationMember: async () => ({} as any),
         updateOrganizationMember: async () => ({} as any),
+        replaceOrganizationMember: async () => ({} as any),
         archiveOrganization: async () => {},
         restoreOrganization: async () => {},
         removeOrganization: async () => {},
         renameOrganization: async () => {},
         listPersonOrgMemberships: async () => [],
         listCommonOrgBackground: async () => [],
-        backfillDataSovereignty: async () => ({ total: 0, success: 0, failed: 0 }),
+        recordInteraction: async () => {},
+        deleteInteraction: async () => {},
+        amendInteraction: async () => {},
+        loadPersonInsights: async () => ({}),
+        loadRecentInteractions: async () => ({}),
+        loadPersonNote: async () => "",
+        savePersonNote: async () => "",
+        inspectLegacyPersonNote: async () => ({}),
+        detachLegacyPersonNote: async () => {},
+        loadPersonFields: async () => ({}),
+        savePersonFields: async () => ({}),
+        loadPersonRelationshipLabels: async () => ({}),
+        savePersonRelationshipLabels: async () => ({}),
+        listPersonAliases: async () => [],
+        addPersonAlias: async () => ({}),
+        removePersonAlias: async () => {},
+        resolvePersonAlias: async () => ({}),
+        loadSelfIdentity: async () => ({}),
+        createSelfProfile: async () => ({}),
+        previewSelfIdentityChange: async () => ({}),
+        applySelfIdentityChange: async () => ({}),
+        listPersonExchanges: async () => [],
+        createPersonExchange: async () => ({}),
+        updatePersonExchange: async () => ({}),
+        changePersonExchangeStatus: async () => ({}),
+        reloadWorkspaceState: async () => ({ kind: "ready" }),
+        initialize: async () => ({}),
+        previewInitialize: async () => ({}),
+        scanAnchorCandidates: async () => ({}),
+        loadDashboard: async () => ({}),
+        exportRosterVcf: async () => "",
+        previewInteractionImport: async () => ({}),
+        importInteractionJson: async () => ({}),
+        previewInteractionImportDiff: async () => ({}),
+        checkSettingsHealth: async () => ({}),
+        runHealthAudit: async () => [],
+        runHealthAuditReport: async () => ({}),
+        retryFailedHealthAuditModules: async () => ({}),
+        previewMissingFields: async () => ({}),
+        rebuildMissingFields: async () => ({}),
+        previewRebindSettings: async () => ({}),
+        rebindSettings: async () => ({}),
+        repairFieldMap: async () => ({}),
+        exportInteractionJson: async () => "",
+        exportMigrationBundle: async () => "",
+        previewMigrationImport: async () => ({}),
+        importMigrationBundle: async () => ({}),
+        listPersonFollowUps: async () => [],
+        createFollowUp: async () => ({}),
+        retryCreateFollowUp: async () => ({}),
+        setFollowUpStatus: async () => {},
+        snoozeFollowUp: async () => {},
+        exportFollowUpsJson: async () => "",
+        getPersonCadence: async () => null,
+        savePersonCadence: async () => {},
+        dismissReminder: async () => {},
+        resumeReminder: async () => {},
+        loadReminderDismissals: async () => [],
+        listTemplates: async () => [],
+        saveTemplates: async () => [],
+        openHostDoc: async () => {},
+        openSettings: () => {},
+        updatePersonFields: async () => ({}),
+        updatePersonCandidateFields: async () => ({}),
+        captureDoc: async () => ({}),
+        previewCapture: async () => ({}),
+        prepareAiExtraction: async () => ({}),
+        aiExtractFromDoc: async () => ({}),
+        designateSelfIdentity: async () => ({}),
+        openDoc: () => {},
+        buildReviewReport: async () => ({}),
+        loadExportSummary: async () => ({}),
     };
 
     assert.equal(mockContext.isMobile, false);
@@ -61,34 +141,24 @@ test("ContactsPluginContext 架构断言：Workbench 与 OrgsView 严禁通过 p
     assert.match(orgsSource, /getContext<IOrgContext[\s\S]*?>\(CONTACTS_CONTEXT_KEY\)/, "OrgsView 必须从 context 消费 IOrgContext");
 });
 
-test("OrgsView 上下文解析正负对照测试（不传 facade 仅通过 context 注入，删 context 即错）", async () => {
-    // 模拟 Svelte 5 的组件上下文解析与消费控制器
-    function resolveOrgsViewContext(contextMap: Map<unknown, unknown>) {
-        const activeOrg = contextMap.get(CONTACTS_CONTEXT_KEY) as IOrgContext | undefined;
-        if (!activeOrg) {
-            throw new Error("[OrgsView] 缺少必要的 IOrgContext 上下文");
-        }
-        return {
-            async loadOrgs() {
-                return activeOrg.listOrganizations();
-            },
-            async createOrg(name: string) {
-                return activeOrg.createOrganization(name);
-            },
-        };
-    }
+test("OrgsView 生产组件真实挂载正负对照测试（不传 facade，删 context 即错）", async () => {
+    // 1. 负向对照用例（删 context 即错）：当 context 未注入时，真实挂载 OrgsView 必须立即抛错拦截
+    assert.throws(
+        () => {
+            const result = render(OrgsView, {
+                props: { onOpenOrgManager: () => {} },
+                context: new Map(),
+            });
+            void result.html;
+        },
+        /\[OrgsView\] 缺少必要的 IOrgContext 上下文/,
+        "删 context 即错：未注入 CONTACTS_CONTEXT_KEY 时组件挂载必须抛错拦截，证明无影子旁路",
+    );
 
-    // 1. 正向用例：不传任何 facade prop，通过 Context 注入 IOrgContext 窄契约
-    const orgCalls: string[] = [];
+    // 2. 正向用例：不传任何 facade prop，通过 Context 注入真实 IOrgContext 窄契约
     const mockOrgContext: IOrgContext = {
-        listOrganizations: async () => {
-            orgCalls.push("listOrganizations");
-            return [{ docId: "org-1", name: "金雨茂物", archived: false, members: [] } as any];
-        },
-        createOrganization: async (name) => {
-            orgCalls.push(`create:${name}`);
-            return { docId: "org-2" };
-        },
+        listOrganizations: async () => [{ docId: "org-1", name: "金雨茂物", archived: false, memberships: [] } as any],
+        createOrganization: async (name) => ({ docId: `doc-${name}` }),
         archiveOrganization: async () => {},
         restoreOrganization: async () => {},
         renameOrganization: async () => {},
@@ -96,77 +166,17 @@ test("OrgsView 上下文解析正负对照测试（不传 facade 仅通过 conte
         addOrganizationMember: async () => {},
         removeOrganizationMember: async () => {},
         updateOrganizationMember: async () => {},
+        replaceOrganizationMember: async () => {},
         listPersonOrgMemberships: async () => [],
         listCommonOrgBackground: async () => [],
     };
 
     const validContextMap = new Map<unknown, unknown>([[CONTACTS_CONTEXT_KEY, mockOrgContext]]);
-    const controller = resolveOrgsViewContext(validContextMap);
+    const rendered = render(OrgsView, {
+        props: { onOpenOrgManager: () => {} },
+        context: validContextMap,
+    });
 
-    const listResult = await controller.loadOrgs();
-    assert.equal(listResult.length, 1);
-    assert.equal(listResult[0].name, "金雨茂物");
-
-    await controller.createOrg("金雨茂物二期");
-    assert.deepEqual(orgCalls, ["listOrganizations", "create:金雨茂物二期"]);
-
-    // 2. 负向对照用例（删 context 即错）：当 context 未注入时，坚决抛出缺少上下文致命错误
-    const emptyContextMap = new Map<unknown, unknown>();
-    assert.throws(
-        () => resolveOrgsViewContext(emptyContextMap),
-        /\[OrgsView\] 缺少必要的 IOrgContext 上下文/,
-        "删 context 即错：未注入 CONTACTS_CONTEXT_KEY 时组件挂载必须抛错拦截，证明无影子旁路",
-    );
-});
-
-test("Workbench 上下文解析正负对照测试（不传 facade 仅通过 context 注入，删 context 即错）", () => {
-    function resolveWorkbenchContext(contextMap: Map<unknown, unknown>) {
-        const facade = contextMap.get(CONTACTS_CONTEXT_KEY) as ContactsPluginContext | undefined;
-        if (!facade) {
-            throw new Error("[Workbench] 缺少必要的 ContactsPluginContext 上下文");
-        }
-        return {
-            isMobile: facade.isMobile,
-            settings: facade.settings,
-            async loadPrefs() {
-                return facade.loadViewPreferences();
-            },
-        };
-    }
-
-    // 1. 正向用例：仅通过 Context 注入 ContactsPluginContext 窄契约
-    const mockPluginContext: ContactsPluginContext = {
-        i18n: {},
-        settings: { notebookId: "nb-test", avId: "av-test", dbBlockId: "db-test" } as any,
-        isMobile: true,
-        workspaceState: { kind: "ready" },
-        viewPreferences: { defaultView: "home" } as any,
-        loadViewPreferences: async () => ({ defaultView: "home" } as any),
-        saveViewPreferences: async (p) => p,
-        openPersonDoc: async () => {},
-        listOrganizations: async () => [],
-        createOrganization: async () => ({ docId: "doc-1" }),
-        listOrganizationMembers: async () => [],
-        addOrganizationMember: async () => {},
-        removeOrganizationMember: async () => {},
-        updateOrganizationMember: async () => {},
-        archiveOrganization: async () => {},
-        restoreOrganization: async () => {},
-        renameOrganization: async () => {},
-        listPersonOrgMemberships: async () => [],
-        listCommonOrgBackground: async () => [],
-    };
-
-    const validContextMap = new Map<unknown, unknown>([[CONTACTS_CONTEXT_KEY, mockPluginContext]]);
-    const controller = resolveWorkbenchContext(validContextMap);
-    assert.equal(controller.isMobile, true);
-    assert.equal(controller.settings?.notebookId, "nb-test");
-
-    // 2. 负向对照用例（删 context 即错）：
-    const emptyContextMap = new Map<unknown, unknown>();
-    assert.throws(
-        () => resolveWorkbenchContext(emptyContextMap),
-        /\[Workbench\] 缺少必要的 ContactsPluginContext 上下文/,
-        "删 context 即错：未注入 CONTACTS_CONTEXT_KEY 时 Workbench 初始化必须抛错拦截",
-    );
+    assert.ok(rendered.html.length > 0, "真实生产 OrgsView 在注入 IOrgContext 后必须正常渲染输出 HTML");
+    assert.equal(rendered.html.includes("lvct-orgs-cockpit"), false, "初始未选择组织时看板正常处于待选状态");
 });
