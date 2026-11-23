@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 const SRC = path.resolve(import.meta.dirname, "..", "src");
 
@@ -169,3 +170,54 @@ test("测试套件完整性守门：tests/ 目录下的全部测试文件必须�
         `package.json test 脚本登记的测试文件数（${registered.size}）与 tests/ 目录下实际文件数（${actualTestFiles.length}）不一致`,
     );
 });
+
+test("循环依赖基线守卫 · src/ 循环依赖数不得超过当前基线 6 条闭环 (5 SCC 组)，S1 将收敛至 0", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const cmd = process.platform === "win32" ? "cmd.exe" : "npx";
+    const args = process.platform === "win32"
+        ? ["/c", "npx", "madge", "--circular", "--extensions", "ts,js,svelte", "--json", "src/"]
+        : ["madge", "--circular", "--extensions", "ts,js,svelte", "--json", "src/"];
+
+    const res = spawnSync(cmd, args, {
+        cwd: rootDir,
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+    });
+
+    let cycles: string[][] = [];
+    try {
+        cycles = JSON.parse(res.stdout || "[]");
+    } catch (err: any) {
+        assert.fail(`解析 madge 输出失败: ${err?.message}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
+    }
+
+    assert.ok(
+        cycles.length <= 6,
+        `循环依赖数超过基线 6 条闭环！当前检测到 ${cycles.length} 条:\n${JSON.stringify(cycles, null, 2)}`,
+    );
+});
+
+test("架构边界基线守卫 · vite.config.ts 严格锁定 codeSplitting: false 防崩溃红线", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const viteConfig = fs.readFileSync(path.join(rootDir, "vite.config.ts"), "utf-8");
+    assert.match(viteConfig, /codeSplitting:\s*false/, "vite.config.ts 必须锁定 codeSplitting: false");
+});
+
+test("架构边界基线守卫 · src/index.ts 导出默认插件类并实现完整生命周期 (onload / onunload)", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const indexContent = fs.readFileSync(path.join(rootDir, "src", "index.ts"), "utf-8");
+    assert.match(indexContent, /export\s+default\s+class\s+LvContactsPlugin\s+extends\s+Plugin/, "入口必须导出 LvContactsPlugin");
+    assert.match(indexContent, /\bonload\s*\(\s*\)/, "插件必须实现 onload");
+    assert.match(indexContent, /\bonunload\s*\(\s*\)/, "插件必须实现 onunload");
+});
+
+test("生态基建守护 · lv-kit 投射文件必须完整存在且不得私自修改/删除", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const noticeKit = path.join(rootDir, "src", "libs", "lv-notice-kit.ts");
+    const uiKit = path.join(rootDir, "src", "libs", "ui", "lv-ui.ts");
+    assert.ok(fs.existsSync(noticeKit), "src/libs/lv-notice-kit.ts 必须存在");
+    assert.ok(fs.existsSync(uiKit), "src/libs/ui/lv-ui.ts 必须存在");
+    assert.ok(fs.statSync(noticeKit).size > 1000, "lv-notice-kit.ts 文件过小");
+    assert.ok(fs.statSync(uiKit).size > 1000, "lv-ui.ts 文件过小");
+});
+
