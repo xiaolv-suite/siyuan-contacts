@@ -30,7 +30,8 @@ import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import { translateText } from "../domain/translation";
 import { extractNormalizedRegion } from "../domain/region";
 import { CITY_TOPIC_ATTR } from "../domain/city-topic";
-import { querySql, assertSafeBlockId } from "../api/client";
+import { assertSafeBlockId } from "../api/client";
+import { sqlCoalescer } from "../api/sql-coalescer";
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model";
 import type { ContactSummary } from "../domain/person";
@@ -167,17 +168,13 @@ export async function updateStrip(context: PanelContext, protyle: ProtyleLike, r
 
             // 检查是否为城市人脉实体专题文档
             assertSafeBlockId(rootId, "rootId");
-            const cityRows = await querySql<unknown>(
-                `SELECT content, ial FROM blocks WHERE id = '${rootId}' AND type = 'd' AND ial LIKE '%${CITY_TOPIC_ATTR}="%' LIMIT 1`,
-            ).catch(() => []);
+            const cityRecord = await sqlCoalescer.queryBlockRecord(rootId).catch(() => null);
             if (!isCurrent()) return;
-            if (cityRows.length > 0) {
+            if (cityRecord && cityRecord.ial.includes(`${CITY_TOPIC_ATTR}="`)) {
                 registerRelatedDocId(rootId);
-                const row = cityRows[0] as { ial?: unknown; content?: string };
-                const ialStr = typeof row.ial === "string" ? row.ial : (row.ial && typeof row.ial === "object" ? JSON.stringify(row.ial) : "");
+                const ialStr = cityRecord.ial;
                 const match = ialStr.match(new RegExp(`${CITY_TOPIC_ATTR}="([^"]+)"`));
-                const objVal = typeof row.ial === "object" && row.ial ? (row.ial as Record<string, unknown>)[CITY_TOPIC_ATTR] : undefined;
-                const cityName = match?.[1] || (objVal ? String(objVal) : row.content) || "未知";
+                const cityName = match?.[1] || cityRecord.content || "未知";
                 const cityContactsCount = roster.filter((p) => extractNormalizedRegion(p).city === cityName).length;
                 const strip = buildCityStrip(context, protyle, cityName, cityContactsCount);
                 const title = protyle.element.querySelector(".protyle-title");

@@ -22,7 +22,7 @@
         MessageSquare,
         FileText,
     } from "@lucide/svelte";
-    import { querySql, assertKernelRecord } from "../../api/client";
+    import { queryBlocksIal } from "../../api/sql-coalescer";
     import { lvTicker, lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
     import { formatBirthdayDisplay } from "../../domain/occasions";
     import { organizationIalAttributes } from "../../domain/organization-operations";
@@ -726,18 +726,13 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         const validIds = [...new Set(docIds.filter((id): id is string => Boolean(id)))];
         if (validIds.length === 0) return;
         try {
-            const inList = validIds.map((id) => `'${id}'`).join(",");
-            const rows = await querySql<unknown>(`SELECT id, ial FROM blocks WHERE id IN (${inList}) AND type = 'd'`);
-            if (!Array.isArray(rows)) return;
+            const ialMap = await queryBlocksIal(validIds);
             const map = new Map<string, string>();
-            for (const r of rows) {
+            for (const [id, ial] of ialMap) {
                 try {
-                    const rec = assertKernelRecord("/api/query/sql", r);
-                    if (typeof rec.id === "string" && typeof rec.ial === "string") {
-                        const attrs = organizationIalAttributes(rec.ial);
-                        const av = attrs["custom-lvct-avatar"] || attrs["icon"];
-                        if (av) map.set(rec.id, av);
-                    }
+                    const attrs = organizationIalAttributes(ial);
+                    const av = attrs["custom-lvct-avatar"] || attrs["icon"];
+                    if (av) map.set(id, av);
                 } catch {}
             }
             if (map.size > 0 && alive && data) {

@@ -1,6 +1,6 @@
 <script lang="ts">
     /** 联系人视图：未过滤名册渐进读取，搜索与筛选共用本地投影；详情弹窗由 Workbench 统一承载 */
-    import { querySql, assertKernelRecord } from "../../api/client";
+    import { queryBlocksIal } from "../../api/sql-coalescer";
     import { organizationIalAttributes } from "../../domain/organization-operations";
     import { batchUpdateContacts, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
     import type { ContactPage } from "../../services/contacts";
@@ -1380,18 +1380,13 @@
         if (missing.length === 0) return;
         const docIds = missing.map((c) => c.docId);
         try {
-            const inList = [...new Set(docIds)].map((id) => `'${id}'`).join(",");
-            const rows = await querySql<unknown>(`SELECT id, ial FROM blocks WHERE id IN (${inList}) AND type = 'd'`);
-            if (!Array.isArray(rows)) return;
+            const ialMap = await queryBlocksIal(docIds);
             const map = new Map<string, string>();
-            for (const r of rows) {
+            for (const [id, ial] of ialMap) {
                 try {
-                    const rec = assertKernelRecord("/api/query/sql", r);
-                    if (typeof rec.id === "string" && typeof rec.ial === "string") {
-                        const attrs = organizationIalAttributes(rec.ial);
-                        const av = attrs["custom-lvct-avatar"] || attrs["icon"];
-                        if (av) map.set(rec.id, av);
-                    }
+                    const attrs = organizationIalAttributes(ial);
+                    const av = attrs["custom-lvct-avatar"] || attrs["icon"];
+                    if (av) map.set(id, av);
                 } catch {}
             }
             if (map.size > 0 && peopleAlive) {

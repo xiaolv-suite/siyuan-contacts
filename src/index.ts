@@ -162,6 +162,7 @@ import { svelteDialog } from "./libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu } from "./libs/open-document";
 import { emitDataChanged, emitWorkspaceState, requestWorkbenchNavigation, subscribeDataChanged } from "./libs/data-events";
 import { DisposerRegistry } from "./libs/disposer";
+import { queryBlockIal } from "./api/sql-coalescer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal, backfillAllPersonDocuments } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
@@ -1633,11 +1634,9 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
 
     async loadPersonAvatar(personDocId: string): Promise<string> {
         await flushBlockIndex();
-        const safeDocId = personDocId.replace(/'/g, "''");
-        const rows = await querySql<unknown>(`SELECT ial FROM blocks WHERE id = '${safeDocId}' AND type = 'd' LIMIT 1`);
-        if (!rows.length) return "";
-        const row = assertKernelRecord("/api/query/sql", rows[0]);
-        const attrs = organizationIalAttributes(typeof row.ial === "string" ? row.ial : "");
+        const ial = await queryBlockIal(personDocId);
+        if (!ial) return "";
+        const attrs = organizationIalAttributes(ial);
         return attrs["custom-lvct-avatar"] || attrs["icon"] || "";
     }
 
@@ -1696,17 +1695,14 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
 
     async loadPersonChannels(personDocId: string): Promise<ContactChannel[]> {
         await flushBlockIndex();
-        const safeDocId = personDocId.replace(/'/g, "''");
-        const rows = await querySql<unknown>(`SELECT ial FROM blocks WHERE id = '${safeDocId}' AND type = 'd' LIMIT 1`);
+        const ial = await queryBlockIal(personDocId);
         let fromAttrs: ContactChannel[] = [];
-        if (rows.length) {
-            const row = assertKernelRecord("/api/query/sql", rows[0]);
+        if (ial) {
             let attrs: Record<string, string> = {};
             try {
-                attrs = organizationIalAttributes(typeof row.ial === "string" ? row.ial : "");
+                attrs = organizationIalAttributes(ial);
             } catch {
-                const ialStr = typeof row.ial === "string" ? row.ial : "";
-                const m = ialStr.match(/custom-lvct-channels="([^"]*)"/);
+                const m = ial.match(/custom-lvct-channels="([^"]*)"/);
                 if (m) attrs["custom-lvct-channels"] = m[1];
             }
             const raw = attrs["custom-lvct-channels"];
