@@ -1,6 +1,6 @@
 /**
  * 小驴人脉（siyuan-contacts）隔离式全真实思源浏览器 E2E 验收脚本
- * 
+ *
  * 符合 channel/live-acceptance 与 step 124 终放行契约：
  * 1) 桌面 0 态纯 Playwright 真点小驴罗盘与「人脉」磁贴打开工作台，测向导初始化/新建联系人/保存回读与组织视图切换；
  * 2) 390×844 访问原生移动前端 /stage/build/mobile/ 验证移动端全屏面板可见；
@@ -143,7 +143,7 @@ async function main() {
         await waitUntil(() => fs.existsSync(confPath), "读取 conf.json", 10000);
         const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
         token = conf.api?.token || conf.accessAuthCode || "";
-        console.log(`🔑 内核已就绪，Token: ${token.slice(0, 6)}...`);
+        console.log("🔑 隔离思源内核已就绪，认证配置完成");
 
         // 设置集市信任并激活插件（包含 desktop 与 mobile 前端）
         await kernelApi("/api/setting/setBazaar", { trust: true });
