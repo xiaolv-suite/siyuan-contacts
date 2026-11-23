@@ -11,3 +11,8 @@ scripts/e2e/shots/
 output/
 .jeikcode/codegraph/
 .tasks/
+
+# Spike runtime artifacts
+scripts/spike/*.json
+!scripts/spike/archive/*.json
+

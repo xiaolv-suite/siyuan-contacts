@@ -31,7 +31,6 @@
         EyeOff,
         Shield,
         ContactRound,
-        User,
         Layers,
         Flag,
         Clock,
@@ -41,8 +40,6 @@
         CreditCard,
         Trash2,
         Edit3,
-        Maximize2,
-        Upload,
         Quote,
     } from "@lucide/svelte";
     import { processAvatarFile, processBusinessCardFile, resolveAvatarUrl } from "../../shared/avatar-processor.ts";
@@ -80,10 +77,11 @@ import StatusNotice from "../StatusNotice.svelte";
     import { formatBirthdayDisplay, nextBirthday } from "../../domain/occasions";
     import { createCloseScope, useCloseGuard } from "../close-guard";
     import { translateText } from "../../domain/translation";
-    import PersonPicker from "./PersonPicker.svelte";
-import MiniRelationRadar from "./MiniRelationRadar.svelte";
+import PersonBusinessCardSection from "./detail/PersonBusinessCardSection.svelte";
+import PersonOrgCommonSection from "./detail/PersonOrgCommonSection.svelte";
+import PersonRelationsTab from "./detail/PersonRelationsTab.svelte";
+import type { PickerItem } from "./PersonPicker.svelte";
 import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/connections-discovery.ts";
-    import type { PickerItem } from "./PersonPicker.svelte";
     import { dueLabel, hasFollowUpDraft } from "../../domain/followups";
     import type { FollowUpItem, SnoozeOption } from "../../domain/followups";
     import { newFollowUpRequestId } from "../../services/followups";
@@ -436,8 +434,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         hint: [person.group, person.phone || person.email, ...person.tags].filter(Boolean).join(" · "),
         keywords: `${person.phone} ${person.wechat} ${person.email}`.toLowerCase(),
     })));
-    let relationPicker: { openPicker: () => void } | undefined = $state(undefined);
-    let relationViewMode = $state<"radar" | "list">("radar");
     let busy: boolean = $state(false);
     let errorText: string = $state("");
     let noteText: string = $state("");
@@ -4652,92 +4648,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     </section>
 
     <!-- 🪪 实体名片档案卡片模块 -->
-    <section class="lvct-detail__section lvct-detail__business-card-section">
-        <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <div class="fn__flex" style="align-items: center; gap: 6px;">
-                <CreditCard size={14} style="color: var(--lv-brand, #ea580c);" />
-                <h4 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--lvct-text-1);">实体纸质名片</h4>
-            </div>
-            {#if businessCardUrl}
-                <div class="fn__flex" style="align-items: center; gap: 6px;">
-                    <button
-                        type="button"
-                        class="b3-button b3-button--outline b3-button--small font-size-11"
-                        style="padding: 2px 7px;"
-                        onclick={() => (cardViewerOpen = true)}
-                    >
-                        <Maximize2 size={12} /> 查看大图
-                    </button>
-                    <button
-                        type="button"
-                        class="b3-button b3-button--outline b3-button--small font-size-11"
-                        style="padding: 2px 7px;"
-                        onclick={() => cardFileInput?.click()}
-                        disabled={cardSaving}
-                    >
-                        <Upload size={12} /> 更换
-                    </button>
-                    <button
-                        type="button"
-                        class="b3-button b3-button--text b3-button--small font-size-11 lvct-text-danger"
-                        style="padding: 2px 7px;"
-                        onclick={handleDeleteBusinessCard}
-                        disabled={cardSaving}
-                        aria-label="删除名片图片"
-                    >
-                        <Trash2 size={12} />
-                    </button>
-                </div>
-            {/if}
-        </div>
-
-        <input
-            type="file"
-            accept="image/*"
-            style="display: none;"
-            bind:this={cardFileInput}
-            onchange={handleBusinessCardUpload}
-        />
-
-        {#if cardError}
-            <div class="ft__smaller lvct-text-danger" style="margin-bottom: 6px;">{cardError}</div>
-        {/if}
-
-        {#if businessCardUrl}
-            <div class="lvct-card-preview-container">
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                    class="lvct-card-preview-box"
-                    onclick={() => (cardViewerOpen = true)}
-                    title="点击放大查看名片大图"
-                >
-                    <img src={businessCardUrl} alt="纸质名片" class="lvct-card-preview-img" />
-                    <div class="lvct-card-preview-overlay">
-                        <Maximize2 size={16} />
-                        <span>点击放大查看名片</span>
-                    </div>
-                </div>
-            </div>
-        {:else}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-                class="lvct-card-upload-dropzone"
-                onclick={() => cardFileInput?.click()}
-                title="点击选择名片照片上传"
-            >
-                <div class="lvct-card-upload-inner">
-                    <CreditCard size={14} style="color: var(--lvct-text-3);" />
-                    <span class="lvct-card-upload-title" style="margin: 0; font-size: 12px;">上传纸质名片照片</span>
-                    <span class="lvct-card-upload-desc" style="font-size: 11px;">（支持 PNG/JPG/WebP 高清压缩查阅）</span>
-                </div>
-            </div>
-        {/if}
-        {#if copyFieldError}
-            <p class="b3-label b3-label--error ft__smaller" style="margin: 8px 0 0;">{copyFieldError}</p>
-        {/if}
-    </section>
+    <PersonBusinessCardSection
+        {businessCardUrl}
+        {cardSaving}
+        {cardError}
+        {copyFieldError}
+        onUpload={(file) => void handleBusinessCardUpload({ target: { files: [file] } } as any)}
+        onDelete={handleDeleteBusinessCard}
+        onViewLarge={() => (cardViewerOpen = true)}
+    />
 
     {#if onLoadPersonFacts && onSavePersonFacts}
         <section class="lvct-detail__section lvct-detail__person-facts">
@@ -5143,65 +5062,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     </section>
     {/if}
 
-    {#if commonOrgsSupported && commonOrgsLoading}
-    <p class="ft__smaller ft__on-surface" role="status">正在读取背景信息…</p>
-    {/if}
-    {#if commonOrgsSupported && (commonOrgs.length > 0 || commonOrgsFailed)}
-    <section class="lvct-detail__section">
-        <div class="fn__flex" style="align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-            <h4 style="margin: 0;">{text("orgCommonTitle", "共同背景")}</h4>
-            <span class="ft__smaller ft__on-surface">{text("orgCommonNote", "依据为组织成员记录；加入时间未知者只标「同组织」，不推断同期。")}</span>
-        </div>
-        {#if commonOrgsFailed}
-            <p class="ft__smaller ft__on-surface" role="alert">{text("orgCommonFailed", "共同背景读取失败。")}</p>
-            <button type="button" class="b3-button b3-button--outline" onclick={loadCommonOrgs}>重新读取共同背景</button>
-        {:else}
-            <div class="lvct-org-common-list">
-                {#each commonOrgs as entry (entry.orgDocId)}
-                    {@const isFamilyOrg = entry.orgName?.trim() === "家庭"}
-                    <div class="lvct-org-common">
-                        <div class="lvct-org-common__head">
-                            <div class="lvct-org-common__title-group">
-                                <span class="lvct-org-common__badge-icon">{isFamilyOrg ? "家" : "组"}</span>
-                                <b>{entry.orgName}</b>
-                                <span class="lvct-chip lvct-bucket--stale">{entry.peers.length} 人</span>
-                            </div>
-                            {#if onOpenOrganization}
-                                <button class="b3-button b3-button--text lvct-org-common__open-org" onclick={() => onOpenOrganization?.(entry.orgDocId)}>{text("routeOpenOrganization", "查看组织")}</button>
-                            {/if}
-                        </div>
-                        <div class="lvct-org-common__peers">
-                            {#each entry.peers as peer (peer.docId)}
-                                {@const contact = peer.contact}
-                                {@const isUnknownOverlap = peer.overlapText === "同在该组织（加入时间未知）"}
-                                {@const subLabel = isFamilyOrg && isUnknownOverlap ? "家庭成员" : isUnknownOverlap ? "同组织成员（加入时间未知）" : peer.overlapText}
-                                <div class="lvct-org-common__peer">
-                                    <span class="lvct-org-common__avatar">{(peer.name || "?").trim().slice(0, 1)}</span>
-                                    <div class="lvct-org-common__peer-info">
-                                        <div class="lvct-org-common__peer-top">
-                                            <span class="lvct-org-common__peer-name">{peer.name}</span>
-                                            <span class="lvct-chip {peer.samePeriod ? "lvct-bucket--today" : "lvct-bucket--stale"}">
-                                                {isFamilyOrg ? "家人" : peer.samePeriod ? text("orgCommonSamePeriod", "同期") : text("orgCommonSameOrg", "同组织")}
-                                            </span>
-                                        </div>
-                                        <span class="ft__smaller ft__on-surface lvct-org-common__peer-sub" title={peer.overlapText}>{subLabel}</span>
-                                    </div>
-                                    {#if contact}
-                                        <button type="button" class="b3-button b3-button--text lvct-org-common__peer-btn"
-                                            onclick={() => void (async () => {
-                                                if (!detailAlive) return;
-                                                if (onNavigateDocId) await onNavigateDocId(peer.docId);
-                                                else if (await canLeave.requestClose() && detailAlive) onNavigate(contact);
-                                            })()}>{text("orgCommonOpen", "查看详情")}</button>
-                                    {/if}
-                                </div>
-                            {/each}
-                        </div>
-                    </div>
-                {/each}
-            </div>
-        {/if}
-    </section>
+    {#if commonOrgsSupported}
+    <PersonOrgCommonSection
+        {commonOrgs}
+        {commonOrgsLoading}
+        {commonOrgsFailed}
+        onReload={loadCommonOrgs}
+        onOpenOrganization={onOpenOrganization ? (docId) => onOpenOrganization(docId) : undefined}
+        onNavigatePeer={(peer) => void (async () => {
+            if (!detailAlive) return;
+            if (onNavigateDocId) await onNavigateDocId(peer.docId);
+            else if (await canLeave.requestClose() && detailAlive && peer.contact) onNavigate(peer.contact);
+        })()}
+        {text}
+    />
     {/if}
 
     {#if onLoadRelationshipLabels && onSaveRelationshipLabels && !current.isSelf}
@@ -6466,131 +6340,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     {:else}
 
     <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
-    <section id="lvct-detail-panel-relations" role="tabpanel" aria-labelledby="lvct-detail-tab-relations" tabindex="0">
-        <div class="fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <h4 style="margin: 0;">相关人（{relatedPeople.length}）</h4>
-            {#if relatedPeople.length > 0}
-                <div class="fn__flex" style="gap: 4px;">
-                    <button
-                        type="button"
-                        class="b3-chip font-size-11"
-                        class:b3-chip--primary={relationViewMode === "radar"}
-                        onclick={() => (relationViewMode = "radar")}
-                    >📡 关系雷达</button>
-                    <button
-                        type="button"
-                        class="b3-chip font-size-11"
-                        class:b3-chip--primary={relationViewMode === "list"}
-                        onclick={() => (relationViewMode = "list")}
-                    >📋 清单</button>
-                </div>
-            {/if}
-        </div>
-        {#if othersLoading}
-            <ViewState compact loading title="正在加载相关人" />
-        {:else if othersError}
-            <ViewState compact error title="相关人加载失败" description={othersError}>
-                <button class="b3-button b3-button--outline" onclick={loadOthers}>重试</button>
-            </ViewState>
-        {:else if relatedPeople.length === 0}
-            <ViewState compact title="还没有建立关系"
-                description={candidates.length > 0 ? "选择一位联系人，建立你们之间的关系。" : "先在联系人页添加其他人物，再回来建立关系。"}>
-                {#if candidates.length > 0}
-                    <button class="b3-button b3-button--outline" onclick={() => relationPicker?.openPicker()}>选择联系人</button>
-                {:else}
-                    <button class="b3-button b3-button--outline" onclick={onClose}>返回工作台</button>
-                {/if}
-            </ViewState>
-        {:else}
-            {#if relationViewMode === "radar"}
-                <MiniRelationRadar
-                    {current}
-                    related={relatedPeople}
-                    onNavigate={(p) => void navigate(p)}
-                />
-            {/if}
-            <div class="lvct-detail__relations">
-                {#each relatedPeople as other (other.itemId)}
-                    <span class="lvct-detail__relation">
-                        <button class="lvct-detail__relation-name" onclick={() => void handleOpenPersonDoc(other.docId)}>{other.name}</button>
-                        <button
-                            class="lvct-detail__relation-remove"
-                            title="解除关系"
-                            disabled={busy}
-                            onclick={() => mutateRelationAction("remove", other)}
-                        >×</button>
-                    </span>
-                {/each}
-            </div>
-        {/if}
-
-        {#if recommendedTies.length > 0}
-            <div class="lvct-detail__recommended-ties" role="region" aria-label="潜在交集伙伴推荐">
-                <div class="lvct-detail__recommended-ties-head">
-                    <span class="lvct-detail__recommended-ties-title">
-                        <Sparkles size={13} class="lvct-icon-inline" style="color: var(--lv-brand, #ea580c);" />
-                        <b>{text("detailRecommendedTiesTitle", "潜在交集伙伴（推荐建立关联）")}</b>
-                    </span>
-                    <span class="ft__smaller ft__on-surface">{text("detailRecommendedTiesSub", "基于同场活动、共同组织或共同好友推断")}</span>
-                </div>
-                <div class="lvct-detail__recommended-ties-grid">
-                    {#each recommendedTies as tie (tie.id)}
-                        <div class="lvct-detail__tie-card">
-                            <div class="lvct-detail__tie-info">
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--text lvct-detail__tie-name"
-                                    onclick={() => void navigate(tie.targetPerson)}
-                                    title="查看画像"
-                                >
-                                    <User size={13} class="lvct-icon-inline" /> {tie.targetPerson.name}
-                                </button>
-                                <div class="lvct-detail__tie-reasons">
-                                    {#each tie.reasons as reason}
-                                        <span class="lvct-chip lvct-chip--tag font-size-11">{reason}</span>
-                                    {/each}
-                                </div>
-                            </div>
-                            <div class="lvct-detail__tie-actions">
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--small b3-button--outline lvct-detail__tie-add-btn"
-                                    disabled={busy}
-                                    onclick={() => void mutateRelationAction("add", tie.targetPerson)}
-                                    title={text("detailAddRelationHint", "与当前人物建立正式双向关联")}
-                                >
-                                    + {text("detailAddRelation", "建立关联")}
-                                </button>
-                            </div>
-                        </div>
-                    {/each}
-                </div>
-            </div>
-        {/if}
-
-        <div class="lvct-detail__add fn__flex">
-            <PersonPicker
-                bind:this={relationPicker}
-                items={relationCandidates}
-                ariaLabel="选择要添加关系的联系人"
-                placeholder={candidates.length === 0 ? "没有可添加的联系人" : "搜索并选择联系人…"}
-                emptyText={candidates.length === 0 ? "没有可添加的联系人" : "没有匹配的联系人"}
-                disabled={busy || othersLoading || !!othersError}
-                onSelect={(itemId) => {
-                    const other = others.find((item) => item.itemId === itemId);
-                    if (other) mutateRelationAction("add", other);
-                }}
-            />
-        </div>
-        <p class="ft__smaller ft__on-surface">关系为双向：添加后对方的「被相关人」列会自动出现你。</p>
-        {#if pendingRelationProjections.length > 0}
-            <div role="alert" class="lvct-form__error">
-                <p>{text("relationProjectionPending", "关系事实已保存，但部分文档投影尚未核实。")}</p>
-                <ul>{#each pendingRelationProjections as item (item.docId)}<li>{item.docId}：{item.message}</li>{/each}</ul>
-                <button type="button" class="b3-button b3-button--outline" disabled={busy} onclick={retryRelatedDocuments}>{text("relationProjectionRetry", "只重试未完成文档")}</button>
-            </div>
-        {/if}
-    </section>
+    <PersonRelationsTab
+        {current}
+        {relatedPeople}
+        {others}
+        {candidates}
+        {relationCandidates}
+        {recommendedTies}
+        {pendingRelationProjections}
+        {othersLoading}
+        {othersError}
+        {busy}
+        onLoadOthers={loadOthers}
+        onNavigate={(p) => void navigate(p)}
+        onOpenPersonDoc={(docId) => void handleOpenPersonDoc(docId)}
+        onClose={onClose}
+        onMutateRelation={(action, target) => void mutateRelationAction(action, target)}
+        onRetryProjections={retryRelatedDocuments}
+        {text}
+    />
     {/if}
 
     {#if errorText}
