@@ -161,6 +161,7 @@ import { handleProtyleEvent, handleProtyleDestroy, type PanelContext } from "./p
 import { svelteDialog } from "./libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu } from "./libs/open-document";
 import { emitDataChanged, emitWorkspaceState, requestWorkbenchNavigation, subscribeDataChanged } from "./libs/data-events";
+import { DisposerRegistry } from "./libs/disposer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal, backfillAllPersonDocuments } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
@@ -242,6 +243,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     private readonly tabDisposers = new Set<() => void>();
     private readonly tabMounts = new Map<Element, LifecycleToken>();
     private readonly ownedDialogDisposers = new Set<() => void>();
+    private disposer = new DisposerRegistry();
     private eventCleanup: (() => void) | null = null;
     private noticeHubCleaner?: () => void;
     private backupCleaner?: () => void;
@@ -279,6 +281,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     async onload() {
         safePerfMark("lvct-onload-start");
         this.disposeLifecycle();
+        this.disposer = new DisposerRegistry();
         this.lifecycleToken = createLifecycleToken();
         const lifecycleToken = this.lifecycleToken;
         this.requestedWorkbenchView = undefined;
@@ -694,46 +697,77 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     }
 
     private disposeLifecycle(): void {
-        this.cancelScheduledFamilyInit();
-        cancelIdleDataSovereigntyAutoHeal();
-        this.omnisearchCleaner?.();
-        this.omnisearchCleaner = undefined;
-        this.launchpadCleaner?.();
-        this.launchpadCleaner = undefined;
-        this.backupCleaner?.();
-        this.backupCleaner = undefined;
-        this.noticeHubCleaner?.();
-        this.noticeHubCleaner = undefined;
-        const lifecycleToken = this.lifecycleToken;
-        lifecycleToken.invalidate();
-        this.preferencesActive = false;
-        this.preferencesEpoch += 1;
-        this.dataChangeRequest += 1;
-        this.workspaceStateReloadVersion += 1;
-        this.workspaceStateReloadPromise = null;
-        this.requestedWorkbenchView = undefined;
-        this.preferenceRequests.dispose();
-        this.layoutReady = false;
-        window.clearTimeout(this.dataChangeTimer);
-        window.clearTimeout(this.startupTimer);
-        window.clearTimeout(this.viewRequestTimer);
-        this.dataChangeTimer = 0;
-        this.startupTimer = 0;
-        this.viewRequestTimer = 0;
-        disposeExternalBridge();
-        const eventCleanup = this.eventCleanup;
-        this.eventCleanup = null;
-        eventCleanup?.();
-        for (const dispose of [...this.tabDisposers]) dispose();
-        for (const dispose of [...this.ownedDialogDisposers]) dispose();
-        const workbenchDialog = this.workbenchDialog;
-        const dialogInstance = this.dialogInstance;
-        this.workbenchDialog = null;
-        this.dialogInstance = null;
-        this.workbenchDialogToken?.invalidate();
-        this.workbenchDialogToken = null;
-        if (dialogInstance) unmount(dialogInstance);
-        workbenchDialog?.destroy();
+        const d = this.disposer;
+        if (d.isDisposed) return;
+
+        // 依依赖关系逆序注册，由 DisposerRegistry LIFO 栈式保证释放顺序与错误隔离
+        d.add(() => {
+            const workbenchDialog = this.workbenchDialog;
+            const dialogInstance = this.dialogInstance;
+            this.workbenchDialog = null;
+            this.dialogInstance = null;
+            this.workbenchDialogToken?.invalidate();
+            this.workbenchDialogToken = null;
+            if (dialogInstance) unmount(dialogInstance);
+            workbenchDialog?.destroy();
+        });
+        d.add(() => {
+            for (const dispose of [...this.ownedDialogDisposers]) dispose();
+        });
+        d.add(() => {
+            for (const dispose of [...this.tabDisposers]) dispose();
+        });
+        d.add(() => {
+            const eventCleanup = this.eventCleanup;
+            this.eventCleanup = null;
+            eventCleanup?.();
+        });
+        d.add(() => disposeExternalBridge());
+        d.add(() => {
+            window.clearTimeout(this.dataChangeTimer);
+            window.clearTimeout(this.startupTimer);
+            window.clearTimeout(this.viewRequestTimer);
+            this.dataChangeTimer = 0;
+            this.startupTimer = 0;
+            this.viewRequestTimer = 0;
+        });
+        d.add(() => {
+            this.layoutReady = false;
+        });
+        d.add(() => {
+            this.preferenceRequests.dispose();
+        });
+        d.add(() => {
+            this.preferencesActive = false;
+            this.preferencesEpoch += 1;
+            this.dataChangeRequest += 1;
+            this.workspaceStateReloadVersion += 1;
+            this.workspaceStateReloadPromise = null;
+            this.requestedWorkbenchView = undefined;
+        });
+        d.add(() => {
+            this.lifecycleToken.invalidate();
+        });
+        d.add(() => {
+            this.noticeHubCleaner?.();
+            this.noticeHubCleaner = undefined;
+        });
+        d.add(() => {
+            this.backupCleaner?.();
+            this.backupCleaner = undefined;
+        });
+        d.add(() => {
+            this.launchpadCleaner?.();
+            this.launchpadCleaner = undefined;
+        });
+        d.add(() => {
+            this.omnisearchCleaner?.();
+            this.omnisearchCleaner = undefined;
+        });
+        d.add(() => cancelIdleDataSovereigntyAutoHeal());
+        d.add(() => this.cancelScheduledFamilyInit());
+
+        d.dispose();
     }
 
     private readonly onProtyleEvent = (event: { detail?: { protyle?: { element: HTMLElement; block?: { rootID?: string } } } }): void => {
