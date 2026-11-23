@@ -15,7 +15,8 @@
     import { createCloseScope, anyDirtyChanges } from "./close-guard";
     import LvctIcon from "./LvctIcon.svelte";
     import SettingsView from "./SettingsView.svelte";
-    import { getContext, onDestroy, onMount, tick } from "svelte";
+    import { getContext, onDestroy, onMount, setContext, tick } from "svelte";
+    import { CONTACTS_CONTEXT_KEY } from "../core/context";
     import { translateText } from "../domain/translation";
     import { subscribeDataChangedDebounced, subscribePersonNavigation, subscribeWorkbenchNavigation } from "../libs/data-events";
     import { lvLaunchpad } from "../libs/lv-notice-kit";
@@ -50,6 +51,9 @@
         isMobile: boolean;
         onOpenPersonDoc: (docId: string) => void;
     } = $props();
+
+    // svelte-ignore state_referenced_locally
+    setContext(CONTACTS_CONTEXT_KEY, facade);
 
     type ViewId = WorkbenchView;
     const validViewIds: readonly ViewId[] = ["home", "people", "graph", "orgs", "settings"];

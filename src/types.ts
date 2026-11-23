@@ -20,13 +20,15 @@ import type { AnchorScanOptions, AnchorScanResult, InitProgressStep, WorkspaceSn
 import type { CreatePersonExchangeInput, ExchangePatch, ExchangeRecord, ExchangeStatus } from "./services/exchanges";
 import type { PersonIdentityResolution as AliasResolution, PersonAlias } from "./services/person-aliases";
 import type { WorkspaceState } from "./domain/workspace-state";
+import type { ContactsPluginContext } from "./core/context";
 
+export type { ContactsPluginContext };
 export type WorkbenchView = "home" | "people" | "graph" | "orgs" | "settings";
 
 /**
  * 插件实例暴露给组件层的结构化视图（避免组件 import 插件入口造成循环依赖）。
  */
-export interface ContactsPluginFacade {
+export interface ContactsPluginFacade extends ContactsPluginContext {
     readonly i18n?: Readonly<Record<string, string>>;
     readonly settings: ContactsSettings | null;
     readonly workspaceState: WorkspaceState;
