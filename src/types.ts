@@ -2,7 +2,7 @@ import type { ContactsSettings } from "./domain/model";
 import type { ContactSummary } from "./domain/person";
 import type { DashboardData, DashboardOptions } from "./services/dashboard";
 import type { CaptureOptions, CapturePreview, CaptureResult } from "./services/capture";
-import type { AiExtractOutcome, AiExtractionConfirmation } from "./services/ai-extract";
+import type { AiExtractOutcome, AiExtractionConfirmation } from "./domain/ai-extract-types";
 import type { AiPreflight, AiPreflightOptions } from "./domain/ai-preflight";
 import type { PersonInsights } from "./services/insights";
 import type { FieldMapPatch, FieldRebuildPreview, SettingsRebindPreview, SettingsAnchorPatch, SettingsHealth } from "./services/settings-health";

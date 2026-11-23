@@ -17,24 +17,9 @@ import { AsyncOperationError } from "../shared/async";
 import { getRoster, invalidateRoster } from "./roster";
 import { withStoreLock } from "../data/storage";
 
-export type { ExtractionResult };
+import type { AiExtractOutcome, AiExtractionConfirmation } from "../domain/ai-extract-types";
 
-export interface AiExtractOutcome {
-    extraction: ExtractionResult | null;
-    likelyUnconfigured: boolean;
-    matched: ContactSummary[];
-    unknownNames: string[];
-    ambiguousCandidates?: Array<{ name: string; people: ContactSummary[] }>;
-    candidates: AiCandidateDraft[];
-    preflightId: string;
-}
-
-export interface AiExtractionConfirmation {
-    preflight: AiPreflight;
-    confirmed: true;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-}
+export type { ExtractionResult, AiExtractOutcome, AiExtractionConfirmation };
 
 const prepared = new WeakMap<AiPreflight, string>();
 

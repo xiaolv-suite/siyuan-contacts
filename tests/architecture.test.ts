@@ -171,7 +171,7 @@ test("测试套件完整性守门：tests/ 目录下的全部测试文件必须�
     );
 });
 
-test("循环依赖基线守卫 · src/ 循环依赖数不得超过当前基线 6 条闭环 (5 SCC 组)，S1 将收敛至 0", () => {
+test("循环依赖守卫 · src/ 循环依赖数必须恒为 0 (S1 已切断全部 5 组 SCC / 6 条环)", () => {
     const rootDir = path.resolve(import.meta.dirname, "..");
     const cmd = process.platform === "win32" ? "cmd.exe" : "npx";
     const args = process.platform === "win32"
@@ -191,9 +191,10 @@ test("循环依赖基线守卫 · src/ 循环依赖数不得超过当前基线 6
         assert.fail(`解析 madge 输出失败: ${err?.message}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`);
     }
 
-    assert.ok(
-        cycles.length <= 6,
-        `循环依赖数超过基线 6 条闭环！当前检测到 ${cycles.length} 条:\n${JSON.stringify(cycles, null, 2)}`,
+    assert.equal(
+        cycles.length,
+        0,
+        `检测到循环依赖！必须保持 0 环:\n${JSON.stringify(cycles, null, 2)}`,
     );
 });
 
