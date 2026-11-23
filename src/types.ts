@@ -116,6 +116,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 小驴罗盘相关操作与状态 (lvLaunchpad) */
     getFollowupDueCount?(): number;
     openContactsView?(): void;
+    openWorkbench?(view?: WorkbenchView): void;
     handleQuickAction?(action: string): void;
     /** Mobile Spec v1：关闭移动端全屏工作台 Dialog（下拉手势/罗盘返回共用出口） */
     closeWorkbenchDialog?(): void;
