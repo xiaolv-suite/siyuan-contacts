@@ -79,7 +79,7 @@ import {
     registerRaikiriModuleSafely,
 } from "./libs/ecosystem-bridge-kit";
 import { OrganizationService } from "./services/org-service";
-import { ensureDefaultFamilyOrganization } from "./services/org";
+import { KinshipService } from "./services/kinship-service";
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "./services/migration-bundle";
 import { loadViewPreferences, saveViewPreferences, createPreferenceRequests } from "./services/preferences";
 import { exportInteractionJson } from "./services/interaction-export";
@@ -119,7 +119,6 @@ import { loadPersonAnniversaries, addPersonAnniversary, updatePersonAnniversary,
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./services/ical.ts";
 import { loadPersonProjects, addPersonProject, updatePersonProject, removePersonProject, findCollaboratorsByProject } from "./data/projects.ts";
 import { loadPersonItineraries, savePersonItinerary, removePersonItinerary, togglePersonItineraryChecklist } from "./data/itineraries.ts";
-import { loadPersonKinships, addPersonKinship, removePersonKinship } from "./data/kinship.ts";
 import { loadPersonPromises, addPersonPromise, updatePersonPromise, removePersonPromise } from "./data/promises.ts";
 import { loadPersonLifecycleStage, updatePersonLifecycleStage, loadAllLifecycleStages, batchUpdatePersonLifecycleStages } from "./data/lifecycle-stage.ts";
 import { loadPersonScratchpads, savePersonScratchpad, updatePersonScratchpad, removePersonScratchpad } from "./data/person-scratchpad.ts";
@@ -216,9 +215,6 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
     private lastRosterForCitySync: readonly ContactSummary[] = [];
     private startupTimer = 0;
     private viewRequestTimer = 0;
-    private familyInitTimer = 0;
-    private familyInitGeneration = 0;
-    private inFlightFamilyInit: Promise<unknown> | null = null;
     private lifecycleToken: LifecycleToken = createLifecycleToken();
     private workbenchDialogToken: LifecycleToken | null = null;
     private readonly tabDisposers = new Set<() => void>();
@@ -230,6 +226,14 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         get settings() { return this.settings; },
         get lifecycleToken() { return this.lifecycleToken; },
         isLifecycleActive: (token) => this.isLifecycleActive(token),
+    });
+    readonly kinshipService = new KinshipService({
+        plugin: this,
+        get settings() { return this.settings; },
+        get lifecycleToken() { return this.lifecycleToken; },
+        isLifecycleActive: (token) => this.isLifecycleActive(token),
+        getWorkspaceStateKind: () => this.workspaceState.kind,
+        emitDataChanged: (payload) => emitDataChanged(payload, this.lifecycleToken),
     });
     private eventCleanup: (() => void) | null = null;
     private noticeHubCleaner?: () => void;
@@ -377,9 +381,12 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             // 轨道 A：后台自愈推迟 3 分钟（180s），带单飞守卫与生命周期 onunload 清理
             const cancelAutoHeal = scheduleIdleDataSovereigntyAutoHeal(this, settings, 180_000);
             lifecycleToken.onDispose(cancelAutoHeal);
+            this.disposer.add(cancelAutoHeal);
 
             // 轨道 A：默认组织“家庭”初始化延后至空闲执行，带单飞守卫与生命周期 onunload 清理
-            this.scheduleDefaultFamilyInit(settings, lifecycleToken);
+            const cancelFamilyInit = this.kinshipService.scheduleDefaultFamilyInit(settings, 3000);
+            lifecycleToken.onDispose(cancelFamilyInit);
+            this.disposer.add(cancelFamilyInit);
         }
         safePerfMark("lvct-view-prefs-start");
         try {
@@ -629,56 +636,6 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         safePerfMeasure("lvct-onload-total", "lvct-onload-start", "lvct-onload-end");
     }
 
-    private scheduleDefaultFamilyInit(settings: ContactsSettings, lifecycleToken: LifecycleToken): void {
-        this.cancelScheduledFamilyInit();
-        const scheduledGen = this.familyInitGeneration;
-        this.familyInitTimer = window.setTimeout(() => {
-            this.familyInitTimer = 0;
-            if (!this.isLifecycleActive(lifecycleToken) || this.workspaceState.kind !== "ready" || this.familyInitGeneration !== scheduledGen) return;
-            void this.runDefaultFamilyInit(settings, lifecycleToken);
-        }, 3000);
-        lifecycleToken.onDispose(() => {
-            this.cancelScheduledFamilyInit();
-        });
-    }
-
-    private cancelScheduledFamilyInit(): void {
-        this.familyInitGeneration += 1;
-        if (this.familyInitTimer) {
-            window.clearTimeout(this.familyInitTimer);
-            this.familyInitTimer = 0;
-        }
-        this.inFlightFamilyInit = null;
-    }
-
-    private async runDefaultFamilyInit(settings: ContactsSettings, lifecycleToken: LifecycleToken): Promise<void> {
-        if (this.inFlightFamilyInit) return this.inFlightFamilyInit as Promise<void>;
-        const currentGen = this.familyInitGeneration;
-        const cleanup = () => {
-            if (this.familyInitGeneration === currentGen) {
-                this.inFlightFamilyInit = null;
-            }
-        };
-        const task = (async () => {
-            try {
-                if (!this.isLifecycleActive(lifecycleToken) || this.familyInitGeneration !== currentGen) return;
-                const result = await ensureDefaultFamilyOrganization(this, settings, {
-                    shouldAbort: () => !this.isLifecycleActive(lifecycleToken) || this.familyInitGeneration !== currentGen,
-                });
-                if (!this.isLifecycleActive(lifecycleToken) || this.familyInitGeneration !== currentGen) return;
-                if (result.created && this.isLifecycleActive(lifecycleToken)) {
-                    emitDataChanged({ topics: ["organizations"] }, lifecycleToken);
-                }
-            } catch (error) {
-                console.warn("[LvContacts] 默认组织“家庭”初始化待续做", error);
-            } finally {
-                cleanup();
-            }
-        })();
-        this.inFlightFamilyInit = task;
-        await task;
-    }
-
     async onunload() {
         this.disposeLifecycle();
     }
@@ -752,7 +709,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             this.omnisearchCleaner = undefined;
         });
         d.add(() => cancelIdleDataSovereigntyAutoHeal());
-        d.add(() => this.cancelScheduledFamilyInit());
+        d.add(() => this.kinshipService.dispose());
 
         d.dispose();
     }
@@ -2675,21 +2632,15 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
 
     /** E-38：人物家庭与重要亲属关系 */
     async loadPersonKinships(personDocId: string) {
-        return loadPersonKinships(this, personDocId);
+        return this.kinshipService.loadPersonKinships(personDocId);
     }
 
     async addPersonKinship(item: import("./domain/kinship").KinshipMemberItem) {
-        const token = this.lifecycleToken;
-        const res = await addPersonKinship(this, item);
-        emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
-        return res;
+        return this.kinshipService.addPersonKinship(item);
     }
 
     async removePersonKinship(personDocId: string, memberId: string) {
-        const token = this.lifecycleToken;
-        const res = await removePersonKinship(this, personDocId, memberId);
-        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
-        return res;
+        return this.kinshipService.removePersonKinship(personDocId, memberId);
     }
 
     /** E-39：双向承诺与信诺履约追踪（Mutual Promises & Commitments） */
