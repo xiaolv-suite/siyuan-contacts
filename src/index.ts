@@ -137,7 +137,8 @@ import { loadCoolingRadarSummary } from "./services/cooling-radar.ts";
 import { importInteractionJson, previewInteractionImport } from "./services/interaction-import";
 import { previewInteractionImportDiff } from "./services/interaction-import";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
-import { handleProtyleEvent, handleProtyleDestroy, type PanelContext } from "./panels/person-panel";
+import { StripController } from "./panels/strip-controller";
+import { updateStrip } from "./panels/person-panel";
 import { svelteDialog } from "./libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu } from "./libs/open-document";
 import { emitDataChanged, emitWorkspaceState, requestWorkbenchNavigation, subscribeDataChanged } from "./libs/data-events";
@@ -235,6 +236,10 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
         getWorkspaceStateKind: () => this.workspaceState.kind,
         emitDataChanged: (payload) => emitDataChanged(payload, this.lifecycleToken),
     });
+    readonly stripController = new StripController(
+        () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken }),
+        updateStrip,
+    );
     private eventCleanup: (() => void) | null = null;
     private noticeHubCleaner?: () => void;
     private backupCleaner?: () => void;
@@ -462,7 +467,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             if (this.isLifecycleActive(lifecycleToken)) this.onProtyleEvent(event);
         };
         const onProtyleDestroyed = (event: Parameters<typeof this.onProtyleEvent>[0]) => {
-            handleProtyleDestroy(event);
+            this.stripController.handleProtyleDestroy(event);
         };
         this.eventBus.on("open-menu-content", onMenuContent);
 
@@ -708,6 +713,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
             this.omnisearchCleaner?.();
             this.omnisearchCleaner = undefined;
         });
+        d.add(() => this.stripController.dispose());
         d.add(() => cancelIdleDataSovereigntyAutoHeal());
         d.add(() => this.kinshipService.dispose());
 
@@ -716,8 +722,7 @@ export default class LvContactsPlugin extends Plugin implements ContactsPluginFa
 
     private readonly onProtyleEvent = (event: { detail?: { protyle?: { element: HTMLElement; block?: { rootID?: string } } } }): void => {
         if (!this.isLifecycleActive()) return;
-        const context: PanelContext = { plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken };
-        handleProtyleEvent(context, event);
+        this.stripController.handleProtyleEvent(event);
     };
 
     private readonly onMenuContent = (event: { detail: { protyle?: { element?: HTMLElement; block?: { rootID?: string } }; menu: { addItem: (item: unknown) => void } } }): void => {

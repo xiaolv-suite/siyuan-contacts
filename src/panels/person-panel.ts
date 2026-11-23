@@ -6,7 +6,6 @@
  */
 import {
     getRoster,
-    invalidateRoster,
     isRosterReady,
     isKnownContactOrRelatedDoc,
     registerRelatedDocId,
@@ -24,7 +23,7 @@ import { formatBirthdayDisplay, nextBirthday } from "../domain/occasions";
 import { copyPlainText } from "../shared/clipboard";
 import { safePerfMark, safePerfMeasure } from "../shared/perf";
 import { svelteDialog } from "../libs/dialog";
-import { emitDataChanged, requestPersonNavigation, requestWorkbenchNavigation, subscribeDataChanged } from "../libs/data-events";
+import { emitDataChanged, requestPersonNavigation, requestWorkbenchNavigation } from "../libs/data-events";
 import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import { translateText } from "../domain/translation";
@@ -33,107 +32,52 @@ import { CITY_TOPIC_ATTR } from "../domain/city-topic";
 import { assertSafeBlockId } from "../api/client";
 import { sqlCoalescer } from "../api/sql-coalescer";
 import type { Plugin } from "siyuan";
-import type { ContactsSettings } from "../domain/model";
 import type { ContactSummary } from "../domain/person";
-import type { LifecycleToken } from "../domain/lifecycle";
 
-const STRIP_CLASS = "lvct-doc-strip";
+import {
+    defaultStripController,
+    STRIP_CLASS,
+    type PanelContext,
+    type ProtyleLike,
+    type ProtyleEvent,
+} from "./strip-controller";
+
 let stripOverflowSequence = 0;
-const stripRequests = new WeakMap<HTMLElement, number>();
-/** FUNC-01.7-a：已注入档案条的活跃文档登记——数据变化时原地重渲染（不整页刷新） */
-const activeStrips = new Map<HTMLElement, { context: PanelContext; protyle: ProtyleLike; rootId: string }>();
-let dataSubscription: (() => void) | null = null;
-const lifecycleCleanups = new Map<Plugin, () => void>();
 
-export interface PanelContext {
-    plugin: Plugin;
-    settings: ContactsSettings | null;
-    i18n?: Record<string, string>;
-    lifecycleToken?: LifecycleToken;
-}
-
-interface ProtyleLike {
-    element: HTMLElement;
-    block?: { rootID?: string };
-}
-
-type ProtyleEvent = { detail?: { protyle?: ProtyleLike } };
+export type { PanelContext, ProtyleLike, ProtyleEvent };
 
 /** protyle 事件入口（loaded-protyle-static/dynamic、switch-protyle） */
 export function handleProtyleEvent(context: PanelContext, event: ProtyleEvent): void {
-    if (context.lifecycleToken && !context.lifecycleToken.isAlive()) return;
-    if (context.lifecycleToken && !lifecycleCleanups.has(context.plugin)) {
-        lifecycleCleanups.set(context.plugin, context.lifecycleToken.onDispose(() => disposePersonPanels(context.plugin)));
-    }
-    ensureDataSubscription();
-    const protyle = event.detail?.protyle;
-    if (!protyle?.element || !context.settings) return;
-    const rootId = protyle.block?.rootID ?? "";
-    void updateStrip(context, protyle, rootId);
+    defaultStripController.handleProtyleEvent(event, context);
 }
 
 /** 释放关闭的编辑器档案条引用，杜绝 DOM 内存泄漏 */
 export function handleProtyleDestroy(event: ProtyleEvent): void {
-    const el = event.detail?.protyle?.element;
-    if (el) {
-        stripRequests.set(el, (stripRequests.get(el) ?? 0) + 1);
-        el.querySelector(`.${STRIP_CLASS}`)?.remove();
-        activeStrips.delete(el);
-    }
+    defaultStripController.handleProtyleDestroy(event);
 }
 
-export function disposePersonPanels(plugin: Plugin): void {
-    const detach = lifecycleCleanups.get(plugin);
-    lifecycleCleanups.delete(plugin);
-    detach?.();
-    for (const [element, entry] of activeStrips) {
-        if (entry.context.plugin !== plugin) continue;
-        stripRequests.set(element, (stripRequests.get(element) ?? 0) + 1);
-        element.querySelector(`.${STRIP_CLASS}`)?.remove();
-        activeStrips.delete(element);
-    }
-    if (activeStrips.size === 0) {
-        dataSubscription?.();
-        dataSubscription = null;
-    }
-}
-
-/** 数据变化（含跨窗口）：名册缓存立即失效，活跃档案条逐个重渲染（乱序由 stripRequests 代际挡） */
-function ensureDataSubscription(): void {
-    if (dataSubscription) return;
-    dataSubscription = subscribeDataChanged(() => {
-        invalidateRoster();
-        for (const [element, entry] of [...activeStrips]) {
-            if (!element.isConnected || entry.context.lifecycleToken && !entry.context.lifecycleToken.isAlive()) {
-                activeStrips.delete(element);
-                continue;
-            }
-            void updateStrip(entry.context, entry.protyle, entry.rootId);
-        }
-    });
+export function disposePersonPanels(_plugin?: Plugin): void {
+    defaultStripController.dispose();
 }
 
 export async function updateStrip(context: PanelContext, protyle: ProtyleLike, rootId: string): Promise<void> {
     if (context.lifecycleToken && !context.lifecycleToken.isAlive()) return;
-    const request = (stripRequests.get(protyle.element) ?? 0) + 1;
-    stripRequests.set(protyle.element, request);
-    const isCurrent = () => stripRequests.get(protyle.element) === request
-        && protyle.block?.rootID === rootId && protyle.element.isConnected
-        && (!context.lifecycleToken || context.lifecycleToken.isAlive());
+    const request = defaultStripController.nextRequest(protyle.element);
+    const isCurrent = () => defaultStripController.isCurrent(protyle.element, request, rootId, protyle, context);
     protyle.element.querySelector(`.${STRIP_CLASS}`)?.remove();
     if (!rootId || !context.settings || !/^\d{14}-[0-9a-z]{7}$/.test(rootId)) {
-        activeStrips.delete(protyle.element);
+        defaultStripController.unregisterActive(protyle.element);
         return;
     }
 
     // 轨道 A 快路径过滤：名册已就绪且普通笔记不在集合内时 O(1) 短路退出，0 次 SQL 探测
     if (isRosterReady() && !isKnownContactOrRelatedDoc(rootId)) {
         safePerfMark("lvct-strip-fast-exit");
-        activeStrips.delete(protyle.element);
+        defaultStripController.unregisterActive(protyle.element);
         return;
     }
 
-    activeStrips.set(protyle.element, { context, protyle, rootId });
+    defaultStripController.registerActive(protyle.element, { context, protyle, rootId });
     safePerfMark("lvct-strip-check-start");
     try {
         const roster = await getRoster(context.settings);
@@ -188,7 +132,7 @@ export async function updateStrip(context: PanelContext, protyle: ProtyleLike, r
                 return;
             }
 
-            activeStrips.delete(protyle.element);
+            defaultStripController.unregisterActive(protyle.element);
             safePerfMark("lvct-strip-check-end");
             safePerfMeasure("lvct-strip-check", "lvct-strip-check-start", "lvct-strip-check-end");
             return;
