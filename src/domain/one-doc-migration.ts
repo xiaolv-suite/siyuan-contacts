@@ -38,8 +38,12 @@ export interface MigratedDocRecord {
     name: string;
     /** 迁移后的业务数据指纹，用于幂等判定和增量续做 */
     fingerprint: string;
-    /** 迁移写入（或迁后保持）的 custom-lv-locations 原串，用于回滚时判别用户是否后改过常住地/籍贯 */
+    /** 迁移写入并核实后的 custom-lv-locations 原串，用于回滚时判别用户是否后改过常住地/籍贯 */
     migratedLocationsAttr?: string;
+    /** 写前登记的拟写入 custom-lv-locations 原串（防止写已落盘但响应失败时漏回滚或误判为用户修改） */
+    intendedLocationsAttr?: string;
+    /** 根地区属性写入状态：none=无需写入，pending=已持久化意图待核实，verified=已写回核实 */
+    locationsWriteState?: "none" | "pending" | "verified";
     /** 写前登记的拟写入目标区块列表（保障写后回读失败时仍可追踪预期落盘区块） */
     intendedSectionAttrs?: string[];
     /** 写前计算的各目标区块预期内容 SHA-256（用于写后核实与未知状态归属比对） */
@@ -192,6 +196,10 @@ export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifes
                     name: typeof item.name === "string" ? item.name : "",
                     fingerprint: item.fingerprint,
                     ...(typeof item.migratedLocationsAttr === "string" ? { migratedLocationsAttr: item.migratedLocationsAttr } : {}),
+                    ...(typeof item.intendedLocationsAttr === "string" ? { intendedLocationsAttr: item.intendedLocationsAttr } : {}),
+                    ...(item.locationsWriteState === "none" || item.locationsWriteState === "pending" || item.locationsWriteState === "verified"
+                        ? { locationsWriteState: item.locationsWriteState }
+                        : {}),
                     ...(Array.isArray(item.intendedSectionAttrs)
                         ? { intendedSectionAttrs: item.intendedSectionAttrs.filter((a: unknown): a is string => typeof a === "string") }
                         : {}),

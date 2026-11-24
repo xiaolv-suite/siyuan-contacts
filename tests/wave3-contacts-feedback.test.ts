@@ -463,6 +463,7 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
     let failDoc2Write = false;
     let failDoc2TopicsOnly = false;
     let failDoc2TopicsReadback = false;
+    let failDoc2LocationWriteAfterLanding = false;
     let failRollbackDelete = false;
 
     mockRouteHandler = (route, body) => {
@@ -495,6 +496,9 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
                     if (v) currentIal = currentIal.replace(/\}$/, ` ${k}="${v}"}`);
                 }
                 docIals.set(id, currentIal);
+                if (failDoc2LocationWriteAfterLanding && id === doc2 && Object.prototype.hasOwnProperty.call(attrs, "custom-lv-locations")) {
+                    return { code: -1, msg: "模拟根地区属性已落盘但响应失败" };
+                }
             } else {
                 const blk = [...markedBlocks.values()].find((b) => b.id === id);
                 if (blk) {
@@ -720,4 +724,34 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
     assert.equal(cleanUnknownRollback.state, "ROLLBACK_RESTORED");
     assert.equal(markedBlocks.has(`${doc2}:custom-lvct-profile`), false, "档案块应被精确删除");
     assert.equal(markedBlocks.has(`${doc2}:custom-lv-topics-section`), false, "写成但原回读失败的谈资块必须被一并精确撤销");
+
+    // 10. 负例 E（msg#3493）：根地区属性 custom-lv-locations 实际已写入但 setBlockAttrs 响应失败
+    docIals.set(doc2, `{: id="${doc2}" custom-lvct-channels="${encodeURIComponent(JSON.stringify([
+        { id: "c3", type: "address", label: "现居", value: "北京市海淀区" },
+    ]))}"}`);
+    failDoc2LocationWriteAfterLanding = true;
+    invalidateRoster();
+    const locFailRes = await executeOneDocMigration(plugin, settings, { chunkSize: 2 });
+    assert.equal(locFailRes.failed, 1);
+    assert.ok(docIals.get(doc2)?.includes("custom-lv-locations"), "模拟根属性已实际落盘到 doc2");
+    const manifestPendingLoc = memory.get(MIGRATION_MANIFEST_KEY) as any;
+    assert.equal(manifestPendingLoc.partialDocIds?.[doc2]?.locationsWriteState, "pending", "必须先持久化 pending 状态与拟写值");
+    assert.ok(manifestPendingLoc.partialDocIds?.[doc2]?.intendedLocationsAttr, "必须保留 intendedLocationsAttr");
+
+    // E1：若此时 doc2 上出现既不等于旧值也不等于拟写值的未知地区属性，回滚必须 Fail-Closed 拒绝覆盖与宣称完成
+    failDoc2LocationWriteAfterLanding = false;
+    const landedLocIal = docIals.get(doc2)!;
+    const foreignLocs = serializeContactLocationsAttr({
+        resident: parseChinaRegionFromText("深圳市南山区", "resident")!,
+    });
+    docIals.set(doc2, landedLocIal.replace(/custom-lv-locations="[^"]*"/, `custom-lv-locations="${foreignLocs}"`));
+    await assert.rejects(rollbackOneDocMigration(plugin, settings), /未知归属/);
+    assert.ok(docIals.get(doc2)?.includes(foreignLocs), "严禁覆盖未知归属地区属性");
+    assert.notEqual((memory.get(MIGRATION_MANIFEST_KEY) as any).state, "ROLLBACK_RESTORED");
+
+    // E2：恢复为本次实际落盘的拟写值后回滚，必须准确识别 intendedLocationsAttr 并撤销回原空值，不遗留地区属性
+    docIals.set(doc2, landedLocIal);
+    const cleanLocRollback = await rollbackOneDocMigration(plugin, settings);
+    assert.equal(cleanLocRollback.state, "ROLLBACK_RESTORED");
+    assert.equal(docIals.get(doc2)?.includes("custom-lv-locations"), false, "已落盘但响应失败的根地区属性必须被回滚撤销");
 });

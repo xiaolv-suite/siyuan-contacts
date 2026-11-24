@@ -14,6 +14,7 @@ const CHROME_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 function createFakeSharedSandbox({
     chromePid = 44551,
     ownershipOk = true,
+    ownershipPredicate = null,
     cleanupBrowserReleased = true,
     kernelInspectNullAfterStop = true,
     portFreeAfterStop = true,
@@ -21,6 +22,7 @@ function createFakeSharedSandbox({
     let deleteCalls = 0;
     let kernelStopCalls = 0;
     const browserCleanupCalls = [];
+    const emergencyCalls = [];
 
     const shared = {
         CHROME_PATH,
@@ -59,9 +61,9 @@ function createFakeSharedSandbox({
             if (pid === 99100) {
                 return kernelInspectNullAfterStop ? null : { pid: 99100 };
             }
-            if (pid === chromePid) {
+            if (pid === chromePid || pid === 44552) {
                 return {
-                    pid: chromePid,
+                    pid,
                     name: "chrome.exe",
                     executablePath: CHROME_PATH,
                     creationTimeMs: 1700000000000,
@@ -70,7 +72,10 @@ function createFakeSharedSandbox({
             }
             return null;
         },
-        verifyBrowserProcessOwnership() {
+        verifyBrowserProcessOwnership(proc) {
+            if (typeof ownershipPredicate === "function") {
+                return ownershipPredicate(proc);
+            }
             return ownershipOk
                 ? { owned: true, reason: "verified_chrome_profile_and_creation" }
                 : { owned: false, reason: "browser_user_data_dir_mismatch:wrong-profile" };
@@ -86,7 +91,15 @@ function createFakeSharedSandbox({
         async waitForPortFree() {
             return portFreeAfterStop;
         },
-        emergencyCleanupSandbox() {},
+        emergencyCleanupSandbox({ run, spawned, browserEntries }) {
+            emergencyCalls.push({ runDir: run.runDir, port: run.port, spawnedPid: spawned?.pid, browserEntries: [...browserEntries] });
+            const deleted = Boolean(run.runDir);
+            if (deleted) {
+                deleteCalls += 1;
+                fs.rmSync(run.runDir, { recursive: true, force: true });
+            }
+            return { dirDeleted: deleted, preservedForDoctor: !deleted };
+        },
         safeDeleteSandboxRun(run) {
             deleteCalls += 1;
             fs.rmSync(run.runDir, { recursive: true, force: true });
@@ -96,7 +109,7 @@ function createFakeSharedSandbox({
 
     return {
         shared,
-        stats: () => ({ deleteCalls, kernelStopCalls, browserCleanupCalls }),
+        stats: () => ({ deleteCalls, kernelStopCalls, browserCleanupCalls, emergencyCalls }),
     };
 }
 
@@ -262,6 +275,7 @@ test("正例：唯一受管浏览器 PID 登记并校验归属且关窗、清核
             async ({
                 run,
                 markBrowserLaunchStarted,
+                markBrowserRegistrationComplete,
                 markBrowserUnverified,
                 markBrowserCloseError,
                 registerBrowserPid,
@@ -276,6 +290,7 @@ test("正例：唯一受管浏览器 PID 登记并校验归属且关窗、清核
                         }),
                     },
                     markBrowserLaunchStarted,
+                    markBrowserRegistrationComplete,
                     markBrowserUnverified,
                     registerBrowserPid,
                     findPids: () => ({ allPids: [44551], mainPids: [44551] }),
@@ -296,6 +311,101 @@ test("正例：唯一受管浏览器 PID 登记并校验归属且关窗、清核
         assert.equal(navigated, true);
         assert.equal(stats().deleteCalls, 1);
         assert.equal(fs.existsSync(capturedRunDir), false);
+    } finally {
+        fs.rmSync(runsRoot, { recursive: true, force: true });
+    }
+});
+
+test("漏登记反例 4（真实信号路径）：SIGINT 发生在浏览器已启动但尚未登记 PID 窗口，紧急清理保留带标记沙箱目录且仅清退已核验内核", async () => {
+    const runsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lvct-ebg-sigint-unreg-"));
+    try {
+        const { shared, stats } = createFakeSharedSandbox({ chromePid: 44551, ownershipOk: true });
+        let emergencyOut = null;
+        let exitCode = null;
+        let capturedRunDir = "";
+
+        await assert.rejects(
+            runInVerifiedHermeticSandbox(
+                {
+                    port: 32515,
+                    runsRoot,
+                    runId: "case-sigint-before-reg",
+                    shared,
+                    registerSignals: true,
+                    onEmergencyCleanup: (out) => { emergencyOut = out; },
+                    exitFn: (code) => { exitCode = code; },
+                },
+                async ({ run, markBrowserLaunchStarted }) => {
+                    capturedRunDir = run.runDir;
+                    markBrowserLaunchStarted();
+                    // 模拟在浏览器已启动、PID 尚未登记完成的窗口收到真实 SIGINT 信号
+                    process.emit("SIGINT");
+                },
+            ),
+            /SANDBOX-CLEANUP-UNVERIFIED/,
+        );
+
+        assert.equal(exitCode, 130, "SIGINT 紧急退场必须以 130 退出");
+        assert.equal(emergencyOut?.dirDeleted, false, "未核验浏览器 PID 时紧急清理严禁删目录");
+        assert.equal(emergencyOut?.preservedForDoctor, true);
+        assert.equal(stats().emergencyCalls.length, 1);
+        assert.equal(stats().emergencyCalls[0].runDir, "", "传给共享 emergencyCleanupSandbox 的 runDir 必须置空防误删");
+        assert.equal(stats().emergencyCalls[0].spawnedPid, 99100, "已核验内核 PID 仍必须传给共享紧急清退");
+        assert.equal(fs.existsSync(capturedRunDir), true, "沙箱目录必须保留");
+        assert.equal(fs.existsSync(path.join(capturedRunDir, ".xiaolv-sandbox.json")), true, "沙箱标记文件必须保留");
+    } finally {
+        fs.rmSync(runsRoot, { recursive: true, force: true });
+    }
+});
+
+test("漏登记反例 5（真实信号路径）：部分浏览器 PID 登记后遇归属拒绝窗口触发 SIGTERM，仅清退已核验部分 PID 与内核并保留沙箱目录", async () => {
+    const runsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lvct-ebg-sigterm-partial-"));
+    try {
+        const { shared, stats } = createFakeSharedSandbox({
+            chromePid: 44551,
+            ownershipPredicate: (proc) => {
+                if (proc?.pid === 44551) return { owned: true, reason: "verified" };
+                return { owned: false, reason: "browser_user_data_dir_mismatch:wrong-profile" };
+            },
+        });
+        let emergencyOut = null;
+        let exitCode = null;
+        let capturedRunDir = "";
+
+        await assert.rejects(
+            runInVerifiedHermeticSandbox(
+                {
+                    port: 32516,
+                    runsRoot,
+                    runId: "case-sigterm-partial-reg",
+                    shared,
+                    registerSignals: true,
+                    onEmergencyCleanup: (out) => { emergencyOut = out; },
+                    exitFn: (code) => { exitCode = code; },
+                },
+                async ({ run, markBrowserLaunchStarted, registerBrowserPid }) => {
+                    capturedRunDir = run.runDir;
+                    markBrowserLaunchStarted();
+                    registerBrowserPid(44551);
+                    try {
+                        registerBrowserPid(44552); // 第二进程归属拒绝
+                    } catch (err) {
+                        process.emit("SIGTERM");
+                        throw err;
+                    }
+                },
+            ),
+            /SANDBOX-BROWSER-UNVERIFIED/,
+        );
+
+        assert.equal(exitCode, 143, "SIGTERM 紧急退场必须以 143 退出");
+        assert.equal(emergencyOut?.dirDeleted, false, "部分登记后归属拒绝窗口的紧急清理严禁删目录");
+        assert.equal(emergencyOut?.preservedForDoctor, true);
+        assert.equal(stats().emergencyCalls.length, 1);
+        assert.equal(stats().emergencyCalls[0].runDir, "", "必须保留沙箱目录供 doctor 回收");
+        assert.deepEqual(stats().emergencyCalls[0].browserEntries.map((b) => b.pid), [44551], "紧急清理只允许清退已核验归属的 PID 44551");
+        assert.equal(fs.existsSync(capturedRunDir), true);
+        assert.equal(fs.existsSync(path.join(capturedRunDir, ".xiaolv-sandbox.json")), true);
     } finally {
         fs.rmSync(runsRoot, { recursive: true, force: true });
     }

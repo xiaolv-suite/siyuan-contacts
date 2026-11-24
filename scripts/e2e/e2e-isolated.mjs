@@ -86,6 +86,7 @@ async function main() {
             run,
             kernel,
             markBrowserLaunchStarted,
+            markBrowserRegistrationComplete,
             markBrowserUnverified,
             markBrowserCloseError,
             registerBrowserPid,
@@ -140,6 +141,7 @@ async function main() {
                     viewport: { width: 1440, height: 900 },
                     locale: "zh-CN",
                     markBrowserLaunchStarted,
+                    markBrowserRegistrationComplete,
                     markBrowserUnverified,
                     registerBrowserPid,
                 });

@@ -337,6 +337,8 @@ export async function executeOneDocMigration(
                     name: person.name,
                     fingerprint,
                     migratedLocationsAttr: prevPartial?.migratedLocationsAttr ?? backupEnvelope.payload.people[person.docId]?.previousLocationsAttr ?? "",
+                    ...(prevPartial?.intendedLocationsAttr !== undefined ? { intendedLocationsAttr: prevPartial.intendedLocationsAttr } : {}),
+                    locationsWriteState: prevPartial?.locationsWriteState ?? "none",
                     intendedSectionAttrs: [...(prevPartial?.intendedSectionAttrs ?? [])],
                     expectedBlockHashes: { ...(prevPartial?.expectedBlockHashes ?? {}) },
                     writtenSectionAttrs: [...(prevPartial?.writtenSectionAttrs ?? [])],
@@ -347,22 +349,6 @@ export async function executeOneDocMigration(
                 };
 
                 try {
-                    const serializedLocs = serializeContactLocationsAttr(locations);
-                    if (serializedLocs && needsLocationWrite) {
-                        await setBlockAttrs(person.docId, { [LOCATIONS_ATTR]: serializedLocs });
-                        sqlCoalescer.clearCache(person.docId);
-                        partialRecord.migratedLocationsAttr = serializedLocs;
-                    } else if (!partialRecord.migratedLocationsAttr) {
-                        sqlCoalescer.clearCache(person.docId);
-                        const liveIal = await queryBlockIal(person.docId).catch(() => null);
-                        partialRecord.migratedLocationsAttr = extractLocationAttrFromIal(liveIal);
-                    }
-
-                    const enrichedPerson = {
-                        ...person,
-                        locations,
-                    };
-
                     const persistPartialIntent = async () => {
                         if (!manifest.partialDocIds) manifest.partialDocIds = {};
                         manifest.partialDocIds[person.docId] = {
@@ -371,6 +357,31 @@ export async function executeOneDocMigration(
                         };
                         manifest.updatedAt = Date.now();
                         await saveJsonVerified(plugin, MIGRATION_MANIFEST_KEY, manifest);
+                    };
+
+                    const serializedLocs = serializeContactLocationsAttr(locations);
+                    if (serializedLocs && needsLocationWrite) {
+                        // 写前先持久化根属性拟写意图与 pending 状态，避免落盘后响应失败时回滚误判或遗漏
+                        partialRecord.intendedLocationsAttr = serializedLocs;
+                        partialRecord.locationsWriteState = "pending";
+                        await persistPartialIntent();
+
+                        await setBlockAttrs(person.docId, { [LOCATIONS_ATTR]: serializedLocs });
+                        sqlCoalescer.clearCache(person.docId);
+                        partialRecord.migratedLocationsAttr = serializedLocs;
+                        partialRecord.locationsWriteState = "verified";
+                    } else if (!partialRecord.migratedLocationsAttr) {
+                        sqlCoalescer.clearCache(person.docId);
+                        const liveIal = await queryBlockIal(person.docId).catch(() => null);
+                        partialRecord.migratedLocationsAttr = extractLocationAttrFromIal(liveIal);
+                        if (partialRecord.locationsWriteState === "pending" && partialRecord.intendedLocationsAttr === partialRecord.migratedLocationsAttr) {
+                            partialRecord.locationsWriteState = "verified";
+                        }
+                    }
+
+                    const enrichedPerson = {
+                        ...person,
+                        locations,
                     };
 
                     const verifySectionLanded = async (attr: string) => {
@@ -550,20 +561,33 @@ export async function rollbackOneDocMigration(
                 }
                 const currentLocAttr = extractLocationAttrFromIal(docRecord.ial);
                 const expectedMigratedAttr = migratedRec?.migratedLocationsAttr;
+                const intendedLocAttr = migratedRec?.intendedLocationsAttr;
+                const matchesVerifiedMigrated = Boolean(
+                    migratedRec && expectedMigratedAttr !== undefined && currentLocAttr === expectedMigratedAttr,
+                );
+                const matchesPendingIntended = Boolean(
+                    migratedRec
+                    && migratedRec.locationsWriteState === "pending"
+                    && intendedLocAttr !== undefined
+                    && currentLocAttr === intendedLocAttr,
+                );
 
                 if (currentLocAttr !== snapshot.previousLocationsAttr) {
-                    if (migratedRec && expectedMigratedAttr !== undefined && currentLocAttr === expectedMigratedAttr) {
+                    if (matchesVerifiedMigrated || matchesPendingIntended) {
                         await setBlockAttrs(snapshot.docId, {
                             [LOCATIONS_ATTR]: snapshot.previousLocationsAttr || "",
                         });
                         sqlCoalescer.clearCache(snapshot.docId);
-                    } else {
+                    } else if (migratedRec?.locationsWriteState === "verified" || (migratedRec && expectedMigratedAttr !== undefined && migratedRec.locationsWriteState !== "pending")) {
                         userModifiedPreserved.push({
                             docId: snapshot.docId,
                             name: snapshot.name,
                             attr: LOCATIONS_ATTR,
                             reason: "迁移后常住地/籍贯已被用户修改，已保留用户新值未覆盖",
                         });
+                    } else {
+                        // 未核实地区写入成功且当前值既不等于旧值也不等于拟写值：严禁覆盖或误报完成
+                        throw new Error(`发现未知归属且与旧值/拟写值均不符的地区属性 (${LOCATIONS_ATTR})，已保留当前值并拒绝宣称 ROLLBACK_RESTORED`);
                     }
                 }
 
