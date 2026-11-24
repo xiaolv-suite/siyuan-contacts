@@ -949,6 +949,9 @@
                                 }
                             }
                         }
+                        if (details.locations && (details.locations.resident || details.locations.hometown) && facade.savePersonLocations) {
+                            await facade.savePersonLocations(person.docId, details.locations);
+                        }
                         if (details.note.trim()) {
                             const currentNote = await facade.loadPersonNote(person.docId);
                             if (currentNote !== details.note.trim()) await facade.savePersonNote(person.docId, details.note.trim(), currentNote);
@@ -1050,6 +1053,8 @@
 			            onLoadAvatar={facade.loadPersonAvatar ? (docId) => facade.loadPersonAvatar!(docId) : undefined}
 			            onSaveChannels={facade.savePersonChannels ? (docId, channels) => facade.savePersonChannels!(docId, channels) : undefined}
 			            onLoadChannels={facade.loadPersonChannels ? (docId) => facade.loadPersonChannels!(docId) : undefined}
+			            onSaveLocations={facade.savePersonLocations ? (docId, locations) => facade.savePersonLocations!(docId, locations) : undefined}
+			            onLoadLocations={facade.loadPersonLocations ? (docId) => facade.loadPersonLocations!(docId) : undefined}
 			            onSaveBusinessCard={facade.savePersonBusinessCard ? (docId, url) => facade.savePersonBusinessCard!(docId, url) : undefined}
 			            onLoadBusinessCard={facade.loadPersonBusinessCard ? (docId) => facade.loadPersonBusinessCard!(docId) : undefined}
 		            onLoadPersonFields={facade.loadPersonFields ? (docId) => facade.loadPersonFields(docId) : undefined}

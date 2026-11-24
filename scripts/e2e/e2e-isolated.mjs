@@ -13,8 +13,8 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { randomUUID, createHash } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN_NAME = "siyuan-contacts";
@@ -35,19 +35,40 @@ function resolveKernel() {
     return { kernel, appDir };
 }
 
-const FORBIDDEN_PORTS = new Set([6806, 43919]);
+const FORBIDDEN_PORTS = new Set([6806, 6807, 6808, 3727, 14680, 2727, 43919]);
 
-async function choosePort() {
-    const port = await new Promise((resolve, reject) => {
+function sha256FileOrEmpty(filePath) {
+    if (!fs.existsSync(filePath)) return "MISSING";
+    return createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+}
+
+function snapshotHostSiyuanConfigs() {
+    const cfgDir = path.join(os.homedir(), ".config", "siyuan");
+    return {
+        workspacePath: path.join(cfgDir, "workspace.json"),
+        portPath: path.join(cfgDir, "port.json"),
+        workspaceSha: sha256FileOrEmpty(path.join(cfgDir, "workspace.json")),
+        portSha: sha256FileOrEmpty(path.join(cfgDir, "port.json")),
+    };
+}
+
+async function isPortFree(port) {
+    if (FORBIDDEN_PORTS.has(port)) return false;
+    return new Promise((resolve) => {
         const srv = net.createServer();
-        srv.once("error", reject);
-        srv.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
-            const p = srv.address().port;
-            srv.close((err) => (err ? reject(err) : resolve(p)));
+        srv.once("error", () => resolve(false));
+        srv.listen({ host: "127.0.0.1", port, exclusive: true }, () => {
+            srv.close(() => resolve(true));
         });
     });
-    if (FORBIDDEN_PORTS.has(port)) return choosePort();
-    return port;
+}
+
+async function choosePort() {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+        const candidate = 32000 + Math.floor(Math.random() * 1000);
+        if (await isPortFree(candidate)) return candidate;
+    }
+    throw new Error("未能在 32000–32999 端口段找到空闲端口");
 }
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,12 +87,33 @@ async function waitUntil(predicate, label, timeoutMs = 60000) {
 async function main() {
     console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查...");
 
+    const hostSnapshotBefore = snapshotHostSiyuanConfigs();
+    console.log("🔒 [Isolation] 宿主配置基线 SHA-256:", {
+        workspaceSha: hostSnapshotBefore.workspaceSha,
+        portSha: hostSnapshotBefore.portSha,
+    });
+
     const { kernel, appDir } = resolveKernel();
     const port = await choosePort();
+    assert.ok(port >= 32000 && port <= 32999 && !FORBIDDEN_PORTS.has(port), `测试端口必须在 32000–32999: ${port}`);
     const baseURL = `http://127.0.0.1:${port}`;
-    const workspace = path.join(os.tmpdir(), `siyuan-contacts-e2e-${randomUUID()}`);
-    fs.mkdirSync(path.join(workspace, "data"), { recursive: true });
-    fs.mkdirSync(path.join(workspace, "conf"), { recursive: true });
+    const sandboxRoot = path.join(os.tmpdir(), `siyuan-contacts-e2e-${randomUUID()}`);
+    const homeDir = path.join(sandboxRoot, "home");
+    const tmpDir = path.join(sandboxRoot, "tmp");
+    const workspace = path.join(sandboxRoot, "ws");
+    const browserProfile = path.join(sandboxRoot, "browser-profile");
+    for (const dir of [
+        homeDir,
+        path.join(homeDir, ".config"),
+        path.join(homeDir, "AppData", "Roaming"),
+        path.join(homeDir, "AppData", "Local"),
+        tmpDir,
+        path.join(workspace, "data"),
+        path.join(workspace, "conf"),
+        browserProfile,
+    ]) {
+        fs.mkdirSync(dir, { recursive: true });
+    }
 
     // 复制构建产物至插件目录
     const pluginTarget = path.join(workspace, "data", "plugins", PLUGIN_NAME);
@@ -118,18 +160,31 @@ async function main() {
     }
 
     try {
-        // 1. 拉起隔离思源内核
-        console.log(`📦 [1/4] 启动隔离内核 (端口: ${port}, 工作区: ${workspace})...`);
+        // 1. 拉起五维绝对隔离思源内核
+        console.log(`📦 [1/4] 启动隔离内核 (端口: ${port}, homeDir: ${homeDir}, 工作区: ${workspace})...`);
         kernelProc = spawn(kernel, [
             "--workspace", workspace,
             "serve",
             "--wd", appDir,
+            "--home-dir", homeDir,
             "--port", String(port),
+            "--fixed-port=false",
             "--lang", "zh_CN",
         ], {
             stdio: "ignore",
             windowsHide: true,
-            env: { ...process.env, SIYUAN_WORKSPACE_PATH: workspace },
+            env: {
+                ...process.env,
+                SIYUAN_WORKSPACE_PATH: workspace,
+                USERPROFILE: homeDir,
+                HOME: homeDir,
+                XDG_CONFIG_HOME: path.join(homeDir, ".config"),
+                APPDATA: path.join(homeDir, "AppData", "Roaming"),
+                LOCALAPPDATA: path.join(homeDir, "AppData", "Local"),
+                TEMP: tmpDir,
+                TMP: tmpDir,
+                TMPDIR: tmpDir,
+            },
         });
 
         await waitUntil(async () => {
@@ -409,6 +464,60 @@ async function main() {
         await pause(150);
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03c-person-detail-org-memberships.png") });
 
+        // 4b. 校验 Wave 3 五项一线反馈：4 段排序 + 更多资料默认展开 + 省市区三级联动 + 协作项目落盘思源文档
+        console.log("  🧭 校验人物详情 4 段排序、更多资料默认展开、省市区三级联动与协作项目落盘...");
+        const stageBoxes = await personDetail.evaluate((el) => {
+            const secs = [1, 2, 3, 4].map((n) => el.querySelector(`[data-detail-section="${n}"]`));
+            const adv = el.querySelector("details.lvct-detail__advanced");
+            return {
+                foundAll: secs.every(Boolean),
+                tops: secs.map((s) => s?.getBoundingClientRect().top ?? -1),
+                advancedOpen: Boolean(adv?.hasAttribute("open")),
+            };
+        });
+        assert.ok(stageBoxes.foundAll, "人物详情必须渲染 data-detail-section 1..4 四个逻辑段落");
+        assert.ok(
+            stageBoxes.tops[0] < stageBoxes.tops[1] && stageBoxes.tops[1] < stageBoxes.tops[2] && stageBoxes.tops[2] < stageBoxes.tops[3],
+            `人物详情 4 段必须严格按 1->2->3->4 顺序排列: ${JSON.stringify(stageBoxes.tops)}`,
+        );
+        assert.ok(stageBoxes.advancedOpen, "人物详情「更多资料与扩展记录」首次打开必须默认展开");
+
+        // 操作省市区三级联动选择器：常住地选 四川省 -> 成都市 -> 高新区；籍贯选 四川省 -> 泸州市
+        const editLocBtn = personDetail.locator('button').filter({ hasText: "编辑地区" }).first();
+        await editLocBtn.waitFor({ state: "visible", timeout: 10000 });
+        await editLocBtn.scrollIntoViewIfNeeded();
+        await editLocBtn.click();
+        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 省/直辖市"]').selectOption("510000");
+        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 城市"]').selectOption("510100");
+        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 区/县"]').selectOption("510190");
+        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 省/直辖市"]').selectOption("510000");
+        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 城市"]').selectOption("510500");
+        await personDetail.locator('.lvct-detail__locations-editor button').filter({ hasText: "保存地区" }).click();
+        await waitUntil(async () => {
+            const locText = await personDetail.locator('.lvct-detail__locations-box').innerText().catch(() => "");
+            return locText.includes("四川省 · 成都市 · 高新区") && locText.includes("四川省 · 泸州市");
+        }, "常住地与籍贯省市区三级联动保存并回显", 15000);
+        // 核验头部城市徽章显示成都而非四川或泸州
+        const headerText = await personDetail.locator('.lvct-detail__header').innerText();
+        assert.ok(headerText.includes("成都") && !headerText.includes("泸州"), `同城城市标签应精确为成都（非籍贯泸州）: ${headerText}`);
+
+        // 在第 4 段「协作项目与主题」新增项目并验证落盘至思源 .sy 文档
+        const projInput = personDetail.locator('input[aria-label="项目或主题名称"]').first();
+        await projInput.scrollIntoViewIfNeeded();
+        await projInput.fill("Wave3 协同验证项目");
+        await personDetail.locator('input[aria-label="项目角色分工（可选）"]').fill("核心负责人");
+        await personDetail.locator('.lvct-detail__projects button').filter({ hasText: "添加项目" }).click();
+        await waitUntil(async () => {
+            const sqlRes = await kernelApi("/api/query/sql", {
+                stmt: "SELECT id, markdown FROM blocks WHERE ial LIKE '%custom-lv-projects-section%' LIMIT 5",
+            }).catch(() => null);
+            const inSql = Array.isArray(sqlRes?.data) && sqlRes.data.some((row) => String(row.markdown || "").includes("Wave3 协同验证项目"));
+            const projText = await personDetail.locator('.lvct-detail__projects').innerText().catch(() => "");
+            const anyBusy = await page.evaluate(() => Boolean(document.querySelector('.lvct-detail [aria-busy="true"]'))).catch(() => true);
+            return inSql && projText.includes("Wave3 协同验证项目") && !anyBusy;
+        }, "协作项目落盘至思源文档 custom-lv-projects-section 且详情刷新就绪", 15000);
+        await pause(250);
+
         // 关闭人物详情弹窗
         await page.locator('.lvct-dialog-panel__close').first().click();
         await personDetail.waitFor({ state: "detached", timeout: 10000 });
@@ -434,6 +543,34 @@ async function main() {
             await pause(150);
             const stText = await page.locator('.lvct-workbench').first().innerText();
             assert.equal(stText.includes("Maximum call stack size exceeded"), false, `设置子页签 ${i} 严禁出现栈溢出`);
+            if (stText.includes("老数据一键迁入「一人一档」")) {
+                await page.locator('[data-testid="one-doc-migration-panel"] button').filter({ hasText: "预检待迁数据" }).click();
+                await waitUntil(async () => {
+                    const txt = await page.locator('.lvct-workbench').first().innerText().catch(() => "");
+                    return txt.includes("预检完成");
+                }, "一人一档迁移 Dry-Run 预检完成", 15000);
+                await page.locator('[data-testid="one-doc-migration-panel"] button').filter({ hasText: "一键迁入一人一档" }).click();
+                let lastMigrationSnippet = "";
+                try {
+                    await waitUntil(async () => {
+                        const txt = await page.locator('.lvct-workbench').first().innerText().catch(() => "");
+                        const idx = txt.indexOf("老数据一键迁入");
+                        lastMigrationSnippet = idx >= 0 ? txt.slice(idx, idx + 500) : txt.slice(0, 300);
+                        return txt.includes("迁移完成");
+                    }, "一人一档一键平滑迁移完成", 20000);
+                } catch (e) {
+                    const blocksDump = await kernelApi("/api/query/sql", {
+                        stmt: "SELECT id, type, markdown, ial FROM blocks WHERE ial LIKE '%custom-lv%' LIMIT 20",
+                    }).catch(() => null);
+                    throw new Error(`${e.message}\n[OneDocPanelText]\n${lastMigrationSnippet}\n[BlocksDump]\n${JSON.stringify(blocksDump?.data ?? [], null, 2)}`);
+                }
+                // 再次点击验证幂等重跑
+                await page.locator('[data-testid="one-doc-migration-panel"] button').filter({ hasText: "一键迁入一人一档" }).click();
+                await waitUntil(async () => {
+                    const txt = await page.locator('.lvct-workbench').first().innerText().catch(() => "");
+                    return txt.includes("跳过已同步");
+                }, "一人一档幂等重跑验证", 15000);
+            }
         }
 
         // -------------------------------------------------------------
@@ -589,7 +726,7 @@ async function main() {
         assert.equal(consoleErrors.length, 0, `真实桌面运行期 console.error 必须为 0: ${JSON.stringify(consoleErrors)}`);
         assert.equal(failedResponses.length, 0, `真实运行期 HTTP>=400 响应必须为 0: ${JSON.stringify(failedResponses)}`);
 
-        console.log("\n✅ [E2E Isolated] 全部 3 项硬核走查 100% 通过！");
+        console.log("\n✅ [E2E Isolated] 全部走查与 Wave 3 新功能实机链路 100% 通过！");
         console.log(`  📸 截图保存目录: ${ARTIFACT_DIR}`);
     } finally {
         if (browser) {
@@ -598,10 +735,30 @@ async function main() {
         if (kernelProc) {
             try {
                 await kernelApi("/api/system/exit", { force: true }).catch(() => null);
-                kernelProc.kill("SIGKILL");
+            } catch {}
+            try {
+                if (process.platform === "win32" && kernelProc.pid) {
+                    spawnSync("taskkill", ["/PID", String(kernelProc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+                } else {
+                    kernelProc.kill("SIGKILL");
+                }
             } catch {}
         }
-        try { fs.rmSync(workspace, { recursive: true, force: true }); } catch {}
+        await pause(400);
+        try { fs.rmSync(sandboxRoot, { recursive: true, force: true }); } catch {}
+
+        const hostSnapshotAfter = snapshotHostSiyuanConfigs();
+        assert.equal(
+            hostSnapshotAfter.workspaceSha,
+            hostSnapshotBefore.workspaceSha,
+            `宿主 workspace.json SHA-256 发生意外变化！before=${hostSnapshotBefore.workspaceSha}, after=${hostSnapshotAfter.workspaceSha}`,
+        );
+        assert.equal(
+            hostSnapshotAfter.portSha,
+            hostSnapshotBefore.portSha,
+            `宿主 port.json SHA-256 发生意外变化！before=${hostSnapshotBefore.portSha}, after=${hostSnapshotAfter.portSha}`,
+        );
+        console.log("🔒 [Isolation] 实测前后宿主 workspace.json & port.json SHA-256 100% 零变！");
     }
 }
 

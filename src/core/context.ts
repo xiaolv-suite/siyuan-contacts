@@ -109,6 +109,8 @@ export interface IPersonInteractionContext {
     savePersonFacts?(personDocId: string, items: readonly any[]): Promise<void>;
     loadPersonChannels?(personDocId: string): Promise<any>;
     savePersonChannels?(personDocId: string, channels: any): Promise<void>;
+    loadPersonLocations?(personDocId: string): Promise<any>;
+    savePersonLocations?(personDocId: string, locations: any): Promise<void>;
     loadPersonAvatar?(personDocId: string): Promise<string>;
     savePersonAvatar?(personDocId: string, avatarDataUrl: string): Promise<void>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
@@ -225,6 +227,9 @@ export interface IWorkspaceManagementContext {
     exportMigrationBundle(): Promise<string>;
     previewMigrationImport(text: string): Promise<any>;
     importMigrationBundle(text: string): Promise<any>;
+    previewOneDocMigration?(): Promise<any>;
+    executeOneDocMigration?(options?: any): Promise<any>;
+    rollbackOneDocMigration?(): Promise<any>;
     dumpData?(): Promise<Record<string, unknown>>;
     restoreData?(data: Record<string, unknown>): Promise<boolean>;
     loadExportSummary(): Promise<any>;

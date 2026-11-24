@@ -17,12 +17,15 @@ import { mapBoundDocIds } from "../api/av";
 import {
     syncInteractionDocSection,
     syncFullPersonDocument,
+    syncPersonProfileDocSection,
     loadPersonFactsFromDoc,
     savePersonFactsToDoc,
     syncChannelsDocSection,
     loadChannelsFromDoc,
     syncSocialPreferencesDocSection,
     loadSocialPreferencesFromDoc,
+    syncProjectsDocSection,
+    loadProjectsFromDoc,
 } from "./doc-section";
 import { detachLegacyPersonNote, inspectLegacyPersonNote, loadPersonNote, savePersonNote } from "./person-note";
 import type { LegacyPersonNoteSnapshot } from "../domain/person-note";
@@ -170,6 +173,19 @@ import { querySql, assertKernelRecord } from "../api/client";
 import { organizationIalAttributes } from "../domain/organization-operations";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { backfillAllPersonDocuments } from "./data-sovereignty-backfill";
+import {
+    previewOneDocMigration,
+    executeOneDocMigration,
+    rollbackOneDocMigration,
+} from "./one-doc-migration";
+import {
+    LOCATIONS_ATTR,
+    LEGACY_LOCATIONS_ATTR,
+    normalizeContactLocations,
+    parseContactLocationsAttr,
+    serializeContactLocationsAttr,
+    type ContactLocations,
+} from "../domain/china-regions";
 import { lvActivity, lvEcosystem, lvNotify } from "../libs/lv-notice-kit";
 import { emitDataChanged, emitWorkspaceState } from "../libs/data-events";
 import { detectChangedCities } from "../domain/city-topic";
@@ -496,6 +512,63 @@ export const contactFacadeMethods = {
     async backfillDataSovereignty(this: any, options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }> {
         if (!this.settings) return { total: 0, success: 0, failed: 0 };
         return backfillAllPersonDocuments(this, this.settings, options);
+    },
+
+    async savePersonLocations(this: any, personDocId: string, locations: ContactLocations): Promise<void> {
+        const normalized = normalizeContactLocations(locations);
+        const serialized = serializeContactLocationsAttr(normalized);
+        await setBlockAttrs(personDocId, {
+            [LOCATIONS_ATTR]: serialized,
+        });
+        await flushBlockIndex();
+        invalidateRoster();
+        try {
+            if (this.settings) {
+                const roster = await getRoster(this.settings);
+                const person = roster.find((p) => p.docId === personDocId);
+                if (person) {
+                    await syncPersonProfileDocSection({ ...person, locations: normalized }, { plugin: this });
+                }
+            }
+        } catch (err) {
+            console.warn("[LvContacts] 常住地/籍贯同步正文基本档案未完成:", err);
+        }
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
+    },
+
+    async loadPersonLocations(this: any, personDocId: string): Promise<ContactLocations> {
+        await flushBlockIndex();
+        const ial = await queryBlockIal(personDocId);
+        if (!ial) return {};
+        let attrs: Record<string, string> = {};
+        try {
+            attrs = organizationIalAttributes(ial);
+        } catch {
+            const m = ial.match(/(?:custom-lv-locations|custom-lvct-locations)="([^"]*)"/);
+            if (m) attrs[LOCATIONS_ATTR] = m[1];
+        }
+        const raw = attrs[LOCATIONS_ATTR] || attrs[LEGACY_LOCATIONS_ATTR];
+        return parseContactLocationsAttr(raw);
+    },
+
+    async previewOneDocMigration(this: any) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        return previewOneDocMigration(this, this.settings);
+    },
+
+    async executeOneDocMigration(this: any, options?: { chunkSize?: number; onProgress?: (current: number, total: number, docId: string) => void }) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        const token = this.lifecycleToken;
+        const result = await executeOneDocMigration(this, this.settings, options);
+        emitDataChanged({ topics: ["people", "all"] }, token);
+        return result;
+    },
+
+    async rollbackOneDocMigration(this: any) {
+        const token = this.lifecycleToken;
+        const result = await rollbackOneDocMigration(this, this.settings);
+        emitDataChanged({ topics: ["people", "all"] }, token);
+        return result;
     },
 
     async savePersonBusinessCard(this: any, personDocId: string, cardDataUrl: string): Promise<void> {
@@ -968,12 +1041,27 @@ export const contactFacadeMethods = {
     },
 
     async loadPersonProjects(this: any, personDocId: string) {
-        return loadPersonProjects(this, personDocId);
+        const fromJson = await loadPersonProjects(this, personDocId);
+        if (fromJson.length > 0) return fromJson;
+        // 若 JSON 为空，尝试从思源文档「协作项目与主题」受控区块双向恢复
+        try {
+            const fromDoc = await loadProjectsFromDoc(personDocId);
+            if (fromDoc.length > 0) {
+                for (const item of fromDoc) {
+                    await addPersonProject(this, item).catch(() => {});
+                }
+                return fromDoc;
+            }
+        } catch {}
+        return [];
     },
 
     async addPersonProject(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonProject(this, item);
+        await syncProjectsDocSection(this, item.personDocId, { items: res }).catch((err) => {
+            console.warn("[LvContacts] 协作项目写入思源文档未完成（已保留 JSON）:", err);
+        });
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -981,6 +1069,9 @@ export const contactFacadeMethods = {
     async updatePersonProject(this: any, personDocId: string, projectId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonProject(this, personDocId, projectId, patch);
+        await syncProjectsDocSection(this, personDocId, { items: res }).catch((err) => {
+            console.warn("[LvContacts] 协作项目更新同步思源文档未完成（已保留 JSON）:", err);
+        });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -988,6 +1079,9 @@ export const contactFacadeMethods = {
     async removePersonProject(this: any, personDocId: string, projectId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonProject(this, personDocId, projectId);
+        await syncProjectsDocSection(this, personDocId, { items: res }).catch((err) => {
+            console.warn("[LvContacts] 协作项目删除同步思源文档未完成（已保留 JSON）:", err);
+        });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },

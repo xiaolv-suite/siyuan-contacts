@@ -13202,7 +13202,45 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
     margin: 4px 0 6px;
 }
 
+.lvct-detail__stage {
+    margin-top: 14px;
+    &:first-child {
+        margin-top: 6px;
+    }
+}
+
+.lvct-detail__stage-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px 2px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 65%, transparent);
+}
+
+.lvct-detail__stage-num {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--lv-brand, var(--lvct-accent)) 12%, transparent);
+    color: var(--lv-brand, var(--lvct-accent));
+    flex-shrink: 0;
+}
+
+.lvct-detail__stage-title {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--lvct-text-2);
+    letter-spacing: 0.01em;
+}
+
 #lvct-detail-panel-overview > .lvct-detail__section,
+#lvct-detail-panel-overview .lvct-detail__stage > .lvct-detail__section,
 #lvct-detail-panel-activity > .lvct-detail__section,
 #lvct-detail-panel-relations > .lvct-detail__section,
 .lvct-detail__advanced > section {
@@ -14647,6 +14685,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 /* <=560px 人物详情各 Tab 属性网格与长文本自适应 */
 @media (max-width: 560px) {
     #lvct-detail-panel-overview > .lvct-detail__section,
+    #lvct-detail-panel-overview .lvct-detail__stage > .lvct-detail__section,
     #lvct-detail-panel-activity > .lvct-detail__section,
     #lvct-detail-panel-relations > .lvct-detail__section,
     .lvct-detail__advanced > section {

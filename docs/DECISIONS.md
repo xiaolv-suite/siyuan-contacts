@@ -367,3 +367,12 @@ vCard 同时增加兼容主值选择及损失报告：保持默认标量映射�
 - **R8 单一待办源。** 待办只进 `docs/UNIFIED-BACKLOG-POOL.md`；dated 审计报告只作附件，不另开新池。
 
 `docs/AUDIT-BACKLOG-2026-10-31.md` 的原四批计划按 R5 重排：只修主线与数据安全项；随第 2、3 步将被删除或收起的面板（多数大盘、互惠卡、生命周期等）相关条目转为「随收缩关闭」。
+
+## D-0041（2026-11-25）Wave 3 真实用户反馈落地：省市区三级联动、详情 4 段重构、项目入文档与一人一档迁移
+
+为落实用户反馈（`msg#3161`）与架构总纲 v4，在保留现有视觉风格前提下新增三项数据契约：
+
+1. **常住地与籍贯进根文档属性 `custom-lv-locations`**：不新建地区 JSON 存储，利用现有 `custom-lv-*` 根文档属性与 `## 人脉基本档案` 托管区块同步落盘；名册加载复用既有 `blocks.ial` 批量 SQL，0 额外请求。
+2. **协作项目进人物 `.sy` 受控区块 `custom-lv-projects-section`**：与 `person-projects.json` 双向同步，`.sy` 写入失败时自动保留 JSON 不丢数据。
+3. **迁移状态与 30 天冷备**：因需要跨会话断点防重、SHA-256 校验与 30 天回滚，`migration-manifest.json` 与 `legacy-one-doc.migrated.bak` 经 `data/storage.ts`（`Web Lock` + `delete plugin.data[key]` + 写后回读）统一管理，不直接裸调 `loadData/saveData`。
+

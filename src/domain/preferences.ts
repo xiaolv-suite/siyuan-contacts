@@ -81,7 +81,8 @@ export type DetailSectionKey =
     | "notes"
     | "followUps"
     | "exchanges"
-    | "facts";
+    | "facts"
+    | "advanced";
 
 export const DETAIL_SECTION_KEYS: readonly DetailSectionKey[] = [
     "topics",
@@ -93,6 +94,7 @@ export const DETAIL_SECTION_KEYS: readonly DetailSectionKey[] = [
     "followUps",
     "exchanges",
     "facts",
+    "advanced",
 ] as const;
 
 export type DetailCollapsedSections = Partial<Record<DetailSectionKey, boolean>>;

@@ -68,11 +68,18 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 联系人多通讯条目与多维度资料条目：保存至思源文档属性 custom-lvct-channels */
     savePersonChannels?(personDocId: string, channels: import("./domain/person-channels").ContactChannel[]): Promise<void>;
     loadPersonChannels?(personDocId: string): Promise<import("./domain/person-channels").ContactChannel[]>;
+    /** 联系人结构化常住地与籍贯：保存至思源文档属性 custom-lv-locations 并同步正文基本档案 */
+    savePersonLocations?(personDocId: string, locations: import("./domain/china-regions").ContactLocations): Promise<void>;
+    loadPersonLocations?(personDocId: string): Promise<import("./domain/china-regions").ContactLocations>;
     /** 联系人实体名片照片：保存至思源文档属性 custom-lvct-business-card */
     savePersonBusinessCard?(personDocId: string, cardDataUrl: string): Promise<void>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
     syncPersonDocument?(person: ContactSummary): Promise<void>;
     backfillDataSovereignty?(options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }>;
+    /** 老数据一键迁入「一人一档」思源文档（Dry-Run 预检 / 分批幂等执行 / 30 天备份回滚） */
+    previewOneDocMigration?(): Promise<import("./domain/one-doc-migration").OneDocMigrationDryRun>;
+    executeOneDocMigration?(options?: { chunkSize?: number; onProgress?: (current: number, total: number, docId: string) => void }): Promise<import("./domain/one-doc-migration").OneDocMigrationResult>;
+    rollbackOneDocMigration?(): Promise<import("./domain/one-doc-migration").OneDocMigrationRollbackResult>;
     inspectLegacyPersonNote(personDocId: string): Promise<import("./domain/person-note").LegacyPersonNoteSnapshot>;
     detachLegacyPersonNote(personDocId: string, expected: import("./domain/person-note").LegacyPersonNoteSnapshot): Promise<void>;
     /** 原生人物文档中的可重复资料条目与两层分组；不投影主联系方式。 */

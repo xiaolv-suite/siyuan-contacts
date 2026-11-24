@@ -835,3 +835,10 @@ recordInteraction 返回 recorded/applied/skipped/failed/unknown/complete 与按
 同窗口内已发送但响应/回读未知的备注请求保留目标原文；再次保存只读核实原请求，未观察到目标时不重发，换草稿也不能绕过。明确内核拒绝可重试；目标已回读核实可零写入收口。该短暂请求记录不跨插件重载持久保存，不承诺卸载/另一窗口可以恢复未知请求；没有事实证据时不能宣称原请求已完成。
 
 证据：`scripts/spike/person-note-spike.mjs` 与 `person-note-results.json`，使用 UUID 临时工作区和随机端口，不接触日常工作区。服务回归须覆盖创建、修改、清空、重新加载、特殊字符/空行、并发预期冲突、重复/未知旧块、写后不收敛与响应丢失后核实。
+
+## 16. 常住地/籍贯结构化定位、协作项目落盘与老数据「一人一档」幂等迁移（Wave 3 · 2026-11-25）
+
+1. **结构化地区（`custom-lv-locations`）**：人物根文档属性 `custom-lv-locations`（经 URL 编码 JSON）保存 `resident`（`provinceCode/provinceName/cityCode/cityName/districtCode/districtName/rawText`）与 `hometown` 两组标准省市区数据，同时投影到正文 `## 人脉基本档案`（`custom-lvct-profile`）。「同城」匹配严格依据 `resident` 标准城市编码/规范名，绝不与籍贯（老家/户籍/祖籍）混淆，亦兼容旧自由文本无损回显与级联匹配。
+2. **协作项目与主题落盘（`custom-lv-projects-section`）**：人物协作项目（`person-projects.json` 兼容同步）同时通过 `withDocLock` + `upsertMarkedBlock` 持久化至人物 `.sy` 文档中的 `custom-lv-projects-section` 受控区块，实现双向读写一致；写 `.sy` 失败时保留 JSON 不丢数据，不破坏用户手工编写的正文块。
+3. **老数据「一人一档」幂等迁移流水线**：使用 `migration-manifest.json`（记录状态机 `IDLE → PREFLIGHT_LOCK_CHECK → BACKUP_CREATED → DRY_RUN_PREVIEWED → MIGRATING_CHUNK → VERIFIED → COMMITTED_SCHEMA_V2 / ROLLBACK_RESTORED`、分批游标及每文档指纹）与 `legacy-one-doc.migrated.bak`（30 天保留 + SHA-256 校验）。支持 Dry-Run 只读预检、50 条/批可续做幂等迁移、失败保留 JSON 与 30 天安全回滚（正文已被用户手工修改时保留原文仅剥离标记并列冲突清单）。
+
