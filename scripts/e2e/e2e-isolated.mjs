@@ -452,14 +452,42 @@ async function main() {
             }).catch(() => null);
             const inSql = Array.isArray(sqlRes?.data) && sqlRes.data.some((row) => String(row.markdown || "").includes("Wave3 协同验证项目"));
             const projText = await personDetail.locator('.lvct-detail__projects').innerText().catch(() => "");
-            const anyBusy = await page.evaluate(() => Boolean(document.querySelector('.lvct-detail [aria-busy="true"]'))).catch(() => true);
-            return inSql && projText.includes("Wave3 协同验证项目") && !anyBusy;
-        }, "协作项目落盘至思源文档 custom-lv-projects-section 且详情刷新就绪", 15000);
-        await pause(250);
+            return inSql && projText.includes("Wave3 协同验证项目");
+        }, "协作项目落盘至思源文档 custom-lv-projects-section", 15000);
 
-        // 关闭人物详情弹窗
-        await page.locator('.lvct-dialog-panel__close').first().click();
-        await personDetail.waitFor({ state: "detached", timeout: 10000 });
+        // 等待 emitDataChanged / 宿主防抖 onDataChanged 触发的异步重读全部收敛（防 PersonFieldsEditor 等子守卫在读取态阻断关闭）
+        await pause(500);
+        await waitUntil(async () => {
+            const state = await page.evaluate(() => {
+                const detail = document.querySelector(".lvct-detail");
+                if (!detail) return { ok: false };
+                const busy = Boolean(detail.querySelector('[aria-busy="true"]'));
+                const txt = detail.textContent || "";
+                const loadingText = txt.includes("正在加载成员") || txt.includes("正在读取个人备注") || txt.includes("正在读取补充资料");
+                return { ok: !busy && !loadingText };
+            }).catch(() => ({ ok: false }));
+            return state.ok;
+        }, "等待人物详情及其全部子区块刷新闲置", 15000);
+
+        // 精确点击包含 .lvct-detail 的弹窗关闭钮（严禁误点其他底层弹窗），并诊断拒关原因
+        const detailDialogPanels = page.locator('.lvct-dialog-panel:has(.lvct-detail)');
+        assert.equal(await detailDialogPanels.count(), 1, "应存在唯一包含人物详情的 .lvct-dialog-panel");
+        const detailCloseBtn = detailDialogPanels.first().locator('.lvct-dialog-panel__close').first();
+        await detailCloseBtn.waitFor({ state: "visible", timeout: 5000 });
+        await detailCloseBtn.click();
+        try {
+            await personDetail.waitFor({ state: "detached", timeout: 10000 });
+        } catch (closeWaitErr) {
+            const diag = await page.evaluate(() => ({
+                dialogPanels: [...document.querySelectorAll(".lvct-dialog-panel")].map((el) => ({
+                    title: el.querySelector(".lvct-dialog-panel__title")?.textContent ?? "",
+                    hasDetail: Boolean(el.querySelector(".lvct-detail")),
+                })),
+                busyEls: [...document.querySelectorAll('.lvct-detail [aria-busy="true"]')].map((el) => el.className),
+                alerts: [...document.querySelectorAll('[role="alert"], [role="alertdialog"], .lvct-confirm')].map((el) => el.textContent?.slice(0, 120)),
+            })).catch(() => ({}));
+            throw new Error(`${closeWaitErr.message}\n[DetailCloseDiag]\n${JSON.stringify(diag, null, 2)}`);
+        }
 
         // 5. 逐一点击其余顶层页签与设置子页签
         console.log("  🧭 走查其余工作台页签（首页/关系图谱/设置全子页签）...");
