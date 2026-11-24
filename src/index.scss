@@ -3642,40 +3642,47 @@ html[data-theme-mode="dark"] .lvct-notice {
     transform: none !important;
 }
 
-/* 统一覆写与美化 b3-chip，消除宿主或三方主题下生硬黑线与方角割裂 */
-.b3-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 10px;
-    border-radius: var(--lvct-r-pill, 9999px);
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 1.4;
-    border: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 75%, transparent);
-    background: var(--lvct-bg-surface);
-    color: var(--lvct-text-2);
-    cursor: pointer;
-    box-sizing: border-box;
-    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+/* 统一覆写与美化 b3-chip，严格限定在人脉根容器作用域内，绝不污染宿主或兄弟插件 */
+.lvct-tab-root,
+.lvct-dialog-root,
+.lvct-doc-strip,
+.lvct-workbench,
+.lvct-dialog,
+.lvct-dialog-panel {
+    .b3-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 10px;
+        border-radius: var(--lvct-r-pill, 9999px);
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.4;
+        border: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 75%, transparent);
+        background: var(--lvct-bg-surface);
+        color: var(--lvct-text-2);
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 
-    &:hover:not(.b3-chip--primary) {
-        background: var(--lvct-border-subtle);
-        color: var(--lvct-text-1);
-        border-color: color-mix(in srgb, var(--lvct-accent) 35%, var(--lvct-border-subtle));
-    }
+        &:hover:not(.b3-chip--primary) {
+            background: var(--lvct-border-subtle);
+            color: var(--lvct-text-1);
+            border-color: color-mix(in srgb, var(--lvct-accent) 35%, var(--lvct-border-subtle));
+        }
 
-    &--primary {
-        background: color-mix(in srgb, var(--lvct-accent) 14%, var(--lvct-bg-surface)) !important;
-        color: var(--lvct-accent) !important;
-        border-color: var(--lvct-accent) !important;
-        font-weight: 600;
-        box-shadow: 0 1px 3px color-mix(in srgb, var(--lvct-accent) 15%, transparent);
-    }
+        &--primary {
+            background: color-mix(in srgb, var(--lvct-accent) 14%, var(--lvct-bg-surface)) !important;
+            color: var(--lvct-accent) !important;
+            border-color: var(--lvct-accent) !important;
+            font-weight: 600;
+            box-shadow: 0 1px 3px color-mix(in srgb, var(--lvct-accent) 15%, transparent);
+        }
 
-    &--dashed {
-        border-style: dashed;
-        color: var(--lvct-text-3);
+        &--dashed {
+            border-style: dashed;
+            color: var(--lvct-text-3);
+        }
     }
 }
 
@@ -13911,24 +13918,6 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         touch-action: pan-y !important;
     }
 
-    /* 顶栏搜索防挤压：390px 视口下 header 一行放不下标题+搜索+按钮组，
-       搜索框此前被压到 ~60px 截断 placeholder（真机走查实证）——
-       强制换行整行占满，按钮组独立成行 */
-    .lvct-workbench__header {
-        flex-wrap: wrap !important;
-        row-gap: var(--lvct-sp-2);
-    }
-    .lvct-workbench__header-actions {
-        flex: 1 1 100% !important;
-        flex-wrap: wrap !important;
-        row-gap: var(--lvct-sp-2);
-    }
-    .lvct-workbench__header-actions input {
-        flex: 1 1 100% !important;
-        width: 100% !important;
-        min-width: 0 !important;
-    }
-
     .lvct-dash {
         gap: 8px !important;
     }
@@ -14043,11 +14032,11 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     .lvct-workbench__header,
     .lvct-workbench__header--settings {
         display: flex;
-        flex-wrap: nowrap;
+        flex-wrap: nowrap !important;
         align-items: center;
         justify-content: space-between;
         min-height: calc(48px + env(safe-area-inset-top, 0px));
-        height: calc(48px + env(safe-area-inset-top, 0px));
+        height: auto;
         padding: env(safe-area-inset-top, 0px) var(--lvct-sp-2) 0 var(--lvct-sp-3);
         gap: var(--lvct-sp-2);
 

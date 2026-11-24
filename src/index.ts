@@ -82,6 +82,10 @@ export default class LvContactsPlugin extends Plugin {
     private workspaceStateReloadPromise: Promise<WorkspaceState> | null = null;
     private workspaceStateReloadVersion = 0;
 
+    emitDataChanged(payload: Omit<DataChangeDetail, "revision"> = {}) {
+        if (this.isLifecycleActive(this.lifecycleToken)) emitDataChanged(payload, this.lifecycleToken);
+    }
+
     private createServiceHost() {
         const plugin = this;
         return {
@@ -90,8 +94,7 @@ export default class LvContactsPlugin extends Plugin {
             get lifecycleToken() { return plugin.lifecycleToken; },
             isLifecycleActive: (token?: LifecycleToken) => plugin.isLifecycleActive(token),
             getWorkspaceStateKind: () => plugin.workspaceState.kind,
-            emitDataChanged: (payload: Omit<DataChangeDetail, "revision">) =>
-                plugin.lifecycleToken && emitDataChanged(payload, plugin.lifecycleToken),
+            emitDataChanged: (payload: Omit<DataChangeDetail, "revision">) => plugin.emitDataChanged(payload),
         };
     }
 
@@ -311,8 +314,14 @@ export default class LvContactsPlugin extends Plugin {
                 if (this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") {
                     void this.triggerCityTopicsAutoRebase().catch(() => {});
                 }
+                if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive && epoch === this.preferencesEpoch && request === this.dataChangeRequest) {
+                    this.emitDataChanged({ topics: ["all"], preferencesRevision: this.viewPreferences.revision });
+                }
             } catch (err) {
                 console.warn("[LvContacts] 数据变更响应重载异常", err);
+                if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive && epoch === this.preferencesEpoch && request === this.dataChangeRequest) {
+                    this.emitDataChanged({ preferencesError: err instanceof Error ? err.message : String(err) });
+                }
             }
         }, 120);
     }

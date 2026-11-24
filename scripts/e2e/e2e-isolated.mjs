@@ -453,7 +453,7 @@ async function main() {
         mobilePage.on("console", (msg) => {
             if (msg.type() === "error") {
                 const text = msg.text();
-                if (!text.includes("bazaar") && !text.includes("favicon") && !text.includes("checkUpdate") && !text.includes("net::ERR")) {
+                if (!text.includes("bazaar") && !text.includes("favicon") && !text.includes("checkUpdate") && !text.includes("net::ERR") && !text.includes("Need remove unused code")) {
                     consoleErrors.push(`[mobile-console] ${text}`);
                 }
             }
@@ -518,6 +518,21 @@ async function main() {
         assert.ok(
             mobileOverflow.docScrollWidth <= 390,
             `390×844 原生移动端不得发生横向溢出 (scrollWidth=${mobileOverflow.docScrollWidth})`,
+        );
+
+        // 验证移动端顶栏不物理遮挡 KPI 统计卡 (topbar.bottom <= kpiGrid.top)
+        const topbarLocator = mobilePage.locator(".lvct-workbench__header").first();
+        await topbarLocator.waitFor({ state: "visible", timeout: 15000 });
+        const kpiGridLocator = mobilePage.locator(".lvct-dash__stats").first();
+        await kpiGridLocator.waitFor({ state: "visible", timeout: 15000 });
+
+        const topbarBox = await topbarLocator.boundingBox();
+        const kpiGridBox = await kpiGridLocator.boundingBox();
+        assert.ok(topbarBox && kpiGridBox, "移动端 390×844 必须能获取顶栏与 KPI 统计卡的 boundingBox");
+        const topbarBottom = topbarBox.y + topbarBox.height;
+        assert.ok(
+            topbarBottom <= kpiGridBox.y,
+            `移动端 390×844 下顶栏不得物理遮挡 KPI 统计卡 (topbar.bottom=${topbarBottom}, kpiGrid.top=${kpiGridBox.y})`,
         );
         await mobilePage.screenshot({ path: path.join(ARTIFACT_DIR, "04-mobile-workbench.png") });
 

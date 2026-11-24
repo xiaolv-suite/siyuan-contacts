@@ -690,3 +690,32 @@ test("真实 LvContactsPlugin 实例：全部门面委托方法（contactFacadeM
         await plugin.onunload();
     }
 });
+
+test("真实 LvContactsPlugin 实例：onDataChanged 触发 reload 并调用 emitDataChanged 广播刷新通知", async () => {
+    const { plugin, settings } = createReadyPlugin();
+    await plugin.saveData(SETTINGS_STORAGE_KEY, settings);
+    await plugin.onload();
+    plugin.settings = settings;
+    plugin.workspaceState = { kind: "ready" };
+
+    const originalDispatch = (globalThis as any).window.dispatchEvent;
+    const dispatchedEvents: any[] = [];
+    (globalThis as any).window.dispatchEvent = (event: any) => {
+        dispatchedEvents.push(event);
+        return true;
+    };
+
+    try {
+        plugin.onDataChanged();
+        // onDataChanged 有 120ms 防抖，等待重载与 emitDataChanged 完成
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        const dataChangedEvent = dispatchedEvents.find((e) => e.type === "lvct-data-changed");
+        assert.ok(dataChangedEvent, "onDataChanged 必须调用 emitDataChanged 派发 lvct-data-changed 事件");
+        assert.deepEqual(dataChangedEvent.detail.topics, ["all"], "广播通知必须包含 topics: ['all'] 以刷新工作台与档案条");
+        assert.equal(typeof dataChangedEvent.detail.revision, "number", "通知必须包含自增 revision");
+    } finally {
+        (globalThis as any).window.dispatchEvent = originalDispatch;
+        await plugin.onunload();
+    }
+});
