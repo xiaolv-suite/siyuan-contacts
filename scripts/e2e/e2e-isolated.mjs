@@ -167,6 +167,7 @@ async function main() {
 
         const pageErrors = [];
         const consoleErrors = [];
+        const failedResponses = [];
 
         const page = await ctx.newPage();
 
@@ -183,6 +184,14 @@ async function main() {
                 const text = msg.text();
                 if (!text.includes("bazaar") && !text.includes("favicon") && !text.includes("checkUpdate") && !text.includes("net::ERR")) {
                     consoleErrors.push(`[desktop-console] ${text}`);
+                }
+            }
+        });
+        page.on("response", (res) => {
+            if (res.status() >= 400) {
+                const url = res.url();
+                if (!url.includes("bazaar") && !url.includes("favicon") && !url.includes("checkUpdate")) {
+                    failedResponses.push(`[desktop-http-${res.status()}] ${url}`);
                 }
             }
         });
@@ -278,7 +287,7 @@ async function main() {
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "02-created-person-card.png") });
 
         // 测试组织视图切换
-        console.log("  🏢 测试组织视图切换与加载...");
+        console.log("  🏢 测试组织视图切换、建组织、加成员与三路防自递归校验...");
         const orgsNav = page.locator('[data-navigation-view="orgs"]').first();
         await orgsNav.waitFor({ state: "visible", timeout: 10000 });
         await orgsNav.click();
@@ -286,7 +295,146 @@ async function main() {
         const orgsView = page.locator('.lvct-orgs-view').first();
         await orgsView.waitFor({ state: "visible", timeout: 15000 });
         assert.ok(await orgsView.isVisible(), "切换组织视图后 .lvct-orgs-view 必须真实呈现");
+
+        // 1. 在真实隔离思源中新建组织
+        const ORG_NAME = "金雨茂物测试机构";
+        const createOrgBtn = orgsView.locator('button.b3-button--primary').filter({ hasText: "新建组织" }).first();
+        await createOrgBtn.waitFor({ state: "visible", timeout: 10000 });
+        await createOrgBtn.click();
+
+        const orgNameInput = page.locator('#lvct-org-name').first();
+        await orgNameInput.waitFor({ state: "visible", timeout: 10000 });
+        await orgNameInput.fill(ORG_NAME);
+
+        const submitOrgBtn = page.locator('.lvct-org-profile-editor__footer button.b3-button--primary').first();
+        await submitOrgBtn.click();
+
+        const createdOrgCard = orgsView.locator('.lvct-orgs-view__card').filter({ hasText: ORG_NAME }).first();
+        await createdOrgCard.waitFor({ state: "visible", timeout: 15000 });
+        await createdOrgCard.click();
+
+        // 2. 打开「组织管理弹窗」，真实添加「王浩然」为成员并校验「成员列表」
+        const manageOrgBtn = createdOrgCard.locator('button').filter({ hasText: "管理" }).first();
+        await manageOrgBtn.click();
+
+        const orgManager = page.locator('.lvct-org-manager').first();
+        await orgManager.waitFor({ state: "visible", timeout: 15000 });
+        await orgManager.locator('.lvct-org-manager__members').first().waitFor({ state: "visible", timeout: 15000 });
+
+        // 等待组织列表与成员初始加载完成后，再检查是否需要展开添加面板（0 成员时默认自动展开）
+        await waitUntil(async () => {
+            const text = await orgManager.innerText().catch(() => "");
+            const hasSettledState = text.includes("暂无成员") || (await orgManager.locator('.lvct-org-manager__member-list').count()) > 0 || text.includes("成员读取失败");
+            return hasSettledState && !text.includes("正在加载成员") && !text.includes("正在读取联系人名册");
+        }, "等待组织管理弹窗成员区与名册加载完成", 20000);
+
+        const earlyOrgManagerText = await orgManager.innerText();
+        assert.equal(earlyOrgManagerText.includes("Maximum call stack size exceeded"), false, "组织管理弹窗初始加载严禁出现 Maximum call stack size exceeded");
+        assert.equal(earlyOrgManagerText.includes("成员读取失败"), false, "组织管理弹窗初始加载严禁出现成员读取失败");
+
+        const addMemberForm = orgManager.locator('.lvct-org-manager__add').first();
+        if (!(await addMemberForm.isVisible())) {
+            await orgManager.locator('.lvct-org-manager__add-toggle').first().click();
+            await addMemberForm.waitFor({ state: "visible", timeout: 10000 });
+        }
+
+        const memberPickerBtn = addMemberForm.locator('button[aria-label="选择要添加的联系人"]').first();
+        await memberPickerBtn.waitFor({ state: "visible", timeout: 15000 });
+        await memberPickerBtn.click();
+
+        const pickerOption = page.locator('.lvct-picker__option').filter({ hasText: "王浩然" }).first();
+        await pickerOption.waitFor({ state: "visible", timeout: 10000 });
+        await pickerOption.click();
+
+        await addMemberForm.locator('input[aria-label="部门"]').fill("投研部");
+        await addMemberForm.locator('input[aria-label="职位"]').fill("投资总监");
+        await addMemberForm.locator('button').filter({ hasText: /^添加成员$/ }).first().click();
+
+        const orgManagerList = orgManager.locator('.lvct-org-manager__member-list').first();
+        await orgManagerList.waitFor({ state: "visible", timeout: 15000 });
+        await waitUntil(async () => {
+            const text = await orgManagerList.innerText().catch(() => "");
+            return text.includes("王浩然");
+        }, "组织管理弹窗成员列表渲染出 王浩然", 15000);
+
+        const orgManagerText = await orgManager.innerText();
+        assert.equal(orgManagerText.includes("Maximum call stack size exceeded"), false, "组织管理弹窗严禁出现 Maximum call stack size exceeded");
+        assert.equal(orgManagerText.includes("成员读取失败"), false, "组织管理弹窗严禁出现成员读取失败");
+        assert.ok(orgManagerText.includes("王浩然") && orgManagerText.includes("投研部") && orgManagerText.includes("投资总监"),
+            "组织管理弹窗成员列表必须真实渲染出 王浩然 · 投研部 · 投资总监");
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, "03b-org-manager-members.png") });
+
+        // 关闭组织管理弹窗
+        await orgManager.locator('.lvct-org-manager__footer button').filter({ hasText: "关闭" }).first().click();
+        await orgManager.waitFor({ state: "detached", timeout: 10000 });
+
+        // 3. 校验「组织页 -> 组织人脉全貌」
+        await orgsView.locator('.lvct-orgs-view__card').filter({ hasText: ORG_NAME }).first().click();
+        const cockpit = orgsView.locator('.lvct-orgs-cockpit').first();
+        await cockpit.waitFor({ state: "visible", timeout: 15000 });
+        await waitUntil(async () => {
+            const text = await cockpit.innerText().catch(() => "");
+            return text.includes("王浩然") && !text.includes("正在加载组织成员架构");
+        }, "组织页「组织人脉全貌」渲染出 王浩然", 15000);
+
+        const cockpitText = await cockpit.innerText();
+        assert.equal(cockpitText.includes("Maximum call stack size exceeded"), false, "组织人脉全貌严禁出现 Maximum call stack size exceeded");
+        assert.equal(cockpitText.includes("成员读取失败"), false, "组织人脉全貌严禁出现成员读取失败");
+        assert.equal(cockpitText.includes("共 0 名成员"), false, "组织人脉全貌严禁降级显示共 0 名成员");
+        assert.ok(cockpitText.includes("共 1 名成员") && cockpitText.includes("王浩然"),
+            "组织人脉全貌必须真实显示 共 1 名成员 及 王浩然");
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03-orgs-view.png") });
+
+        // 4. 校验「人物详情 -> 组织归属」
+        await peopleNav.click();
+        const detailTrigger = page.locator('button[aria-label="查看 王浩然 的详情"]').first();
+        await detailTrigger.waitFor({ state: "visible", timeout: 10000 });
+        await detailTrigger.click();
+
+        const personDetail = page.locator('.lvct-detail').first();
+        await personDetail.waitFor({ state: "visible", timeout: 15000 });
+        const orgSection = personDetail.locator('section.lvct-detail__section').filter({ hasText: "组织归属" }).first();
+        await orgSection.waitFor({ state: "visible", timeout: 10000 });
+        await waitUntil(async () => {
+            const text = await orgSection.innerText().catch(() => "");
+            return !text.includes("正在加载成员") && text.includes(ORG_NAME);
+        }, "人物详情「组织归属」渲染出机构名称", 15000);
+
+        const orgSectionText = await orgSection.innerText();
+        assert.equal(orgSectionText.includes("Maximum call stack size exceeded"), false, "人物详情组织归属严禁出现 Maximum call stack size exceeded");
+        assert.equal(orgSectionText.includes("组织归属读取失败"), false, "人物详情组织归属严禁出现读取失败提示");
+        assert.ok(orgSectionText.includes(ORG_NAME) && orgSectionText.includes("投研部") && orgSectionText.includes("投资总监"),
+            "人物详情组织归属必须真实渲染出 金雨茂物测试机构 · 投研部 · 投资总监");
+        await orgSection.scrollIntoViewIfNeeded();
+        await pause(150);
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, "03c-person-detail-org-memberships.png") });
+
+        // 关闭人物详情弹窗
+        await page.locator('.lvct-dialog-panel__close').first().click();
+        await personDetail.waitFor({ state: "detached", timeout: 10000 });
+
+        // 5. 逐一点击其余顶层页签与设置子页签
+        console.log("  🧭 走查其余工作台页签（首页/关系图谱/设置全子页签）...");
+        await page.locator('[data-navigation-view="home"]').first().click();
+        await page.locator('.lvct-dash').first().waitFor({ state: "visible", timeout: 10000 });
+        const homeText = await page.locator('.lvct-workbench').first().innerText();
+        assert.equal(homeText.includes("Maximum call stack size exceeded"), false, "首页严禁出现 Maximum call stack size exceeded");
+
+        await page.locator('[data-navigation-view="graph"]').first().click();
+        await page.locator('.lvct-graph-view').first().waitFor({ state: "visible", timeout: 10000 });
+        const graphText = await page.locator('.lvct-workbench').first().innerText();
+        assert.equal(graphText.includes("Maximum call stack size exceeded"), false, "关系图谱严禁出现 Maximum call stack size exceeded");
+
+        await page.locator('.lvct-workbench__sidebar-footer button').first().click();
+        const settingsTabs = page.locator('.lvct-workbench [role="tab"]');
+        await settingsTabs.first().waitFor({ state: "visible", timeout: 10000 });
+        const tabCount = await settingsTabs.count();
+        for (let i = 0; i < tabCount; i++) {
+            await settingsTabs.nth(i).click();
+            await pause(150);
+            const stText = await page.locator('.lvct-workbench').first().innerText();
+            assert.equal(stText.includes("Maximum call stack size exceeded"), false, `设置子页签 ${i} 严禁出现栈溢出`);
+        }
 
         // -------------------------------------------------------------
         // Step 2: 390×844 原生 /stage/build/mobile/ 可见
@@ -307,6 +455,15 @@ async function main() {
                 const text = msg.text();
                 if (!text.includes("bazaar") && !text.includes("favicon") && !text.includes("checkUpdate") && !text.includes("net::ERR")) {
                     consoleErrors.push(`[mobile-console] ${text}`);
+                }
+            }
+        });
+
+        mobilePage.on("response", (res) => {
+            if (res.status() >= 400) {
+                const url = res.url();
+                if (!url.includes("bazaar") && !url.includes("favicon") && !url.includes("checkUpdate")) {
+                    failedResponses.push(`[mobile-http-${res.status()}] ${url}`);
                 }
             }
         });
@@ -347,10 +504,20 @@ async function main() {
 
         const mobilePanel = mobilePage.locator(".lvct-mobile-dialog, .lvct-dialog, .lvct-workbench").first();
         await mobilePanel.waitFor({ state: "visible", timeout: 15000 });
+        await mobilePage.locator(".lvct-mobile-dialog .lvct-workbench, .lvct-mobile-dialog .lvct-wizard, .lvct-workbench").first().waitFor({ state: "visible", timeout: 15000 });
+        await pause(300);
         const mobileBox = await mobilePanel.boundingBox();
         assert.ok(
             mobileBox && mobileBox.width > 0 && mobileBox.height > 0,
             `390×844 原生移动端下工作台必须真实可见且尺寸有界 (width=${mobileBox?.width}, height=${mobileBox?.height})`,
+        );
+        const mobileOverflow = await mobilePage.evaluate(() => ({
+            docScrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+        }));
+        assert.ok(
+            mobileOverflow.docScrollWidth <= 390,
+            `390×844 原生移动端不得发生横向溢出 (scrollWidth=${mobileOverflow.docScrollWidth})`,
         );
         await mobilePage.screenshot({ path: path.join(ARTIFACT_DIR, "04-mobile-workbench.png") });
 
@@ -405,6 +572,7 @@ async function main() {
         assert.equal(pageErrors.length, 0, `真实桌面运行期 pageerror 必须为 0: ${JSON.stringify(pageErrors)}`);
         assert.equal(desktopUnhandled.length, 0, `真实桌面运行期 unhandledrejection 必须为 0: ${JSON.stringify(desktopUnhandled)}`);
         assert.equal(consoleErrors.length, 0, `真实桌面运行期 console.error 必须为 0: ${JSON.stringify(consoleErrors)}`);
+        assert.equal(failedResponses.length, 0, `真实运行期 HTTP>=400 响应必须为 0: ${JSON.stringify(failedResponses)}`);
 
         console.log("\n✅ [E2E Isolated] 全部 3 项硬核走查 100% 通过！");
         console.log(`  📸 截图保存目录: ${ARTIFACT_DIR}`);

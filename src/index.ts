@@ -17,7 +17,7 @@ import { probeSettingsAnchor } from "./services/settings-health";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
 import { StripController } from "./panels/strip-controller";
 import { updateStrip } from "./panels/person-panel";
-import { emitDataChanged, emitWorkspaceState, subscribeDataChanged } from "./libs/data-events";
+import { emitDataChanged, emitWorkspaceState, subscribeDataChanged, type DataChangeDetail } from "./libs/data-events";
 import { DisposerRegistry } from "./libs/disposer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal } from "./services/data-sovereignty-backfill";
@@ -82,20 +82,21 @@ export default class LvContactsPlugin extends Plugin {
     private workspaceStateReloadPromise: Promise<WorkspaceState> | null = null;
     private workspaceStateReloadVersion = 0;
 
-    readonly orgService = new OrganizationService({
-        plugin: this,
-        get settings() { return this.settings; },
-        get lifecycleToken() { return this.lifecycleToken; },
-        isLifecycleActive: (token) => this.isLifecycleActive(token),
-    });
-    readonly kinshipService = new KinshipService({
-        plugin: this,
-        get settings() { return this.settings; },
-        get lifecycleToken() { return this.lifecycleToken; },
-        isLifecycleActive: (token) => this.isLifecycleActive(token),
-        getWorkspaceStateKind: () => this.workspaceState.kind,
-        emitDataChanged: (payload) => this.lifecycleToken && emitDataChanged(payload, this.lifecycleToken),
-    });
+    private createServiceHost() {
+        const plugin = this;
+        return {
+            plugin,
+            get settings() { return plugin.settings; },
+            get lifecycleToken() { return plugin.lifecycleToken; },
+            isLifecycleActive: (token?: LifecycleToken) => plugin.isLifecycleActive(token),
+            getWorkspaceStateKind: () => plugin.workspaceState.kind,
+            emitDataChanged: (payload: Omit<DataChangeDetail, "revision">) =>
+                plugin.lifecycleToken && emitDataChanged(payload, plugin.lifecycleToken),
+        };
+    }
+
+    readonly orgService = new OrganizationService(this.createServiceHost());
+    readonly kinshipService = new KinshipService(this.createServiceHost());
     stripController!: StripController;
 
     private createPreferenceRequests(token: LifecycleToken): any {

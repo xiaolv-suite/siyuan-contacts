@@ -178,6 +178,7 @@
     let activeOrgDocId = $state<string>("");
     let activeOrgMembers = $state<import("../../services/org").OrganizationMember[]>([]);
     let activeOrgMembersLoading = $state(false);
+    let activeOrgMembersError = $state("");
     let selectedDept = $state("");
 
     $effect(() => {
@@ -201,20 +202,29 @@
     });
 
     $effect(() => {
+        revision;
         const docId = activeOrgDocId;
         if (!docId || typeof activeOrg?.listOrganizationMembers !== "function") {
             activeOrgMembers = [];
+            activeOrgMembersError = "";
             return;
         }
         let cancelled = false;
         activeOrgMembersLoading = true;
+        activeOrgMembersError = "";
+        activeOrgMembers = [];
         activeOrg.listOrganizationMembers(docId).then((members) => {
             if (!cancelled) {
                 activeOrgMembers = members;
+                activeOrgMembersError = "";
                 activeOrgMembersLoading = false;
             }
-        }).catch(() => {
-            if (!cancelled) activeOrgMembersLoading = false;
+        }).catch((error) => {
+            if (!cancelled) {
+                activeOrgMembers = [];
+                activeOrgMembersError = requestErrorMessage(error);
+                activeOrgMembersLoading = false;
+            }
         });
         return () => { cancelled = true; };
     });
@@ -415,7 +425,15 @@
                     <div class="lvct-orgs-cockpit__title-wrap">
                         <span class="lvct-orgs-cockpit__tag" style="display: inline-flex; align-items: center;"><Building2 size={13} class="lvct-icon-inline" /> 组织人脉全貌</span>
                         <h4>{activeSelectedOrg.name}</h4>
-                        <span class="lvct-text-muted font-size-12">（共 {activeOrgMembers.length} 名成员）</span>
+                        <span class="lvct-text-muted font-size-12">
+                            {#if activeOrgMembersLoading}
+                                （正在读取成员…）
+                            {:else if activeOrgMembersError}
+                                （成员读取失败）
+                            {:else}
+                                （共 {activeOrgMembers.length} 名成员）
+                            {/if}
+                        </span>
                     </div>
                     <div class="lvct-orgs-cockpit__actions">
                         {#if activeOrg?.openDoc}
@@ -475,6 +493,10 @@
                 <!-- 成员小网格 -->
                 {#if activeOrgMembersLoading}
                     <div class="ft__smaller ft__on-surface">正在加载组织成员架构…</div>
+                {:else if activeOrgMembersError}
+                    <div class="lvct-inline-error" role="alert">
+                        成员读取失败，结果尚未核实：{activeOrgMembersError}
+                    </div>
                 {:else if displayedMembers.length > 0}
                     <div class="lvct-orgs-cockpit__members">
                         {#each displayedMembers as member (member.id)}
