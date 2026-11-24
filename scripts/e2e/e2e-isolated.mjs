@@ -11,43 +11,18 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import {
+    loadSharedSandbox,
+    launchVerifiedSandboxBrowser,
+    runInVerifiedHermeticSandbox,
+} from "./hermetic-sandbox-runner.mjs";
 
 const PLUGIN_NAME = "siyuan-contacts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DIST = path.join(ROOT, "dist");
 const ARTIFACT_DIR = path.join(ROOT, "output", "e2e-isolated");
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
-
-const SANDBOX_MODULE = path.resolve(ROOT, "..", "..", "scripts", "e2e", "shared", "hermetic-sandbox.mjs");
-const {
-    CHROME_PATH,
-    assertValidPort,
-    captureHostConfigHashes,
-    assertHostUnchanged,
-    getListeningPids,
-    loadPlaywright,
-    withSandbox,
-} = await import(pathToFileURL(SANDBOX_MODULE).href);
-
-function pickCandidatePort() {
-    const raw = process.env.TEST_ISOLATED_PORT ? Number(process.env.TEST_ISOLATED_PORT) : null;
-    if (raw !== null) {
-        assertValidPort(raw);
-        if (getListeningPids(raw).size > 0) {
-            throw new Error(`[SANDBOX-PORT-OCCUPIED] 指定端口 ${raw} 已被占用，拒绝启动`);
-        }
-        return raw;
-    }
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-        const candidate = 32000 + Math.floor(Math.random() * 1000);
-        try {
-            assertValidPort(candidate);
-            if (getListeningPids(candidate).size === 0) return candidate;
-        } catch {}
-    }
-    throw new Error("未能在 32000–32999 端口段找到空闲端口");
-}
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -62,28 +37,64 @@ async function waitUntil(predicate, label, timeoutMs = 60000) {
     throw new Error(`等待超时 [${timeoutMs}ms]: ${label}`);
 }
 
-async function main() {
-    console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查 (hermetic-sandbox)...");
+async function prepareContactsWorkspace(run) {
+    const workspace = run.wsDir;
+    const pluginTarget = path.join(workspace, "data", "plugins", PLUGIN_NAME);
+    fs.mkdirSync(path.dirname(pluginTarget), { recursive: true });
+    fs.cpSync(DIST, pluginTarget, { recursive: true });
 
-    const hostSnapshotBefore = captureHostConfigHashes();
+    const manifest = JSON.parse(fs.readFileSync(path.join(DIST, "plugin.json"), "utf8"));
+    const petalsPath = path.join(workspace, "data", "storage", "petal", "petals.json");
+    const petals = [
+        {
+            name: PLUGIN_NAME,
+            displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
+            version: manifest.version || "0.7.14",
+            enabled: true,
+            incompatible: false,
+            disabledInPublish: true,
+            userDisabledInPublish: false,
+            disallowInstall: false,
+            js: "",
+            css: "",
+            i18n: null,
+            kernel: { js: "", existed: true, incompatible: false },
+        },
+    ];
+    fs.mkdirSync(path.dirname(petalsPath), { recursive: true });
+    fs.writeFileSync(petalsPath, JSON.stringify(petals, null, "\t"));
+}
+
+async function main() {
+    console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查 (hermetic-sandbox-runner)...");
+
+    const shared = await loadSharedSandbox();
+    const hostSnapshotBefore = shared.captureHostConfigHashes();
     console.log("🔒 [Isolation] 宿主配置基线 SHA-256:", {
         workspaceSha: hostSnapshotBefore.workspaceJson,
         portSha: hostSnapshotBefore.portJson,
     });
 
-    const port = pickCandidatePort();
-
-    await withSandbox(
+    const { hostAfter } = await runInVerifiedHermeticSandbox(
         {
             runId: `contacts-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            port,
             timeoutMs: 60000,
+            prepareWorkspace: prepareContactsWorkspace,
+            shared,
         },
-        async ({ run, kernel, registerBrowserPid }) => {
+        async ({
+            run,
+            kernel,
+            markBrowserLaunchStarted,
+            markBrowserUnverified,
+            markBrowserCloseError,
+            registerBrowserPid,
+        }) => {
             const baseURL = run.baseURL;
             const workspace = run.wsDir;
             let token = "";
             let ctx = null;
+            let bodyFailed = false;
 
             async function kernelApi(route, body = {}) {
                 const res = await fetch(`${baseURL}${route}`, {
@@ -114,48 +125,26 @@ async function main() {
                 token = conf.api?.token || conf.accessAuthCode || "";
                 console.log("🔑 隔离思源内核已就绪，认证配置完成");
 
-                // 复制构建产物至沙箱插件目录并写 petals.json，随后经 API 激活插件
-                const pluginTarget = path.join(workspace, "data", "plugins", PLUGIN_NAME);
-                fs.mkdirSync(path.dirname(pluginTarget), { recursive: true });
-                fs.cpSync(DIST, pluginTarget, { recursive: true });
-
-                const manifest = JSON.parse(fs.readFileSync(path.join(DIST, "plugin.json"), "utf8"));
-                const petalsPath = path.join(workspace, "data", "storage", "petal", "petals.json");
-                const petals = [
-                    {
-                        name: PLUGIN_NAME,
-                        displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
-                        version: manifest.version || "0.7.14",
-                        enabled: true,
-                        incompatible: false,
-                        disabledInPublish: true,
-                        userDisabledInPublish: false,
-                        disallowInstall: false,
-                        js: "",
-                        css: "",
-                        i18n: null,
-                        kernel: { js: "", existed: true, incompatible: false },
-                    },
-                ];
-                fs.mkdirSync(path.dirname(petalsPath), { recursive: true });
-                fs.writeFileSync(petalsPath, JSON.stringify(petals, null, "\t"));
-
                 await kernelApi("/api/setting/setBazaar", { trust: true });
                 await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "desktop" });
                 await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "mobile" });
 
-                // 2. 加载 Playwright 并以独立 browser-profile 启动 Chromium
-                console.log("🌐 [2/4] 启动真实 Chromium 浏览器并连接桌面端...");
-                const { chromium } = loadPlaywright();
+                // 2. 加载 Playwright 并以 CHROME_PATH + 沙箱 browserProfileDir 启动，必须取得唯一受管主 PID 后才允许导航
+                console.log("🌐 [2/4] 启动真实 Chrome 并校验沙箱 profile 唯一受管浏览器 PID...");
+                const { chromium } = shared.loadPlaywright();
 
-                ctx = await chromium.launchPersistentContext(run.browserProfileDir, {
-                    ...(fs.existsSync(CHROME_PATH) ? { executablePath: CHROME_PATH } : { channel: "chrome" }),
-                    headless: true,
+                const launched = await launchVerifiedSandboxBrowser({
+                    run,
+                    shared,
+                    chromium,
                     viewport: { width: 1440, height: 900 },
                     locale: "zh-CN",
+                    markBrowserLaunchStarted,
+                    markBrowserUnverified,
+                    registerBrowserPid,
                 });
-                const browserPid = ctx.browser()?.process?.()?.pid;
-                if (browserPid) registerBrowserPid(browserPid);
+                ctx = launched.ctx;
+                console.log(`🛡️ 受管 Chrome PID 已核验并登记: mainPid=${launched.mainPid}, all=${JSON.stringify(launched.allPids)}`);
 
         const pageErrors = [];
         const consoleErrors = [];
@@ -676,16 +665,24 @@ async function main() {
 
         console.log("\n✅ [E2E Isolated] 全部走查与 Wave 3 新功能实机链路 100% 通过！");
         console.log(`  📸 截图保存目录: ${ARTIFACT_DIR}`);
+            } catch (err) {
+                bodyFailed = true;
+                throw err;
             } finally {
                 if (ctx) {
-                    try { await ctx.close(); } catch {}
+                    try {
+                        await ctx.close();
+                    } catch (closeErr) {
+                        markBrowserCloseError(closeErr);
+                        if (!bodyFailed) throw closeErr;
+                    }
                 }
             }
         }
     );
 
-    const hostCheck = assertHostUnchanged(hostSnapshotBefore);
-    assert.equal(hostCheck.ok, true, `宿主配置文件发生意外变化: ${JSON.stringify(hostCheck)}`);
+    assert.equal(hostAfter.workspaceJson, hostSnapshotBefore.workspaceJson, "宿主 workspace.json SHA-256 必须零变");
+    assert.equal(hostAfter.portJson, hostSnapshotBefore.portJson, "宿主 port.json SHA-256 必须零变");
     console.log("🔒 [Isolation] 实测前后宿主 workspace.json & port.json SHA-256 100% 零变！");
 }
 

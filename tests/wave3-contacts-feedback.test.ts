@@ -462,6 +462,7 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
     });
     let failDoc2Write = false;
     let failDoc2TopicsOnly = false;
+    let failDoc2TopicsReadback = false;
     let failRollbackDelete = false;
 
     mockRouteHandler = (route, body) => {
@@ -556,6 +557,9 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
             const attrMatch = stmt.match(/ial LIKE '%([^=%"]+)/);
             const attr = attrMatch?.[1] ?? "";
             if (rootMatch) {
+                if (failDoc2TopicsReadback && rootMatch[1] === doc2 && attr === "custom-lv-topics-section" && markedBlocks.has(`${doc2}:custom-lv-topics-section`)) {
+                    return { code: -1, msg: "模拟谈资块写成但回读 SQL 失败" };
+                }
                 const blk = markedBlocks.get(`${rootMatch[1]}:${attr}`);
                 return { code: 0, msg: "", data: blk ? [{ id: blk.id, markdown: blk.markdown }] : [] };
             }
@@ -678,4 +682,42 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
     assert.equal(partialRollbackRes.state, "ROLLBACK_RESTORED");
     assert.equal(docIals.get(doc2)?.includes("custom-lv-locations"), false, "部分写入中断后回滚必须撤销 doc2 的地区属性");
     assert.equal(markedBlocks.has(`${doc2}:custom-lvct-profile`), false, "部分写入中断后回滚必须删除 doc2 已写入的基本档案块");
+
+    // 9. 负例 D（msg#3481 关键补强）：谈资块 insert 已落盘，仅紧随其后的 readMarkedBlocks 返回失败（写成但回读失败）
+    docIals.set(doc2, `{: id="${doc2}" custom-lvct-channels="${encodeURIComponent(JSON.stringify([
+        { id: "c3", type: "address", label: "现居", value: "北京市海淀区" },
+    ]))}"}`);
+    failDoc2TopicsReadback = true;
+    invalidateRoster();
+    const readbackFailRes = await executeOneDocMigration(plugin, settings, { chunkSize: 2 });
+    assert.equal(readbackFailRes.failed, 1);
+    assert.equal(markedBlocks.has(`${doc2}:custom-lvct-profile`), true, "前面档案块已落盘");
+    assert.equal(markedBlocks.has(`${doc2}:custom-lv-topics-section`), true, "谈资块 insert 实际已落盘");
+
+    const manifestAfterUnknown = memory.get(MIGRATION_MANIFEST_KEY) as any;
+    const doc2Partial = manifestAfterUnknown.partialDocIds?.[doc2];
+    assert.ok(doc2Partial, "写成但回读失败必须保留 partialDocIds[doc2]");
+    assert.ok(doc2Partial.intendedSectionAttrs?.includes("custom-lv-topics-section"), "写前意图必须已登记");
+    assert.ok(doc2Partial.unknownSectionAttrs?.includes("custom-lv-topics-section"), "回读失败必须记入 unknownSectionAttrs");
+    assert.ok(doc2Partial.expectedBlockHashes?.["custom-lv-topics-section"], "必须保留预期内容哈希");
+
+    // D1：回读仍失败时，回滚必须 Fail-Closed 拒报 ROLLBACK_RESTORED 并保留记录
+    await assert.rejects(rollbackOneDocMigration(plugin, settings), /Fail-Closed/);
+    assert.notEqual((memory.get(MIGRATION_MANIFEST_KEY) as any).state, "ROLLBACK_RESTORED");
+
+    // D2：若此时读回发现一个内容与预期哈希不符的无归属正文，严禁扩扫删除无归属正文且拒报完成
+    failDoc2TopicsReadback = false;
+    const topicsBlk = markedBlocks.get(`${doc2}:custom-lv-topics-section`)!;
+    const originalTopicsMd = topicsBlk.markdown;
+    topicsBlk.markdown = "## 未知来源正文\n- 不属于本次迁移的内容";
+    await assert.rejects(rollbackOneDocMigration(plugin, settings), /未知归属/);
+    assert.equal(markedBlocks.has(`${doc2}:custom-lv-topics-section`), true, "严禁删除未知归属正文");
+    assert.notEqual((memory.get(MIGRATION_MANIFEST_KEY) as any).state, "ROLLBACK_RESTORED");
+
+    // D3：恢复预期落盘内容且读回正常后，回滚精确撤销档案块 + 已落盘谈资块，绝不遗漏孤儿谈资块
+    topicsBlk.markdown = originalTopicsMd;
+    const cleanUnknownRollback = await rollbackOneDocMigration(plugin, settings);
+    assert.equal(cleanUnknownRollback.state, "ROLLBACK_RESTORED");
+    assert.equal(markedBlocks.has(`${doc2}:custom-lvct-profile`), false, "档案块应被精确删除");
+    assert.equal(markedBlocks.has(`${doc2}:custom-lv-topics-section`), false, "写成但原回读失败的谈资块必须被一并精确撤销");
 });

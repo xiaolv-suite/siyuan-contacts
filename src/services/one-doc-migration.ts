@@ -12,6 +12,7 @@ import {
     setBlockAttrs,
     markedBlockContent,
 } from "../api/blocks.ts";
+import { KernelPermissionError, KernelResponseError } from "../api/client.ts";
 import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { loadPersonProjectsStore } from "../data/projects.ts";
@@ -336,7 +337,10 @@ export async function executeOneDocMigration(
                     name: person.name,
                     fingerprint,
                     migratedLocationsAttr: prevPartial?.migratedLocationsAttr ?? backupEnvelope.payload.people[person.docId]?.previousLocationsAttr ?? "",
+                    intendedSectionAttrs: [...(prevPartial?.intendedSectionAttrs ?? [])],
+                    expectedBlockHashes: { ...(prevPartial?.expectedBlockHashes ?? {}) },
                     writtenSectionAttrs: [...(prevPartial?.writtenSectionAttrs ?? [])],
+                    unknownSectionAttrs: [...(prevPartial?.unknownSectionAttrs ?? [])],
                     blockHashes: { ...(prevPartial?.blockHashes ?? {}) },
                     migratedAt: Date.now(),
                     legacyId: deterministicLegacyId(person.docId, "one-doc", fingerprint),
@@ -359,42 +363,103 @@ export async function executeOneDocMigration(
                         locations,
                     };
 
-                    const writeMissingSection = async (attr: string, writer: () => Promise<void>) => {
-                        await writer();
+                    const persistPartialIntent = async () => {
+                        if (!manifest.partialDocIds) manifest.partialDocIds = {};
+                        manifest.partialDocIds[person.docId] = {
+                            ...partialRecord,
+                            migratedAt: Date.now(),
+                        };
+                        manifest.updatedAt = Date.now();
+                        await saveJsonVerified(plugin, MIGRATION_MANIFEST_KEY, manifest);
+                    };
+
+                    const verifySectionLanded = async (attr: string) => {
                         const blocks = await readMarkedBlocks(person.docId, attr);
-                        if (blocks.length === 1) {
-                            partialRecord.blockHashes[attr] = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                        if (blocks.length !== 1) {
+                            throw new Error(`写后回读未核实唯一区块 (${attr})`);
                         }
+                        const actualHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                        const expectedHash = partialRecord.expectedBlockHashes?.[attr];
+                        if (expectedHash && actualHash !== expectedHash) {
+                            throw new Error(`写后回读内容与预期哈希不符 (${attr})`);
+                        }
+                        partialRecord.blockHashes[attr] = actualHash;
                         if (!partialRecord.writtenSectionAttrs!.includes(attr)) {
                             partialRecord.writtenSectionAttrs!.push(attr);
                         }
+                        partialRecord.unknownSectionAttrs = (partialRecord.unknownSectionAttrs ?? []).filter((a) => a !== attr);
                     };
 
-                    // 严格仅迁入缺失的目标区块，不覆盖既有正文，也不触碰 5 项清单外的旧块
+                    // 续做场景：若上次某区块写后回读失败留在 unknownSectionAttrs 且现已出现在文档中，先核实其内容指纹
+                    for (const unknownAttr of [...(partialRecord.unknownSectionAttrs ?? [])]) {
+                        if (existingAttrs.has(unknownAttr)) {
+                            await verifySectionLanded(unknownAttr);
+                        }
+                    }
+
+                    const writeMissingSection = async (
+                        attr: string,
+                        writer: (onIntent: (markdown: string) => Promise<void>) => Promise<void>,
+                    ) => {
+                        let intendedMarkdown = "";
+                        const onIntent = async (markdown: string) => {
+                            intendedMarkdown = markdown;
+                            const expectedHash = sha256Hex(markedBlockContent(markdown));
+                            if (!partialRecord.intendedSectionAttrs!.includes(attr)) {
+                                partialRecord.intendedSectionAttrs!.push(attr);
+                            }
+                            partialRecord.expectedBlockHashes![attr] = expectedHash;
+                            if (!partialRecord.unknownSectionAttrs!.includes(attr)) {
+                                partialRecord.unknownSectionAttrs!.push(attr);
+                            }
+                            await persistPartialIntent();
+                        };
+
+                        try {
+                            await writer(onIntent);
+                            if (intendedMarkdown) {
+                                await verifySectionLanded(attr);
+                            } else {
+                                partialRecord.unknownSectionAttrs = (partialRecord.unknownSectionAttrs ?? []).filter((a) => a !== attr);
+                            }
+                        } catch (writeErr) {
+                            if (writeErr instanceof KernelResponseError || writeErr instanceof KernelPermissionError) {
+                                // 明确被内核拒绝未落盘时，仅移除 unknown 标记但仍保留 intended 供对账
+                                partialRecord.unknownSectionAttrs = (partialRecord.unknownSectionAttrs ?? []).filter((a) => a !== attr);
+                            }
+                            throw writeErr;
+                        }
+                    };
+
+                    // 严格仅迁入缺失的目标区块，写前记录拟写意图与预期哈希，写后核实（不覆盖既有正文，也不触碰 5 项清单外的旧块）
                     if (missingProfileBlock) {
-                        await writeMissingSection(PROFILE_SECTION_ATTR, () =>
-                            syncPersonProfileDocSection(enrichedPerson, { strict: true, plugin }),
+                        await writeMissingSection(PROFILE_SECTION_ATTR, (onIntent) =>
+                            syncPersonProfileDocSection(enrichedPerson, { strict: true, plugin, onIntent }),
                         );
                     }
                     if (missingProjectsBlock) {
-                        await writeMissingSection(PROJECTS_SECTION_ATTR, () =>
-                            syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects }),
+                        await writeMissingSection(PROJECTS_SECTION_ATTR, (onIntent) =>
+                            syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects, onIntent }),
                         );
                     }
                     if (missingTopicsBlock) {
-                        await writeMissingSection(TOPICS_SECTION_ATTR, () =>
-                            syncTopicsDocSection(plugin, person.docId, { strict: true }),
+                        await writeMissingSection(TOPICS_SECTION_ATTR, (onIntent) =>
+                            syncTopicsDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
                     }
                     if (missingGiftsBlock) {
-                        await writeMissingSection(GIFT_IDEAS_SECTION_ATTR, () =>
-                            syncGiftIdeasDocSection(plugin, person.docId, { strict: true }),
+                        await writeMissingSection(GIFT_IDEAS_SECTION_ATTR, (onIntent) =>
+                            syncGiftIdeasDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
                     }
                     if (missingScratchpadBlock) {
-                        await writeMissingSection(SCRATCHPAD_SECTION_ATTR, () =>
-                            syncScratchpadDocSection(plugin, person.docId, { strict: true }),
+                        await writeMissingSection(SCRATCHPAD_SECTION_ATTR, (onIntent) =>
+                            syncScratchpadDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
+                    }
+
+                    if ((partialRecord.unknownSectionAttrs?.length ?? 0) > 0) {
+                        throw new Error(`存在结果未知区块未完成核实: ${partialRecord.unknownSectionAttrs!.join("、")}`);
                     }
 
                     manifest.completedDocIds[person.docId] = {
@@ -502,10 +567,15 @@ export async function rollbackOneDocMigration(
                     }
                 }
 
-                // 2. 严格按实际写入记录逐区块校验内容指纹并回滚（含单人中途中断的部分写入记录，严禁吞错）
+                // 2. 严格按已核实写入 + 写前拟写意图 + 未知结果并集逐区块核实内容指纹并回滚（严禁靠扩扫删除无归属正文）
                 if (migratedRec) {
-                    const targetAttrs = migratedRec.writtenSectionAttrs && migratedRec.writtenSectionAttrs.length > 0
-                        ? migratedRec.writtenSectionAttrs
+                    const combinedAttrs = Array.from(new Set([
+                        ...(migratedRec.writtenSectionAttrs ?? []),
+                        ...(migratedRec.intendedSectionAttrs ?? []),
+                        ...(migratedRec.unknownSectionAttrs ?? []),
+                    ]));
+                    const targetAttrs = combinedAttrs.length > 0
+                        ? combinedAttrs
                         : MIGRATED_SECTION_ATTRS.filter((a) => !existedSet.has(a));
                     for (const attr of targetAttrs) {
                         if (existedSet.has(attr)) continue;
@@ -515,12 +585,13 @@ export async function rollbackOneDocMigration(
                             throw new Error(`存在多个迁移标记块 (${attr})，未自动删除`);
                         }
                         const currentHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
-                        const expectedHash = migratedRec.blockHashes[attr];
-                        if (expectedHash && currentHash === expectedHash) {
+                        const verifiedHash = migratedRec.blockHashes[attr];
+                        const expectedHash = migratedRec.expectedBlockHashes?.[attr];
+                        if ((verifiedHash && currentHash === verifiedHash) || (expectedHash && currentHash === expectedHash)) {
                             await deleteBlock(blocks[0].id);
                             removedBlocksCount += 1;
-                        } else {
-                            // 正文已被用户手工修改：保留正文，仅剥离迁移属性标记并列入冲突清单
+                        } else if (migratedRec.writtenSectionAttrs?.includes(attr)) {
+                            // 已核实属本插件写入，后被用户手工编辑：保留正文，仅剥离迁移属性标记并列入冲突清单
                             await setBlockAttrs(blocks[0].id, { [attr]: "" });
                             userModifiedPreserved.push({
                                 docId: snapshot.docId,
@@ -528,6 +599,9 @@ export async function rollbackOneDocMigration(
                                 attr,
                                 reason: "迁移后正文已被用户手工编辑，已保留正文并剥离迁移标记",
                             });
+                        } else {
+                            // 未曾核实写入归属且当前正文与预期哈希不符：严禁删除或剥离无归属正文，Fail-Closed 保留记录并拒报完成
+                            throw new Error(`发现未知归属且内容与预期不符的标记块 (${attr})，已保留正文并拒绝宣称 ROLLBACK_RESTORED`);
                         }
                     }
                     delete manifest.completedDocIds[snapshot.docId];

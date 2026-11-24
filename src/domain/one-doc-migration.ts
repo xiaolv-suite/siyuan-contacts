@@ -40,9 +40,15 @@ export interface MigratedDocRecord {
     fingerprint: string;
     /** 迁移写入（或迁后保持）的 custom-lv-locations 原串，用于回滚时判别用户是否后改过常住地/籍贯 */
     migratedLocationsAttr?: string;
-    /** 本次迁移实际新写入的受控区块属性名集合（回滚严格按此集合撤销） */
+    /** 写前登记的拟写入目标区块列表（保障写后回读失败时仍可追踪预期落盘区块） */
+    intendedSectionAttrs?: string[];
+    /** 写前计算的各目标区块预期内容 SHA-256（用于写后核实与未知状态归属比对） */
+    expectedBlockHashes?: Record<string, string>;
+    /** 写后回读已核实落盘的受控区块属性名集合 */
     writtenSectionAttrs?: string[];
-    /** 写入的思源受控区块及其内容指纹（用于 30 天回滚时检测用户是否手工修改过正文） */
+    /** 写入已发出但写后回读失败/结果未知的区块列表（Fail-Closed 保留记录） */
+    unknownSectionAttrs?: string[];
+    /** 写入并核实后的思源受控区块内容指纹（用于 30 天回滚时检测用户是否手工修改过正文） */
     blockHashes: Record<string, string>;
     migratedAt: number;
     legacyId: string;
@@ -186,8 +192,17 @@ export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifes
                     name: typeof item.name === "string" ? item.name : "",
                     fingerprint: item.fingerprint,
                     ...(typeof item.migratedLocationsAttr === "string" ? { migratedLocationsAttr: item.migratedLocationsAttr } : {}),
+                    ...(Array.isArray(item.intendedSectionAttrs)
+                        ? { intendedSectionAttrs: item.intendedSectionAttrs.filter((a: unknown): a is string => typeof a === "string") }
+                        : {}),
+                    ...(item.expectedBlockHashes && typeof item.expectedBlockHashes === "object"
+                        ? { expectedBlockHashes: { ...item.expectedBlockHashes } }
+                        : {}),
                     ...(Array.isArray(item.writtenSectionAttrs)
                         ? { writtenSectionAttrs: item.writtenSectionAttrs.filter((a: unknown): a is string => typeof a === "string") }
+                        : {}),
+                    ...(Array.isArray(item.unknownSectionAttrs)
+                        ? { unknownSectionAttrs: item.unknownSectionAttrs.filter((a: unknown): a is string => typeof a === "string") }
                         : {}),
                     blockHashes: item.blockHashes && typeof item.blockHashes === "object" ? { ...item.blockHashes } : {},
                     migratedAt: typeof item.migratedAt === "number" ? item.migratedAt : 0,

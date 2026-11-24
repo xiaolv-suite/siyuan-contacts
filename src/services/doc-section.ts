@@ -111,7 +111,7 @@ function contentWithoutIal(markdown: string): string {
 /** 同步某人物文档的正文基本资料档案区块（真实落盘到思源笔记正文，受 withDocLock 保护） */
 export async function syncPersonProfileDocSection(
     person: ContactSummary,
-    options: { strict?: boolean; plugin?: Plugin } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!person.docId) return;
     return withDocLock(person.docId, async () => {
@@ -136,6 +136,7 @@ export async function syncPersonProfileDocSection(
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
         try {
+            await options.onIntent?.(markdown);
             await upsertMarkedBlock(person.docId, PROFILE_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {
             if (options.strict) throw err;
@@ -314,7 +315,7 @@ export async function syncPromisesDocSection(plugin: Plugin, personDocId: string
 export async function syncProjectsDocSection(
     plugin: Plugin,
     personDocId: string,
-    options: { strict?: boolean; items?: readonly PersonProjectItem[] } = {},
+    options: { strict?: boolean; items?: readonly PersonProjectItem[]; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, async () => {
@@ -324,6 +325,7 @@ export async function syncProjectsDocSection(
             const markdown = projectsSectionMarkdown(items);
             if (existing.length === 0 && !markdown) return;
             if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            await options.onIntent?.(markdown);
             await upsertMarkedBlock(personDocId, PROJECTS_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {
             if (options.strict) throw err;
@@ -342,7 +344,11 @@ export async function loadProjectsFromDoc(personDocId: string): Promise<PersonPr
 }
 
 /** 同步会面谈资与备忘到人物正文受控区块 */
-export async function syncTopicsDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncTopicsDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, async () => {
         try {
@@ -352,6 +358,7 @@ export async function syncTopicsDocSection(plugin: Plugin, personDocId: string, 
             const markdown = topicsSectionMarkdown(items);
             if (existing.length === 0 && !markdown) return;
             if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            await options.onIntent?.(markdown);
             await upsertMarkedBlock(personDocId, TOPICS_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {
             if (options.strict) throw err;
@@ -361,7 +368,11 @@ export async function syncTopicsDocSection(plugin: Plugin, personDocId: string, 
 }
 
 /** 同步礼物点子与偏好到人物正文受控区块 */
-export async function syncGiftIdeasDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncGiftIdeasDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, async () => {
         try {
@@ -371,6 +382,7 @@ export async function syncGiftIdeasDocSection(plugin: Plugin, personDocId: strin
             const markdown = giftIdeasSectionMarkdown(items);
             if (existing.length === 0 && !markdown) return;
             if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            await options.onIntent?.(markdown);
             await upsertMarkedBlock(personDocId, GIFT_IDEAS_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {
             if (options.strict) throw err;
@@ -380,7 +392,11 @@ export async function syncGiftIdeasDocSection(plugin: Plugin, personDocId: strin
 }
 
 /** 同步闪念速记便签到人物正文受控区块 */
-export async function syncScratchpadDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncScratchpadDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, async () => {
         try {
@@ -390,6 +406,7 @@ export async function syncScratchpadDocSection(plugin: Plugin, personDocId: stri
             const markdown = scratchpadSectionMarkdown(items);
             if (existing.length === 0 && !markdown) return;
             if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            await options.onIntent?.(markdown);
             await upsertMarkedBlock(personDocId, SCRATCHPAD_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {
             if (options.strict) throw err;
