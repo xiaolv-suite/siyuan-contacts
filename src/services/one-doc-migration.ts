@@ -12,7 +12,7 @@ import {
     setBlockAttrs,
     markedBlockContent,
 } from "../api/blocks.ts";
-import { queryBlockIal } from "../api/sql-coalescer.ts";
+import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { loadPersonProjectsStore } from "../data/projects.ts";
 import { loadTopicsStore } from "../data/topics.ts";
@@ -24,7 +24,11 @@ import {
     TOPICS_SECTION_ATTR,
     GIFT_IDEAS_SECTION_ATTR,
     SCRATCHPAD_SECTION_ATTR,
-    syncFullPersonDocument,
+    syncPersonProfileDocSection,
+    syncProjectsDocSection,
+    syncTopicsDocSection,
+    syncGiftIdeasDocSection,
+    syncScratchpadDocSection,
 } from "./doc-section.ts";
 import {
     formatContactLocation,
@@ -139,6 +143,12 @@ export async function previewOneDocMigration(
             (locations.resident || locations.hometown)
             && (!person.locations?.resident && !person.locations?.hometown),
         );
+        const hasProfileData = Boolean(
+            person.phone || person.wechat || person.email || person.birthday
+            || person.group || (person.tags && person.tags.length > 0)
+            || locations.resident || locations.hometown,
+        );
+        const missingProfileBlock = hasProfileData && !existingAttrs.has(PROFILE_SECTION_ATTR);
         const missingProjectsBlock = projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
         const missingTopicsBlock = topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
         const missingGiftsBlock = giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
@@ -149,6 +159,7 @@ export async function previewOneDocMigration(
             prevRecord
             && prevRecord.fingerprint === fingerprint
             && !needsLocationMigration
+            && !missingProfileBlock
             && !missingProjectsBlock
             && !missingTopicsBlock
             && !missingGiftsBlock
@@ -293,55 +304,117 @@ export async function executeOneDocMigration(
 
                 const existingAttrs = existingAttrsByDoc[person.docId] ?? new Set<string>();
                 const prevRecord = manifest.completedDocIds[person.docId];
+                const prevPartial = manifest.partialDocIds?.[person.docId];
                 const needsLocationWrite = Boolean(
                     (locations.resident || locations.hometown)
                     && (!person.locations?.resident && !person.locations?.hometown),
                 );
+                const hasProfileData = Boolean(
+                    person.phone || person.wechat || person.email || person.birthday
+                    || person.group || (person.tags && person.tags.length > 0)
+                    || locations.resident || locations.hometown,
+                );
+                const missingProfileBlock = hasProfileData && !existingAttrs.has(PROFILE_SECTION_ATTR);
+                const missingProjectsBlock = projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
+                const missingTopicsBlock = topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
+                const missingGiftsBlock = giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
+                const missingScratchpadBlock = scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR);
                 const missingDocSections =
-                    (projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR))
-                    || (topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR))
-                    || (giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR))
-                    || (scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR));
+                    missingProfileBlock
+                    || missingProjectsBlock
+                    || missingTopicsBlock
+                    || missingGiftsBlock
+                    || missingScratchpadBlock;
 
                 if (prevRecord && prevRecord.fingerprint === fingerprint && !needsLocationWrite && !missingDocSections) {
                     skipped += 1;
                     continue;
                 }
 
+                const partialRecord: NonNullable<OneDocMigrationManifest["partialDocIds"]>[string] = {
+                    docId: person.docId,
+                    name: person.name,
+                    fingerprint,
+                    migratedLocationsAttr: prevPartial?.migratedLocationsAttr ?? backupEnvelope.payload.people[person.docId]?.previousLocationsAttr ?? "",
+                    writtenSectionAttrs: [...(prevPartial?.writtenSectionAttrs ?? [])],
+                    blockHashes: { ...(prevPartial?.blockHashes ?? {}) },
+                    migratedAt: Date.now(),
+                    legacyId: deterministicLegacyId(person.docId, "one-doc", fingerprint),
+                };
+
                 try {
                     const serializedLocs = serializeContactLocationsAttr(locations);
                     if (serializedLocs && needsLocationWrite) {
                         await setBlockAttrs(person.docId, { [LOCATIONS_ATTR]: serializedLocs });
+                        sqlCoalescer.clearCache(person.docId);
+                        partialRecord.migratedLocationsAttr = serializedLocs;
+                    } else if (!partialRecord.migratedLocationsAttr) {
+                        sqlCoalescer.clearCache(person.docId);
+                        const liveIal = await queryBlockIal(person.docId).catch(() => null);
+                        partialRecord.migratedLocationsAttr = extractLocationAttrFromIal(liveIal);
                     }
 
                     const enrichedPerson = {
                         ...person,
                         locations,
                     };
-                    await syncFullPersonDocument(plugin, enrichedPerson);
 
-                    const blockHashes: Record<string, string> = {};
-                    for (const attr of MIGRATED_SECTION_ATTRS) {
-                        const blocks = await readMarkedBlocks(person.docId, attr).catch(() => []);
+                    const writeMissingSection = async (attr: string, writer: () => Promise<void>) => {
+                        await writer();
+                        const blocks = await readMarkedBlocks(person.docId, attr);
                         if (blocks.length === 1) {
-                            blockHashes[attr] = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                            partialRecord.blockHashes[attr] = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
                         }
+                        if (!partialRecord.writtenSectionAttrs!.includes(attr)) {
+                            partialRecord.writtenSectionAttrs!.push(attr);
+                        }
+                    };
+
+                    // 严格仅迁入缺失的目标区块，不覆盖既有正文，也不触碰 5 项清单外的旧块
+                    if (missingProfileBlock) {
+                        await writeMissingSection(PROFILE_SECTION_ATTR, () =>
+                            syncPersonProfileDocSection(enrichedPerson, { strict: true, plugin }),
+                        );
+                    }
+                    if (missingProjectsBlock) {
+                        await writeMissingSection(PROJECTS_SECTION_ATTR, () =>
+                            syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects }),
+                        );
+                    }
+                    if (missingTopicsBlock) {
+                        await writeMissingSection(TOPICS_SECTION_ATTR, () =>
+                            syncTopicsDocSection(plugin, person.docId, { strict: true }),
+                        );
+                    }
+                    if (missingGiftsBlock) {
+                        await writeMissingSection(GIFT_IDEAS_SECTION_ATTR, () =>
+                            syncGiftIdeasDocSection(plugin, person.docId, { strict: true }),
+                        );
+                    }
+                    if (missingScratchpadBlock) {
+                        await writeMissingSection(SCRATCHPAD_SECTION_ATTR, () =>
+                            syncScratchpadDocSection(plugin, person.docId, { strict: true }),
+                        );
                     }
 
                     manifest.completedDocIds[person.docId] = {
-                        docId: person.docId,
-                        name: person.name,
-                        fingerprint,
-                        blockHashes,
+                        ...partialRecord,
                         migratedAt: Date.now(),
-                        legacyId: deterministicLegacyId(person.docId, "one-doc", fingerprint),
                     };
+                    if (manifest.partialDocIds) {
+                        delete manifest.partialDocIds[person.docId];
+                    }
                     delete manifest.pendingCursor.failedDocIds[person.docId];
                     if (!manifest.pendingCursor.processedDocIds.includes(person.docId)) {
                         manifest.pendingCursor.processedDocIds.push(person.docId);
                     }
                     migrated += 1;
                 } catch (err) {
+                    if (!manifest.partialDocIds) manifest.partialDocIds = {};
+                    manifest.partialDocIds[person.docId] = {
+                        ...partialRecord,
+                        migratedAt: Date.now(),
+                    };
                     const message = err instanceof Error ? err.message : String(err);
                     manifest.pendingCursor.failedDocIds[person.docId] = message;
                     failedDetails.push({ docId: person.docId, name: person.name, error: message });
@@ -378,8 +451,11 @@ export async function executeOneDocMigration(
 }
 
 /**
- * 30 天内安全回滚：校验 SHA-256 备份包，恢复结构化属性，并检查文档块指纹——
- * 若用户手工修改过正文则保留原文仅剥离迁移标记并列冲突清单。
+ * 30 天内安全回滚（Fail-Closed）：
+ * 1. 校验 SHA-256 备份包（篡改/损坏/过期立即拒绝）；
+ * 2. 常住地/籍贯属性仅在“未被用户于迁移后手工修改”时才恢复原值；若用户已修改则保留用户新值并列入冲突清单；
+ * 3. 文档区块检查指纹，未被修改则删除，已被用户手工修改则保留正文仅剥离迁移标记并列冲突清单；
+ * 4. 任何内核读/写/删失败均 Fail-Closed：保留未完成清单与错误原因，绝不吞错提交 ROLLBACK_RESTORED。
  */
 export async function rollbackOneDocMigration(
     plugin: Plugin,
@@ -393,46 +469,91 @@ export async function rollbackOneDocMigration(
         let restoredCount = 0;
         let removedBlocksCount = 0;
         const userModifiedPreserved: Array<{ docId: string; name: string; attr: string; reason: string }> = [];
+        const rollbackErrors: string[] = [];
 
         for (const snapshot of Object.values(envelope.payload.people)) {
-            await setBlockAttrs(snapshot.docId, {
-                [LOCATIONS_ATTR]: snapshot.previousLocationsAttr || "",
-            }).catch(() => {});
-
-            const migratedRec = manifest.completedDocIds[snapshot.docId];
+            const migratedRec = manifest.completedDocIds[snapshot.docId] ?? manifest.partialDocIds?.[snapshot.docId];
             const existedSet = new Set(snapshot.existingSectionAttrs);
 
-            if (migratedRec) {
-                for (const attr of MIGRATED_SECTION_ATTRS) {
-                    if (existedSet.has(attr)) continue;
-                    const blocks = await readMarkedBlocks(snapshot.docId, attr).catch(() => []);
-                    if (blocks.length !== 1) continue;
-                    const currentHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
-                    const expectedHash = migratedRec.blockHashes[attr];
-                    if (expectedHash && currentHash === expectedHash) {
-                        await deleteBlock(blocks[0].id).catch(() => {});
-                        removedBlocksCount += 1;
+            try {
+                // 1. 先穿透缓存核验当前文档的 custom-lv-locations 是否在迁移后被用户修改过，绝不无条件覆盖用户新值
+                await flushBlockIndex();
+                sqlCoalescer.clearCache(snapshot.docId);
+                const docRecord = await sqlCoalescer.queryBlockRecord(snapshot.docId);
+                if (!docRecord) {
+                    throw new Error(`目标人物文档 ${snapshot.docId} 不可达，无法核实地区属性`);
+                }
+                const currentLocAttr = extractLocationAttrFromIal(docRecord.ial);
+                const expectedMigratedAttr = migratedRec?.migratedLocationsAttr;
+
+                if (currentLocAttr !== snapshot.previousLocationsAttr) {
+                    if (migratedRec && expectedMigratedAttr !== undefined && currentLocAttr === expectedMigratedAttr) {
+                        await setBlockAttrs(snapshot.docId, {
+                            [LOCATIONS_ATTR]: snapshot.previousLocationsAttr || "",
+                        });
+                        sqlCoalescer.clearCache(snapshot.docId);
                     } else {
-                        // 正文已被用户手工修改：保留正文，仅剥离迁移属性标记并列入冲突清单
-                        await setBlockAttrs(blocks[0].id, { [attr]: "" }).catch(() => {});
                         userModifiedPreserved.push({
                             docId: snapshot.docId,
                             name: snapshot.name,
-                            attr,
-                            reason: "迁移后正文已被用户手工编辑，已保留正文并剥离迁移标记",
+                            attr: LOCATIONS_ATTR,
+                            reason: "迁移后常住地/籍贯已被用户修改，已保留用户新值未覆盖",
                         });
                     }
                 }
-                delete manifest.completedDocIds[snapshot.docId];
+
+                // 2. 严格按实际写入记录逐区块校验内容指纹并回滚（含单人中途中断的部分写入记录，严禁吞错）
+                if (migratedRec) {
+                    const targetAttrs = migratedRec.writtenSectionAttrs && migratedRec.writtenSectionAttrs.length > 0
+                        ? migratedRec.writtenSectionAttrs
+                        : MIGRATED_SECTION_ATTRS.filter((a) => !existedSet.has(a));
+                    for (const attr of targetAttrs) {
+                        if (existedSet.has(attr)) continue;
+                        const blocks = await readMarkedBlocks(snapshot.docId, attr);
+                        if (blocks.length === 0) continue;
+                        if (blocks.length > 1) {
+                            throw new Error(`存在多个迁移标记块 (${attr})，未自动删除`);
+                        }
+                        const currentHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                        const expectedHash = migratedRec.blockHashes[attr];
+                        if (expectedHash && currentHash === expectedHash) {
+                            await deleteBlock(blocks[0].id);
+                            removedBlocksCount += 1;
+                        } else {
+                            // 正文已被用户手工修改：保留正文，仅剥离迁移属性标记并列入冲突清单
+                            await setBlockAttrs(blocks[0].id, { [attr]: "" });
+                            userModifiedPreserved.push({
+                                docId: snapshot.docId,
+                                name: snapshot.name,
+                                attr,
+                                reason: "迁移后正文已被用户手工编辑，已保留正文并剥离迁移标记",
+                            });
+                        }
+                    }
+                    delete manifest.completedDocIds[snapshot.docId];
+                    if (manifest.partialDocIds) delete manifest.partialDocIds[snapshot.docId];
+                }
+                delete manifest.pendingCursor.failedDocIds[snapshot.docId];
+                restoredCount += 1;
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                manifest.pendingCursor.failedDocIds[snapshot.docId] = msg;
+                rollbackErrors.push(`${snapshot.name || snapshot.docId}：${msg}`);
             }
-            restoredCount += 1;
+        }
+
+        if (rollbackErrors.length > 0) {
+            manifest.state = "VERIFIED";
+            manifest.updatedAt = Date.now();
+            await saveJsonVerified(plugin, MIGRATION_MANIFEST_KEY, manifest).catch(() => {});
+            throw new Error(`回滚未完成（Fail-Closed，未提交 ROLLBACK_RESTORED）：${rollbackErrors.join("；")}`);
         }
 
         manifest.state = "ROLLBACK_RESTORED";
         manifest.pendingCursor = { processedDocIds: [], failedDocIds: {}, chunkIndex: 0 };
         manifest.updatedAt = Date.now();
         await saveJsonVerified(plugin, MIGRATION_MANIFEST_KEY, manifest);
-        await flushBlockIndex().catch(() => {});
+        await flushBlockIndex();
         invalidateRoster();
 
         return {

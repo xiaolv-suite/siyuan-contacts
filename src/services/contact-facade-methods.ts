@@ -168,7 +168,7 @@ import { loadDashboard, DEFAULT_DASHBOARD_OPTIONS } from "./dashboard";
 import { getRoster, invalidateRoster } from "./roster";
 import { loadPersonRelationshipLabels, savePersonRelationshipLabels } from "./people-profiles";
 import { setBlockAttrs, flushBlockIndex } from "../api/blocks";
-import { queryBlockIal } from "../api/sql-coalescer";
+import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer";
 import { querySql, assertKernelRecord } from "../api/client";
 import { organizationIalAttributes } from "../domain/organization-operations";
 import type { ContactSummary, ContactDraft } from "../domain/person";
@@ -520,6 +520,7 @@ export const contactFacadeMethods = {
         await setBlockAttrs(personDocId, {
             [LOCATIONS_ATTR]: serialized,
         });
+        sqlCoalescer.clearCache(personDocId);
         await flushBlockIndex();
         invalidateRoster();
         try {

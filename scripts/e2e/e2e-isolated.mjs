@@ -10,11 +10,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import net from "node:net";
-import os from "node:os";
 import path from "node:path";
-import { randomUUID, createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN_NAME = "siyuan-contacts";
@@ -23,50 +19,32 @@ const DIST = path.join(ROOT, "dist");
 const ARTIFACT_DIR = path.join(ROOT, "output", "e2e-isolated");
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
-function resolveKernel() {
-    const candidates = [
-        "D:\\RJ\\SiYuan\\resources\\kernel\\SiYuan-Kernel.exe",
-        "D:\\biji\\SiYuan\\resources\\kernel\\SiYuan-Kernel.exe",
-        path.join(process.env.ProgramFiles || "C:\\Program Files", "SiYuan", "resources", "kernel", "SiYuan-Kernel.exe"),
-    ];
-    const kernel = candidates.find((c) => fs.existsSync(c));
-    if (!kernel) throw new Error("未找到本地 SiYuan-Kernel.exe");
-    const appDir = path.resolve(path.dirname(kernel), "..");
-    return { kernel, appDir };
-}
+const SANDBOX_MODULE = path.resolve(ROOT, "..", "..", "scripts", "e2e", "shared", "hermetic-sandbox.mjs");
+const {
+    CHROME_PATH,
+    assertValidPort,
+    captureHostConfigHashes,
+    assertHostUnchanged,
+    getListeningPids,
+    loadPlaywright,
+    withSandbox,
+} = await import(pathToFileURL(SANDBOX_MODULE).href);
 
-const FORBIDDEN_PORTS = new Set([6806, 6807, 6808, 3727, 14680, 2727, 43919]);
-
-function sha256FileOrEmpty(filePath) {
-    if (!fs.existsSync(filePath)) return "MISSING";
-    return createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-}
-
-function snapshotHostSiyuanConfigs() {
-    const cfgDir = path.join(os.homedir(), ".config", "siyuan");
-    return {
-        workspacePath: path.join(cfgDir, "workspace.json"),
-        portPath: path.join(cfgDir, "port.json"),
-        workspaceSha: sha256FileOrEmpty(path.join(cfgDir, "workspace.json")),
-        portSha: sha256FileOrEmpty(path.join(cfgDir, "port.json")),
-    };
-}
-
-async function isPortFree(port) {
-    if (FORBIDDEN_PORTS.has(port)) return false;
-    return new Promise((resolve) => {
-        const srv = net.createServer();
-        srv.once("error", () => resolve(false));
-        srv.listen({ host: "127.0.0.1", port, exclusive: true }, () => {
-            srv.close(() => resolve(true));
-        });
-    });
-}
-
-async function choosePort() {
+function pickCandidatePort() {
+    const raw = process.env.TEST_ISOLATED_PORT ? Number(process.env.TEST_ISOLATED_PORT) : null;
+    if (raw !== null) {
+        assertValidPort(raw);
+        if (getListeningPids(raw).size > 0) {
+            throw new Error(`[SANDBOX-PORT-OCCUPIED] 指定端口 ${raw} 已被占用，拒绝启动`);
+        }
+        return raw;
+    }
     for (let attempt = 0; attempt < 60; attempt += 1) {
         const candidate = 32000 + Math.floor(Math.random() * 1000);
-        if (await isPortFree(candidate)) return candidate;
+        try {
+            assertValidPort(candidate);
+            if (getListeningPids(candidate).size === 0) return candidate;
+        } catch {}
     }
     throw new Error("未能在 32000–32999 端口段找到空闲端口");
 }
@@ -85,140 +63,99 @@ async function waitUntil(predicate, label, timeoutMs = 60000) {
 }
 
 async function main() {
-    console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查...");
+    console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查 (hermetic-sandbox)...");
 
-    const hostSnapshotBefore = snapshotHostSiyuanConfigs();
+    const hostSnapshotBefore = captureHostConfigHashes();
     console.log("🔒 [Isolation] 宿主配置基线 SHA-256:", {
-        workspaceSha: hostSnapshotBefore.workspaceSha,
-        portSha: hostSnapshotBefore.portSha,
+        workspaceSha: hostSnapshotBefore.workspaceJson,
+        portSha: hostSnapshotBefore.portJson,
     });
 
-    const { kernel, appDir } = resolveKernel();
-    const port = await choosePort();
-    assert.ok(port >= 32000 && port <= 32999 && !FORBIDDEN_PORTS.has(port), `测试端口必须在 32000–32999: ${port}`);
-    const baseURL = `http://127.0.0.1:${port}`;
-    const sandboxRoot = path.join(os.tmpdir(), `siyuan-contacts-e2e-${randomUUID()}`);
-    const homeDir = path.join(sandboxRoot, "home");
-    const tmpDir = path.join(sandboxRoot, "tmp");
-    const workspace = path.join(sandboxRoot, "ws");
-    const browserProfile = path.join(sandboxRoot, "browser-profile");
-    for (const dir of [
-        homeDir,
-        path.join(homeDir, ".config"),
-        path.join(homeDir, "AppData", "Roaming"),
-        path.join(homeDir, "AppData", "Local"),
-        tmpDir,
-        path.join(workspace, "data"),
-        path.join(workspace, "conf"),
-        browserProfile,
-    ]) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
+    const port = pickCandidatePort();
 
-    // 复制构建产物至插件目录
-    const pluginTarget = path.join(workspace, "data", "plugins", PLUGIN_NAME);
-    fs.mkdirSync(path.dirname(pluginTarget), { recursive: true });
-    fs.cpSync(DIST, pluginTarget, { recursive: true });
-
-    // 预写入 petals.json 确保内核启动即识别并激活插件
-    const manifest = JSON.parse(fs.readFileSync(path.join(DIST, "plugin.json"), "utf8"));
-    const petalsPath = path.join(workspace, "data", "storage", "petal", "petals.json");
-    const petals = [
+    await withSandbox(
         {
-            name: PLUGIN_NAME,
-            displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
-            version: manifest.version || "0.7.14",
-            enabled: true,
-            incompatible: false,
-            disabledInPublish: true,
-            userDisabledInPublish: false,
-            disallowInstall: false,
-            js: "",
-            css: "",
-            i18n: null,
-            kernel: { js: "", existed: true, incompatible: false },
+            runId: `contacts-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            port,
+            timeoutMs: 60000,
         },
-    ];
-    fs.mkdirSync(path.dirname(petalsPath), { recursive: true });
-    fs.writeFileSync(petalsPath, JSON.stringify(petals, null, "\t"));
+        async ({ run, kernel, registerBrowserPid }) => {
+            const baseURL = run.baseURL;
+            const workspace = run.wsDir;
+            let token = "";
+            let ctx = null;
 
-    let kernelProc = null;
-    let browser = null;
-    let token = "";
+            async function kernelApi(route, body = {}) {
+                const res = await fetch(`${baseURL}${route}`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        ...(token ? { Authorization: `Token ${token}` } : {}),
+                    },
+                    body: JSON.stringify(body),
+                    signal: AbortSignal.timeout(15000),
+                });
+                return res.json();
+            }
 
-    async function kernelApi(route, body = {}) {
-        const res = await fetch(`${baseURL}${route}`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Token ${token}` } : {}),
-            },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(15000),
-        });
-        return res.json();
-    }
+            try {
+                console.log(`📦 [1/4] 沙箱已就绪并独占核验 (pid=${kernel.pid}, port=${run.port}, ws=${workspace})...`);
 
-    try {
-        // 1. 拉起五维绝对隔离思源内核
-        console.log(`📦 [1/4] 启动隔离内核 (端口: ${port}, homeDir: ${homeDir}, 工作区: ${workspace})...`);
-        kernelProc = spawn(kernel, [
-            "--workspace", workspace,
-            "serve",
-            "--wd", appDir,
-            "--home-dir", homeDir,
-            "--port", String(port),
-            "--fixed-port=false",
-            "--lang", "zh_CN",
-        ], {
-            stdio: "ignore",
-            windowsHide: true,
-            env: {
-                ...process.env,
-                SIYUAN_WORKSPACE_PATH: workspace,
-                USERPROFILE: homeDir,
-                HOME: homeDir,
-                XDG_CONFIG_HOME: path.join(homeDir, ".config"),
-                APPDATA: path.join(homeDir, "AppData", "Roaming"),
-                LOCALAPPDATA: path.join(homeDir, "AppData", "Local"),
-                TEMP: tmpDir,
-                TMP: tmpDir,
-                TMPDIR: tmpDir,
-            },
-        });
+                await waitUntil(async () => {
+                    const boot = await fetch(`${baseURL}/api/system/bootProgress`, { method: "POST" })
+                        .then((r) => r.json())
+                        .catch(() => null);
+                    return Boolean(boot?.code === 0 && boot.data?.progress >= 100);
+                }, "等待内核完全启动并加载就绪", 60000);
 
-        await waitUntil(async () => {
-            const boot = await fetch(`${baseURL}/api/system/bootProgress`, { method: "POST" })
-                .then((r) => r.json())
-                .catch(() => null);
-            return Boolean(boot?.code === 0 && boot.data?.progress >= 100);
-        }, "等待内核完全启动并加载就绪", 60000);
+                const confPath = path.join(workspace, "conf", "conf.json");
+                await waitUntil(() => fs.existsSync(confPath), "读取 conf.json", 10000);
+                const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+                token = conf.api?.token || conf.accessAuthCode || "";
+                console.log("🔑 隔离思源内核已就绪，认证配置完成");
 
-        const confPath = path.join(workspace, "conf", "conf.json");
-        await waitUntil(() => fs.existsSync(confPath), "读取 conf.json", 10000);
-        const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
-        token = conf.api?.token || conf.accessAuthCode || "";
-        console.log("🔑 隔离思源内核已就绪，认证配置完成");
+                // 复制构建产物至沙箱插件目录并写 petals.json，随后经 API 激活插件
+                const pluginTarget = path.join(workspace, "data", "plugins", PLUGIN_NAME);
+                fs.mkdirSync(path.dirname(pluginTarget), { recursive: true });
+                fs.cpSync(DIST, pluginTarget, { recursive: true });
 
-        // 设置集市信任并激活插件（包含 desktop 与 mobile 前端）
-        await kernelApi("/api/setting/setBazaar", { trust: true });
-        await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "desktop" });
-        await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "mobile" });
+                const manifest = JSON.parse(fs.readFileSync(path.join(DIST, "plugin.json"), "utf8"));
+                const petalsPath = path.join(workspace, "data", "storage", "petal", "petals.json");
+                const petals = [
+                    {
+                        name: PLUGIN_NAME,
+                        displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
+                        version: manifest.version || "0.7.14",
+                        enabled: true,
+                        incompatible: false,
+                        disabledInPublish: true,
+                        userDisabledInPublish: false,
+                        disallowInstall: false,
+                        js: "",
+                        css: "",
+                        i18n: null,
+                        kernel: { js: "", existed: true, incompatible: false },
+                    },
+                ];
+                fs.mkdirSync(path.dirname(petalsPath), { recursive: true });
+                fs.writeFileSync(petalsPath, JSON.stringify(petals, null, "\t"));
 
-        // 2. 加载 Playwright 并启动 Chromium
-        console.log("🌐 [2/4] 启动真实 Chromium 浏览器并连接桌面端...");
-        const pwModuleUrl = pathToFileURL("D:/思源插件/小驴管家/node_modules/playwright/index.mjs").href;
-        const { chromium } = await import(pwModuleUrl);
+                await kernelApi("/api/setting/setBazaar", { trust: true });
+                await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "desktop" });
+                await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "mobile" });
 
-        browser = await chromium.launch({
-            channel: "chrome",
-            headless: true,
-        }).catch(() => chromium.launch({ headless: true }));
+                // 2. 加载 Playwright 并以独立 browser-profile 启动 Chromium
+                console.log("🌐 [2/4] 启动真实 Chromium 浏览器并连接桌面端...");
+                const { chromium } = loadPlaywright();
 
-        const ctx = await browser.newContext({
-            viewport: { width: 1440, height: 900 },
-            locale: "zh-CN",
-        });
+                ctx = await chromium.launchPersistentContext(run.browserProfileDir, {
+                    ...(fs.existsSync(CHROME_PATH) ? { executablePath: CHROME_PATH } : { channel: "chrome" }),
+                    headless: true,
+                    viewport: { width: 1440, height: 900 },
+                    locale: "zh-CN",
+                });
+                const browserPid = ctx.browser()?.process?.()?.pid;
+                if (browserPid) registerBrowserPid(browserPid);
 
         const pageErrors = [];
         const consoleErrors = [];
@@ -488,15 +425,26 @@ async function main() {
         await editLocBtn.scrollIntoViewIfNeeded();
         await editLocBtn.click();
         await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 省/直辖市"]').selectOption("510000");
+        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 城市"] option[value="510100"]').waitFor({ state: "attached", timeout: 5000 });
         await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 城市"]').selectOption("510100");
+        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 区/县"] option[value="510190"]').waitFor({ state: "attached", timeout: 5000 });
         await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 区/县"]').selectOption("510190");
         await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 省/直辖市"]').selectOption("510000");
+        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 城市"] option[value="510500"]').waitFor({ state: "attached", timeout: 5000 });
         await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 城市"]').selectOption("510500");
-        await personDetail.locator('.lvct-detail__locations-editor button').filter({ hasText: "保存地区" }).click();
-        await waitUntil(async () => {
-            const locText = await personDetail.locator('.lvct-detail__locations-box').innerText().catch(() => "");
-            return locText.includes("四川省 · 成都市 · 高新区") && locText.includes("四川省 · 泸州市");
-        }, "常住地与籍贯省市区三级联动保存并回显", 15000);
+        const saveLocBtn = personDetail.locator('.lvct-detail__locations-editor button').filter({ hasText: "保存地区" }).first();
+        await saveLocBtn.scrollIntoViewIfNeeded();
+        await saveLocBtn.click();
+        let lastLocBoxText = "";
+        try {
+            await waitUntil(async () => {
+                const locText = await personDetail.locator('.lvct-detail__locations-box').innerText().catch(() => "");
+                lastLocBoxText = locText;
+                return locText.includes("四川省 · 成都市 · 高新区") && locText.includes("四川省 · 泸州市");
+            }, "常住地与籍贯省市区三级联动保存并回显", 15000);
+        } catch (err) {
+            throw new Error(`${err.message}\n[LocationsBoxText]\n${lastLocBoxText}`);
+        }
         // 核验头部城市徽章显示成都而非四川或泸州
         const headerText = await personDetail.locator('.lvct-detail__header').innerText();
         assert.ok(headerText.includes("成都") && !headerText.includes("泸州"), `同城城市标签应精确为成都（非籍贯泸州）: ${headerText}`);
@@ -728,38 +676,17 @@ async function main() {
 
         console.log("\n✅ [E2E Isolated] 全部走查与 Wave 3 新功能实机链路 100% 通过！");
         console.log(`  📸 截图保存目录: ${ARTIFACT_DIR}`);
-    } finally {
-        if (browser) {
-            try { await browser.close(); } catch {}
-        }
-        if (kernelProc) {
-            try {
-                await kernelApi("/api/system/exit", { force: true }).catch(() => null);
-            } catch {}
-            try {
-                if (process.platform === "win32" && kernelProc.pid) {
-                    spawnSync("taskkill", ["/PID", String(kernelProc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
-                } else {
-                    kernelProc.kill("SIGKILL");
+            } finally {
+                if (ctx) {
+                    try { await ctx.close(); } catch {}
                 }
-            } catch {}
+            }
         }
-        await pause(400);
-        try { fs.rmSync(sandboxRoot, { recursive: true, force: true }); } catch {}
+    );
 
-        const hostSnapshotAfter = snapshotHostSiyuanConfigs();
-        assert.equal(
-            hostSnapshotAfter.workspaceSha,
-            hostSnapshotBefore.workspaceSha,
-            `宿主 workspace.json SHA-256 发生意外变化！before=${hostSnapshotBefore.workspaceSha}, after=${hostSnapshotAfter.workspaceSha}`,
-        );
-        assert.equal(
-            hostSnapshotAfter.portSha,
-            hostSnapshotBefore.portSha,
-            `宿主 port.json SHA-256 发生意外变化！before=${hostSnapshotBefore.portSha}, after=${hostSnapshotAfter.portSha}`,
-        );
-        console.log("🔒 [Isolation] 实测前后宿主 workspace.json & port.json SHA-256 100% 零变！");
-    }
+    const hostCheck = assertHostUnchanged(hostSnapshotBefore);
+    assert.equal(hostCheck.ok, true, `宿主配置文件发生意外变化: ${JSON.stringify(hostCheck)}`);
+    console.log("🔒 [Isolation] 实测前后宿主 workspace.json & port.json SHA-256 100% 零变！");
 }
 
 main().catch((err) => {

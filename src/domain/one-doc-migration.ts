@@ -38,6 +38,10 @@ export interface MigratedDocRecord {
     name: string;
     /** 迁移后的业务数据指纹，用于幂等判定和增量续做 */
     fingerprint: string;
+    /** 迁移写入（或迁后保持）的 custom-lv-locations 原串，用于回滚时判别用户是否后改过常住地/籍贯 */
+    migratedLocationsAttr?: string;
+    /** 本次迁移实际新写入的受控区块属性名集合（回滚严格按此集合撤销） */
+    writtenSectionAttrs?: string[];
     /** 写入的思源受控区块及其内容指纹（用于 30 天回滚时检测用户是否手工修改过正文） */
     blockHashes: Record<string, string>;
     migratedAt: number;
@@ -57,6 +61,8 @@ export interface OneDocMigrationManifest {
         chunkIndex: number;
     };
     completedDocIds: Record<string, MigratedDocRecord>;
+    /** 单人写入中途中断时保留已写入的局部记录，供续做或 Fail-Closed 回滚精确撤销 */
+    partialDocIds?: Record<string, MigratedDocRecord>;
 }
 
 export interface PersonLegacyBackupSnapshot {
@@ -169,22 +175,30 @@ export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifes
     const state: OneDocMigrationState = typeof rec.state === "string" && VALID_STATES.has(rec.state as OneDocMigrationState)
         ? rec.state as OneDocMigrationState
         : "IDLE";
-    const completedDocIds: Record<string, MigratedDocRecord> = {};
-    if (rec.completedDocIds && typeof rec.completedDocIds === "object" && !Array.isArray(rec.completedDocIds)) {
-        for (const [docId, item] of Object.entries(rec.completedDocIds)) {
+    const normalizeRecordMap = (mapRaw: unknown): Record<string, MigratedDocRecord> => {
+        const out: Record<string, MigratedDocRecord> = {};
+        if (!mapRaw || typeof mapRaw !== "object" || Array.isArray(mapRaw)) return out;
+        for (const [docId, item] of Object.entries(mapRaw)) {
             if (!item || typeof item !== "object") continue;
             if (typeof item.docId === "string" && typeof item.fingerprint === "string") {
-                completedDocIds[docId] = {
+                out[docId] = {
                     docId: item.docId,
                     name: typeof item.name === "string" ? item.name : "",
                     fingerprint: item.fingerprint,
+                    ...(typeof item.migratedLocationsAttr === "string" ? { migratedLocationsAttr: item.migratedLocationsAttr } : {}),
+                    ...(Array.isArray(item.writtenSectionAttrs)
+                        ? { writtenSectionAttrs: item.writtenSectionAttrs.filter((a: unknown): a is string => typeof a === "string") }
+                        : {}),
                     blockHashes: item.blockHashes && typeof item.blockHashes === "object" ? { ...item.blockHashes } : {},
                     migratedAt: typeof item.migratedAt === "number" ? item.migratedAt : 0,
                     legacyId: typeof item.legacyId === "string" ? item.legacyId : deterministicLegacyId(docId, "person", ""),
                 };
             }
         }
-    }
+        return out;
+    };
+    const completedDocIds = normalizeRecordMap(rec.completedDocIds);
+    const partialDocIds = normalizeRecordMap(rec.partialDocIds);
     const pendingRaw = rec.pendingCursor && typeof rec.pendingCursor === "object" ? rec.pendingCursor : undefined;
     return {
         schemaVersion: ONE_DOC_MIGRATION_SCHEMA_VERSION,
@@ -205,6 +219,7 @@ export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifes
                 : 0,
         },
         completedDocIds,
+        ...(Object.keys(partialDocIds).length > 0 ? { partialDocIds } : {}),
     };
 }
 

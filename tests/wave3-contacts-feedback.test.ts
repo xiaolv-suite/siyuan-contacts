@@ -452,7 +452,17 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
         ]))}"}`],
     ]);
     const markedBlocks = new Map<string, { id: string; root_id: string; attr: string; markdown: string; ial: string }>();
+    // 在 doc1 预置一条不属于 5 项迁移清单的旧区块（custom-lvct-followups），验证迁移绝不删除或修改既有非目标块
+    markedBlocks.set(`${doc1}:custom-lvct-followups`, {
+        id: "20261125000000-legfu1",
+        root_id: doc1,
+        attr: "custom-lvct-followups",
+        markdown: "## 待办跟进\n- [ ] 用户原跟进",
+        ial: `{: custom-lvct-followups="1"}`,
+    });
     let failDoc2Write = false;
+    let failDoc2TopicsOnly = false;
+    let failRollbackDelete = false;
 
     mockRouteHandler = (route, body) => {
         if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
@@ -507,6 +517,9 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
             const attrMatch = data.match(/\{:[^\n]*\b(custom-[a-z0-9-]+)="[^"]*"/);
             const attr = attrMatch?.[1] ?? "";
             const rootId = parentId || ([...markedBlocks.values()].find((b) => b.id === targetId)?.root_id ?? "");
+            if (failDoc2TopicsOnly && rootId === doc2 && attr === "custom-lv-topics-section") {
+                return { code: -1, msg: "模拟 doc2 谈资区块半途写入中断" };
+            }
             const id = targetId || `20261125000000-m${String(markedBlocks.size + 1).padStart(6, "0")}`;
             const ialLine = data.match(/\{:[^\n]*\}\s*$/)?.[0] ?? "";
             const mdOnly = data.replace(/\n\{:[^\n]*\}\s*$/, "");
@@ -514,6 +527,7 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
             return { code: 0, msg: "", data: [{ doOperations: [{ action: "insert", id }] }] };
         }
         if (route === "/api/block/deleteBlock") {
+            if (failRollbackDelete) return { code: -1, msg: "模拟回滚删块内核失败" };
             const id = String(body.id);
             for (const [k, b] of markedBlocks.entries()) {
                 if (b.id === id) markedBlocks.delete(k);
@@ -522,11 +536,11 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
         }
         if (route === "/api/query/sql") {
             const stmt = String(body.stmt ?? "");
-            if (stmt.includes("SELECT id, ial FROM blocks WHERE id IN")) {
+            if (stmt.includes("FROM blocks WHERE id IN")) {
                 return {
                     code: 0,
                     msg: "",
-                    data: [...docIals.entries()].map(([id, ial]) => ({ id, ial })),
+                    data: [...docIals.entries()].map(([id, ial]) => ({ id, ial, content: "" })),
                 };
             }
             if (stmt.includes(`SELECT ial FROM blocks WHERE id = '${doc1}'`) || stmt.includes(`SELECT ial FROM blocks WHERE id = '${doc2}'`)) {
@@ -605,16 +619,63 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
     assert.equal(rerunRes.migrated, 0);
     assert.equal(rerunRes.skipped, 2);
 
-    // 5. 模拟用户在 doc1 的协作项目区块内手工追加文字，验证 30 天回滚保留用户修改正文仅剥离标记
+    // 验证迁移仅写入缺失目标块，绝不删除或修改清单外的既有 custom-lvct-followups 块
+    assert.ok(markedBlocks.has(`${doc1}:custom-lvct-followups`), "迁移严禁删除清单外的既有区块");
+
+    // 5. 负例 A：用户在迁移后修改常住地/籍贯，回滚绝不能无条件用旧值覆盖用户新值
+    const userUpdatedLocs = serializeContactLocationsAttr({
+        resident: parseChinaRegionFromText("上海市浦东新区", "resident")!,
+        hometown: parseChinaRegionFromText("浙江省杭州市", "hometown")!,
+    });
+    docIals.set(doc1, docIals.get(doc1)!.replace(/custom-lv-locations="[^"]*"/, `custom-lv-locations="${userUpdatedLocs}"`));
+
+    // 同时用户在 doc1 协作项目正文手工追加文字
     const projBlk = markedBlocks.get(`${doc1}:${PROJECTS_SECTION_ATTR}`)!;
     projBlk.markdown += "\n- 手工新增备注：下周评审";
 
+    // 6. 负例 B：内核删块失败时回滚必须 Fail-Closed 抛错，绝不吞错并提交 ROLLBACK_RESTORED
+    failRollbackDelete = true;
+    await assert.rejects(rollbackOneDocMigration(plugin, settings), /Fail-Closed/);
+    const manifestAfterFailedRollback = memory.get(MIGRATION_MANIFEST_KEY) as any;
+    assert.notEqual(manifestAfterFailedRollback.state, "ROLLBACK_RESTORED", "内核失败时严禁提交 ROLLBACK_RESTORED");
+    assert.ok(Object.keys(manifestAfterFailedRollback.pendingCursor.failedDocIds).length > 0, "失败记录必须保留");
+
+    // 7. 解除内核故障后再次执行回滚：成功收敛 ROLLBACK_RESTORED，且保留用户后改的常住地/籍贯与手工正文
+    failRollbackDelete = false;
     const rollbackRes = await rollbackOneDocMigration(plugin, settings);
     assert.equal(rollbackRes.state, "ROLLBACK_RESTORED");
     assert.equal(rollbackRes.restoredCount, 2);
     assert.ok(rollbackRes.removedBlocksCount >= 1, "未改动的迁移块应被干净移除");
-    assert.equal(rollbackRes.userModifiedPreserved.length, 1, "用户手工编辑过的块应保留正文并列入冲突清单");
-    assert.equal(rollbackRes.userModifiedPreserved[0].attr, PROJECTS_SECTION_ATTR);
+    assert.ok(docIals.get(doc1)?.includes(userUpdatedLocs), "迁移后用户修改的常住地/籍贯绝不能被回滚覆盖");
+    assert.ok(
+        rollbackRes.userModifiedPreserved.some((c) => c.docId === doc1 && c.attr === "custom-lv-locations"),
+        "常住地/籍贯冲突必须列入冲突清单",
+    );
+    assert.ok(
+        rollbackRes.userModifiedPreserved.some((c) => c.docId === doc1 && c.attr === PROJECTS_SECTION_ATTR),
+        "用户手工编辑过的正文块应保留正文并列入冲突清单",
+    );
     assert.ok(projBlk.markdown.includes("手工新增备注：下周评审"), "用户手工修改的正文内容绝对不能丢失");
     assert.equal(projBlk.attr, "", "应仅剥离迁移标记");
+    assert.ok(markedBlocks.has(`${doc1}:custom-lvct-followups`), "回滚严禁误删未参与迁移的既有块");
+
+    // 8. 负例 C：单人部分写入后半途中断，直接触发回滚必须将已写入的局部属性与局部块彻底撤销
+    docIals.set(doc2, `{: id="${doc2}" custom-lvct-channels="${encodeURIComponent(JSON.stringify([
+        { id: "c3", type: "address", label: "现居", value: "北京市海淀区" },
+    ]))}"}`);
+    failDoc2TopicsOnly = true;
+    invalidateRoster();
+    const interruptedRes = await executeOneDocMigration(plugin, settings, { chunkSize: 2 });
+    assert.equal(interruptedRes.failed, 1);
+    const manifestMid = memory.get(MIGRATION_MANIFEST_KEY) as any;
+    assert.ok(manifestMid.partialDocIds?.[doc2], "半途中断必须保留 doc2 已写入的 partialDocIds 记录");
+    assert.ok(docIals.get(doc2)?.includes("custom-lv-locations"), "半途中断前 doc2 的地区属性已写入");
+    assert.ok(markedBlocks.has(`${doc2}:custom-lvct-profile`), "半途中断前 doc2 的基本档案块已写入");
+    assert.equal(markedBlocks.has(`${doc2}:custom-lv-topics-section`), false, "doc2 的谈资块写入中断未落盘");
+
+    failDoc2TopicsOnly = false;
+    const partialRollbackRes = await rollbackOneDocMigration(plugin, settings);
+    assert.equal(partialRollbackRes.state, "ROLLBACK_RESTORED");
+    assert.equal(docIals.get(doc2)?.includes("custom-lv-locations"), false, "部分写入中断后回滚必须撤销 doc2 的地区属性");
+    assert.equal(markedBlocks.has(`${doc2}:custom-lvct-profile`), false, "部分写入中断后回滚必须删除 doc2 已写入的基本档案块");
 });
