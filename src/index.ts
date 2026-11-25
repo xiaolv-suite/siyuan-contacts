@@ -241,6 +241,7 @@ export default class LvContactsPlugin extends Plugin {
             currentCleanup?.();
             try { unregisterRaikiri?.(); } catch {}
         };
+        this.noticeHubCleaner?.();
         this.noticeHubCleaner = lvNotify.registerPlugin("siyuan-contacts");
 
         window.clearTimeout(this.startupTimer);
@@ -264,19 +265,29 @@ export default class LvContactsPlugin extends Plugin {
         this.disposeLifecycle();
     }
 
+    async uninstall() {
+        this.disposeLifecycle();
+    }
+
     private disposeLifecycle(): void {
         const d = this.disposer;
-        if (d.isDisposed) return;
+        if (d.isDisposed) {
+            this.layoutReady = false;
+            return;
+        }
         d.add(() => this.cleanupUiResources());
         d.add(() => {
+            this.layoutReady = false;
+            try { this.topBarElement?.remove?.(); } catch {}
+            this.topBarElement = undefined;
             this.preferencesActive = false;
             this.preferencesEpoch += 1;
             this.preferenceRequests?.invalidate();
             this.workspaceStateReloadPromise = null;
             this.workspaceStateReloadVersion += 1;
-            window.clearTimeout(this.startupTimer);
-            window.clearTimeout(this.viewRequestTimer);
-            window.clearTimeout(this.dataChangeTimer);
+            clearTimeout(this.startupTimer);
+            clearTimeout(this.viewRequestTimer);
+            clearTimeout(this.dataChangeTimer);
             this.startupTimer = 0;
             this.viewRequestTimer = 0;
             this.dataChangeTimer = 0;
@@ -293,6 +304,7 @@ export default class LvContactsPlugin extends Plugin {
             this.omnisearchCleaner?.();
             this.omnisearchCleaner = undefined;
             cancelIdleDataSovereigntyAutoHeal();
+            invalidateRoster();
         });
         d.dispose();
     }

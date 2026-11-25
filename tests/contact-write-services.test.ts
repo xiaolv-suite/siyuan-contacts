@@ -1563,8 +1563,8 @@ test("E-31 merge service: executeContactMerge 完整合并主次人物，迁移�
 
 test("E-31 merge service: executeContactMerge 防御亲属关系自引用与第三方重复", async () => {
     const { state, settings, plugin } = fixture();
-    const primaryDocId = "20261004000000-doc0001";
-    const primaryItemId = "20261004000000-row0001";
+    const primaryDocId = personDocId;
+    const primaryItemId = personItemId;
     const secondaryDocId = "20261004000000-doc0002";
     const secondaryItemId = "20261004000000-row0002";
     const childDocId = "20261004000000-doc0003";

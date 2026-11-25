@@ -92,8 +92,17 @@ export async function executeContactMerge(
     const primary = plan.primary;
     const secondary = plan.secondary;
 
-    // 1. 写回主人物属性视图
-    await writeDraftCells(settings, primary.itemId, draft, { mode: "edit" });
+    // 1. 写回主人物属性视图；未完全收敛前严禁迁移数据或解绑删除次人物
+    const writeReport = await writeDraftCells(settings, primary.itemId, draft, {
+        mode: "edit",
+        expected: { docId: primary.docId, itemId: primary.itemId },
+    });
+    if (!writeReport.complete) {
+        const failedDesc = writeReport.unresolved
+            .map((u) => `${u.label}（${u.message}）`)
+            .join("、") || "部分字段写入未核实";
+        throw new Error(`主人物「${primary.name}」资料写入未完成（${failedDesc}），已中止合并以保护次人物「${secondary.name}」`);
+    }
 
     const migrated = {
         interactions: 0,

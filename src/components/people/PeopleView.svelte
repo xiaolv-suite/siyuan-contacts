@@ -168,7 +168,7 @@
         /** E-59：批量获取全量联系人节奏配置表（可选） */
         onLoadCadences?: () => Promise<Record<string, import("../../domain/cadence").PersonCadence>>;
         onListTrash?: () => Promise<import("../../domain/trash").TrashContactEntry[]>;
-        onRestoreContactFromTrash?: (entryId: string) => Promise<{ docId: string; itemId: string; name: string }>;
+        onRestoreContactFromTrash?: (entryId: string) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
         onEmptyTrash?: () => Promise<void>;
         onListOccasions?: () => Promise<import("../../domain/occasion-cluster").OccasionEntity[]>;
         onDeleteOccasion?: (occasionId: string) => Promise<void>;
@@ -3079,7 +3079,10 @@
                 {i18n}
                 primary={mergeTarget.a}
                 secondary={mergeTarget.b}
-                onConfirm={async ({ plan }) => {
+                onConfirm={async ({ primaryDocId, removedSecondaryDocId, plan }) => {
+                    if (plan.primary.docId !== primaryDocId || plan.secondary.docId !== removedSecondaryDocId) {
+                        throw new Error("合并主次对象校验不一致，已中止合并");
+                    }
                     if (onExecuteMerge) {
                         await onExecuteMerge(plan);
                     }

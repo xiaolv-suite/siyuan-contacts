@@ -330,7 +330,9 @@ function mountLvUiPrefsSectionAction(node: HTMLElement) {
             const result = facade.listTrash ? await facade.listTrash() : [];
             if (!selfAlive || request !== trashRequest) return;
             trashEntries = result;
-            trashMessage = `已恢复「${restored.name}」，资料按移除时的快照写回。`;
+            trashMessage = restored.warnings?.length
+                ? `已恢复「${restored.name}」基础资料，但部分关联恢复存在告警（快照已保留）：${restored.warnings.join("；")}`
+                : `已恢复「${restored.name}」，资料按移除时的快照写回。`;
         } catch (error) {
             if (selfAlive && request === trashRequest) trashError = requestErrorMessage(error);
         } finally {

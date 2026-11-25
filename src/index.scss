@@ -15523,3 +15523,27 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 .b3-dialog:has(> .b3-dialog__container.lvct-dialog) {
     z-index: 60 !important;
 }
+
+/* 打印与导出 PDF 时隐藏人脉文档条及各类浮层（仅作用于 lvct-* 自有类，严禁污染宿主元素） */
+@media print {
+    .lvct-strip,
+    .lvct-doc-strip,
+    .lvct-dialog-root,
+    .lvct-dialog-mask,
+    .lvct-sheet,
+    .lvct-closeguard,
+    .lvct-confirm-dialog-root,
+    .lvct-picker__panel,
+    .lvct-people__colmenu,
+    .lvct-people__moremenu,
+    .lvct-people__viewsmenu,
+    .lvct-selection-backdrop,
+    .lvct-selection-modal,
+    .lvct-card-preview-overlay,
+    .lvct-graph-view__hover-card,
+    .lvct-graph-timeline-player,
+    .lvct-graph__fab,
+    .lvct-graph__layout-menu {
+        display: none !important;
+    }
+}

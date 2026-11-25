@@ -117,7 +117,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     importMigrationBundle(text: string): Promise<MigrationImportResult>;
     /** 全生态联合灾备数据转储与恢复切面 (lvBackup) */
     dumpData?(): Promise<Record<string, unknown>>;
-    restoreData?(data: Record<string, unknown>): Promise<boolean>;
+    restoreData?(data: Record<string, unknown> | string): Promise<boolean>;
     /** 获取全生态协同状态指示徽章文案 (lvEcosystem) */
     getEcosystemStatusBadgeText?(): string;
     /** 小驴罗盘相关操作与状态 (lvLaunchpad) */
@@ -160,7 +160,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** E-33：联系人软删除回收站（Trash & Soft Delete Buffer） */
     removeContactToTrash?(person: import("./domain/person").ContactSummary): Promise<void>;
     listTrash?(): Promise<import("./domain/trash").TrashContactEntry[]>;
-    restoreContactFromTrash?(entryId: string): Promise<{ docId: string; itemId: string; name: string }>;
+    restoreContactFromTrash?(entryId: string): Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
     emptyTrash?(): Promise<void>;
     /** E-31 重复联系人字段级安全合并并迁移关联自管数据 */
     executeContactMerge?(plan: import("./domain/duplicate-merge").ContactMergePlan): Promise<import("./services/duplicate-merge").ExecuteMergeResult>;

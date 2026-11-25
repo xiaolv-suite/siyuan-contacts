@@ -28,6 +28,14 @@ const associatedDocIdSet = new Set<string>();
 
 export { ROSTER_TTL_MS };
 
+function extractLocationsIalValue(ial: string): string | undefined {
+    for (const attr of ["custom-lv-locations", "custom-lvct-locations"]) {
+        const m = ial.match(new RegExp(`(?:^|[\\s{:])${attr}="([^"]*)"`));
+        if (m?.[1]) return m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    }
+    return undefined;
+}
+
 function parseLocationsAndChannelsFromRows(
     rows: unknown,
     targetMap: Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>,
@@ -37,21 +45,22 @@ function parseLocationsAndChannelsFromRows(
         if (!r || typeof r.id !== "string" || !r.id) continue;
         const ial = r.ial || "";
         const entry: { channels?: ContactChannel[]; locations?: ContactLocations } = {};
-        const m = ial.match(/custom-lvct-channels="([^"]*)"/);
+        const m = ial.match(/(?:^|[\s{:])custom-lvct-channels="([^"]*)"/);
         if (m && m[1]) {
+            const rawCh = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&");
             try {
-                const parsed = JSON.parse(decodeURIComponent(m[1]));
+                const parsed = JSON.parse(decodeURIComponent(rawCh));
                 if (Array.isArray(parsed)) entry.channels = normalizeChannels(parsed);
             } catch {
                 try {
-                    const parsed = JSON.parse(m[1]);
+                    const parsed = JSON.parse(rawCh);
                     if (Array.isArray(parsed)) entry.channels = normalizeChannels(parsed);
                 } catch {}
             }
         }
-        const locMatch = ial.match(/(?:custom-lv-locations|custom-lvct-locations)="([^"]*)"/);
-        if (locMatch && locMatch[1]) {
-            const parsedLocs = parseContactLocationsAttr(locMatch[1]);
+        const locRaw = extractLocationsIalValue(ial);
+        if (locRaw) {
+            const parsedLocs = parseContactLocationsAttr(locRaw);
             if (parsedLocs.resident || parsedLocs.hometown) {
                 entry.locations = parsedLocs;
             }

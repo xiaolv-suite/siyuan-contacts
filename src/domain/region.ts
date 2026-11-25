@@ -467,6 +467,13 @@ export function isHometownLabel(label: string | undefined): boolean {
     return Boolean(label && HOMETOWN_LABEL_RE.test(label));
 }
 
+function extractIalAttr(ial: string, attrName: string): string | undefined {
+    const escaped = attrName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = ial.match(new RegExp(`(?:^|[\\s{:])${escaped}="([^"]*)"`));
+    if (!m?.[1]) return undefined;
+    return m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+}
+
 function extractRawLocationsObject(person: Person): ContactLocations {
     if (!person) return {};
     if (person.locations && (person.locations.resident || person.locations.hometown)) {
@@ -484,9 +491,9 @@ function extractRawLocationsObject(person: Person): ContactLocations {
         if (parsed.resident || parsed.hometown) return parsed;
     }
     if (typeof person.ial === "string") {
-        const m = person.ial.match(/(?:custom-lv-locations|custom-lvct-locations)="([^"]*)"/);
-        if (m?.[1]) {
-            const parsed = parseContactLocationsAttr(m[1]);
+        const locRaw = extractIalAttr(person.ial, LOCATIONS_ATTR) ?? extractIalAttr(person.ial, LEGACY_LOCATIONS_ATTR);
+        if (locRaw) {
+            const parsed = parseContactLocationsAttr(locRaw);
             if (parsed.resident || parsed.hometown) return parsed;
         }
     }
@@ -579,37 +586,90 @@ export function extractAddressCandidatesFromChannels(channels: ContactChannel[])
  * 综合联系人的结构化常住地（resident）、多维资料地址条目、显式单值地址、标签、组织单位等线索，提炼出规范化的常住地域信息。
  * 严格排除籍贯/老家（hometown），绝不把籍贯误判为同城常住地。
  */
-export function extractNormalizedRegion(person: Person): { city: string; province?: string; region?: string; cityCode?: string; provinceCode?: string } {
+export function extractNormalizedRegion(person: Person): {
+    city: string;
+    province?: string;
+    provinceName?: string;
+    district?: string;
+    region?: string;
+    cityCode?: string;
+    provinceCode?: string;
+    districtCode?: string;
+} {
     if (!person) return { city: "未知" };
 
     // 0. 最高优先级：显式结构化常住地 (resident_city / locations.resident / custom-lv-locations)
     const structured = extractRawLocationsObject(person).resident;
     if (structured) {
+        const parsedRaw = structured.rawText ? parseChinaRegionFromText(structured.rawText, "resident") : null;
+        const districtName = structured.districtName ?? parsedRaw?.districtName;
+        const districtCode = structured.districtCode ?? parsedRaw?.districtCode;
+        const districtInfo = districtName || districtCode
+            ? { ...(districtName ? { district: districtName } : {}), ...(districtCode ? { districtCode } : {}) }
+            : {};
+
         const resolved = resolveChinaCity(structured.cityCode || structured.cityName || structured.rawText);
         if (resolved) {
             return {
                 city: resolved.canonicalCity,
                 province: resolved.provinceShortName,
+                provinceName: resolved.provinceName,
                 cityCode: resolved.cityCode,
                 provinceCode: resolved.provinceCode,
+                ...districtInfo,
             };
         }
         if (structured.cityName) {
             const canonical = normalizeChinaCityName(structured.cityName) || structured.cityName;
-            const prov = structured.provinceName?.replace(/(?:省|自治区|特别行政区|市)$/, "");
-            return { city: canonical, province: prov, cityCode: structured.cityCode, provinceCode: structured.provinceCode };
+            const provNode = structured.provinceCode
+                ? CHINA_REGIONS.find((p) => p.code === structured.provinceCode)
+                : structured.provinceName
+                    ? CHINA_REGIONS.find((p) => p.name === structured.provinceName || p.shortName === structured.provinceName)
+                    : undefined;
+            const prov = provNode?.shortName ?? structured.provinceName?.replace(/(?:省|自治区|特别行政区|市)$/, "");
+            return {
+                city: canonical,
+                ...(prov ? { province: prov } : {}),
+                ...(provNode?.name ?? structured.provinceName ? { provinceName: provNode?.name ?? structured.provinceName } : {}),
+                ...(structured.cityCode ? { cityCode: structured.cityCode } : {}),
+                ...(provNode?.code ?? structured.provinceCode ? { provinceCode: provNode?.code ?? structured.provinceCode } : {}),
+                ...districtInfo,
+            };
         }
         if (structured.rawText) {
             const fromRaw = extractCityFromAddress(structured.rawText);
             if (fromRaw) {
                 const tree = resolveChinaCity(fromRaw.city);
+                const provNode = tree
+                    ? CHINA_REGIONS.find((p) => p.code === tree.provinceCode)
+                    : CHINA_REGIONS.find((p) => p.shortName === fromRaw.province || p.name === fromRaw.province);
                 return {
                     city: tree?.canonicalCity ?? fromRaw.city,
                     province: tree?.provinceShortName ?? fromRaw.province,
+                    ...(provNode ? { provinceName: provNode.name } : {}),
                     cityCode: tree?.cityCode,
-                    provinceCode: tree?.provinceCode,
+                    provinceCode: tree?.provinceCode ?? provNode?.code,
+                    ...districtInfo,
                 };
             }
+        }
+        // 仅选省（未选城市）或仅保留省/区县：不得回退丢弃已选省份与区县
+        const provCode = structured.provinceCode ?? parsedRaw?.provinceCode;
+        const provNameRaw = structured.provinceName ?? parsedRaw?.provinceName;
+        const provNode = provCode
+            ? CHINA_REGIONS.find((p) => p.code === provCode)
+            : provNameRaw
+                ? CHINA_REGIONS.find((p) => p.name === provNameRaw || p.shortName === provNameRaw)
+                : undefined;
+        const provShort = provNode?.shortName ?? provNameRaw?.replace(/(?:壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|省|市)$/, "");
+        if (provShort || provCode || districtName || districtCode) {
+            return {
+                city: "未知",
+                ...(provShort ? { province: provShort } : {}),
+                ...(provNode?.name ?? provNameRaw ? { provinceName: provNode?.name ?? provNameRaw } : {}),
+                ...(provNode?.code ?? provCode ? { provinceCode: provNode?.code ?? provCode } : {}),
+                ...districtInfo,
+            };
         }
     }
 
@@ -811,17 +871,30 @@ export function filterContactsByRegion<T extends Person>(contacts: readonly T[],
     const target = targetCity.trim().toLowerCase();
 
     if (target === "未知" || target === "未填写") {
-        return contacts.filter((p) => extractNormalizedRegion(p).city === "未知");
+        return contacts.filter((p) => {
+            const norm = extractNormalizedRegion(p);
+            return norm.city === "未知" && !norm.province && !norm.district;
+        });
     }
 
     const resolvedTarget = resolveChinaCity(targetCity);
+    const matchedProvince = CHINA_REGIONS.find(
+        (prov) => prov.name.toLowerCase() === target || prov.shortName.toLowerCase() === target,
+    );
 
     return contacts.filter((p) => {
         const norm = extractNormalizedRegion(p);
         if (resolvedTarget && norm.cityCode && norm.cityCode === resolvedTarget.cityCode) return true;
         if (resolvedTarget && norm.city === resolvedTarget.canonicalCity) return true;
-        if (norm.city.toLowerCase() === target) return true;
+        if (matchedProvince && (
+            norm.provinceCode === matchedProvince.code
+            || norm.province?.toLowerCase() === matchedProvince.shortName.toLowerCase()
+            || norm.provinceName?.toLowerCase() === matchedProvince.name.toLowerCase()
+        )) return true;
+        if (norm.city !== "未知" && norm.city.toLowerCase() === target) return true;
         if (norm.province && norm.province.toLowerCase() === target) return true;
+        if (norm.provinceName && norm.provinceName.toLowerCase() === target) return true;
+        if (norm.district && norm.district.toLowerCase().includes(target)) return true;
         if (p.address && !HOMETOWN_VALUE_PREFIX_RE.test(p.address.trim()) && p.address.toLowerCase().includes(target)) return true;
         const channels = extractChannelsFromPerson(p);
         for (const ch of channels) {
@@ -835,24 +908,47 @@ export function filterContactsByRegion<T extends Person>(contacts: readonly T[],
 }
 
 /**
- * 供名册过滤器使用的多维地域筛选（支持城市名、省份名、编码或“未填写”，排除籍贯误命中常住同城）
+ * 供名册过滤器使用的多维地域筛选（支持城市名、省份全称/简称、区县名、编码或“未填写”，排除籍贯误命中常住同城）
  */
 export function filterPeopleByRegion<T extends Person>(people: readonly T[], regionQuery: string): T[] {
     if (!regionQuery || !regionQuery.trim()) return [...people];
     const q = regionQuery.trim().toLowerCase();
 
     if (q === "未填写" || q === "未知") {
-        return people.filter((p) => extractNormalizedRegion(p).city === "未知");
+        return people.filter((p) => {
+            const norm = extractNormalizedRegion(p);
+            return norm.city === "未知" && !norm.province && !norm.district;
+        });
     }
 
     const resolvedTarget = resolveChinaCity(regionQuery);
+    const matchedProvince = CHINA_REGIONS.find(
+        (prov) => prov.name.toLowerCase() === q || prov.shortName.toLowerCase() === q,
+    );
 
     return people.filter((p) => {
         const norm = extractNormalizedRegion(p);
         if (resolvedTarget && norm.cityCode && norm.cityCode === resolvedTarget.cityCode) return true;
         if (resolvedTarget && norm.city === resolvedTarget.canonicalCity) return true;
-        if (norm.city.toLowerCase().includes(q)) return true;
+        if (matchedProvince && (
+            norm.provinceCode === matchedProvince.code
+            || norm.province?.toLowerCase() === matchedProvince.shortName.toLowerCase()
+            || norm.provinceName?.toLowerCase() === matchedProvince.name.toLowerCase()
+        )) return true;
+        if (norm.city !== "未知" && norm.city.toLowerCase().includes(q)) return true;
         if (norm.province && norm.province.toLowerCase().includes(q)) return true;
+        if (norm.provinceName && norm.provinceName.toLowerCase().includes(q)) return true;
+        if (norm.district && norm.district.toLowerCase().includes(q)) return true;
+        if (norm.districtCode && norm.districtCode.toLowerCase() === q) return true;
+
+        const resident = extractRawLocationsObject(p).resident;
+        if (resident) {
+            if (resident.districtName && resident.districtName.toLowerCase().includes(q)) return true;
+            if (resident.cityName && resident.cityName.toLowerCase().includes(q)) return true;
+            if (resident.provinceName && resident.provinceName.toLowerCase().includes(q)) return true;
+            if (resident.rawText && !HOMETOWN_VALUE_PREFIX_RE.test(resident.rawText) && resident.rawText.toLowerCase().includes(q)) return true;
+        }
+
         if (p.address && !HOMETOWN_VALUE_PREFIX_RE.test(p.address.trim()) && p.address.toLowerCase().includes(q)) return true;
         const channels = extractChannelsFromPerson(p);
         for (const ch of channels) {

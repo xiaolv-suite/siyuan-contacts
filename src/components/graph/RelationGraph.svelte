@@ -512,7 +512,12 @@
         const pad = (value: number) => String(value).padStart(2, "0");
         const now = new Date();
         const palette = themeColors();
-        const svg = exportCytoscapeSvg(graphInstance, { bg: palette.surface, title: "小驴人脉关系图谱" });
+        const svg = exportCytoscapeSvg(graphInstance, {
+            bg: palette.surface,
+            textColor: palette.text,
+            edgeColor: palette.edge,
+            title: "小驴人脉关系图谱",
+        });
         const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
@@ -1482,7 +1487,7 @@
         searchInput = "";
         debouncedSearchText = "";
         if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
-        groupFilter = ""; isolatedOnly = false; orgNarrowId = "";
+        groupFilter = ""; tagFilter = ""; isolatedOnly = false; orgNarrowId = "";
         hiddenEdgeKinds = new Set();
         if (relationScope === "org") relationScope = "global";
         if (nativeScope === "org") nativeScope = "global";
@@ -2073,6 +2078,20 @@
             {/if}
             <button class="b3-button b3-button--text" onclick={() => onOpenPeople()}>{text("graphGoContacts", "前往联系人")}</button>
         </ViewState>
+    {:else if displayGraph.nodes.length === 0}
+        <ViewState
+            title={text("graphFilteredZeroTitle", "当前视图下节点已归零")}
+            description={timelineEnabled
+                ? text("graphFilteredZeroTimelineDesc", "当前时间切片或边类型过滤后暂无可见节点，可重置时间轴或清除筛选以恢复显示。")
+                : text("graphFilteredZeroDesc", "当前边类型过滤后暂无可见节点，可清除筛选以恢复显示。")}
+        >
+            {#if timelineEnabled}
+                <button class="b3-button b3-button--primary" onclick={resetTimeline}>{text("graphTimelineAll", "查看全部时间")}</button>
+            {/if}
+            {#if hiddenEdgeKinds.size > 0 || activeFilterCount > 0}
+                <button class="b3-button b3-button--outline" onclick={clearFilters}>{text("graphClearFilters", "清除筛选")}</button>
+            {/if}
+        </ViewState>
     {:else if presentation === "text"}
         <section class="lvct-graph-text" aria-label={text("graphTextResults", "图谱文本结果")}>
             <h3>{text("graphTextNodes", "节点")}（{snapshot.graph.nodes.length}）</h3>
@@ -2105,7 +2124,16 @@
             ></div>
 
             <!-- 时间轴演化回放浮动条 -->
-            {#if timelineEnabled && timeSpan.years.length > 0}
+            {#if timelineEnabled && timeSpan.years.length === 0}
+                <div class="lvct-graph-timeline-player" role="status">
+                    <span class="ft__smaller ft__on-surface">当前图谱暂无可按时间回放的记录（节点缺少创建/互动日期），可先关闭或补充记录后再试。</span>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--small b3-button--text lvct-graph-timeline-reset"
+                        onclick={() => { timelineEnabled = false; resetTimeline(); }}
+                    >退出时间演化</button>
+                </div>
+            {:else if timelineEnabled && timeSpan.years.length > 0}
                 <div class="lvct-graph-timeline-player" role="toolbar" aria-label="人脉时间演化回放">
                     <button
                         type="button"

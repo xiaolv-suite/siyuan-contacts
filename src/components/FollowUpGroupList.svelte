@@ -33,7 +33,7 @@
         sourceLabelByFollowUpId,
     }));
     const openCount = $derived(items.filter((item) => item.status === "open").length);
-    let selectedPerspective: "all" | "person" | "org" | "dept" | "source" = $state("all");
+    let selectedPerspective: "all" | "person" | "org" | "department" | "source" = $state("all");
     const displayedGroups = $derived.by(() => {
         if (selectedPerspective === "all") return groups;
         return groups.filter((g) => g.key === selectedPerspective);
@@ -83,9 +83,9 @@
                     type="button"
                     role="tab"
                     class="b3-button b3-button--text lvct-fu-group__pill"
-                    class:lvct-fu-group__pill--active={selectedPerspective === "dept"}
-                    aria-selected={selectedPerspective === "dept"}
-                    onclick={() => { selectedPerspective = "dept"; }}
+                    class:lvct-fu-group__pill--active={selectedPerspective === "department"}
+                    aria-selected={selectedPerspective === "department"}
+                    onclick={() => { selectedPerspective = "department"; }}
                 >按部门</button>
             {/if}
             {#if sourceLabelByFollowUpId && sourceLabelByFollowUpId.size > 0}

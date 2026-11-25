@@ -231,7 +231,7 @@ export interface IWorkspaceManagementContext {
     executeOneDocMigration?(options?: any): Promise<any>;
     rollbackOneDocMigration?(): Promise<any>;
     dumpData?(): Promise<Record<string, unknown>>;
-    restoreData?(data: Record<string, unknown>): Promise<boolean>;
+    restoreData?(data: Record<string, unknown> | string): Promise<boolean>;
     loadExportSummary(): Promise<any>;
     listPersonFollowUps(personDocId: string): Promise<any>;
     createFollowUp(personDocId: string, title: string, dueDate: string, requestId?: string): Promise<any>;

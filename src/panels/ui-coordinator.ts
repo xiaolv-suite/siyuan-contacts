@@ -67,15 +67,25 @@ function notify(msg: string, timeout = 3000, type: "info" | "error" = "info"): v
     }
 }
 
+function extractProtyleRootId(editor: Element): string {
+    const titleEl = editor.querySelector(".protyle-title[data-node-id]");
+    const rootId = titleEl?.getAttribute("data-node-id");
+    if (rootId) return rootId;
+    const blockEl = editor.querySelector(".protyle-wysiwyg > [data-node-id]");
+    const blockRootId = blockEl?.getAttribute("data-node-id");
+    return blockRootId || "";
+}
+
 function visibleEditorRootId(): string {
+    const activeEditors = document.querySelectorAll(".layout__wnd--active .protyle:not(.fn__none)");
+    for (const editor of activeEditors) {
+        const rootId = extractProtyleRootId(editor);
+        if (rootId) return rootId;
+    }
     const editors = document.querySelectorAll(".protyle:not(.fn__none)");
     for (const editor of editors) {
-        const titleEl = editor.querySelector(".protyle-title[data-node-id]");
-        const rootId = titleEl?.getAttribute("data-node-id");
+        const rootId = extractProtyleRootId(editor);
         if (rootId) return rootId;
-        const blockEl = editor.querySelector(".protyle-wysiwyg > [data-node-id]");
-        const blockRootId = blockEl?.getAttribute("data-node-id");
-        if (blockRootId) return blockRootId;
     }
     return "";
 }

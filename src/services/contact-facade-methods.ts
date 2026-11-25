@@ -769,15 +769,35 @@ export const contactFacadeMethods = {
 
     async dumpData(this: any): Promise<Record<string, unknown>> {
         const bundle = await this.exportMigrationBundle();
-        return JSON.parse(JSON.stringify(bundle));
+        const parsed = typeof bundle === "string" ? JSON.parse(bundle) : bundle;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("导出灾备数据包格式无效：预期为 JSON 对象");
+        }
+        return parsed as Record<string, unknown>;
     },
 
-    async restoreData(this: any, data: Record<string, unknown>): Promise<boolean> {
-        if (!data || typeof data !== "object") return false;
+    async restoreData(this: any, data: Record<string, unknown> | string): Promise<boolean> {
+        if (!data) return false;
+        let text: string;
+        if (typeof data === "string") {
+            if (!data.trim()) return false;
+            text = data;
+        } else if (typeof data === "object" && !Array.isArray(data)) {
+            text = JSON.stringify(data);
+        } else {
+            return false;
+        }
         try {
-            const text = JSON.stringify(data);
             const result = await this.importMigrationBundle(text);
-            return result.success;
+            if (!result || !Array.isArray(result.failed)) {
+                console.error("[LvContacts] lvBackup 灾备恢复返回结构异常:", result);
+                return false;
+            }
+            if (result.failed.length > 0) {
+                console.error("[LvContacts] lvBackup 灾备恢复存在失败模块:", result.failed);
+                return false;
+            }
+            return true;
         } catch (e) {
             console.error("[LvContacts] lvBackup 灾备恢复失败:", e);
             return false;
