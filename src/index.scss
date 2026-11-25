@@ -4134,8 +4134,9 @@ html[data-theme-mode="dark"] .lvct-notice {
     border-radius: var(--lvct-r-xl);
     box-shadow: var(--lvct-shadow-3);
     width: min(var(--lvct-dialog-w), 92vw);
-    max-height: min(90vh, 760px);
-    overflow: auto;
+    max-height: min(86vh, 760px);
+    overflow-x: hidden;
+    overflow-y: auto;
     scroll-padding-top: 76px;
     padding: var(--lvct-sp-4);
     box-sizing: border-box;
@@ -4170,7 +4171,7 @@ html[data-theme-mode="dark"] .lvct-dialog-panel {
 
 .lvct-dialog-panel--wide {
     width: min(var(--lvct-dialog-w-wide), 94vw);
-    max-height: min(92vh, 880px);
+    max-height: min(86vh, 760px);
 }
 
 .lvct-dialog-panel__header {
@@ -14070,17 +14071,18 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     .lvct-workbench__header,
     .lvct-workbench__header--settings {
         display: flex;
-        flex-wrap: nowrap !important;
+        flex-wrap: wrap !important;
         align-items: center;
         justify-content: space-between;
         min-height: calc(48px + env(safe-area-inset-top, 0px));
         height: auto;
-        padding: env(safe-area-inset-top, 0px) var(--lvct-sp-2) 0 var(--lvct-sp-3);
-        gap: var(--lvct-sp-2);
+        padding: env(safe-area-inset-top, 0px) var(--lvct-sp-3) var(--lvct-sp-2);
+        gap: var(--lvct-sp-1) var(--lvct-sp-2);
 
         .lvct-workbench__header-title-wrap {
+            order: 1;
             min-width: 0;
-            flex: 0 1 auto;
+            flex: 1 1 auto;
         }
 
         h1 {
@@ -14098,35 +14100,32 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     .lvct-workbench__header-side-tools {
-        flex: 1 1 auto;
-        min-width: 0;
-        justify-content: flex-end;
-        flex-wrap: nowrap;
-        gap: var(--lvct-sp-1) !important;
+        display: contents !important;
     }
 
     .lvct-workbench__header-actions {
-        display: inline-flex !important;
+        order: 3;
+        display: flex !important;
         align-items: center !important;
-        flex: 1 1 auto;
-        width: auto !important;
+        flex: 1 0 100%;
+        width: 100% !important;
         min-width: 0;
         flex-wrap: nowrap !important;
-        gap: var(--lvct-sp-1);
+        gap: var(--lvct-sp-2);
 
         input.b3-text-field {
-            flex: 1 1 88px;
+            flex: 1 1 auto;
             min-width: 0;
             width: auto !important;
-            min-height: 34px;
-            height: 34px;
-            padding: 0 var(--lvct-sp-2);
+            min-height: 36px;
+            height: 36px;
+            padding: 0 var(--lvct-sp-3);
         }
 
         .b3-button {
             width: auto !important;
-            min-height: 34px;
-            height: 34px;
+            min-height: 36px;
+            height: 36px;
             padding: 0 var(--lvct-sp-2);
             flex-shrink: 0;
         }
@@ -14137,6 +14136,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     .lvct-workbench__mobile-close {
+        order: 2;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -15217,6 +15217,10 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 
     .b3-dialog__container:not(.lvct-fullscreen):not(.lvct-mobile-dialog) {
         max-width: calc(100vw - 20px) !important;
+        max-height: min(86vh, 760px) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
         box-sizing: border-box !important;
         border-radius: var(--lvct-radius-dialog, 16px) !important;
         background: var(--lvct-bg-surface, var(--lvct-bg-surface)) !important;
@@ -15227,6 +15231,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     .b3-dialog__header {
+        flex: 0 0 auto;
         position: relative;
         display: flex;
         align-items: center;
@@ -15262,9 +15267,17 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     .b3-dialog__body,
-    .b3-dialog__content {
+    .b3-dialog__content,
+    .dialog-content {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
         background: transparent !important;
         color: inherit;
+    }
+
+    .lvct-dialog-root:has(.lvct-settings) {
+        padding: var(--lvct-sp-3);
     }
 
     .b3-dialog__action {

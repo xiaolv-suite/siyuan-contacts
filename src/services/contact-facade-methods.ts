@@ -109,7 +109,7 @@ import {
 } from "../data/anniversaries.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
 import {
-    loadPersonProjects,
+    loadPersonProjectsState,
     addPersonProject,
     updatePersonProject,
     removePersonProject,
@@ -1042,9 +1042,11 @@ export const contactFacadeMethods = {
     },
 
     async loadPersonProjects(this: any, personDocId: string) {
-        const fromJson = await loadPersonProjects(this, personDocId);
-        if (fromJson.length > 0) return fromJson;
-        // 若 JSON 为空，尝试从思源文档「协作项目与主题」受控区块双向恢复
+        const state = await loadPersonProjectsState(this, personDocId);
+        if (state.items.length > 0) return state.items;
+        // 显式清空过协作项目（deletedAll 墓碑）与「从未初始化」严格区分，绝不从旧文档投影复活已删项目
+        if (state.deletedAll || state.initialized) return [];
+        // 仅当从未初始化时，尝试从思源文档「协作项目与主题」受控区块双向恢复
         try {
             const fromDoc = await loadProjectsFromDoc(personDocId);
             if (fromDoc.length > 0) {
@@ -1060,9 +1062,16 @@ export const contactFacadeMethods = {
     async addPersonProject(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonProject(this, item);
-        await syncProjectsDocSection(this, item.personDocId, { items: res }).catch((err) => {
-            console.warn("[LvContacts] 协作项目写入思源文档未完成（已保留 JSON）:", err);
-        });
+        const syncResult = await syncProjectsDocSection(this, item.personDocId, { items: res });
+        if (!syncResult.synced) {
+            lvNotify.card({
+                source: "小驴人脉",
+                title: "协作项目正文同步待对账",
+                message: syncResult.warning ?? "协作项目已保存至本地索引，但同步思源正文区块失败，已标记待对账。",
+                level: "warn",
+                duration: 6000,
+            });
+        }
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1070,9 +1079,16 @@ export const contactFacadeMethods = {
     async updatePersonProject(this: any, personDocId: string, projectId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonProject(this, personDocId, projectId, patch);
-        await syncProjectsDocSection(this, personDocId, { items: res }).catch((err) => {
-            console.warn("[LvContacts] 协作项目更新同步思源文档未完成（已保留 JSON）:", err);
-        });
+        const syncResult = await syncProjectsDocSection(this, personDocId, { items: res });
+        if (!syncResult.synced) {
+            lvNotify.card({
+                source: "小驴人脉",
+                title: "协作项目正文同步待对账",
+                message: syncResult.warning ?? "协作项目已更新至本地索引，但同步思源正文区块失败，已标记待对账。",
+                level: "warn",
+                duration: 6000,
+            });
+        }
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1080,9 +1096,16 @@ export const contactFacadeMethods = {
     async removePersonProject(this: any, personDocId: string, projectId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonProject(this, personDocId, projectId);
-        await syncProjectsDocSection(this, personDocId, { items: res }).catch((err) => {
-            console.warn("[LvContacts] 协作项目删除同步思源文档未完成（已保留 JSON）:", err);
-        });
+        const syncResult = await syncProjectsDocSection(this, personDocId, { items: res });
+        if (!syncResult.synced) {
+            lvNotify.card({
+                source: "小驴人脉",
+                title: "协作项目删块同步待对账",
+                message: syncResult.warning ?? "协作项目已从本地索引删除，但清理思源正文区块失败，已标记待对账，再次打开不会复活已删项目。",
+                level: "warn",
+                duration: 6000,
+            });
+        }
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },

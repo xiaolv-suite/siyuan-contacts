@@ -13,7 +13,12 @@ test("文档路径保留支持的原文标点，不做会改变标题的 URL 编
 });
 
 test("无法原文保存的名称在路径或草稿阶段拒绝，不静默增加层级或删除换行", () => {
-    for (const title of ["甲/乙", "甲\n乙", "甲\r乙", "甲\t乙", "甲\0乙"]) {
+    assert.ok(validateDocumentTitle("甲/乙"));
+    assert.throws(() => documentHPath("人脉", "甲/乙"), /无法原文保留/);
+    assert.equal(validatePersonName("甲/乙"), null);
+    assert.equal(validateDraft({ ...emptyDraft(), name: "甲/乙" }).length, 0);
+
+    for (const title of ["甲\n乙", "甲\r乙", "甲\t乙", "甲\0乙"]) {
         assert.ok(validateDocumentTitle(title));
         assert.throws(() => documentHPath("人脉", title), /无法原文保留/);
         assert.ok(validateDraft({ ...emptyDraft(), name: title }).length);

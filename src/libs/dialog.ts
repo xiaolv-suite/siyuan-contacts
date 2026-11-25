@@ -133,10 +133,18 @@ export const svelteDialog = (args: {
     container.style.display = "contents";
 
     const hostCloseChannel: HostCloseChannel = {};
+    const customOnClose = typeof args.props?.onClose === "function" ? args.props.onClose as () => void : undefined;
     let closeDialog: (() => void) | undefined;
     let componentInstance = mount(args.component, {
         target: container,
-        props: { ...args.props, onClose: () => closeDialog?.(), hostCloseChannel }
+        props: {
+            ...args.props,
+            onClose: () => {
+                closeDialog?.();
+                customOnClose?.();
+            },
+            hostCloseChannel,
+        },
     });
 
     const { dialog, close } = simpleDialog({

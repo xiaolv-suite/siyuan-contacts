@@ -77,6 +77,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
     phone: ["电话", "手机", "手机号", "电话号码", "移动电话", "手机号码", "phone", "mobile", "tel", "cell"],
     wechat: ["微信", "微信号", "wechat", "weixin", "wx"],
     email: ["邮箱", "电子邮箱", "邮件", "email", "mail"],
+    website: ["网站", "网址", "主页", "个人网站", "个人主页", "website", "url", "homepage", "site"],
     birthday: ["生日", "出生日期", "公历生日", "birthday", "bday"],
     isLunar: ["是否农历", "农历", "阴历", "是否阴历", "islunar", "lunar"],
     group: ["分组", "群组", "类别", "分类", "group", "category"],
@@ -166,6 +167,7 @@ export function parseCsvContacts(csvText: string): VCardContact[] {
         const phone = fieldIndices.phone !== undefined ? (row[fieldIndices.phone] ?? "").trim() : "";
         const email = fieldIndices.email !== undefined ? (row[fieldIndices.email] ?? "").trim() : "";
         const wechat = fieldIndices.wechat !== undefined ? (row[fieldIndices.wechat] ?? "").trim() : "";
+        const website = fieldIndices.website !== undefined ? (row[fieldIndices.website] ?? "").trim() : "";
         const bdayRaw = fieldIndices.birthday !== undefined ? (row[fieldIndices.birthday] ?? "").trim() : "";
         const isLunarRaw = fieldIndices.isLunar !== undefined ? (row[fieldIndices.isLunar] ?? "").trim() : "";
         const tagsRaw = fieldIndices.tags !== undefined ? (row[fieldIndices.tags] ?? "").trim() : "";
@@ -185,7 +187,7 @@ export function parseCsvContacts(csvText: string): VCardContact[] {
             phone,
             email,
             wechat,
-            website: "",
+            website,
             birthday,
             isLunar,
             tags,

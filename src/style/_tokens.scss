@@ -45,9 +45,9 @@
     --lvct-color-info: #0284C7;
 
     /* ---------- 1. 品牌操作色与数据语义色两色分工 ---------- */
-    /* 操作语义色：主按钮、选中状态、导航、焦点环，严格负责交互 */
-    --lv-brand: #4F46E5; /* 默认主色升级为现代高奢蓝靛（Executive Indigo），清爽克制、高级感十足 */
-    --lv-brand-hover: #4338CA;
+    /* 操作语义色：主按钮、选中状态、导航、焦点环，统一陶土橙（Warm Cognac / Terracotta） */
+    --lv-brand: #C2410C;
+    --lv-brand-hover: #9A3412;
     --lv-brand-soft: color-mix(in srgb, var(--lv-brand) 12%, transparent);
     --lv-accent-cyan: #0284C7; /* 绿松石天青点缀 */
     --lv-accent-cyan-hover: #0369A1;
@@ -70,9 +70,9 @@
     --lv-dark-block-sub: #94A3B8;
     --lv-dark-block-data: #FBBF24;
 
-    /* 小驴人脉品牌标识渐变：现代高奢主色渐变 */
+    /* 小驴人脉品牌标识渐变：陶土橙渐变 */
     --lvct-brand-from: var(--lv-brand);
-    --lvct-brand-to: color-mix(in srgb, var(--lv-brand) 75%, #8B5CF6 25%);
+    --lvct-brand-to: #EA580C;
     --lvct-brand-gradient: linear-gradient(135deg, var(--lvct-brand-from) 0%, var(--lvct-brand-to) 100%);
     /* 点缀珊瑚提醒色 */
     --lvct-highlight: #E11D48;

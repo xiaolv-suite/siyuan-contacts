@@ -11,6 +11,8 @@ import { svelteDialog } from "../libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from "../libs/open-document";
 import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
+import { invalidateRoster } from "../services/roster";
+import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
 import { emitDataChanged } from "../libs/data-events";
 import { loadInteractionStore } from "../data/interactions";
@@ -88,8 +90,8 @@ export function readSelectionWithin(scope: HTMLElement): string {
 
 export const uiCoordinatorMethods = {
     /** 打开受控宿主弹窗 */
-    openOwnedDialog(this: any, args: Parameters<typeof svelteDialog>[0]): void {
-        if (!this.isLifecycleActive()) return;
+    openOwnedDialog(this: any, args: Parameters<typeof svelteDialog>[0]): () => void {
+        if (!this.isLifecycleActive()) return () => {};
         const dialogToken = createLifecycleToken(this.lifecycleToken);
         const props = { ...args.props };
         for (const name of ["onSaved", "onCreated", "onChanged", "onSaveExtended"]) {
@@ -116,6 +118,7 @@ export const uiCoordinatorMethods = {
             if (!closed) owned.close();
         };
         this.ownedDialogDisposers.add(dispose);
+        return dispose;
     },
 
     captureFromCurrentNote(this: any): void {
@@ -425,7 +428,8 @@ export const uiCoordinatorMethods = {
         draft.isLunar = Boolean(patch.isLunar);
         if (patch.group !== undefined) draft.group = patch.group;
         draft.tags = [...patch.tagsAppend];
-        this.openOwnedDialog({
+        let closeDialog = () => {};
+        closeDialog = this.openOwnedDialog({
             title: "识别资料 · 新建联系人",
             width: "560px",
             component: AddPersonDialog,
@@ -435,8 +439,85 @@ export const uiCoordinatorMethods = {
                 initial: draft,
                 onLoadOrgCandidates: async () => (await this.listOrganizations()).map((org: any) => ({ docId: org.docId, name: org.name, archived: org.archived })),
                 onCreateOrganization: (initialName?: string) => this.openCreateOrganizationForContact(initialName),
-                onValidateExtended: async () => {},
-                onSavedExtended: async () => {},
+                onCreateSelfProfile: () => this.ensureSelfIdentity(),
+                onLoadSelfCandidates: () => this.listContacts(),
+                onPreviewSelfIdentityChange: (personItemId: string) => this.previewSelfIdentityChange(personItemId),
+                onApplySelfIdentityChange: (preview: any) => this.applySelfIdentityChange(preview),
+                onValidateExtended: async (details: any) => {
+                    if (details.orgMemberships?.length) {
+                        const organizations = await this.listOrganizations();
+                        for (const membership of details.orgMemberships) {
+                            const selected = organizations.find((org: any) => org.docId === membership.orgDocId);
+                            if (!selected || (membership.orgStatus === "active" && selected.archived)) {
+                                throw new Error(`组织 ${membership.orgDocId} 不可用；当前归属不能加入已归档组织，请重新读取并选择`);
+                            }
+                        }
+                    }
+                    if (details.relationshipLabels?.trim() && !(await this.loadSelfIdentity())) {
+                        throw new Error("请先在设置中指定“我”的档案，再创建并填写与我的关系称谓");
+                    }
+                },
+                onSaveExtended: async (person: ContactSummary, details: any) => {
+                    if (details.orgMemberships?.length) {
+                        const memberships = await this.listPersonOrgMemberships(person.docId);
+                        for (const affiliation of details.orgMemberships) {
+                            const same = (membership: any) => membership.orgDocId === affiliation.orgDocId
+                                && membership.status === affiliation.orgStatus && membership.statusLabel === (affiliation.orgStatusLabel.trim() || undefined)
+                                && membership.affiliationKind === affiliation.orgAffiliationKind && membership.department === affiliation.orgDepartment.trim()
+                                && membership.title === affiliation.orgTitle.trim() && membership.joinedOn === affiliation.orgJoinedOn && membership.leftOn === affiliation.orgLeftOn
+                                && (membership.note ?? "") === (affiliation.orgNote?.trim() ?? "");
+                            if (memberships.some(same)) continue;
+                            if (affiliation.orgStatus === "active" && memberships.some((membership: any) => membership.orgDocId === affiliation.orgDocId && membership.status === "active")) {
+                                throw new Error(`组织 ${affiliation.orgDocId} 已有当前归属，请核对原记录；未覆盖它`);
+                            }
+                            await this.addOrganizationMember(affiliation.orgDocId, person.docId, {
+                                department: affiliation.orgDepartment, title: affiliation.orgTitle, joinedOn: affiliation.orgJoinedOn,
+                                leftOn: affiliation.orgLeftOn, status: affiliation.orgStatus,
+                                statusLabel: affiliation.orgStatusLabel.trim(), affiliationKind: affiliation.orgAffiliationKind, note: affiliation.orgNote?.trim() ?? "",
+                            });
+                            memberships.push({ id: "", orgDocId: affiliation.orgDocId, orgName: "", department: affiliation.orgDepartment.trim(),
+                                title: affiliation.orgTitle.trim(), joinedOn: affiliation.orgJoinedOn, leftOn: affiliation.orgLeftOn,
+                                status: affiliation.orgStatus, statusLabel: affiliation.orgStatusLabel.trim() || undefined,
+                                affiliationKind: affiliation.orgAffiliationKind, note: affiliation.orgNote?.trim() || undefined, archived: false, reachable: true });
+                        }
+                    }
+                    if (details.relationshipLabels?.trim()) {
+                        const identity = await this.loadSelfIdentity();
+                        if (!identity) throw new Error("请先在设置中指定“我”的档案，再保存与我的关系称谓");
+                        const labels = details.relationshipLabels.split(/[、,，\n]/).map((label: string) => label.trim()).filter(Boolean);
+                        const current = await this.loadPersonRelationshipLabels(person.docId);
+                        if (current.selfDocId !== identity.selfDocId || JSON.stringify(current.record?.labels ?? []) !== JSON.stringify(labels)) {
+                            await this.savePersonRelationshipLabels(person.docId, identity.selfDocId, labels, current.record);
+                        }
+                    }
+                    if (details.aliases?.trim()) {
+                        const existingAliases = await this.listPersonAliases(person.docId);
+                        const existing = new Set(existingAliases.map((alias: any) => alias.alias.trim().toLocaleLowerCase()));
+                        const aliases = details.aliases.split(/[、,，\n]/).map((alias: string) => alias.trim()).filter(Boolean);
+                        for (const alias of aliases) {
+                            const key = alias.toLocaleLowerCase();
+                            if (!existing.has(key)) {
+                                await this.addPersonAlias(person.docId, alias);
+                                existing.add(key);
+                            }
+                        }
+                    }
+                    if (details.locations && (details.locations.resident || details.locations.hometown) && this.savePersonLocations) {
+                        await this.savePersonLocations(person.docId, details.locations);
+                    }
+                    if (details.note?.trim()) {
+                        const currentNote = await this.loadPersonNote(person.docId);
+                        if (currentNote !== details.note.trim()) await this.savePersonNote(person.docId, details.note.trim(), currentNote);
+                    }
+                },
+                onCreated: (person: ContactSummary) => {
+                    if (this.isLifecycleActive(lifecycleToken)) {
+                        invalidateRoster();
+                        emitDataChanged({ topics: ["people"], docIds: [person.docId] }, lifecycleToken);
+                        notify(`已新建联系人「${person.name}」`, 3000);
+                    }
+                },
+                onClose: () => closeDialog(),
             },
         });
     },
@@ -1058,6 +1139,7 @@ export const uiCoordinatorMethods = {
     },
 
     cleanupUiResources(this: any): void {
+        disposeActiveCloseGuards();
         const wbDialog = this.workbenchDialog;
         const dlgInst = this.dialogInstance;
         this.workbenchDialog = null;

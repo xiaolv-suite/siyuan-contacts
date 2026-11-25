@@ -505,11 +505,11 @@ export function unescapeVcf(value: string): string {
     return value.replace(/\\(.)/g, (_, ch: string) => (ch === "n" || ch === "N" ? "\n" : ch));
 }
 
-/** vCard 转义：反斜杠、换行、逗号、分号 */
+/** vCard 转义：反斜杠、换行（CRLF / CR / LF）、逗号、分号 */
 export function escapeVcf(value: string): string {
     return value
         .replace(/\\/g, "\\\\")
-        .replace(/\r?\n/g, "\\n")
+        .replace(/\r\n|\r|\n/g, "\\n")
         .replace(/,/g, "\\,")
         .replace(/;/g, "\\;");
 }

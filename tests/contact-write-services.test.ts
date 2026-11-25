@@ -1111,13 +1111,13 @@ test("联系人列表投影：同轮跨页只读一次扩展快照，完整名�
         for (const key of ["org-membership.json", "self-identity.json", RELATIONSHIP_LABEL_STORAGE_KEY, aliasKey]) {
             assert.equal(state.jsonReads.get(key), 1, `同轮只读取一次 ${key}`);
         }
-        assert.equal(state.sqlReads, 1, "无组织的同轮只扫描一次组织标记");
+        assert.equal(state.sqlReads, 2, "同轮跨页仅执行 1 次组织标记扫描 + 1 次地区与通讯条目 IAL 快照");
         assert.equal(state.renders, rendersBefore, "全量重投影不重读 AV");
         assert.deepEqual(state.jsonReads, before);
         state.store.set(aliasKey, aliases("新别名"));
         assert.deepEqual((await project(all))[0].aliasProfile, { state: "known", values: ["旧别名"] }, "旧会话保持同轮快照");
         assert.deepEqual((await createContactListProjection()(all))[0].aliasProfile, { state: "known", values: ["新别名"] }, "新会话重新核实资料");
-        assert.equal(state.sqlReads, 2);
+        assert.equal(state.sqlReads, 4);
         assert.equal(state.jsonWrites, 0);
     } finally { disposeProfiles(); disposeAliases(); }
 });

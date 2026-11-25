@@ -462,7 +462,8 @@ function mountLvUiPrefsSectionAction(node: HTMLElement) {
     $effect(() => {
         const latest = preferences;
         untrack(() => {
-            if (latest.revision < savedDraft.revision) return;
+            if (!latest || typeof latest !== "object") return;
+            if ((latest?.revision ?? 0) < (savedDraft?.revision ?? 0)) return;
             draft = rebasePreferenceDraft(latest, draft, savedDraft);
             savedDraft = normalizeViewPreferences(latest);
         });
@@ -1482,7 +1483,7 @@ function mountLvUiPrefsSectionAction(node: HTMLElement) {
 
                     <div style="margin: 10px 0 14px 0; padding: 12px 14px; background: color-mix(in srgb, var(--lvct-bg-elevated) 70%, transparent); border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-md, 10px);">
                         <div style="margin-bottom: 8px;">
-                            <b>名册卡片展示字段（IDEA-06）</b>
+                            <b>名册卡片展示字段</b>
                             <div class="ft__smaller ft__on-surface">选择在名册卡片常驻展示的辅助字段，满足销售、HR、校友多场景诉求</div>
                         </div>
                         <div style="display: flex; flex-wrap: wrap; gap: 12px 16px;">

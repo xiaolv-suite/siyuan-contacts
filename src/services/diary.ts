@@ -11,7 +11,7 @@ import {
     setBlockAttrs,
     updateBlockMd,
 } from "../api/blocks";
-import { createDailyNote, querySql } from "../api/client";
+import { createDailyNote, listNotebooks, querySql } from "../api/client";
 import { buildDailyNoteInteractionMarkdown, buildDailyNoteOccasionMarkdown, buildDailyNoteFollowUpTaskMarkdown, type DiaryFollowUpTaskInput } from "../domain/diary-sync.ts";
 import type { InteractionType } from "../domain/interactions.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
@@ -22,7 +22,32 @@ async function resolveSafeDailyNotebookId(fallbackNb?: string): Promise<string> 
         const resolved = await resolveDailyNotebookId();
         if (resolved) return resolved;
     } catch { /* ignore */ }
-    return fallbackNb || "";
+    if (fallbackNb?.trim()) return fallbackNb.trim();
+    try {
+        const notebooks = await listNotebooks();
+        const openNb = notebooks.find((nb) => !nb.closed && nb.id?.trim());
+        if (openNb?.id) return openNb.id.trim();
+    } catch { /* ignore */ }
+    return "";
+}
+
+async function createDailyNoteWithValidNotebook(primaryNb: string, fallbackNb?: string): Promise<string> {
+    const candidates: string[] = [];
+    if (primaryNb.trim()) candidates.push(primaryNb.trim());
+    if (fallbackNb?.trim() && !candidates.includes(fallbackNb.trim())) candidates.push(fallbackNb.trim());
+    try {
+        const notebooks = await listNotebooks();
+        for (const nb of notebooks) {
+            if (!nb.closed && nb.id?.trim() && !candidates.includes(nb.id.trim())) {
+                candidates.push(nb.id.trim());
+            }
+        }
+    } catch { /* ignore */ }
+    for (const nbId of candidates) {
+        const created = await createDailyNote(nbId).catch(() => "");
+        if (created) return created;
+    }
+    return "";
 }
 
 export interface AppendInteractionToDailyNoteInput {
@@ -53,8 +78,7 @@ export async function appendInteractionToDailyNote(
                 if (foundToday) {
                     dailyDoc = { docId: foundToday, hpath: "" };
                 } else {
-                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
-                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
                     if (createdDocId) {
                         await flushBlockIndex();
                         dailyDoc = (await findDailyNoteDocument(targetNb, input.localDate)) ?? { docId: createdDocId, hpath: "" };
@@ -122,8 +146,7 @@ export async function appendOccasionToDailyNote(
                 if (foundToday) {
                     dailyDoc = { docId: foundToday, hpath: "" };
                 } else {
-                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
-                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
                     if (createdDocId) {
                         await flushBlockIndex();
                         dailyDoc = (await findDailyNoteDocument(targetNb, input.date)) ?? { docId: createdDocId, hpath: "" };
@@ -174,8 +197,7 @@ export async function appendFollowUpToDailyNote(
                 if (foundToday) {
                     dailyDoc = { docId: foundToday, hpath: "" };
                 } else {
-                    let createdDocId = await createDailyNote(targetNb).catch(() => "");
-                    if (!createdDocId) createdDocId = await createDailyNote().catch(() => "");
+                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
                     if (createdDocId) {
                         await flushBlockIndex();
                         dailyDoc = (await findDailyNoteDocument(targetNb, input.dueDate)) ?? { docId: createdDocId, hpath: "" };

@@ -178,7 +178,8 @@
 
     function applyPreferences(updated: ViewPreferences) {
         if (!lifecycleToken.isAlive()) return;
-        if (updated.revision < currentPreferences.revision) return;
+        if (!updated || typeof updated !== "object") return;
+        if ((updated?.revision ?? 0) < (currentPreferences?.revision ?? 0)) return;
         currentPreferences = updated;
         preferencesNotice = "";
         onPreferencesUpdated(updated);

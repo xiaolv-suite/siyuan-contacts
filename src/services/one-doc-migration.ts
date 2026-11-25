@@ -449,9 +449,9 @@ export async function executeOneDocMigration(
                         );
                     }
                     if (missingProjectsBlock) {
-                        await writeMissingSection(PROJECTS_SECTION_ATTR, (onIntent) =>
-                            syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects, onIntent }),
-                        );
+                        await writeMissingSection(PROJECTS_SECTION_ATTR, async (onIntent) => {
+                            await syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects, onIntent });
+                        });
                     }
                     if (missingTopicsBlock) {
                         await writeMissingSection(TOPICS_SECTION_ATTR, (onIntent) =>

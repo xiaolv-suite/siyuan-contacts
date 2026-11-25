@@ -13,7 +13,7 @@ import { loadPersonOrigin } from "../data/person-origins.ts";
 import { loadPersonKinships } from "../data/kinship.ts";
 import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
 import { loadPromisesStore } from "../data/promises.ts";
-import { loadPersonProjectsStore } from "../data/projects.ts";
+import { loadPersonProjectsStore, markPersonProjectsDocSyncPending } from "../data/projects.ts";
 import { loadTopicsStore } from "../data/topics.ts";
 import { loadGiftIdeaStore } from "../data/gift-ideas.ts";
 import { loadScratchpadStore } from "../data/person-scratchpad.ts";
@@ -311,25 +311,50 @@ export async function syncPromisesDocSection(plugin: Plugin, personDocId: string
     });
 }
 
+export interface SyncProjectsDocResult {
+    synced: boolean;
+    docSyncPending: boolean;
+    warning?: string;
+}
+
 /** 同步某人物文档的「协作项目与主题」受控区块（custom-lv-projects-section，受 withDocLock 保护） */
 export async function syncProjectsDocSection(
     plugin: Plugin,
     personDocId: string,
     options: { strict?: boolean; items?: readonly PersonProjectItem[]; onIntent?: (markdown: string) => void | Promise<void> } = {},
-): Promise<void> {
-    if (!personDocId) return;
+): Promise<SyncProjectsDocResult> {
+    if (!personDocId) return { synced: true, docSyncPending: false };
     return withDocLock(personDocId, async () => {
         try {
-            const items = options.items ?? ((await loadPersonProjectsStore(plugin)).projects[personDocId] ?? []);
+            const store = await loadPersonProjectsStore(plugin);
+            const items = options.items ?? (store.projects[personDocId] ?? []);
             const existing = await readMarkedBlocks(personDocId, PROJECTS_SECTION_ATTR);
             const markdown = projectsSectionMarkdown(items);
-            if (existing.length === 0 && !markdown) return;
-            if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            if (existing.length === 0 && !markdown) {
+                if (store.docSyncPending?.[personDocId]) {
+                    await markPersonProjectsDocSyncPending(plugin, personDocId, false).catch(() => {});
+                }
+                return { synced: true, docSyncPending: false };
+            }
+            if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) {
+                if (store.docSyncPending?.[personDocId]) {
+                    await markPersonProjectsDocSyncPending(plugin, personDocId, false).catch(() => {});
+                }
+                return { synced: true, docSyncPending: false };
+            }
             await options.onIntent?.(markdown);
             await upsertMarkedBlock(personDocId, PROJECTS_SECTION_ATTR, markdown, existing[0]?.id);
+            if (store.docSyncPending?.[personDocId]) {
+                await markPersonProjectsDocSyncPending(plugin, personDocId, false).catch(() => {});
+            }
+            return { synced: true, docSyncPending: false };
         } catch (err) {
+            await markPersonProjectsDocSyncPending(plugin, personDocId, true).catch(() => {});
             if (options.strict) throw err;
-            console.warn("[LvContacts] 协作项目与主题同步到正文未完成", err);
+            const detail = err instanceof Error ? err.message : String(err);
+            const warning = `协作项目本地记录已更新，但同步思源正文区块失败（已标记待对账）：${detail}`;
+            console.warn("[LvContacts]", warning, err);
+            return { synced: false, docSyncPending: true, warning };
         }
     });
 }

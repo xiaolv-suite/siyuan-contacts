@@ -54,6 +54,7 @@
         type ContactChannel,
     } from "../../domain/person-channels.ts";
     import { exportSinglePersonVcf } from "../../domain/vcard.ts";
+    import { normalizePersonNote } from "../../domain/person-note.ts";
     import { maskPhone, maskEmail, maskWechat } from "../../domain/privacy-mask.ts";
     import { inferPersonaTags, adoptSuggestedTags } from "../../domain/tag-inference.ts";
     import { extractFactsFromText } from "../../domain/fact-extraction.ts";
@@ -475,6 +476,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     // 仍属于当前人物且没有被新草稿淘汰的请求提交结果。
     let personNoteRequest = 0;
     let personNoteDraftRevision = 0;
+    const personNoteDirty = $derived(normalizePersonNote(personNoteDraft) !== normalizePersonNote(personNote));
     const canLeave = createCloseScope();
     // B06：互动备注草稿给出明细与「保存并离开」（保存=记录这条互动）
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
@@ -537,7 +539,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteLegacySnapshot = null;
         personNoteLegacyError = "";
         personNoteReloadTarget = `${current.docId}/${current.itemId}`;
-        if (personNoteDraft !== personNote) personNoteReloadConfirm = true;
+        if (personNoteDirty) personNoteReloadConfirm = true;
         else void reloadPersonNote(false);
     }
 
@@ -555,7 +557,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteErrorKind = "";
         personNoteSaved = false;
         try {
-            const loaded = await onLoadPersonNote(targetDocId);
+            const loaded = String((await onLoadPersonNote(targetDocId)) ?? "").replace(/\r\n?/g, "\n").trim();
             if (!detailAlive || request !== personNoteRequest || current.docId !== targetDocId
                 || current.itemId !== targetItemId || personNoteDraftRevision !== draftRevision) return;
             personNote = loaded;
@@ -611,13 +613,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             personNoteLegacyDetached = true;
             personNoteLegacySnapshot = null;
             try {
-                const loaded = await onLoadPersonNote(targetDocId);
+                const loaded = String((await onLoadPersonNote(targetDocId)) ?? "").replace(/\r\n?/g, "\n").trim();
                 if (!detailAlive || request !== personNoteLegacyRequest || current.docId !== targetDocId || current.itemId !== targetItemId) return;
                 personNote = loaded;
                 personNoteError = "";
                 personNoteErrorKind = "";
                 personNoteSaved = false;
-                personNoteLatestVisible = personNoteDraft !== loaded;
+                personNoteLatestVisible = String(personNoteDraft ?? "").replace(/\r\n?/g, "\n").trim() !== loaded;
             } catch (error) {
                 if (detailAlive && request === personNoteLegacyRequest && current.docId === targetDocId && current.itemId === targetItemId) {
                     personNoteError = requestErrorMessage(error);
@@ -645,7 +647,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteError = "";
         personNoteErrorKind = "";
         try {
-            const loaded = await onLoadPersonNote(targetDocId);
+            const loaded = String((await onLoadPersonNote(targetDocId)) ?? "").replace(/\r\n?/g, "\n").trim();
             if (!detailAlive || request !== personNoteRequest || current.docId !== targetDocId || current.itemId !== targetItemId || personNoteDraftRevision !== draftRevision) return;
             personNote = loaded;
             personNoteDraft = loaded;
@@ -672,7 +674,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteErrorKind = "";
         personNoteSaved = false;
         try {
-            const saved = await onSavePersonNote(targetDocId, draft, expected);
+            const saved = String((await onSavePersonNote(targetDocId, draft, expected)) ?? "").replace(/\r\n?/g, "\n").trim();
             if (!detailAlive || current.docId !== targetDocId || current.itemId !== targetItemId || personNoteDraftRevision !== draftRevision) return;
             personNote = saved;
             personNoteDraft = saved;
@@ -690,15 +692,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
     useCloseGuard({
         busy: () => busy || deleting || personNoteSaving || personNoteLegacyBusy || followUpBusy || cadenceSaving,
-        dirty: () => noteText.trim().length > 0 || personNoteDraft !== personNote || cadenceDirty,
+        dirty: () => noteText.trim().length > 0 || personNoteDirty || cadenceDirty,
         changes: () => [
             ...(noteText.trim() ? [text("guardNoteDraft", "互动备注尚未记录：{text}", { text: noteText.trim() })] : []),
-            ...(personNoteDraft !== personNote ? ["人物独立备注尚未保存"] : []),
+            ...(personNoteDirty ? ["人物独立备注尚未保存"] : []),
             ...(cadenceDirty ? [text("guardCadenceDraft", "联系节奏尚未保存")] : []),
         ],
         save: async () => {
             if (noteText.trim()) await persistNote();
-            if (personNoteDraft !== personNote) await savePersonNoteState(true);
+            if (personNoteDirty) await savePersonNoteState(true);
             if (cadenceDirty) await saveCadence(true);
         },
     });
@@ -923,9 +925,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         try {
             const raw = await onLoadChannels(targetDocId);
             if (detailAlive && current.docId === targetDocId) {
-                if (raw.length > 0 || channels.length === 0) {
-                    channels = alignChannelsWithContact(current, raw);
-                }
+                channels = alignChannelsWithContact(current, raw);
             }
         } catch (err) {
             if (detailAlive && current.docId === targetDocId && channels.length === 0) {
@@ -1893,6 +1893,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (current.avatar && !fresh.avatar) fresh.avatar = current.avatar;
             current = fresh;
         }
+        await loadChannels();
         await loadOthers();
         await loadInsights();
         if (onSyncDocProfile) void onSyncDocProfile(current).catch(() => {});
@@ -4947,7 +4948,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     ></textarea>
                     <div class="lvct-detail__person-note-actions">
                         <span class="ft__smaller ft__on-surface">{personNoteDraft.length} / 5000</span>
-                        <button type="button" class="b3-button b3-button--text" disabled={personNoteSaving || personNoteLegacyBusy || Boolean(personNoteLegacySnapshot) || personNoteReloadConfirm || personNoteDraft === personNote} onclick={() => void savePersonNoteState()}>
+                        <button type="button" class="b3-button b3-button--text" disabled={personNoteSaving || personNoteLegacyBusy || Boolean(personNoteLegacySnapshot) || personNoteReloadConfirm || !personNoteDirty} onclick={() => void savePersonNoteState()}>
                             {personNoteSaving ? "保存中…" : "保存备注"}
                         </button>
                         <button type="button" class="b3-button b3-button--outline" disabled={personNoteLoading || personNoteSaving || personNoteLegacyBusy || personNoteReloadConfirm} onclick={requestPersonNoteReload}>重新读取</button>
@@ -4963,7 +4964,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </div>
                     </div>
                 {/if}
-                {#if personNoteLatestVisible && personNoteDraft !== personNote}
+                {#if personNoteLatestVisible && personNoteDirty}
                     <div class="lvct-detail__person-note-latest">
                         <p class="ft__smaller" role="status">已读取最新备注，当前草稿已保留，尚未合并。请核对下方已存内容；再次保存会用当前草稿替换这些内容。</p>
                         <strong>最新已存备注</strong>

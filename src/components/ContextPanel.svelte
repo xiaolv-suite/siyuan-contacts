@@ -222,7 +222,7 @@
                         class="lvct-context-panel__switch-chip"
                         class:is-active={person?.docId === item.docId}
                         onclick={() => onSelectPerson(item)}
-                        title={text("ctx.previewItemTitle", "在右侧速览 {name}").replace("{name}", item.name)}
+                        title={text("ctx.previewItemTitle", "在右侧速览 {name}", { name: item.name })}
                     >
                         {item.name}
                     </button>
