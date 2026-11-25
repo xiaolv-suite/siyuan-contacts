@@ -32,10 +32,6 @@ test("IME 守卫: RelationshipLabels 关系称谓保存让路", () => {
     assert.equal(count(read("src/components/people/RelationshipLabels.svelte")), 1);
 });
 
-test("IME 守卫: ContextPanel 随手记快捷录入让路", () => {
-    assert.equal(count(read("src/components/ContextPanel.svelte")), 1);
-});
-
 test("IME 守卫: OrgManagerDialog 组织重命名保存让路", () => {
     assert.equal(count(read("src/components/org/OrgManagerDialog.svelte")), 1);
 });

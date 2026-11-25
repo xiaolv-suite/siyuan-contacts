@@ -603,9 +603,7 @@ test("P2-9: 全部 P2 细节修复回归验证", async () => {
     assert.equal(addedProj.length, 1);
     assert.ok(addedProj[0].id.startsWith("proj-"));
 
-    // 5. ContextPanel 避免 $& 注入 & SettingsView 去 IDEA-06 & revision 空值保护
-    const ctxSrc = fs.readFileSync(path.join(SRC, "components", "ContextPanel.svelte"), "utf8");
-    assert.equal(ctxSrc.includes('.replace("{name}", item.name)'), false);
+    // 5. SettingsView 去 IDEA-06 & revision 空值保护
     const settingsSrc = fs.readFileSync(path.join(SRC, "components", "SettingsView.svelte"), "utf8");
     assert.equal(settingsSrc.includes("IDEA-06"), false);
     assert.ok(settingsSrc.includes("latest?.revision"));

@@ -5,14 +5,8 @@ import {
     computeDunbarWarmthDecay,
     DUNBAR_CIRCLE_CONFIGS,
 } from "../src/domain/cooling-radar.ts";
-import {
-    computeSocialRadar,
-    deriveSocialStrategyAdvice,
-    type SocialRadarInput,
-} from "../src/domain/social-radar.ts";
-import type { ContactSummary } from "../src/domain/person.ts";
 
-test("Station 7: Dunbar Circles Dynamic Decay & Person Cognitive Radar Engine", async (t) => {
+test("Station 7: Dunbar Circles Dynamic Decay Engine", async (t) => {
     await t.test("1. 邓巴圈层智能推断 (inferDunbarTier)", () => {
         // 家人关系直通 core_5
         assert.equal(inferDunbarTier({ relationshipLabel: "妻子", group: "家属" }), "core_5");
@@ -63,59 +57,5 @@ test("Station 7: Dunbar Circles Dynamic Decay & Person Cognitive Radar Engine", 
         assert.equal(resUnknown.temperature, "frozen");
         assert.equal(resUnknown.isOverdue, true);
         assert.equal(resUnknown.warmthScore, 10);
-    });
-
-    await t.test("3. 六维社交雷达交往策略生成 (deriveSocialStrategyAdvice)", () => {
-        // 场景 A：履约不足 + 网络广但记忆浅
-        const adviceA = deriveSocialStrategyAdvice({
-            recency: 80,
-            connectivity: 75,
-            memoryDepth: 30, // 记忆浅
-            commitment: 40,  // 存在逾期跟进
-            frequency: 50,
-            coOccurrence: 40,
-        });
-        assert.ok(adviceA.some(a => a.includes("优先闭环已承诺的待办事项")));
-        assert.ok(adviceA.some(a => a.includes("多倾听对方业务痛点")));
-
-        // 场景 B：记忆基底深但长期未联系
-        const adviceB = deriveSocialStrategyAdvice({
-            recency: 20, // 长期未联系
-            connectivity: 40,
-            memoryDepth: 80, // 记忆深度
-            commitment: 80,
-            frequency: 40,
-            coOccurrence: 30,
-        });
-        assert.ok(adviceB.some(a => a.includes("历史共同话题或合伙项目轻松破冰")));
-    });
-
-    await t.test("4. computeSocialRadar 全要素装配与多边形闭环", () => {
-        const mockPerson: ContactSummary = {
-            docId: "20261108100000-person1",
-            itemId: "p1",
-            name: "李总",
-            group: "核心合伙人",
-            tags: ["投资", "半导体"],
-            relatedItemIds: ["r1", "r2", "r3"],
-            updatedAt: "2026-11-08",
-        };
-
-        const input: SocialRadarInput = {
-            person: mockPerson,
-            lastContactDays: 5,
-            totalInteractions: 8,
-            facts: [{ id: "f1", personDocId: "p1", content: "喜欢普洱茶", createdAt: 0 }],
-            topics: [{ id: "t1", personDocId: "p1", topic: "B轮融资", createdAt: 0 }],
-            followUps: [{ id: "fo1", personDocId: "p1", title: "发送财务模型", status: "done", createdAt: 0 }],
-            coAttendanceCount: 2,
-            projectCount: 1,
-        };
-
-        const assessment = computeSocialRadar(input);
-        assert.ok(assessment.overallScore >= 60);
-        assert.ok(assessment.actionStrategies.length > 0);
-        assert.ok(assessment.polygonPoints.split(" ").length === 6);
-        assert.equal(assessment.axesCoordinates.length, 6);
     });
 });

@@ -706,6 +706,18 @@ test("IDEA-16 小驴快门指令支持：executeCommand 执行 rm 搜人与 rm+ 
     assert.equal((recordRes.data as any).name, "甲");
     assert.equal((recordRes.data as any).recorded, true);
 
+    // 2b. 无附言默认提示走快捷指令文案，ref 前缀为 quickcmd，绝不泄出思源外骨骼
+    const { api: cleanApi, state: cleanState } = fixture();
+    const defaultNoteRes = await cleanApi.executeCommand!("rm+", ["乙"]);
+    assert.equal(defaultNoteRes.ok, true);
+    assert.ok(cleanState.store.requests.some((r) => r.kind === "ensurePerson" && r.ref.startsWith("quickcmd:")));
+    const recReq = cleanState.store.requests.find((r) => r.kind === "recordInteraction");
+    assert.ok(recReq && recReq.kind === "recordInteraction");
+    assert.ok(recReq.ref.startsWith("quickcmd-record:"));
+    assert.equal(recReq.note, "通过快捷指令记录互动");
+    assert.equal(JSON.stringify(cleanState.store).includes("exoskeleton"), false);
+    assert.equal(JSON.stringify(cleanState.store).includes("外骨骼"), false);
+
     // 3. 缺少人名报错
     const failRes = await api.executeCommand!("rm+", []);
     assert.equal(failRes.ok, false);

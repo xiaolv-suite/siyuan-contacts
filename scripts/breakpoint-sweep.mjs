@@ -3,11 +3,12 @@
 import { createHash } from "node:crypto";
 import { createServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawn } from "node:child_process";
 import { hostBaselinePlugin } from "./e2e/host-baseline.mjs";
+import { removeIsolatedBrowserProfile, stopIsolatedBrowser } from "./e2e/browser-cleanup.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const browserPath = [
@@ -36,13 +37,14 @@ const port = server.httpServer.address().port;
 const pages = ["home", "people", "peek", "graph", "orgs", "orgmgr", "settings"];
 const widths = [390, 575, 640, 1280];
 
-const profile = mkdtempSync(join(tmpdir(), "bp-sweep-"));
+const profile = mkdtempSync(join(tmpdir(), "lvct-shot-"));
 const browser = spawn(browserPath, [
     "--headless=new", "--no-first-run", "--disable-gpu", "--hide-scrollbars",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
 
 let socket;
+let requestBrowserClose;
 try {
     let debugPort;
     for (let i = 0; i < 100; i++) {
@@ -69,6 +71,7 @@ try {
         pending.set(id, (reply) => reply.error ? rejectCall(new Error(reply.error.message)) : resolveCall(reply.result));
         socket.send(JSON.stringify({ id, method, params }));
     });
+    requestBrowserClose = () => call("Browser.close");
 
     await call("Page.enable");
     /* 页面就绪以 title 为准（shot-workbench.html 置 READY/ERROR…），带病页面直接判失败 */
@@ -115,13 +118,9 @@ try {
     console.log(`V-26 去重校验：${seen.size} 景无跨页字节重复`);
     console.log("sweep done →", outDir);
 } finally {
-    socket?.close();
-    browser.kill();
-    if (process.platform === "win32") {
-        /* kill() 只结束主进程，Chrome 子进程残留句柄会让 rmSync 失败，须整树杀 */
-        spawn("taskkill", ["/pid", String(browser.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
-        await new Promise((r) => setTimeout(r, 300));
-    }
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await stopIsolatedBrowser(browser, { requestClose: requestBrowserClose }).finally(() => {
+        socket?.close();
+    });
+    await removeIsolatedBrowserProfile(profile);
     await server.close();
 }

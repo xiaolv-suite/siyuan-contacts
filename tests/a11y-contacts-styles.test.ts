@@ -114,14 +114,6 @@ test("小驴人脉 · 亲属树谱、大事记时间轴与互惠卡片对齐细�
     assert.match(milestonesSvelte, /\.event-badge\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
     assert.match(milestonesSvelte, /\.event-badge\s*\{[\s\S]*&::before\s*\{[\s\S]*forced-color-adjust:\s*none/);
     assert.match(milestonesSvelte, /\.milestones-actions\s*\{[\s\S]*button\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
-
-    // 3. 互惠卡片
-    const reciprocitySvelte = fs.readFileSync(path.join(SRC, "components", "people", "PersonReciprocityCard.svelte"), "utf8");
-    assert.doesNotMatch(reciprocitySvelte, /⚖️/);
-    assert.match(reciprocitySvelte, /<Scale size=\{14\} strokeWidth=\{1\.6\}/);
-    assert.match(reciprocitySvelte, /\.status-badge\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
-    assert.match(reciprocitySvelte, /\.status-badge\s*\{[\s\S]*&::before\s*\{[\s\S]*forced-color-adjust:\s*none/);
-    assert.match(reciprocitySvelte, /\.metric-val\s*\{[\s\S]*font-variant-numeric:\s*tabular-nums/);
 });
 
 test("小驴人脉 · 纪念日横幅、社交偏好与拜访行程对齐防重入锁、细线图标、全胶囊化与实体状态点", () => {
@@ -471,18 +463,6 @@ test("小驴人脉 · 联系人卡片与右侧上下文面板对齐1.6细线图�
     assert.match(cardSvelte, /MessageCircle size=\{13\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Mail size=\{13\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Clock3 size=\{13\}\s*strokeWidth=\{1\.6\}/);
-
-    // 2. 右侧上下文面板
-    const ctxSvelte = fs.readFileSync(path.join(SRC, "components", "ContextPanel.svelte"), "utf8");
-    assert.match(ctxSvelte, /Sparkles size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /Maximize2 size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /ChevronRight size=\{16\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /Star size=\{13\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /Phone size=\{12\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /MessageSquare size=\{12\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /Cake size=\{12\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(ctxSvelte, /\.lvct-context-timeline__dot\s*\{[\s\S]*forced-color-adjust:\s*none;/);
-    assert.match(ctxSvelte, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key === "Enter"/);
 });
 
 test("小驴人脉 · 群体活动弹窗对齐12px大圆角分层、全胶囊药丸、1.6细线图标与Ctrl+Enter快捷键", () => {
