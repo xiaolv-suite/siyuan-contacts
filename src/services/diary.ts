@@ -6,8 +6,10 @@
 import {
     appendBlockMd,
     deleteBlock,
+    diaryZoneKernelPost,
     findDailyNoteDocument,
     flushBlockIndex,
+    insertBlockAfterMd,
     setBlockAttrs,
     updateBlockMd,
 } from "../api/blocks";
@@ -15,7 +17,7 @@ import { createDailyNote, listNotebooks, querySql } from "../api/client";
 import { buildDailyNoteInteractionMarkdown, buildDailyNoteOccasionMarkdown, buildDailyNoteFollowUpTaskMarkdown, type DiaryFollowUpTaskInput } from "../domain/diary-sync.ts";
 import type { InteractionType } from "../domain/interactions.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
-import { findTodayDailyNoteDocId, resolveDailyNotebookId } from "../libs/lv-notice-kit";
+import { buildXiaolvLifeLogAttrs, ensureXiaolvDiaryZone, findTodayDailyNoteDocId, resolveDailyNotebookId } from "../libs/lv-notice-kit";
 
 async function resolveSafeDailyNotebookId(fallbackNb?: string): Promise<string> {
     try {
@@ -109,10 +111,29 @@ export async function appendInteractionToDailyNote(
             occurredTimeStr,
         });
 
-        const blockId = await appendBlockMd(dailyDoc.docId, markdown);
-        if (input.eventId) {
-            await setBlockAttrs(blockId, { "custom-lvct-event-id": input.eventId }).catch(() => {});
+        let blockId = "";
+        try {
+            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+        } catch {
+            blockId = await appendBlockMd(dailyDoc.docId, markdown);
         }
+        const unifiedAttrs = buildXiaolvLifeLogAttrs({
+            date: input.localDate,
+            time: occurredTimeStr,
+            type: `人脉互动-${input.type || "note"}`,
+            body: `${input.personName}${input.note ? `：${input.note}` : ""}`,
+            source: "siyuan-contacts",
+            module: "interactions",
+            eventId: input.eventId,
+            target: input.personDocId,
+            refDocId: input.personDocId,
+            refDocTitle: input.personName,
+        });
+        await setBlockAttrs(blockId, {
+            ...unifiedAttrs,
+            ...(input.eventId ? { "custom-lvct-event-id": input.eventId } : {}),
+        }).catch(() => {});
         await flushBlockIndex();
         return { dailyDocId: dailyDoc.docId, blockId };
     } catch (err) {
@@ -167,7 +188,21 @@ export async function appendOccasionToDailyNote(
             attendees: input.attendees,
         });
 
-        const blockId = await appendBlockMd(dailyDoc.docId, markdown);
+        let blockId = "";
+        try {
+            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+        } catch {
+            blockId = await appendBlockMd(dailyDoc.docId, markdown);
+        }
+        const unifiedAttrs = buildXiaolvLifeLogAttrs({
+            date: input.date,
+            type: `人脉活动-${input.type || "occasion"}`,
+            body: input.title,
+            source: "siyuan-contacts",
+            module: "occasions",
+        });
+        await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
         await flushBlockIndex();
         return { dailyDocId: dailyDoc.docId, blockId };
     } catch (err) {
@@ -211,7 +246,24 @@ export async function appendFollowUpToDailyNote(
         if (!dailyDoc?.docId) return null;
 
         const markdown = buildDailyNoteFollowUpTaskMarkdown(input);
-        const blockId = await appendBlockMd(dailyDoc.docId, markdown);
+        let blockId = "";
+        try {
+            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+        } catch {
+            blockId = await appendBlockMd(dailyDoc.docId, markdown);
+        }
+        const unifiedAttrs = buildXiaolvLifeLogAttrs({
+            date: input.dueDate,
+            type: "人脉跟进",
+            body: `${input.personName}：${input.title}`,
+            source: "siyuan-contacts",
+            module: "followups",
+            target: input.personDocId,
+            refDocId: input.personDocId,
+            refDocTitle: input.personName,
+        });
+        await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
         await flushBlockIndex();
         return { dailyDocId: dailyDoc.docId, blockId };
     } catch (err) {
