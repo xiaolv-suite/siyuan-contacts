@@ -659,7 +659,25 @@
         return `rgba(${channels.join(", ")}, ${alpha})`;
     }
 
-    function themeColors(): { text: string; edge: string; surface: string; focus: string } {
+    const GROUP_COLOR_VARS: Record<string, string> = {
+        "家人": "--lvct-group-family",
+        "朋友": "--lvct-group-friend",
+        "同事": "--lvct-group-work",
+        "同学": "--lvct-group-school",
+        "组织": "--lvct-group-org",
+        "其他": "--lvct-group-other",
+    };
+
+    type GraphThemePalette = {
+        text: string;
+        edge: string;
+        surface: string;
+        focus: string;
+        groupColors: Record<string, string>;
+        defaultGroupColor: string;
+    };
+
+    function themeColors(): GraphThemePalette {
         const probe = container ?? document.body;
         const style = getComputedStyle(probe);
         const isDark = typeof document !== "undefined" && (document.documentElement.getAttribute("data-theme-mode") === "dark" || document.body.classList.contains("body--dark"));
@@ -667,6 +685,7 @@
         const defaultEdge = isDark ? "rgba(255, 255, 255, 0.25)" : "rgba(0, 0, 0, 0.18)";
         const defaultSurface = isDark ? "#1e293b" : "#ffffff";
         const defaultFocus = "#ea580c";
+        const defaultGroupFallback = isDark ? "#94a3b8" : "#64748b";
 
         const resolve = (name: string, fallback: string): string => {
             const value = style.getPropertyValue(name).trim();
@@ -678,40 +697,60 @@
             swatch.remove();
             return normalizeGraphColor(resolved, fallback);
         };
+
+        const accent = style.getPropertyValue("--lvct-accent").trim();
+        const groupColors: Record<string, string> = {};
+        for (const [groupName, varName] of Object.entries(GROUP_COLOR_VARS)) {
+            const value = style.getPropertyValue(varName).trim();
+            groupColors[groupName] = normalizeGraphColor(value || accent, defaultGroupFallback);
+        }
+        const defaultGroupColor = groupColors["其他"] ?? normalizeGraphColor(accent, defaultGroupFallback);
+
         return {
             text: resolve("--lvct-graph-text", defaultText),
             edge: resolve("--lvct-graph-edge", defaultEdge),
             surface: resolve("--lvct-graph-surface", defaultSurface),
             focus: resolve("--lvct-accent", defaultFocus),
+            groupColors,
+            defaultGroupColor,
         };
     }
 
-    function groupColorValue(group: string): string {
-        const key: Record<string, string> = {
-            "家人": "--lvct-group-family",
-            "朋友": "--lvct-group-friend",
-            "同事": "--lvct-group-work",
-            "同学": "--lvct-group-school",
-            "组织": "--lvct-group-org",
-            "其他": "--lvct-group-other",
-        };
+    function groupColorValue(group: string, palette?: GraphThemePalette): string {
+        if (palette) {
+            return palette.groupColors[group] ?? palette.defaultGroupColor;
+        }
         const probe = container ?? document.body;
+        const style = getComputedStyle(probe);
         const isDark = typeof document !== "undefined" && (document.documentElement.getAttribute("data-theme-mode") === "dark" || document.body.classList.contains("body--dark"));
         const defaultColor = isDark ? "#94a3b8" : "#64748b";
-        const value = getComputedStyle(probe).getPropertyValue(key[group] ?? "--lvct-group-other").trim();
-        return normalizeGraphColor(value || getComputedStyle(probe).getPropertyValue("--lvct-accent"), defaultColor);
+        const value = style.getPropertyValue(GROUP_COLOR_VARS[group] ?? "--lvct-group-other").trim();
+        return normalizeGraphColor(value || style.getPropertyValue("--lvct-accent"), defaultColor);
     }
 
     onMount(() => {
+        const readThemeSignature = () => {
+            const root = document.documentElement;
+            const body = document.body;
+            return `${root.getAttribute("data-theme-mode") ?? ""}|${root.className}|${root.getAttribute("style") ?? ""}|${body.getAttribute("data-theme-mode") ?? ""}|${body.className}|${body.getAttribute("style") ?? ""}`;
+        };
+        let lastThemeSignature = readThemeSignature();
+        let lastPaletteKey = "";
+        let themeTimer: ReturnType<typeof setTimeout> | undefined;
+
         const updateTheme = () => {
+            themeTimer = undefined;
             const instance = graphInstance;
             if (!instance || instance.destroyed()) return;
             const palette = themeColors();
+            const paletteKey = JSON.stringify(palette);
+            if (paletteKey === lastPaletteKey) return;
+            lastPaletteKey = paletteKey;
             instance.batch(() => {
                 // 更新绘图数据让 stylesheet 重算，避免 element.style bypass 压过选中/搜索高亮。
                 instance.nodes().forEach((node) => {
                     node.data({
-                        color: groupColorValue(node.data("group")),
+                        color: groupColorValue(node.data("group"), palette),
                         themeText: palette.text,
                         themeSurface: palette.surface,
                         themeFocus: palette.focus,
@@ -720,11 +759,21 @@
                 instance.edges().data("themeEdge", palette.edge);
             });
         };
-        const observer = new MutationObserver(updateTheme);
+
+        const observer = new MutationObserver(() => {
+            const nextSignature = readThemeSignature();
+            if (nextSignature === lastThemeSignature) return;
+            lastThemeSignature = nextSignature;
+            if (themeTimer !== undefined) clearTimeout(themeTimer);
+            themeTimer = setTimeout(updateTheme, 100);
+        });
         for (const target of [document.documentElement, document.body]) {
             observer.observe(target, { attributes: true, attributeFilter: ["class", "style", "data-theme-mode"] });
         }
-        return () => observer.disconnect();
+        return () => {
+            if (themeTimer !== undefined) clearTimeout(themeTimer);
+            observer.disconnect();
+        };
     });
 
     async function refresh(queueIfBusy = false): Promise<void> {
@@ -1146,7 +1195,7 @@
                         degree: node.degree,
                         group: node.group,
                         kind: node.kind ?? "person",
-                        color: groupColorValue(node.group),
+                        color: groupColorValue(node.group, palette),
                         themeText: palette.text,
                         themeSurface: palette.surface,
                         themeFocus: palette.focus,

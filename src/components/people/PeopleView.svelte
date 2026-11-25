@@ -43,6 +43,7 @@
     import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock } from "@lucide/svelte";
     import { computeRelationshipHealth } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/date-key.ts";
+    import { acquireModalBodyClass } from "../../shared/modal-host";
     import { buildDraftFromQuickInput } from "../../domain/quick-fill.ts";
     import { translateText } from "../../domain/translation";
     import { isAbortError } from "../../shared/async";
@@ -1959,6 +1960,15 @@
             searchInputElement?.select();
         }
     }
+
+    function mobileSheetModalHost(_node: HTMLElement) {
+        const release = acquireModalBodyClass();
+        return {
+            destroy() {
+                release();
+            },
+        };
+    }
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
@@ -2250,7 +2260,7 @@
             {@render viewMenuControl()}
             {@render filterControls()}
 
-            <span class="lvct-people__viewtoggle">
+            <span class="lvct-people__viewtoggle" class:lvct-people__viewtoggle--dual={viewMode === "cards"}>
                 {#if viewMode === "cards"}
                     <span class="lvct-seg" role="group" aria-label="卡片密度" title="卡片密度">
                         <button
@@ -2512,6 +2522,7 @@
             aria-labelledby={mobileSheetTitleId}
             tabindex="-1"
             bind:this={mobileSheetPanel}
+            use:mobileSheetModalHost
             use:swipeDismiss={{ onDismiss: () => closeMobileSheet(), enabled: isMobile }}
             onkeydown={handleMobileSheetKeydown}
         >

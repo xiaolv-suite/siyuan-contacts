@@ -672,6 +672,10 @@
     let dataChangeNotice = $state("");
     onMount(() => {
         if (!lifecycleToken.isAlive()) return;
+        const hostDialog = workbenchElement?.closest<HTMLElement>(".b3-dialog");
+        const hostContainer = workbenchElement?.closest<HTMLElement>(".b3-dialog__container");
+        hostDialog?.classList.add("lvct-dialog-host", "lvct-dialog-host--workbench");
+        hostContainer?.classList.add("lvct-dialog", "lvct-dialog--workbench");
         let unbindVv: (() => void) | null = null;
         if (typeof window !== "undefined") {
             const vv = window.visualViewport;
@@ -721,6 +725,8 @@
             }
         }, { invalidate: () => { invalidateRoster(); preferenceRequests.invalidate(); }, token: lifecycleToken });
         return () => {
+            hostDialog?.classList.remove("lvct-dialog-host--workbench");
+            hostContainer?.classList.remove("lvct-dialog--workbench");
             unbindVv?.();
             lifecycleToken.invalidate();
             unsubscribe();
@@ -1009,7 +1015,7 @@
 </div>
 
 {#if organizationOpen}
-    <LvctDialog title={text("orgManagerTitle", "组织管理")} closeLabel={text("dialog.close", "关闭")} wide closeOnBackdrop={false} onClose={() => void closeOrganization()}>
+    <LvctDialog title={text("orgManagerTitle", "组织管理")} closeLabel={text("dialog.close", "关闭")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-manager" onClose={() => void closeOrganization()}>
         <OrgManagerDialog {facade} i18n={facade.i18n} initialOrgDocId={organizationDocId}
             onOpenPerson={(docId, orgDocId) => void openPersonByDocId(docId, personReturnContext(current, { orgDocId }))}
             onCreateOrganization={() => void openCreateOrganization()}
@@ -1019,7 +1025,7 @@
 {/if}
 
 {#if detailPerson}
-    <LvctDialog title={text("personDetailTitle", "人物详情 · {name}", { name: detailPerson.name })} closeLabel={detailCloseLabel} wide closeOnBackdrop={false} onClose={() => void closeDetail()}>
+    <LvctDialog title={text("personDetailTitle", "人物详情 · {name}", { name: detailPerson.name })} closeLabel={detailCloseLabel} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--detail" onClose={() => void closeDetail()}>
         {#key detailKey}
         <PersonDetail
             settings={currentSettings}
@@ -1158,7 +1164,7 @@
 
 <!-- 详情或编辑窗口内新建组织时，资料窗口必须在已有模态之上。 -->
 {#if organizationProfileOpen}
-    <LvctDialog title={organizationProfileDocId ? text("orgEditTitle", "编辑组织资料") : text("orgCreateTitle", "新建组织")} wide closeOnBackdrop={false} beforeClose={() => organizationProfileEditor?.requestClose() ?? Promise.resolve(false)} onClose={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}>
+    <LvctDialog title={organizationProfileDocId ? text("orgEditTitle", "编辑组织资料") : text("orgCreateTitle", "新建组织")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-profile-editor" beforeClose={() => organizationProfileEditor?.requestClose() ?? Promise.resolve(false)} onClose={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}>
         <OrganizationProfileEditor
             bind:this={organizationProfileEditor}
             mode={organizationProfileDocId ? "edit" : "create"}

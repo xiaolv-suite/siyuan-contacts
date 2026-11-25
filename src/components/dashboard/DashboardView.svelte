@@ -1722,8 +1722,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             {/if}
         {/if}
 
-        <div class="lvct-dash__grid">
-            <div class="lvct-home__card">
+        <div
+            class="lvct-dash__grid"
+            class:lvct-dash__grid--has-rows={(!data.ordinaryScopeUnknown && (data.birthdays.length > 0 || data.stale.length > 0)) || (data.followUps ?? []).length > 0}
+        >
+            <div class="lvct-home__card" class:lvct-home__card--empty={data.ordinaryScopeUnknown || data.birthdays.length === 0}>
                 <h3>{text("dashUpcomingBirthdays", "近期生日")}</h3>
                 {#if data.ordinaryScopeUnknown}
                     <ViewState compact title={text("dashSelfUnverifiedTitle", "提醒范围尚未核实")} description={text("dashSelfUnverifiedDesc", "核实本人身份后可恢复统计和提醒；原始记录保留。")} />
@@ -1799,7 +1802,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 {/if}
             </div>
 
-            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__stale-card">
+            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__stale-card" class:lvct-home__card--empty={data.ordinaryScopeUnknown || data.stale.length === 0}>
                 <h3>{text("dashStaleTitle", "久未联系")}</h3>
                 <StatusNotice message={quickError ? text("dashRecordFail", "记录失败：{msg}", { msg: quickError }) : ""} error />
                 <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} />
@@ -1878,7 +1881,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 {/if}
             </div>
 
-            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__followup-card">
+            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__followup-card" class:lvct-home__card--empty={(data.followUps ?? []).length === 0}>
                 <h3>{text("dashFollowupsTitle", "待办跟进")}</h3>
                 <StatusNotice message={fuError ? text("dashOpFailed", "操作失败：{msg}", { msg: fuError }) : ""} error />
                 <StatusNotice message={fuMessage} onDismiss={() => (fuMessage = "")} />

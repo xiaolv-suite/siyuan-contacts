@@ -426,7 +426,8 @@
             </div>
         {/if}
         {#if (isFieldVisible("tags") && (person.group || (person.tags && person.tags.length > 0))) || onOpenActivity || onOpenGraphPerson || onOpenPersonDoc}
-            <div class="lvct-person-card__footer">
+            {@const hasFooterTags = isFieldVisible("tags") && (Boolean(person.group) || (person.tags?.length ?? 0) > 0)}
+            <div class="lvct-person-card__footer" class:lvct-person-card__footer--no-tags={!hasFooterTags}>
                 {#if isFieldVisible("tags") && (person.group || (person.tags && person.tags.length > 0))}
                     <div class="lvct-person-card__tags">
                         {#if person.group}<span class="lvct-chip lvct-chip--group">{person.group}</span>{/if}

@@ -81,6 +81,7 @@ export const simpleDialog = (args: {
         }
     });
     dialog.element.querySelector(".dialog-content")?.appendChild(args.ele);
+    dialog.element.classList.add("lvct-dialog-host");
     dialog.element.querySelector(".b3-dialog__container")?.classList.add("lvct-dialog");
 
     const outerClose = dialog.element.querySelector<HTMLElement | SVGElement>(".b3-dialog__container > .b3-dialog__close");

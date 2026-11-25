@@ -39,7 +39,7 @@ test("小驴人脉 · 公共控件层在 forced-colors 下强制卡片、弹窗�
 
 test("小驴人脉 · 独立弹窗隔离层 (body-level .b3-dialog) 在 forced-colors 下确保高对比度容器与交互元素", () => {
     const controlsContent = fs.readFileSync(path.join(SRC, "style", "_controls.scss"), "utf8");
-    assert.match(controlsContent, /\.b3-dialog:has\(\.b3-dialog__content\)/);
+    assert.match(controlsContent, /\.b3-dialog\.lvct-dialog-host/);
     assert.match(controlsContent, /\.b3-dialog__container\s*\{[^}]*border:\s*2px solid CanvasText !important;/);
     assert.match(controlsContent, /\.b3-dialog__header\s*\{[^}]*border-bottom:\s*1px solid CanvasText !important;/);
     assert.match(controlsContent, /\.b3-dialog__action\s*\{[^}]*border-top:\s*1px solid CanvasText !important;/);
@@ -558,9 +558,9 @@ test("小驴人脉 · 手机端全屏容器选择器、visualViewport 软键盘�
     assert.match(indexTs, /--lvct-vv-h/);
 
     const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
-    assert.match(indexScss, /\.b3-dialog:has\(\.lvct-workbench\)\s*\.b3-dialog__container,\s*\.b3-dialog__container\.lvct-mobile-dialog/);
+    assert.match(indexScss, /\.b3-dialog\.lvct-dialog-host--workbench\s*\.b3-dialog__container,\s*\.b3-dialog__container\.lvct-mobile-dialog/);
     assert.match(indexScss, /height:\s*var\(--lvct-vv-h,\s*100dvh\)\s*!important/);
-    assert.match(indexScss, /body:has\(\.lvct-dialog-mask,\s*\.lvct-sheet\)\s*\.lvct-workbench__sidebar/);
+    assert.match(indexScss, /body\.lvct-has-modal\s*\.lvct-workbench__sidebar/);
     assert.match(indexScss, /\.lvct-detail__more-tools-panel[\s\S]*max-width:\s*calc\(100vw - 24px\)/);
 
     const workbenchSvelte = fs.readFileSync(path.join(SRC, "components", "Workbench.svelte"), "utf8");

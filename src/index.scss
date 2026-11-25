@@ -4032,12 +4032,12 @@ html[data-theme-mode="dark"] .lvct-notice {
 
 /* Quick fill uses a content-sized mobile sheet; the shared dialog defaults to full-screen. */
 @media (max-width: 640px) {
-    .lvct-dialog-mask:has(.lvct-qf) {
+    .lvct-dialog-mask--qf {
         align-items: flex-end;
         padding: 0;
     }
 
-    .lvct-dialog-panel:has(.lvct-qf) {
+    .lvct-dialog-panel--qf {
         width: 100%;
         height: auto;
         min-height: 0;
@@ -4050,7 +4050,7 @@ html[data-theme-mode="dark"] .lvct-notice {
         padding: var(--lvct-sp-4) var(--lvct-sp-4) calc(var(--lvct-sp-4) + env(safe-area-inset-bottom));
     }
 
-    .lvct-dialog-panel:has(.lvct-qf) .lvct-qf__input {
+    .lvct-dialog-panel--qf .lvct-qf__input {
         min-height: min(120px, 22dvh);
         max-height: 38dvh;
         overflow: auto;
@@ -9932,12 +9932,12 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 
 /* Issue #31：组织管理和组织资料需要更大的桌面工作区；移动端由全屏模态规则接管。 */
 @media (min-width: 641px) {
-    .lvct-dialog-panel:has(.lvct-org-manager) {
+    .lvct-dialog-panel--org-manager {
         width: min(900px, 96vw);
         max-height: min(92vh, 900px);
     }
 
-    .lvct-dialog-panel:has(.lvct-org-profile-editor) {
+    .lvct-dialog-panel--org-profile-editor {
         width: min(920px, 96vw);
         max-height: min(92vh, 960px);
     }
@@ -10624,7 +10624,7 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
         width: 100%;
     }
 
-    .lvct-people > .lvct-people__toolbar > .lvct-people__viewtoggle:has(.lvct-seg + .lvct-seg) {
+    .lvct-people > .lvct-people__toolbar > .lvct-people__viewtoggle--dual {
         grid-column: 1 / -1;
         flex-wrap: nowrap;
     }
@@ -11105,7 +11105,7 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
         gap: 6px;
     }
 
-    .lvct-person-card__footer:not(:has(.lvct-person-card__tags)) {
+    .lvct-person-card__footer--no-tags {
         margin-top: -28px;
         pointer-events: none;
 
@@ -13806,7 +13806,7 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 .lvct-workbench--keyboard-open .lvct-workbench__sidebar,
 .lvct-workbench--hide-bottom-nav .lvct-workbench__sidebar,
 .b3-dialog__container.lvct-vv-keyboard-open .lvct-workbench__sidebar,
-body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
+body.lvct-has-modal .lvct-workbench__sidebar {
     display: none !important;
 }
 
@@ -13817,7 +13817,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 
 /* 手机端 Dialog 全屏化：dvh 动态视口（软键盘收展不残留空隙）；桌面不受影响 */
 @media (max-width: 760px) {
-    .b3-dialog:has(.lvct-dialog-root):not(:has(.lvct-workbench)) .b3-dialog__container {
+    .b3-dialog.lvct-dialog-host:not(.lvct-dialog-host--workbench) .b3-dialog__container {
         width: calc(100vw - 16px) !important;
         max-width: calc(100vw - 16px) !important;
         max-height: calc(100dvh - 24px) !important;
@@ -13827,7 +13827,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         flex-direction: column !important;
     }
 
-    .b3-dialog:has(.lvct-workbench) .b3-dialog__container,
+    .b3-dialog.lvct-dialog-host--workbench .b3-dialog__container,
     .b3-dialog__container.lvct-mobile-dialog {
         width: 100vw !important;
         max-width: 100vw !important;
@@ -13846,9 +13846,9 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         flex-direction: column !important;
     }
 
-    .b3-dialog:has(.lvct-workbench) .b3-dialog__body,
-    .b3-dialog:has(.lvct-workbench) .b3-dialog__content,
-    .b3-dialog:has(.lvct-workbench) .lvct-dialog-root {
+    .b3-dialog.lvct-dialog-host--workbench .b3-dialog__body,
+    .b3-dialog.lvct-dialog-host--workbench .b3-dialog__content,
+    .b3-dialog.lvct-dialog-host--workbench .lvct-dialog-root {
         padding: 0 !important;
         margin: 0 !important;
         width: 100% !important;
@@ -13877,7 +13877,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         flex-direction: column !important;
     }
 
-    .b3-dialog__container.lvct-mobile-dialog:has(.lvct-workbench) {
+    .b3-dialog__container.lvct-mobile-dialog.lvct-dialog--workbench {
         .b3-dialog__body,
         .b3-dialog__content,
         .lvct-dialog-root {
@@ -13885,11 +13885,8 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         }
     }
 
-    .b3-dialog__container.lvct-mobile-dialog:not(:has(.lvct-workbench)),
-    .lvct-dialog-root:has(.lvct-wizard),
-    .lvct-dialog-root:has(.lvct-recovery),
-    .lvct-dialog-root:has(.lvct-wizard-scroll-wrapper),
-    .lvct-dialog-root:has(.lvct-recovery-scroll-wrapper) {
+    .b3-dialog__container.lvct-mobile-dialog:not(.lvct-dialog--workbench),
+    .lvct-dialog-root--scrollable {
         overflow-y: auto !important;
         overflow-x: hidden !important;
         -webkit-overflow-scrolling: touch !important;
@@ -13897,8 +13894,8 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         touch-action: pan-y !important;
     }
 
-    .b3-dialog:has(.lvct-workbench) .b3-dialog__header,
-    .b3-dialog:has(.lvct-workbench) .b3-dialog__container > .b3-dialog__close,
+    .b3-dialog.lvct-dialog-host--workbench .b3-dialog__header,
+    .b3-dialog.lvct-dialog-host--workbench .b3-dialog__container > .b3-dialog__close,
     .b3-dialog__container.lvct-mobile-dialog > .b3-dialog__header,
     .b3-dialog__container.lvct-mobile-dialog > .b3-dialog__close {
         display: none !important;
@@ -13967,7 +13964,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         display: none !important;
     }
 
-    .lvct-dash__grid:has(.lvct-dash__row) > .lvct-home__card:not(:has(.lvct-dash__row)) {
+    .lvct-dash__grid--has-rows > .lvct-home__card--empty {
         display: none !important;
     }
 
@@ -14341,7 +14338,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     /* PersonDetail 手机端头部紧凑化：使下方 Tab 内容区占屏 >= 68% */
-    .lvct-dialog-panel:has(.lvct-detail) {
+    .lvct-dialog-panel--detail {
         padding: var(--lvct-sp-2) var(--lvct-sp-3) calc(var(--lvct-sp-3) + env(safe-area-inset-bottom, 0px));
         gap: var(--lvct-sp-2);
 
@@ -14778,7 +14775,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 
     /* 移动端次级 svelteDialog 全屏铺满，消除四周悬空黑边 */
-    .b3-dialog:has([class*="lvct-"], [id*="lvct-"], .lvct-dialog-root):not(:has(.lvct-workbench)) {
+    .b3-dialog.lvct-dialog-host:not(.lvct-dialog-host--workbench) {
         padding: 0 !important;
         align-items: stretch !important;
 
@@ -15210,7 +15207,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 }
 
 /* ══════════ 小驴人脉主权弹窗外壳防护 (Sovereign Modal Shell Defense) ══════════ */
-.b3-dialog:has([class*="lvct-"], [id*="lvct-"], .lvct-dialog-root) {
+.b3-dialog.lvct-dialog-host {
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
     transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -15276,7 +15273,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
         color: inherit;
     }
 
-    .lvct-dialog-root:has(.lvct-settings) {
+    .lvct-dialog-root--settings {
         padding: var(--lvct-sp-3);
     }
 
@@ -15304,7 +15301,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .b3-dialog:has([class*="lvct-"], [id*="lvct-"], .lvct-dialog-root) .b3-dialog__container {
+    .b3-dialog.lvct-dialog-host .b3-dialog__container {
         animation: none !important;
         transform: none !important;
     }
@@ -15332,7 +15329,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
     }
 }
 
-:is(body.body--mobile, [data-is-mobile="true"]) :is(.b3-dialog__container:has(.lvct-dialog-root), .b3-dialog__container:has(.lvct-workbench)),
+:is(body.body--mobile, [data-is-mobile="true"]) .b3-dialog__container.lvct-dialog,
 .lvct-mobile-dialog {
     width: 100vw !important;
     max-width: 100vw !important;
@@ -15348,8 +15345,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 }
 
 @media (max-width: 640px) {
-    .b3-dialog__container:has(.lvct-dialog-root),
-    .b3-dialog__container:has(.lvct-workbench) {
+    .b3-dialog__container.lvct-dialog {
         width: 100vw !important;
         max-width: 100vw !important;
         height: 100dvh !important;
@@ -15520,7 +15516,7 @@ body:has(.lvct-dialog-mask, .lvct-sheet) .lvct-workbench__sidebar {
 
 /* BUG-4 同类预防（2026-11-14 走查）：人脉所有 Dialog 容器挂 lvct-dialog，
    根节点统一抬到宿主 chrome（z:50）之上，避免被 sticky 头部截获命中测试 */
-.b3-dialog:has(> .b3-dialog__container.lvct-dialog) {
+.b3-dialog.lvct-dialog-host {
     z-index: 60 !important;
 }
 

@@ -926,6 +926,7 @@ export const uiCoordinatorMethods = {
                 this.workbenchDialogToken = null;
             },
         });
+        this.workbenchDialog.element.classList.add("lvct-dialog-host");
         const dialogContainer = this.workbenchDialog.element.querySelector(".b3-dialog__container") as HTMLElement | null;
         dialogContainer?.classList.add("lvct-dialog");
         if (typeof window !== "undefined") {
