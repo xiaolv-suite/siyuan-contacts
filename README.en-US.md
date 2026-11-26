@@ -80,8 +80,6 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 - Migration to `xiaolv-suite` organization; mobile full-screen exit flow via `openMobileFileById`; pull-down gesture input guards; instant haptic feedback.
 
-### v0.7.8 (2026-11-04)
-
 ### v0.7.7 (2026-11-02)
 
 Deep Native Document & Daily Note Synchronization, Xiaolv Federation SDK Integration, Multi-Granularity Graph Timeline & Full-Stack Isolated E2E Acceptance:
@@ -95,7 +93,7 @@ Deep Native Document & Daily Note Synchronization, Xiaolv Federation SDK Integra
   - **Department Tree Cascade**: Stable ID cascading across organizational departments (`cascadeRenameDepartmentMembers`);
   - **Editor Float Strip**: Native protyle top strip (`.lvct-doc-strip`) with full editing callbacks.
 - **Xiaolv Federation SDK Ecosystem Linkages (IDEA-15 ~ IDEA-18)**:
-  - **QuickGate Global Commands (IDEA-16)**: Registered `rm <name>` and `rm+ <name> <note>` slash commands via `executeCommand`;
+  - **Lv Launchpad & Ecosystem Commands**: Registered the `siyuan-contacts` Launchpad hub entry (quick lookup, due follow-ups, new contact, pre-meeting brief) and ecosystem `executeCommand` actions (`rm <name>` and `rm+ <name> <note>`);
   - **LvCards Review Deck Push (IDEA-15)**: 1-click flashcard generation for client preferences and taboos via `CardsBridgeApi.createCard`;
   - **Home Calendar Sync (IDEA-17)**: Automatic synchronization of anniversaries and birthdays to `siyuan-home` schedule;
   - **Raikiri Dynamic Widget (IDEA-18)**: Real-time action counts, upcoming birthdays, and overdue alerts in desktop dynamic widgets.
@@ -254,7 +252,7 @@ Requires **SiYuan 3.8.5 or later**.
 ### ❓ Frequently Asked Questions (FAQ)
 
 - **Q: Where is my data stored and how do I back it up?**
-  - **A**: All data is stored 100% locally in your SiYuan workspace. To migrate or backup, go to **Settings → Data & Fields → Export Center** and click **Export Migration Bundle (.zip)**. On your new device, click **Import Migration Bundle** to restore all 23 modules losslessly with current-first merge.
+  - **A**: All data is stored 100% locally in your SiYuan workspace. To migrate or backup, go to **Settings → Data & Fields → Export Center** and click **Export Migration Bundle (.zip)**. On your new device, click **Import Migration Bundle** to restore all 24 modules losslessly with current-first merge.
 - **Q: Will Lunar New Year's Eve (12/30) birthdays be missed in short years?**
   - **A**: No. Lv Contacts includes a Chinese calendar dual-track engine that automatically shifts 12/30 to 12/29 when a year only has 29 days in the 12th lunar month, ensuring celebrations are never missed.
 - **Q: Why does the exported CSV open cleanly without mojibake in Excel?**
