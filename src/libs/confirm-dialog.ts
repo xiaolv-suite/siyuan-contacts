@@ -67,6 +67,7 @@ export function promptDialog(options: PromptDialogOptions): Promise<string | nul
             cancelBtn?.addEventListener("click", cancel);
             okBtn?.addEventListener("click", submit);
             inputEl?.addEventListener("keydown", (e) => {
+                if (e.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                     e.preventDefault();
                     submit();

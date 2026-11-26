@@ -1652,3 +1652,59 @@ test("E-31 merge service: executeContactMerge 防御亲属关系自引用与第�
     const parents = childKin.filter((k) => k.role === "parent" && k.linkedDocId === primaryDocId);
     assert.equal(parents.length, 1, "第三方的重复亲属关联必须被成功去重合并为 1 项");
 });
+
+
+test("PersonDetail 互动沉淀失败保留草稿，并重试时不重复写互动记录", async () => {
+    const source = readFileSync(new URL("../src/components/people/PersonDetail.svelte", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const snippet = source.match(/async function persistNote\(\): Promise<void> \{[\s\S]*?\n    \}(?=\n\n    function requestPersonNoteReload)/)?.[0];
+    assert.ok(snippet, "persistNote 实际实现应可供回归测试执行");
+    const compiled = ts.transpileModule(snippet, {
+        compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None },
+    }).outputText;
+    const createController = new Function("deps", `
+        let current = { docId: "person-1" };
+        let noteText = "见面时聊了新项目";
+        let recordType = "meeting";
+        let recorded = false;
+        let detailSaveAsFact = true;
+        let onSavePersonFacts = deps.saveFacts;
+        let factsReadVerified = false;
+        let facts = [];
+        const onLoadPersonFacts = async () => [];
+        let detailFactCategory = "general";
+        const toLocalDateKey = () => "2026-11-26";
+        let pendingConvertedTopicId = "";
+        const onRemoveTopic = undefined;
+        let detailAlive = true;
+        let topics = [];
+        const onChanged = () => {};
+        let factsError = "";
+        let factsSaveError = "";
+        const requestErrorMessage = (error) => error instanceof Error ? error.message : String(error);
+        const loadInsights = async () => {};
+        const onRecord = deps.onRecord;
+        ${compiled}
+        return { persistNote, state: () => ({ noteText, recorded, facts, factsSaveError }) };
+    `);
+    let recordCalls = 0;
+    const onRecord = async () => { recordCalls += 1; };
+    let factCalls = 0;
+    const saveFacts = async () => {
+        factCalls += 1;
+        if (factCalls === 1) throw new Error("facts storage offline");
+    };
+    const controller = createController({ onRecord, saveFacts });
+
+    await assert.rejects(controller.persistNote(), /facts storage offline/);
+    assert.equal(controller.state().noteText, "见面时聊了新项目");
+    assert.equal(controller.state().recorded, true);
+    assert.match(controller.state().factsSaveError, /facts storage offline/);
+    assert.equal(recordCalls, 1);
+
+    await controller.persistNote();
+    assert.equal(recordCalls, 1, "fact retry must not duplicate the already-recorded interaction");
+    assert.equal(factCalls, 2);
+    assert.equal(controller.state().noteText, "");
+    assert.equal(controller.state().facts.length, 1);
+    assert.equal(controller.state().factsSaveError, "");
+});

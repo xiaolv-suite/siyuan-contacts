@@ -489,40 +489,44 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function persistNote(): Promise<void> {
         if (!current) throw new Error("当前没有人物");
-        await onRecord(current.docId, noteText.trim() || undefined, recordType);
-        recorded = true;
-        if (detailSaveAsFact && noteText.trim() && onSavePersonFacts) {
+        const targetDocId = current.docId;
+        const note = noteText.trim();
+        if (!recorded) {
+            await onRecord(targetDocId, note || undefined, recordType);
+            recorded = true;
+        }
+        if (detailSaveAsFact && note && onSavePersonFacts) {
             const newItem: PersonFactItem = {
                 id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                text: noteText.trim(),
+                text: note,
                 category: detailFactCategory,
                 date: toLocalDateKey(new Date()),
             };
-            const targetDocId = current.docId;
-            void (async () => {
-                try {
-                    const baseline = factsReadVerified ? facts : (onLoadPersonFacts ? await onLoadPersonFacts(targetDocId) : []);
-                    const next = [newItem, ...baseline];
-                    await onSavePersonFacts(targetDocId, next);
-                    if (detailAlive && current.docId === targetDocId) {
-                        facts = next;
-                        factsReadVerified = true;
-                        factsError = "";
-                        factsSaveError = "";
-                    }
-                } catch (err) {
-                    if (detailAlive && current.docId === targetDocId) {
-                        factsSaveError = `沉淀事实失败：${requestErrorMessage(err)}`;
-                    }
+            try {
+                const baseline = factsReadVerified ? facts : (onLoadPersonFacts ? await onLoadPersonFacts(targetDocId) : []);
+                const next = [newItem, ...baseline];
+                await onSavePersonFacts(targetDocId, next);
+                if (detailAlive && current.docId === targetDocId) {
+                    facts = next;
+                    factsReadVerified = true;
+                    factsError = "";
+                    factsSaveError = "";
                 }
-            })();
+            } catch (err) {
+                if (detailAlive && current.docId === targetDocId) {
+                    factsSaveError = `沉淀事实失败：${requestErrorMessage(err)}`;
+                }
+                // Interaction is already persisted; keep the draft and let the next submit
+                // retry only fact persistence instead of creating a duplicate interaction.
+                throw err;
+            }
         }
         if (pendingConvertedTopicId && onRemoveTopic) {
             const topicIdToRemove = pendingConvertedTopicId;
             pendingConvertedTopicId = "";
             try {
-                const list = await onRemoveTopic(current.docId, topicIdToRemove);
-                if (detailAlive) {
+                const list = await onRemoveTopic(targetDocId, topicIdToRemove);
+                if (detailAlive && current.docId === targetDocId) {
                     topics = list;
                     onChanged();
                 }
@@ -5291,6 +5295,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     oninput={() => (recorded = false)}
                     disabled={busy}
                     onkeydown={(e) => {
+                        if (e.isComposing || e.keyCode === 229) return;
                         if (e.key === "Enter" || ((e.ctrlKey || e.metaKey) && e.key === "Enter")) {
                             e.preventDefault();
                             if (!busy) void mutate(persistNote);
@@ -5303,7 +5308,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     disabled={busy}
                     onclick={() =>
                         mutate(persistNote)}
-                >{recorded ? text("detailRecorded", "已记录 ✓") : text("detailRecord", "记录")}</button>
+                >{recorded && factsSaveError ? text("detailRetryFactSave", "重试沉淀事实") : recorded ? text("detailRecorded", "已记录 ✓") : text("detailRecord", "记录")}</button>
             </div>
             <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">

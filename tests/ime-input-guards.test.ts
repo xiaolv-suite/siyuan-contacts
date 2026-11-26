@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 /**
  * IME 合成期守卫契约（R18 全生态专项 / R19 固化为回归保护）：
  * 输入框挂载的 Enter/Escape/Arrow 键盘流必须在 isComposing || keyCode === 229 时
- * 整体让路给输入法，防止拼音候选确认键被误判为提交/导航（16 处）。
+ * 整体让路给输入法，防止拼音候选确认键被误判为提交/导航。
  */
 const guard = /(?:e|event)\.isComposing\s*\|\|\s*(?:e|event)\.keyCode === 229/g;
 const read = (rel: string): string => readFileSync(resolve(import.meta.dirname, "..", rel), "utf8");
@@ -40,6 +40,13 @@ test("IME 守卫: PeopleView 移动端与桌面双搜索框让路 (2 处)", () =
     assert.equal(count(read("src/components/people/PeopleView.svelte")), 2);
 });
 
-test("IME 守卫: PersonDetail 七类输入提交让路 (渠道×2/事实/谈资/礼物/纪念日/项目)", () => {
-    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 7);
+test("IME 守卫: PersonDetail 八类输入提交让路 (含互动记一笔)", () => {
+    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 8);
+});
+
+test("IME 守卫: 通用 promptDialog 输入回车/Escape 不吞掉输入法选词", () => {
+    const source = read("src/libs/confirm-dialog.ts");
+    const prompt = source.match(/export function promptDialog\([\s\S]*?(?=\n\/\*\*|\nexport function confirmDialog)/)?.[0];
+    assert.ok(prompt);
+    assert.match(prompt, /e\.isComposing\s*\|\|\s*e\.keyCode === 229/);
 });
