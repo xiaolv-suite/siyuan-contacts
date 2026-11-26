@@ -357,14 +357,25 @@
     border-radius: var(--lv-r-pill, 9999px);
 }
 .lvct-merge__footer {
+    position: sticky;
+    bottom: calc(-1 * var(--lvct-sp-4, 16px));
+    background: var(--lvct-bg-elevated);
+    padding: 10px 0 var(--lvct-sp-4, 16px);
     display: flex;
     gap: 8px;
     justify-content: flex-end;
     margin-top: 8px;
+    border-top: 1px solid var(--lvct-border-subtle);
+    z-index: 2;
 
     button {
         border-radius: var(--lv-r-pill, 9999px);
     }
+}
+:global(html[data-theme-mode="dark"]) .lvct-merge__footer,
+:global(body[data-theme-mode="dark"]) .lvct-merge__footer,
+:global(.theme--dark) .lvct-merge__footer {
+    background: var(--lvct-bg-base);
 }
 @media (max-width: 640px) {
     .lvct-merge__headrow { display: none; }

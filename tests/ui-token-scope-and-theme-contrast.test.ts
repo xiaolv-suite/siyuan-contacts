@@ -108,3 +108,87 @@ test("暗色层级与遮罩守卫：拒绝浑浊棕底、拒绝白字颜色做�
         "移动端 .lvct-people__mobile-bar 必须设置 grid-column: 1 / -1 防止搜索框被挤压",
     );
 });
+
+function parseHexColor(raw: string): [number, number, number] {
+    const hex = raw.trim().replace(/^#/, "");
+    const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+    assert.match(full, /^[0-9a-fA-F]{6}$/, `无效 hex 色值: ${raw}`);
+    const n = Number.parseInt(full, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+    const [r, g, b] = rgb.map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function wcagContrast(hexA: string, hexB: string): number {
+    const l1 = relativeLuminance(parseHexColor(hexA));
+    const l2 = relativeLuminance(parseHexColor(hexB));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function extractRuleTokens(css: string, selectorRegex: RegExp): Record<string, string> {
+    const m = selectorRegex.exec(css);
+    assert.ok(m, `未找到选择器块: ${selectorRegex}`);
+    const openBrace = css.indexOf("{", m.index);
+    assert.ok(openBrace >= 0, `未找到 '{': ${selectorRegex}`);
+    let depth = 0;
+    let end = openBrace;
+    for (let i = openBrace; i < css.length; i++) {
+        if (css[i] === "{") depth++;
+        else if (css[i] === "}") {
+            depth--;
+            if (depth === 0) {
+                end = i;
+                break;
+            }
+        }
+    }
+    const body = css.slice(openBrace + 1, end);
+    const vars: Record<string, string> = {};
+    for (const match of body.matchAll(/(--lvct-btn-primary-[a-z-]+)\s*:\s*([^;}{]+);/gi)) {
+        vars[match[1].trim()] = match[2].trim();
+    }
+    return vars;
+}
+
+test("实心主按钮 WCAG AA 对比度：5 套主题 × 浅/暗 × 普通/hover/active 全部 >= 4.5:1", () => {
+    const compiled = sass.compile(path.join(SRC, "index.scss"), { style: "expanded" }).css;
+    const controls = readSrc("style/_controls.scss");
+    assert.match(controls, /--lvct-btn-primary-bg/, "_controls.scss 主按钮必须消费 --lvct-btn-primary-bg");
+    assert.match(controls, /--lvct-btn-primary-bg-hover/, "_controls.scss 主按钮 hover 必须消费 --lvct-btn-primary-bg-hover");
+    assert.match(controls, /--lvct-btn-primary-bg-active/, "_controls.scss 主按钮 active 必须消费 --lvct-btn-primary-bg-active");
+    assert.match(controls, /--lvct-btn-primary-fg/, "_controls.scss 主按钮前景必须消费 --lvct-btn-primary-fg");
+
+    const blocks: Array<{ label: string; selectorRegex: RegExp }> = [
+        { label: "default light", selectorRegex: /(?:^|\n)\s*\.lvct-tab-root,\s*\n\s*\.lvct-dialog-root,/ },
+        { label: "default dark", selectorRegex: /html\[data-theme-mode="?dark"?\]\s+\.lvct-tab-root,/ },
+        ...(["emerald", "ocean", "violet", "amber", "cognac"] as const).flatMap((scheme) => [
+            { label: `${scheme} light`, selectorRegex: new RegExp(`(?:^|\\n)\\s*\\[data-lvct-theme="?${scheme}"?\\],`) },
+            { label: `${scheme} dark`, selectorRegex: new RegExp(`html\\[data-theme-mode="?dark"?\\]\\s+\\[data-lvct-theme="?${scheme}"?\\],`) },
+        ]),
+    ];
+
+    for (const block of blocks) {
+        const vars = extractRuleTokens(compiled, block.selectorRegex);
+        const fg = vars["--lvct-btn-primary-fg"];
+        assert.ok(fg, `${block.label} 缺少 --lvct-btn-primary-fg`);
+        for (const stateKey of [
+            "--lvct-btn-primary-bg",
+            "--lvct-btn-primary-bg-hover",
+            "--lvct-btn-primary-bg-active",
+        ] as const) {
+            const bg = vars[stateKey];
+            assert.ok(bg, `${block.label} 缺少 ${stateKey}`);
+            const ratio = wcagContrast(bg, fg);
+            assert.ok(
+                ratio >= 4.5,
+                `${block.label} ${stateKey} (${bg} on ${fg}) 对比度 ${ratio.toFixed(2)}:1 < 4.5:1`,
+            );
+        }
+    }
+});

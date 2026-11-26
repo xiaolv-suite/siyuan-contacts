@@ -21,12 +21,12 @@ English | [简体中文](README.md)
 
 ## 🚀 What's New in v0.7.14 (Cumulative Updates)
 
-- **First-Meeting Provenance & Introducer Network**: Tracks "Introduced by whom / Encounter occasion" directed links, rendering radial referral paths in Cytoscape graph view to uncover 1st-degree icebreaking mutual contacts;
-- **30-Second Pre-Meeting Brief Card**: Instant pre-meeting summary compiling shared organizations, recent interactions, social radar metrics, and outstanding promises, copyable as standard Markdown Callouts;
-- **Relationship Thermometer & Proactive Care Radar**: Categorizes contacts into active, cooling, and overdue based on contact cadences; pairs with reciprocity balance for proactive reconnect nudges;
-- **Daily Note Sync Hardening & Null-Safe Probing**: `findDailyNoteDocument` tolerates empty `notebookId` with graceful fallback to workspace-wide probing; `createDailyNote` defaults to native daily notes with double conflict file filtering;
-- **Launchpad Anchor Stabilization**: Jitter-free topbar presence with instant Bento Launchpad access even in single-plugin installations;
-- **Architecture Integrity & Accessible Settings**: Enforces strict CJS non-chunking discipline without runtime dynamic imports; modernizes settings UX per `$ui-checker` 47-point standards.
+- **Refined Dual-Theme Surfaces & WCAG AA Primary Controls**: Unified neutral light/charcoal surface tokens across all top-level and dialog containers, with 5 theme color schemes (`cognac`, `emerald`, `ocean`, `violet`, `amber`) featuring dedicated high-contrast primary button tokens (`>= 4.5:1` across normal, hover, and active states in both light and dark modes), sticky merge-wizard actions, and zero horizontal overflow on mobile;
+- **Primary/Secondary Switch in Contact Merge Wizard**: One-click swap between primary (retained) and secondary (unlinked after merge) contacts in `ContactMergeWizard`, preserving person documents and interaction histories safely;
+- **Lunar Birthdays & Three-Level Region Picker**: Built-in 1900–2100 Chinese lunar calendar reminder engine paired with province/city/district cascading selectors and city/region roster filtering;
+- **Four-Level Folded Daily Note Zone & Unified LifeLog**: Daily note updates write cleanly into the `#### 🐴 小驴记录` folded zone with `findDailyNoteDocument` / `createDailyNote` conflict filtering and unified LifeLog rollback attributes;
+- **Ecosystem Hub Integration**: Direct Launchpad entry to the workbench home, unified notification & activity bus, cancelable `.lv-ai-thinking` AI wait UX (with friendly note-source prompts), and cross-plugin backup/restore;
+- **Zero `:has()` Performance & Startup Hardening**: Strictly `0` `:has()` selectors, `0` `:root` leaks, and `0` `blur(>=15px)` in source and built CSS; O(1) `Set` filtering on document switches and deferred post-ready self-healing.
 
 ---
 

@@ -160,8 +160,8 @@
     transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 .lvct-fu-group__pill--active {
-    background: var(--lv-brand);
-    color: var(--lvct-on-accent);
+    background: var(--lvct-btn-primary-bg);
+    color: var(--lvct-btn-primary-fg);
     opacity: 1;
     font-weight: 600;
 }

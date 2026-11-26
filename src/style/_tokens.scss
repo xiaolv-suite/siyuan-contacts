@@ -25,7 +25,9 @@
 .lvct-dialog-mask,
 .lvct-sheet,
 .lvct-dialog-host,
-.b3-dialog__container.lvct-dialog {
+.lvct-dialog,
+.b3-dialog__container.lvct-dialog,
+.lvct-confirm-dialog-root {
 
     /* ---------- 0. 原始值（Primitive） ----------
      * 原始值只在这一层出现；组件应使用下方语义/组件令牌。保留少量
@@ -110,11 +112,15 @@
 
     /* ---------- 5. 语义色：主色与状态色 ---------- */
     --lvct-accent: var(--lv-brand);
-    /* accent 用于图标/装饰；填充与正文各自采用更高对比度的变体。 */
-    --lvct-accent-fill: var(--lv-brand-hover);
+    /* accent 用于图标/装饰；实心主按钮与强填充采用独立高对比令牌（>= 4.5:1 WCAG AA）。 */
+    --lvct-btn-primary-bg: #C2410C;
+    --lvct-btn-primary-bg-hover: #9A3412;
+    --lvct-btn-primary-bg-active: #7C2D12;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
     --lvct-accent-text: var(--lv-brand);
-    --lvct-accent-hover: var(--lv-brand-hover);
-    --lvct-on-accent: #ffffff;
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-soft: var(--lv-brand-soft);
     --lvct-success: var(--lvct-color-success);
     --lvct-success-soft: rgba(22, 163, 74, 0.10);
@@ -306,7 +312,9 @@
     .lvct-doc-strip,
     .lvct-workbench,
     .lvct-dialog-host,
-    .b3-dialog__container.lvct-dialog {
+    .lvct-dialog,
+    .b3-dialog__container.lvct-dialog,
+    .lvct-confirm-dialog-root {
         --lvct-fs-page-title: 23px;
         --lvct-graph-height: clamp(400px, 58dvh, 640px);
         --lvct-graph-height-expanded: clamp(480px, 76dvh, 800px);
@@ -323,7 +331,9 @@ html[data-theme-mode="dark"] .lvct-workbench,
 html[data-theme-mode="dark"] .lvct-dialog-mask,
 html[data-theme-mode="dark"] .lvct-sheet,
 html[data-theme-mode="dark"] .lvct-dialog-host,
+html[data-theme-mode="dark"] .lvct-dialog,
 html[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
+html[data-theme-mode="dark"] .lvct-confirm-dialog-root,
 body[data-theme-mode="dark"] .lvct-tab-root,
 body[data-theme-mode="dark"] .lvct-dialog-root,
 body[data-theme-mode="dark"] .lvct-doc-strip,
@@ -331,7 +341,9 @@ body[data-theme-mode="dark"] .lvct-workbench,
 body[data-theme-mode="dark"] .lvct-dialog-mask,
 body[data-theme-mode="dark"] .lvct-sheet,
 body[data-theme-mode="dark"] .lvct-dialog-host,
+body[data-theme-mode="dark"] .lvct-dialog,
 body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
+body[data-theme-mode="dark"] .lvct-confirm-dialog-root,
 .theme--dark .lvct-tab-root,
 .theme--dark .lvct-dialog-root,
 .theme--dark .lvct-doc-strip,
@@ -339,7 +351,9 @@ body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
 .theme--dark .lvct-dialog-mask,
 .theme--dark .lvct-sheet,
 .theme--dark .lvct-dialog-host,
-.theme--dark .b3-dialog__container.lvct-dialog {
+.theme--dark .lvct-dialog,
+.theme--dark .b3-dialog__container.lvct-dialog,
+.theme--dark .lvct-confirm-dialog-root {
     --lv-brand: #EA580C;
     --lv-brand-hover: #F97316;
     --lv-brand-soft: color-mix(in srgb, var(--lv-brand) 14%, transparent);
@@ -386,10 +400,14 @@ body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
     --lvct-border-strong: rgba(255, 255, 255, 0.16);
     --lvct-border-hairline: rgba(255, 255, 255, 0.07);
     --lvct-accent: var(--lv-brand);
-    --lvct-accent-fill: var(--lv-brand);
+    --lvct-btn-primary-bg: #C2410C;
+    --lvct-btn-primary-bg-hover: #CC4710;
+    --lvct-btn-primary-bg-active: #9A3412;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
     --lvct-accent-text: #FB923C;
-    --lvct-accent-hover: var(--lv-brand-hover);
-    --lvct-on-accent: #ffffff;
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-soft: var(--lv-brand-soft);
     --lvct-primary: var(--lvct-accent);
     --lvct-r-xs: 6px;
@@ -468,8 +486,14 @@ body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
     .lvct-dialog-mask,
     .lvct-sheet,
     .lvct-dialog-host,
-    .b3-dialog__container.lvct-dialog {
+    .lvct-dialog,
+    .b3-dialog__container.lvct-dialog,
+    .lvct-confirm-dialog-root {
         --lvct-accent: Highlight;
+        --lvct-btn-primary-bg: Highlight;
+        --lvct-btn-primary-bg-hover: Highlight;
+        --lvct-btn-primary-bg-active: Highlight;
+        --lvct-btn-primary-fg: HighlightText;
         --lvct-accent-fill: Highlight;
         --lvct-accent-text: Highlight;
         --lvct-accent-hover: Highlight;
@@ -529,10 +553,18 @@ body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
  * ========================================================================== */
 
 /* ① 翡翠绿 (Emerald Jade) */
-[data-lvct-theme="emerald"] {
+[data-lvct-theme="emerald"],
+[data-lvct-theme="emerald"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #059669;
     --lv-brand-hover: #047857;
     --lv-brand-soft: color-mix(in srgb, #059669 10%, transparent);
+    --lvct-btn-primary-bg: #047857;
+    --lvct-btn-primary-bg-hover: #065F46;
+    --lvct-btn-primary-bg-active: #064E3B;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #059669;
     --lvct-brand-from: #059669;
     --lvct-brand-to: #10B981;
@@ -542,11 +574,21 @@ body[data-theme-mode="dark"] .b3-dialog__container.lvct-dialog,
     --lv-accent-cyan-soft: color-mix(in srgb, #D97706 10%, transparent);
 }
 html[data-theme-mode="dark"] [data-lvct-theme="emerald"],
+html[data-theme-mode="dark"] [data-lvct-theme="emerald"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
 body[data-theme-mode="dark"] [data-lvct-theme="emerald"],
-.theme--dark [data-lvct-theme="emerald"] {
+body[data-theme-mode="dark"] [data-lvct-theme="emerald"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
+.theme--dark [data-lvct-theme="emerald"],
+.theme--dark [data-lvct-theme="emerald"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #10B981;
     --lv-brand-hover: #34D399;
     --lv-brand-soft: color-mix(in srgb, #10B981 15%, transparent);
+    --lvct-btn-primary-bg: #047857;
+    --lvct-btn-primary-bg-hover: #05825E;
+    --lvct-btn-primary-bg-active: #065F46;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #34D399;
     --lvct-brand-from: #10B981;
     --lvct-brand-to: #34D399;
@@ -556,10 +598,18 @@ body[data-theme-mode="dark"] [data-lvct-theme="emerald"],
 }
 
 /* ② 深海蓝 (Deep Ocean Blue) */
-[data-lvct-theme="ocean"] {
+[data-lvct-theme="ocean"],
+[data-lvct-theme="ocean"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #2563EB;
     --lv-brand-hover: #1D4ED8;
     --lv-brand-soft: color-mix(in srgb, #2563EB 10%, transparent);
+    --lvct-btn-primary-bg: #2563EB;
+    --lvct-btn-primary-bg-hover: #1D4ED8;
+    --lvct-btn-primary-bg-active: #1E40AF;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #2563EB;
     --lvct-brand-from: #2563EB;
     --lvct-brand-to: #3B82F6;
@@ -569,11 +619,21 @@ body[data-theme-mode="dark"] [data-lvct-theme="emerald"],
     --lv-accent-cyan-soft: color-mix(in srgb, #0D9488 10%, transparent);
 }
 html[data-theme-mode="dark"] [data-lvct-theme="ocean"],
+html[data-theme-mode="dark"] [data-lvct-theme="ocean"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
 body[data-theme-mode="dark"] [data-lvct-theme="ocean"],
-.theme--dark [data-lvct-theme="ocean"] {
+body[data-theme-mode="dark"] [data-lvct-theme="ocean"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
+.theme--dark [data-lvct-theme="ocean"],
+.theme--dark [data-lvct-theme="ocean"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #3B82F6;
     --lv-brand-hover: #60A5FA;
     --lv-brand-soft: color-mix(in srgb, #3B82F6 15%, transparent);
+    --lvct-btn-primary-bg: #2563EB;
+    --lvct-btn-primary-bg-hover: #2B6AEF;
+    --lvct-btn-primary-bg-active: #1D4ED8;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #60A5FA;
     --lvct-brand-from: #3B82F6;
     --lvct-brand-to: #60A5FA;
@@ -583,10 +643,18 @@ body[data-theme-mode="dark"] [data-lvct-theme="ocean"],
 }
 
 /* ③ 极光紫 (Royal Amethyst) */
-[data-lvct-theme="violet"] {
+[data-lvct-theme="violet"],
+[data-lvct-theme="violet"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #7C3AED;
     --lv-brand-hover: #6D28D9;
     --lv-brand-soft: color-mix(in srgb, #7C3AED 10%, transparent);
+    --lvct-btn-primary-bg: #7C3AED;
+    --lvct-btn-primary-bg-hover: #6D28D9;
+    --lvct-btn-primary-bg-active: #5B21B6;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #7C3AED;
     --lvct-brand-from: #7C3AED;
     --lvct-brand-to: #9366F2;
@@ -596,11 +664,21 @@ body[data-theme-mode="dark"] [data-lvct-theme="ocean"],
     --lv-accent-cyan-soft: color-mix(in srgb, #0284C7 10%, transparent);
 }
 html[data-theme-mode="dark"] [data-lvct-theme="violet"],
+html[data-theme-mode="dark"] [data-lvct-theme="violet"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
 body[data-theme-mode="dark"] [data-lvct-theme="violet"],
-.theme--dark [data-lvct-theme="violet"] {
+body[data-theme-mode="dark"] [data-lvct-theme="violet"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
+.theme--dark [data-lvct-theme="violet"],
+.theme--dark [data-lvct-theme="violet"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #9366F2;
     --lv-brand-hover: #A78BFA;
     --lv-brand-soft: color-mix(in srgb, #9366F2 15%, transparent);
+    --lvct-btn-primary-bg: #7C3AED;
+    --lvct-btn-primary-bg-hover: #8548F0;
+    --lvct-btn-primary-bg-active: #6D28D9;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #A78BFA;
     --lvct-brand-from: #9366F2;
     --lvct-brand-to: #A78BFA;
@@ -610,10 +688,18 @@ body[data-theme-mode="dark"] [data-lvct-theme="violet"],
 }
 
 /* ④ 暗金落叶 (Amber Gold) */
-[data-lvct-theme="amber"] {
+[data-lvct-theme="amber"],
+[data-lvct-theme="amber"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #D97706;
     --lv-brand-hover: #B45309;
     --lv-brand-soft: color-mix(in srgb, #D97706 10%, transparent);
+    --lvct-btn-primary-bg: #B45309;
+    --lvct-btn-primary-bg-hover: #92400E;
+    --lvct-btn-primary-bg-active: #78350F;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #B45309;
     --lvct-brand-from: #D97706;
     --lvct-brand-to: #F59E0B;
@@ -623,11 +709,21 @@ body[data-theme-mode="dark"] [data-lvct-theme="violet"],
     --lv-accent-cyan-soft: color-mix(in srgb, #0284C7 10%, transparent);
 }
 html[data-theme-mode="dark"] [data-lvct-theme="amber"],
+html[data-theme-mode="dark"] [data-lvct-theme="amber"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
 body[data-theme-mode="dark"] [data-lvct-theme="amber"],
-.theme--dark [data-lvct-theme="amber"] {
+body[data-theme-mode="dark"] [data-lvct-theme="amber"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
+.theme--dark [data-lvct-theme="amber"],
+.theme--dark [data-lvct-theme="amber"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #F59E0B;
     --lv-brand-hover: #FBBF24;
     --lv-brand-soft: color-mix(in srgb, #F59E0B 15%, transparent);
+    --lvct-btn-primary-bg: #B45309;
+    --lvct-btn-primary-bg-hover: #BA570A;
+    --lvct-btn-primary-bg-active: #92400E;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #FBBF24;
     --lvct-brand-from: #F59E0B;
     --lvct-brand-to: #FBBF24;
@@ -637,10 +733,18 @@ body[data-theme-mode="dark"] [data-lvct-theme="amber"],
 }
 
 /* ⑤ 暖干邑 (Warm Cognac / Terracotta) */
-[data-lvct-theme="cognac"] {
+[data-lvct-theme="cognac"],
+[data-lvct-theme="cognac"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #C2410C;
     --lv-brand-hover: #9A3412;
     --lv-brand-soft: color-mix(in srgb, #C2410C 10%, transparent);
+    --lvct-btn-primary-bg: #C2410C;
+    --lvct-btn-primary-bg-hover: #9A3412;
+    --lvct-btn-primary-bg-active: #7C2D12;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #C2410C;
     --lvct-brand-from: #C2410C;
     --lvct-brand-to: #EA580C;
@@ -650,11 +754,21 @@ body[data-theme-mode="dark"] [data-lvct-theme="amber"],
     --lv-accent-cyan-soft: color-mix(in srgb, #0284C7 10%, transparent);
 }
 html[data-theme-mode="dark"] [data-lvct-theme="cognac"],
+html[data-theme-mode="dark"] [data-lvct-theme="cognac"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
 body[data-theme-mode="dark"] [data-lvct-theme="cognac"],
-.theme--dark [data-lvct-theme="cognac"] {
+body[data-theme-mode="dark"] [data-lvct-theme="cognac"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root),
+.theme--dark [data-lvct-theme="cognac"],
+.theme--dark [data-lvct-theme="cognac"] :is(.lvct-tab-root, .lvct-dialog-root, .lvct-doc-strip, .lvct-workbench, .lvct-dialog-mask, .lvct-sheet, .lvct-dialog-host, .lvct-dialog, .b3-dialog__container.lvct-dialog, .lvct-confirm-dialog-root) {
     --lv-brand: #EA580C;
     --lv-brand-hover: #F97316;
     --lv-brand-soft: color-mix(in srgb, #EA580C 14%, transparent);
+    --lvct-btn-primary-bg: #C2410C;
+    --lvct-btn-primary-bg-hover: #CC4710;
+    --lvct-btn-primary-bg-active: #9A3412;
+    --lvct-btn-primary-fg: #ffffff;
+    --lvct-accent-fill: var(--lvct-btn-primary-bg);
+    --lvct-accent-hover: var(--lvct-btn-primary-bg-hover);
+    --lvct-on-accent: var(--lvct-btn-primary-fg);
     --lvct-accent-text: #FB923C;
     --lvct-brand-from: #EA580C;
     --lvct-brand-to: #F97316;

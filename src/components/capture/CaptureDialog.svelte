@@ -567,9 +567,9 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
             </span>
         </nav>
         <p class="ft__smaller ft__on-surface lvct-form__hint">
-            {text("captureSourceNote", "笔记：")}{preview.docName || docId}
+            {text("captureSourceNote", "笔记：")}{preview.docName || text("captureCurrentNote", "当前笔记")}
         </p>
-        <p class="ft__smaller">{text("captureSourceNoteDesc", "来源 {docId} · 双链按文档 ID 核对。保留原文，仅追加/更新插件标记区块。", { docId })}</p>
+        <p class="ft__smaller">{text("captureSourceNoteDesc", "基于当前笔记双链自动核对联系人；保留原文，仅追加或更新插件标记区块。")}</p>
 
         {#if step === 1}
         <div id="lvct-capture-panel-1" role="region" aria-labelledby="lvct-capture-step-1">
