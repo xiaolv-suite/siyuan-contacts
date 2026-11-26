@@ -216,7 +216,7 @@ test("需求1：兼容旧自由文本无损回显与 IAL 序列化往返", () =>
  * 2. 人物详情页 4 段排序、更多资料默认展开 & 共同背景限行
  * ========================================================================== */
 
-test("需求2：人物详情 4 段严格顺序、更多资料默认展开且记忆折叠、共同背景默认限 1–2 行可展开", () => {
+test("需求2：人物详情 4 页签严格分流（概览 65/35 + 互动与跟进 + 往来与档案 + 关系网）、更多资料默认展开且记忆折叠、共同背景默认限 1–2 行可展开", () => {
     assert.ok(DETAIL_SECTION_KEYS.includes("advanced"));
     const defaultPrefs = normalizeViewPreferences({});
     assert.equal(defaultPrefs.detailCollapsedSections.advanced, undefined, "首次打开「更多资料」应默认展开（不置 true）");
@@ -224,25 +224,26 @@ test("需求2：人物详情 4 段严格顺序、更多资料默认展开且记�
     assert.equal(collapsedPrefs.detailCollapsedSections.advanced, true, "用户手动折叠后应尊重本地折叠记忆");
 
     const detailSrc = readFileSync(path.join(ROOT, "src/components/people/PersonDetail.svelte"), "utf8");
-    const idx1 = detailSrc.indexOf('data-detail-section="1"');
-    const idx2 = detailSrc.indexOf('data-detail-section="2"');
-    const idx3 = detailSrc.indexOf('data-detail-section="3"');
-    const idx4 = detailSrc.indexOf('data-detail-section="4"');
-    assert.ok(idx1 > 0 && idx1 < idx2 && idx2 < idx3 && idx3 < idx4, "详情概览必须严格按 1 -> 2 -> 3 -> 4 四段排列");
+    const idxOverview = detailSrc.indexOf('id="lvct-detail-panel-overview"');
+    const idxActivity = detailSrc.indexOf('id="lvct-detail-panel-activity"');
+    const idxRecords = detailSrc.indexOf('id="lvct-detail-panel-records"');
+    const idxRelations = detailSrc.indexOf('id="lvct-detail-panel-relations"');
+    assert.ok(idxOverview > 0 && idxOverview < idxActivity && idxActivity < idxRecords && idxRecords < idxRelations,
+        "详情页必须严格按 概览 -> 互动与跟进 -> 往来与档案 -> 关系网 四页签顺序组织");
 
-    const sec1 = detailSrc.slice(idx1, idx2);
-    const sec2 = detailSrc.slice(idx2, idx3);
-    const sec3 = detailSrc.slice(idx3, idx4);
-    const sec4 = detailSrc.slice(idx4);
+    const overviewPanel = detailSrc.slice(idxOverview, idxActivity);
+    const activityPanel = detailSrc.slice(idxActivity, idxRecords);
+    const recordsPanel = detailSrc.slice(idxRecords, idxRelations);
+    const relationsPanel = detailSrc.slice(idxRelations);
 
-    assert.ok(sec1.includes("<PersonAliases") && sec1.includes("<RelationshipLabels") && sec1.includes("orgSectionSupported") && sec1.includes("<FamilyKinshipTree"),
-        "① 段必须包含个人本体、别名、关系称谓、组织归属、家庭亲属");
-    assert.ok(sec2.includes("<RegionPicker") && sec2.includes("lvct-origin-section") && sec2.includes("<PersonOrgCommonSection") && sec2.includes("lvct-detail__person-note"),
-        "② 段必须包含通讯、常住地/籍贯、初识溯源、共同背景与偏好备注");
-    assert.ok(sec3.includes("lvct-detail__relationship-snapshot") && sec3.includes("记一笔互动") && sec3.includes("followUpSupported") && sec3.includes("<ExchangeLedger"),
-        "③ 段必须包含关系摘要、记互动、跟进、节奏、纪念日、承诺与账本");
-    assert.ok(sec4.includes("lvct-detail__projects") && sec4.includes('open={!isSectionCollapsed("advanced")}'),
-        "④ 段必须包含协作项目与默认展开且记忆折叠态的「更多资料与扩展记录」");
+    assert.ok(overviewPanel.includes("lvct-detail__overview-split") && overviewPanel.includes("lvct-detail__overview-main") && overviewPanel.includes("lvct-detail__overview-rail"),
+        "概览页签必须包含 65/35 主次分栏");
+    assert.ok(activityPanel.includes("followUpSupported") && activityPanel.includes("cadenceSupported"),
+        "互动与跟进页签必须包含互动时间线、跟进计划与联系节奏");
+    assert.ok(recordsPanel.includes("<ExchangeLedger") && recordsPanel.includes("<RegionPicker") && recordsPanel.includes("lvct-origin-section") && recordsPanel.includes("lvct-detail__person-note") && recordsPanel.includes("lvct-detail__projects") && recordsPanel.includes('open={!isSectionCollapsed("advanced")}'),
+        "往来与档案页签必须包含人情账本、常住地/籍贯、初识溯源、个人备注、协作项目与默认展开的更多资料");
+    assert.ok(relationsPanel.includes("<PersonRelationsTab") && relationsPanel.includes("<PersonAliases") && relationsPanel.includes("<RelationshipLabels") && relationsPanel.includes("orgSectionSupported") && relationsPanel.includes("<FamilyKinshipTree") && relationsPanel.includes("<PersonOrgCommonSection"),
+        "关系网页签必须包含双向关联人物、别名、关系称谓、组织归属、家庭亲属与共同背景");
 
     const commonSrc = readFileSync(path.join(ROOT, "src/components/people/detail/PersonOrgCommonSection.svelte"), "utf8");
     assert.match(commonSrc, /DEFAULT_PREVIEW_PEERS\s*=\s*2/);

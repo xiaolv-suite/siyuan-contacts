@@ -2257,8 +2257,20 @@
                 </button>
             {/if}
 
-            {@render viewMenuControl()}
-            {@render filterControls()}
+            <select
+                class="b3-select lvct-people__sort-select"
+                bind:value={sortMode}
+                aria-label={text("peopleSortLabel", "排序方式")}
+                title={text("peopleSortLabel", "排序方式")}
+                onchange={() => (visibleCount = PAGE_SIZE)}
+            >
+                <option value="name">{text("peopleSortName", "按姓名")}</option>
+                <option value="group">{text("peopleSortGroup", "按分组")}</option>
+                <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
+                <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? "按最近互动（读取失败）" : recentState === "loading" ? "按最近互动（读取中）" : text("peopleSortRecent", "按最近互动")}</option>
+                <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? "按交往密度（读取失败）" : recentState === "loading" ? "按交往密度（读取中）" : text("peopleSortFrequency", "按交往密度")}</option>
+                <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
+            </select>
 
             <span class="lvct-people__viewtoggle" class:lvct-people__viewtoggle--dual={viewMode === "cards"}>
                 {#if viewMode === "cards"}
@@ -2342,8 +2354,8 @@
 
             <button
                 type="button"
-                class="b3-button b3-button--outline lvct-people__narrow-filter-btn"
-                class:lvct-people__narrow-filter-btn--active={narrowDrawerOpen || conditionChips.length > 0 || activeLetterFilter !== ""}
+                class="b3-button b3-button--outline lvct-people__narrow-filter-btn lvct-people__filter-toggle-btn"
+                class:lvct-people__narrow-filter-btn--active={narrowDrawerOpen || conditionChips.length > 0 || activeLetterFilter !== "" || isExtraFilterActive(extraFilter)}
                 aria-expanded={narrowDrawerOpen}
                 onclick={() => (narrowDrawerOpen = !narrowDrawerOpen)}
             >
@@ -2490,26 +2502,33 @@
         {/if}
     {/snippet}
 
-    <!-- 拼音首字母 A-Z 跳跃索引条（桌面常驻，窄屏/手机端收进筛选抽屉） -->
-    {#if !isMobile}
-        {@render alphabetBarBlock()}
-    {/if}
-    {#if !isMobile && localViews.length > 0}
-        <div class="lvct-people__savedviews" aria-label="已保存视图">
-            <span class="lvct-people__savedviews-label">已保存视图</span>
-            {#each localViews.slice(0, 3) as view (view.id)}
-                <button
-                    type="button"
-                    class="lvct-people__savedview"
-                    class:lvct-people__savedview--active={currentViewId === view.id}
-                    aria-pressed={currentViewId === view.id}
-                    title={`应用视图 ${view.name}`}
-                    onclick={() => applySavedView(view)}
-                >{view.name}</button>
-            {/each}
-            <button type="button" class="b3-button b3-button--text lvct-people__savedviews-manage" onclick={() => (viewsOpen = true)}>
-                管理视图
-            </button>
+    <!-- 拼音首字母 A-Z、已保存视图与标签筛选：按需展开于筛选抽屉中，保持默认顶栏清爽 2 层 -->
+    {#if !isMobile && narrowDrawerOpen}
+        <div class="lvct-people__filter-drawer" role="region" aria-label="展开筛选与视图选项">
+            <div class="lvct-people__filter-drawer-row">
+                {@render viewMenuControl()}
+                {@render filterControls()}
+                {#if localViews.length > 0}
+                    <div class="lvct-people__savedviews" aria-label="已保存视图">
+                        <span class="lvct-people__savedviews-label">已保存视图</span>
+                        {#each localViews.slice(0, 3) as view (view.id)}
+                            <button
+                                type="button"
+                                class="lvct-people__savedview"
+                                class:lvct-people__savedview--active={currentViewId === view.id}
+                                aria-pressed={currentViewId === view.id}
+                                title={`应用视图 ${view.name}`}
+                                onclick={() => applySavedView(view)}
+                            >{view.name}</button>
+                        {/each}
+                        <button type="button" class="b3-button b3-button--text lvct-people__savedviews-manage" onclick={() => (viewsOpen = true)}>
+                            管理视图
+                        </button>
+                    </div>
+                {/if}
+            </div>
+            {@render alphabetBarBlock()}
+            {@render tagFiltersBlock()}
         </div>
     {/if}
     {#if isMobile && mobileSheetOpen}
@@ -2608,10 +2627,6 @@
             <span style="flex:1"></span>
             <button type="button" class="lvct-people__filter-clear" onclick={clearAllConditions}>清除全部</button>
         </div>
-    {/if}
-
-    {#if !isMobile}
-        {@render tagFiltersBlock()}
     {/if}
 
     {#if selectedIds.length > 0}

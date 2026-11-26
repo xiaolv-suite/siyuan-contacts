@@ -108,32 +108,34 @@
         transform: translateY(1.5px) scale(0.985);
     }
 
-    /* 主按钮（无修饰类的填充按钮）：克制柔和阴影 + 悬停微上浮 + 独立高对比填充/前景令牌 (>= 4.5:1) */
+    /* 主按钮（无修饰类的填充按钮）：扁平沉静石墨，无阴影与渐变 */
     .b3-button:not(.b3-button--outline):not(.b3-button--cancel):not(.b3-button--text),
     .lvct-btn--primary {
         background: var(--lvct-btn-primary-bg);
         color: var(--lvct-btn-primary-fg);
-        border: none;
-        box-shadow: 0 1px 2px color-mix(in srgb, var(--lvct-btn-primary-bg) 22%, transparent);
+        border: 1px solid var(--lvct-btn-primary-bg);
+        box-shadow: none;
 
         &:hover:not(:disabled) {
-            box-shadow: 0 3px 10px color-mix(in srgb, var(--lvct-btn-primary-bg) 28%, transparent);
+            box-shadow: none;
             background: var(--lvct-btn-primary-bg-hover);
+            border-color: var(--lvct-btn-primary-bg-hover);
             color: var(--lvct-btn-primary-fg);
-            transform: translateY(-1px);
+            transform: none;
             filter: none;
         }
 
         &:active:not(:disabled) {
             box-shadow: none;
             background: var(--lvct-btn-primary-bg-active);
+            border-color: var(--lvct-btn-primary-bg-active);
             color: var(--lvct-btn-primary-fg);
-            transform: translateY(1.5px) scale(0.985);
+            transform: none;
             filter: none;
         }
     }
 
-    /* 次按钮：表面底 + 清晰中性描边 */
+    /* 次按钮：纯白表面 + 极细中性描边，无位移跳跃 */
     .b3-button--outline {
         background: var(--lvct-bg-surface);
         color: var(--lvct-text-1);
@@ -144,15 +146,15 @@
 
         &:hover:not(:disabled) {
             background: var(--lvct-bg-hover);
-            border-color: color-mix(in srgb, var(--lvct-text-2) 32%, transparent);
+            border-color: var(--lvct-border-strong);
             color: var(--lvct-text-1);
-            transform: translateY(-1px);
+            transform: none;
         }
 
         &:active:not(:disabled) {
             background: var(--lvct-bg-active);
             box-shadow: none;
-            transform: translateY(1.5px) scale(0.985);
+            transform: none;
         }
     }
 

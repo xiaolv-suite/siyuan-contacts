@@ -740,7 +740,7 @@
     class:lvct-workbench--keyboard-open={keyboardOpen}
     class:lvct-workbench--hide-bottom-nav={shouldHideBottomNav}
     data-narrow={isMobile ? "true" : undefined}
-    data-lvct-theme={currentPreferences.themeScheme || "cognac"}
+    data-lvct-theme={currentPreferences.themeScheme && currentPreferences.themeScheme !== "cognac" ? currentPreferences.themeScheme : undefined}
     bind:this={workbenchElement}
 >
     {#if isMobile}

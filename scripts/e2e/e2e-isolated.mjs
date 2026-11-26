@@ -368,7 +368,7 @@ async function main() {
             "组织人脉全貌必须真实显示 共 1 名成员 及 王浩然");
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03-orgs-view.png") });
 
-        // 4. 校验「人物详情 -> 组织归属」
+        // 4. 校验「人物详情 -> 4 页签分流与 65/35 概览」
         await peopleNav.click();
         const detailTrigger = page.locator('button[aria-label="查看 王浩然 的详情"]').first();
         await detailTrigger.waitFor({ state: "visible", timeout: 10000 });
@@ -376,6 +376,23 @@ async function main() {
 
         const personDetail = page.locator('.lvct-detail').first();
         await personDetail.waitFor({ state: "visible", timeout: 15000 });
+
+        // 4a. 校验概览 65/35 分栏与 4 个一级页签
+        const tabCheck = await personDetail.evaluate((el) => ({
+            tabs: [...el.querySelectorAll('[role="tab"]')].map((t) => t.id),
+            hasSplit: Boolean(el.querySelector(".lvct-detail__overview-split")),
+            hasMain: Boolean(el.querySelector(".lvct-detail__overview-main")),
+            hasRail: Boolean(el.querySelector(".lvct-detail__overview-rail")),
+        }));
+        assert.deepEqual(
+            tabCheck.tabs,
+            ["lvct-detail-tab-overview", "lvct-detail-tab-activity", "lvct-detail-tab-records", "lvct-detail-tab-relations"],
+            `人物详情必须呈 4 个一级页签: ${JSON.stringify(tabCheck.tabs)}`,
+        );
+        assert.ok(tabCheck.hasSplit && tabCheck.hasMain && tabCheck.hasRail, "概览必须包含 65/35 主次分栏");
+
+        // 切至「关系网」页签校验组织归属
+        await personDetail.locator("#lvct-detail-tab-relations").click();
         const orgSection = personDetail.locator('section.lvct-detail__section').filter({ hasText: "组织归属" }).first();
         await orgSection.waitFor({ state: "visible", timeout: 10000 });
         await waitUntil(async () => {
@@ -392,23 +409,11 @@ async function main() {
         await pause(150);
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03c-person-detail-org-memberships.png") });
 
-        // 4b. 校验 Wave 3 五项一线反馈：4 段排序 + 更多资料默认展开 + 省市区三级联动 + 协作项目落盘思源文档
-        console.log("  🧭 校验人物详情 4 段排序、更多资料默认展开、省市区三级联动与协作项目落盘...");
-        const stageBoxes = await personDetail.evaluate((el) => {
-            const secs = [1, 2, 3, 4].map((n) => el.querySelector(`[data-detail-section="${n}"]`));
-            const adv = el.querySelector("details.lvct-detail__advanced");
-            return {
-                foundAll: secs.every(Boolean),
-                tops: secs.map((s) => s?.getBoundingClientRect().top ?? -1),
-                advancedOpen: Boolean(adv?.hasAttribute("open")),
-            };
-        });
-        assert.ok(stageBoxes.foundAll, "人物详情必须渲染 data-detail-section 1..4 四个逻辑段落");
-        assert.ok(
-            stageBoxes.tops[0] < stageBoxes.tops[1] && stageBoxes.tops[1] < stageBoxes.tops[2] && stageBoxes.tops[2] < stageBoxes.tops[3],
-            `人物详情 4 段必须严格按 1->2->3->4 顺序排列: ${JSON.stringify(stageBoxes.tops)}`,
-        );
-        assert.ok(stageBoxes.advancedOpen, "人物详情「更多资料与扩展记录」首次打开必须默认展开");
+        // 4b. 切至「往来与档案」页签校验更多资料默认展开 + 省市区三级联动 + 协作项目落盘思源文档
+        console.log("  🧭 校验往来与档案页签、更多资料默认展开、省市区三级联动与协作项目落盘...");
+        await personDetail.locator("#lvct-detail-tab-records").click();
+        const advOpen = await personDetail.evaluate((el) => Boolean(el.querySelector("details.lvct-detail__advanced")?.hasAttribute("open")));
+        assert.ok(advOpen, "人物详情「更多资料与扩展记录」首次打开必须默认展开");
 
         // 操作省市区三级联动选择器：常住地选 四川省 -> 成都市 -> 高新区；籍贯选 四川省 -> 泸州市
         const editLocBtn = personDetail.locator('button').filter({ hasText: "编辑地区" }).first();
@@ -436,11 +441,11 @@ async function main() {
         } catch (err) {
             throw new Error(`${err.message}\n[LocationsBoxText]\n${lastLocBoxText}`);
         }
-        // 核验头部城市徽章显示成都而非四川或泸州
+        // 核验头部城市定位显示成都而非四川或泸州
         const headerText = await personDetail.locator('.lvct-detail__header').innerText();
         assert.ok(headerText.includes("成都") && !headerText.includes("泸州"), `同城城市标签应精确为成都（非籍贯泸州）: ${headerText}`);
 
-        // 在第 4 段「协作项目与主题」新增项目并验证落盘至思源 .sy 文档
+        // 在「往来与档案」新增协作项目并验证落盘至思源 .sy 文档
         const projInput = personDetail.locator('input[aria-label="项目或主题名称"]').first();
         await projInput.scrollIntoViewIfNeeded();
         await projInput.fill("Wave3 协同验证项目");
