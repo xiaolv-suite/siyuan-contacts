@@ -3830,7 +3830,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </button>
                 {/if}
                 {#if current.isSelf}
-                    <span class="lvct-chip lvct-bucket--today">本人</span>
+                    <span class="lvct-chip lvct-chip--group">本人</span>
                 {/if}
                 {#if relationshipHealth.level !== "unknown"}
                     <span class={`lvct-heat ${heatLevelColorClass(relationshipHealth.level)}`} style="font-size: 11px; padding: 2px 7px; border-radius: 9999px;">
@@ -4247,7 +4247,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     {#if membership.title}<span class="ft__smaller"> · {membership.title}</span>{/if}
                                 </span>
                                 <div class="lvct-detail__org-badges">
-                                    <span class="lvct-chip {membership.status === "former" ? "lvct-bucket--stale" : "lvct-bucket--today"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: effKind })}</span>
+                                    <span class="lvct-chip {membership.status === "former" ? "lvct-chip--muted" : "lvct-chip--success"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: effKind })}</span>
                                     {#if membership.removed}<span class="lvct-chip lvct-bucket--stale">组织已移除</span>
                                     {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipArchived", "组织已归档")}</span>{/if}
                                     {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipUnreachable", "组织待核实")}</span>{/if}
@@ -4929,7 +4929,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {/if}
                     <h4 style="margin: 0;">个人备注</h4>
                 </div>
-                {#if personNoteSaved}<span class="lvct-chip lvct-bucket--today">已保存</span>{/if}
+                {#if personNoteSaved}<span class="lvct-chip lvct-chip--success">已保存</span>{/if}
             </div>
             {#if !isSectionCollapsed("notes")}
                 <p class="ft__smaller ft__on-surface" style="margin: 4px 0 6px 0;">记录特殊情况、偏好或下次见面要注意的事。写入该人物文档，不计入互动次数。</p>

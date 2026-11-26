@@ -1244,12 +1244,12 @@
                         "text-outline-color": palette.surface,
                         "text-valign": "bottom",
                         "text-margin-y": 4,
-                        /* UX-02.4 表面色描边环 + 同色 underlay 光晕 */
+                        /* UX-02.4 表面色描边环 + 克制同色微晕 */
                         "border-width": 2,
                         "border-color": palette.surface,
                         "underlay-color": palette.focus,
-                        "underlay-opacity": 0.16,
-                        "underlay-padding": 6,
+                        "underlay-opacity": 0.08,
+                        "underlay-padding": 4,
                         "underlay-shape": "ellipse",
                     },
                 },
@@ -1307,8 +1307,8 @@
                 { selector: ".lvct-graph-focus", style: { "border-color": "data(themeFocus)", "border-width": 4 } },
                 { selector: "node.lvct-graph-neighbor-focus", style: { "border-width": 3, "border-color": palette.focus, "underlay-opacity": 0.28 } },
                 { selector: "edge.lvct-graph-neighbor-focus", style: { width: 3.5, "line-color": palette.focus, opacity: 1, "z-index": 5 } },
-                { selector: "node.lvct-graph-path-highlight", style: { "border-color": "#ea580c", "border-width": 4, "underlay-color": "#ea580c", "underlay-opacity": 0.35, "underlay-padding": 8, "z-index": 20 } },
-                { selector: "edge.lvct-graph-path-highlight", style: { "line-color": "#ea580c", width: 4.5, "target-arrow-color": "#ea580c", opacity: 1, "z-index": 20 } },
+                { selector: "node.lvct-graph-path-highlight", style: { "border-color": palette.focus, "border-width": 3, "underlay-color": palette.focus, "underlay-opacity": 0.25, "underlay-padding": 6, "z-index": 20 } },
+                { selector: "edge.lvct-graph-path-highlight", style: { "line-color": palette.focus, width: 4, "target-arrow-color": palette.focus, opacity: 1, "z-index": 20 } },
                 /* B14.6：组织节点方形、成员边虚线——与 related 边视觉分源 */
                 { selector: 'node[kind = "org"]', style: { shape: "round-rectangle" } },
                 { selector: 'edge[kind = "member"]', style: { "line-style": "dashed" } },
@@ -1610,13 +1610,17 @@
         align-items: center;
         gap: 2px;
         padding: 3px;
-        border: 1px solid var(--lvct-color-border-200);
+        border: 1px solid var(--lvct-border-subtle);
         border-radius: var(--lv-r-pill, 9999px);
-        background: var(--lvct-bg-app);
+        background: var(--lvct-surface-inset);
     }
     .lvct-graph-toolbar__actions > [role="group"] > .b3-button {
-        min-height: var(--lvct-touch-min);
+        min-height: var(--lvct-control-h-small);
         border-radius: var(--lv-r-pill, 9999px);
+        border-color: transparent;
+        background: transparent;
+        color: var(--lvct-text-2);
+        box-shadow: none;
         transition:
             background var(--lvct-dur-fast) var(--lvct-ease),
             border-color var(--lvct-dur-fast) var(--lvct-ease),
@@ -1624,10 +1628,11 @@
             transform var(--lvct-dur-fast) var(--lvct-ease);
     }
     .lvct-graph-toolbar__actions > [role="group"] > .b3-button[aria-pressed="true"] {
-        border-color: var(--lv-brand);
-        background: var(--lv-brand);
-        color: var(--lvct-on-accent);
+        border-color: var(--lvct-border-subtle);
+        background: var(--lvct-bg-surface);
+        color: var(--lvct-accent-text);
         font-weight: var(--lvct-fw-medium);
+        box-shadow: var(--lvct-shadow-1);
     }
     .lvct-graph-toolbar__actions > [role="group"] > .b3-button:focus-visible {
         outline: 2px solid var(--lvct-accent);

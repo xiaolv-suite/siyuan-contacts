@@ -841,7 +841,7 @@
                                     <div class="fn__flex-1">
                                         <strong>{membership.orgName}</strong>
                                         <span class="ft__smaller ft__on-surface"> · {affiliationLabel(membership.affiliationKind ?? (membership.orgName === "家庭" ? "family" : undefined))}</span>
-                                        <span class="lvct-chip {membership.status === "former" ? "lvct-bucket--stale" : "lvct-bucket--today"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: membership.affiliationKind ?? (membership.orgName === "家庭" ? "family" : undefined) })}</span>
+                                        <span class="lvct-chip {membership.status === "former" ? "lvct-chip--muted" : "lvct-chip--success"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: membership.affiliationKind ?? (membership.orgName === "家庭" ? "family" : undefined) })}</span>
                                         {#if membership.removed}<span class="lvct-chip lvct-bucket--stale">组织已移除</span>
                                         {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">组织已归档</span>{/if}
                                         {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">组织待核实</span>{/if}

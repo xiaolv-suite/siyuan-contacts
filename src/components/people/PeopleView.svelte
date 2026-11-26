@@ -3059,7 +3059,7 @@
                                 <button class="b3-button b3-button--outline" onclick={() => { dupOpen = false; onOpenDetail(pair.b); }}>查看 {pair.b.name}</button>
                             </div>
                             <div class="lvct-dup__actions">
-                                <button class="b3-button b3-button--cancel" onclick={() => (mergeTarget = pair)}>合并此对</button>
+                                <button class="b3-button b3-button--primary" onclick={() => (mergeTarget = pair)}>合并此对</button>
                             </div>
                         </div>
                     {/each}
