@@ -52,7 +52,7 @@
     import OccasionsHubDialog from "../people/OccasionsHubDialog.svelte";
     import { translateText } from "../../domain/translation";
     import { useCloseGuard } from "../close-guard";
-    import { onDestroy } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { confirmDialog } from "../../libs/confirm-dialog";
 import type { RelationshipHeatLevel } from "../../domain/cadence";
@@ -120,6 +120,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let refreshing = $state(false);
     let bridge = $state(detectCheckinBridge());
     let quickPersonId = $state("");
+    let quickInputEl = $state<HTMLInputElement | null>(null);
     let quickNote = $state("");
     let quickBusy = $state(false);
     let quickDoneId = $state("");
@@ -910,6 +911,20 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         quickPersonId = person.itemId;
         quickNote = "";
         quickError = "";
+        await tick();
+        if (alive && quickPersonId === person.itemId) quickInputEl?.focus();
+    }
+
+    function handleQuickRecordKeydown(event: KeyboardEvent, person: ContactSummary): void {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter") {
+            event.preventDefault();
+            if (!quickBusy) void recordQuick(person);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!quickBusy) void cancelQuickRecord();
+        }
     }
 
     async function cancelQuickRecord(): Promise<void> {
@@ -1843,7 +1858,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                                 </button>
                                 {#if quickPersonId === item.person.itemId}
                                     <div class="lvct-dash__quick-form">
-                                        <input class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "与{name}互动的备注", { name: item.person.name })} placeholder={text("dashQuickNotePlaceholder", "备注（可选）")} bind:value={quickNote} disabled={quickBusy} />
+                                        <input bind:this={quickInputEl} class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "与{name}互动的备注", { name: item.person.name })} placeholder={text("dashQuickNotePlaceholder", "备注（可选）")} bind:value={quickNote} onkeydown={(event) => handleQuickRecordKeydown(event, item.person)} disabled={quickBusy} />
                                         <button type="button" class="b3-button b3-button--text" onclick={() => void recordQuick(item.person)} disabled={quickBusy}>{quickBusy ? text("dashRecording", "记录中…") : text("dashRecord", "记录")}</button>
                                         <button type="button" class="b3-button b3-button--cancel" onclick={() => void cancelQuickRecord()} disabled={quickBusy}>{text("dashCancel", "取消")}</button>
                                     </div>
