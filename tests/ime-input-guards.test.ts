@@ -50,3 +50,15 @@ test("IME 守卫: 通用 promptDialog 输入回车/Escape 不吞掉输入法选�
     assert.ok(prompt);
     assert.match(prompt, /e\.isComposing\s*\|\|\s*e\.keyCode === 229/);
 });
+
+
+test("久未联系行内记一笔：展开后自动聚焦，Enter 记录、Escape 取消且 IME 期间让路", () => {
+    const source = read("src/components/dashboard/DashboardView.svelte");
+    assert.match(source, /await tick\(\);\s*if \(alive && quickPersonId === person\.itemId\) quickInputEl\?\.focus\(\);/);
+    assert.match(source, /bind:this=\{quickInputEl\}[\s\S]*onkeydown=\{\(event\) => handleQuickRecordKeydown\(event, item\.person\)\}/);
+    const handler = source.match(/function handleQuickRecordKeydown\([\s\S]*?\n    \}/)?.[0];
+    assert.ok(handler);
+    assert.match(handler, /event\.isComposing \|\| event\.keyCode === 229/);
+    assert.match(handler, /event\.key === "Enter"[\s\S]*recordQuick/);
+    assert.match(handler, /event\.key === "Escape"[\s\S]*cancelQuickRecord/);
+});
