@@ -100,6 +100,8 @@
         onBatchUpdateLifecycleStages,
         onLoadCadences,
         onListTrash,
+        onRemoveContactToTrash,
+        onRemoveContactsToTrash,
         onRestoreContactFromTrash,
         onEmptyTrash,
         onListOccasions,
@@ -169,6 +171,8 @@
         /** E-59：批量获取全量联系人节奏配置表（可选） */
         onLoadCadences?: () => Promise<Record<string, import("../../domain/cadence").PersonCadence>>;
         onListTrash?: () => Promise<import("../../domain/trash").TrashContactEntry[]>;
+        onRemoveContactToTrash?: (person: ContactSummary) => Promise<void>;
+        onRemoveContactsToTrash?: (people: readonly ContactSummary[]) => Promise<number>;
         onRestoreContactFromTrash?: (entryId: string) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
         onEmptyTrash?: () => Promise<void>;
         onListOccasions?: () => Promise<import("../../domain/occasion-cluster").OccasionEntity[]>;
@@ -1923,11 +1927,17 @@
     async function removeSelected() {
         if (batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
-        const names = selectedPeople.map((person) => person.name).slice(0, 5).join("、");
-        const suffix = selectedPeople.length > 5 ? ` 等 ${selectedPeople.length} 人` : "";
+        const targets = selectedIds
+            .map((itemId) => selectedPeopleCache[itemId] || people.find((p) => p.itemId === itemId))
+            .filter((person): person is ContactSummary => Boolean(person));
+        const names = targets.map((person) => person.name).slice(0, 5).join("、");
+        const suffix = targets.length > 5 ? ` 等 ${targets.length} 人` : "";
+        const trashSupported = Boolean(onRemoveContactsToTrash || onRemoveContactToTrash);
         const confirmed = await confirmDialog({
             title: "批量移除联系人",
-            message: `将从人脉名册移除「${names}${suffix}」，共 ${selectedPeople.length} 人（筛选外 ${hiddenSelectionCount} 人）。人物文档和互动记录会保留，确定继续吗？`,
+            message: trashSupported
+                ? `将从人脉名册移除「${names}${suffix}」，共 ${targets.length} 人（筛选外 ${hiddenSelectionCount} 人）。人物文档和互动记录会保留，并可在回收站保留 30 天内一键撤回恢复，确定继续吗？`
+                : `将从人脉名册移除「${names}${suffix}」，共 ${targets.length} 人（筛选外 ${hiddenSelectionCount} 人）。人物文档和互动记录会保留，确定继续吗？`,
             confirmLabel: "确认移除",
             cancelLabel: "取消",
             danger: true,
@@ -1936,7 +1946,25 @@
         batchBusy = true;
         batchError = "";
         try {
-            await removeContacts(settings, selectedIds);
+            if (onRemoveContactsToTrash && targets.length > 0) {
+                await onRemoveContactsToTrash(targets);
+                const handled = new Set(targets.map((p) => p.itemId));
+                const restIds = selectedIds.filter((id) => !handled.has(id));
+                if (restIds.length > 0) {
+                    await removeContacts(settings, restIds);
+                }
+            } else if (onRemoveContactToTrash && targets.length > 0) {
+                for (const person of targets) {
+                    await onRemoveContactToTrash(person);
+                }
+                const handled = new Set(targets.map((p) => p.itemId));
+                const restIds = selectedIds.filter((id) => !handled.has(id));
+                if (restIds.length > 0) {
+                    await removeContacts(settings, restIds);
+                }
+            } else {
+                await removeContacts(settings, selectedIds);
+            }
             selectedIds = [];
             await refresh();
         } catch (error) {
@@ -2186,8 +2214,8 @@
                 <input
                     class="b3-text-field fn__flex-1 lvct-people__mobile-search"
                     type="search"
-                    aria-label={text("peopleSearchPlaceholder", "搜索姓名、电话或标签")}
-                    placeholder={text("peopleSearchPlaceholder", "搜索姓名、电话或标签")}
+                    aria-label={text("peopleMobileSearchPlaceholder", "搜索姓名或电话")}
+                    placeholder={text("peopleMobileSearchPlaceholder", "搜索姓名或电话")}
                     value={searchInput}
                     oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                     onkeydown={(event) => {

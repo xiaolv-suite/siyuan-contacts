@@ -28,6 +28,7 @@
   "homeSearchPlaceholder": "搜索联系人",
   "homeSearchAction": "搜索",
   "peopleSearchPlaceholder": "搜索姓名、电话或标签",
+  "peopleMobileSearchPlaceholder": "搜索姓名或电话",
   "peopleAllGroups": "全部分组",
   "peopleSortLabel": "排序方式",
   "peopleSortName": "按姓名",

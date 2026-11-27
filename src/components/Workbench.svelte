@@ -893,6 +893,8 @@
 			                    onBatchUpdateLifecycleStages={facade.batchUpdatePersonLifecycleStages ? (docIds, stage, date, note) => facade.batchUpdatePersonLifecycleStages!(docIds, stage, date, note) : undefined}
                     onLoadCadences={facade.loadAllCadences ? () => facade.loadAllCadences!() : undefined}
                     onListTrash={facade.listTrash ? () => facade.listTrash!() : undefined}
+                    onRemoveContactToTrash={facade.removeContactToTrash ? (person) => facade.removeContactToTrash!(person) : undefined}
+                    onRemoveContactsToTrash={facade.removeContactsToTrash ? (people) => facade.removeContactsToTrash!(people) : undefined}
                     onRestoreContactFromTrash={facade.restoreContactFromTrash ? (id) => facade.restoreContactFromTrash!(id) : undefined}
                     onEmptyTrash={facade.emptyTrash ? () => facade.emptyTrash!() : undefined}
                     onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}

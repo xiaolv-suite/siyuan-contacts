@@ -73,9 +73,9 @@
         letter-spacing: 0.01em;
     }
 
-    /* ---------- 按钮：公共基线（尺寸/大圆角胶囊/状态过渡/焦点环） ---------- */
+    /* ---------- 按钮：公共基线（尺寸/8px轻圆角/状态过渡/焦点环） ---------- */
     .b3-button {
-        border-radius: var(--lv-r-pill, 9999px);
+        border-radius: var(--lvct-r-control, 8px);
         font-size: var(--lvct-fs-body);
         min-height: var(--lvct-control-h);
         box-sizing: border-box;

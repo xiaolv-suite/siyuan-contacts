@@ -96,7 +96,7 @@ import {
     type ExchangePatch,
 } from "./exchanges";
 import { listPersonAliases, addPersonAlias, removePersonAlias, resolveAlias } from "./person-aliases";
-import { listTrash, restoreContactFromTrash, removeContactToTrash, emptyTrash } from "./trash";
+import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash } from "./trash";
 import { executeContactMerge } from "./duplicate-merge";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
@@ -956,6 +956,14 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         await removeContactToTrash(this, this.settings, person);
         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, token);
+    },
+
+    async removeContactsToTrash(this: any, people: readonly ContactSummary[]) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        const token = this.lifecycleToken;
+        const count = await removeContactsToTrash(this, this.settings, people);
+        emitDataChanged({ topics: ["people"], docIds: people.map((p) => p.docId).filter(Boolean) }, token);
+        return count;
     },
 
     async listTrash(this: any) {

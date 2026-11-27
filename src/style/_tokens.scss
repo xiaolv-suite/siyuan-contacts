@@ -178,11 +178,11 @@
     --lvct-font-code: var(--b3-font-family-code, monospace);
     --lvct-fs-display: 20px;   /* 向导标题、页头问候 */
     --lvct-fs-title: 20px;     /* 视图页头；与原型 page title 层级对齐 */
-    --lvct-fs-page-title: 22px; /* 工作台/设置页标题，对齐 Graphite Mist 家族阶梯 */
-    --lvct-fs-subtitle: 14px;  /* 页头副标题，对齐原型正文层级 */
+    --lvct-fs-page-title: 20px; /* 工作台/设置页标题，对齐 Graphite Mist 家族阶梯 */
+    --lvct-fs-subtitle: 12px;  /* 页头副标题，对齐石墨清雾辅文层级 */
     --lvct-fs-heading: 13.5px; /* 面板/弹窗标题 */
-    --lvct-fs-body: 14px;      /* 正文、列表主行 */
-    --lvct-fs-caption: 13px;   /* 次级信息、元数据 */
+    --lvct-fs-body: 13px;      /* 正文、列表主行 */
+    --lvct-fs-caption: 12px;   /* 次级信息、元数据 */
     --lvct-fs-micro: 12px;     /* 分区标签、徽标 */
     --lvct-fs-section-title: 16px; /* 区块标题 */
     /* 有限的字号梯度：display/title/section/body/caption/micro。历史别名
@@ -214,9 +214,9 @@
     --lvct-r-md: 12px;   /* 次级卡片、嵌套分组容器 */
     --lvct-r-lg: 16px;   /* 主卡片（PersonCard、统计卡、行动面板）大圆角 */
     --lvct-r-xl: 20px;   /* 弹窗模态大圆角 */
-    --lvct-r-pill: 9999px; /* 胶囊控件：按钮、药丸筛选、徽标全量采用胶囊 */
-    --lvct-r-card: 16px; /* 卡片大圆角 */
-    --lvct-r-panel: 16px;
+    --lvct-r-pill: 9999px; /* 胶囊控件：药丸筛选、徽标采用胶囊 */
+    --lvct-r-card: 10px; /* 石墨清雾家族统一卡片圆角 */
+    --lvct-r-panel: 10px;
     --lvct-r-dialog: 20px;
 
     /* ---------- 10. 阴影（扁平极简：去厚重阴影，仅浮层保留轻薄层深） ---------- */
@@ -249,7 +249,7 @@
     --lvct-mask-opaque: #000;
 
     /* ---------- 13. 布局尺寸 ---------- */
-    --lvct-sidebar-w: 192px;         /* 桌面端左侧栏导航；对齐原型与 R54 的紧凑工作台 */
+    --lvct-sidebar-w: 204px;         /* 桌面端左侧栏导航；对齐石墨清雾家族统一 204px */
     --lvct-dialog-w: 560px;          /* 标准模态（与 libs/dialog.ts 一致） */
     --lvct-dialog-w-wide: 920px;     /* 宽版模态（详情/导入/vCard/合并向导） */
     --lvct-touch-min: 40px;          /* 桌面交互目标下限 */
@@ -260,9 +260,9 @@
     /* ---------- 13b. D-31 键盘焦点环令牌 ---------- */
     --lvct-focus-ring-color: var(--lvct-accent);
 
-    /* 第二层尺寸令牌：卡片和面板比弹窗更克制，避免页面被圆角切碎。 */
-    --lvct-r-card: 14px;
-    --lvct-r-panel: 14px;
+    /* 第二层尺寸令牌：卡片和面板比弹窗更克制，对齐家族 10px。 */
+    --lvct-r-card: 10px;
+    --lvct-r-panel: 10px;
     --lvct-r-dialog: 18px;
 
     /* ---------- 14. 组件尺寸 ---------- */
@@ -271,7 +271,7 @@
     --lvct-avatar-lg: 56px;
 
     /* ---------- 15. 组件令牌（Component） ---------- */
-    --lvct-control-h: var(--lvct-touch-min);
+    --lvct-control-h: 36px;
     --lvct-control-h-compact: 36px;
     --lvct-control-h-small: 32px;
     --lvct-control-padding-inline: var(--lvct-sp-3);

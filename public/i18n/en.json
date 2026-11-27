@@ -28,6 +28,7 @@
   "homeSearchPlaceholder": "Search contacts",
   "homeSearchAction": "Search",
   "peopleSearchPlaceholder": "Search name, phone, or tags",
+  "peopleMobileSearchPlaceholder": "Search name or phone",
   "peopleAllGroups": "All groups",
   "peopleSortLabel": "Sort contacts",
   "peopleSortName": "Name",

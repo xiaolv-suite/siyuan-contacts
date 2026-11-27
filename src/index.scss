@@ -164,8 +164,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--lvct-sp-3);
-    min-height: 60px;
-    padding: 16px clamp(18px, 3vw, 42px) 14px;
+    min-height: 52px;
+    padding: 10px clamp(16px, 2.5vw, 32px);
     box-sizing: border-box;
 
     h1 {
@@ -173,11 +173,11 @@
         font-size: var(--lvct-fs-page-title);
         line-height: 1.25;
         letter-spacing: 0;
-        font-weight: var(--lvct-fw-bold);
+        font-weight: 650;
     }
 
     p {
-        margin: var(--lvct-sp-1) 0 0;
+        margin: 2px 0 0;
         color: var(--lvct-text-3);
         font-size: var(--lvct-fs-subtitle);
     }
@@ -845,39 +845,37 @@ html[data-theme-mode="dark"] .lvct-wizard {
     .b3-button { white-space: nowrap; flex-shrink: 0; }
 
     select.b3-select {
-        height: 38px;
-        min-height: 38px;
-        max-height: 38px;
-        line-height: 36px;
+        height: 36px;
+        min-height: 36px;
+        max-height: 36px;
+        line-height: 34px;
         box-sizing: border-box;
-        padding: 0 16px;
-        text-align: center;
-        text-align-last: center;
-        -webkit-text-align-last: center;
-        -moz-text-align-last: center;
+        padding: 0 28px 0 12px;
+        text-align: left;
+        text-align-last: left;
         vertical-align: middle;
         font-size: var(--lvct-fs-body);
-        border-radius: var(--lv-r-pill, 9999px);
+        border-radius: var(--lvct-r-control, 8px);
 
         option {
-            text-align: center;
+            text-align: left;
         }
     }
 }
 
-/* 搜索是联系人页的主要入口；胶囊化输入框与平滑焦点 */
+/* 搜索是联系人页的主要入口；对齐石墨清雾 36px / 8px 控件语言 */
 .lvct-people__desktop-search {
     order: -1;
     flex: 1 0 100%;
     width: 100%;
-    border-radius: var(--lv-r-pill, 9999px);
+    border-radius: var(--lvct-r-control, 8px);
     /* 保证独立使用的搜索入口不会被工具栏的固有宽度压成窄条，并固定单行高度防拉伸。 */
     min-width: min(260px, 100%);
-    height: 38px;
-    min-height: 38px;
-    max-height: 38px;
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
     box-sizing: border-box;
-    padding: 0 16px;
+    padding: 0 12px;
     transition: border-color var(--lvct-dur-fast) var(--lvct-ease), box-shadow var(--lvct-dur-fast) var(--lvct-ease);
 
     &:focus {
@@ -3070,10 +3068,10 @@ html[data-theme-mode="dark"] .lvct-people__batchbar {
             touch-action: manipulation;
 
             @media (max-width: 640px) {
-                width: 38px;
-                height: 38px;
-                min-width: 38px;
-                min-height: 38px;
+                width: 40px;
+                height: 40px;
+                min-width: 40px;
+                min-height: 40px;
             }
 
             &:hover {
@@ -3296,6 +3294,7 @@ html[data-theme-mode="dark"] .lvct-people__batchbar {
     color: var(--lvct-text-2);
     cursor: pointer;
     padding: 0;
+    box-sizing: border-box;
     width: 28px;
     height: 28px;
     min-width: 28px;
@@ -3425,8 +3424,10 @@ html[data-theme-mode="dark"] .lvct-people__batchbar {
         touch-action: manipulation;
     }
     .lvct-person-card__open-doc, .lvct-people__open-doc {
-        min-width: 36px;
-        min-height: 36px;
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        min-height: 40px;
         touch-action: manipulation;
     }
 }
@@ -3851,12 +3852,18 @@ html[data-theme-mode="dark"] .lvct-notice {
     flex-direction: column;
     gap: var(--lvct-sp-3);
     padding: 4px 2px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .lvct-form__grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--lvct-sp-3);
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .lvct-form__item {
@@ -3864,6 +3871,19 @@ html[data-theme-mode="dark"] .lvct-notice {
     flex-direction: column;
     gap: 4px;
     font-size: var(--lvct-fs-caption);
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+
+    :is(input, select, textarea, .b3-text-field, .b3-select) {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, .b3-text-field, .b3-select) {
+        width: 100%;
+    }
 
     &--inline {
         flex-direction: row;
@@ -3896,9 +3916,9 @@ html[data-theme-mode="dark"] .lvct-notice {
     position: sticky;
     bottom: calc(var(--lvct-sp-4) * -1);
     z-index: 3;
-    margin-inline: calc(var(--lvct-sp-4) * -1);
+    margin-inline: 0;
     margin-bottom: calc(var(--lvct-sp-4) * -1);
-    padding: var(--lvct-sp-3) var(--lvct-sp-4);
+    padding: var(--lvct-sp-3) 0;
     background: color-mix(in srgb, var(--lvct-bg-elevated) 95%, transparent);
     backdrop-filter: blur(8px);
     border-top: 1px solid var(--lvct-border-hairline, var(--lvct-border-subtle));
@@ -3922,7 +3942,17 @@ html[data-theme-mode="dark"] .lvct-notice {
     display: flex;
     flex-direction: column;
     gap: var(--lvct-sp-2);
+    width: 100%;
     min-width: 0;
+    box-sizing: border-box;
+
+    input[type="date"],
+    .b3-text-field {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
 }
 
 .lvct-birthday-field__mode {
@@ -9958,7 +9988,9 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
     border: 0;
     padding: 0;
     margin: 0;
+    width: 100%;
     min-width: 0;
+    box-sizing: border-box;
 }
 
 /* ============================================================================
@@ -10033,35 +10065,44 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 .lvct-workbench__header {
     position: relative;
     z-index: 2;
-    min-height: 58px;
-    padding: 12px clamp(16px, 2.5vw, 36px) 12px;
+    min-height: 52px;
+    padding: 9px clamp(16px, 2.5vw, 32px);
     border-bottom: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 68%, transparent);
     background: color-mix(in srgb, var(--lvct-bg-canvas) 85%, var(--lvct-bg-surface));
 
     h1 {
         font-size: var(--lvct-fs-page-title);
+        font-weight: 650;
         letter-spacing: -0.01em;
         line-height: 1.25;
     }
 
     p {
-        margin-top: 4px;
+        margin-top: 2px;
         font-size: var(--lvct-fs-caption);
         color: var(--lvct-text-2);
     }
 }
 
 .lvct-workbench__header-actions {
-    gap: var(--lvct-sp-3);
+    gap: var(--lvct-sp-2);
 
     input {
         width: min(300px, 100%);
-        min-height: var(--lvct-control-h);
+        min-height: 36px;
+        height: 36px;
+        border-radius: var(--lvct-r-control, 8px);
+        box-sizing: border-box;
         background: var(--lvct-bg-surface);
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lvct-border-subtle) 28%, transparent);
     }
 
-    .b3-button { min-height: var(--lvct-control-h); }
+    .b3-button {
+        min-height: 36px;
+        height: 36px;
+        border-radius: var(--lvct-r-control, 8px);
+        box-sizing: border-box;
+    }
 }
 
 .lvct-workbench__body {
@@ -10551,7 +10592,10 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 
 .lvct-workbench__header-actions .b3-button {
     justify-content: center;
-    min-height: 32px;
+    min-height: 36px;
+    height: 36px;
+    border-radius: var(--lvct-r-control, 8px);
+    box-sizing: border-box;
     touch-action: manipulation;
 }
 
@@ -10941,7 +10985,7 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 .lvct-person-card,
 .lvct-people__control-surface,
 .lvct-org-profile-editor__section {
-    border-radius: 16px;
+    border-radius: var(--lvct-r-card, 10px);
 }
 
 .lvct-workbench__nav-item {
@@ -11477,9 +11521,9 @@ html[data-theme-mode="dark"] .lvct-bubble-row {
 }
 
 .lvct-workbench__header {
-    min-height: 58px;
-    padding-top: 12px;
-    padding-bottom: 12px;
+    min-height: 52px;
+    padding-top: 9px;
+    padding-bottom: 9px;
 }
 
 .lvct-workbench__header--settings {
@@ -14156,6 +14200,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             min-width: 0;
             min-height: 38px;
             height: 38px;
+            border-radius: var(--lvct-r-control, 8px);
         }
 
         .lvct-people__mobile-filter-btn,
@@ -14164,6 +14209,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             min-height: 38px;
             height: 38px;
             padding: 0 var(--lvct-sp-3);
+            border-radius: var(--lvct-r-control, 8px);
             white-space: nowrap;
         }
     }
@@ -15451,8 +15497,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 
 /* ══════════ 文字专项：等宽数字对齐 / 行高节奏 / 换行保护 ══════════ */
-:is(.lvct-tab-root, .lvct-dialog-root, .lvct-sheet) {
+:is(.lvct-tab-root, .lvct-dialog-root, .lvct-workbench, .lvct-sheet) {
     font-variant-numeric: tabular-nums;
+
+    .lvct-workbench__nav-badge,
+    .lvct-people__group-tab,
+    .lvct-people__progress,
+    .lvct-detail__tab-num,
+    .lvct-badge-pill,
+    .lvct-p-role-chip,
+    .lvct-people__tools-trigger {
+        font-variant-numeric: tabular-nums;
+    }
 
     .lvct-settings__fine-print,
     .lvct-settings__inline-hint {
@@ -16381,6 +16437,14 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 
     /* ---------- 2. 联系人列表：2 层顶栏 + 按需筛选抽屉 + 扁平名片 ---------- */
+    .lvct-workbench__header-actions input.b3-text-field,
+    .lvct-workbench__header-actions .b3-button {
+        min-height: 36px;
+        height: 36px;
+        border-radius: 8px;
+        box-sizing: border-box;
+    }
+
     .lvct-people__toolbar.lvct-people__control-surface {
         display: flex;
         flex-wrap: nowrap;
@@ -16414,8 +16478,46 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-people__sort-select {
         min-height: 36px;
         height: 36px;
+        max-height: 36px;
+        border-radius: 8px;
         font-size: 12.5px;
         flex-shrink: 0;
+    }
+
+    .lvct-people__toolbar.lvct-people__control-surface > .lvct-people__viewtoggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        box-sizing: border-box;
+
+        .lvct-seg {
+            height: 36px;
+            min-height: 36px;
+            padding: 3px;
+            gap: 2px;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+
+        .lvct-seg__item {
+            min-height: 28px;
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 6px;
+        }
+
+        > #lvct-people-colmenu > .b3-button {
+            min-height: 36px;
+            height: 36px;
+            border-radius: 8px;
+            padding: 0 10px;
+            font-size: 12.5px;
+        }
     }
 
     .lvct-people__filter-toggle-btn {
@@ -16425,7 +16527,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         min-height: 36px;
         height: 36px;
         padding: 0 10px;
-        border-radius: 7px;
+        border-radius: 8px;
         font-size: 12.5px;
         flex-shrink: 0;
     }
@@ -16435,10 +16537,27 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         min-height: 36px;
         height: 36px;
         padding: 0 11px;
-        border-radius: 7px;
+        border-radius: 8px;
         font-size: 12.5px;
         flex-shrink: 0;
         white-space: nowrap;
+    }
+
+    @media (max-width: 640px), (pointer: coarse) {
+        .lvct-person-card__open-doc,
+        .lvct-people__open-doc {
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            min-height: 40px;
+            opacity: 1 !important;
+            transform: none !important;
+            touch-action: manipulation;
+
+            &::after {
+                content: none;
+            }
+        }
     }
 
     .lvct-people__filter-drawer {

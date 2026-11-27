@@ -64,7 +64,7 @@ test("【P1】WCAG 对比度、page-title 阶梯、Alt+Arrow 切人守卫与精�
     assert.ok(tokens.includes("--lvct-color-ink-500: #5A6275;"));
     assert.ok(tokens.includes("--lvct-warn: #855818;"));
     assert.ok(tokens.includes("--lvct-text-3: #939BAD;"));
-    assert.ok(tokens.includes("--lvct-fs-page-title: 22px;"));
+    assert.ok(tokens.includes("--lvct-fs-page-title: 20px;"));
 
     const detail = readSrc("components/people/PersonDetail.svelte");
     assert.ok(!detail.includes('querySelector(".lvct-dialog-mask:not(.lvct-detail)")'), "禁止被自身外层 mask 恒真拦截");
