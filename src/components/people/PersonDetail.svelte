@@ -12,7 +12,6 @@
         Check,
         Link,
         Link2,
-        Lightbulb,
         Zap,
         Bell,
         BellOff,
@@ -46,6 +45,15 @@
         Mail,
         Globe,
         ArrowRight,
+        TrendingUp,
+        Users,
+        Utensils,
+        AtSign,
+        Heart,
+        Briefcase,
+        AlertTriangle,
+        Compass,
+        Hash,
     } from "@lucide/svelte";
     import { processAvatarFile, processBusinessCardFile, resolveAvatarUrl } from "../../shared/avatar-processor.ts";
     import { openNativeAssetPicker } from "../../libs/lv-notice-kit.ts";
@@ -4573,10 +4581,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onclick={copyTimelineMarkdown}
                 >
                     {#if timelineCopied}
-                        <Check size={12} class="lvct-text-success" />
-                        <span class="lvct-text-success">已复制往来记录 ✓</span>
+                        <Check size={12} strokeWidth={1.6} class="lvct-text-success" />
+                        <span class="lvct-text-success">已复制往来记录</span>
                     {:else}
-                        <Copy size={12} />
+                        <Copy size={12} strokeWidth={1.6} />
                         <span>复制往来记录</span>
                     {/if}
                 </button>
@@ -4594,23 +4602,29 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             </div>
         {/if}
 
-        <div class="lvct-detail__activity-subnav fn__flex" style="gap: 6px; margin-bottom: 12px;">
-            <button
-                type="button"
-                class="b3-button b3-button--small {activitySubTab === 'log' ? 'b3-button--primary' : 'b3-button--outline'}"
-                onclick={() => activitySubTab = "log"}
-            >
-                <Clock size={13} style="margin-right: 4px;" />
-                {text("activitySubTabLog", "往来明细流水")}
-            </button>
-            <button
-                type="button"
-                class="b3-button b3-button--small {activitySubTab === 'milestones' ? 'b3-button--primary' : 'b3-button--outline'}"
-                onclick={() => activitySubTab = "milestones"}
-            >
-                <Flag size={13} style="margin-right: 4px;" />
-                {text("activitySubTabMilestones", "历程编年史长卷")} ({contactMilestones.length})
-            </button>
+        <div class="lvct-detail__activity-subnav" style="margin-bottom: 12px;">
+            <div class="lvct-seg" role="group" aria-label="互动子视图切换">
+                <button
+                    type="button"
+                    class="lvct-seg__item"
+                    class:lvct-seg__item--active={activitySubTab === "log"}
+                    aria-pressed={activitySubTab === "log"}
+                    onclick={() => (activitySubTab = "log")}
+                >
+                    <Clock size={13} strokeWidth={1.6} />
+                    <span>{text("activitySubTabLog", "往来明细流水")}</span>
+                </button>
+                <button
+                    type="button"
+                    class="lvct-seg__item"
+                    class:lvct-seg__item--active={activitySubTab === "milestones"}
+                    aria-pressed={activitySubTab === "milestones"}
+                    onclick={() => (activitySubTab = "milestones")}
+                >
+                    <Flag size={13} strokeWidth={1.6} />
+                    <span>{text("activitySubTabMilestones", "历程编年史长卷")} ({contactMilestones.length})</span>
+                </button>
+            </div>
         </div>
 
         {#if activitySubTab === "milestones"}
@@ -4625,7 +4639,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         {@const trend12m = computeMonthlyInteractionTrend(insights?.timeline ? insights.timeline.map((t) => ({ id: t.eventId, personDocId: current.docId, occurredAt: t.occurredAt ?? (t.localDate ? new Date(t.localDate).getTime() : 0), localDate: t.localDate, source: t.source as any, note: t.note })) : [], 12)}
         <div class="lvct-twenty-activity-header">
             <div class="lvct-twenty-activity-stats">
-                <span class="lvct-twenty-activity-title">📈 近一年互动分布 ({trend12m.totalCount} 次)</span>
+                <span class="lvct-twenty-activity-title" style="display: inline-flex; align-items: center; gap: 6px;"><TrendingUp size={14} strokeWidth={1.6} /> 近一年互动分布 ({trend12m.totalCount} 次)</span>
                 <span class="lvct-twenty-activity-freq">月峰值: {trend12m.maxCount} 次</span>
             </div>
             <div class="lvct-twenty-activity-spark">
@@ -4658,7 +4672,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <button type="button" class="b3-button b3-button--text" onclick={clearDateRange}>清除筛选</button>
             {/if}
         </div>
-        <div class="lvct-detail__type-filters" role="tablist" aria-label="按互动类型筛选" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+        <div class="lvct-detail__type-filters" role="tablist" aria-label="按互动类型筛选">
             <button
                 type="button"
                 role="tab"
@@ -4676,7 +4690,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     aria-selected={activityType === itype}
                     onclick={() => { activityType = itype; activityLimit = 20; }}
                 >
-                    {INTERACTION_TYPE_LABELS[itype].icon} {INTERACTION_TYPE_LABELS[itype].label}
+                    {#if itype === "meeting"}<Users size={11.5} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11.5} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11.5} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11.5} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11.5} strokeWidth={1.6} />{:else}<FileText size={11.5} strokeWidth={1.6} />{/if}
+                    <span>{INTERACTION_TYPE_LABELS[itype].label}</span>
                 </button>
             {/each}
         </div>
@@ -4700,13 +4715,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {#each group.items as item (item.eventId)}
                         <div class="lvct-detail__timeline-row lvct-bubble-row">
                             <div class="lvct-bubble-badge" title={INTERACTION_TYPE_LABELS[item.type]?.label ?? "互动"}>
-                                <span>{INTERACTION_TYPE_LABELS[item.type]?.icon ?? "💬"}</span>
+                                {#if item.type === "meeting"}<Users size={13.5} strokeWidth={1.6} />{:else if item.type === "call"}<Phone size={13.5} strokeWidth={1.6} />{:else if item.type === "message"}<MessageCircle size={13.5} strokeWidth={1.6} />{:else if item.type === "email"}<Mail size={13.5} strokeWidth={1.6} />{:else if item.type === "meal"}<Utensils size={13.5} strokeWidth={1.6} />{:else}<FileText size={13.5} strokeWidth={1.6} />{/if}
                             </div>
                             <div class="lvct-bubble-box">
                                 <div class="lvct-bubble-header">
                                     <span class="ft__on-surface lvct-bubble-date">{item.localDate}</span>
-                                    <span class="lvct-chip lvct-chip--type" style="padding: 1px 6px; font-size: 11px;">
-                                        {INTERACTION_TYPE_LABELS[item.type]?.icon ?? "📝"} {INTERACTION_TYPE_LABELS[item.type]?.label ?? "其他"}
+                                    <span class="lvct-chip lvct-chip--type" style="padding: 1px 7px; font-size: 11px;">
+                                        {INTERACTION_TYPE_LABELS[item.type]?.label ?? "其他"}
                                     </span>
                                     <span class="lvct-detail__timeline-source">{sourceLabels[item.source]}</span>
                                     {#if item.groupSize > 1}<span class="lvct-chip font-size-11">{item.groupSize} 人同场</span>{/if}
@@ -4715,8 +4730,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             {@const refBlockId = item.externalRef.slice(6)}
                                             <button
                                                 type="button"
-                                                class="b3-button b3-button--text b3-button--small lvct-detail__timeline-source-link"
-                                                style="padding: 1px 4px; font-size: 11px; display: inline-flex; align-items: center; gap: 2px;"
+                                                class="lvct-detail__ghost-btn lvct-detail__timeline-source-link"
                                                 title="点击复制块定位链接 (siyuan://blocks/...)，按住 Ctrl 点击可直接在思源中打开定位该块"
                                                 onclick={(e) => copyBlockUri(refBlockId, e)}
                                             >
@@ -4730,10 +4744,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             </button>
                                         {/if}
                                         {#if onAmendInteraction}
-                                            <button class="b3-button b3-button--text b3-button--small" title="修改这条互动" aria-label={`修改 ${item.localDate} 的互动`} disabled={busy || editingTimeline?.eventId === item.eventId} onclick={() => startEditTimelineItem(item)}>编辑</button>
+                                            <button type="button" class="lvct-detail__ghost-btn" title="修改这条互动" aria-label={`修改 ${item.localDate} 的互动`} disabled={busy || editingTimeline?.eventId === item.eventId} onclick={() => startEditTimelineItem(item)}>编辑</button>
                                         {/if}
                                         {#if onDeleteInteraction}
-                                            <button class="b3-button b3-button--text b3-button--small" title="删除这条互动" aria-label={`删除 ${item.localDate} 的互动`} disabled={busy} onclick={() => deleteTimelineItem(item.eventId)}>删除</button>
+                                            <button type="button" class="lvct-detail__ghost-btn lvct-detail__ghost-btn--danger" title="删除这条互动" aria-label={`删除 ${item.localDate} 的互动`} disabled={busy} onclick={() => deleteTimelineItem(item.eventId)}>删除</button>
                                         {/if}
                                     </div>
                                 </div>
@@ -4794,8 +4808,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         <!-- Issue #87：笔记与日志反向链接（Backlinks / 提及）视窗 -->
         {#if insights && insights.backlinks && insights.backlinks.length > 0}
             {@const unconvertedCount = insights.backlinks.filter((item) => !allConvertedBlockIds.has(item.blockId)).length}
-            <div class="lvct-detail__section" style="margin-top: 14px; border-top: 1px dashed var(--lvct-border-subtle); padding-top: 12px;">
-                <div class="lvct-detail__section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <div class="lvct-detail__section" style="margin-top: 16px; border-top: 1px dashed var(--lvct-border-subtle); padding-top: 14px;">
+                <div class="lvct-detail__section-head" style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                     <div
                         role="button"
                         tabindex="0"
@@ -4804,142 +4818,143 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); backlinksCollapsed = !backlinksCollapsed; } }}
                     >
                         {#if backlinksCollapsed}
-                            <ChevronRight size={14} />
+                            <ChevronRight size={14} strokeWidth={1.6} />
                         {:else}
-                            <ChevronDown size={14} />
+                            <ChevronDown size={14} strokeWidth={1.6} />
                         {/if}
-                        <h4 style="margin: 0; display: inline-flex; align-items: center;"><Link2 size={15} class="lvct-icon-inline" /> 🔗 笔记与日志反链（{insights.backlinks.length}）</h4>
+                        <h4 style="margin: 0; display: inline-flex; align-items: center; gap: 5px;"><Link2 size={14.5} strokeWidth={1.6} /> 笔记与日志反链（{insights.backlinks.length}）</h4>
                         {#if unconvertedCount > 0}
-                            <span class="lvct-chip lvct-bucket--today" style="font-size: 10px; padding: 1px 6px;">{unconvertedCount} 条待转入</span>
+                            <span class="lvct-chip lvct-bucket--today" style="font-size: 11px; padding: 1px 7px;">{unconvertedCount} 条待转入</span>
                         {:else}
-                            <span class="lvct-chip lvct-chip--group font-size-10" style="padding: 1px 6px;">已全部转入 ✓</span>
+                            <span class="lvct-chip lvct-chip--group font-size-11" style="padding: 1px 7px;">已全部转入</span>
                         {/if}
                     </div>
-                    <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
+                    <div class="lvct-detail__backlinks-header-actions">
                         <button
                             type="button"
-                            class="b3-button b3-button--text b3-button--small lvct-detail__backlinks-copy-summary"
-                            style="display: inline-flex; align-items: center; gap: 4px;"
+                            class="lvct-detail__ghost-btn lvct-detail__backlinks-copy-summary"
                             title="复制当前过滤后的全部笔记反链为 Markdown 文本"
                             onclick={copyBacklinkSummaryMarkdown}
                         >
                             {#if backlinkSummaryCopied}
-                                <Check size={12} class="lvct-text-success" />
-                                <span class="lvct-text-success">已复制反链摘要 ✓</span>
+                                <Check size={12} strokeWidth={1.6} class="lvct-text-success" />
+                                <span class="lvct-text-success">已复制反链摘要</span>
                             {:else}
-                                <Copy size={12} />
+                                <Copy size={12} strokeWidth={1.6} />
                                 <span>复制反链摘要</span>
                             {/if}
                         </button>
                         <button
                             type="button"
-                            class="b3-button b3-button--text b3-button--small lvct-detail__backlinks-refresh-btn"
-                            style="display: inline-flex; align-items: center; gap: 4px;"
+                            class="lvct-detail__ghost-btn lvct-detail__backlinks-refresh-btn"
                             title="重新扫描全库笔记中的双链与提及反链"
                             disabled={busy || insightsLoading}
                             onclick={() => void loadInsights()}
-                        ><RefreshCw size={12} class={insightsLoading ? "fn__rotate" : ""} /> 刷新反链</button>
+                        ><RefreshCw size={12} strokeWidth={1.6} class={insightsLoading ? "fn__rotate" : ""} /> <span>刷新反链</span></button>
                         {#if !backlinksCollapsed && unconvertedCount > 0}
                             <button
                                 type="button"
                                 class="b3-button b3-button--outline b3-button--small lvct-detail__backlinks-convert-all"
-                                style="display: inline-flex; align-items: center;"
                                 disabled={busy || batchConverting}
                                 onclick={convertAllBacklinks}
-                            ><Zap size={12} class="lvct-icon-inline" /> ⚡ 全部转为互动（{unconvertedCount}）</button>
+                            ><Zap size={12} strokeWidth={1.6} /> <span>全部转为互动（{unconvertedCount}）</span></button>
                         {/if}
                     </div>
                 </div>
                 {#if !backlinksCollapsed}
-                    <div class="lvct-detail__activity-filters" style="margin-bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                    <div class="lvct-detail__activity-filters">
                         <input
                             class="b3-text-field fn__flex-1 lvct-detail__backlinks-search"
                             type="search"
                             placeholder="搜索反链笔记标题、内容或日期…"
                             aria-label="搜索反链笔记标题、内容或日期"
                             bind:value={backlinkQuery}
-                            style="min-width: 140px;"
+                            style="min-width: 160px;"
                         />
-                        <button
-                            type="button"
-                            class="b3-chip font-size-11"
-                            class:b3-chip--primary={backlinkFilterKind === "all"}
-                            onclick={() => (backlinkFilterKind = "all")}
-                        >全部 ({insights.backlinks.length})</button>
-                        <button
-                            type="button"
-                            class="b3-chip font-size-11"
-                            class:b3-chip--primary={backlinkFilterKind === "link"}
-                            onclick={() => (backlinkFilterKind = "link")}
-                        >🔗 双链 ({insights.backlinks.filter((i) => i.kind === "link").length})</button>
-                        <button
-                            type="button"
-                            class="b3-chip font-size-11"
-                            class:b3-chip--primary={backlinkFilterKind === "mention"}
-                            onclick={() => (backlinkFilterKind = "mention")}
-                        >💡 提及 ({insights.backlinks.filter((i) => i.kind === "mention").length})</button>
+                        <div class="lvct-seg" role="group" aria-label="反链类型筛选">
+                            <button
+                                type="button"
+                                class="lvct-seg__item"
+                                class:lvct-seg__item--active={backlinkFilterKind === "all"}
+                                aria-pressed={backlinkFilterKind === "all"}
+                                onclick={() => (backlinkFilterKind = "all")}
+                            >全部 ({insights.backlinks.length})</button>
+                            <button
+                                type="button"
+                                class="lvct-seg__item"
+                                class:lvct-seg__item--active={backlinkFilterKind === "link"}
+                                aria-pressed={backlinkFilterKind === "link"}
+                                onclick={() => (backlinkFilterKind = "link")}
+                            ><Link2 size={12} strokeWidth={1.6} /><span>双链 ({insights.backlinks.filter((i) => i.kind === "link").length})</span></button>
+                            <button
+                                type="button"
+                                class="lvct-seg__item"
+                                class:lvct-seg__item--active={backlinkFilterKind === "mention"}
+                                aria-pressed={backlinkFilterKind === "mention"}
+                                onclick={() => (backlinkFilterKind = "mention")}
+                            ><AtSign size={12} strokeWidth={1.6} /><span>提及 ({insights.backlinks.filter((i) => i.kind === "mention").length})</span></button>
+                        </div>
                     </div>
-                    <div class="lvct-detail__timeline">
+                    <div class="lvct-detail__backlinks-list">
                         {#if filteredBacklinks.length === 0}
-                            <div class="lvct-detail__empty-notice" style="padding: 24px 16px; text-align: center; color: var(--lvct-text-2); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
-                                <FileText size={28} style="opacity: 0.35;" />
+                            <div class="lvct-detail__empty-notice" style="padding: 20px 16px; text-align: center; color: var(--lvct-text-2); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
+                                <FileText size={24} strokeWidth={1.6} style="opacity: 0.35;" />
                                 <span>没有匹配的反链记录。</span>
                                 {#if backlinkQuery || backlinkFilterKind !== "all"}
-                                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => { backlinkQuery = ""; backlinkFilterKind = "all"; }}>清除筛选</button>
+                                    <button type="button" class="lvct-detail__ghost-btn" onclick={() => { backlinkQuery = ""; backlinkFilterKind = "all"; }}>清除筛选</button>
                                 {/if}
                             </div>
                         {/if}
                         {#each backlinkMonthGroups as group (group.month)}
-                            <div class="lvct-detail__month-head" style="margin-top: 10px; margin-bottom: 6px;">
+                            <div class="lvct-detail__month-head" style="margin-top: 8px; margin-bottom: 4px;">
                                 {group.label}（{group.items.length} 条反链）
                             </div>
                             {#each group.items as bItem (bItem.blockId)}
                                 {@const timeInfo = bItem.timeInfo}
                                 {@const inferredType = inferInteractionType(bItem.content)}
                                 <div class="lvct-detail__timeline-row lvct-backlink-card">
-                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                            <span class="ft__on-surface" style="font-weight: 600; display: inline-flex; align-items: center;" title={timeInfo.sourceKind === "diary_title" ? "根据日记标题识别发生日期" : "根据段落创建时间识别发生日期"}>
-                                                <Calendar size={13} class="lvct-icon-inline" /> {timeInfo.localDate}
+                                    <div class="lvct-detail__backlink-head">
+                                        <div class="lvct-detail__backlink-meta">
+                                            <span class="ft__on-surface" style="font-weight: 600; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title={timeInfo.sourceKind === "diary_title" ? "根据日记标题识别发生日期" : "根据段落创建时间识别发生日期"}>
+                                                <Calendar size={12.5} strokeWidth={1.6} /> {timeInfo.localDate}
                                             </span>
-                                            <span class="lvct-chip lvct-chip--group font-size-11" style="display: inline-flex; align-items: center;">
-                                                <FileText size={12} class="lvct-icon-inline" /> {bItem.docTitle}
+                                            <span class="lvct-chip lvct-chip--group font-size-11" style="display: inline-flex; align-items: center; gap: 3px;">
+                                                <FileText size={11.5} strokeWidth={1.6} /> {bItem.docTitle}
                                             </span>
                                             {#if bItem.kind === "link"}
-                                                <span class="lvct-chip--link-pill"><Link2 size={11} class="lvct-icon-inline" /> 🔗 双链</span>
+                                                <span class="lvct-chip--link-pill"><Link2 size={11} strokeWidth={1.6} /> 双链</span>
                                             {:else}
-                                                <span class="lvct-chip--mention-pill"><Lightbulb size={11} class="lvct-icon-inline" /> 💡 提及</span>
+                                                <span class="lvct-chip--mention-pill"><AtSign size={11} strokeWidth={1.6} /> 提及</span>
                                             {/if}
-                                            <span class="lvct-chip font-size-10" style="background: var(--lvct-border-subtle); color: var(--lvct-text-2);" title={`智能识别互动类型为 ${INTERACTION_TYPE_LABELS[inferredType]?.label ?? "其他"}`}>
-                                                {INTERACTION_TYPE_LABELS[inferredType]?.icon ?? "📝"} {INTERACTION_TYPE_LABELS[inferredType]?.label ?? "互动"}
+                                            <span class="lvct-detail__timeline-source" title={`智能识别互动类型为 ${INTERACTION_TYPE_LABELS[inferredType]?.label ?? "其他"}`}>
+                                                {INTERACTION_TYPE_LABELS[inferredType]?.label ?? "互动"}
                                             </span>
                                         </div>
-                                        <div class="fn__flex" style="gap: 4px; align-items: center;">
+                                        <div class="lvct-detail__backlink-actions">
                                             <button
                                                 type="button"
-                                                class="b3-button b3-button--text b3-button--small"
+                                                class="lvct-detail__ghost-btn"
                                                 title="在思源中打开该日志文档"
                                                 onclick={() => void handleOpenPersonDoc(bItem.rootId)}
                                             >打开原笔记</button>
                                             <button
                                                 type="button"
-                                                class="b3-button b3-button--text b3-button--small lvct-detail__copy-block-ref-btn"
-                                                style="display: inline-flex; align-items: center; gap: 2px;"
+                                                class="lvct-detail__ghost-btn lvct-detail__copy-block-ref-btn"
                                                 title="点击复制块引用深度定位链接，按住 Ctrl 点击可直接在思源中打开定位该块"
                                                 onclick={(e) => copyBlockUri(bItem.blockId, e)}
                                             >
                                                 {#if copiedBlockUriId === bItem.blockId}
-                                                    <Check size={11} class="lvct-text-success" />
-                                                    <span class="lvct-text-success">已复制链接 ✓</span>
+                                                    <Check size={11} strokeWidth={1.6} class="lvct-text-success" />
+                                                    <span class="lvct-text-success">已复制链接</span>
                                                 {:else}
-                                                    <Link size={11} />
+                                                    <Link size={11} strokeWidth={1.6} />
                                                     <span>复制块引</span>
                                                 {/if}
                                             </button>
                                             {#if !allConvertedBlockIds.has(bItem.blockId)}
                                                 <button
                                                     type="button"
-                                                    class="b3-button b3-button--text b3-button--small lvct-detail__backlink-edit-btn"
+                                                    class="lvct-detail__ghost-btn lvct-detail__backlink-edit-btn"
                                                     title="微调发生日期、分类与备注后再转录"
                                                     disabled={busy}
                                                     onclick={() => startEditBacklink(bItem)}
@@ -4947,15 +4962,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             {/if}
                                             <button
                                                 type="button"
-                                                class="b3-button b3-button--outline b3-button--small"
+                                                class="b3-button b3-button--outline b3-button--small lvct-detail__convert-btn"
                                                 class:lvct-text-success={allConvertedBlockIds.has(bItem.blockId)}
                                                 title={allConvertedBlockIds.has(bItem.blockId) ? "已转录为互动事件" : `按历史日期 ${timeInfo.localDate} 转录为正式互动事件`}
                                                 disabled={busy || allConvertedBlockIds.has(bItem.blockId)}
                                                 onclick={() => convertBacklinkToInteraction(bItem)}
-                                            >{allConvertedBlockIds.has(bItem.blockId) ? "✓ 已转互动" : "⚡ 转为互动"}</button>
+                                            >
+                                                {#if allConvertedBlockIds.has(bItem.blockId)}
+                                                    <Check size={11.5} strokeWidth={1.6} /><span>已转互动</span>
+                                                {:else}
+                                                    <Zap size={11.5} strokeWidth={1.6} /><span>转为互动</span>
+                                                {/if}
+                                            </button>
                                         </div>
                                     </div>
-                                    <div class="lvct-detail__timeline-note" style="margin: 0; padding-left: 2px;">
+                                    <div class="lvct-detail__timeline-note">
                                         {bItem.content}
                                     </div>
                                     {#if editingBacklink && editingBacklink.blockId === bItem.blockId}
@@ -5118,7 +5139,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         title={tier.description}
                         disabled={cadenceSaving}
                     >
-                        {tier.icon} {tier.label}
+                        {tier.label}
                     </button>
                 {/each}
             </div>
@@ -5519,8 +5540,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             {@const proj = nextAnniversary(anniv)}
                             <li class="lvct-detail__topic-item">
                                 <span class="lvct-detail__topic-text">
-                                    <span class="lvct-chip lvct-bucket--soon">
-                                        {ANNIVERSARY_CATEGORY_LABELS[anniv.category]?.icon ?? "📅"} {ANNIVERSARY_CATEGORY_LABELS[anniv.category]?.label ?? "纪念日"}
+                                    <span class="lvct-chip lvct-bucket--soon" style="display: inline-flex; align-items: center; gap: 3px;">
+                                        <Calendar size={11} strokeWidth={1.6} /> {ANNIVERSARY_CATEGORY_LABELS[anniv.category]?.label ?? "纪念日"}
                                     </span>
                                     <b>{anniv.title}</b> · {anniv.date}{anniv.isLunar ? "（农历）" : ""}
                                     {#if proj}
@@ -5541,9 +5562,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             onclick={() => void handleToggleAnnivRemind(anniv)}
                                         >
                                             {#if anniv.remindDisabled}
-                                                <span class="lvct-text-muted" style="display: inline-flex; align-items: center;"><BellOff size={12} class="lvct-icon-inline" /> 🔕 不再提醒</span>
+                                                <span class="lvct-text-muted" style="display: inline-flex; align-items: center; gap: 3px;"><BellOff size={12} strokeWidth={1.6} /> 不再提醒</span>
                                             {:else}
-                                                <span style="display: inline-flex; align-items: center;"><Bell size={12} class="lvct-icon-inline" /> 🔔 提醒中</span>
+                                                <span style="display: inline-flex; align-items: center; gap: 3px;"><Bell size={12} strokeWidth={1.6} /> 提醒中</span>
                                             {/if}
                                         </button>
                                     {/if}
@@ -5632,7 +5653,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         onclick={() => void handleToggleProjectStatus(proj)}
                                         title={text("toggleProjectStatusTip", "点击切换项目协作状态：进行中 ➔ 已结项 ➔ 已归档")}
                                     >
-                                        {getProjectStatusMeta(proj.status).icon} {getProjectStatusMeta(proj.status).label}
+                                        {getProjectStatusMeta(proj.status).label}
                                     </button>
                                     <span class="lvct-chip lvct-chip--neutral font-size-11" style="display: inline-flex; align-items: center;">
                                         <FolderGit2 size={12} class="lvct-icon-inline" /> {proj.role || text("projectRoleDefault", "协同成员")}
@@ -5770,10 +5791,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             {#each facts as fact (fact.id)}
                                 <li class="lvct-facts-item" class:lvct-facts-item--taboo={fact.category === "preference" && fact.isTaboo}>
                                     {#if fact.category === "preference" && fact.isTaboo}
-                                        <span class="lvct-chip lvct-chip--error">🚫 忌口红线</span>
+                                        <span class="lvct-chip lvct-chip--error" style="display: inline-flex; align-items: center; gap: 3px;"><AlertTriangle size={11} strokeWidth={1.6} /> 忌口红线</span>
                                     {:else}
-                                        <span class={`lvct-chip lvct-chip--fact lvct-chip--fact-${fact.category}`}>
-                                            {FACT_CATEGORY_META[fact.category]?.icon || '📌'} {FACT_CATEGORY_META[fact.category]?.label || '事实'}
+                                        <span class={`lvct-chip lvct-chip--fact lvct-chip--fact-${fact.category}`} style="display: inline-flex; align-items: center; gap: 3px;">
+                                            {#if fact.category === "quote"}<Quote size={11} strokeWidth={1.6} />{:else if fact.category === "preference"}<Heart size={11} strokeWidth={1.6} />{:else if fact.category === "background"}<Briefcase size={11} strokeWidth={1.6} />{:else}<Pin size={11} strokeWidth={1.6} />{/if}
+                                            <span>{FACT_CATEGORY_META[fact.category]?.label || '事实'}</span>
                                         </span>
                                     {/if}
                                     <div class="lvct-facts-content">
@@ -5821,7 +5843,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     class:b3-chip--primary={newFactCategory === cat}
                                     onclick={() => { newFactCategory = cat; if (cat !== "preference") newFactIsTaboo = false; }}
                                 >
-                                    {FACT_CATEGORY_META[cat].icon} {FACT_CATEGORY_META[cat].label}
+                                    {#if cat === "quote"}<Quote size={11} strokeWidth={1.6} />{:else if cat === "preference"}<Heart size={11} strokeWidth={1.6} />{:else if cat === "background"}<Briefcase size={11} strokeWidth={1.6} />{:else}<Pin size={11} strokeWidth={1.6} />{/if}
+                                    <span>{FACT_CATEGORY_META[cat].label}</span>
                                 </button>
                             {/each}
                             {#if newFactCategory === "preference"}
@@ -5833,7 +5856,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     onclick={() => (newFactIsTaboo = !newFactIsTaboo)}
                                     title="标记为过敏、严格忌口或社交敏感雷区，将在头部与会前速览中醒目预警"
                                 >
-                                    🚫 {newFactIsTaboo ? "已标为忌口红线" : "设为忌口红线"}
+                                    <AlertTriangle size={11} strokeWidth={1.6} />
+                                    <span>{newFactIsTaboo ? "已标为忌口红线" : "设为忌口红线"}</span>
                                 </button>
                             {/if}
                         </div>
@@ -5976,7 +6000,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         <section class="lvct-origin-section">
             <div class="lvct-detail__section-head" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <h4 style="margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                    <span>🌱 初识溯源与引荐人</span>
+                    <Compass size={13.5} strokeWidth={1.6} />
+                    <span>初识溯源与引荐人</span>
                 </h4>
                 {#if onLoadOrigin && onSaveOrigin && !originEditing}
                     <button
@@ -6036,7 +6061,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <span class="lvct-origin-label">引荐伙伴：</span>
                         {#if currentIntroducer}
                             <button type="button" class="b3-button b3-button--text lvct-origin-link" onclick={() => void handleOpenPersonDoc(currentIntroducer!.docId)}>
-                                🤝 {currentIntroducer.name} ↗
+                                {currentIntroducer.name} ↗
                             </button>
                         {:else}
                             <span class="lvct-origin-val">自主结识 / 无引荐人</span>
@@ -6098,7 +6123,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             class="b3-chip font-size-11 lvct-channel-type-btn {draftType === meta.type ? 'is-active' : ''}"
                             onclick={() => changeDraftType(meta.type)}
                         >
-                            <span>{meta.icon}</span>
+                            {#if meta.type === "phone" || meta.type === "landline"}<Phone size={11} strokeWidth={1.6} />{:else if meta.type === "wechat" || meta.type === "im"}<MessageCircle size={11} strokeWidth={1.6} />{:else if meta.type === "email"}<Mail size={11} strokeWidth={1.6} />{:else if meta.type === "address"}<MapPin size={11} strokeWidth={1.6} />{:else if meta.type === "social"}<Globe size={11} strokeWidth={1.6} />{:else}<Hash size={11} strokeWidth={1.6} />{/if}
                             <span>{meta.label}</span>
                         </button>
                     {/each}
@@ -6176,7 +6201,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <!-- 行内编辑条目 -->
                         <div class="lvct-channel-form-card lvct-channel-form-card--edit">
                             <div class="lvct-channel-form__row">
-                                <span class="lvct-chip font-size-11">{meta.icon} {meta.label}</span>
+                                <span class="lvct-chip font-size-11">{#if ch.type === "phone" || ch.type === "landline"}<Phone size={11} strokeWidth={1.6} />{:else if ch.type === "wechat" || ch.type === "im"}<MessageCircle size={11} strokeWidth={1.6} />{:else if ch.type === "email"}<Mail size={11} strokeWidth={1.6} />{:else if ch.type === "address"}<MapPin size={11} strokeWidth={1.6} />{:else if ch.type === "social"}<Globe size={11} strokeWidth={1.6} />{:else}<Hash size={11} strokeWidth={1.6} />{/if} {meta.label}</span>
                                 <input
                                     type="text"
                                     class="b3-text-field b3-text-field--small"
@@ -6221,7 +6246,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <div class="lvct-channel-item">
                             <div class="lvct-channel-item__lead">
                                 <span class="lvct-channel-badge lvct-channel-badge--{ch.type}">
-                                    <span class="lvct-channel-icon">{meta.icon}</span>
+                                    <span class="lvct-channel-icon">{#if ch.type === "phone" || ch.type === "landline"}<Phone size={12} strokeWidth={1.6} />{:else if ch.type === "wechat" || ch.type === "im"}<MessageCircle size={12} strokeWidth={1.6} />{:else if ch.type === "email"}<Mail size={12} strokeWidth={1.6} />{:else if ch.type === "address"}<MapPin size={12} strokeWidth={1.6} />{:else if ch.type === "social"}<Globe size={12} strokeWidth={1.6} />{:else}<Hash size={12} strokeWidth={1.6} />{/if}</span>
                                     <span class="lvct-channel-label">{ch.label}</span>
                                 </span>
                                 {#if ch.isPrimary}

@@ -3663,19 +3663,21 @@ if (window.innerWidth <= 640) {
 
         const closeButton = panel.querySelector(".lvct-dialog-panel__close");
         assert(closeButton, "移动端人物详情没有可见的关闭按钮");
+        const scrollHost = panel.querySelector(".lvct-dialog-panel__body") ?? panel;
         const longContent = document.createElement("div");
         longContent.setAttribute("aria-hidden", "true");
         longContent.style.height = "1200px";
-        panel.append(longContent);
-        panel.scrollTop = panel.scrollHeight;
+        scrollHost.append(longContent);
+        scrollHost.scrollTop = scrollHost.scrollHeight;
         await tick();
         const closeBox = closeButton.getBoundingClientRect();
-        assert(panel.scrollTop > 0, "移动端详情测试没有实际滚动内容");
+        assert(scrollHost.scrollTop > 0, "移动端详情测试没有实际滚动内容");
         const header = panel.querySelector(".lvct-dialog-panel__header");
-        const headerStyle = getComputedStyle(header);
-        assert(headerStyle.position === "sticky", `移动端详情标题栏滚动时没有固定：position=${headerStyle.position}`);
+        const headerBox = header.getBoundingClientRect();
+        const scrollBox = scrollHost.getBoundingClientRect();
+        assert(headerBox.top >= -1 && headerBox.bottom <= scrollBox.top + 1, `移动端详情标题栏滚动时没有固定在正文上方：header=${headerBox.top}..${headerBox.bottom}, bodyTop=${scrollBox.top}`);
         assert(closeBox.top >= -1 && closeBox.bottom <= window.innerHeight + 1,
-            `移动端详情滚动后关闭按钮不在视口内：top=${closeBox.top}, bottom=${closeBox.bottom}, headerTop=${header.getBoundingClientRect().top}, scrollTop=${panel.scrollTop}, overflow=${getComputedStyle(panel).overflow}`);
+            `移动端详情滚动后关闭按钮不在视口内：top=${closeBox.top}, bottom=${closeBox.bottom}, headerTop=${headerBox.top}, scrollTop=${scrollHost.scrollTop}, overflow=${getComputedStyle(scrollHost).overflow}`);
         closeButton.click();
         await until(() => !fixture.querySelector(".lvct-dialog-panel"), "滚动后点击关闭按钮未关闭人物详情");
     });
@@ -3706,17 +3708,20 @@ if (window.innerWidth > 640) {
         const panel = fixture.querySelector(".lvct-dialog-panel--wide");
         await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
         const closeButton = panel.querySelector(".lvct-dialog-panel__close");
+        const scrollHost = panel.querySelector(".lvct-dialog-panel__body") ?? panel;
         const longContent = document.createElement("div");
         longContent.setAttribute("aria-hidden", "true");
         longContent.style.height = "1200px";
-        panel.append(longContent);
-        panel.scrollTop = panel.scrollHeight;
+        scrollHost.append(longContent);
+        scrollHost.scrollTop = scrollHost.scrollHeight;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const panelBox = panel.getBoundingClientRect();
+        const headerBox = panel.querySelector(".lvct-dialog-panel__header").getBoundingClientRect();
+        const scrollBox = scrollHost.getBoundingClientRect();
         const closeBox = closeButton.getBoundingClientRect();
-        assert(panel.scrollTop > 0, "桌面详情测试没有实际滚动内容");
-        assert(getComputedStyle(panel.querySelector(".lvct-dialog-panel__header")).position === "sticky",
-            "桌面详情标题栏滚动时没有固定");
+        assert(scrollHost.scrollTop > 0, "桌面详情测试没有实际滚动内容");
+        assert(headerBox.top >= panelBox.top - 1 && headerBox.bottom <= scrollBox.top + 1,
+            `桌面详情标题栏滚动时没有固定在正文上方：header=${headerBox.top}..${headerBox.bottom}, bodyTop=${scrollBox.top}`);
         assert(closeBox.top >= panelBox.top && closeBox.bottom <= panelBox.bottom,
             `桌面详情滚动后关闭按钮不在窗口内：top=${closeBox.top}, bottom=${closeBox.bottom}, panel=${panelBox.top}..${panelBox.bottom}`);
         closeButton.click();

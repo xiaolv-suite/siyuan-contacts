@@ -46,7 +46,7 @@ export async function verifyPersonOrganizationsScene({ browserSession, first, or
     assertIsolatedPath(workspace, artifactDir); fs.mkdirSync(artifactDir, { recursive: true });
     const shot = async (name, selector) => {
         await browserSession.evaluate("Promise.all(document.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished.catch(()=>{})))");
-        if (selector) await browserSession.evaluate(`(()=>{const node=document.querySelector(${json(selector)});const panel=node?.closest('.lvct-dialog-panel');if(!node||!panel)return;for(const ancestor of document.querySelectorAll('.lvct-dialog-panel,.lvct-dialog-mask'))ancestor.scrollTop=0;const rect=node.getBoundingClientRect(),frame=panel.getBoundingClientRect();panel.scrollTop=Math.max(0,rect.top-frame.top-64)})()`);
+        if (selector) await browserSession.evaluate(`(()=>{const node=document.querySelector(${json(selector)});const panel=node?.closest('.lvct-dialog-panel');const scrollHost=panel?.querySelector('.lvct-dialog-panel__body')??panel;if(!node||!scrollHost)return;for(const ancestor of document.querySelectorAll('.lvct-dialog-panel__body,.lvct-dialog-panel,.lvct-dialog-mask'))ancestor.scrollTop=0;const rect=node.getBoundingClientRect(),frame=scrollHost.getBoundingClientRect();scrollHost.scrollTop=Math.max(0,rect.top-frame.top-64)})()`);
         await browserSession.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
         const data = await browserSession.call("Page.captureScreenshot", { format: "png" });
         const target = path.join(artifactDir, `${name}.png`); fs.writeFileSync(target, Buffer.from(data.data, "base64")); evidence.screenshots.push(target);

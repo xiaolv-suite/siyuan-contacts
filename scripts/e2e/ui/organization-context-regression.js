@@ -475,13 +475,13 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             await filterAndExpand({ root: manager, until, button }, 4);
             const ids = memberIds(manager);
             const panel = manager.closest(".lvct-dialog-panel");
+            const scrollHost = panel.querySelector(".lvct-dialog-panel__body") ?? panel;
             panel.style.maxHeight = "240px";
-            panel.style.overflow = "auto";
             const member = state.members[350];
             const memberTrigger = button("查看详情", manager.querySelector(`[data-membership-id="${member.id}"]`));
             memberTrigger.focus({ preventScroll: true });
-            panel.scrollTop += memberTrigger.getBoundingClientRect().top - panel.getBoundingClientRect().top - 100;
-            const scrollTop = panel.scrollTop;
+            scrollHost.scrollTop += memberTrigger.getBoundingClientRect().top - scrollHost.getBoundingClientRect().top - 100;
+            const scrollTop = scrollHost.scrollTop;
             assert(scrollTop > 0, "Workbench 回归未产生组织滚动上下文");
             memberTrigger.click();
             await until(() => state.insightDocs.includes(member.personDocId) && fixture.querySelector(".lvct-detail"), "成员稳定 docId 未打开人物详情");
@@ -496,7 +496,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             await until(() => !fixture.querySelector(".lvct-detail") && document.activeElement === memberTrigger, "返回原组织未恢复成员触发焦点");
             assert(fixture.querySelector(".lvct-org-manager") === manager && manager.dataset.orgDocId === state.orgB
                 && memberIds(manager) === ids && manager.querySelector('input[type="search"]').value === "研发"
-                && manager.querySelector('[aria-label="成员状态"]').value === "active" && panel.scrollTop === scrollTop, "人物返回丢失组织、窗口、筛选或滚动");
+                && manager.querySelector('[aria-label="成员状态"]').value === "active" && scrollHost.scrollTop === scrollTop, "人物返回丢失组织、窗口、筛选或滚动");
             button("关闭", manager).click();
             await until(() => !fixture.querySelector(".lvct-org-manager") && document.activeElement === cardTrigger, "关闭原组织未恢复卡片触发焦点");
             assert(fixture.querySelector("h1")?.textContent === "组织" && state.writes.length === 0, "返回出口离开组织页或只读导航发起写入");

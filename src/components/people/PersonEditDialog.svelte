@@ -463,7 +463,7 @@
         const input = field ? card?.querySelector<HTMLElement>(`[data-org-field="${field}"]:not([disabled])`) : undefined;
         (input ?? card?.querySelector<HTMLElement>(".lvct-person-edit__org-error"))?.focus({ preventScroll: true });
         if (card && profileSection) {
-            const container = profileSection.closest<HTMLElement>(".lvct-dialog-panel, .b3-dialog__body");
+            const container = profileSection.closest<HTMLElement>(".lvct-dialog-panel__body, .lvct-dialog-panel, .b3-dialog__body");
             const node = input ?? card;
             if (container) {
                 const rect = node.getBoundingClientRect(), frame = container.getBoundingClientRect();

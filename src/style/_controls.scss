@@ -108,28 +108,33 @@
         transform: translateY(1.5px) scale(0.985);
     }
 
-    /* 主按钮（无修饰类的填充按钮）：扁平沉静石墨，无阴影与渐变 */
-    .b3-button:not(.b3-button--outline):not(.b3-button--cancel):not(.b3-button--text),
-    .lvct-btn--primary {
-        background: var(--lvct-btn-primary-bg);
-        color: var(--lvct-btn-primary-fg);
-        border: 1px solid var(--lvct-btn-primary-bg);
-        box-shadow: none;
+    /* 主按钮（无修饰类或 --primary）：扁平沉静石墨，锁定 --lvct-btn-primary-bg 防止宿主主题 --b3-theme-primary 穿透 */
+    .b3-button:not(.b3-button--outline):not(.b3-button--cancel):not(.b3-button--text):not(.b3-button--error):not(.lvct-btn--danger),
+    .b3-button.b3-button--primary,
+    .lvct-btn--primary,
+    .lvct-people__create {
+        background: var(--lvct-btn-primary-bg) !important;
+        background-color: var(--lvct-btn-primary-bg) !important;
+        color: var(--lvct-btn-primary-fg) !important;
+        border: 1px solid var(--lvct-btn-primary-bg) !important;
+        box-shadow: none !important;
 
         &:hover:not(:disabled) {
-            box-shadow: none;
-            background: var(--lvct-btn-primary-bg-hover);
-            border-color: var(--lvct-btn-primary-bg-hover);
-            color: var(--lvct-btn-primary-fg);
+            box-shadow: none !important;
+            background: var(--lvct-btn-primary-bg-hover) !important;
+            background-color: var(--lvct-btn-primary-bg-hover) !important;
+            border-color: var(--lvct-btn-primary-bg-hover) !important;
+            color: var(--lvct-btn-primary-fg) !important;
             transform: none;
             filter: none;
         }
 
         &:active:not(:disabled) {
-            box-shadow: none;
-            background: var(--lvct-btn-primary-bg-active);
-            border-color: var(--lvct-btn-primary-bg-active);
-            color: var(--lvct-btn-primary-fg);
+            box-shadow: none !important;
+            background: var(--lvct-btn-primary-bg-active) !important;
+            background-color: var(--lvct-btn-primary-bg-active) !important;
+            border-color: var(--lvct-btn-primary-bg-active) !important;
+            color: var(--lvct-btn-primary-fg) !important;
             transform: none;
             filter: none;
         }
@@ -234,6 +239,7 @@
     /* 文字/幽灵按钮 */
     .b3-button--text {
         background: transparent;
+        border: 1px solid transparent;
         color: var(--lvct-accent-text);
 
         &:hover:not(:disabled) {
@@ -242,11 +248,12 @@
         }
     }
 
-    /* 危险动作（新代码显式选用）：实底危险色 */
-    .lvct-btn--danger {
+    /* 危险动作（显式选用）：实底危险色 */
+    .lvct-btn--danger,
+    .b3-button--error {
         background: var(--lvct-danger);
-        color: var(--lvct-on-accent);
-        border: none;
+        color: var(--lvct-color-white);
+        border: 1px solid var(--lvct-danger);
 
         &:hover:not(:disabled) {
             box-shadow: var(--lvct-shadow-2);
@@ -509,11 +516,13 @@
             background: Canvas;
         }
 
-        .b3-button:not(.b3-button--outline):not(.b3-button--cancel):not(.b3-button--text),
-        .lvct-btn--primary {
-            background: Highlight;
-            color: HighlightText;
-            border: 1px solid Highlight;
+        .b3-button:not(.b3-button--outline):not(.b3-button--cancel):not(.b3-button--text):not(.b3-button--error):not(.lvct-btn--danger),
+        .b3-button.b3-button--primary,
+        .lvct-btn--primary,
+        .lvct-people__create {
+            background: Highlight !important;
+            color: HighlightText !important;
+            border: 1px solid Highlight !important;
         }
 
         .selected,

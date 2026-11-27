@@ -2178,7 +2178,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if discoveryOpen}
-    <LvctDialog title={text("dashDiscoveryDialogTitle", "✨ 潜在人脉关联发现与智能建链")} wide onClose={() => (discoveryOpen = false)}>
+    <LvctDialog title={text("dashDiscoveryDialogTitle", "潜在人脉关联发现与智能建链")} wide onClose={() => (discoveryOpen = false)}>
         <div class="lvct-discovery-panel">
             <p class="ft__smaller ft__on-surface" style="margin-top: 0;">
                 {text("dashDiscoveryDesc", "基于同场活动与共同从属机构的图算法智能挖掘。发现未登记为正式双向关系的好友，支持一键在双方文档追加双链并建立正式关联。")}
@@ -2199,7 +2199,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 </div>
             {:else if potentialConnections.length === 0}
                 <div style="padding: 24px; text-align: center;" class="ft__smaller ft__on-surface">
-                    {text("dashDiscoveryEmpty", "🎉 太棒了！当前没有发现频繁同场却未建链的潜在人物，人脉网络连接紧密。")}
+                    {text("dashDiscoveryEmpty", "当前没有发现频繁同场却未建链的潜在人物，人脉网络连接紧密。")}
                 </div>
             {:else}
                 <div class="lvct-discovery-list">

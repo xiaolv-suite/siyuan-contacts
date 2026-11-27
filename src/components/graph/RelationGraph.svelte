@@ -2,7 +2,7 @@
     /** 关系图谱：cytoscape 力导向布局，节点=联系人，边=related 关系，点击节点开文档 */
     import cytoscape from "cytoscape/dist/cytoscape.esm.min.mjs";
     import { onDestroy, onMount, tick, untrack } from "svelte";
-    import { Scan, ZoomIn, ZoomOut, Network, RefreshCw, Maximize2, Minimize2, Target, GitFork, CircleDot, Building2, Users, X, Copy, Check, ExternalLink, MapPin, Phone, MessageSquare, Mail, Briefcase, Sparkles, MessageSquarePlus, Eye, EyeOff, Shield, Play, Pause, RotateCcw, Share2 } from "@lucide/svelte";
+    import { Scan, ZoomIn, ZoomOut, Network, RefreshCw, Maximize2, Minimize2, Target, GitFork, CircleDot, Building2, Users, X, Copy, Check, ExternalLink, MapPin, Phone, MessageSquare, Mail, Briefcase, Sparkles, MessageSquarePlus, Eye, EyeOff, Shield, Play, Pause, RotateCcw, Share2, Clock, Zap, Lightbulb, Heart, Pin } from "@lucide/svelte";
     import { maskPhone, maskEmail, maskWechat } from "../../domain/privacy-mask.ts";
     import { copyPlainText } from "../../shared/clipboard";
     import { lvNotify, pushDiagError } from "../../libs/lv-notice-kit";
@@ -1957,7 +1957,7 @@
                 }}
                 title={text("graphTimelineToggleTitle", "按年份切片观察人脉关系网络随时间的生长演化")}
             >
-                ⏳ {text("graphTimelineBtn", "时间演化")}
+                <Clock size={13.5} strokeWidth={1.6} /> {text("graphTimelineBtn", "时间演化")}
             </button>
             <div role="group" aria-label={text("graphPresentation", "图谱阅读方式")}>
                 <button class="b3-button b3-button--text" aria-pressed={presentation === "text"} onclick={() => (presentation = "text")}>{text("graphTextView", "文本视图")}</button>
@@ -2526,8 +2526,8 @@
                     {/if}
                     <button class="b3-button b3-button--text" onclick={openHoveredPerson}>{text("graphOpenDetail", "查看人物详情")}</button>
                     <div style="display: flex; gap: 4px; margin: 2px 0;">
-                        <button type="button" class="b3-chip font-size-11" onclick={() => { const p = hoveredPerson; clearHover(); if (p) openSnapshotPerson(p, "activity"); }} title="直达交往互动时间流并记录">⚡ 记互动</button>
-                        <button type="button" class="b3-chip font-size-11" onclick={() => { const docId = hoveredPerson?.docId; clearHover(); if (docId) { focusId = docId; compareId = ""; } }} title="将该节点设为关系分析中心">🎯 设为中心</button>
+                        <button type="button" class="b3-chip font-size-11" onclick={() => { const p = hoveredPerson; clearHover(); if (p) openSnapshotPerson(p, "activity"); }} title="直达交往互动时间流并记录"><Zap size={11} strokeWidth={1.6} /> 记互动</button>
+                        <button type="button" class="b3-chip font-size-11" onclick={() => { const docId = hoveredPerson?.docId; clearHover(); if (docId) { focusId = docId; compareId = ""; } }} title="将该节点设为关系分析中心"><Target size={11} strokeWidth={1.6} /> 设为中心</button>
                     </div>
                     <button class="b3-button b3-button--text" onclick={() => { if (hoveredPerson) onOpenPeople({ itemIds: [hoveredPerson.itemId], label: `图谱定位 · ${hoveredPerson.name}` }); }}>{text("graphFocusInPeople", "在名册中定位")}</button>
                     {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === hoveredPerson.docId} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => { if (hoveredPerson) void openSourceDocument(hoveredPerson.docId); }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); if (hoveredPerson) void facade.openDocMenu?.(hoveredPerson.docId, e); }}>{sourceOpeningDocId === hoveredPerson.docId ? "正在打开…" : "打开来源文档"}</button>{/if}
@@ -2674,8 +2674,11 @@
                                 <div style="display: flex; flex-direction: column; gap: 5px;">
                                     {#each drawerFacts.slice(0, 5) as f (f.id)}
                                         <div class="ft__smaller ft__on-surface lvct-drawer-fact-item" style="padding: 5px 8px; background: var(--lvct-bg-elevated); border-radius: var(--lvct-r-sm); border: 1px solid var(--lvct-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                                            <div style="flex: 1 1 0; min-width: 0; word-break: break-word;">
-                                                <b>{f.category === "quote" ? "💡" : f.category === "preference" ? "❤️" : f.category === "background" ? "💼" : "📌"}</b> {f.text}
+                                            <div style="flex: 1 1 0; min-width: 0; word-break: break-word; display: inline-flex; align-items: flex-start; gap: 5px;">
+                                                <span style="flex-shrink: 0; margin-top: 2px; color: var(--lvct-text-3);">
+                                                    {#if f.category === "quote"}<Lightbulb size={12} strokeWidth={1.6} />{:else if f.category === "preference"}<Heart size={12} strokeWidth={1.6} />{:else if f.category === "background"}<Briefcase size={12} strokeWidth={1.6} />{:else}<Pin size={12} strokeWidth={1.6} />{/if}
+                                                </span>
+                                                <span>{f.text}</span>
                                             </div>
                                             <button
                                                 type="button"

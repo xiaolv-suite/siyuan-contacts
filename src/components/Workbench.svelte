@@ -5,6 +5,7 @@
      * 人物详情弹窗在此层统一承载，各视图共用。
      */
     import PeopleView from "./people/PeopleView.svelte";
+    import { DETAIL_DIALOG_SIZE_STORAGE_KEY } from "../domain/dialog-resize";
     import PersonDetail from "./people/PersonDetail.svelte";
     import RelationGraphLoader from "./graph/RelationGraphLoader.svelte";
     import DashboardView from "./dashboard/DashboardView.svelte";
@@ -1027,7 +1028,7 @@
 {/if}
 
 {#if detailPerson}
-    <LvctDialog title={text("personDetailTitle", "人物详情 · {name}", { name: detailPerson.name })} closeLabel={detailCloseLabel} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--detail" onClose={() => void closeDetail()}>
+    <LvctDialog title={text("personDetailTitle", "人物详情 · {name}", { name: detailPerson.name })} closeLabel={detailCloseLabel} wide resizable maximizable sizeStorageKey={DETAIL_DIALOG_SIZE_STORAGE_KEY} closeOnBackdrop={false} panelClass="lvct-dialog-panel--detail" onClose={() => void closeDetail()}>
         {#key detailKey}
         <PersonDetail
             settings={currentSettings}
