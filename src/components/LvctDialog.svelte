@@ -56,7 +56,7 @@
     let isDesktop = $state(typeof window !== "undefined" ? window.innerWidth > 640 : true);
     let activeResizeCleanup: (() => void) | null = null;
 
-    const canClose = createCloseScope();
+    const canClose = createCloseScope(() => panel);
     const titleId = `lvct-dialog-title-${Math.random().toString(36).slice(2)}`;
     const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -178,6 +178,20 @@
         }
     }
 
+    function hasHigherBlockingOverlay(): boolean {
+        if (typeof document === "undefined") return false;
+        const panels = document.querySelectorAll(".lvct-dialog-panel");
+        if (panel && panels.length > 0 && panels[panels.length - 1] !== panel) return true;
+        const blockers = document.querySelectorAll<HTMLElement>(
+            ".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal"
+        );
+        for (const blocker of blockers) {
+            if (panel && blocker.contains(panel)) continue;
+            return true;
+        }
+        return false;
+    }
+
     function handleKeydown(event: KeyboardEvent) {
         // 选人器等子浮层已处理 Esc 时，只收起该浮层。
         if (event.defaultPrevented) return;
@@ -187,7 +201,9 @@
             ? document.activeElement.closest(".lvct-dialog-panel")
             : null;
         if (activePanel && activePanel !== panel) return;
+        if (hasHigherBlockingOverlay()) return;
         if (event.key === "Escape") {
+            if (event.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             event.stopPropagation();
             if (maximized && detectDesktop()) {
@@ -217,12 +233,13 @@
     }
 
     function handleWindowCaptureEscape(event: KeyboardEvent) {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
         if (!maximized || !detectDesktop()) return;
         const activePanel = document.activeElement instanceof HTMLElement
             ? document.activeElement.closest(".lvct-dialog-panel")
             : null;
         if (activePanel && activePanel !== panel) return;
+        if (hasHigherBlockingOverlay()) return;
         const target = event.target instanceof HTMLElement ? event.target : null;
         if (target && target.closest('input, textarea, select, [contenteditable="true"], .lvct-picker__panel, .lvct-detail__more-tools[open], .lvct-card-viewer-modal, .lvct-confirm-dialog-root, .lvct-closeguard')) {
             return;

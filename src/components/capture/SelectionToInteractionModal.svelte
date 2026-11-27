@@ -140,6 +140,7 @@
     }
 
     function handleKeydown(e: KeyboardEvent) {
+        if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
         if (e.key === "Escape") {
             e.preventDefault();
             onClose();

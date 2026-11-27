@@ -203,7 +203,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (busy) return;
+        if (busy || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             void handleSave();

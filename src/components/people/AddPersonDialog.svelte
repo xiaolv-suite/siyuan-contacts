@@ -6,7 +6,8 @@
     import { emptyDraft } from "../../domain/person";
     import type { ContactDraft, ContactSummary } from "../../domain/person";
     import type { ContactsSettings } from "../../domain/model";
-    import { useCloseGuard } from "../close-guard";
+    import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
+    import { emitDataChanged } from "../../libs/data-events";
     import { translateText } from "../../domain/translation";
     import QuickFillDialog from "./QuickFillDialog.svelte";
     import GroupField from "./GroupField.svelte";
@@ -252,6 +253,7 @@
                 reuseDocId: currentPreview && creationChoice !== "new" ? creationChoice || undefined : undefined,
             });
             createdPerson = person;
+            emitDataChanged({ topics: ["people"], docIds: [person.docId] });
             if (onSaveExtended) {
                 try {
                     await onSaveExtended($state.snapshot(person), extendedDetails);
@@ -389,12 +391,17 @@
         if (note.trim()) changes.push("人物备注已填写");
         return changes;
     }
-    const guardedClose = useCloseGuard({
+    let formRoot: HTMLDivElement | undefined = $state();
+    const closeGuardItem = {
         busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
         dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation)),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: persist,
-    });
+    };
+    const guardedClose = useCloseGuard(closeGuardItem);
+    export function requestClose(): Promise<boolean> {
+        return checkCloseGuardItem(closeGuardItem);
+    }
     /* D-40：宿主 X/Esc/遮罩经同一守卫路由（返回 Promise 供拦截层重入门） */
     $effect(() => {
         if (hostCloseChannel) hostCloseChannel.request = (close) => guardedClose(close);
@@ -429,8 +436,18 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-            if (removingOrganization || removingOrgEntryKey !== null || selfSetupOpen) return;
+            if (quickFillOpen || removingOrganization || removingOrgEntryKey !== null || selfSetupOpen) return;
+            const ownPanel = formRoot?.closest(".lvct-dialog-panel");
+            const panels = document.querySelectorAll(".lvct-dialog-panel");
+            const topPanel = panels.length > 0 ? panels[panels.length - 1] : null;
+            if (ownPanel && topPanel && ownPanel !== topPanel) return;
+            const blockers = document.querySelectorAll<HTMLElement>(".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal");
+            for (const blocker of blockers) {
+                if (ownPanel && blocker.contains(ownPanel)) continue;
+                return;
+            }
             event.preventDefault();
             void submit();
         }
@@ -439,7 +456,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="lvct-form">
+<div class="lvct-form" bind:this={formRoot}>
     <div class="lvct-form__toolbar">
         <button type="button" class="b3-button b3-button--text lvct-form__toolbar-btn" disabled={baseFieldsLocked} onclick={() => (quickFillOpen = true)}>
             <ClipboardPaste size={14} strokeWidth={1.6} />{text("qfOpen", "粘贴并识别")}

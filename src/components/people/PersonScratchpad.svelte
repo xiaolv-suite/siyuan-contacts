@@ -196,7 +196,7 @@
                         type="button"
                         class="b3-button b3-button--cancel b3-button--small"
                         style="border-radius: var(--lv-r-pill, 9999px);"
-                        onclick={() => { adding = false; errorText = ""; }}
+                        onclick={() => { adding = false; newContent = ""; newColor = "warm"; newPinned = false; errorText = ""; }}
                         disabled={saving}
                     >
                         {text("commonCancel", "取消")}

@@ -88,6 +88,7 @@ import LvctDialog from "../LvctDialog.svelte";
 import PersonEditDialog from "./PersonEditDialog.svelte";
 import ViewState from "../ViewState.svelte";
 import StatusNotice from "../StatusNotice.svelte";
+import { emitDataChanged } from "../../libs/data-events";
     import type { ContactSummary } from "../../domain/person";
     import type { ContactsSettings } from "../../domain/model";
     import { formatBirthdayDisplay, nextBirthday } from "../../domain/occasions";
@@ -489,7 +490,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let personNoteRequest = 0;
     let personNoteDraftRevision = 0;
     const personNoteDirty = $derived(normalizePersonNote(personNoteDraft) !== normalizePersonNote(personNote));
-    const canLeave = createCloseScope();
+    const canLeave = createCloseScope(() => (detailRootEl?.closest(".lvct-dialog-panel") as HTMLElement | null) ?? undefined);
+    const editCloseChannel: { request?: (close: () => void) => void; check?: () => Promise<boolean> } = {};
+    let templateManagerRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
     // B06：互动备注草稿给出明细与「保存并离开」（保存=记录这条互动）
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
@@ -1084,49 +1087,24 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function syncPrimaryChannelToDatabase(type: ChannelType, val: string) {
-        try {
-            if (type === "phone" && current.phone !== val) {
-                await updateContactFields(settings, current.itemId, {
-                    name: current.name,
-                    phone: val,
-                    email: current.email,
-                    wechat: current.wechat,
-                    website: current.website,
-                    birthday: current.birthday,
-                    isLunar: current.isLunar,
-                    group: current.group,
-                    tags: current.tags,
-                });
-                current.phone = val;
-            } else if (type === "wechat" && current.wechat !== val) {
-                await updateContactFields(settings, current.itemId, {
-                    name: current.name,
-                    phone: current.phone,
-                    email: current.email,
-                    wechat: val,
-                    website: current.website,
-                    birthday: current.birthday,
-                    isLunar: current.isLunar,
-                    group: current.group,
-                    tags: current.tags,
-                });
-                current.wechat = val;
-            } else if (type === "email" && current.email !== val) {
-                await updateContactFields(settings, current.itemId, {
-                    name: current.name,
-                    phone: current.phone,
-                    email: val,
-                    wechat: current.wechat,
-                    website: current.website,
-                    birthday: current.birthday,
-                    isLunar: current.isLunar,
-                    group: current.group,
-                    tags: current.tags,
-                });
-                current.email = val;
+        if (type === "phone" && current.phone !== val) {
+            const report = await updateContactFields(settings, current.itemId, { ...current, phone: val }, { onlyFields: ["phone"] });
+            if (!report.complete) {
+                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "主电话同步未完成");
             }
-        } catch (e) {
-            console.warn("[LvContacts] 同步主条目到总表异常：", e);
+            current.phone = val;
+        } else if (type === "wechat" && current.wechat !== val) {
+            const report = await updateContactFields(settings, current.itemId, { ...current, wechat: val }, { onlyFields: ["wechat"] });
+            if (!report.complete) {
+                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "主微信同步未完成");
+            }
+            current.wechat = val;
+        } else if (type === "email" && current.email !== val) {
+            const report = await updateContactFields(settings, current.itemId, { ...current, email: val }, { onlyFields: ["email"] });
+            if (!report.complete) {
+                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "主邮箱同步未完成");
+            }
+            current.email = val;
         }
     }
 
@@ -2920,10 +2898,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     let deleteModalOpen = $state(false);
     let deleteDocToo = $state(false);
+    let unboundForDeleteDoc = $state(false);
 
     function confirmDelete() {
         if (deleting || busy) return;
         deleteDocToo = false;
+        unboundForDeleteDoc = false;
+        errorText = "";
         deleteModalOpen = true;
     }
 
@@ -2932,22 +2913,29 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         deleting = true;
         errorText = "";
         try {
-            if (onRemoveContactToTrash) {
-                await onRemoveContactToTrash(current);
-            } else {
-                await removeContact(settings, current);
-            }
-            if (deleteDocToo && current.docId) {
-                try {
-                    await deleteBlock(current.docId);
-                } catch (docErr) {
-                    console.warn("[小驴人脉] 同步删除人物文档失败:", docErr);
+            if (deleteDocToo) {
+                if (!unboundForDeleteDoc) {
+                    await removeContact(settings, current);
+                    unboundForDeleteDoc = true;
+                    emitDataChanged({ topics: ["people"], docIds: [current.docId] });
                 }
+                if (current.docId) {
+                    await deleteBlock(current.docId);
+                }
+            } else {
+                if (onRemoveContactToTrash) {
+                    await onRemoveContactToTrash(current);
+                } else {
+                    await removeContact(settings, current);
+                }
+                emitDataChanged({ topics: ["people"], docIds: [current.docId] });
             }
             deleteModalOpen = false;
             onDeleted();
         } catch (error) {
-            errorText = requestErrorMessage(error);
+            errorText = unboundForDeleteDoc
+                ? `联系人已从名册移除，但删除人物文档失败：${requestErrorMessage(error)}`
+                : requestErrorMessage(error);
         } finally {
             deleting = false;
         }
@@ -3636,10 +3624,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function handleAdoptTag(tag: string) {
         if (adoptingTags || busy) return;
         adoptingTags = true;
+        errorText = "";
         try {
             const nextTags = adoptSuggestedTags(current.tags, [tag]);
-            await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
+            const report = await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
+            if (!report.complete) {
+                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "标签写入未完成");
+            }
             current = { ...current, tags: nextTags };
+            emitDataChanged({ topics: ["people"], docIds: [current.docId] });
             onChanged();
         } catch (err: unknown) {
             errorText = requestErrorMessage(err);
@@ -3651,10 +3644,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function handleAdoptAllTags() {
         if (adoptingTags || busy || detailSuggestedTags.length === 0) return;
         adoptingTags = true;
+        errorText = "";
         try {
             const nextTags = adoptSuggestedTags(current.tags, detailSuggestedTags);
-            await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
+            const report = await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
+            if (!report.complete) {
+                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "标签批量写入未完成");
+            }
             current = { ...current, tags: nextTags };
+            emitDataChanged({ topics: ["people"], docIds: [current.docId] });
             onChanged();
         } catch (err: unknown) {
             errorText = requestErrorMessage(err);
@@ -6723,7 +6721,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 </div>
 
 {#if deleteModalOpen}
-    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} onClose={() => (deleteModalOpen = false)}>
+    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; if (unboundForDeleteDoc) onDeleted(); }}>
         <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 16px;">
             <div style="line-height: 1.6; color: var(--lvct-text-2); font-size: 13.5px;">
                 {text("detailRemoveConfirmPrompt", "确定从人脉名册中移除「{name}」吗？", { name: current.name })}
@@ -6744,7 +6742,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <div class="lvct-form__error" role="alert">{errorText}</div>
             {/if}
             <div class="lvct-form__actions" style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 10px;">
-                <button class="b3-button b3-button--cancel" onclick={() => (deleteModalOpen = false)} disabled={deleting}>
+                <button class="b3-button b3-button--cancel" onclick={() => { deleteModalOpen = false; if (unboundForDeleteDoc) onDeleted(); }} disabled={deleting}>
                     {text("closeDialog", "取消")}
                 </button>
                 <button class="b3-button b3-button--error" onclick={executeDeleteContact} disabled={deleting || busy}>
@@ -6756,8 +6754,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if editing}
-    <LvctDialog title={`编辑资料 · ${current.name}`} onClose={() => (editing = false)}>
+    <LvctDialog title={`编辑资料 · ${current.name}`} beforeClose={() => editCloseChannel.check?.() ?? Promise.resolve(true)} onClose={() => (editing = false)}>
         <PersonEditDialog
+            hostCloseChannel={editCloseChannel}
             {settings}
             {i18n}
             {availableGroups}
@@ -6772,20 +6771,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             onRemoveOrgMembership={onRemoveOrgMembership}
             onLoadLocations={onLoadLocations}
             onSaveLocations={onSaveLocations}
-            onSaved={() => { void loadLocations(); refreshAfterEdit(); }}
+            onSaved={() => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); refreshAfterEdit(); }}
             onClose={() => (editing = false)}
         />
     </LvctDialog>
 {/if}
 
 {#if templateManagerOpen}
-    <LvctDialog title={text("tplManagerTitle", "管理互动备注模板")} onClose={() => (templateManagerOpen = false)}>
-        <TemplateManager {i18n} templates={templates} onSave={persistTemplates} onReload={reloadTemplates} onClose={() => (templateManagerOpen = false)} />
+    <LvctDialog title={text("tplManagerTitle", "管理互动备注模板")} beforeClose={() => templateManagerRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
+        <TemplateManager bind:this={templateManagerRef} {i18n} templates={templates} onSave={persistTemplates} onReload={reloadTemplates} onClose={() => (templateManagerOpen = false)} />
     </LvctDialog>
 {/if}
 
 {#if briefingExportOpen}
-    <LvctDialog title={`导出会面简报 · ${current.name}`} wide onClose={() => (briefingExportOpen = false)}>
+    <LvctDialog title={`导出会面简报 · ${current.name}`} wide beforeClose={() => Promise.resolve(!briefingDocBusy)} onClose={() => (briefingExportOpen = false)}>
         <div class="lvct-form">
             <label class="lvct-form__item">
                 <span>互动条数范围</span>
@@ -6855,7 +6854,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if cardModalOpen}
-    <LvctDialog title={`视觉名片海报 · ${current.name}`} wide onClose={() => (cardModalOpen = false)}>
+    <LvctDialog title={`视觉名片海报 · ${current.name}`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (cardModalOpen = false)}>
         <BusinessCardModal
             person={current}
             orgAndTitle={profileText(current.profile, "work")}

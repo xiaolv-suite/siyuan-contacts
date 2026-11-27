@@ -756,7 +756,12 @@
                         themeFocus: palette.focus,
                     });
                 });
-                instance.edges().data("themeEdge", palette.edge);
+                instance.edges().forEach((edge) => {
+                    edge.data({
+                        themeEdge: palette.edge,
+                        themeFocus: palette.focus,
+                    });
+                });
             });
         };
 
@@ -1203,7 +1208,7 @@
                     classes: searchNeedle ? "lvct-graph-hit" : "",
                 })),
                 ...graph.edges.map((edge) => ({
-                    data: { source: edge.source, target: edge.target, kind: edge.kind ?? "related", memberStatus: edge.memberStatus, coCount: edge.coCount, themeEdge: palette.edge },
+                    data: { source: edge.source, target: edge.target, kind: edge.kind ?? "related", memberStatus: edge.memberStatus, coCount: edge.coCount, themeEdge: palette.edge, themeFocus: palette.focus },
                 })),
             ],
             // 同步完成布局，避免筛选/切页销毁画布后动画帧继续访问 renderer。
@@ -1305,10 +1310,10 @@
                 { selector: ".lvct-graph-muted", style: { opacity: 0.18 } },
                 { selector: ".lvct-graph-dimmed", style: { opacity: 0.15 } },
                 { selector: ".lvct-graph-focus", style: { "border-color": "data(themeFocus)", "border-width": 4 } },
-                { selector: "node.lvct-graph-neighbor-focus", style: { "border-width": 3, "border-color": palette.focus, "underlay-opacity": 0.28 } },
-                { selector: "edge.lvct-graph-neighbor-focus", style: { width: 3.5, "line-color": palette.focus, opacity: 1, "z-index": 5 } },
-                { selector: "node.lvct-graph-path-highlight", style: { "border-color": palette.focus, "border-width": 3, "underlay-color": palette.focus, "underlay-opacity": 0.25, "underlay-padding": 6, "z-index": 20 } },
-                { selector: "edge.lvct-graph-path-highlight", style: { "line-color": palette.focus, width: 4, "target-arrow-color": palette.focus, opacity: 1, "z-index": 20 } },
+                { selector: "node.lvct-graph-neighbor-focus", style: { "border-width": 3, "border-color": "data(themeFocus)", "underlay-opacity": 0.28 } },
+                { selector: "edge.lvct-graph-neighbor-focus", style: { width: 3.5, "line-color": "data(themeFocus)", opacity: 1, "z-index": 5 } },
+                { selector: "node.lvct-graph-path-highlight", style: { "border-color": "data(themeFocus)", "border-width": 3, "underlay-color": "data(themeFocus)", "underlay-opacity": 0.25, "underlay-padding": 6, "z-index": 20 } },
+                { selector: "edge.lvct-graph-path-highlight", style: { "line-color": "data(themeFocus)", width: 4, "target-arrow-color": "data(themeFocus)", opacity: 1, "z-index": 20 } },
                 /* B14.6：组织节点方形、成员边虚线——与 related 边视觉分源 */
                 { selector: 'node[kind = "org"]', style: { shape: "round-rectangle" } },
                 { selector: 'edge[kind = "member"]', style: { "line-style": "dashed" } },
@@ -1319,7 +1324,7 @@
                 // E-34：共同出席弱联系（推断关联），细虚线与半透明强调，仅展示，不参与关系查询
                 { selector: 'edge[kind = "co_occurrence"]', style: { "line-style": "dashed", "line-dash-pattern": [4, 4], width: 2, opacity: 0.7 } },
                 // Monica 标杆融合：初识引荐人有向虚线边，带箭头指向被引荐人
-                { selector: 'edge[kind = "introducer"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 3], width: 2.2, "target-arrow-shape": "triangle", "target-arrow-color": palette.edge, "curve-style": "bezier" } },
+                { selector: 'edge[kind = "introducer"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 3], width: 2.2, "target-arrow-shape": "triangle", "target-arrow-color": "data(themeEdge)", "curve-style": "bezier" } },
             ],
         });
         graphInstance = instance;
@@ -2880,7 +2885,7 @@
     </section>
 
     {#if hubsModalOpen}
-        <LvctDialog title={text("graphHubsModalTitle", "🌐 人脉网络核心枢纽与跨界桥梁人分析")} wide onClose={() => (hubsModalOpen = false)}>
+        <LvctDialog title={text("graphHubsModalTitle", "🌐 人脉网络核心枢纽与跨界桥梁人分析")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (hubsModalOpen = false)}>
             <NetworkHubsModal
                 {people}
                 graph={snapshot.graph}

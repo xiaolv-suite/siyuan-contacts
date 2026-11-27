@@ -40,6 +40,7 @@
     import { PROFILE_GAPS } from "../../domain/people-filters";
     import ViewState from "../ViewState.svelte";
     import { useCloseGuard } from "../close-guard";
+    import { emitDataChanged } from "../../libs/data-events";
     import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock } from "@lucide/svelte";
     import { computeRelationshipHealth } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/date-key.ts";
@@ -285,27 +286,30 @@
     let filterStarredOnly = $state(false);
     let isDraggingOver = $state(false);
     let addPersonInitial = $state<ContactDraft | undefined>(undefined);
+    let addPersonDialogRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
     let lifecycleStages: Record<string, RelationshipStageKey> = $state({});
     let cadences: Record<string, import("../../domain/cadence").PersonCadence> = $state({});
+    let lifecycleLoadGen = 0;
+    let cadenceLoadGen = 0;
 
     $effect(() => {
         void revision;
         if (!onLoadLifecycleStages) return;
+        const gen = ++lifecycleLoadGen;
         void onLoadLifecycleStages().then((res) => {
-            lifecycleStages = res || {};
-        }).catch(() => {
-            lifecycleStages = {};
-        });
+            if (!peopleAlive || gen !== lifecycleLoadGen) return;
+            if (res) lifecycleStages = res;
+        }).catch(() => {});
     });
 
     $effect(() => {
         void revision;
         if (!onLoadCadences) return;
+        const gen = ++cadenceLoadGen;
         void onLoadCadences().then((res) => {
-            cadences = res || {};
-        }).catch(() => {
-            cadences = {};
-        });
+            if (!peopleAlive || gen !== cadenceLoadGen) return;
+            if (res) cadences = res;
+        }).catch(() => {});
     });
 
     const starredCount = $derived(people.filter((p) => isPersonStarred(preferences, p.docId)).length);
@@ -360,27 +364,6 @@
         adding = true;
     }
 
-    onDestroy(() => {
-        if (typeof window !== "undefined") {
-            window.removeEventListener("keydown", handleGlobalSlashKey);
-        }
-    });
-
-    function handleGlobalSlashKey(event: KeyboardEvent) {
-        if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-            const active = document.activeElement;
-            const isEditing = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement || (active as HTMLElement)?.isContentEditable;
-            if (!isEditing) {
-                event.preventDefault();
-                searchInputElement?.focus();
-                searchInputElement?.select();
-            }
-        }
-    }
-
-    if (typeof window !== "undefined") {
-        window.addEventListener("keydown", handleGlobalSlashKey);
-    }
     const duplicatePairs: DuplicatePair[] = $derived(findDuplicatePairs(people));
     const duplicatePairsCapped = $derived(duplicatePairs.length >= DUPLICATE_PAIRS_LIMIT);
     // svelte-ignore state_referenced_locally
@@ -633,7 +616,12 @@
         changes: () => [text("guardBatchDraft", "批量编辑尚未应用")],
     });
     function closeBatch() {
-        void guardedClose(() => (batchOpen = false));
+        void guardedClose(() => {
+            batchOpen = false;
+            batchGroup = GROUP_KEEP_OPTION;
+            batchGroupValid = true;
+            batchTagsText = "";
+        });
     }
     let selectedIds: string[] = $state([]);
     let selectedScope = $state<"manual" | "page" | "filtered">("manual");
@@ -680,7 +668,7 @@
     const VIRTUAL_OVERSCAN_ROWS = 3;
     const CARD_ROW_ESTIMATE = 202;
     const TABLE_ROW_ESTIMATE = 48;
-    const VIRTUAL_ROW_GAP = 16;
+    const VIRTUAL_ROW_GAP = 12;
     let peopleListElement: HTMLDivElement | null = $state(null);
     let virtualScrollTop = $state(0);
     let virtualViewportHeight = $state(0);
@@ -702,7 +690,7 @@
             const active = document.activeElement;
             const focusedItem = active instanceof HTMLElement ? active.closest<HTMLElement>("[data-person-item-id]") : null;
             if (focusedItem && element.contains(focusedItem) && visible.length > VIRTUAL_LIST_THRESHOLD) {
-                const index = filtered.findIndex((person) => person.itemId === focusedItem.dataset.personItemId);
+                const index = letterFiltered.findIndex((person) => person.itemId === focusedItem.dataset.personItemId);
                 const height = element.clientHeight;
                 const range = currentVirtualRange(element.scrollTop, height);
                 const start = range.start * virtualColumnCount;
@@ -851,7 +839,7 @@
     const virtualRowSize = $derived(viewMode === "table" ? TABLE_ROW_ESTIMATE : CARD_ROW_ESTIMATE);
     const virtualColumnCount = $derived(viewMode === "table"
         ? 1
-        : Math.max(1, Math.floor((virtualViewportWidth + 16) / (285 + 16))));
+        : Math.max(1, Math.floor((virtualViewportWidth + VIRTUAL_ROW_GAP) / (270 + VIRTUAL_ROW_GAP))));
     const virtualCardWidth = $derived(virtualColumnCount > 0
         ? Math.max(0, (virtualViewportWidth - VIRTUAL_ROW_GAP * (virtualColumnCount - 1)) / virtualColumnCount)
         : 0);
@@ -1040,7 +1028,7 @@
             request.resolve("cancelled");
             return;
         }
-        const index = filtered.findIndex((person) => person.itemId === request.itemId);
+        const index = letterFiltered.findIndex((person) => person.itemId === request.itemId);
         if (index >= visibleCount) {
             // 编辑或互动可能改变排序位置，先展示新的所在页，再恢复该入口。
             visibleCount = index + 1;
@@ -1607,6 +1595,9 @@
         batchAnchor = JSON.stringify([settings.avId, settings.dbBlockId, settings.fieldMap]);
         batchHiddenCount = hiddenSelectionCount;
         includeHidden = false;
+        batchGroup = GROUP_KEEP_OPTION;
+        batchGroupValid = true;
+        batchTagsText = "";
         batchError = "";
         batchFailedFieldsByItem = {};
         batchOpen = true;
@@ -1799,6 +1790,7 @@
                 ...(tagsToAdd.length > 0 ? { tagsToAdd } : {}),
             })), onlyFailed ? { onlyFieldsByItem: batchFailedFieldsByItem } : { verifyBeforeWrite });
             await refresh();
+            emitDataChanged({ topics: ["people"] });
             if (!peopleAlive) return;
             const failedResults = results.filter((result) => result.report.unresolved.length > 0);
             if (failedResults.length > 0) {
@@ -1964,6 +1956,7 @@
             }
             selectedIds = [];
             await refresh();
+            emitDataChanged({ topics: ["people"], docIds: targets.map((p) => p.docId).filter(Boolean) });
         } catch (error) {
             batchError = requestErrorMessage(error);
         } finally {
@@ -1973,10 +1966,10 @@
 
     function handleGlobalKeydown(event: KeyboardEvent) {
         const active = document.activeElement;
-        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement) {
+        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement || (active as HTMLElement | null)?.isContentEditable) {
             return;
         }
-        if (typeof document !== "undefined" && document.querySelector(".lvct-dialog-mask, [role=dialog][aria-modal=true], .lvct-sheet--open")) {
+        if (typeof document !== "undefined" && document.querySelector(".lvct-dialog-mask, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal, [role=dialog][aria-modal=true], .lvct-sheet--open")) {
             return;
         }
         if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -2844,7 +2837,7 @@
         </div>
     {:else if viewMode === "cards"}
         <div class="lvct-people__cards" bind:this={peopleListElement} tabindex="-1" aria-label="联系人列表">
-            {#if virtualized}<div class="lvct-people__virtual-spacer" style={`height:${virtualTopSpacer}px`} aria-hidden="true"></div>{/if}
+            {#if virtualized && virtualTopSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualTopSpacer}px`} aria-hidden="true"></div>{/if}
             {#each renderedVisible as person (person.itemId)}
                 <PersonCard
                     {person}
@@ -2864,7 +2857,7 @@
                     onOpenActivity={(p) => onOpenDetail(p, "activity")}
                 />
             {/each}
-            {#if virtualized}<div class="lvct-people__virtual-spacer" style={`height:${virtualBottomSpacer}px`} aria-hidden="true"></div>{/if}
+            {#if virtualized && virtualBottomSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualBottomSpacer}px`} aria-hidden="true"></div>{/if}
         </div>
     {:else}
         {#if isMobile}<p class="lvct-people__scroll-hint">左右滑动查看更多字段</p>{/if}
@@ -2936,8 +2929,9 @@
     {/if}
 
     {#if adding}
-        <LvctDialog title="新建联系人" onClose={() => { adding = false; addPersonInitial = undefined; }}>
+        <LvctDialog title="新建联系人" beforeClose={() => addPersonDialogRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => { adding = false; addPersonInitial = undefined; }}>
             <AddPersonDialog
+                bind:this={addPersonDialogRef}
                 {settings}
                 {i18n}
                 initial={addPersonInitial}
@@ -2987,7 +2981,7 @@
     {/if}
 
     {#if batchOpen}
-        <LvctDialog title={`批量编辑 · ${batchTargets.length} 人`} onClose={() => (batchOpen = false)}>
+        <LvctDialog title={`批量编辑 · ${batchTargets.length} 人`} onClose={() => { batchOpen = false; batchGroup = GROUP_KEEP_OPTION; batchGroupValid = true; batchTagsText = ""; }}>
             <div class="lvct-form">
                 <p>已固定{batchScopeLabel}的 {batchTargets.length} 人，包含筛选外 {batchHiddenCount} 人。筛选和后台刷新不会增加或替换本次目标。</p>
                 {#if batchScopePending}<p role="status">{pendingScopeMessage}</p>{/if}
@@ -3070,7 +3064,7 @@
     {/if}
 
     {#if dupOpen}
-        <LvctDialog title={`重复候选 · ${duplicatePairs.length} 组`} wide onClose={() => (dupOpen = false)}>
+        <LvctDialog title={`重复候选 · ${duplicatePairs.length} 组`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (dupOpen = false)}>
             <div class="lvct-form">
                 <p class="ft__smaller ft__on-surface">
                     匹配规则：电话去格式后纯数字比较（不猜测补全国家码）、邮箱忽略大小写、姓名同名。
@@ -3126,7 +3120,7 @@
     {/if}
 
     {#if mergeTarget}
-        <LvctDialog title={`合并联系人 · ${mergeTarget.a.name} ↔ ${mergeTarget.b.name}`} wide onClose={() => (mergeTarget = null)}>
+        <LvctDialog title={`合并联系人 · ${mergeTarget.a.name} ↔ ${mergeTarget.b.name}`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (mergeTarget = null)}>
             <ContactMergeWizard
                 {i18n}
                 primary={mergeTarget.a}
@@ -3147,7 +3141,7 @@
     {/if}
 
     {#if occasioning}
-        <LvctDialog title={text("occDialogTitle", "记录群体活动与场合")} wide onClose={() => (occasioning = false)}>
+        <LvctDialog title={text("occDialogTitle", "记录群体活动与场合")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasioning = false)}>
             <OccasionDialog
                 {i18n}
                 {people}
@@ -3163,7 +3157,7 @@
     {/if}
 
     {#if regionExploring}
-        <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide onClose={() => (regionExploring = false)}>
+        <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExploring = false)}>
             <RegionExplorerDialog
                 contacts={people}
                 notebookId={settings.notebookId}
@@ -3183,7 +3177,7 @@
     {/if}
 
     {#if batchStageModalOpen}
-        <LvctDialog title={text("batchStageTitle", "批量设置交往生命周期阶段")} onClose={() => (batchStageModalOpen = false)}>
+        <LvctDialog title={text("batchStageTitle", "批量设置交往生命周期阶段")} beforeClose={() => Promise.resolve(true)} onClose={() => (batchStageModalOpen = false)}>
             <BatchLifecycleStageModal
                 selectedPeopleCount={selectedIds.length}
                 onConfirm={async (stage, note) => {
@@ -3196,6 +3190,7 @@
                         if (res?.currentStages) {
                             lifecycleStages = { ...lifecycleStages, ...res.currentStages };
                         }
+                        emitDataChanged({ topics: ["people"], docIds });
                     }
                 }}
                 onClose={() => (batchStageModalOpen = false)}
@@ -3205,11 +3200,13 @@
     {/if}
 
     {#if tidyDrawerOpen}
-        <LvctDialog title={text("tidyDrawerTitle", "人脉待安顿整理与智能归纳")} wide onClose={() => (tidyDrawerOpen = false)}>
+        <LvctDialog title={text("tidyDrawerTitle", "人脉待安顿整理与智能归纳")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (tidyDrawerOpen = false)}>
             <TidyDrawer
                 {people}
                 availableGroups={groups}
                 onSaveBatch={async (updates) => {
+                    const failures: string[] = [];
+                    const touchedDocIds: string[] = [];
                     for (const u of updates) {
                         const target = people.find((p) => p.itemId === u.itemId);
                         if (target) {
@@ -3218,10 +3215,23 @@
                                 group: u.group !== undefined ? u.group : target.group,
                                 tags: u.tags !== undefined ? u.tags : target.tags,
                             };
-                            await updateContactFields(settings, u.itemId, draft, { onlyFields: ["group", "tags"] });
+                            const onlyFields: ("group" | "tags")[] = [];
+                            if (u.group !== undefined) onlyFields.push("group");
+                            if (u.tags !== undefined) onlyFields.push("tags");
+                            if (onlyFields.length === 0) continue;
+                            const report = await updateContactFields(settings, u.itemId, draft, { onlyFields });
+                            if (!report.complete) {
+                                failures.push(`${target.name}（${report.unresolved.map((f) => `${f.label}：${f.message}`).join("、")}）`);
+                            } else if (target.docId) {
+                                touchedDocIds.push(target.docId);
+                            }
                         }
                     }
                     await refresh();
+                    emitDataChanged({ topics: ["people"], docIds: touchedDocIds });
+                    if (failures.length > 0) {
+                        throw new Error(`部分联系人未能完成保存：${failures.join("；")}`);
+                    }
                 }}
                 onClose={() => (tidyDrawerOpen = false)}
                 {i18n}
@@ -3230,7 +3240,7 @@
     {/if}
 
     {#if trashDrawerOpen}
-        <LvctDialog title={text("peopleTrashDialogTitle", "🗑️ 联系人回收站（30天安全缓冲）")} wide onClose={() => (trashDrawerOpen = false)}>
+        <LvctDialog title={text("peopleTrashDialogTitle", "🗑️ 联系人回收站（30天安全缓冲）")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (trashDrawerOpen = false)}>
             <TrashDrawer
                 {onListTrash}
                 onRestoreContact={onRestoreContactFromTrash}
@@ -3245,7 +3255,7 @@
     {/if}
 
     {#if occasionsHubOpen}
-        <LvctDialog title={text("occasionsHubDialogTitle", "🎪 群体活动与场合大事记大盘")} wide onClose={() => (occasionsHubOpen = false)}>
+        <LvctDialog title={text("occasionsHubDialogTitle", "🎪 群体活动与场合大事记大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
             <OccasionsHubDialog
                 {people}
                 {onListOccasions}

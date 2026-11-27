@@ -748,15 +748,15 @@
         width: 32px;
         height: 32px;
         border-radius: 9px;
-        background: linear-gradient(135deg, color-mix(in srgb, var(--lv-brand) 78%, var(--lvct-color-white)), var(--lv-brand));
-        color: var(--lvct-on-accent);
+        background: var(--lvct-btn-primary-bg, var(--lvct-accent-fill));
+        color: var(--lvct-on-accent, var(--lvct-btn-primary-fg));
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
         font-size: 13px;
         flex-shrink: 0;
-        box-shadow: 0 2px 6px color-mix(in srgb, var(--lv-brand) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-btn-primary-bg, var(--lvct-accent-fill)) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
     .lvct-region-dialog__person-basic {
         flex: 1;

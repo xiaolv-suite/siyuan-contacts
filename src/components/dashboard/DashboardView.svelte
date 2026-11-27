@@ -318,8 +318,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     async function dismissBirthdayUntil(person: ContactSummary, until: string, label: string): Promise<void> {
         /* C06：覆盖已有暂缓前先快照，撤销时精确恢复 */
         const list = await facade.loadReminderDismissals?.().catch(() => []) ?? [];
+        if (!alive) return;
         const previous = list.find((entry) => entry.personDocId === person.docId && entry.kind === "birthday");
         await facade.dismissReminder(person.docId, "birthday", until);
+        if (!alive) return;
         setUndo(
             `已${label}「${person.name}」的生日提醒，可在设置-提醒中恢复`,
             previous
@@ -344,8 +346,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     }
     async function dismissStaleReminder(person: ContactSummary): Promise<void> {
         const list = await facade.loadReminderDismissals?.().catch(() => []) ?? [];
+        if (!alive) return;
         const previous = list.find((entry) => entry.personDocId === person.docId && entry.kind === "stale");
         await facade.dismissReminder(person.docId, "stale", "");
+        if (!alive) return;
         setUndo(
             `已不再提醒「${person.name}」，可在设置-提醒中恢复`,
             previous
@@ -357,8 +361,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     }
     async function dismissNeverToday(person: ContactSummary): Promise<void> {
         const list = await facade.loadReminderDismissals?.().catch(() => []) ?? [];
+        if (!alive) return;
         const previous = list.find((entry) => entry.personDocId === person.docId && entry.kind === "stale");
         await facade.dismissReminder(person.docId, "stale", toLocalToday());
+        if (!alive) return;
         setUndo(
             `今天先跳过「${person.name}」的提醒`,
             previous
@@ -369,16 +375,12 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         await refresh();
     }
     async function snoozeStale(person: ContactSummary, days: number): Promise<void> {
-        /*
-         * "顺延" 是一次性的提醒处置，不能改写联系节奏规则。
-         * 之前把阈值改成 lastDays + days，用户下一次互动后仍会永久
-         * 使用被抬高的阈值，导致联系节奏悄悄漂移。和生日提醒一样，
-         * 写入 stale 暂缓截止日，恢复时只还原操作前的暂缓值。
-         */
         const previous = (await facade.loadReminderDismissals())
             .find((entry) => entry.personDocId === person.docId && entry.kind === "stale");
+        if (!alive) return;
         const until = addDaysToToday(days);
         await facade.dismissReminder(person.docId, "stale", until);
+        if (!alive) return;
         setUndo(
             `「${person.name}」已顺延到 ${until}`,
             previous
@@ -402,6 +404,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             throw error;
         }
         followUpCreateRequests.delete(requestKey);
+        if (!alive) return;
         /* C07：默认标题「联系一下」+7 天（D-0020）；不自动为生日/久未联系批量生成 */
         alMessage = `已为「${person.name}」建跟进「联系一下」，到期 ${due}`;
         undoAction = null;
@@ -562,14 +565,15 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     }
     async function runRowAction(action: () => Promise<void>): Promise<void> {
+        if (alBusy || !alive) return;
         alBusy = true;
         alError = "";
         try {
             await action();
         } catch (error) {
-            alError = requestErrorMessage(error);
+            if (alive) alError = requestErrorMessage(error);
         } finally {
-            alBusy = false;
+            if (alive) alBusy = false;
         }
     }
 
@@ -1812,6 +1816,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                                     type="button"
                                     class="b3-button b3-button--text lvct-dash__quick-button"
                                     title={text("dashSkipBirthdayThisYearTip", "跳过 {name} 本年生日提醒", { name: item.person.name })}
+                                    disabled={alBusy}
                                     onclick={(event) => { event.stopPropagation(); runRowAction(() => dismissBirthday(item.person)); }}
                                 >{text("dashSkipThisYear", "跳过本年")}</button>
                                 <button
@@ -2158,7 +2163,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if regionExplorerOpen && data?.allPeople}
-    <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide onClose={() => (regionExplorerOpen = false)}>
+    <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExplorerOpen = false)}>
         <RegionExplorerDialog
             contacts={data.allPeople}
             notebookId={facade.settings?.notebookId}
@@ -2178,7 +2183,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if discoveryOpen}
-    <LvctDialog title={text("dashDiscoveryDialogTitle", "潜在人脉关联发现与智能建链")} wide onClose={() => (discoveryOpen = false)}>
+    <LvctDialog title={text("dashDiscoveryDialogTitle", "潜在人脉关联发现与智能建链")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (discoveryOpen = false)}>
         <div class="lvct-discovery-panel">
             <p class="ft__smaller ft__on-surface" style="margin-top: 0;">
                 {text("dashDiscoveryDesc", "基于同场活动与共同从属机构的图算法智能挖掘。发现未登记为正式双向关系的好友，支持一键在双方文档追加双链并建立正式关联。")}
@@ -2260,7 +2265,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if exchangesHubOpen}
-    <LvctDialog title={text("dashExchangesHubDialogTitle", "人情礼尚往来大账本")} wide onClose={() => (exchangesHubOpen = false)}>
+    <LvctDialog title={text("dashExchangesHubDialogTitle", "人情礼尚往来大账本")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (exchangesHubOpen = false)}>
         <ExchangesHubDialog
             {facade}
             {i18n}
@@ -2276,7 +2281,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if preMeetingOpen}
-    <LvctDialog title={text("dashPreMeetingDialogTitle", "会前速查与偏好雷区大盘")} wide onClose={() => (preMeetingOpen = false)}>
+    <LvctDialog title={text("dashPreMeetingDialogTitle", "会前速查与偏好雷区大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (preMeetingOpen = false)}>
         <PreMeetingHubDialog
             {facade}
             {i18n}
@@ -2292,7 +2297,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if coolingRadarOpen}
-    <LvctDialog title={text("dashCoolingRadarDialogTitle", "关系降温预警与破冰重联中枢")} wide onClose={() => (coolingRadarOpen = false)}>
+    <LvctDialog title={text("dashCoolingRadarDialogTitle", "关系降温预警与破冰重联中枢")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (coolingRadarOpen = false)}>
         <CoolingRadarDialog
             {facade}
             {i18n}
@@ -2308,7 +2313,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if anniversariesHubOpen}
-    <LvctDialog title={text("dashAnniversariesDialogTitle", "相识相聚周年纪念与重要里程碑大盘")} wide onClose={() => (anniversariesHubOpen = false)}>
+    <LvctDialog title={text("dashAnniversariesDialogTitle", "相识相聚周年纪念与重要里程碑大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (anniversariesHubOpen = false)}>
         <AnniversariesHubDialog
             {facade}
             people={data?.allPeople ?? []}
@@ -2334,7 +2339,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if occasionsHubOpen}
-    <LvctDialog title={text("occasionsHubDialogTitle", "群体活动与场合大事记大盘")} wide onClose={() => (occasionsHubOpen = false)}>
+    <LvctDialog title={text("occasionsHubDialogTitle", "群体活动与场合大事记大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
         <OccasionsHubDialog
             people={data?.allPeople ?? []}
             onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}

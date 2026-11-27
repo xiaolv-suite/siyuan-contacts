@@ -311,8 +311,12 @@
         showCreateOrganization();
     }
 
+    let orgProfileLoadSeq = 0;
+
     async function openEditOrganizationProfile(docId: string) {
         if (!(await canLeave.requestClose()) || !lifecycleToken.isAlive()) return;
+        const seq = ++orgProfileLoadSeq;
+        const expectedView = current;
         navigationError = "";
         organizationProfileError = "";
         organizationProfileReadOnly = true;
@@ -333,7 +337,7 @@
         } catch (error) {
             profileError ||= requestErrorMessage(error);
         }
-        if (!lifecycleToken.isAlive() || organizationProfileDocId !== docId) return;
+        if (!lifecycleToken.isAlive() || seq !== orgProfileLoadSeq || organizationProfileDocId !== docId || current !== expectedView) return;
         organizationProfileInitial = profile ?? { name: org?.name ?? "" };
         organizationProfileExpected = profile ?? null;
         organizationProfileReadOnly = Boolean(profileError);
@@ -525,21 +529,28 @@
         await selectView("people");
     }
 
+    let openPeopleSeq = 0;
+
     async function openPeople(focus?: { itemIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent"; workQuery?: string; memberDocIds?: readonly string[] }) {
         if (!lifecycleToken.isAlive()) return;
-        if (current !== "people" && !(await canLeave.requestClose())) return;
+        if ((current !== "people" || detailPerson || organizationOpen) && !(await canLeave.requestClose())) return;
         if (!lifecycleToken.isAlive()) return;
+        const seq = ++openPeopleSeq;
         const previousView = current;
         current = "people";
-        if (previousView !== "people") syncViewHistory("people", "push");
+        detailPerson = null;
+        detailReturn = null;
+        organizationOpen = false;
+        navigationRequest += 1;
+        if (previousView !== "people" || detailPerson || organizationOpen) syncViewHistory("people", "push");
 
         let targetItemIds: string[] = [];
         if (focus?.itemIds && focus.itemIds.length > 0) {
             targetItemIds = [...focus.itemIds];
         } else if (focus?.memberDocIds && focus.memberDocIds.length > 0) {
             const docIdSet = new Set(focus.memberDocIds);
-            const source = peopleOrder.length > 0 ? peopleOrder : await facade.listContacts().catch(() => []);
-            if (!lifecycleToken.isAlive()) return;
+            const source = await facade.listContacts().catch(() => peopleOrder);
+            if (!lifecycleToken.isAlive() || seq !== openPeopleSeq) return;
             targetItemIds = source.filter((p: any) => docIdSet.has(p.docId)).map((p: any) => p.itemId);
         }
 
