@@ -52,12 +52,22 @@ test("剪贴板保留完整多行、首尾空白和特殊字符，优先标准 A
     });
 });
 
-test("标准 API 拒绝后不启动迟到的选择复制或改变焦点", async () => {
+test("标准 API 拒绝时：同焦点环境降级选择复制，焦点已转移则不窃取焦点", async () => {
     const fallback = selectionBrowser();
-    const rejected = new Error("clipboard denied");
-    await browserGlobals({ clipboard: { writeText: async () => { throw rejected; } } }, fallback.document, async () => {
+    await browserGlobals({ clipboard: { writeText: async () => { throw new Error("clipboard denied"); } } }, fallback.document, async () => {
+        await copyPlainText("降级值");
+        assert.equal(fallback.textarea.value, "降级值");
+        assert.deepEqual(fallback.calls, ["append", "focus-copy", "select", "copy", "remove", "restore-focus", "restore-selection", "restore-range", "restore-caret"]);
+    });
+
+    const moved = selectionBrowser();
+    const rejected = new Error("clipboard denied after navigation");
+    await browserGlobals({ clipboard: { writeText: async () => {
+        moved.document.activeElement = { focus: () => {}, parentElement: moved.document.body } as any;
+        throw rejected;
+    } } }, moved.document, async () => {
         await assert.rejects(copyPlainText("原值"), (error) => error === rejected);
-        assert.deepEqual(fallback.calls, []);
+        assert.deepEqual(moved.calls, []);
     });
 });
 
@@ -106,10 +116,9 @@ test("复制排他跨独立调用生效，挂起时立即拒绝且不排队，�
     });
 });
 
-test("原复制拒绝后释放共享排他锁，等待期间不降级启动选择复制", async () => {
+test("原复制拒绝后若焦点未变可降级并释放排他锁，等待期间被拒请求不启动选择复制", async () => {
     const copied: string[] = [];
-    const fallback = selectionBrowser();
-    const failure = new Error("原请求被拒绝");
+    const fallback = selectionBrowser(false);
     let reject!: (reason: Error) => void;
     await browserGlobals({ clipboard: { writeText: (text: string) => {
         copied.push(text);
@@ -118,11 +127,10 @@ test("原复制拒绝后释放共享排他锁，等待期间不降级启动选�
         const original = copyPlainText("原请求");
         await assert.rejects(copyPlainText("不应执行"), /前一次复制尚未完成/);
         assert.deepEqual(fallback.calls, [], "锁阻止的复制不能改走选择复制");
-        const rejected = assert.rejects(original, (error) => error === failure);
-        reject(failure);
+        const rejected = assert.rejects(original, /手动选择内容复制/);
+        reject(new Error("原请求被拒绝"));
         await rejected;
         await copyPlainText("明确重试");
         assert.deepEqual(copied, ["原请求", "明确重试"]);
-        assert.deepEqual(fallback.calls, [], "异步拒绝后不允许启动迟到的选择复制");
     });
 });

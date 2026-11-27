@@ -281,12 +281,31 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 
     // ---- B08 行内快捷处置（生日跳过本年 / 久未联系顺延与不再提醒 / 从未互动跳过今天） ----
     let rowMenuKey = $state("");
+    let moreToolsOpen = $state(false);
+    let moreToolsEl: HTMLDetailsElement | undefined = $state();
 
     function toggleRowMenu(key: string): void {
         rowMenuKey = rowMenuKey === key ? "" : key;
     }
 
+    function handleGlobalPointerDown(event: PointerEvent): void {
+        const target = event.target as HTMLElement | null;
+        if (moreToolsOpen && moreToolsEl && target && !moreToolsEl.contains(target)) {
+            moreToolsOpen = false;
+        }
+        if (rowMenuKey && target && !target.closest(".lvct-dash__rowmenu, [data-row-menu-trigger]")) {
+            rowMenuKey = "";
+        }
+    }
+
     function handleGlobalKeydown(event: KeyboardEvent): void {
+        if (event.key === "Escape" && moreToolsOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            moreToolsOpen = false;
+            moreToolsEl?.querySelector<HTMLElement>("summary")?.focus();
+            return;
+        }
         if (event.key === "Escape" && rowMenuKey) {
             event.preventDefault();
             event.stopPropagation();
@@ -1182,7 +1201,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     };
 </script>
 
-<svelte:window onkeydown={handleGlobalKeydown} />
+<svelte:window onpointerdowncapture={handleGlobalPointerDown} onkeydown={handleGlobalKeydown} />
 
 <div class="lvct-dash">
     {#if errorText}
@@ -1427,13 +1446,13 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                             {text("dashRetryFailed", "重试失败项（{n}）", { n: overdueRetry.ids.length })}
                         </button>
                     {/if}
-                    <details class="lvct-dash__more-tools">
+                    <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
                         <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "更多工具 ▾")}</summary>
                         <div class="lvct-dash__more-tools-panel" role="group" aria-label="其他统计与大盘">
                             {#if facade.discoverPotentialConnections}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__discover-btn"
-                                    onclick={() => { discoveryOpen = true; void loadPotentialConnections(); }}
+                                    onclick={() => { moreToolsOpen = false; discoveryOpen = true; void loadPotentialConnections(); }}
                                     title={text("dashDiscoverBtnTitle", "智能发现同场活动或同属组织但未建链的潜在人脉")}
                                 >
                                     <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashDiscoverBtn", "潜在关联")}
@@ -1442,11 +1461,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                                     {/if}
                                 </button>
                             {/if}
-                            <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={() => (reviewOpen = true)}><TrendingUp size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashReview", "交往回顾")}</button>
+                            <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={() => { moreToolsOpen = false; reviewOpen = true; }}><TrendingUp size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashReview", "交往回顾")}</button>
                             {#if facade.loadExchangesSummary}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__exchanges-btn"
-                                    onclick={() => (exchangesHubOpen = true)}
+                                    onclick={() => { moreToolsOpen = false; exchangesHubOpen = true; }}
                                     title={text("dashExchangesHubTitle", "全库礼尚往来与人情收支大账本")}
                                 >
                                     <Gift size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashExchangesHub", "人情账本")}
@@ -1455,7 +1474,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                             {#if facade.listUpcomingAnniversaries}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__anniversaries-btn"
-                                    onclick={() => (anniversariesHubOpen = true)}
+                                    onclick={() => { moreToolsOpen = false; anniversariesHubOpen = true; }}
                                     title={text("dashAnniversariesHubTitle", "全库相识相聚重要周年纪念日与里程碑大盘，提供得体祝贺词与一键日历导出")}
                                 >
                                     <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashAnniversariesHub", "近期纪念日")}
@@ -1464,7 +1483,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                             {#if facade.listOccasions}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__occasions-btn"
-                                    onclick={() => (occasionsHubOpen = true)}
+                                    onclick={() => { moreToolsOpen = false; occasionsHubOpen = true; }}
                                     title={text("dashOccasionsHubTitle", "全库群体活动与聚会大事记大盘，查看参会人脉并一键下钻")}
                                 >
                                     <Calendar size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashOccasionsHub", "群体活动")}

@@ -27,7 +27,7 @@
   "closeDialog": "Close",
   "homeSearchPlaceholder": "Search contacts",
   "homeSearchAction": "Search",
-  "peopleSearchPlaceholder": "Search name, phone, WeChat, email or tags...",
+  "peopleSearchPlaceholder": "Search name, phone, or tags",
   "peopleAllGroups": "All groups",
   "peopleSortLabel": "Sort contacts",
   "peopleSortName": "Name",

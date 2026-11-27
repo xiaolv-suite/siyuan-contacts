@@ -739,10 +739,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     });
     const tabIds = ["overview", "activity", "records", "relations"] as const;
+    function switchTabInternal(next: typeof activeTab): void {
+        activeTab = next;
+    }
+    async function focusOverviewQuickNote(): Promise<void> {
+        switchTabInternal("overview");
+        await tick();
+        recordInputEl?.scrollIntoView?.({
+            behavior: (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) ? "auto" : "smooth",
+            block: "center",
+        });
+        recordInputEl?.focus();
+    }
     async function selectTab(next: typeof activeTab): Promise<boolean> {
         if (next === activeTab) return true;
         if (!(await canLeave.requestClose())) return false;
-        activeTab = next;
+        switchTabInternal(next);
         return true;
     }
     async function handleTabKeydown(event: KeyboardEvent) {
@@ -1660,6 +1672,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         });
         recorded = false;
         templateChoice = "";
+        await focusOverviewQuickNote();
     }
 
     async function persistTemplates(list: NoteTemplate[], expected: readonly NoteTemplate[]): Promise<NoteTemplate[]> {
@@ -1996,8 +2009,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         noteText = topic.text;
         recorded = false;
         pendingConvertedTopicId = topic.id;
-        const noteInput = document.querySelector<HTMLInputElement>(".lvct-detail__record input");
-        noteInput?.focus();
+        await focusOverviewQuickNote();
     }
 
     let copiedField = $state<string>("");
@@ -3727,6 +3739,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }).catch(() => {});
     });
 
+    let detailRootEl: HTMLElement | undefined = $state();
+    let moreToolsEl: HTMLDetailsElement | undefined = $state();
     let moreToolsOpen = $state(false);
     let quickSaveSuccessToast = $state(false);
     let quickSaveSuccessTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3766,12 +3780,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     const heroStatusText = $derived.by(() => {
         const parts: string[] = [];
         if (current.group) parts.push(current.group);
-        if (relationshipHealth.elapsedDays !== undefined) {
+        if (relationshipHealth.elapsedDays != null) {
             parts.push(relationshipHealth.elapsedDays === 0 ? "今天联系" : `${relationshipHealth.elapsedDays} 天前联系`);
         } else if (lastContactLabel) {
             parts.push(lastContactLabel);
+        } else if (!insightsLoading) {
+            parts.push("暂无互动");
         }
-        return parts.join(" · ") || "联系人";
+        return parts.join(" · ") || "暂无互动";
     });
     const heroQuietMeta = $derived.by(() => {
         const parts: string[] = [];
@@ -3827,7 +3843,31 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         return value;
     }
 
+    function handleDetailPointerDown(event: PointerEvent) {
+        if (!moreToolsOpen || !moreToolsEl) return;
+        const target = event.target as Node | null;
+        if (target && !moreToolsEl.contains(target)) {
+            moreToolsOpen = false;
+        }
+    }
+
+    function hasSecondaryOverlayOpen(): boolean {
+        if (cardModalOpen || cardViewerOpen || templateManagerOpen || briefingExportOpen) return true;
+        if (typeof document === "undefined") return false;
+        if (document.querySelector(".b3-dialog, .lvct-confirm-dialog-root")) return true;
+        const ownMask = detailRootEl?.closest?.(".lvct-dialog-mask") ?? null;
+        const masks = Array.from(document.querySelectorAll(".lvct-dialog-mask"));
+        return masks.some((m) => m !== ownMask);
+    }
+
     function handleDetailGlobalKeydown(event: KeyboardEvent) {
+        if (moreToolsOpen && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            moreToolsOpen = false;
+            moreToolsEl?.querySelector<HTMLElement>("summary")?.focus();
+            return;
+        }
         if (cardViewerOpen && event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
@@ -3846,7 +3886,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             channelsError = "";
             return;
         }
-        if (editing || deleting || (typeof document !== "undefined" && document.querySelector(".lvct-dialog-mask:not(.lvct-detail)"))) return;
+        if (editing || deleting || hasSecondaryOverlayOpen()) return;
         if (event.altKey && (event.key === "ArrowLeft" || event.key === "Left")) {
             if (previousPerson && !busy) {
                 event.preventDefault();
@@ -3861,9 +3901,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 </script>
 
-<svelte:window onkeydown={handleDetailGlobalKeydown} />
+<svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />
 
-<div class="lvct-detail lvct-detail--flat">
+<div class="lvct-detail lvct-detail--flat" bind:this={detailRootEl}>
     <div class="lvct-detail__header lvct-detail__hero" class:lvct-detail__header--starred={isStarred}>
         <div class="lvct-detail__hero-identity">
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -3988,7 +4028,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 onclick={() => (editing = true)}
                 disabled={busy || deleting}
             >{text("detailEdit", "编辑资料")}</button>
-            <details class="lvct-detail__more-tools" bind:open={moreToolsOpen}>
+            <details class="lvct-detail__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
                 <summary class="b3-button b3-button--outline lvct-detail__more-trigger" title="更多操作" aria-label="更多操作">
                     <MoreHorizontal size={15} strokeWidth={1.6} />
                     <span>更多</span>
@@ -4259,6 +4299,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     e.preventDefault();
                                     void submitOverviewQuickNote();
                                 } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
                                     (e.currentTarget as HTMLInputElement).blur();
                                 }
                             }}
@@ -4419,6 +4461,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             {/if}
                         </div>
                     {/if}
+                    {#if copyFieldError}
+                        <p class="lvct-form__error" role="alert" style="margin: 6px 0 0;">{copyFieldError}</p>
+                    {/if}
                 </div>
 
                 <!-- 联系节奏（极简文字摘要 + 细腻 4px 单色进度细条） -->
@@ -4431,13 +4476,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <strong>
                             {#if cadenceMode === "paused"}
                                 已暂停提醒
-                            {:else if relationshipHealth.elapsedDays !== undefined}
+                            {:else if relationshipHealth.elapsedDays != null}
                                 已隔 {relationshipHealth.elapsedDays} 天 / 建议每 {targetCadenceDays} 天
                             {:else}
-                                建议每 {targetCadenceDays} 天
+                                尚未建立互动记录 · 建议每 {targetCadenceDays} 天
                             {/if}
                         </strong>
-                        <span>{cadenceMode === "paused" || relationshipHealth.elapsedDays === undefined ? "—" : rhythmProgressPct + "%"}</span>
+                        <span>{cadenceMode === "paused" || relationshipHealth.elapsedDays == null ? "—" : rhythmProgressPct + "%"}</span>
                     </div>
                     <div class="lvct-detail__rhythm-track" role="progressbar" aria-valuenow={rhythmProgressPct} aria-valuemin={0} aria-valuemax={100}>
                         <div class="lvct-detail__rhythm-fill" class:is-overdue={relationshipHealth.overdue} style={"width: " + rhythmProgressPct + "%;"}></div>
@@ -4511,9 +4556,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             </div>
         {/if}
         <div class="lvct-quick-template-chips" role="group" aria-label="快捷互动填入">
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { applyQuickInteractionChip("call", "电话联络 30 分钟"); void selectTab("overview"); }}>电话联络 30 分钟</button>
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { applyQuickInteractionChip("message", "微信互动"); void selectTab("overview"); }}>微信互动</button>
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { applyQuickInteractionChip("meeting", "见面交流"); void selectTab("overview"); }}>见面交流</button>
+            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { void (async () => { applyQuickInteractionChip("call", "电话联络 30 分钟"); await focusOverviewQuickNote(); })(); }}>电话联络 30 分钟</button>
+            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { void (async () => { applyQuickInteractionChip("message", "微信互动"); await focusOverviewQuickNote(); })(); }}>微信互动</button>
+            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => { void (async () => { applyQuickInteractionChip("meeting", "见面交流"); await focusOverviewQuickNote(); })(); }}>见面交流</button>
         </div>
     </div>
     <section class="lvct-detail__section">
@@ -5323,7 +5368,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 recordType = "meeting";
                 noteText = draft;
                 recorded = false;
-                recordInputEl?.focus();
+                await focusOverviewQuickNote();
             }}
             {i18n}
         />
@@ -5355,6 +5400,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     if (!ok) return;
                 }
                 noteText = content;
+                recorded = false;
+                await focusOverviewQuickNote();
             }}
             {i18n}
         />
@@ -5391,6 +5438,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     if (!ok) return;
                 }
                 noteText = draft;
+                recorded = false;
+                await focusOverviewQuickNote();
             }}
             {i18n}
         />

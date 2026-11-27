@@ -27,7 +27,7 @@
   "closeDialog": "关闭",
   "homeSearchPlaceholder": "搜索联系人",
   "homeSearchAction": "搜索",
-  "peopleSearchPlaceholder": "搜索姓名/电话/微信/邮箱/标签…",
+  "peopleSearchPlaceholder": "搜索姓名、电话或标签",
   "peopleAllGroups": "全部分组",
   "peopleSortLabel": "排序方式",
   "peopleSortName": "按姓名",

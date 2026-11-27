@@ -13984,45 +13984,6 @@ body.lvct-has-modal .lvct-workbench__sidebar {
         display: none !important;
     }
 
-    .lvct-dash__stats {
-        display: grid !important;
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-        gap: 6px !important;
-        padding: 4px !important;
-        margin: 0 !important;
-    }
-
-    .lvct-dash__stat {
-        min-height: 0 !important;
-        height: auto !important;
-        padding: 6px 4px !important;
-        gap: 1px !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-        text-align: center !important;
-
-        .lvct-dash__stat-top {
-            display: none !important;
-        }
-
-        b {
-            font-size: 18px !important;
-            line-height: 1.15 !important;
-            margin: 0 !important;
-        }
-
-        > span {
-            font-size: 11px !important;
-            line-height: 1.2 !important;
-        }
-
-        .lvct-dash__stat-ft {
-            display: none !important;
-        }
-    }
-
     .lvct-dash__actions .lvct-dash__actions-head {
         padding: 8px 10px !important;
         gap: 6px !important;

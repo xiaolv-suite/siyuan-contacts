@@ -35,7 +35,7 @@
     --lvct-color-white: #ffffff;
     --lvct-color-ink-900: #16181D; /* 沉静石墨黑 */
     --lvct-color-ink-700: #4A505E; /* 次级深灰 */
-    --lvct-color-ink-500: #798193; /* 静谧辅助灰 */
+    --lvct-color-ink-500: #5A6275; /* 静谧辅助灰 (WCAG >= 4.5:1) */
     --lvct-color-ink-400: #A1A8B8; /* 弱化占位灰 */
     --lvct-color-brand-500: var(--lv-brand);
     --lvct-color-brand-700: var(--lv-brand-hover);
@@ -62,8 +62,8 @@
     --lv-r-pill: 9999px;
 
     /* 数据语义色 */
-    --lv-data-amber: #9C6A22;
-    --lv-data-amber-hover: #7D541B;
+    --lv-data-amber: #855818;
+    --lv-data-amber-hover: #6D4712;
     --lv-data-amber-soft: #FCF6EB;
     --lv-data-amber-glow: #DFA953;
 
@@ -127,7 +127,7 @@
     --lvct-accent-soft: #EEF0FD;
     --lvct-fresh: #2A7A56;
     --lvct-fresh-wash: #EDF7F2;
-    --lvct-warn: #9C6A22;
+    --lvct-warn: #855818;
     --lvct-warn-wash: #FCF6EB;
     --lvct-success: var(--lvct-color-success);
     --lvct-success-soft: #EDF7F2;
@@ -147,11 +147,11 @@
     --lv-heat-hot-soft: #EEF0FD;
     --lv-heat-warm: #2A7A56;      /* 常温：清雅松绿 */
     --lv-heat-warm-soft: #EDF7F2;
-    --lv-heat-cool: #9C6A22;      /* 微凉：克制暖棕 */
+    --lv-heat-cool: #855818;      /* 微凉：克制暖棕 */
     --lv-heat-cool-soft: #FCF6EB;
     --lv-heat-cold: #2F699C;      /* 渐冻：沉静钢蓝 */
     --lv-heat-cold-soft: #EDF5FB;
-    --lv-heat-muted: #798193;     /* 未互动/暂停：雾灰 */
+    --lv-heat-muted: #5A6275;     /* 未互动/暂停：雾灰 */
     --lv-heat-muted-soft: #F1F3F7;
 
     /* Cytoscape 不能直接消费 CSS 变量；图谱文本固定使用插件自有文本色，
@@ -178,7 +178,7 @@
     --lvct-font-code: var(--b3-font-family-code, monospace);
     --lvct-fs-display: 20px;   /* 向导标题、页头问候 */
     --lvct-fs-title: 20px;     /* 视图页头；与原型 page title 层级对齐 */
-    --lvct-fs-page-title: 26px; /* 工作台/设置页标题，对齐原型 page title */
+    --lvct-fs-page-title: 22px; /* 工作台/设置页标题，对齐 Graphite Mist 家族阶梯 */
     --lvct-fs-subtitle: 14px;  /* 页头副标题，对齐原型正文层级 */
     --lvct-fs-heading: 13.5px; /* 面板/弹窗标题 */
     --lvct-fs-body: 14px;      /* 正文、列表主行 */
@@ -328,7 +328,7 @@
     .lvct-dialog,
     .b3-dialog__container.lvct-dialog,
     .lvct-confirm-dialog-root {
-        --lvct-fs-page-title: 23px;
+        --lvct-fs-page-title: 20px;
         --lvct-graph-height: clamp(400px, 58dvh, 640px);
         --lvct-graph-height-expanded: clamp(480px, 76dvh, 800px);
     }
@@ -384,7 +384,7 @@ body[data-theme-mode="dark"] .lvct-confirm-dialog-root,
     --lv-dark-block-bg: #14161B;
     --lv-dark-block-gradient: #14161B;
     --lv-dark-block-text: #ECEFF4;
-    --lv-dark-block-sub: #848C9E;
+    --lv-dark-block-sub: #939BAD;
     --lv-dark-block-data: #DFA953;
 
     --lvct-brand-from: #ECEFF4;
@@ -409,7 +409,7 @@ body[data-theme-mode="dark"] .lvct-confirm-dialog-root,
     --lvct-bg-active: #2E3442;
     --lvct-text-1: #ECEFF4;
     --lvct-text-2: #B9C0CE;
-    --lvct-text-3: #848C9E;
+    --lvct-text-3: #939BAD;
     --lvct-text-faint: #5B6273;
     --lvct-border-subtle: rgba(236, 239, 244, 0.08);
     --lvct-border-strong: #323846;
