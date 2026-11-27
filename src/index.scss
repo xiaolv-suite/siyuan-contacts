@@ -8445,6 +8445,10 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         align-items: stretch;
         row-gap: var(--lvct-sp-2);
 
+        > .fn__flex-1 {
+            display: none;
+        }
+
         .lvct-orgs-view__filter[type="search"] {
             flex-basis: 100%;
             width: 100%;
@@ -8452,8 +8456,9 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
         .lvct-orgs-view__filter:not([type="search"]),
         > .b3-button {
-            flex: 1 1 0;
-            max-width: none;
+            flex: 1 1 auto;
+            min-width: 0;
+            max-width: 100%;
         }
     }
 

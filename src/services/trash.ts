@@ -13,6 +13,7 @@ import { bindDocsAsRows, mapBoundDocIds } from "../api/av.ts";
 import { documentExists } from "../api/blocks.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { addRelation } from "./relations.ts";
+import { emitDataChanged } from "../libs/data-events.ts";
 
 /**
  * 移入回收站并解绑联系人：
@@ -200,6 +201,7 @@ export async function restoreContactFromTrash(
         await dropTrashEntry(plugin, entry.id);
     }
     invalidateRoster();
+    emitDataChanged({ topics: ["people"], docIds: [entry.docId] });
 
     return {
         docId: entry.docId,
