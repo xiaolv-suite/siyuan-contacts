@@ -49,7 +49,7 @@ async function prepareContactsWorkspace(run) {
         {
             name: PLUGIN_NAME,
             displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
-            version: manifest.version || "0.7.15",
+            version: manifest.version || "0.7.16",
             enabled: true,
             incompatible: false,
             disabledInPublish: true,
