@@ -43,6 +43,7 @@
     import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock } from "@lucide/svelte";
     import { computeRelationshipHealth } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/date-key.ts";
+    import { resolveBatchTrashTargets } from "../../domain/trash.ts";
     import { acquireModalBodyClass } from "../../shared/modal-host";
     import { buildDraftFromQuickInput } from "../../domain/quick-fill.ts";
     import { translateText } from "../../domain/translation";
@@ -1927,9 +1928,15 @@
     async function removeSelected() {
         if (batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
-        const targets = selectedIds
-            .map((itemId) => selectedPeopleCache[itemId] || people.find((p) => p.itemId === itemId))
-            .filter((person): person is ContactSummary => Boolean(person));
+        const resolution = resolveBatchTrashTargets(
+            selectedIds,
+            (itemId) => selectedPeopleCache[itemId] || people.find((p) => p.itemId === itemId),
+        );
+        if (!resolution.ok) {
+            batchError = resolution.error ?? "存在未在当前名册快照中解析到的联系人，已拒绝批量移除（未解绑任何联系人）。";
+            return;
+        }
+        const targets = resolution.targets;
         const names = targets.map((person) => person.name).slice(0, 5).join("、");
         const suffix = targets.length > 5 ? ` 等 ${targets.length} 人` : "";
         const trashSupported = Boolean(onRemoveContactsToTrash || onRemoveContactToTrash);
@@ -1946,24 +1953,14 @@
         batchBusy = true;
         batchError = "";
         try {
-            if (onRemoveContactsToTrash && targets.length > 0) {
+            if (onRemoveContactsToTrash) {
                 await onRemoveContactsToTrash(targets);
-                const handled = new Set(targets.map((p) => p.itemId));
-                const restIds = selectedIds.filter((id) => !handled.has(id));
-                if (restIds.length > 0) {
-                    await removeContacts(settings, restIds);
-                }
-            } else if (onRemoveContactToTrash && targets.length > 0) {
+            } else if (onRemoveContactToTrash) {
                 for (const person of targets) {
                     await onRemoveContactToTrash(person);
                 }
-                const handled = new Set(targets.map((p) => p.itemId));
-                const restIds = selectedIds.filter((id) => !handled.has(id));
-                if (restIds.length > 0) {
-                    await removeContacts(settings, restIds);
-                }
             } else {
-                await removeContacts(settings, selectedIds);
+                await removeContacts(settings, targets.map((p) => p.itemId));
             }
             selectedIds = [];
             await refresh();

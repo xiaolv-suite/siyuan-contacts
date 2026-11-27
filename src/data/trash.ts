@@ -6,7 +6,7 @@
 import type { Plugin } from "siyuan";
 import { loadJson, loadJsonStrict, saveJsonVerified, withStoreLock } from "./storage.ts";
 import {
-    addTrashEntry,
+    addTrashEntries,
     createTrashEntry,
     normalizeTrashStore,
     normalizeTrashStoreForWrite,
@@ -43,7 +43,7 @@ export async function pushTrashEntry(
     return pushTrashEntries(plugin, [{ person, relatedDocIds }]);
 }
 
-/** 批量把多位联系人移除写入同一把回收站锁，保留 30 天撤回快照 */
+/** 批量把多位联系人移除写入同一把回收站锁，先清过期再校验容量，绝不驱逐未到期 30 天快照 */
 export async function pushTrashEntries(
     plugin: Plugin,
     items: ReadonlyArray<{ person: ContactSummary; relatedDocIds?: readonly string[] }>,
@@ -51,12 +51,11 @@ export async function pushTrashEntries(
     if (items.length === 0) return listTrashEntries(plugin);
     return withStoreLock(TRASH_STORAGE_KEY, async () => {
         const now = Date.now();
-        let store = normalizeTrashStoreForWrite(await loadJsonStrict(plugin, TRASH_STORAGE_KEY));
-        for (const item of items) {
-            store = addTrashEntry(store, createTrashEntry(item.person, now, item.relatedDocIds), now);
-        }
-        await saveJsonVerified(plugin, TRASH_STORAGE_KEY, store);
-        return store.entries;
+        const store = normalizeTrashStoreForWrite(await loadJsonStrict(plugin, TRASH_STORAGE_KEY));
+        const entries = items.map((item) => createTrashEntry(item.person, now, item.relatedDocIds));
+        const updated = addTrashEntries(store, entries, now);
+        await saveJsonVerified(plugin, TRASH_STORAGE_KEY, updated);
+        return updated.entries;
     });
 }
 

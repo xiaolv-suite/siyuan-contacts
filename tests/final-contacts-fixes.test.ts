@@ -62,6 +62,7 @@ test.after(() => {
 const { emptyDraft } = await import("../src/domain/person.ts");
 const { FIELD_SPECS } = await import("../src/domain/fields.ts");
 const { TRASH_STORAGE_KEY } = await import("../src/data/trash.ts");
+const { createTrashEntry, MAX_TRASH_ENTRIES, TrashCapacityError } = await import("../src/domain/trash.ts");
 const { listTrash, removeContactsToTrash, restoreContactFromTrash } = await import("../src/services/trash.ts");
 const { invalidateRoster } = await import("../src/services/roster.ts");
 const { contactFacadeMethods } = await import("../src/services/contact-facade-methods.ts");
@@ -305,4 +306,115 @@ test("ui-checker 石墨清雾家族像素对齐与 P0/P1 修复守卫", () => {
     for (const m of blurs) {
         assert.ok(Number(m[1]) < 15, `禁止出现 blur(${m[1]}px) >= 15px`);
     }
+});
+
+test("HOLDFIX: removeContactsToTrash 在 201 人批量与 195+10 近满场景原子拒绝且 0 解绑 AV、0 驱逐未到期快照", async () => {
+    const makeDocId = (n: number) => `20261127000000-${String(n).padStart(7, "0")}`;
+    const makePerson = (n: number, prefix = "联系人") => ({
+        ...emptyDraft(),
+        docId: makeDocId(n),
+        itemId: `row-${n}`,
+        name: `${prefix}${n}`,
+        phone: `1380000${String(n).padStart(4, "0")}`,
+        relatedItemIds: [],
+    });
+
+    const unbindBatches: string[][] = [];
+    transportHandler = async (route, body) => {
+        if (route === "/api/av/renderAttributeView") {
+            return {
+                code: 0,
+                msg: "",
+                data: {
+                    view: {
+                        columns: FIELD_SPECS.map((f) => ({ id: f.key, name: f.nameZh, type: f.type })),
+                        rows: [],
+                    },
+                },
+            };
+        }
+        if (route === "/api/av/removeAttributeViewBlocks") {
+            unbindBatches.push([...((body.srcIDs as string[]) ?? [])]);
+            return { code: 0, msg: "", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+
+    // 场景 A：空回收站一次性批量移除 201 位独立联系人 -> 原子拒绝，0 解绑 AV 行
+    invalidateRoster();
+    const memoryA = new Map<string, unknown>();
+    const pluginA = makeMemoryPlugin(memoryA);
+    const people201 = Array.from({ length: MAX_TRASH_ENTRIES + 1 }, (_, i) => makePerson(i + 1));
+    await assert.rejects(
+        () => removeContactsToTrash(pluginA, baseSettings, people201),
+        (err: unknown) => err instanceof TrashCapacityError,
+    );
+    assert.equal(unbindBatches.length, 0, "201 人超限拒绝时必须 0 解绑 AV 行");
+    assert.equal((await listTrash(pluginA)).length, 0, "失败时不得残留部分快照");
+
+    // 场景 B：回收站已有 195 条未到期快照，再批量移除 10 位新联系人 -> 原子拒绝，0 解绑、195 条旧快照 0 驱逐
+    invalidateRoster();
+    const now = Date.now();
+    const day = 86400 * 1000;
+    const existing195 = Array.from({ length: 195 }, (_, i) => createTrashEntry(makePerson(i + 1, "旧人"), now - 3 * day));
+    const memoryB = new Map<string, unknown>([
+        [TRASH_STORAGE_KEY, { schemaVersion: 1, entries: existing195 }],
+    ]);
+    const pluginB = makeMemoryPlugin(memoryB);
+    const incoming10 = Array.from({ length: 10 }, (_, i) => makePerson(1001 + i, "新人"));
+    await assert.rejects(
+        () => removeContactsToTrash(pluginB, baseSettings, incoming10),
+        (err: unknown) => err instanceof TrashCapacityError,
+    );
+    assert.equal(unbindBatches.length, 0, "近满拒绝时必须 0 解绑 AV 行");
+    const keptB = await listTrash(pluginB);
+    assert.equal(keptB.length, 195, "195 条已有未到期快照必须 100% 保留不被驱逐");
+    assert.deepEqual(
+        keptB.map((e) => e.docId).sort(),
+        existing195.map((e) => e.docId).sort(),
+    );
+
+    // 场景 C：回收站有 195 条未到期 + 5 条已过期（超过 30 天），再批量移除 5 位新联系人 -> 先清过期后成功写入且仅解绑新 5 行
+    invalidateRoster();
+    const expired5 = Array.from({ length: 5 }, (_, i) => createTrashEntry(makePerson(901 + i, "过期"), now - 35 * day));
+    const memoryC = new Map<string, unknown>([
+        [TRASH_STORAGE_KEY, { schemaVersion: 1, entries: [...existing195, ...expired5] }],
+    ]);
+    const pluginC = makeMemoryPlugin(memoryC);
+    const incoming5 = Array.from({ length: 5 }, (_, i) => makePerson(2001 + i, "新人"));
+    let activeRows = new Set(incoming5.map((p) => p.itemId));
+    transportHandler = async (route, body) => {
+        if (route === "/api/av/renderAttributeView") {
+            return {
+                code: 0,
+                msg: "",
+                data: {
+                    view: {
+                        columns: FIELD_SPECS.map((f) => ({ id: f.key, name: f.nameZh, type: f.type })),
+                        rows: incoming5
+                            .filter((p) => activeRows.has(p.itemId))
+                            .map((p) => ({
+                                id: p.itemId,
+                                cells: [{ valueType: "block", value: { keyID: "name", type: "block", block: { id: p.docId, content: p.name } } }],
+                            })),
+                    },
+                },
+            };
+        }
+        if (route === "/api/av/removeAttributeViewBlocks") {
+            const srcIDs = (body.srcIDs as string[]) ?? [];
+            unbindBatches.push([...srcIDs]);
+            for (const id of srcIDs) activeRows.delete(id);
+            return { code: 0, msg: "", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    const removedC = await removeContactsToTrash(pluginC, baseSettings, incoming5);
+    assert.equal(removedC, 5);
+    assert.deepEqual(unbindBatches, [incoming5.map((p) => p.itemId)]);
+    const keptC = await listTrash(pluginC);
+    assert.equal(keptC.length, MAX_TRASH_ENTRIES);
+    assert.equal(keptC.filter((e) => e.name.startsWith("过期")).length, 0);
+    assert.equal(keptC.filter((e) => e.name.startsWith("旧人")).length, 195);
+    assert.equal(keptC.filter((e) => e.name.startsWith("新人")).length, 5);
 });
