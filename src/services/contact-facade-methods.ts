@@ -59,6 +59,16 @@ import {
     type HomeBridgeApi,
 } from "../libs/ecosystem-bridge-kit";
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "./migration-bundle";
+import {
+    getContactsVaultStatus,
+    openContactsVaultRestoreWizard,
+    syncContactsVaultNow,
+} from "./snapshot-vault";
+import {
+    executeRebuildInteractionsFromDocs,
+    previewRebuildInteractionsFromDocs,
+} from "./interaction-doc-rebuild";
+import type { RebuiltInteractionCandidate } from "../domain/interaction-doc-rebuild";
 import { exportInteractionJson } from "./interaction-export";
 import {
     appendInteractionToDailyNote,
@@ -774,6 +784,28 @@ export const contactFacadeMethods = {
 
     async importMigrationBundle(this: any, text: string) {
         return importMigrationBundle(this, text);
+    },
+
+    async getVaultStatus(this: any) {
+        return getContactsVaultStatus(this);
+    },
+
+    async syncVaultNow(this: any, opts?: { force?: boolean }) {
+        return syncContactsVaultNow(opts);
+    },
+
+    async openVaultRestoreWizard(this: any) {
+        return openContactsVaultRestoreWizard();
+    },
+
+    async previewRebuildInteractionsFromDocs(this: any) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        return previewRebuildInteractionsFromDocs(this, this.settings);
+    },
+
+    async executeRebuildInteractionsFromDocs(this: any, scannedCandidates?: readonly RebuiltInteractionCandidate[]) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        return executeRebuildInteractionsFromDocs(this, this.settings, scannedCandidates);
     },
 
     async dumpData(this: any): Promise<Record<string, unknown>> {

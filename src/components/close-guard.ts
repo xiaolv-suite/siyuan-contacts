@@ -268,6 +268,7 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
         let finished = false;
         let cleanupRef: (() => void) | null = null;
         const onKeydown = (event: KeyboardEvent) => {
+            if (event.isComposing || event.keyCode === 229) return;
             if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();

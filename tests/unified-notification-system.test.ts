@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
+if (typeof (globalThis as any).require !== "function") {
+    (globalThis as any).require = createRequire(import.meta.url);
+}
 import { lvNotify, lvTicker, withDocLock, lvAi, lvActivity, lvBackup, lvEcosystem, lvLaunchpad, lvOmnisearch, showMessage } from "../src/libs/lv-notice-kit.ts";
 import { recordInteractionWithResult } from "../src/data/interactions.ts";
 

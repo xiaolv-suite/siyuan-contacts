@@ -26,6 +26,7 @@
         Bell,
         Activity,
         Gift,
+        Search,
     } from "@lucide/svelte";
     import { queryBlocksIal } from "../../api/sql-coalescer";
     import { lvTicker, lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
@@ -55,6 +56,8 @@
     import CoolingRadarDialog from "./CoolingRadarDialog.svelte";
     import AnniversariesHubDialog from "./AnniversariesHubDialog.svelte";
     import OccasionsHubDialog from "../people/OccasionsHubDialog.svelte";
+    import MobileQuickRecordModal from "./MobileQuickRecordModal.svelte";
+    import MobileGlobalSearchModal from "./MobileGlobalSearchModal.svelte";
     import { translateText } from "../../domain/translation";
     import { useCloseGuard } from "../close-guard";
     import { onDestroy, tick } from "svelte";
@@ -195,6 +198,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let coolingRadarOpen = $state(false);
     let anniversariesHubOpen = $state(false);
     let occasionsHubOpen = $state(false);
+    let mobileQuickRecordOpen = $state(false);
+    let mobileSearchOpen = $state(false);
+    let preMeetingDossierCount = $state<number | null>(null);
 
     async function handleGenerateWeeklyDigest() {
         if (!facade.createWeeklyDigestDoc || generatingDigest) return;
@@ -299,6 +305,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     }
 
     function handleGlobalKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape" && moreToolsOpen) {
             event.preventDefault();
             event.stopPropagation();
@@ -802,6 +809,15 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                         ...(result.allPeople ?? []).map((p) => p.docId),
                     ];
                     void enrichDashboardAvatars(candidateDocs);
+                    if (facade.loadAllPreMeetingDossiers) {
+                        void facade.loadAllPreMeetingDossiers().then((list) => {
+                            if (alive && version === refreshVersion && Array.isArray(list)) {
+                                preMeetingDossierCount = list.filter((d) =>
+                                    d.taboos.length > 0 || d.normalPreferences.length > 0 || d.pendingPromises.length > 0 || d.topics.length > 0,
+                                ).length;
+                            }
+                        }).catch(() => {});
+                    }
                 }
             }
         } catch (error) {
@@ -1046,6 +1062,36 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             .filter((reason) => reason.kind === "followup" && reason.bucket === "overdue" && reason.followUpId)
             .map((reason) => reason.followUpId as string)));
     const overdueCount: number = $derived(overdueFollowUpIds.length);
+    const openFollowUpCount = $derived.by(() => {
+        const current: DashboardData | null = data;
+        return (current?.followUps ?? []).filter((f) => f.item.status === "open").length;
+    });
+    const pendingTodoCount = $derived(
+        openFollowUpCount > 0 ? openFollowUpCount : actions.length,
+    );
+    const currentMonthInteractionsCount = $derived.by(() => {
+        const months = data?.monthlyTrend?.months;
+        if (!months || months.length === 0) return 0;
+        return months[months.length - 1]?.count ?? 0;
+    });
+
+    function openMobileFollowUpList(): void {
+        if (openFollowUpCount > 0) {
+            const el = document.getElementById("lvct-dash-followup-card");
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
+                return;
+            }
+        }
+        if (actions.length > 0) {
+            const el = document.getElementById("lvct-dash-actions-card");
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
+                return;
+            }
+        }
+        onOpenPeople({ label: "待问候 / 待跟进", sort: "recent" });
+    }
 
     function overdueTitle(id: string): string {
         return actions
@@ -1305,6 +1351,69 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             />
         {/if}
 
+        <!-- 移动端（<=640px / 手机端模式）首屏顶部收敛 2×2 四高频快捷操作卡 -->
+        <section class="lvct-dash__mobile-quick-grid" aria-label={text("dashMobileQuickGridAria", "高频快捷入口")}>
+            <button
+                type="button"
+                class="lvct-dash__mobile-quick-card"
+                onclick={() => (mobileQuickRecordOpen = true)}
+                disabled={data.people === 0}
+                title={data.people === 0 ? "请先添加联系人" : "选择联系人并快速记录一笔互动"}
+            >
+                <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--accent" aria-hidden="true">
+                    <MessageSquare size={16} strokeWidth={1.6} />
+                </span>
+                <span class="lvct-dash__mobile-quick-body">
+                    <b>{text("dashQuickCardRecord", "快速记互动")}</b>
+                    <small>{currentMonthInteractionsCount > 0 ? `本月 ${currentMonthInteractionsCount} 次` : `${data.people} 位联系人`}</small>
+                </span>
+            </button>
+
+            <button
+                type="button"
+                class="lvct-dash__mobile-quick-card"
+                onclick={openMobileFollowUpList}
+                disabled={data.ordinaryScopeUnknown}
+            >
+                <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--warn" aria-hidden="true">
+                    <Bell size={16} strokeWidth={1.6} />
+                </span>
+                <span class="lvct-dash__mobile-quick-body">
+                    <b>{text("dashQuickCardFollowUp", "待问候 / 待跟进")}</b>
+                    <small>{pendingTodoCount > 0 ? `${pendingTodoCount} 项待办` : "今日已清空"}</small>
+                </span>
+            </button>
+
+            <button
+                type="button"
+                class="lvct-dash__mobile-quick-card"
+                onclick={() => (preMeetingOpen = true)}
+                disabled={!facade.loadAllPreMeetingDossiers}
+            >
+                <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--info" aria-hidden="true">
+                    <FileText size={16} strokeWidth={1.6} />
+                </span>
+                <span class="lvct-dash__mobile-quick-body">
+                    <b>{text("dashQuickCardPreMeeting", "会前卡")}</b>
+                    <small>{preMeetingDossierCount !== null ? `${preMeetingDossierCount} 人有备忘` : "速查偏好与承诺"}</small>
+                </span>
+            </button>
+
+            <button
+                type="button"
+                class="lvct-dash__mobile-quick-card"
+                onclick={() => (mobileSearchOpen = true)}
+            >
+                <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--neutral" aria-hidden="true">
+                    <Search size={16} strokeWidth={1.6} />
+                </span>
+                <span class="lvct-dash__mobile-quick-body">
+                    <b>{text("dashQuickCardSearch", "全局搜索")}</b>
+                    <small>{data.people} 位联系人</small>
+                </span>
+            </button>
+        </section>
+
         <!-- 统一 1px 分割四格指标条（风格 A · 石墨清雾） -->
         <div class="lvct-dash__stats">
             <button class="lvct-dash__stat lvct-dash__stat--people" onclick={() => onOpenPeople()}>
@@ -1413,7 +1522,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             </div>
         {/if}
 
-        <div class="lvct-home__card lvct-dash__actions">
+        <div id="lvct-dash-actions-card" class="lvct-home__card lvct-dash__actions">
             <div class="lvct-dash__actions-head">
                 <div class="lvct-dash__actions-title">
                     <h3>{text("dashActionsTitle", "今日关注清单")}</h3>
@@ -1926,7 +2035,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 {/if}
             </div>
 
-            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__followup-card" class:lvct-home__card--empty={(data.followUps ?? []).length === 0}>
+            <div id="lvct-dash-followup-card" class="lvct-home__card lvct-dash__secondary-card lvct-dash__followup-card" class:lvct-home__card--empty={(data.followUps ?? []).length === 0}>
                 <h3>{text("dashFollowupsTitle", "待办跟进")}</h3>
                 <StatusNotice message={fuError ? text("dashOpFailed", "操作失败：{msg}", { msg: fuError }) : ""} error />
                 <StatusNotice message={fuMessage} onDismiss={() => (fuMessage = "")} />
@@ -2334,6 +2443,30 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     onOpenDetail(person);
                 }
             }}
+        />
+    </LvctDialog>
+{/if}
+
+{#if mobileQuickRecordOpen}
+    <LvctDialog title={text("dashQuickCardRecord", "快速记互动")} closeLabel={text("dialog.close", "关闭")} onClose={() => (mobileQuickRecordOpen = false)}>
+        <MobileQuickRecordModal
+            {facade}
+            people={data?.allPeople ?? []}
+            onSaved={refresh}
+            onClose={() => (mobileQuickRecordOpen = false)}
+        />
+    </LvctDialog>
+{/if}
+
+{#if mobileSearchOpen}
+    <LvctDialog title={text("dashQuickCardSearch", "全局搜索")} closeLabel={text("dialog.close", "关闭")} beforeClose={() => Promise.resolve(true)} onClose={() => (mobileSearchOpen = false)}>
+        <MobileGlobalSearchModal
+            {facade}
+            people={data?.allPeople ?? []}
+            onOpenPerson={(person) => onOpenDetail(person)}
+            onOpenPersonActivity={(person) => onOpenDetail(person, "activity")}
+            onOpenOrg={() => onOpenOrganizations?.()}
+            onClose={() => (mobileSearchOpen = false)}
         />
     </LvctDialog>
 {/if}

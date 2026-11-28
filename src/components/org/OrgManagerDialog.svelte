@@ -1053,6 +1053,7 @@
     }
 
     function handleMemberKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape" && expandedMemberId) {
             event.preventDefault();
             event.stopPropagation();

@@ -18,6 +18,7 @@
     import { applyAcceptedAiDrafts } from "../../services/ai-extract";
     import type { ContactSummary } from "../../domain/person";
     import { mountLvAiThinkingCard } from "../../libs/lv-notice-kit";
+    import { resolveLvAiDestinationLabel } from "../../libs/lv-ai-gate";
 
     let {
         facade,
@@ -633,7 +634,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 </fieldset>
                 <p class="ft__smaller">{text("captureAiPreflightPrivacyNotice", "只发送下方最终全文，名册仅本地核对。去除策略不能保证识别自由文本中的微信号或秘密，请自行核对。原文/回复不写日志。")}</p>
                 {#if aiPreflight}
-                    <p class="ft__smaller">POST {aiPreflight.endpoint}（严格直连思源内置 AI 接口，不暗中改道外部网关；下游地址/宿主附加上下文未验证 HOST pending）</p>
+                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b> · POST {aiPreflight.endpoint}（严格直连思源内置 AI 接口，不暗中改道外部网关）</p>
                     <p class="ft__smaller">来源 {aiPreflight.sourceDocId} · {aiPreflight.sourceKind} · 字段 {aiPreflight.fields.join("、")}</p>
                     <p class="ft__smaller">最终 {aiPreflight.characters} 字符 / {aiPreflight.bytes} UTF-8 字节；去除联系方式 {aiPreflight.removed.contacts} 项、元数据 {aiPreflight.removed.metadata} 项；截断 {aiPreflight.removed.truncated} 字符</p>
                     <label class="lvct-form__item"><span>{text("captureAiFinalPromptLabel", "最终实际发送文本（包含提示词）")}</span><textarea class="b3-text-field fn__block" rows="9" readonly value={aiPreflight.msg}></textarea></label>

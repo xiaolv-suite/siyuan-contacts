@@ -5,6 +5,7 @@ import { Dialog } from "siyuan";
 import { mount, unmount } from "svelte";
 import type { Component } from "svelte";
 import { dialogEscapeScope } from "./dialog-escape-scope";
+import { createFocusTrap, type FocusTrapInstance } from "./lv-focus-trap";
 import { lvSurfaceStack } from "./lv-notice-kit";
 
 /**
@@ -56,6 +57,7 @@ export const simpleDialog = (args: {
         },
     });
 
+    let focusTrap: FocusTrapInstance | null = null;
     const dialog = new Dialog({
         title: args.title,
         content: `<div class="dialog-content" style="display: flex; flex-direction: column; align-items: stretch; width: 100%; height: 100%; min-width: 0; min-height: 0; box-sizing: border-box;"/>`,
@@ -63,6 +65,8 @@ export const simpleDialog = (args: {
         height: args.height,
         disableClose: args.disableClose ?? true,
         destroyCallback: () => {
+            try { focusTrap?.release(); } catch {}
+            focusTrap = null;
             if (!closed) {
                 closed = true;
                 popSurface();
@@ -70,6 +74,10 @@ export const simpleDialog = (args: {
             if (args.callback) args.callback();
         }
     });
+    if (dialog.element && typeof dialog.element.querySelectorAll === "function") {
+        focusTrap = createFocusTrap(dialog.element, { fallbackToContainer: true, restoreFocus: true });
+        focusTrap.activate();
+    }
     // 点击遮罩背景快速关闭
     dialog.element.addEventListener("click", (e) => {
         if (e.target === dialog.element || (e.target as HTMLElement).classList?.contains("b3-dialog__scrim")) {
@@ -175,7 +183,9 @@ export const svelteDialog = (args: {
         if (document.querySelector(".lvct-closeguard")) return;
         const target = event.target as HTMLElement | null;
         if (event.type === "keydown") {
-            if ((event as KeyboardEvent).key !== "Escape") return;
+            const kb = event as KeyboardEvent;
+            if (kb.isComposing || kb.keyCode === 229) return;
+            if (kb.key !== "Escape") return;
             /* 焦点不在本弹窗内时可能是更上层浮层的 Esc，保持宿主行为 */
             if (!target || !dialog.element.contains(target)) return;
             // 在宿主 document keydown 和 Svelte 委托之前，明确交给最内层选择浮层。

@@ -6,7 +6,7 @@ import type { ViewPreferences } from "../domain/preferences";
     import type { InteractionImportSummary } from "../domain/interaction-backup";
     import { useCloseGuard } from "./close-guard";
     import StatusNotice from "./StatusNotice.svelte";
-    import { SlidersHorizontal, Database, Bell, Sparkles, Plug, Info, RotateCcw, Check } from "@lucide/svelte";
+    import { SlidersHorizontal, Database, Bell, Sparkles, Plug, Info, RotateCcw, Check, ShieldCheck, RefreshCw, History } from "@lucide/svelte";
     import { translateText } from "../domain/translation";
     import { BRAND_AVATAR_IMAGE_MAX_LENGTH, DEFAULT_VIEW_PREFERENCES, isValidBrandAvatarImage, isValidPreferenceDays, normalizeViewPreferences, THEME_SCHEMES } from "../domain/preferences";
     import { rebasePreferenceDraft } from "../domain/preferences-concurrency";
@@ -35,7 +35,10 @@ import type { ViewPreferences } from "../domain/preferences";
     } from "../domain/one-doc-migration";
 import { isSemanticallyMatchingColumn, fieldSpec } from "../domain/fields.ts";
 import { toLocalDateKey } from "../domain/date-key.ts";
-import { lvEcosystem } from "../libs/lv-notice-kit";
+import { lvEcosystem, lvSnapshotVault, getLvEcosystemToggles } from "../libs/lv-notice-kit";
+import { isLvPluginSharedKeyAllowed } from "../libs/lv-ai-gate";
+import type { ContactsVaultStatus } from "../services/snapshot-vault";
+import type { InteractionDocRebuildPreview } from "../services/interaction-doc-rebuild";
 import { attachDialogRootClass } from "../shared/modal-host";
 
     let {
@@ -783,8 +786,141 @@ import { attachDialogRootClass } from "../shared/modal-host";
     }
 
     $effect(() => {
-        if (activeSection === "data") void refreshExportSummary();
+        if (activeSection === "data") {
+            void refreshExportSummary();
+            void refreshVaultStatus();
+        }
     });
+
+    // ---- 跨机自动容灾快照 & 从联系人文档重建互动记录 ----
+    let vaultStatus = $state<ContactsVaultStatus | null>(null);
+    let vaultLoading = $state(false);
+    let vaultSyncing = $state(false);
+    let vaultMessage = $state("");
+    let vaultError = $state("");
+    const ecoAiToggles = $derived.by(() => {
+        activeSection;
+        return getLvEcosystemToggles();
+    });
+    const contactsSharedKeyAllowed = $derived.by(() => {
+        activeSection;
+        return isLvPluginSharedKeyAllowed("siyuan-contacts");
+    });
+
+    async function refreshVaultStatus(): Promise<void> {
+        if (!facade.getVaultStatus) return;
+        vaultLoading = true;
+        try {
+            const st = await facade.getVaultStatus();
+            if (selfAlive) vaultStatus = st;
+        } catch {
+            /* ignore */
+        } finally {
+            if (selfAlive) vaultLoading = false;
+        }
+    }
+
+    async function runVaultSyncNow(): Promise<void> {
+        if (vaultSyncing) return;
+        vaultSyncing = true;
+        vaultMessage = "";
+        vaultError = "";
+        try {
+            const res = facade.syncVaultNow
+                ? await facade.syncVaultNow()
+                : await lvSnapshotVault.runBackupNow("siyuan-contacts");
+            if (!selfAlive) return;
+            if (res?.ok) {
+                vaultMessage = `已生成跨机容灾快照（第 ${res.snapshotRevision ?? 1} 版，共 ${res.recordCount ?? 0} 条记录）`;
+                await refreshVaultStatus();
+            } else if (res?.reason === "empty_store_refused") {
+                vaultError = "当前本地记录为空，为防止误覆盖云端已有备份已自动拦截；若需恢复旧设备数据，请点击「打开全生态跨机恢复向导」。";
+            } else if (res?.reason === "no_data_skip") {
+                vaultMessage = "当前暂无业务记录需要备份，添加联系人或互动后会自动同步。";
+            } else if (res?.reason === "revision_conflict") {
+                vaultError = "检测到另一台设备刚刚更新了更晚的快照版本，为防冲突已暂停覆盖；请先打开恢复向导对比并合并。";
+            } else if (res?.reason === "plaintext_secret_detected") {
+                vaultError = "检测到疑似未脱敏凭据内容，本次快照已安全熔断。";
+            } else {
+                vaultError = "暂未能写入快照，请确认工作空间至少有一个已打开的笔记本。";
+            }
+        } catch (err) {
+            if (selfAlive) vaultError = requestErrorMessage(err);
+        } finally {
+            if (selfAlive) vaultSyncing = false;
+        }
+    }
+
+    async function openEcosystemRestoreWizard(): Promise<void> {
+        vaultError = "";
+        try {
+            if (facade.openVaultRestoreWizard) {
+                await facade.openVaultRestoreWizard();
+            } else {
+                await lvSnapshotVault.openRestoreWizardDialog();
+            }
+            if (selfAlive) {
+                await refreshVaultStatus();
+                await refreshExportSummary();
+                onInteractionsUpdated();
+            }
+        } catch (err) {
+            if (selfAlive) vaultError = requestErrorMessage(err);
+        }
+    }
+
+    let docRebuildPreviewBusy = $state(false);
+    let docRebuildApplying = $state(false);
+    let docRebuildPreview = $state<InteractionDocRebuildPreview | null>(null);
+    let docRebuildMessage = $state("");
+    let docRebuildError = $state("");
+
+    async function runPreviewDocRebuild(): Promise<void> {
+        if (docRebuildPreviewBusy || docRebuildApplying || !facade.previewRebuildInteractionsFromDocs) return;
+        docRebuildPreviewBusy = true;
+        docRebuildMessage = "";
+        docRebuildError = "";
+        try {
+            const preview = await facade.previewRebuildInteractionsFromDocs();
+            if (!selfAlive) return;
+            docRebuildPreview = preview;
+            if (preview.restoreCount > 0) {
+                docRebuildMessage = `已只读扫描 ${preview.scannedDocsCount} 篇联系人文档，发现 ${preview.totalFoundCount} 条往来记录，其中 ${preview.restoreCount} 条可安全补回（已自动跳过 ${preview.skippedDuplicateCount} 条本地已有记录）。`;
+            } else {
+                docRebuildMessage = `已只读扫描 ${preview.scannedDocsCount} 篇联系人文档，共检查 ${preview.totalFoundCount} 条记录，均已与本地记录保持一致，无需重复补回。`;
+            }
+        } catch (err) {
+            if (selfAlive) docRebuildError = requestErrorMessage(err);
+        } finally {
+            if (selfAlive) docRebuildPreviewBusy = false;
+        }
+    }
+
+    async function runExecuteDocRebuild(): Promise<void> {
+        if (docRebuildPreviewBusy || docRebuildApplying || !docRebuildPreview || docRebuildPreview.restoreCount === 0 || !facade.executeRebuildInteractionsFromDocs) return;
+        const ok = await confirmDialog({
+            title: "从联系人文档重建互动记录",
+            message: `将从思源联系人文档中按只增不删原则补回 ${docRebuildPreview.restoreCount} 条互动记录到本地库（已存在记录自动去重，绝不修改任何思源文档原文）。确认继续？`,
+            confirmLabel: "确认补回",
+            cancelLabel: "取消",
+        });
+        if (!ok || !selfAlive) return;
+        docRebuildApplying = true;
+        docRebuildError = "";
+        try {
+            const res = await facade.executeRebuildInteractionsFromDocs(docRebuildPreview.scannedCandidates);
+            if (!selfAlive) return;
+            docRebuildPreview = null;
+            docRebuildMessage = `补回完成：新增 ${res.restoredCount} 条互动记录，跳过已有 ${res.skippedDuplicateCount} 条（思源原文档零修改）。`;
+            onInteractionsUpdated();
+            await refreshExportSummary();
+            await refreshVaultStatus();
+        } catch (err) {
+            if (selfAlive) docRebuildError = requestErrorMessage(err);
+        } finally {
+            if (selfAlive) docRebuildApplying = false;
+        }
+    }
 
     async function runExportInteractions() {
         if (exportingInteractions) return;
@@ -1667,6 +1803,79 @@ import { attachDialogRootClass } from "../shared/modal-host";
                     {/if}
 
                     <div class="lvct-settings__sub-heading">
+                        <b>跨机容灾保护与文档兜底恢复</b>
+                        {#if vaultLoading}<span class="ft__smaller ft__on-surface">读取状态中…</span>{/if}
+                    </div>
+                    <div class="lvct-vault-card" role="region" aria-label="跨机容灾保护">
+                        <div class="lvct-vault-card__header">
+                            <span class="lvct-vault-card__badge" class:is-active={vaultStatus?.enabled !== false}>
+                                <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
+                                <span>{vaultStatus?.enabled === false ? "自动快照已暂停（可在小驴罗盘开启）" : "跨机自动容灾保护已开启"}</span>
+                            </span>
+                            <span class="ft__smaller ft__on-surface">
+                                {#if vaultStatus?.lastUpdatedAt}
+                                    上次快照：{new Date(vaultStatus.lastUpdatedAt).toLocaleString("zh-CN")} · 第 {vaultStatus.localRevision || vaultStatus.remoteRevision || 1} 版
+                                {:else if vaultStatus?.remoteAvailable}
+                                    云端已有快照：第 {vaultStatus.remoteRevision} 版（{vaultStatus.remoteRecordCount} 条）
+                                {:else}
+                                    尚未生成快照（保存重要资料后 60 秒自动生成）
+                                {/if}
+                            </span>
+                        </div>
+                        <p class="lvct-settings__fine-print" style="margin: 6px 0 8px;">
+                            <b>备份保护说明：</b>联系人笔记与数据库保存在思源笔记本内；互动、跟进、关系称谓、人情账本等 24 类扩展记录会自动压缩成轻量容灾包，并由共享索引文档（<b>{vaultStatus?.pointerDocHint ?? "/🐴 小驴生态/跨机容灾快照中心"}</b>）引用保护，防止“清理未引用资源”误删。随思源同步自动带到新设备，绝不包含任何私密密钥或密码；空库绝不会覆盖已有备份。
+                        </p>
+                        {#if vaultStatus}
+                            <p class="ft__smaller ft__on-surface" style="margin: 0 0 10px;">
+                                当前状态：{vaultStatus.summary || `本机 ${vaultStatus.localRecordCount} 条记录`}
+                            </p>
+                        {/if}
+                        <div class="lvct-settings__actions" style="flex-wrap: wrap;">
+                            <button type="button" class="b3-button b3-button--primary" onclick={() => void runVaultSyncNow()} disabled={vaultSyncing}>
+                                <RefreshCw size={13} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {vaultSyncing ? "正在同步快照…" : "立即同步跨机快照"}
+                            </button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={() => void openEcosystemRestoreWizard()} disabled={vaultSyncing}>
+                                打开全生态跨机恢复向导
+                            </button>
+                        </div>
+                        <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} />
+                        <StatusNotice message={vaultMessage} onDismiss={() => (vaultMessage = "")} />
+                    </div>
+
+                    <div class="lvct-settings__row" style="margin-top: 10px;">
+                        <div>
+                            <b>从联系人文档重建互动记录</b>
+                            <small>只读扫描已绑定联系人文档中的「#### 🐴 小驴记录」与「往来记录」区块，按去重指纹只增不删地补回本地互动库（100% 零改动原文）</small>
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button type="button" class="b3-button b3-button--outline" onclick={() => void runPreviewDocRebuild()} disabled={docRebuildPreviewBusy || docRebuildApplying || !facade.previewRebuildInteractionsFromDocs}>
+                                <History size={13} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {docRebuildPreviewBusy ? "正在扫描文档…" : "从联系人文档重建互动记录"}
+                            </button>
+                            {#if docRebuildPreview && docRebuildPreview.restoreCount > 0}
+                                <button type="button" class="b3-button b3-button--primary" onclick={() => void runExecuteDocRebuild()} disabled={docRebuildApplying}>
+                                    {docRebuildApplying ? "正在补回…" : `确认补回 ${docRebuildPreview.restoreCount} 条`}
+                                </button>
+                            {/if}
+                        </div>
+                    </div>
+                    <StatusNotice message={docRebuildError} error onDismiss={() => (docRebuildError = "")} />
+                    <StatusNotice message={docRebuildMessage} onDismiss={() => (docRebuildMessage = "")} />
+                    {#if docRebuildPreview && docRebuildPreview.items.length > 0}
+                        <details class="lvct-settings__rebind" style="margin-bottom: 10px;">
+                            <summary>预览将补回的互动明细（共 {docRebuildPreview.restoreCount} 条，展示前 {Math.min(15, docRebuildPreview.items.length)} 条）</summary>
+                            <ul class="lvct-settings__missing" style="margin-top: 6px;">
+                                {#each docRebuildPreview.items.slice(0, 15) as item (item.fingerprint)}
+                                    <li>
+                                        <b>{item.personName || item.personDocId}</b> · {item.localDate} · {item.summary}
+                                    </li>
+                                {/each}
+                            </ul>
+                        </details>
+                    {/if}
+
+                    <div class="lvct-settings__sub-heading">
                         <b>导出中心</b>
                         {#if loadingSummary}<span class="ft__smaller ft__on-surface">统计中…</span>{/if}
                     </div>
@@ -2130,6 +2339,19 @@ import { attachDialogRootClass } from "../shared/modal-host";
                     </label>
 
                     <p class="lvct-settings__inline-hint">只有开启入口并点击「AI 分析本页」时，才会调用你自己在思源中配置的 AI 端点；笔记内容不会由插件后台扫描，也不会上传到插件维护的服务。</p>
+
+                    <div class="lvct-settings__row" style="margin-top: 10px;">
+                        <div>
+                            <b>全生态 AI 隐私保护状态</b>
+                            <small>
+                                {ecoAiToggles.aiSiyuanOnly
+                                    ? "当前已开启「仅允许思源本体 AI」：所有外部 AI 通道均已硬拦截，仅允许思源内置 AI。"
+                                    : "当前由思源内置 AI 执行文档识别（外发前显示目标并支持隐私脱敏，受全生态隐私闸门统一校验）。"}
+                                {!contactsSharedKeyAllowed ? "（注意：小驴人脉的生态共享密钥授权当前已关闭。）" : ""}
+                            </small>
+                        </div>
+                        <span class="lvct-settings__status">{ecoAiToggles.aiSiyuanOnly ? "仅思源内置 AI" : "受控放行"}</span>
+                    </div>
 
                     <div class="lvct-settings__actions">
                         <button class="b3-button b3-button--outline" onclick={savePreferences} disabled={savingPreferences || !preferencesDirty} title={!preferencesDirty ? "当前没有待保存的偏好修改" : undefined}>

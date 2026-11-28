@@ -150,6 +150,7 @@
 
     function cancelPresetPreview(): void { pendingPresetId = ""; }
     function onPresetPreviewKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") { event.preventDefault(); cancelPresetPreview(); }
     }
 
@@ -166,6 +167,7 @@
     }
     function cancelDepartmentDelete(): void { pendingDepartmentDelete = null; }
     function onDepartmentDeleteKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") { event.preventDefault(); cancelDepartmentDelete(); }
     }
     function confirmDepartmentDelete(): void {

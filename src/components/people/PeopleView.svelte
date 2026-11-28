@@ -525,6 +525,7 @@
     }
 
     function handleMobileSheetKeydown(event: KeyboardEvent) {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") {
             // 更多筛选、视图和列设置是挂在底部弹层里的独立浮层。
             // 先让最内层浮层的全局处理器收起自身，避免一次 Esc 把外层也带走。

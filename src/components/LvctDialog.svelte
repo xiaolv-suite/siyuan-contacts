@@ -193,6 +193,8 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        // 中文/日文 IME 合成期（isComposing 或 keyCode === 229）整体让路，对齐 lv-focus-trap.ts 规范
+        if (event.isComposing || event.keyCode === 229) return;
         // 选人器等子浮层已处理 Esc 时，只收起该浮层。
         if (event.defaultPrevented) return;
         // 嵌套编辑窗口各自处理键盘焦点与 Esc。
@@ -203,7 +205,6 @@
         if (activePanel && activePanel !== panel) return;
         if (hasHigherBlockingOverlay()) return;
         if (event.key === "Escape") {
-            if (event.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             event.stopPropagation();
             if (maximized && detectDesktop()) {
@@ -214,6 +215,9 @@
             return;
         }
         if (event.key !== "Tab" || !modal) return;
+        // 焦点位于思源原生右键菜单 / 命令提示 / 悬浮菜单内时直接放行，对齐 lv-focus-trap.ts 规范
+        const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (activeEl?.closest('.b3-menu, #commonMenu, .protyle-hint, [role="menu"]')) return;
         const items = focusables();
         if (items.length === 0) return;
         const first = items[0];

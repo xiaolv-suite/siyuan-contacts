@@ -60,7 +60,7 @@ export type AiFailureCode = "confirmation_required" | "disabled" | "source_unava
 export class AiExtractionError extends Error {
     readonly code: AiFailureCode;
 
-    constructor(code: AiFailureCode) {
+    constructor(code: AiFailureCode, customMessage?: string) {
         const messages: Record<AiFailureCode, string> = {
             confirmation_required: "请重新预览并明确确认本次发送文本。",
             disabled: "AI 已关闭，可继续手动捕获。",
@@ -72,7 +72,7 @@ export class AiExtractionError extends Error {
             protocol: "AI 返回无效结果，可继续手动捕获。",
             request_failed: "AI 请求失败，可继续手动捕获。",
         };
-        super(messages[code]);
+        super(customMessage || messages[code]);
         this.name = "AiExtractionError";
         this.code = code;
     }

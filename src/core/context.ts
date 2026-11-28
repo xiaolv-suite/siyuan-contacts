@@ -227,6 +227,11 @@ export interface IWorkspaceManagementContext {
     exportMigrationBundle(): Promise<string>;
     previewMigrationImport(text: string): Promise<any>;
     importMigrationBundle(text: string): Promise<any>;
+    getVaultStatus?(): Promise<any>;
+    syncVaultNow?(opts?: { force?: boolean }): Promise<any>;
+    openVaultRestoreWizard?(): Promise<void>;
+    previewRebuildInteractionsFromDocs?(): Promise<any>;
+    executeRebuildInteractionsFromDocs?(scannedCandidates?: readonly any[]): Promise<any>;
     previewOneDocMigration?(): Promise<any>;
     executeOneDocMigration?(options?: any): Promise<any>;
     rollbackOneDocMigration?(): Promise<any>;

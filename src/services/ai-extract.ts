@@ -1,4 +1,5 @@
 import { aiChat } from "../api/ai";
+import { assertLvAiChannelAllowed, LvAiPolicyBlockedError } from "../libs/lv-ai-gate";
 import { fetchDocMarkdown } from "../api/blocks";
 import { KernelError } from "../api/client";
 import { parseExtraction } from "../domain/ai-extract.ts";
@@ -43,6 +44,7 @@ export async function prepareAiExtraction(settings: ContactsSettings, docId: str
 
 function publicError(error: unknown): AiExtractionError {
     if (error instanceof AiExtractionError) return error;
+    if (error instanceof LvAiPolicyBlockedError) return new AiExtractionError("permission", error.message);
     if (error instanceof AsyncOperationError) return new AiExtractionError(error.kind === "timeout" ? "timeout" : "cancelled");
     if (error instanceof KernelError) {
         if (error.kind === "permission") return new AiExtractionError("permission");
@@ -60,6 +62,13 @@ export async function extractFromDoc(settings: ContactsSettings, docId: string, 
     prepared.delete(preflight);
     if (signal?.aborted) throw new AiExtractionError("cancelled");
     try {
+        assertLvAiChannelAllowed({
+            source: "siyuan-contacts",
+            pluginId: "siyuan-contacts",
+            channel: "siyuan",
+            endpoint: preflight.endpoint,
+            url: preflight.endpoint,
+        });
         let reply = "";
         try {
             // 严格遵守外发预检契约：仅向预检页明确展示的思源原生端点（/api/ai/chatGPT）发送，绝不暗中改道外部端点

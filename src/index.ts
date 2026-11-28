@@ -4,7 +4,8 @@
  */
 import { Plugin, getFrontend, Dialog } from "siyuan";
 import "./index.scss";
-import { lvNotify, lvActivity, lvBackup, lvOmnisearch } from "./libs/lv-notice-kit";
+import { lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
+import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./services/snapshot-vault";
 import { LV_CONTACTS_ICONS } from "./libs/plugin-icons";
 import { registerRaikiriWidget } from "./panels/raikiri-widget";
 import { bindSelfIdentityStorage } from "./data/self-identity";
@@ -68,6 +69,7 @@ export default class LvContactsPlugin extends Plugin {
     launchpadCleaner?: () => void;
     omnisearchCleaner?: () => void;
     backupCleaner?: () => void;
+    vaultCleaner?: () => void;
     noticeHubCleaner?: () => void;
     eventCleanup: (() => void) | null = null;
     viewRequestTimer = 0;
@@ -146,6 +148,14 @@ export default class LvContactsPlugin extends Plugin {
 
         this.backupCleaner = lvBackup.register("siyuan-contacts", async () => this.dumpData(), async (data) => this.restoreData(data));
         lifecycleToken.onDispose(() => { this.backupCleaner?.(); this.backupCleaner = undefined; });
+        this.vaultCleaner = registerContactsSnapshotVault(this, {
+            onMerged: () => {
+                invalidateRoster();
+                void this.reloadWorkspaceState().catch(() => {});
+                this.emitDataChanged({ topics: ["all"] });
+            },
+        });
+        lifecycleToken.onDispose(() => { this.vaultCleaner?.(); this.vaultCleaner = undefined; });
         this.registerLaunchpad();
         lifecycleToken.onDispose(() => { this.launchpadCleaner?.(); this.launchpadCleaner = undefined; });
         this.omnisearchCleaner = lvOmnisearch.registerProvider("siyuan-contacts", async (keyword) => this.searchOmniContacts(keyword));
@@ -154,6 +164,7 @@ export default class LvContactsPlugin extends Plugin {
 
         lifecycleToken.onDispose(subscribeDataChanged((change) => {
             if (change.docIds) change.docIds.forEach((docId) => schedulePersonDocMirror(this, docId));
+            if (change.topics?.length || change.docIds?.length) scheduleContactsAutoBackup(60000);
         }));
 
         this.addIcons(LV_CONTACTS_ICONS);
@@ -299,6 +310,9 @@ export default class LvContactsPlugin extends Plugin {
             this.noticeHubCleaner = undefined;
             this.backupCleaner?.();
             this.backupCleaner = undefined;
+            this.vaultCleaner?.();
+            this.vaultCleaner = undefined;
+            try { lvSnapshotVault.unregister("siyuan-contacts"); } catch {}
             this.launchpadCleaner?.();
             this.launchpadCleaner = undefined;
             this.omnisearchCleaner?.();

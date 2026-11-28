@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { Plugin } from "siyuan";
+
+if (typeof (globalThis as any).require !== "function") {
+    (globalThis as any).require = createRequire(import.meta.url);
+}
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC = path.join(ROOT, "src");

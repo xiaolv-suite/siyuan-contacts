@@ -115,6 +115,13 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     exportMigrationBundle(): Promise<string>;
     previewMigrationImport(text: string): Promise<MigrationModulePreview[]>;
     importMigrationBundle(text: string): Promise<MigrationImportResult>;
+    /** 8 仓共用跨机容灾底座 (lvSnapshotVault) 状态、立即同步与恢复向导 */
+    getVaultStatus?(): Promise<import("./services/snapshot-vault").ContactsVaultStatus>;
+    syncVaultNow?(opts?: { force?: boolean }): Promise<{ ok: boolean; snapshotRevision?: number; recordCount?: number; byteLength?: number; pointerDocId?: string; reason?: string }>;
+    openVaultRestoreWizard?(): Promise<void>;
+    /** 从已绑定联系人文档的「#### 🐴 小驴记录」「## 往来记录」反向重建本地互动记录（100% 只读原文档） */
+    previewRebuildInteractionsFromDocs?(): Promise<import("./services/interaction-doc-rebuild").InteractionDocRebuildPreview>;
+    executeRebuildInteractionsFromDocs?(scannedCandidates?: readonly import("./domain/interaction-doc-rebuild").RebuiltInteractionCandidate[]): Promise<import("./services/interaction-doc-rebuild").InteractionDocRebuildResult>;
     /** 全生态联合灾备数据转储与恢复切面 (lvBackup) */
     dumpData?(): Promise<Record<string, unknown>>;
     restoreData?(data: Record<string, unknown> | string): Promise<boolean>;

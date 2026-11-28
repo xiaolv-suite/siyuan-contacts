@@ -32,12 +32,12 @@ test("IME 守卫: RelationshipLabels 关系称谓保存让路", () => {
     assert.equal(count(read("src/components/people/RelationshipLabels.svelte")), 1);
 });
 
-test("IME 守卫: OrgManagerDialog 组织重命名保存让路", () => {
-    assert.equal(count(read("src/components/org/OrgManagerDialog.svelte")), 1);
+test("IME 守卫: OrgManagerDialog 组织重命名与成员操作 Escape 让路 (2 处)", () => {
+    assert.equal(count(read("src/components/org/OrgManagerDialog.svelte")), 2);
 });
 
-test("IME 守卫: PeopleView 移动端与桌面双搜索框让路 (2 处)", () => {
-    assert.equal(count(read("src/components/people/PeopleView.svelte")), 2);
+test("IME 守卫: PeopleView 移动端与桌面双搜索框及移动弹层 Escape 让路 (3 处)", () => {
+    assert.equal(count(read("src/components/people/PeopleView.svelte")), 3);
 });
 
 test("IME 守卫: PersonDetail 八类输入提交让路 (含互动记一笔)", () => {

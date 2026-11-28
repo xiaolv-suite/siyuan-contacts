@@ -5,10 +5,28 @@
 import { decodeString, kernelPost } from "./client";
 import { AI_KERNEL_ENDPOINT, AiExtractionError } from "../domain/ai-preflight";
 import type { AiPreflight } from "../domain/ai-preflight";
+import { assertLvAiChannelAllowed, resolveLvAiDestinationLabel } from "../libs/lv-ai-gate";
+
+export function describeContactsAiDestination(endpoint: string = AI_KERNEL_ENDPOINT) {
+    return resolveLvAiDestinationLabel({ channel: "siyuan", endpoint, url: endpoint });
+}
 
 /** 调用思源内置 AI 对话，返回回复文本。未配置/失败时内核返回错误文本，由调用方判定 */
-export async function aiChat(preflight: AiPreflight, confirmed: boolean, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<string> {
+export async function aiChat(
+    preflight: AiPreflight,
+    confirmed: boolean,
+    options: { signal?: AbortSignal; timeoutMs?: number; usesSharedKey?: boolean; expectedOrigin?: string } = {},
+): Promise<string> {
     if (!confirmed || preflight.endpoint !== AI_KERNEL_ENDPOINT) throw new AiExtractionError("confirmation_required");
+    assertLvAiChannelAllowed({
+        source: "siyuan-contacts",
+        pluginId: "siyuan-contacts",
+        channel: "siyuan",
+        endpoint: preflight.endpoint,
+        url: preflight.endpoint,
+        usesSharedKey: options.usesSharedKey,
+        expectedOrigin: options.expectedOrigin,
+    });
     return kernelPost(AI_KERNEL_ENDPOINT, { msg: preflight.msg }, {
         ...options,
         decode: (data) => decodeString(AI_KERNEL_ENDPOINT, data),
