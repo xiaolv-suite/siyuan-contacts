@@ -105,3 +105,24 @@ test("数据底座零变更守卫：schemaVersion 与 normalizeViewPreferences �
     assert.equal(prefs.staleThresholdDays, 21);
     assert.equal(prefs.themeScheme, "cognac");
 });
+
+test("移动端初始化引导页 Logo 显式声明 fill=currentColor 且在 .lvct-mobile-dialog 中不被 fill:none 压盖", () => {
+    const wizard = read("src/components/InitWizard.svelte");
+    assert.match(
+        wizard,
+        /<svg[^>]*class="lvct-wizard__logo"[^>]*\bfill="currentColor"[^>]*>/,
+        "InitWizard.svelte 的 .lvct-wizard__logo SVG 必须显式声明 fill=\"currentColor\"，避免命中 svg:not([fill])",
+    );
+
+    const compiled = sass.compile(path.join(ROOT, "src", "index.scss"), { style: "compressed" }).css;
+    const resetIdx = compiled.indexOf(".lvct-dialog-root svg:not([fill])");
+    assert.ok(resetIdx >= 0, "编译后 CSS 应保留 .lvct-dialog-root svg:not([fill]) 免疫规则");
+
+    const mobileProtectMatch = compiled.match(
+        /\.lvct-mobile-dialog \.lvct-wizard__logo[^{]*\{[^}]*fill:var\(--lvct-btn-primary-fg\);[^}]*color:var\(--lvct-btn-primary-fg\)/,
+    );
+    assert.ok(
+        mobileProtectMatch && mobileProtectMatch.index !== undefined && mobileProtectMatch.index > resetIdx,
+        "编译后 CSS 必须在 svg:not([fill]) 重置规则之后显式保护 .lvct-mobile-dialog .lvct-wizard__logo 的 fill 与 color",
+    );
+});

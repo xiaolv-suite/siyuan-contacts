@@ -577,6 +577,7 @@ body[data-theme-mode="dark"] .lvct-wizard,
     height: 68px;
     border-radius: 16px;
     background: var(--lvct-btn-primary-bg);
+    color: var(--lvct-btn-primary-fg);
     fill: var(--lvct-btn-primary-fg);
     padding: 15px;
     box-sizing: border-box;
@@ -15561,6 +15562,13 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     svg[fill="none"] {
         fill: none;
     }
+}
+
+.lvct-mobile-dialog .lvct-wizard__logo,
+.lvct-mobile-dialog svg.lvct-wizard__logo,
+.lvct-dialog-root svg.lvct-wizard__logo {
+    fill: var(--lvct-btn-primary-fg);
+    color: var(--lvct-btn-primary-fg);
 }
 
 :is(body.body--mobile, [data-is-mobile="true"]) .b3-dialog__container.lvct-dialog,

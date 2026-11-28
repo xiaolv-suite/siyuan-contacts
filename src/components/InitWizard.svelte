@@ -131,7 +131,7 @@
 <div class="lvct-wizard-scroll-wrapper" use:attachDialogRootClass={"lvct-dialog-root--scrollable"}>
     <div class="lvct-wizard">
         <header class="lvct-wizard__header">
-        <svg class="lvct-wizard__logo" viewBox="0 0 32 32" aria-hidden="true">
+        <svg class="lvct-wizard__logo" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
             <path d="M12 4c3.314 0 6 2.686 6 6s-2.686 6-6 6-6-2.686-6-6 2.686-6 6-6zM12 6.4A3.6 3.6 0 1 0 12 13.6 3.6 3.6 0 0 0 12 6.4z" />
             <path d="M22.4 8.8c2.651 0 4.8 2.149 4.8 4.8s-2.149 4.8-4.8 4.8-4.8-2.149-4.8-4.8 2.149-4.8 4.8-4.8zM22.4 11.2a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z" />
             <path d="M12 18c4.26 0 8.4 1.772 8.4 4.8V26H3.6v-3.2C3.6 19.772 7.74 18 12 18zm0 2.4c-3.42 0-6 1.276-6 2.4V23.6h12v-0.8c0-1.124-2.58-2.4-6-2.4z" />
