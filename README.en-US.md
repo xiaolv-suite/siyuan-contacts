@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v0.7.16** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.16) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v0.7.17** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.17) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,11 +19,11 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v0.7.16 (2026-11-27 Maintenance Release)
+## 🚀 What's New in v0.7.17 (2026-11-28 V2 Release)
 
-- **Flat Graphite-Mist Redesign**: Redesigned Contact Overview, People List, and Dashboard with aligned Graphite Mist family pixels and light/dark contrast;
-- **30-Day Trash Safety & Walkthrough Polish**: Routed bulk remove into the 30-day recoverable trash; added IME submit guards, cross-tab note draft preservation, stale inline quick-form focus, null-days fallbacks, Esc guards, and `390×844` mobile KPI/card fixes;
-- **Ecosystem `lv-kit` Alignment**: Synced zero-Protyle-DOM-residue fixes and Batch 1 A1–A4 updates with zero `:has(` and zero heavy blur.
+- **Shared `lv-kit` v200 Slimming & Litheness Compass Icon**: Adopted deterministic 5-chunk on-demand loading, unified Block Assistant governance (off by default, native menu integration), and restored SiYuan 3.8+ `litheness` 24×24 outline compass icon with `fill:none!important` guards across all inline outline SVGs;
+- **Cross-Device Vault, Read-Only Rebuild & AI Privacy Gate**: Integrated `lvSnapshotVault` disaster recovery with fail-closed pointer validation, safe read-only contact document reconstruction, and mandatory `lvAiGate` privacy checks;
+- **Mobile `2×2` Quick Cards**: Polished `390×844` mobile landing `2×2` quick cards while keeping zero `:has(` and zero heavy blur.
 
 ---
 

@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.16** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v0.7.17** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,14 +25,16 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.16 · 2026-11-27 稳定优化版）
+## 🚀 本次更新要点（v0.7.17 · 2026-11-28 第二版正式版）
 
-- **石墨雾灰扁平界面重构**：重塑联系人概览、名册列表与仪表盘层级，对齐家族像素规格与明暗高对比度；
-- **30 天回收站保护与输入/走查盲区清零**：批量移除路由至 30 天可恢复回收站；修复空天数兜底、IME 输入法误提交防护、跨页签备注草稿保留、Esc 守卫及 `390×844` 移动端 KPI/卡片适配；
-- **全生态公共底座合龙**：同步最新 `lv-kit` 零 Protyle DOM 残留治理与 Batch 1 A1–A4 规范，严格保持零 `:has(` 与 60fps 渲染。
+- **全生态底座 v200 瘦身与原生罗盘图标**：接入 5 件根平铺确定性分包按需加载与唯一块助手收编（默认关闭、原生菜单融合、400ms 点选防抖），恢复小驴罗盘思源 3.8+ `litheness` 24×24 线性四宫格图标并全量加固内联线性 SVG；
+- **跨机容灾首接与文档只读重建**：接入 `lvSnapshotVault` 联合灾备向导与文档只读安全重建通道，全链路 AI 辅助识别强制经由 `lvAiGate` 隐私闸门；
+- **移动端 `2×2` 快捷卡与极速渲染**：新增 `390×844` 移动端首屏 `2×2` 快捷卡布局，严格保持零 `:has(` 与 60fps 流畅体验。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.15 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v0.7.16 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v0.7.16**：石墨雾灰扁平界面重构、30 天回收站批量删保护、IME 提交与跨页签草稿安全加固及 `lv-kit` 零 Protyle DOM 残留治理。
 
 - **v0.7.15**：全生态大重构里程碑正式版，全页配色与 WCAG AA 对比度、重复人物合并主次切换、农历生日与省市区三级联动、`#### 🐴 小驴记录` 四级折叠日记区及三大共享中枢。
 - **v0.7.14**：文档切换 `Set` O(1) 快速过滤、自愈与默认组织初始化延后、卸载异步回写守卫。
