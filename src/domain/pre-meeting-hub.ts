@@ -9,6 +9,7 @@ import type { ContactSummary } from "./person.ts";
 import type { PersonSocialPreferenceItem } from "./social-preferences.ts";
 import type { PersonPromiseItem } from "./promises.ts";
 import type { PersonTopicItem } from "./topics.ts";
+import type { ExchangeRecord } from "./exchanges.ts";
 import { toLocalDateKey } from "./date-key.ts";
 
 export interface ContactPreMeetingDossier {
@@ -17,6 +18,8 @@ export interface ContactPreMeetingDossier {
     normalPreferences: PersonSocialPreferenceItem[];
     pendingPromises: PersonPromiseItem[];
     topics: PersonTopicItem[];
+    openExchanges?: ExchangeRecord[];
+    lastMetSummary?: string;
     hasUrgentAlerts: boolean;
 }
 
@@ -26,6 +29,7 @@ export function buildContactPreMeetingDossier(
     allPromises: readonly PersonPromiseItem[] = [],
     allTopics: readonly PersonTopicItem[] = [],
     todayStr = toLocalDateKey(new Date()),
+    extra?: { openExchanges?: readonly ExchangeRecord[]; lastMetSummary?: string },
 ): ContactPreMeetingDossier {
     const taboos: PersonSocialPreferenceItem[] = [];
     const normalPreferences: PersonSocialPreferenceItem[] = [];
@@ -39,6 +43,7 @@ export function buildContactPreMeetingDossier(
     }
 
     const pendingPromises = allPromises.filter((p) => p.status === "pending");
+    const openExchanges = (extra?.openExchanges ?? []).filter((e) => e.status === "open");
     const hasOverduePromise = pendingPromises.some((p) => Boolean(p.dueOn && p.dueOn <= todayStr));
     const hasUrgentAlerts = taboos.length > 0 || hasOverduePromise;
 
@@ -48,6 +53,8 @@ export function buildContactPreMeetingDossier(
         normalPreferences,
         pendingPromises,
         topics: [...allTopics],
+        ...(openExchanges.length > 0 ? { openExchanges } : {}),
+        ...(extra?.lastMetSummary ? { lastMetSummary: extra.lastMetSummary } : {}),
         hasUrgentAlerts,
     };
 }

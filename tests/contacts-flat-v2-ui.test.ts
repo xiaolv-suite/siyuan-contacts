@@ -39,16 +39,17 @@ test("风格 A 石墨清雾：全局双主题设计令牌完整定义且默认�
     assert.equal((compiled.match(/(?:^|[,}\s]):root\b/g) ?? []).length, 0);
 });
 
-test("联系人详情：4 页签结构与 65/35 概览分栏、极简头部、行内速记保草稿与 IME 守卫完整", () => {
+test("联系人详情：3 页签清晰结构与 65/35 概览分栏、会前 1 分钟卡、行内速记保草稿与 IME 守卫完整", () => {
     const detail = read("src/components/people/PersonDetail.svelte");
-    assert.match(detail, /const tabIds = \["overview", "activity", "records", "relations"\] as const;/);
+    assert.match(detail, /const tabIds = \["overview", "activity", "records"\] as const;/);
     assert.match(detail, /id="lvct-detail-tab-overview"/);
     assert.match(detail, /id="lvct-detail-tab-activity"/);
     assert.match(detail, /id="lvct-detail-tab-records"/);
-    assert.match(detail, /id="lvct-detail-tab-relations"/);
+    assert.equal(detail.includes('id="lvct-detail-tab-relations"'), false, "第 4 页签「关系网」已并入完整档案分组");
     assert.match(detail, /lvct-detail__overview-split/);
     assert.match(detail, /lvct-detail__overview-main/);
     assert.match(detail, /lvct-detail__overview-rail/);
+    assert.match(detail, /lvct-detail__premeeting-glance/);
     assert.match(detail, /lvct-detail__followup-strip/);
     assert.match(detail, /lvct-detail__quick-note-wrap/);
     assert.match(detail, /lvct-detail__contact-rows/);
@@ -59,9 +60,9 @@ test("联系人详情：4 页签结构与 65/35 概览分栏、极简头部、�
     assert.match(indexScss, /grid-template-columns:\s*minmax\(0,\s*65fr\)\s*minmax\(0,\s*35fr\)/);
 
     const idxRecords = detail.indexOf('id="lvct-detail-panel-records"');
-    const idxRelations = detail.indexOf('id="lvct-detail-panel-relations"');
-    const recordsPanel = detail.slice(idxRecords, idxRelations);
+    const recordsPanel = detail.slice(idxRecords);
     for (const widget of [
+        "<PersonRelationsTab",
         "<ExchangeLedger",
         "<PersonPromisesLedger",
         "giftIdeasSupported",
@@ -74,8 +75,9 @@ test("联系人详情：4 页签结构与 65/35 概览分栏、极简头部、�
         "lvct-detail__person-note",
         "lvct-origin-section",
         "<PersonFieldsEditor",
+        "lvct-detail__enable-bar",
     ]) {
-        assert.ok(recordsPanel.includes(widget), `往来与档案页签必须保留 ${widget} 完整 CRUD`);
+        assert.ok(recordsPanel.includes(widget), `完整档案页签必须保留 ${widget} 完整能力`);
     }
 });
 

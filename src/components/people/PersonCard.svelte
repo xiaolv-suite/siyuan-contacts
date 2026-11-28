@@ -1,10 +1,10 @@
 <script lang="ts">
     /** 联系人卡片（列表默认视图） */
     import type { ContactSummary } from "../../domain/person";
-    import { formatBirthdayDisplay, nextBirthday } from "../../domain/occasions";
+    import { nextBirthday } from "../../domain/occasions";
     import { formatRelativeInteraction } from "../../domain/format";
-    import { computeRelationshipHealth, heatLevelColorClass } from "../../domain/cadence";
-    import { ExternalLink, Phone, MessageCircle, Mail, Clock3, Network, Star, MessageSquarePlus, Cake, Copy, MessageSquare } from "@lucide/svelte";
+    import { computeRelationshipHealth } from "../../domain/cadence";
+    import { ExternalLink, Phone, MessageCircle, Mail, Network, Star, MessageSquarePlus, Copy } from "@lucide/svelte";
     import { profileText } from "../../domain/people-profiles";
     import { copyPlainText } from "../../shared/clipboard";
     import { extractNormalizedRegion } from "../../domain/region";
@@ -80,15 +80,12 @@
         return `tel:${phone}`;
     }
 
-    function smsHref(phone: string): string {
-        return `sms:${phone}`;
-    }
-
     function mailHref(email: string): string {
         return `mailto:${email}`;
     }
 
-    const birthday = $derived(nextBirthday(person.birthday, person.isLunar));
+    const birthday = $derived(nextBirthday(person.birthday, person.isLunar, new Date(), Boolean(person.lunarLeap)));
+    const upcomingBirthday = $derived(birthday && birthday.daysUntil <= 30 ? birthday : undefined);
     const recentLabel = $derived.by(() => {
         if (recentUnknown) return "最近互动待核实";
         if (!recent) return "暂无互动";
@@ -131,10 +128,6 @@
     }
 
     function quickCall(): void {
-        lvLaunchpad.haptic(10);
-    }
-
-    function quickSms(): void {
         lvLaunchpad.haptic(10);
     }
 
@@ -197,9 +190,8 @@
     onclick={(event) => { event.currentTarget.focus({ preventScroll: true }); onOpen(person); }}
 >
     {#if compact}
-        <!-- 紧凑模式：双行精致微卡，零挤压零溢出 -->
+        <!-- 紧凑模式：极简高密度单/双行名片（去药丸海与冗余按钮） -->
         <div class="lvct-person-card__compact-body">
-            <!-- 第一行：头像 + 姓名 + 标签 + 关系温度/生日 -->
             <div class="lvct-person-card__compact-line lvct-person-card__compact-line--primary">
                 {#if onToggleSelected}
                     <label class="lvct-person-card__select-hit-area" onclick={(event) => event.stopPropagation()}>
@@ -222,63 +214,34 @@
                 </span>
                 <span class="lvct-person-card__compact-name-wrap">
                     <strong class="lvct-person-card__name" title={person.name}>{person.name}</strong>
-                    {#if person.isSelf}<span class="lvct-chip lvct-chip--group font-size-10">本人</span>{/if}
-                    {#if isFieldVisible("tags") && person.group}<span class="lvct-chip lvct-chip--group font-size-10">{person.group}</span>{/if}
-                    {#if isFieldVisible("region") && regionText}<span class="lvct-chip lvct-chip--region font-size-10">{regionText}</span>{/if}
-                </span>
-                <span class="lvct-person-card__compact-pills">
-                    {#if isFieldVisible("birthday") && birthday}
-                        <span class="lvct-person-card__bday font-size-10" style="display: inline-flex; align-items: center;">
-                            <Cake size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {birthday.daysUntil === 0 ? "今天" : `${birthday.daysUntil}天`}
-                        </span>
-                    {/if}
-                    {#if isFieldVisible("recent") && recent && health.level !== "unknown"}
-                        <span class={`lvct-heat ${heatLevelColorClass(health.level)} font-size-10 lvct-person-card__heat-pill`} title={recent.count ? `共交往 ${recent.count} 次` : undefined}>
-                            {health.level === "hot" ? "温热" : health.level === "warm" ? "常温" : health.level === "cool" ? "微凉" : health.level === "cold" ? "渐冻" : "暂停"}
-                        </span>
+                    {#if workText || (isFieldVisible("tags") && person.group)}
+                        <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
                     {/if}
                 </span>
+                {#if person.phone || person.wechat}
+                    <span class="lvct-person-card__compact-phone font-size-11 lvct-mono">{person.phone || person.wechat}</span>
+                {/if}
             </div>
 
-            <!-- 第二行：单位/电话（单行截断省略） + 快捷操作按钮组 -->
             <div class="lvct-person-card__compact-line lvct-person-card__compact-line--secondary">
                 <div class="lvct-person-card__compact-meta">
-                    {#if orgLine || (person.profile && person.profile.affiliations?.state === "known")}
-                        <span class="lvct-person-card__compact-org font-size-11" title={orgLine || "已登记组织经历"}>
-                            {orgLine || "已登记组织经历"}
-                        </span>
-                    {:else if person.phone}
-                        <span class="lvct-person-card__compact-phone font-size-11" title={person.phone}>
-                            <Phone size={11} strokeWidth={1.6} class="lvct-text-muted" />
-                            <span>{person.phone}</span>
-                        </span>
-                    {:else}
-                        <span class="lvct-text-muted font-size-11">{recentLabel}</span>
+                    <span class="lvct-person-card__health" class:is-warn={health.overdue || health.level === "cold" || health.level === "cool"}>
+                        <span class="lvct-person-card__health-dot" class:is-warn={health.overdue || health.level === "cold" || health.level === "cool"}></span>
+                        <span>{recentLabel}</span>
+                    </span>
+                    {#if isFieldVisible("birthday") && upcomingBirthday}
+                        <span class="lvct-person-card__bday-hint font-size-10">· {upcomingBirthday.daysUntil === 0 ? "今天生日" : `生日 ${upcomingBirthday.daysUntil} 天后`}</span>
                     {/if}
                 </div>
                 <div class="lvct-person-card__compact-actions" role="presentation" onclick={(event) => event.stopPropagation()}>
-                    {#if onToggleStarred}
-                        <button
-                            type="button"
-                            class="lvct-person-card__open-doc lvct-person-card__star-btn"
-                            class:lvct-person-card__star-btn--active={starred}
-                            title={starred ? "取消星标" : "设为星标常用"}
-                            aria-label={starred ? `取消 ${person.name} 的星标` : `将 ${person.name} 设为星标`}
-                            onclick={(event) => { event.stopPropagation(); onToggleStarred?.(!starred); }}
-                        >
-                            <Star size={14} strokeWidth={1.6} fill={starred ? "#f59e0b" : "none"} color={starred ? "#f59e0b" : "currentColor"} />
-                        </button>
-                    {/if}
                     {#if onOpenActivity}
                         <button type="button" class="lvct-person-card__open-doc" title={`为 ${person.name} 记一笔互动`} aria-label={`为 ${person.name} 记一笔互动`} onclick={() => onOpenActivity?.(person)}><MessageSquarePlus size={14} strokeWidth={1.6} /></button>
                     {/if}
-                    {#if onOpenGraphPerson}<button type="button" class="lvct-person-card__open-doc" title={`在关系图谱中查看 ${person.name}`} aria-label={`在关系图谱中查看 ${person.name}`} onclick={() => onOpenGraphPerson?.(person.docId)}><Network size={14} strokeWidth={1.6} /></button>{/if}
-                    {#if onOpenPersonDoc}<button type="button" class="lvct-person-card__open-doc" title={`打开 ${person.name} 的文档`} aria-label={`打开 ${person.name} 的文档`} onclick={() => onOpenPersonDoc(person.docId)}><ExternalLink size={14} strokeWidth={1.6} /></button>{/if}
                 </div>
             </div>
         </div>
     {:else}
-        <!-- 扁平极简名片（风格 A · 石墨清雾，行高齐整） -->
+        <!-- 扁平极简名片（4 视觉锚点上限，查看态零空占位） -->
         <div class="lvct-person-card__top">
             {#if onToggleSelected}
                 <label class="lvct-person-card__select-hit-area" onclick={(event) => event.stopPropagation()}>
@@ -303,12 +266,15 @@
                 <span class="lvct-person-card__main">
                     <span class="lvct-person-card__name" title={person.name}>
                         <span class="lvct-person-card__name-text">{person.name}</span>
-                        {#if person.isSelf}<span class="lvct-p-role-chip">本人</span>{/if}
-                        {#if isFieldVisible("tags") && person.group}<span class="lvct-p-role-chip">{person.group}</span>{/if}
+                        {#if person.isSelf}
+                            <span class="lvct-p-role-chip">本人</span>
+                        {:else if isFieldVisible("tags") && person.group}
+                            <span class="lvct-p-role-chip">{person.group}</span>
+                        {/if}
                     </span>
-                    <span class="lvct-person-card__sub" title={cardSubtitle || undefined}>
-                        {cardSubtitle || (isFieldVisible("birthday") && birthday ? `${formatBirthdayDisplay(person.birthday, person.isLunar)} · ${birthday.daysUntil === 0 ? "今天生日" : `${birthday.daysUntil} 天后生日`}` : "未补充单位或地区")}
-                    </span>
+                    {#if cardSubtitle}
+                        <span class="lvct-person-card__sub" title={cardSubtitle}>{cardSubtitle}</span>
+                    {/if}
                 </span>
             </button>
             {#if onToggleStarred}
@@ -324,102 +290,47 @@
                 </button>
             {/if}
         </div>
-        <div class="lvct-person-card__meta">
-            {#if isFieldVisible("phone") && person.phone}
-                <div class="lvct-person-card__contact-item">
-                    <span aria-hidden="true"><Phone size={13} strokeWidth={1.6} /></span>
-                    <a class="lvct-person-card__meta-value lvct-mono" href={telHref(person.phone)} onclick={(event) => event.stopPropagation()}>{person.phone}</a>
-                </div>
-            {/if}
-            {#if isFieldVisible("wechat") && person.wechat}
-                <div class="lvct-person-card__contact-item">
-                    <span aria-hidden="true"><MessageCircle size={13} strokeWidth={1.6} /></span>
-                    <span
-                        class="lvct-person-card__meta-value lvct-mono"
-                        class:lvct-text-success={wechatCopied}
-                        role="button"
-                        tabindex="0"
-                        title={wechatCopied ? "微信号已复制到剪贴板" : "点击复制微信号"}
-                        onclick={copyWechat}
-                        onkeydown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                                void copyWechat(event);
-                            }
-                        }}
-                    >{wechatCopied ? "已复制微信号 ✓" : person.wechat}</span>
-                </div>
-            {:else if isFieldVisible("email") && person.email}
-                <div class="lvct-person-card__contact-item">
-                    <span aria-hidden="true"><Mail size={13} strokeWidth={1.6} /></span>
-                    <a
-                        class="lvct-person-card__meta-value lvct-mono"
-                        class:lvct-text-success={emailCopied}
-                        href={mailHref(person.email)}
-                        title={emailCopied ? "邮箱已复制到剪贴板" : "点击发信（按住 Ctrl 点击复制）"}
-                        onclick={(event) => {
-                            event.stopPropagation();
-                            if (event.ctrlKey || event.metaKey) {
-                                event.preventDefault();
-                                void copyEmail(event);
-                            }
-                        }}
-                    >{emailCopied ? "已复制邮箱 ✓" : person.email}</a>
-                </div>
-            {/if}
-            {#if !((isFieldVisible("phone") && person.phone) || (isFieldVisible("wechat") && person.wechat) || (isFieldVisible("email") && person.email))}
-                <div class="lvct-person-card__contact-item lvct-person-card__contact-item--empty">
-                    <span aria-hidden="true"><Clock3 size={13} strokeWidth={1.6} /></span>
-                    <span class="lvct-person-card__meta-value">{recentLabel}{recent?.count ? ` · 共 ${recent.count} 次` : ""}</span>
-                </div>
-            {/if}
-        </div>
-        {#if isMobile}
-            <div class="lvct-person-card__quick-actions">
-                {#if person.phone}
-                    <a
-                        class="lvct-person-card__quick-call"
-                        href={telHref(person.phone)}
-                        onclick={(event) => { event.stopPropagation(); quickCall(); }}
-                        aria-label={`拨打 ${person.name} 的电话`}
-                        title="拨打电话"
-                    ><Phone size={14} strokeWidth={1.6} /><span>拨打</span></a>
-                    <a
-                        class="lvct-person-card__quick-sms"
-                        href={smsHref(person.phone)}
-                        onclick={(event) => { event.stopPropagation(); quickSms(); }}
-                        aria-label={`给 ${person.name} 发短信`}
-                        title="发送短信"
-                    ><MessageSquare size={14} strokeWidth={1.6} /><span>短信</span></a>
-                    <button
-                        type="button"
-                        class="lvct-person-card__quick-copy"
-                        class:lvct-person-card__quick-copy--done={phoneCopied}
-                        onclick={(event) => { event.stopPropagation(); void copyPhoneQuick(); }}
-                        aria-label={`复制 ${person.name} 的手机号`}
-                        title="复制手机号"
-                    ><Copy size={13} strokeWidth={1.6} /><span>{phoneCopied ? "已复制" : "复制"}</span></button>
-                {:else}
-                    <button
-                        type="button"
-                        class="lvct-person-card__quick-call lvct-person-card__quick-btn--disabled"
-                        disabled
-                        aria-disabled="true"
-                        title="未登记手机号"
-                    ><Phone size={14} strokeWidth={1.6} /><span>拨打</span></button>
-                    <button
-                        type="button"
-                        class="lvct-person-card__quick-sms lvct-person-card__quick-btn--disabled"
-                        disabled
-                        aria-disabled="true"
-                        title="未登记手机号"
-                    ><MessageSquare size={14} strokeWidth={1.6} /><span>短信</span></button>
-                    <button
-                        type="button"
-                        class="lvct-person-card__quick-copy lvct-person-card__quick-btn--disabled"
-                        disabled
-                        aria-disabled="true"
-                        title="未登记手机号"
-                    ><Copy size={13} strokeWidth={1.6} /><span>复制</span></button>
+        {#if (isFieldVisible("phone") && person.phone) || (isFieldVisible("wechat") && person.wechat) || (isFieldVisible("email") && person.email)}
+            <div class="lvct-person-card__meta">
+                {#if isFieldVisible("phone") && person.phone}
+                    <div class="lvct-person-card__contact-item">
+                        <span aria-hidden="true"><Phone size={13} strokeWidth={1.6} /></span>
+                        <a class="lvct-person-card__meta-value lvct-mono" href={telHref(person.phone)} onclick={(event) => event.stopPropagation()}>{person.phone}</a>
+                    </div>
+                {:else if isFieldVisible("wechat") && person.wechat}
+                    <div class="lvct-person-card__contact-item">
+                        <span aria-hidden="true"><MessageCircle size={13} strokeWidth={1.6} /></span>
+                        <span
+                            class="lvct-person-card__meta-value lvct-mono"
+                            class:lvct-text-success={wechatCopied}
+                            role="button"
+                            tabindex="0"
+                            title={wechatCopied ? "微信号已复制到剪贴板" : "点击复制微信号"}
+                            onclick={copyWechat}
+                            onkeydown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                    void copyWechat(event);
+                                }
+                            }}
+                        >{wechatCopied ? "已复制微信号 ✓" : person.wechat}</span>
+                    </div>
+                {:else if isFieldVisible("email") && person.email}
+                    <div class="lvct-person-card__contact-item">
+                        <span aria-hidden="true"><Mail size={13} strokeWidth={1.6} /></span>
+                        <a
+                            class="lvct-person-card__meta-value lvct-mono"
+                            class:lvct-text-success={emailCopied}
+                            href={mailHref(person.email)}
+                            title={emailCopied ? "邮箱已复制到剪贴板" : "点击发信（按住 Ctrl 点击复制）"}
+                            onclick={(event) => {
+                                event.stopPropagation();
+                                if (event.ctrlKey || event.metaKey) {
+                                    event.preventDefault();
+                                    void copyEmail(event);
+                                }
+                            }}
+                        >{emailCopied ? "已复制邮箱 ✓" : person.email}</a>
+                    </div>
                 {/if}
             </div>
         {/if}
@@ -427,23 +338,38 @@
             <span class="lvct-person-card__health" class:is-warn={health.overdue || health.level === "cold" || health.level === "cool"}>
                 <span class="lvct-person-card__health-dot" class:is-warn={health.overdue || health.level === "cold" || health.level === "cool"}></span>
                 {#if isFieldVisible("recent")}
-                    <span>{recentLabel}{recent?.count ? ` · 共 ${recent.count} 次` : ""}</span>
-                {:else if isFieldVisible("birthday") && birthday}
-                    <span>{birthday.daysUntil === 0 ? "今天生日" : `生日 ${birthday.daysUntil} 天后`}</span>
+                    <span>{recentLabel}</span>
+                {:else if isFieldVisible("birthday") && upcomingBirthday}
+                    <span>{upcomingBirthday.daysUntil === 0 ? "今天生日" : `生日 ${upcomingBirthday.daysUntil} 天后`}</span>
                 {/if}
             </span>
-            {#if isFieldVisible("birthday") && birthday && isFieldVisible("recent")}
-                <span class="lvct-person-card__bday-hint">{birthday.daysUntil === 0 ? "今天生日" : `生日 ${birthday.daysUntil} 天后`}</span>
+            {#if isFieldVisible("birthday") && upcomingBirthday && isFieldVisible("recent")}
+                <span class="lvct-person-card__bday-hint">{upcomingBirthday.daysUntil === 0 ? "今天生日" : `生日 ${upcomingBirthday.daysUntil} 天后`}</span>
             {/if}
-            {#if onOpenActivity || onOpenGraphPerson || onOpenPersonDoc}
-                <span class="lvct-person-card__actions" role="presentation" onclick={(event) => event.stopPropagation()}>
-                    {#if onOpenActivity}
-                        <button type="button" class="lvct-person-card__open-doc" title={`为 ${person.name} 记一笔互动`} aria-label={`为 ${person.name} 记一笔互动`} onclick={(event) => { event.stopPropagation(); onOpenActivity?.(person); }}><MessageSquarePlus size={16} strokeWidth={1.6} /></button>
-                    {/if}
-                    {#if onOpenGraphPerson}<button type="button" class="lvct-person-card__open-doc" title={`在关系图谱中查看 ${person.name}`} aria-label={`在关系图谱中查看 ${person.name}`} onclick={(event) => { event.stopPropagation(); onOpenGraphPerson?.(person.docId); }}><Network size={16} strokeWidth={1.6} /></button>{/if}
-                    {#if onOpenPersonDoc}<button type="button" class="lvct-person-card__open-doc" title={`打开 ${person.name} 的文档`} aria-label={`打开 ${person.name} 的文档`} onclick={(event) => { event.stopPropagation(); onOpenPersonDoc(person.docId); }}><ExternalLink size={16} strokeWidth={1.6} /></button>{/if}
-                </span>
-            {/if}
+            <span class="lvct-person-card__actions" role="presentation" onclick={(event) => event.stopPropagation()}>
+                {#if isMobile && person.phone}
+                    <a
+                        class="lvct-person-card__open-doc lvct-person-card__mobile-trail"
+                        href={telHref(person.phone)}
+                        onclick={(event) => { event.stopPropagation(); quickCall(); }}
+                        aria-label={`拨打 ${person.name} 的电话`}
+                        title="拨打电话"
+                    ><Phone size={15} strokeWidth={1.6} /></a>
+                    <button
+                        type="button"
+                        class="lvct-person-card__open-doc lvct-person-card__mobile-trail"
+                        class:lvct-person-card__quick-copy--done={phoneCopied}
+                        onclick={(event) => { event.stopPropagation(); void copyPhoneQuick(); }}
+                        aria-label={`复制 ${person.name} 的手机号`}
+                        title={phoneCopied ? "已复制" : "复制手机号"}
+                    ><Copy size={14} strokeWidth={1.6} /></button>
+                {/if}
+                {#if !isMobile && onOpenActivity}
+                    <button type="button" class="lvct-person-card__open-doc" title={`为 ${person.name} 记一笔互动`} aria-label={`为 ${person.name} 记一笔互动`} onclick={(event) => { event.stopPropagation(); onOpenActivity?.(person); }}><MessageSquarePlus size={16} strokeWidth={1.6} /></button>
+                {/if}
+                {#if !isMobile && onOpenGraphPerson}<button type="button" class="lvct-person-card__open-doc" title={`在关系图谱中查看 ${person.name}`} aria-label={`在关系图谱中查看 ${person.name}`} onclick={(event) => { event.stopPropagation(); onOpenGraphPerson?.(person.docId); }}><Network size={16} strokeWidth={1.6} /></button>{/if}
+                {#if !isMobile && onOpenPersonDoc}<button type="button" class="lvct-person-card__open-doc" title={`打开 ${person.name} 的文档`} aria-label={`打开 ${person.name} 的文档`} onclick={(event) => { event.stopPropagation(); onOpenPersonDoc(person.docId); }}><ExternalLink size={16} strokeWidth={1.6} /></button>{/if}
+            </span>
         </div>
     {/if}
 </article>

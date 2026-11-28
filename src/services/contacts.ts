@@ -7,7 +7,7 @@ import { organizationIalAttributes } from "../domain/organization-operations";
 import { personDocumentHPath } from "../domain/format";
 import { ATTRIBUTE_VIEW_BATCH_SIZE, bindDocsAsRows, mapBoundDocIds, renderView, renderViewPage, setCell, unbindRows } from "../api/av";
 import type { AvRenderResult, CellValue } from "../api/av";
-import { CONTACT_DRAFT_ATTR, listNotebookDocs, NOTEBOOK_DOC_PAGE_SIZE, readMarkedBlocks, readNotebookDocument } from "../api/blocks";
+import { CONTACT_DRAFT_ATTR, listNotebookDocs, NOTEBOOK_DOC_PAGE_SIZE, readMarkedBlocks, readNotebookDocument, setBlockAttrs } from "../api/blocks";
 import { ensurePersonRequestDocument } from "./person-document";
 import type { VcfDocumentCheckpoint } from "../domain/vcard.ts";
 import { withStoreLock } from "../data/storage";
@@ -22,9 +22,10 @@ import { createContactProfileProjection, enrichContactProfiles } from "./people-
 import { createContactAliasProjection, enrichContactAliases } from "./contact-aliases";
 import { filterContactSearch } from "../domain/contact-search";
 import { profileText } from "../domain/people-profiles";
+import { formatContactLocation } from "../domain/china-regions";
 import { rosterFromRender, rosterPageState } from "../domain/roster";
 import type { ContactsSettings } from "../domain/model";
-import { emptyDraft, validateDraft } from "../domain/person";
+import { emptyDraft, formatLunarBirthdayAttr, LUNAR_BIRTHDAY_ATTR, validateDraft } from "../domain/person";
 import type { ContactDraft, ContactSummary } from "../domain/person";
 import { validateFieldMap } from "../domain/fields.ts";
 import { buildContactWritePlan, settleContactFieldResult, summarizeContactWriteResults, verifyContactField } from "../domain/contact-write.ts";
@@ -350,15 +351,36 @@ export async function listContacts(settings: ContactsSettings): Promise<ContactS
 /** 客户端过滤：桥接与旧调用只匹配人物自身字段；关系扩展只属于工作台搜索。 */
 export function filterContacts(people: readonly ContactSummary[], query: string, group: string = ""): ContactSummary[] {
     const keyword = query.trim().toLowerCase();
+    const normalizedPhoneKw = keyword.replace(/[\s\-().+＋]/g, "");
     return people.filter((person) => {
         if (group && person.group !== group) return false;
         if (!keyword) return true;
+        const phoneDigitsMatch = normalizedPhoneKw.length >= 4 && /^\d+$/.test(normalizedPhoneKw)
+            && (
+                person.phone.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKw)
+                || Boolean(person.channels?.some((ch) =>
+                    (ch.type === "phone" || ch.type === "landline")
+                    && ch.value.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKw)))
+            );
+        const channelsMatch = Boolean(person.channels?.some((ch) =>
+            ch.value.toLowerCase().includes(keyword) || ch.label.toLowerCase().includes(keyword)));
+        const locationTexts = [
+            person.address ?? "",
+            person.locations?.resident ? formatContactLocation(person.locations.resident) : "",
+            person.locations?.resident?.rawText ?? "",
+            person.locations?.hometown ? formatContactLocation(person.locations.hometown) : "",
+            person.locations?.hometown?.rawText ?? "",
+        ];
+        const locationsMatch = locationTexts.some((txt) => txt && txt.toLowerCase().includes(keyword));
         return Boolean(
             person.name.toLowerCase().includes(keyword) ||
             person.aliasProfile?.state === "known" && person.aliasProfile.values.some((alias) => alias.toLowerCase().includes(keyword)) ||
             person.phone.includes(keyword) ||
+            phoneDigitsMatch ||
             person.wechat.toLowerCase().includes(keyword) ||
             person.email.toLowerCase().includes(keyword) ||
+            channelsMatch ||
+            locationsMatch ||
             person.tags.some((tag) => tag.toLowerCase().includes(keyword)) ||
             (person.profile ? ["family", "work", "education", "relationship"].some((field) =>
                 (field === "relationship" ? person.profile?.relationship.state === "known" && person.profile.relationship.labels.length > 0
@@ -491,6 +513,11 @@ export async function createContact(
                 : await writeDraftCells(settings, itemId, draft, { mode: "create", onlyFields: fields, expected: { docId, itemId } });
             request.unresolvedFields = writeReport.unresolved.map((failure) => failure.field);
             if (!writeReport.complete) throw new Error(`「${name}」资料字段写入失败：${contactWriteFailureText(writeReport)}；数据库行 ${itemId} 已保留`);
+            if (draft.isLunar && draft.birthday) {
+                await setBlockAttrs(docId, {
+                    [LUNAR_BIRTHDAY_ATTR]: formatLunarBirthdayAttr(draft.birthday, true, Boolean(draft.lunarLeap)),
+                }).catch(() => {});
+            }
             invalidateRoster();
             const matches = (await getRoster(settings)).filter((person) => person.docId === docId && person.itemId === itemId);
             if (matches.length !== 1) throw new Error(`「${name}」已写入但唯一人物回读未核实，请刷新确认`);
@@ -542,7 +569,22 @@ export async function updateContactFields(
     options: { onlyFields?: readonly WritableContactField[]; expected?: Pick<ContactSummary, "docId" | "itemId">; canWrite?: () => boolean } = {},
 ): Promise<ContactWriteReport> {
     const report = await writeDraftCells(settings, itemId, draft, { ...options, mode: "edit" });
-    if (report.applied.length > 0) invalidateRoster();
+    const touchedBirthday = !options.onlyFields || options.onlyFields.includes("birthday") || options.onlyFields.includes("lunarBirthday");
+    if (report.complete && touchedBirthday) {
+        let targetDocId = options.expected?.docId;
+        if (!targetDocId) {
+            try {
+                const roster = await getRoster(settings);
+                targetDocId = roster.find((p) => p.itemId === itemId)?.docId;
+            } catch {}
+        }
+        if (targetDocId) {
+            await setBlockAttrs(targetDocId, {
+                [LUNAR_BIRTHDAY_ATTR]: formatLunarBirthdayAttr(draft.birthday, draft.isLunar, Boolean(draft.lunarLeap)),
+            }).catch(() => {});
+        }
+    }
+    if (report.applied.length > 0 || (report.complete && touchedBirthday && draft.isLunar)) invalidateRoster();
     return report;
 }
 

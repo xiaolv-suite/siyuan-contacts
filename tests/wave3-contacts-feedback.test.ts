@@ -227,23 +227,21 @@ test("需求2：人物详情 4 页签严格分流（概览 65/35 + 互动与跟�
     const idxOverview = detailSrc.indexOf('id="lvct-detail-panel-overview"');
     const idxActivity = detailSrc.indexOf('id="lvct-detail-panel-activity"');
     const idxRecords = detailSrc.indexOf('id="lvct-detail-panel-records"');
-    const idxRelations = detailSrc.indexOf('id="lvct-detail-panel-relations"');
-    assert.ok(idxOverview > 0 && idxOverview < idxActivity && idxActivity < idxRecords && idxRecords < idxRelations,
-        "详情页必须严格按 概览 -> 互动与跟进 -> 往来与档案 -> 关系网 四页签顺序组织");
+    assert.ok(idxOverview > 0 && idxOverview < idxActivity && idxActivity < idxRecords,
+        "详情页必须严格按 概览 -> 互动与时间轴 -> 完整档案 三页签顺序组织");
 
     const overviewPanel = detailSrc.slice(idxOverview, idxActivity);
     const activityPanel = detailSrc.slice(idxActivity, idxRecords);
-    const recordsPanel = detailSrc.slice(idxRecords, idxRelations);
-    const relationsPanel = detailSrc.slice(idxRelations);
+    const recordsPanel = detailSrc.slice(idxRecords);
 
     assert.ok(overviewPanel.includes("lvct-detail__overview-split") && overviewPanel.includes("lvct-detail__overview-main") && overviewPanel.includes("lvct-detail__overview-rail"),
         "概览页签必须包含 65/35 主次分栏");
     assert.ok(activityPanel.includes("followUpSupported") && activityPanel.includes("cadenceSupported"),
-        "互动与跟进页签必须包含互动时间线、跟进计划与联系节奏");
+        "互动与时间轴页签必须包含互动时间线、跟进计划与联系节奏");
     assert.ok(recordsPanel.includes("<ExchangeLedger") && recordsPanel.includes("<RegionPicker") && recordsPanel.includes("lvct-origin-section") && recordsPanel.includes("lvct-detail__person-note") && recordsPanel.includes("lvct-detail__projects") && recordsPanel.includes('open={!isSectionCollapsed("advanced")}'),
-        "往来与档案页签必须包含人情账本、常住地/籍贯、初识溯源、个人备注、协作项目与默认展开的更多资料");
-    assert.ok(relationsPanel.includes("<PersonRelationsTab") && relationsPanel.includes("<PersonAliases") && relationsPanel.includes("<RelationshipLabels") && relationsPanel.includes("orgSectionSupported") && relationsPanel.includes("<FamilyKinshipTree") && relationsPanel.includes("<PersonOrgCommonSection"),
-        "关系网页签必须包含双向关联人物、别名、关系称谓、组织归属、家庭亲属与共同背景");
+        "完整档案页签必须包含人情账本、常住地/籍贯、初识溯源、个人备注、协作项目与受控展开的深度资料");
+    assert.ok(recordsPanel.includes("<PersonRelationsTab") && recordsPanel.includes("<PersonAliases") && recordsPanel.includes("<RelationshipLabels") && recordsPanel.includes("orgSectionSupported") && recordsPanel.includes("<FamilyKinshipTree"),
+        "完整档案页签第 1 分组必须包含双向关联人物、别名、关系称谓、组织归属与家庭亲属");
 
     const commonSrc = readFileSync(path.join(ROOT, "src/components/people/detail/PersonOrgCommonSection.svelte"), "utf8");
     assert.match(commonSrc, /DEFAULT_PREVIEW_PEERS\s*=\s*2/);

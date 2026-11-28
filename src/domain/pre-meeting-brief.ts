@@ -8,6 +8,9 @@ import type { PersonOrigin } from "./person-origin.ts";
 import type { PersonSocialPreferenceItem } from "./social-preferences.ts";
 import type { PersonFactItem } from "./doc-section.ts";
 import type { TimelineItem } from "./interactions.ts";
+import type { PersonPromiseItem } from "./promises.ts";
+import type { PersonTopicItem } from "./topics.ts";
+import type { ExchangeRecord } from "./exchanges.ts";
 import { computeRelationshipHealth } from "./cadence.ts";
 
 export interface PreMeetingBrief {
@@ -24,6 +27,12 @@ export interface PreMeetingBrief {
     taboos: string[];
     /** 共同熟人 / 引荐伙伴 */
     sharedNetwork: string[];
+    /** 待履约双向承诺 */
+    pendingPromises: string[];
+    /** 下次要聊的谈资备忘 */
+    topics: string[];
+    /** 未结人情往来 */
+    openExchanges: string[];
 }
 
 export interface BuildPreMeetingBriefOptions {
@@ -33,6 +42,9 @@ export interface BuildPreMeetingBriefOptions {
     facts?: readonly PersonFactItem[];
     timeline?: readonly TimelineItem[];
     coAttendance?: readonly { name: string; count: number }[];
+    promises?: readonly PersonPromiseItem[];
+    topics?: readonly PersonTopicItem[];
+    exchanges?: readonly ExchangeRecord[];
     introducerName?: string;
     cadenceDays?: number;
     nowTime?: number;
@@ -46,6 +58,9 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
         facts = [],
         timeline = [],
         coAttendance = [],
+        promises = [],
+        topics = [],
+        exchanges = [],
         introducerName,
         cadenceDays = 30,
         nowTime = Date.now(),
@@ -147,6 +162,21 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
         sharedNetwork.push(`${co.name} (同场 ${co.count} 次)`);
     }
 
+    // 6. 待履约承诺、谈资与未结人情
+    const pendingPromises = promises
+        .filter((p) => p.status === "pending")
+        .slice(0, 5)
+        .map((p) => `${p.direction === "i_promised" ? "我承诺" : "对方承诺"}：${p.title}${p.dueOn ? ` (${p.dueOn})` : ""}`);
+    const topicLines = topics.slice(0, 5).map((t) => t.text.trim()).filter(Boolean);
+    const openExchanges = exchanges
+        .filter((e) => e.status === "open")
+        .slice(0, 5)
+        .map((e) => {
+            const dir = e.direction === "receivable" ? "对方待还/应收" : "我方待还/应付";
+            const amt = typeof e.amount === "number" ? ` ¥${e.amount}` : "";
+            return `${dir}：${e.description}${amt}`;
+        });
+
     return {
         personName: person.name,
         lastMetText,
@@ -155,6 +185,9 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
         dietAndPreferences,
         taboos,
         sharedNetwork,
+        pendingPromises,
+        topics: topicLines,
+        openExchanges,
     };
 }
 
@@ -170,6 +203,15 @@ export function formatPreMeetingBriefText(brief: PreMeetingBrief): string {
         `🌱 初识溯源: ${brief.originText}`,
     ];
 
+    if ((brief.pendingPromises ?? []).length > 0) {
+        lines.push(`🤝 待履约承诺: ${(brief.pendingPromises ?? []).join("；")}`);
+    }
+    if ((brief.topics ?? []).length > 0) {
+        lines.push(`💡 会面谈资: ${(brief.topics ?? []).join("；")}`);
+    }
+    if ((brief.openExchanges ?? []).length > 0) {
+        lines.push(`🧧 未结人情: ${(brief.openExchanges ?? []).join("；")}`);
+    }
     if (brief.dietAndPreferences.length > 0) {
         lines.push(`❤️ 喜好习惯: ${brief.dietAndPreferences.join("；")}`);
     }
@@ -196,6 +238,15 @@ export function formatPreMeetingBriefCallout(brief: PreMeetingBrief): string {
         `- 🌱 **初识溯源**：${brief.originText}`,
     ];
 
+    if ((brief.pendingPromises ?? []).length > 0) {
+        lines.push(`- 🤝 **待履约承诺**：${(brief.pendingPromises ?? []).join("；")}`);
+    }
+    if ((brief.topics ?? []).length > 0) {
+        lines.push(`- 💡 **会面谈资**：${(brief.topics ?? []).join("；")}`);
+    }
+    if ((brief.openExchanges ?? []).length > 0) {
+        lines.push(`- 🧧 **未结人情**：${(brief.openExchanges ?? []).join("；")}`);
+    }
     if (brief.dietAndPreferences.length > 0) {
         lines.push(`- ❤️ **喜好习惯**：${brief.dietAndPreferences.join("；")}`);
     }

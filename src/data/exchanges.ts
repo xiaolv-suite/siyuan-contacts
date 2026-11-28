@@ -42,16 +42,22 @@ export interface CreateExchangeInput {
     status?: ExchangeStatus;
     settledOn?: string;
     note?: string;
+    externalRef?: string;
 }
 
 export async function createExchangeRecord(plugin: Plugin, input: CreateExchangeInput): Promise<ExchangeRecord> {
     if (typeof input.requestId !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(input.requestId)) throw new Error("往来保存请求 ID 无效，未做任何写入");
     const status = input.status ?? "open";
     const settledOn = input.settledOn ?? "";
+    const externalRef = input.externalRef?.trim() || undefined;
     const errors = validateExchangeInput({ ...input, status, settledOn });
     if (errors.length > 0) throw new Error(errors.join("；"));
     return withStoreLock(EXCHANGE_STORAGE_KEY, async () => {
         const store = normalizeExchangeStoreForWrite(await loadJsonStrict(plugin, EXCHANGE_STORAGE_KEY));
+        if (externalRef) {
+            const existingByRef = store.records.find((record) => record.externalRef === externalRef);
+            if (existingByRef) return existingByRef;
+        }
         const existing = store.records.find((record) => record.id === input.requestId);
         if (existing) {
             if (!matchesExchangeRequest(existing, input)) throw new Error("同一往来保存请求已存在不同内容，请核对已有记录；未修改原事实");
@@ -71,6 +77,7 @@ export async function createExchangeRecord(plugin: Plugin, input: CreateExchange
             status,
             settledOn,
             note: input.note?.trim() ?? "",
+            ...(externalRef ? { externalRef } : {}),
             createdAt: now,
             updatedAt: now,
         };

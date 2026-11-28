@@ -3,7 +3,6 @@
     import type { ContactsPluginFacade } from "../../types";
     import {
         Users,
-        Share2,
         Cake,
         UserX,
         Sparkles,
@@ -33,7 +32,7 @@
     import { formatBirthdayDisplay } from "../../domain/occasions";
     import { organizationIalAttributes } from "../../domain/organization-operations";
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
-    import { pickActions, pickSummaryCounts } from "../../services/dashboard";
+    import { pickActions } from "../../services/dashboard";
     import { newFollowUpRequestId } from "../../services/followups";
     import type { DashboardData } from "../../services/dashboard";
     import type { ActionCard } from "../../domain/action-list";
@@ -45,8 +44,8 @@
     import { detectCheckinBridge } from "../../bridge/checkin";
     import ViewState from "../ViewState.svelte";
     import StatusNotice from "../StatusNotice.svelte";
-    import FollowUpGroupList from "../FollowUpGroupList.svelte";
     import PersonProfileSummary from "../people/PersonProfileSummary.svelte";
+    import PersonPicker from "../people/PersonPicker.svelte";
     import LvctDialog from "../LvctDialog.svelte";
     import ReviewReportDialog from "./ReviewReportDialog.svelte";
     import QuickStartPanel from "./QuickStartPanel.svelte";
@@ -123,7 +122,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         return entry ? text(entry[0], entry[1]) : key;
     }
 
-    let data: DashboardData | null = $state(null);
+    let data = $state<DashboardData | null>(null);
     let errorText: string = $state("");
     let refreshing = $state(false);
     let bridge = $state(detectCheckinBridge());
@@ -131,7 +130,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let quickInputEl = $state<HTMLInputElement | null>(null);
     let quickNote = $state("");
     let quickBusy = $state(false);
-    let quickDoneId = $state("");
     let quickError = $state("");
     let quickMessage = $state("");
     // 首页快捷互动没有单独的保存按钮，切页/关闭时必须阻止带备注的草稿被静默丢弃。
@@ -173,22 +171,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         if (copiedMemoryTimer) clearTimeout(copiedMemoryTimer);
     });
     // 待办跟进（F05）
-    let fuSnoozeForId = $state("");
-    let fuCustomDate = $state("");
     let fuBusy = $state(false);
-    let fuError = $state("");
-    let fuMessage = $state("");
     /** 首页快捷建跟进的请求断点；写后同步未知时保留原 key 供下一次点击重试。 */
     /* 使用实例状态保存跨重试请求键；用 $state 确保 Svelte 运行时不会把该闭包状态提升/裁剪，
        首页快捷入口在异步失败后仍能复用同一幂等键。 */
     let followUpCreateRequests = $state(new Map<string, { requestId: string; title: string; dueDate: string }>());
-    // FUNC-01.1：服务层返回全量，首屏只展开前 N 条；「查看全部」就地处达，不静默截断
-    const BIRTHDAY_PREVIEW_LIMIT = 8;
-    const STALE_PREVIEW_LIMIT = 8;
-    const FOLLOW_UP_PREVIEW_LIMIT = 12;
-    let showAllBirthdays = $state(false);
-    let showAllStale = $state(false);
-    let showAllFollowUps = $state(false);
     let regionExplorerOpen = $state(false);
     let generatingDigest = $state(false);
     let digestDocInfo: { docId: string; hpath: string; weekLabel: string } | null = $state(null);
@@ -201,6 +188,71 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let mobileQuickRecordOpen = $state(false);
     let mobileSearchOpen = $state(false);
     let preMeetingDossierCount = $state<number | null>(null);
+
+    // 第三版清晰化重构：单一行动队列 4 态胶囊 + 本周日程默认折叠 + 右侧栏「快速记一笔」
+    type DashActionFilter = "all" | "birthday" | "followup" | "stale";
+    let actionFilter = $state<DashActionFilter>("all");
+    let weekGlanceExpanded = $state(false);
+    let railPersonId = $state("");
+    let railType = $state<"meeting" | "call" | "message">("message");
+    let railNote = $state("");
+    let railBusy = $state(false);
+    let railNotice = $state("");
+    let railError = $state("");
+
+    const railPickerItems = $derived(
+        (data?.allPeople ?? []).map((p) => ({
+            id: p.itemId,
+            label: p.name,
+            hint: [p.group, p.phone || p.wechat].filter(Boolean).join(" · ") || undefined,
+            docId: p.docId,
+            itemId: p.itemId,
+            keywords: [p.group, p.phone, p.wechat, p.email, ...p.tags].filter(Boolean).join(" ").toLowerCase(),
+        })),
+    );
+
+    async function submitRailQuickNote(): Promise<void> {
+        if (railBusy) return;
+        const target = (data?.allPeople ?? []).find((p) => p.itemId === railPersonId);
+        if (!target) {
+            railError = "请先选择一位联系人";
+            return;
+        }
+        railBusy = true;
+        railError = "";
+        railNotice = "";
+        try {
+            await facade.recordInteraction(target.docId, railNote.trim() || undefined, railType);
+            railNote = "";
+            railNotice = `已为「${target.name}」记入一条互动`;
+            await refresh();
+        } catch (err) {
+            railError = requestErrorMessage(err);
+        } finally {
+            railBusy = false;
+        }
+    }
+
+    function handleRailNoteKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter") {
+            event.preventDefault();
+            void submitRailQuickNote();
+        }
+    }
+
+    async function greetBirthdayOrAnniversary(person: ContactSummary, isBirthday: boolean): Promise<void> {
+        const noteText = isBirthday ? "已发送微信生日问候" : "已发送微信纪念日问候";
+        await facade.recordInteraction(person.docId, noteText, "message");
+        await facade.dismissReminder(person.docId, "birthday", toLocalToday());
+        if (!alive) return;
+        rowMenuKey = "";
+        setUndo(
+            `已为「${person.name}」记录微信问候并消除今日提醒`,
+            () => facade.resumeReminder(person.docId, "birthday"),
+        );
+        await refresh();
+    }
 
     async function handleGenerateWeeklyDigest() {
         if (!facade.createWeeklyDigestDoc || generatingDigest) return;
@@ -257,18 +309,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             sort: "recent",
         });
     }
-    // E-28：跟进多视角分组的姓名映射（由 dashboard 已持有的 followUps 卡片投影构造，不新增读取）
-    const followUpPersonNames = $derived.by<ReadonlyMap<string, string>>(() => {
-        const map = new Map<string, string>();
-        for (const card of data?.followUps ?? []) {
-            if (card.person?.name) {
-                map.set(card.item.personDocId, card.person.name);
-            }
-        }
-        return map;
-    });
-    const previewList = <T>(all: readonly T[], expanded: boolean, limit: number): readonly T[] =>
-        (expanded ? all : all.slice(0, limit));
     // B01：行动分组与折叠（会话内保持；「从未互动」默认折叠，组头计数即展开入口）
     // C02：neverOrder（收编日期映射）→ never 组按最近收编倒序
     const actionGroupsOf = (dashboardData: DashboardData | null): ActionGroup[] =>
@@ -885,60 +925,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         selectedGlanceOffset !== null ? weekGlanceDays.find((d) => d.offset === selectedGlanceOffset) : null
     );
 
-    /**
-     * FUNC-01.1：列表超过首屏时，「查看全部」要能把当前集合带到联系人页。
-     * 保留本地展开状态作为无导航宿主（例如独立预览/隔离回归）的降级行为；
-     * Workbench 接到 onOpenPeople 后会切换到联系人页并用 itemIds 聚焦集合。
-     */
-    function openAllBirthdays(): void {
-        if (!data) return;
-        if (showAllBirthdays) {
-            showAllBirthdays = false;
-            return;
-        }
-        showAllBirthdays = true;
-        const itemIds = (data.birthdays ?? []).map((item) => item.person.itemId);
-        if (itemIds.length === 0) {
-            onOpenPeople();
-            return;
-        }
-        onOpenPeople({ itemIds, label: "近期生日", sort: "birthday" });
-    }
-
-    function openAllStale(): void {
-        if (!data) return;
-        if (showAllStale) {
-            showAllStale = false;
-            return;
-        }
-        showAllStale = true;
-        const itemIds = (data.stale ?? []).map((item) => item.person.itemId);
-        if (itemIds.length === 0) {
-            onOpenPeople();
-            return;
-        }
-        onOpenPeople({ itemIds, label: "久未联系", sort: "recent" });
-    }
-
-    function openAllFollowUps(): void {
-        if (!data) return;
-        if (showAllFollowUps) {
-            showAllFollowUps = false;
-            return;
-        }
-        showAllFollowUps = true;
-        const itemIds = [...new Set(
-            (data.followUps ?? [])
-                .filter((card) => card.reachable && card.person)
-                .map((card) => card.person!.itemId),
-        )];
-        if (itemIds.length === 0) {
-            onOpenPeople();
-            return;
-        }
-        onOpenPeople({ itemIds, label: "待办跟进", sort: "name" });
-    }
-
     async function startQuickRecord(person: ContactSummary): Promise<void> {
         if (quickBusy) return;
         if (quickPersonId === person.itemId) return;
@@ -995,7 +981,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         quickMessage = "";
         try {
             await facade.recordInteraction(person.docId, quickNote.trim() || undefined);
-            quickDoneId = person.itemId;
             quickPersonId = "";
             quickNote = "";
             quickMessage = `已记录与「${person.name}」的互动`;
@@ -1011,14 +996,14 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     async function runFollowUp(action: () => Promise<void>, message: string) {
         if (fuBusy) return;
         fuBusy = true;
-        fuError = "";
-        fuMessage = "";
+        alError = "";
+        alMessage = "";
         try {
             await action();
-            fuMessage = message;
+            alMessage = message;
             await refresh();
         } catch (error) {
-            fuError = requestErrorMessage(error);
+            alError = requestErrorMessage(error);
         } finally {
             fuBusy = false;
         }
@@ -1034,21 +1019,12 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         await facade.setFollowUpStatus(id, "cancelled");
         setUndo(`已跳过「${title}」，可在人物详情中重新打开`, () => facade.setFollowUpStatus(id, "open"));
     }, `已跳过「${title}」，可在人物详情中重新打开`);
-    const snoozeFollowUp = (id: string, option: "tomorrow" | "threeDays" | "nextMonday" | "nextMonth", label: string, title: string, previousDueDate: string) =>
+    const snoozeFollowUp = (id: string, option: "tomorrow" | "threeDays" | "nextMonday" | "nextMonth", label: string, title: string, _previousDueDate: string) =>
         runFollowUp(async () => {
             await facade.snoozeFollowUp(id, option);
             /* C06：推迟可撤销（恢复原到期日） */
-            setUndo(`已将「${title}」推迟到${label}`, () => facade.snoozeFollowUp(id, "custom", previousDueDate));
-            fuSnoozeForId = "";
+            setUndo(`已将「${title}」推迟到${label}`, () => facade.snoozeFollowUp(id, "custom", _previousDueDate));
         }, `已将「${title}」推迟到${label}`);
-    const snoozeFollowUpCustom = (id: string, title: string) => runFollowUp(async () => {
-        /* 推迟前的到期日快照必须在动作前取（此后 refresh 会覆盖 data） */
-        const previousDue = (data?.followUps ?? []).find((entry) => entry.item.id === id)?.item.dueDate ?? toLocalToday();
-        await facade.snoozeFollowUp(id, "custom", fuCustomDate);
-        setUndo(`已将「${title}」推迟到指定日期`, () => facade.snoozeFollowUp(id, "custom", previousDue));
-        fuSnoozeForId = "";
-        fuCustomDate = "";
-    }, `已将「${title}」推迟到指定日期`);
 
     // ---- 今日行动清单（F07） ----
     let alBusy = $state(false);
@@ -1057,6 +1033,25 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     type OverdueRetry = { ids: string[]; today: string; titles: string[] };
     let overdueRetry = $state<OverdueRetry | null>(null);
     const actions: ActionCard[] = $derived(pickActions(data));
+    const filteredActions: ActionCard[] = $derived.by(() => {
+        if (actionFilter === "all") return actions;
+        if (actionFilter === "birthday") {
+            return actions.filter((c) => c.reasons.some((r) => r.kind === "birthday" || r.kind === "anniversary"));
+        }
+        if (actionFilter === "followup") {
+            return actions.filter((c) => c.reasons.some((r) => r.kind === "followup"));
+        }
+        return actions.filter((c) => c.reasons.some((r) => r.kind === "stale"));
+    });
+    const birthdayActionCount = $derived(
+        actions.filter((c) => c.reasons.some((r) => r.kind === "birthday" || r.kind === "anniversary")).length,
+    );
+    const followUpActionCount = $derived(
+        actions.filter((c) => c.reasons.some((r) => r.kind === "followup")).length,
+    );
+    const staleActionCount = $derived(
+        actions.filter((c) => c.reasons.some((r) => r.kind === "stale")).length,
+    );
     const overdueFollowUpIds: string[] = $derived(actions.flatMap((card: ActionCard) =>
         card.reasons
             .filter((reason) => reason.kind === "followup" && reason.bucket === "overdue" && reason.followUpId)
@@ -1076,19 +1071,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     });
 
     function openMobileFollowUpList(): void {
-        if (openFollowUpCount > 0) {
-            const el = document.getElementById("lvct-dash-followup-card");
-            if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "start" });
-                return;
-            }
-        }
-        if (actions.length > 0) {
-            const el = document.getElementById("lvct-dash-actions-card");
-            if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "start" });
-                return;
-            }
+        actionFilter = followUpActionCount > 0 ? "followup" : "all";
+        const el = document.getElementById("lvct-dash-actions-card");
+        if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
         }
         onOpenPeople({ label: "待问候 / 待跟进", sort: "recent" });
     }
@@ -1193,39 +1180,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             establishingKey = "";
         }
     }
-    let summaryHiddenThisSession = $state(false);
-    let summaryUserToggled = $state<boolean | null>(null);
-    const summaryCollapsed = $derived(
-        summaryUserToggled !== null ? summaryUserToggled : Boolean(preferences.dashSummaryDefaultCollapsed)
-    );
-    let summaryBusy = $state(false);
-    let summaryError = $state("");
     let onboardingHiddenThisSession = $state(false);
     let onboardingSaving = $state(false);
     let onboardingError = $state("");
-    const summaryVisible = $derived.by(() => {
-        if (!preferences.summaryEnabled) return false;
-        if (summaryHiddenThisSession) return false;
-        if (preferences.summaryDismissedOn === localTodayKey) return false;
-        if (!data) return false;
-        // 空清单不出横幅
-        return actions.length > 0;
-    });
-    const summary = $derived(pickSummaryCounts(data, actions));
-
-    async function dismissSummaryToday() {
-        if (summaryBusy) return;
-        summaryBusy = true;
-        summaryError = "";
-        try {
-            await onPreferencesChange?.({ ...preferences, summaryDismissedOn: localTodayKey });
-            summaryHiddenThisSession = true;
-        } catch (error) {
-            summaryError = requestErrorMessage(error);
-        } finally {
-            summaryBusy = false;
-        }
-    }
 
     async function dismissOnboarding(): Promise<void> {
         if (onboardingSaving) return;
@@ -1242,13 +1199,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onboardingSaving = false;
         }
     }
-
-    const bucketStyles: Record<string, string> = {
-        today: "lvct-bucket--today",
-        week: "lvct-bucket--week",
-        month: "lvct-bucket--month",
-        later: "lvct-bucket--later",
-    };
 </script>
 
 <svelte:window onpointerdowncapture={handleGlobalPointerDown} onkeydown={handleGlobalKeydown} />
@@ -1327,7 +1277,12 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         <div class="lvct-dash__welcome">
             <div>
                 <p class="lvct-dash__greeting">{text(greetingKey, "早上好")}，{text("dashGreetingLine", "今天先联系谁？")}</p>
-                <span class="ft__smaller ft__on-surface">{todayLabel}</span>
+                <span class="ft__smaller ft__on-surface">
+                    {todayLabel}
+                    {#if isMobileScreen && !data.ordinaryScopeUnknown}
+                        · 共 {data.people} 人 · 本周 {data.birthdaysThisWeek} 生日 · {pendingTodoCount} 待处理
+                    {/if}
+                </span>
             </div>
             {#if todayBirthdays.length > 0}
                 <button class="lvct-dash__birthday-banner" onclick={openBirthdayPeople} aria-label="查看今天过生日的联系人">
@@ -1414,7 +1369,8 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             </button>
         </section>
 
-        <!-- 统一 1px 分割四格指标条（风格 A · 石墨清雾） -->
+        <!-- 统一 1px 分割四格指标条（桌面端展示，手机端已合并至问候副标题以压缩首屏） -->
+        {#if !isMobileScreen}
         <div class="lvct-dash__stats">
             <button class="lvct-dash__stat lvct-dash__stat--people" onclick={() => onOpenPeople()}>
                 <span class="lvct-dash__stat-label">
@@ -1422,15 +1378,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     <span>{text("dashStatPeople", "全部联系人")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : data.people}</b>
-                {#if data.relations > 0}<span class="lvct-dash__stat-ft">{text("dashStatPeopleFt", "其中 {n} 人从未互动", { n: data.neverContacted })}</span>{/if}
-            </button>
-            <button class="lvct-dash__stat lvct-dash__stat--relations" onclick={onOpenGraph}>
-                <span class="lvct-dash__stat-label">
-                    <Share2 size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatRelations", "已建关系")}</span>
-                </span>
-                <b>{data.ordinaryScopeUnknown ? "—" : data.relations}</b>
-                {#if data.people > 0}<span class="lvct-dash__stat-ft">{text("dashStatRelationsFt", "人均 {n} 条", { n: (data.relations / data.people).toFixed(1) })}</span>{/if}
+                {#if data.neverContacted > 0}<span class="lvct-dash__stat-ft">{text("dashStatPeopleFt", "其中 {n} 人从未互动", { n: data.neverContacted })}</span>{/if}
             </button>
             <button class="lvct-dash__stat lvct-dash__stat--birthdays" onclick={openBirthdayPeople} disabled={data.ordinaryScopeUnknown}
                 title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "请先在设置中核实本人身份") : undefined}>
@@ -1441,117 +1389,49 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 <b>{data.ordinaryScopeUnknown ? "—" : data.birthdaysThisWeek}</b>
                 {#if data.birthdays.length > data.birthdaysThisWeek}<span class="lvct-dash__stat-ft">{text("dashStatBirthdaysFt", "窗口内共 {n} 人", { n: data.birthdays.length })}</span>{/if}
             </button>
+            <button class="lvct-dash__stat lvct-dash__stat--relations" onclick={() => { actionFilter = "followup"; }}>
+                <span class="lvct-dash__stat-label">
+                    <Pin size={14} strokeWidth={1.6} aria-hidden="true" />
+                    <span>{text("dashStatFollowups", "待跟进/逾期")}</span>
+                </span>
+                <b>{data.ordinaryScopeUnknown ? "—" : followUpActionCount}</b>
+                {#if overdueCount > 0}<span class="lvct-dash__stat-ft">{text("dashStatOverdueFt", "其中逾期 {n} 条", { n: overdueCount })}</span>{/if}
+            </button>
             <button class="lvct-dash__stat lvct-dash__stat--never" onclick={openNeverContactedPeople} disabled={data.ordinaryScopeUnknown}
                 title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "请先在设置中核实本人身份") : undefined}>
                 <span class="lvct-dash__stat-label">
                     <UserX size={14} strokeWidth={1.6} aria-hidden="true" />
                     <span>{text("dashStatNever", "待唤醒联络")}</span>
                 </span>
-                <b>{data.ordinaryScopeUnknown ? "—" : data.neverContacted}</b>
-                {#if data.staleTotal > data.neverContacted}<span class="lvct-dash__stat-ft">{text("dashStatNeverFt", "另有久未联系 {n} 人", { n: data.staleTotal })}</span>{/if}
+                <b>{data.ordinaryScopeUnknown ? "—" : data.staleTotal}</b>
+                {#if data.neverContacted > 0}<span class="lvct-dash__stat-ft">{text("dashStatNeverFt", "含从未互动 {n} 人", { n: data.neverContacted })}</span>{/if}
             </button>
         </div>
-
-        {#if data.onThisDayMemories && data.onThisDayMemories.length > 0}
-            <div class="lvct-home__card lvct-dash__on-this-day" role="region" aria-label="历史上的今天时光胶囊">
-                <div class="lvct-dash__on-this-day-head">
-                    <div class="lvct-dash__on-this-day-title">
-                        <span class="lvct-dash__on-this-day-icon" aria-hidden="true"><Clock size={14} strokeWidth={1.6} /></span>
-                        <b>{text("dashOnThisDayTitle", "历史上的今天 · 时光记忆")}</b>
-                        <span class="ft__smaller ft__on-surface">{text("dashOnThisDaySub", "（发现往昔交集 {n} 条，温润破冰）", { n: data.onThisDayMemories.length })}</span>
-                    </div>
-                </div>
-                <div class="lvct-dash__on-this-day-list">
-                    {#each data.onThisDayMemories as memory (memory.eventId)}
-                        <div class="lvct-dash__memory-item">
-                            <div class="lvct-dash__memory-badge">
-                                <span class="lvct-dash__memory-years">{memory.yearsAgo} 年前</span>
-                                <small class="lvct-dash__memory-date">{memory.localDate}</small>
-                            </div>
-                            <div class="lvct-dash__memory-main">
-                                <div class="lvct-dash__memory-person">
-                                    <button
-                                        type="button"
-                                        class="b3-button b3-button--text lvct-dash__memory-name"
-                                        onclick={() => {
-                                            if (memory.person) onOpenDetail(memory.person);
-                                            else onOpenPeople({ memberDocIds: [memory.personDocId] });
-                                        }}
-                                        title={text("dashViewPersonDetail", "点击查看联系人画像")}
-                                    >
-                                        <User size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {memory.personName}
-                                    </button>
-                                </div>
-                                {#if memory.note}
-                                    <p class="lvct-dash__memory-note" title={memory.note}>
-                                        “{memory.note}”
-                                    </p>
-                                {/if}
-                            </div>
-                            <div class="lvct-dash__memory-actions">
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--small b3-button--outline lvct-dash__memory-copy-btn"
-                                    onclick={() => void handleCopyMemory(memory)}
-                                    title={text("dashCopyIcebreakerTitle", "复制带往昔回忆的破冰语录")}
-                                >
-                                    {#if copiedMemoryId === memory.eventId}
-                                        <Check size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("copied", "已复制")}
-                                    {:else}
-                                        <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCopyMemory", "复制回忆")}
-                                    {/if}
-                                </button>
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--small b3-button--text lvct-dash__memory-icebreak-btn"
-                                    onclick={() => {
-                                        if (memory.person) {
-                                            onOpenDetail(memory.person, "activity");
-                                        } else {
-                                            onOpenPeople({ memberDocIds: [memory.personDocId] });
-                                        }
-                                    }}
-                                    title={text("dashIcebreakerHint", "直达联系人互动时间流，记录新的问候破冰")}
-                                >
-                                    <MessageSquare size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashIcebreakerAction", "问候破冰 ›")}
-                                </button>
-                            </div>
-                        </div>
-                    {/each}
-                </div>
-            </div>
         {/if}
 
+        <div class="lvct-dash__workspace-split">
+        <div class="lvct-dash__workspace-main">
         <div id="lvct-dash-actions-card" class="lvct-home__card lvct-dash__actions">
             <div class="lvct-dash__actions-head">
                 <div class="lvct-dash__actions-title">
-                    <h3>{text("dashActionsTitle", "今日关注清单")}</h3>
-                    <p>{text("dashActionsSub", "每条直接说明「为什么需要联系」")}</p>
+                    <h3>{text("dashActionsTitle", "今日行动清单")}</h3>
+                    <p>{text("dashActionsSub", "单一待办队列，每条直接说明「为什么需要联系」并支持一键闭环")}</p>
                 </div>
                 <div class="lvct-dash__actions-tools">
-                    {#if facade.loadCoolingRadarSummary}
+                    {#if weekGlanceDays.length > 0}
                         <button
                             type="button"
-                            class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__cooling-radar-btn"
-                            title={text("dashCoolingRadarBtnTitle", "查看需破冰与降温中的联系人列表，快速发起互动或安排跟进")}
-                            onclick={() => (coolingRadarOpen = true)}
+                            class="b3-button b3-button--outline lvct-dash__head-action"
+                            aria-expanded={weekGlanceExpanded}
+                            onclick={() => (weekGlanceExpanded = !weekGlanceExpanded)}
                         >
-                            <Snowflake size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCoolingRadarBtn", "降温预警")}
-                        </button>
-                    {/if}
-                    {#if facade.loadAllPreMeetingDossiers}
-                        <button
-                            class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"
-                            onclick={() => (preMeetingOpen = true)}
-                            title={text("dashPreMeetingBtnTitle", "会前速查联系人饮食忌口、茶酒偏好、敏感雷区与待办约定")}
-                        >
-                            <Shield size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashPreMeetingBtn", "会前速查")}
+                            <Calendar size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> 本周日程 {weekGlanceExpanded ? "▴" : "▾"}
                         </button>
                     {/if}
                     {#if overdueCount > 0 && !overdueRetry}
                         <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={postponeOverdueToToday} disabled={alBusy}
                             aria-label={text("dashPostponeOverdue", "把 {n} 条逾期跟进顺延到今天", { n: overdueCount })}>
-                            {alBusy ? text("dashPostponing", "顺延中…") : text("dashPostponeOverdueShort", "逾期顺延到今天（{n}）", { n: overdueCount })}
+                            {alBusy ? text("dashPostponing", "顺延中…") : text("dashPostponeOverdueShort", "逾期顺延 ({n})", { n: overdueCount })}
                         </button>
                     {/if}
                     {#if overdueRetry}
@@ -1560,8 +1440,34 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                         </button>
                     {/if}
                     <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
-                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "更多工具 ▾")}</summary>
-                        <div class="lvct-dash__more-tools-panel" role="group" aria-label="其他统计与大盘">
+                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索与大盘 ▾")}</summary>
+                        <div class="lvct-dash__more-tools-panel" role="group" aria-label="探索与统计大盘">
+                            {#if facade.loadAllPreMeetingDossiers}
+                                <button
+                                    class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"
+                                    onclick={() => { moreToolsOpen = false; preMeetingOpen = true; }}
+                                    title={text("dashPreMeetingBtnTitle", "会前速查联系人饮食忌口、茶酒偏好、敏感雷区与待办约定")}
+                                >
+                                    <Shield size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashPreMeetingBtn", "会前速查")}
+                                </button>
+                            {/if}
+                            {#if facade.loadCoolingRadarSummary}
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__cooling-radar-btn"
+                                    title={text("dashCoolingRadarBtnTitle", "查看需破冰与降温中的联系人列表，快速发起互动或安排跟进")}
+                                    onclick={() => { moreToolsOpen = false; coolingRadarOpen = true; }}
+                                >
+                                    <Snowflake size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCoolingRadarBtn", "降温预警")}
+                                </button>
+                            {/if}
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline lvct-dash__head-action"
+                                onclick={() => { moreToolsOpen = false; regionExplorerOpen = true; }}
+                            >
+                                <MapPin size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 城市与地图
+                            </button>
                             {#if facade.discoverPotentialConnections}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__discover-btn"
@@ -1607,8 +1513,24 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 </div>
             </div>
 
-            <!-- 周度 7 天时序滑轨（Weekly Glance Strip：手机端仅在本周确有生日或跟进事项时展示，释放首屏给真实联系人） -->
-            {#if weekGlanceDays.length > 0 && (!isMobileScreen || weekGlanceDays.some((d) => d.totalEvents > 0))}
+            <!-- 4 枚轻量筛选胶囊 -->
+            <div class="lvct-dash__queue-pills" role="tablist" aria-label="行动队列筛选">
+                <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "all"} aria-selected={actionFilter === "all"} onclick={() => (actionFilter = "all")}>
+                    全部 ({actions.length})
+                </button>
+                <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "birthday"} aria-selected={actionFilter === "birthday"} onclick={() => (actionFilter = "birthday")}>
+                    生日 ({birthdayActionCount})
+                </button>
+                <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "followup"} aria-selected={actionFilter === "followup"} onclick={() => (actionFilter = "followup")}>
+                    待办跟进 ({followUpActionCount})
+                </button>
+                <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "stale"} aria-selected={actionFilter === "stale"} onclick={() => (actionFilter = "stale")}>
+                    久未联系 ({staleActionCount})
+                </button>
+            </div>
+
+            <!-- 周度 7 天时序滑轨（默认折叠，点击「本周日程 ▾」按需展开） -->
+            {#if weekGlanceExpanded && weekGlanceDays.length > 0}
                 <div class="lvct-week-glance" role="region" aria-label="本周人脉日程滑轨">
                     <div class="lvct-week-glance__header">
                         <span class="lvct-week-glance__title" style="display: inline-flex; align-items: center;"><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 本周日程视窗</span>
@@ -1718,14 +1640,23 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 
             <StatusNotice message={alError ? text("dashOpFailed", "操作失败：{msg}", { msg: alError }) : ""} error />
             <StatusNotice message={alMessage} actionLabel={undoAction ? "撤销" : undefined} onAction={undoAction ? runUndo : undefined} onDismiss={() => { alMessage = ""; undoAction = null; }} />
+            <StatusNotice message={quickError ? text("dashRecordFail", "记录失败：{msg}", { msg: quickError }) : ""} error />
+            <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} />
             {#if data.ordinaryScopeUnknown}
                 <ViewState compact title={text("dashSelfUnverifiedTitle", "提醒范围尚未核实")} description={text("dashSelfUnverifiedDesc", "核实本人身份后可恢复统计和提醒；原始记录保留。")} />
-            {:else if actions.length === 0}
-                    <ViewState compact icon="check" title={text("dashActionsEmptyTitle", "今天没有需要处理的事")} description={text("dashActionsEmptyDesc", "生日、联系节奏和跟进计划都安顿好了。")}>
-                    <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "浏览联系人")}</button>
+            {:else if filteredActions.length === 0}
+                    <ViewState compact icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "今天没有需要处理的事") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "生日、联系节奏和跟进计划都安顿好了。") : "可切换其他筛选胶囊或前往联系人列表。"}>
+                    {#if actionFilter !== "all"}
+                        <button class="b3-button b3-button--outline" onclick={() => (actionFilter = "all")}>查看全部行动</button>
+                    {:else}
+                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "浏览联系人")}</button>
+                    {/if}
                 </ViewState>
             {:else}
                 {#snippet actionRow(card: ActionCard)}
+                    {@const hasBirthday = card.reasons.some((r) => r.kind === "birthday")}
+                    {@const hasAnniversary = card.reasons.some((r) => r.kind === "anniversary")}
+                    {@const topFollowUp = card.reasons.find((r) => r.kind === "followup" && r.followUpId)}
                     <div class="lvct-dash__rowwrap">
                         <div class="lvct-dash__row lvct-dash__action-row">
                             <button type="button" class="lvct-dash__row-main" aria-label={`查看 ${card.person.name} 的详情`} onclick={() => onOpenDetail(card.person)}>
@@ -1748,9 +1679,42 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                                     {/each}
                                 </span>
                             </button>
-                            <button class="b3-button b3-button--outline lvct-dash__quick-button" onclick={() => onOpenDetail(card.person)}>
-                                {card.bucket === "stale" ? text("dashTakeALook", "去看看") : text("dashProcess", "处理")}
-                            </button>
+                            {#if quickPersonId === card.person.itemId}
+                                <div class="lvct-dash__quick-form">
+                                    <input bind:this={quickInputEl} class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "与{name}互动的备注", { name: card.person.name })} placeholder={text("dashQuickNotePlaceholder", "备注（可选）")} bind:value={quickNote} onkeydown={(event) => handleQuickRecordKeydown(event, card.person)} disabled={quickBusy} />
+                                    <button type="button" class="b3-button b3-button--text" onclick={() => void recordQuick(card.person)} disabled={quickBusy}>{quickBusy ? text("dashRecording", "记录中…") : text("dashRecord", "记录")}</button>
+                                    <button type="button" class="b3-button b3-button--cancel" onclick={() => void cancelQuickRecord()} disabled={quickBusy}>{text("dashCancel", "取消")}</button>
+                                </div>
+                            {:else}
+                                <div class="lvct-dash__row-quick-ops">
+                                    {#if hasBirthday || hasAnniversary}
+                                        <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy} onclick={() => runRowAction(() => greetBirthdayOrAnniversary(card.person, hasBirthday))}>
+                                            已微信问候
+                                        </button>
+                                    {:else if topFollowUp?.followUpId}
+                                        <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={fuBusy} onclick={() => completeFollowUp(topFollowUp.followUpId!, topFollowUp.label || card.person.name)}>
+                                            完成
+                                        </button>
+                                    {:else}
+                                        <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={quickBusy} onclick={() => void startQuickRecord(card.person)}>
+                                            记一笔
+                                        </button>
+                                    {/if}
+                                    {#if !isNeverCard(card)}
+                                        <button type="button" class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy || fuBusy}
+                                            onclick={() => {
+                                                if (topFollowUp?.followUpId) {
+                                                    void snoozeFollowUp(topFollowUp.followUpId, "nextMonday", "7天后", topFollowUp.label || card.person.name, toLocalToday());
+                                                } else if (hasBirthday || hasAnniversary) {
+                                                    void runRowAction(() => dismissBirthdayWeek(card.person));
+                                                } else {
+                                                    void runRowAction(() => snoozeStale(card.person, 7));
+                                                }
+                                            }}
+                                        >延后 7 天</button>
+                                    {/if}
+                                </div>
+                            {/if}
                             <button
                                 type="button"
                                 id={`lvct-dash-action-menu-btn-${card.person.docId}`}
@@ -1799,305 +1763,162 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                         {/if}
                     </div>
                 {/snippet}
-                <!-- B01：按原因分组折叠；「从未互动」单独归组且默认折叠，组头计数即展开入口 -->
-                <div class="lvct-dash__groups">
-                    {#each actionGroupsOf(data) as group (group.key)}
-                        <section class="lvct-dash__group" data-action-group={group.key}>
-                            <button
-                                type="button"
-                                id={`lvct-dash-group-btn-${group.key}`}
-                                class="lvct-dash__group-head"
-                                aria-expanded={!isGroupCollapsed(group)}
-                                aria-controls={`lvct-dash-group-content-${group.key}`}
-                                onclick={() => toggleGroup(group)}
-                            >
-                                <span class="lvct-dash__group-caret" aria-hidden="true">{isGroupCollapsed(group) ? "▸" : "▾"}</span>
-                                <b>{group.label}</b>
-                                <span class="lvct-dash__group-count">{group.cards.length}</span>
-                            </button>
-                            {#if group.key === "never" && !isGroupCollapsed(group)}
-                                <div class="lvct-dash__settle">
-                                    <button class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy} onclick={settleNeverGroup}>
-                                        {text("dashSettleAllNever30", "全部顺延 30 天")}
-                                    </button>
-                                    {#if settleRetry}
-                                        <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={retrySettle}>{text("dashRetryFailedSettle", "重试失败项（{n}）", { n: settleRetry.cards.length })}</button>
-                                    {/if}
-                                    {#if settleUndo}
-                                        <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={undoSettle}>{text("dashSettleUndo", "撤销")}</button>
-                                    {/if}
-                                </div>
-                            {/if}
-                            {#if !isGroupCollapsed(group)}
-                                <div id={`lvct-dash-group-content-${group.key}`} role="region" aria-labelledby={`lvct-dash-group-btn-${group.key}`} class="lvct-dash__list">
-                                    {#each group.cards as card (card.person.docId)}
-                                        {@render actionRow(card)}
-                                    {/each}
-                                </div>
-                            {/if}
-                        </section>
-                    {/each}
-                </div>
-            {/if}
-        </div>
-
-        {#if summaryVisible}
-            {#if summaryCollapsed}
-                <div class="lvct-dash__summary lvct-dash__summary--collapsed" role="region" aria-label={text("dashSummaryLabel", "今日关注摘要")} aria-busy={summaryBusy}>
-                    <div class="lvct-dash__summary-main">
-                        <span class="lvct-dash__summary-collapsed-hint"><b>{text("dashSummaryTitle", "今天有 {n} 件值得处理的事", { n: summary.total })}</b></span>
-                    </div>
-                    <div class="lvct-dash__summary-actions">
-                        <button class="b3-button b3-button--text" onclick={() => (summaryUserToggled = false)}>{text("dashExpand", "展开")}</button>
-                        <button class="b3-button b3-button--outline" disabled={summaryBusy}
-                            title={summaryBusy ? text("dashSavingDismissHint", "正在保存摘要显示设置，请稍候") : undefined}
-                            onclick={dismissSummaryToday}>{summaryBusy ? text("dashSavingDismiss", "保存中…") : text("dashDismissToday", "今日不再展示")}</button>
-                    </div>
-                </div>
-            {:else}
-                <div class="lvct-dash__summary" role="region" aria-label={text("dashSummaryLabel", "今日关注摘要")} aria-busy={summaryBusy}>
-                    <div class="lvct-dash__summary-main">
-                        <b>{text("dashSummaryTitle", "今天有 {n} 件值得处理的事", { n: summary.total })}</b>
-                        <span class="lvct-dash__summary-chips">
-                            {#if summary.overdue > 0}<span class="lvct-action-chip lvct-action-chip--overdue">{text("dashSummaryOverdue", "逾期跟进 {n}", { n: summary.overdue })}</span>{/if}
-                            {#if summary.birthdaysToday > 0}<span class="lvct-action-chip lvct-action-chip--today">{text("dashSummaryBirthdays", "今天生日 {n}", { n: summary.birthdaysToday })}</span>{/if}
-                            {#if summary.stale > 0}<span class="lvct-action-chip lvct-action-chip--stale">{text("dashSummaryStale", "久未联系 {n}", { n: summary.stale })}</span>{/if}
-                        </span>
-                    </div>
-                    <div class="lvct-dash__summary-actions">
-                        <button class="b3-button b3-button--text" onclick={() => (summaryUserToggled = true)}>{text("dashCollapse", "收起")}</button>
-                        <button class="b3-button b3-button--outline" disabled={summaryBusy}
-                            title={summaryBusy ? text("dashSavingDismissHint", "正在保存摘要显示设置，请稍候") : undefined}
-                            onclick={dismissSummaryToday}>{summaryBusy ? text("dashSavingDismiss", "保存中…") : text("dashDismissToday", "今日不再展示")}</button>
-                    </div>
-                    <StatusNotice error message={summaryError ? text("dashSummaryDismissFailed", "今日隐藏保存失败：{msg}，请重试。", { msg: summaryError }) : ""} />
-                </div>
-            {/if}
-        {/if}
-
-        <div
-            class="lvct-dash__grid"
-            class:lvct-dash__grid--has-rows={(!data.ordinaryScopeUnknown && (data.birthdays.length > 0 || data.stale.length > 0)) || (data.followUps ?? []).length > 0}
-        >
-            <div class="lvct-home__card" class:lvct-home__card--empty={data.ordinaryScopeUnknown || data.birthdays.length === 0}>
-                <h3>{text("dashUpcomingBirthdays", "近期生日")}</h3>
-                {#if data.ordinaryScopeUnknown}
-                    <ViewState compact title={text("dashSelfUnverifiedTitle", "提醒范围尚未核实")} description={text("dashSelfUnverifiedDesc", "核实本人身份后可恢复统计和提醒；原始记录保留。")} />
-                {:else if data.birthdays.length === 0}
-                    <ViewState compact icon="birthday" title={text("dashNoBirthdaysTitle", "提醒窗口内没有生日")} description={text("dashNoBirthdaysDesc", "可以到联系人档案补充生日，或在设置中调整提醒天数。")}>
-                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "查看联系人")}</button>
-                    </ViewState>
-                {:else}
-                    <div id="lvct-dash-birthdays-list" class="lvct-dash__list">
-                        {#each previewList(data?.birthdays ?? [], showAllBirthdays, BIRTHDAY_PREVIEW_LIMIT) as item (item.person.itemId)}
-                            <div class="lvct-dash__row lvct-dash__row--contact">
-                                <button type="button" class="lvct-dash__row-main" aria-label={`查看 ${item.person.name} 的详情`} onclick={() => onOpenDetail(item.person)}>
-                                    <span class="lvct-dash__person-avatar" data-group={item.person.group || "未分组"}>
-                                        {#if item.person.avatar}
-                                            <img loading="lazy" decoding="async" src={resolveAvatarUrl(item.person.avatar)} alt="" class="lvct-avatar-img" />
-                                        {:else}
-                                            {item.person.name.slice(0, 1)}
-                                        {/if}
-                                    </span>
-                                    <div class="lvct-dash__person-info">
-                                        <div class="lvct-dash__person-header">
-                                            <b>{item.person.name}</b>
-                                            {#if item.person.group}
-                                                <span class="lvct-chip lvct-chip--group">{item.person.group}</span>
-                                            {/if}
-                                            <PersonProfileSummary profile={item.person.profile} compact hideEmpty />
-                                        </div>
-                                        <div class="lvct-dash__person-sub">
-                                            <span class="ft__smaller ft__on-surface">
-                                                {#if item.person.isLunar}
-                                                    {item.projection.label}（农历 · 对应公历 {item.projection.date.toLocaleDateString("zh-CN")}）
-                                                {:else}
-                                                    {item.projection.label}（公历）
-                                                {/if}
-                                            </span>
-                                            <span class="lvct-bucket {bucketStyles[item.bucket]}">
-                                                {item.projection.daysUntil === 0 ? text("dashFuToday", "今天") : text("dashDaysUntilN", "{n}天", { n: item.projection.daysUntil })}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </button>
+                {#if actionFilter === "all"}
+                    <!-- B01：按原因分组折叠；「从未互动」单独归组且默认折叠，组头计数即展开入口 -->
+                    <div class="lvct-dash__groups">
+                        {#each actionGroupsOf(data) as group (group.key)}
+                            <section class="lvct-dash__group" data-action-group={group.key}>
                                 <button
                                     type="button"
-                                    class="b3-button b3-button--text lvct-dash__quick-button"
-                                    title={text("dashSkipBirthdayThisYearTip", "跳过 {name} 本年生日提醒", { name: item.person.name })}
-                                    disabled={alBusy}
-                                    onclick={(event) => { event.stopPropagation(); runRowAction(() => dismissBirthday(item.person)); }}
-                                >{text("dashSkipThisYear", "跳过本年")}</button>
-                                <button
-                                    type="button"
-                                    id={`lvct-dash-birthday-menu-btn-${item.person.docId}`}
-                                    class="b3-button b3-button--outline lvct-dash__quick-button lvct-dash__quick-button--more"
-                                    aria-label={text("dashMoreBirthdaysAria", "更多生日处置：{name}", { name: item.person.name })}
-                                    aria-expanded={rowMenuKey === `birthday:${item.person.docId}`}
-                                    aria-controls={rowMenuKey === `birthday:${item.person.docId}` ? `lvct-dash-birthday-menu-${item.person.docId}` : undefined}
-                                    data-row-menu-trigger="true"
-                                    onclick={(event) => { event.stopPropagation(); toggleRowMenu(`birthday:${item.person.docId}`); }}
-                                >⋯</button>
-                            </div>
-                            {#if rowMenuKey === `birthday:${item.person.docId}`}
-                                <div id={`lvct-dash-birthday-menu-${item.person.docId}`} class="lvct-dash__quick-form lvct-dash__rowmenu" role="group" aria-labelledby={`lvct-dash-birthday-menu-btn-${item.person.docId}`}>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(item.person))}>{text("dashDismissTodayRow", "今天不再提醒")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(item.person))}>{text("dashDismiss7Days", "未来 7 天不再提醒")}</button>
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(item.person))}>{text("dashDismissForever", "不再提醒")}</button>
-                                </div>
-                            {/if}
-                        {/each}
-                    </div>
-                    {#if data.birthdays.length > BIRTHDAY_PREVIEW_LIMIT}
-                        <button type="button" class="lvct-dash__show-all" aria-expanded={showAllBirthdays} aria-controls="lvct-dash-birthdays-list" onclick={openAllBirthdays}>
-                            {showAllBirthdays ? text("dashShowLess", "收起") : text("dashShowAllN", "查看全部（共 {n} 条）", { n: data.birthdays.length })}
-                        </button>
-                    {/if}
-                {/if}
-            </div>
-
-            <div class="lvct-home__card lvct-dash__secondary-card lvct-dash__stale-card" class:lvct-home__card--empty={data.ordinaryScopeUnknown || data.stale.length === 0}>
-                <h3>{text("dashStaleTitle", "久未联系")}</h3>
-                <StatusNotice message={quickError ? text("dashRecordFail", "记录失败：{msg}", { msg: quickError }) : ""} error />
-                <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} />
-                {#if data.ordinaryScopeUnknown}
-                    <ViewState compact title={text("dashSelfUnverifiedTitle", "提醒范围尚未核实")} description={text("dashSelfUnverifiedDesc", "核实本人身份后可恢复统计和提醒；原始记录保留。")} />
-                {:else if data.stale.length === 0}
-                    <ViewState compact icon="✓" title={data.people === 0 ? text("dashStaleEmptyNoPeopleTitle", "先添加一位联系人") : text("dashStaleEmptyTitle", "暂无久未联系的人")}
-                        description={data.people === 0 ? text("dashStaleEmptyNoPeopleDesc", "创建或导入联系人后，就能开始记录互动。") : text("dashStaleEmptyDesc", "可以继续在联系人档案中记录新的互动。")}>
-                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashGoContacts", "前往联系人")}</button>
-                    </ViewState>
-                {:else}
-                    <div id="lvct-dash-stale-list" class="lvct-dash__list">
-                        {#each previewList(data?.stale ?? [], showAllStale, STALE_PREVIEW_LIMIT) as item (item.person.itemId)}
-                            <div class="lvct-dash__row lvct-dash__row--contact">
-                                <button type="button" class="lvct-dash__row-main" aria-label={`查看 ${item.person.name} 的详情`} onclick={() => onOpenDetail(item.person)}>
-                                    <span class="lvct-dash__person-avatar" data-group={item.person.group || "未分组"}>
-                                        {#if item.person.avatar}
-                                            <img loading="lazy" decoding="async" src={resolveAvatarUrl(item.person.avatar)} alt="" class="lvct-avatar-img" />
-                                        {:else}
-                                            {item.person.name.slice(0, 1)}
-                                        {/if}
-                                    </span>
-                                    <div class="lvct-dash__person-info">
-                                        <div class="lvct-dash__person-header">
-                                            <b>{item.person.name}</b>
-                                            {#if item.person.group}
-                                                <span class="lvct-chip lvct-chip--group">{item.person.group}</span>
-                                            {/if}
-                                            <PersonProfileSummary profile={item.person.profile} compact hideEmpty />
-                                        </div>
-                                        <div class="lvct-dash__person-sub">
-                                            <span class="ft__smaller ft__on-surface">
-                                                {item.lastDaysAgo === undefined ? text("dashNeverContacted", "从未互动") : text("dashDaysAgo", "{n} 天前", { n: item.lastDaysAgo })}
-                                            </span>
-                                            <span class="lvct-bucket lvct-bucket--stale">{text("dashReachOut", "联系一下")}</span>
-                                        </div>
-                                    </div>
+                                    id={`lvct-dash-group-btn-${group.key}`}
+                                    class="lvct-dash__group-head"
+                                    aria-expanded={!isGroupCollapsed(group)}
+                                    aria-controls={`lvct-dash-group-content-${group.key}`}
+                                    onclick={() => toggleGroup(group)}
+                                >
+                                    <span class="lvct-dash__group-caret" aria-hidden="true">{isGroupCollapsed(group) ? "▸" : "▾"}</span>
+                                    <b>{group.label}</b>
+                                    <span class="lvct-dash__group-count">{group.cards.length}</span>
                                 </button>
-                                {#if quickPersonId === item.person.itemId}
-                                    <div class="lvct-dash__quick-form">
-                                        <input bind:this={quickInputEl} class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "与{name}互动的备注", { name: item.person.name })} placeholder={text("dashQuickNotePlaceholder", "备注（可选）")} bind:value={quickNote} onkeydown={(event) => handleQuickRecordKeydown(event, item.person)} disabled={quickBusy} />
-                                        <button type="button" class="b3-button b3-button--text" onclick={() => void recordQuick(item.person)} disabled={quickBusy}>{quickBusy ? text("dashRecording", "记录中…") : text("dashRecord", "记录")}</button>
-                                        <button type="button" class="b3-button b3-button--cancel" onclick={() => void cancelQuickRecord()} disabled={quickBusy}>{text("dashCancel", "取消")}</button>
+                                {#if group.key === "never" && !isGroupCollapsed(group)}
+                                    <div class="lvct-dash__settle">
+                                        <button class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy} onclick={settleNeverGroup}>
+                                            {text("dashSettleAllNever30", "全部顺延 30 天")}
+                                        </button>
+                                        {#if settleRetry}
+                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={retrySettle}>{text("dashRetryFailedSettle", "重试失败项（{n}）", { n: settleRetry.cards.length })}</button>
+                                        {/if}
+                                        {#if settleUndo}
+                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={undoSettle}>{text("dashSettleUndo", "撤销")}</button>
+                                        {/if}
                                     </div>
-                                {:else}
-                                    <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" onclick={() => void startQuickRecord(item.person)} disabled={quickBusy || quickDoneId === item.person.itemId}>
-                                        {quickDoneId === item.person.itemId ? text("dashRecordedDone", "已记录 ✓") : text("dashQuickRecord", "记一笔")}
-                                    </button>
                                 {/if}
-                                <button
-                                    type="button"
-                                    id={`lvct-dash-stale-menu-btn-${item.person.docId}`}
-                                    class="b3-button b3-button--outline lvct-dash__quick-button lvct-dash__quick-button--more"
-                                    aria-label={text("dashMoreStaleAria", "更多久未联系处置：{name}", { name: item.person.name })}
-                                    aria-expanded={rowMenuKey === `stale:${item.person.docId}`}
-                                    aria-controls={rowMenuKey === `stale:${item.person.docId}` ? `lvct-dash-stale-menu-${item.person.docId}` : undefined}
-                                    data-row-menu-trigger="true"
-                                    onclick={(event) => { event.stopPropagation(); toggleRowMenu(`stale:${item.person.docId}`); }}
-                                >⋯</button>
-                            </div>
-                            {#if rowMenuKey === `stale:${item.person.docId}`}
-                                <div id={`lvct-dash-stale-menu-${item.person.docId}`} class="lvct-dash__quick-form lvct-dash__rowmenu" role="group" aria-labelledby={`lvct-dash-stale-menu-btn-${item.person.docId}`}>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(item.person, 3))}>{text("dashSnooze3Days", "顺延 3 天")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(item.person, 7))}>{text("dashSnooze1Week", "顺延 1 周")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(item.person, 30))}>{text("dashSnooze1Month", "顺延 1 个月")}</button>
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissStaleReminder(item.person))}>{text("dashDismissForever", "不再提醒")}</button>
-                                </div>
-                            {/if}
+                                {#if !isGroupCollapsed(group)}
+                                    <div id={`lvct-dash-group-content-${group.key}`} role="region" aria-labelledby={`lvct-dash-group-btn-${group.key}`} class="lvct-dash__list">
+                                        {#each group.cards as card (card.person.docId)}
+                                            {@render actionRow(card)}
+                                        {/each}
+                                    </div>
+                                {/if}
+                            </section>
                         {/each}
                     </div>
-                    {#if data.stale.length > STALE_PREVIEW_LIMIT}
-                        <button type="button" class="lvct-dash__show-all" aria-expanded={showAllStale} aria-controls="lvct-dash-stale-list" onclick={openAllStale}>
-                            {showAllStale ? text("dashShowLess", "收起") : text("dashShowAllN", "查看全部（共 {n} 条）", { n: data.stale.length })}
-                        </button>
-                    {/if}
-                {/if}
-            </div>
-
-            <div id="lvct-dash-followup-card" class="lvct-home__card lvct-dash__secondary-card lvct-dash__followup-card" class:lvct-home__card--empty={(data.followUps ?? []).length === 0}>
-                <h3>{text("dashFollowupsTitle", "待办跟进")}</h3>
-                <StatusNotice message={fuError ? text("dashOpFailed", "操作失败：{msg}", { msg: fuError }) : ""} error />
-                <StatusNotice message={fuMessage} onDismiss={() => (fuMessage = "")} />
-                {#if (data.followUps ?? []).length === 0}
-                    <ViewState compact icon="calendar" title={text("dashFuEmptyTitle", "没有待办的跟进计划")}
-                        description={text("dashFuEmptyDesc", "在联系人详情里可以安排日期型联系计划，到期会出现在这里。")}>
-                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashGoContacts", "前往联系人")}</button>
-                    </ViewState>
                 {:else}
                     <div class="lvct-dash__list">
-                        {#each previewList(data?.followUps ?? [], showAllFollowUps, FOLLOW_UP_PREVIEW_LIMIT) as card (card.item.id)}
-                            <div class="lvct-dash__row">
-                                <button class="lvct-dash__row-main" disabled={!card.reachable || fuBusy}
-                                    title={card.reachable ? undefined : text("dashFuUnreachableTitle", "人物文档不可达（可能已解绑），仍可推迟或跳过")}
-                                    onclick={() => card.person && onOpenDetail(card.person)}>
-                                    <b>{card.item.title || text("dashKeepInTouch", "保持联系")}</b>
-                                    <span class="ft__smaller ft__on-surface">{card.person?.name ?? text("dashFuUnreachable", "人物文档不可达")} · {card.item.dueDate}</span>
-                                    <span class="lvct-bucket {card.bucket === "overdue" ? "lvct-bucket--stale" : card.bucket === "today" ? "lvct-bucket--today" : "lvct-bucket--week"}">
-                                        {card.bucket === "overdue" ? text("dashFuOverdue", "已逾期") : card.bucket === "today" ? text("dashFuToday", "今天") : text("dashFuUpcoming", "近期")}
-                                    </span>
-                                </button>
-                                {#if fuSnoozeForId === card.item.id}
-                                    <div class="lvct-dash__quick-form">
-                                        <button class="b3-button b3-button--outline" disabled={fuBusy} onclick={() => snoozeFollowUp(card.item.id, "tomorrow", text("dashSnoozeTomorrow", "明天"), card.item.title || text("dashKeepInTouch", "保持联系"), card.item.dueDate)}>{text("dashSnoozeTomorrow", "明天")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={fuBusy} onclick={() => snoozeFollowUp(card.item.id, "threeDays", text("dashSnoozeThreeDays", "三天后"), card.item.title || text("dashKeepInTouch", "保持联系"), card.item.dueDate)}>{text("dashSnoozeThreeDays", "三天后")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={fuBusy} onclick={() => snoozeFollowUp(card.item.id, "nextMonday", text("dashSnoozeNextMonday", "下周一"), card.item.title || text("dashKeepInTouch", "保持联系"), card.item.dueDate)}>{text("dashSnoozeNextMonday", "下周一")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={fuBusy} onclick={() => snoozeFollowUp(card.item.id, "nextMonth", text("dashSnoozeNextMonth", "一个月后"), card.item.title || text("dashKeepInTouch", "保持联系"), card.item.dueDate)}>{text("dashSnoozeNextMonth", "一个月后")}</button>
-                                        <input type="date" class="b3-text-field" aria-label={text("dashSnoozeDateLabel", "指定推迟日期")} bind:value={fuCustomDate} disabled={fuBusy} />
-                                        <button class="b3-button b3-button--text" disabled={fuBusy || !fuCustomDate} onclick={() => snoozeFollowUpCustom(card.item.id, card.item.title || text("dashKeepInTouch", "保持联系"))}>{text("dashSnoozeByDate", "按日期")}</button>
-                                        <button class="b3-button b3-button--cancel" onclick={() => { fuSnoozeForId = ""; fuCustomDate = ""; }} disabled={fuBusy}>{text("dashCollapse", "收起")}</button>
+                        {#each filteredActions as card (card.person.docId)}
+                            {@render actionRow(card)}
+                        {/each}
+                    </div>
+                {/if}
+            {/if}
+        </div>
+        </div><!-- /.lvct-dash__workspace-main -->
+
+        <!-- 右侧静谧栏（35%）：常驻「快速记一笔」 + 「历史上的今天」 -->
+        <aside class="lvct-dash__workspace-rail" aria-label="快速记录与往昔记忆">
+            {#if !isMobileScreen}
+                <div class="lvct-home__card lvct-dash__rail-quick">
+                    <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
+                    <PersonPicker
+                        items={railPickerItems}
+                        value={railPersonId}
+                        placeholder="选择联系人…"
+                        emptyText="暂无联系人"
+                        searchText="输入姓名/电话/分组筛选"
+                        ariaLabel="快速记一笔选择联系人"
+                        disabled={railBusy}
+                        onSelect={(id) => { railPersonId = id; railError = ""; railNotice = ""; }}
+                    />
+                    <div class="lvct-dash__rail-types">
+                        <button type="button" class="b3-chip" class:b3-chip--primary={railType === "message"} onclick={() => (railType = "message")}>微信</button>
+                        <button type="button" class="b3-chip" class:b3-chip--primary={railType === "call"} onclick={() => (railType = "call")}>电话</button>
+                        <button type="button" class="b3-chip" class:b3-chip--primary={railType === "meeting"} onclick={() => (railType = "meeting")}>见面</button>
+                    </div>
+                    <div class="lvct-dash__rail-input-row">
+                        <input
+                            type="text"
+                            class="b3-text-field fn__flex-1"
+                            placeholder="刚聊过的事… Enter 保存"
+                            aria-label="快速互动内容"
+                            bind:value={railNote}
+                            disabled={railBusy}
+                            onkeydown={handleRailNoteKeydown}
+                        />
+                        <button type="button" class="b3-button b3-button--primary" disabled={railBusy || !railPersonId} onclick={() => void submitRailQuickNote()}>
+                            {railBusy ? "保存中…" : "记一笔"}
+                        </button>
+                    </div>
+                    {#if railError}<div class="lvct-form__error" role="alert">{railError}</div>{/if}
+                    {#if railNotice}<div class="ft__smaller lvct-text-success" role="status">{railNotice}</div>{/if}
+                </div>
+            {/if}
+
+            {#if data.onThisDayMemories && data.onThisDayMemories.length > 0}
+                <div class="lvct-home__card lvct-dash__on-this-day" role="region" aria-label="历史上的今天时光胶囊">
+                    <div class="lvct-dash__on-this-day-head">
+                        <div class="lvct-dash__on-this-day-title">
+                            <span class="lvct-dash__on-this-day-icon" aria-hidden="true"><Clock size={14} strokeWidth={1.6} /></span>
+                            <b>{text("dashOnThisDayTitle", "历史上的今天")}</b>
+                            <span class="ft__smaller ft__on-surface">（{data.onThisDayMemories.length} 条）</span>
+                        </div>
+                    </div>
+                    <div class="lvct-dash__on-this-day-list">
+                        {#each data.onThisDayMemories as memory (memory.eventId)}
+                            <div class="lvct-dash__memory-item">
+                                <div class="lvct-dash__memory-badge">
+                                    <span class="lvct-dash__memory-years">{memory.yearsAgo} 年前</span>
+                                    <small class="lvct-dash__memory-date">{memory.localDate}</small>
+                                </div>
+                                <div class="lvct-dash__memory-main">
+                                    <div class="lvct-dash__memory-person">
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--text lvct-dash__memory-name"
+                                            onclick={() => {
+                                                if (memory.person) onOpenDetail(memory.person);
+                                                else onOpenPeople({ memberDocIds: [memory.personDocId] });
+                                            }}
+                                            title={text("dashViewPersonDetail", "点击查看联系人画像")}
+                                        >
+                                            <User size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {memory.personName}
+                                        </button>
                                     </div>
-                                {:else}
-                                    <div class="lvct-dash__fu-actions">
-                                        {#if card.reachable}
-                                            <button class="b3-button b3-button--text" aria-label={`查看详情并处理跟进：${card.person?.name ?? "联系人"}`} title="查看详情并处理跟进" disabled={fuBusy} onclick={() => card.person && onOpenDetail(card.person)}>{text("dashFuProcess", "处理")}</button>
+                                    {#if memory.note}
+                                        <p class="lvct-dash__memory-note" title={memory.note}>“{memory.note}”</p>
+                                    {/if}
+                                </div>
+                                <div class="lvct-dash__memory-actions">
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--small b3-button--outline lvct-dash__memory-copy-btn"
+                                        onclick={() => void handleCopyMemory(memory)}
+                                        title={text("dashCopyIcebreakerTitle", "复制带往昔回忆的破冰语录")}
+                                    >
+                                        {#if copiedMemoryId === memory.eventId}
+                                            <Check size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("copied", "已复制")}
+                                        {:else}
+                                            <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCopyMemory", "复制回忆")}
                                         {/if}
-                                        <button class="b3-button b3-button--outline" disabled={fuBusy} onclick={() => { fuSnoozeForId = fuSnoozeForId === card.item.id ? "" : card.item.id; fuCustomDate = ""; }} aria-expanded={fuSnoozeForId === card.item.id}>{text("dashFuPostpone", "推迟")}</button>
-                                        <button class="b3-button b3-button--outline" aria-label="完成跟进" title="完成跟进；不会自动记录互动" disabled={fuBusy} onclick={() => completeFollowUp(card.item.id, card.item.title || text("dashKeepInTouch", "保持联系"))}>{text("dashFuComplete", "完成")}</button>
-                                        <button class="b3-button b3-button--cancel" aria-label="取消计划" title="取消本次跟进计划" disabled={fuBusy} onclick={() => skipFollowUp(card.item.id, card.item.title || text("dashKeepInTouch", "保持联系"))}>{text("dashFuSkip", "跳过")}</button>
-                                    </div>
-                                {/if}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--small b3-button--text lvct-dash__memory-icebreak-btn"
+                                        onclick={() => {
+                                            if (memory.person) onOpenDetail(memory.person, "activity");
+                                            else onOpenPeople({ memberDocIds: [memory.personDocId] });
+                                        }}
+                                        title={text("dashIcebreakerHint", "直达联系人互动时间流，记录新的问候破冰")}
+                                    >
+                                        <MessageSquare size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashIcebreakerAction", "去记录 ›")}
+                                    </button>
+                                </div>
                             </div>
                         {/each}
                     </div>
-                    {#if (data.followUps ?? []).length > FOLLOW_UP_PREVIEW_LIMIT}
-                        <button class="lvct-dash__show-all" onclick={openAllFollowUps}>
-                            {showAllFollowUps ? text("dashShowLess", "收起") : text("dashShowAllN", "查看全部（共 {n} 条）", { n: (data.followUps ?? []).length })}
-                        </button>
-                    {/if}
-                    <p class="ft__smaller ft__on-surface">{text("dashFuScopeNote", "完成或跳过不会自动记录互动；计划在人物详情里可重新打开。")}</p>
-                    <FollowUpGroupList
-                        {i18n}
-                        items={(data.followUps ?? []).map((card) => card.item)}
-                        personNameByDocId={followUpPersonNames}
-                        onOpenPerson={(docId) => {
-                            const card = (data?.followUps ?? []).find((entry) => entry.item.personDocId === docId);
-                            if (card?.person) onOpenDetail(card.person);
-                        }}
-                    />
-                {/if}
-            </div>
-        </div>
+                </div>
+            {/if}
+        </aside>
+        </div><!-- /.lvct-dash__workspace-split -->
 
         <!-- D-0040 R4：低频统计走势与工作空间统一折叠收纳，首屏只留今日行动与直接提醒来源 -->
         <details class="lvct-dash__lowfreq">

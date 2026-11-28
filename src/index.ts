@@ -33,6 +33,8 @@ import { OrganizationService } from "./services/org-service";
 import { KinshipService } from "./services/kinship-service";
 import { loadViewPreferences as loadViewPreferencesService, saveViewPreferences as saveViewPreferencesService, createPreferenceRequests } from "./services/preferences";
 import { invalidateRoster } from "./services/roster";
+import { dismissReminder } from "./data/reminder-dismissals";
+import { toLocalDateKey } from "./domain/interactions";
 import { ECOSYSTEM_EVENTS, subscribeEcosystemEvent } from "./libs/ecosystem-bridge-kit";
 import { contactFacadeMethods } from "./services/contact-facade-methods";
 import { uiCoordinatorMethods } from "./panels/ui-coordinator";
@@ -219,6 +221,23 @@ export default class LvContactsPlugin extends Plugin {
         const unsubs = [
             subscribeEcosystemEvent(ECOSYSTEM_EVENTS.CHECKIN_RECORDED, () => {
                 if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) this.onDataChanged();
+            }),
+            subscribeEcosystemEvent<Record<string, unknown>>("checkin:occasion-completed", (detail) => {
+                if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
+                const payload = (detail?.payload && typeof detail.payload === "object" ? detail.payload : detail) as Record<string, unknown>;
+                const docId = typeof payload?.contextBlockId === "string" ? payload.contextBlockId.trim()
+                    : typeof payload?.personDocId === "string" ? payload.personDocId.trim() : "";
+                const completed = payload?.completed !== false;
+                const occurrenceDate = typeof payload?.occurrenceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.occurrenceDate)
+                    ? payload.occurrenceDate
+                    : toLocalDateKey(new Date());
+                if (completed && /^\d{14}-[0-9a-z]{7}$/.test(docId)) {
+                    void dismissReminder(this, docId, "birthday", occurrenceDate)
+                        .then(() => {
+                            this.emitDataChanged({ topics: ["people"], docIds: [docId] });
+                        })
+                        .catch(() => {});
+                }
             }),
         ];
         this.eventCleanup = () => {

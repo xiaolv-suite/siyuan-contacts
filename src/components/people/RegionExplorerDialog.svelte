@@ -14,7 +14,8 @@
     import { toLocalDateKey } from "../../domain/interactions.ts";
     import { extractCityOrganizations } from "../../domain/city-topic.ts";
     import { onDestroy, untrack } from "svelte";
-    import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Phone, FileText, ExternalLink, Sparkles } from "@lucide/svelte";
+    import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Phone, FileText, ExternalLink, Sparkles, Map as MapIcon, List } from "@lucide/svelte";
+    import OfflineContactsMap from "./OfflineContactsMap.svelte";
     import { syncCityTopicDocument, createTripItineraryDoc } from "../../services/city-topic";
     import { safeDocTitleFromHPath } from "../../libs/lv-notice-kit";
     import { requestErrorMessage } from "../../shared/error-presenter";
@@ -38,6 +39,7 @@
 
     let alive = true;
 
+    let explorerMode = $state<"map" | "list">("map");
     // 搜索关键词
     let citySearch = $state("");
     // 当前选中的城市（默认为传入城市、人数最多的城市或首个城市）
@@ -276,10 +278,26 @@
     <div class="lvct-region-dialog__header">
         <div class="lvct-region-dialog__header-left">
             <Compass size={18} strokeWidth={1.6} class="lvct-region-dialog__header-icon" />
-            <div>
-                <p class="lvct-region-dialog__subtitle">出差出游、假期旅行、顺路途经，随时发现同城与周边好友，一键生成探访备忘录</p>
+            <div class="lvct-seg" role="tablist" aria-label="探索模式切换">
+                <button
+                    type="button"
+                    role="tab"
+                    class="lvct-seg__item"
+                    class:lvct-seg__item--active={explorerMode === "map"}
+                    aria-selected={explorerMode === "map"}
+                    onclick={() => (explorerMode = "map")}
+                ><MapIcon size={13} strokeWidth={1.6} /> 地图探索</button>
+                <button
+                    type="button"
+                    role="tab"
+                    class="lvct-seg__item"
+                    class:lvct-seg__item--active={explorerMode === "list"}
+                    aria-selected={explorerMode === "list"}
+                    onclick={() => (explorerMode = "list")}
+                ><List size={13} strokeWidth={1.6} /> 城市列表</button>
             </div>
         </div>
+        {#if explorerMode === "list"}
         <div class="lvct-region-dialog__header-search">
             <div class="b3-form__icon">
                 <Search size={14} strokeWidth={1.6} class="b3-form__icon-icon" />
@@ -292,8 +310,18 @@
                 />
             </div>
         </div>
+        {/if}
     </div>
 
+    {#if explorerMode === "map"}
+        <OfflineContactsMap
+            {contacts}
+            notebookId={notebookId ?? ""}
+            initialCity={selectedCity && selectedCity !== "未知" ? selectedCity : initialCity}
+            onOpenDoc={onOpenDoc}
+            onFilterCity={(city) => handleApplyAndClose(city)}
+        />
+    {:else}
     <!-- 热门城市快捷 Chips -->
     <div class="lvct-region-dialog__quick-chips">
         <span class="lvct-region-dialog__chips-label">常去与聚居城市：</span>
@@ -529,6 +557,7 @@
             {/if}
         </div>
     </div>
+    {/if}
 </div>
 
 <style>
@@ -557,11 +586,6 @@
     :global(.lvct-region-dialog__header-icon) {
         color: var(--lvct-accent);
         flex-shrink: 0;
-    }
-    .lvct-region-dialog__subtitle {
-        margin: 0;
-        font-size: 12px;
-        color: var(--lvct-text-2);
     }
     .lvct-region-dialog__header-search {
         min-width: 220px;

@@ -2,6 +2,7 @@
     import {
         LUNAR_DAY_NAMES,
         LUNAR_MONTH_NAMES,
+        lunarLeapMonth,
         lunarToSolar,
         solarToLunar,
     } from "../../domain/lunar";
@@ -10,19 +11,23 @@
     let {
         value = "",
         isLunar = false,
+        lunarLeap = false,
         disabled = false,
         label = "生日",
         onValueChange,
         onModeChange,
+        onLeapChange,
         invalid = false,
         describedBy = undefined,
     }: {
         value?: string;
         isLunar?: boolean;
+        lunarLeap?: boolean;
         disabled?: boolean;
         label?: string;
         onValueChange: (value: string) => void;
         onModeChange: (isLunar: boolean) => void;
+        onLeapChange?: (lunarLeap: boolean) => void;
         invalid?: boolean;
         describedBy?: string;
     } = $props();
@@ -74,17 +79,28 @@
         syncLunarParts();
     });
 
+    const canBeLeapMonth = $derived(
+        Boolean(lunarYear && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth),
+    );
+    const effectiveLeap = $derived(Boolean(lunarLeap && canBeLeapMonth));
+
     const validLunarDays = $derived.by(() => {
         if (!lunarYear || !lunarMonth) return [] as number[];
         return Array.from({ length: 30 }, (_, index) => index + 1)
-            .filter((day) => Boolean(lunarToSolar(lunarYear, lunarMonth, day))
-                && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true) !== null);
+            .filter((day) => {
+                const solarOk = Boolean(lunarToSolar(lunarYear, lunarMonth, day, effectiveLeap));
+                if (!effectiveLeap) {
+                    return solarOk && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true) !== null;
+                }
+                return solarOk && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true, true) !== null;
+            });
     });
 
     function switchMode(nextIsLunar: boolean): void {
         if (nextIsLunar === isLunar) return;
         modeError = "";
         let nextValue = value;
+        let nextLeap = false;
         const parts = parseDateKey(value);
         if (parts) {
             if (nextIsLunar) {
@@ -99,7 +115,8 @@
                     return;
                 }
                 nextValue = formatDateKey(lunar.year, lunar.month, lunar.day);
-                if (birthdayToMs(nextValue, true) === null) {
+                nextLeap = Boolean(lunar.leap);
+                if (birthdayToMs(nextValue, true) === null && birthdayToMs(nextValue, true, nextLeap) === null) {
                     modeError = "该日期对应的农历月日暂不能编码，请改选相邻日期。";
                     return;
                 }
@@ -107,7 +124,7 @@
                 lunarMonth = lunar.month;
                 lunarDay = lunar.day;
             } else {
-                const solar = lunarToSolar(parts[0], parts[1], parts[2]);
+                const solar = lunarToSolar(parts[0], parts[1], parts[2], Boolean(lunarLeap));
                 if (!solar) {
                     modeError = "该农历日期超出换算范围（1900-2100），请先调整农历年份。";
                     return;
@@ -117,6 +134,7 @@
         }
         lastSynced = nextIsLunar ? nextValue : "";
         onModeChange(nextIsLunar);
+        onLeapChange?.(nextIsLunar ? nextLeap : false);
         if (nextValue !== value) onValueChange(nextValue);
     }
 
@@ -125,12 +143,37 @@
         if (part === "year") lunarYear = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
         if (part === "month") lunarMonth = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
         if (part === "day") lunarDay = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-        if (lunarDay && lunarMonth && lunarYear && !validLunarDays.includes(lunarDay)) lunarDay = validLunarDays[validLunarDays.length - 1] ?? 0;
-        const nextValue = lunarYear && lunarMonth && lunarDay && lunarToSolar(lunarYear, lunarMonth, lunarDay)
+        const nextCanLeap = Boolean(lunarYear && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth);
+        const nextLeap = Boolean(lunarLeap && nextCanLeap);
+        if (lunarLeap && !nextCanLeap) {
+            onLeapChange?.(false);
+        }
+        const allowedDays = Array.from({ length: 30 }, (_, index) => index + 1)
+            .filter((d) => Boolean(lunarToSolar(lunarYear, lunarMonth, d, nextLeap)));
+        if (lunarDay && lunarMonth && lunarYear && !allowedDays.includes(lunarDay)) {
+            lunarDay = allowedDays[allowedDays.length - 1] ?? 0;
+        }
+        const nextValue = lunarYear && lunarMonth && lunarDay && lunarToSolar(lunarYear, lunarMonth, lunarDay, nextLeap)
             ? formatDateKey(lunarYear, lunarMonth, lunarDay)
             : "";
         lastSynced = nextValue;
         onValueChange(nextValue);
+    }
+
+    function toggleLeapMonth(checked: boolean): void {
+        const nextLeap = Boolean(checked && canBeLeapMonth);
+        onLeapChange?.(nextLeap);
+        if (!lunarYear || !lunarMonth || !lunarDay) return;
+        const allowedDays = Array.from({ length: 30 }, (_, index) => index + 1)
+            .filter((d) => Boolean(lunarToSolar(lunarYear, lunarMonth, d, nextLeap)));
+        if (!allowedDays.includes(lunarDay)) {
+            lunarDay = allowedDays[allowedDays.length - 1] ?? 0;
+        }
+        const nextValue = lunarDay && lunarToSolar(lunarYear, lunarMonth, lunarDay, nextLeap)
+            ? formatDateKey(lunarYear, lunarMonth, lunarDay)
+            : "";
+        lastSynced = nextValue;
+        if (nextValue !== value) onValueChange(nextValue);
     }
 </script>
 
@@ -154,6 +197,18 @@
                 <option value="">日</option>
                 {#each validLunarDays as day}<option value={day}>{LUNAR_DAY_NAMES[day - 1]}</option>{/each}
             </select>
+            {#if canBeLeapMonth || lunarLeap}
+                <label class="lvct-birthday-field__leap" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap;">
+                    <input
+                        type="checkbox"
+                        checked={effectiveLeap}
+                        disabled={disabled || !canBeLeapMonth}
+                        aria-label="闰月"
+                        onchange={(event) => toggleLeapMonth((event.currentTarget as HTMLInputElement).checked)}
+                    />
+                    <span>闰{lunarMonth ? LUNAR_MONTH_NAMES[lunarMonth - 1] : ""}月</span>
+                </label>
+            {/if}
         </div>
         <small class="lvct-form__hint">直接选择农历年、月、日；保存时会按农历计算生日提醒。</small>
     {:else}

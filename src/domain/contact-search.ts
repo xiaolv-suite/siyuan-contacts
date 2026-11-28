@@ -2,10 +2,30 @@
 import type { ContactSummary } from "./person";
 import { profileText } from "./people-profiles.ts";
 import { getPinyinInitials } from "./pinyin.ts";
+import { formatContactLocation } from "./china-regions.ts";
 
 function matchesOwnFields(person: ContactSummary, keyword: string): boolean {
     const isAsciiKeyword = /^[a-z0-9]+$/i.test(keyword);
     const nameInitials = isAsciiKeyword ? getPinyinInitials(person.name) : "";
+    const normalizedPhoneKeyword = keyword.replace(/[\s\-().+＋]/g, "");
+    const phoneDigitsMatch = normalizedPhoneKeyword.length >= 4 && /^\d+$/.test(normalizedPhoneKeyword)
+        && (
+            person.phone.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKeyword)
+            || Boolean(person.channels?.some((ch) =>
+                (ch.type === "phone" || ch.type === "landline")
+                && ch.value.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKeyword)))
+        );
+
+    const channelsMatch = Boolean(person.channels?.some((ch) =>
+        ch.value.toLowerCase().includes(keyword) || ch.label.toLowerCase().includes(keyword)));
+    const locationTexts = [
+        person.address ?? "",
+        person.locations?.resident ? formatContactLocation(person.locations.resident) : "",
+        person.locations?.resident?.rawText ?? "",
+        person.locations?.hometown ? formatContactLocation(person.locations.hometown) : "",
+        person.locations?.hometown?.rawText ?? "",
+    ];
+    const locationsMatch = locationTexts.some((txt) => txt && txt.toLowerCase().includes(keyword));
 
     return Boolean(
         person.name.toLowerCase().includes(keyword) ||
@@ -13,8 +33,11 @@ function matchesOwnFields(person: ContactSummary, keyword: string): boolean {
         (person.aliasProfile?.state === "known" && person.aliasProfile.values.some((alias) =>
             alias.toLowerCase().includes(keyword) || (isAsciiKeyword && getPinyinInitials(alias).includes(keyword)))) ||
         person.phone.includes(keyword) ||
+        phoneDigitsMatch ||
         person.wechat.toLowerCase().includes(keyword) ||
         person.email.toLowerCase().includes(keyword) ||
+        channelsMatch ||
+        locationsMatch ||
         person.tags.some((tag) => tag.toLowerCase().includes(keyword) || (isAsciiKeyword && getPinyinInitials(tag).includes(keyword))) ||
         (person.profile ? ["family", "work", "education", "relationship"].some((field) =>
             (field === "relationship" ? person.profile?.relationship.state === "known" && person.profile.relationship.labels.length > 0

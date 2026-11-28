@@ -8,6 +8,7 @@
         type InteractionType,
     } from "../../domain/interactions";
     import PersonPicker from "../people/PersonPicker.svelte";
+    import { FACT_CATEGORY_META, type FactCategory, type PersonFactItem } from "../../domain/doc-section";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { FileText, Mail, MessageCircle, Phone, Users, Utensils } from "@lucide/svelte";
     import { onMount } from "svelte";
@@ -33,6 +34,9 @@
     const todayStr = toLocalDateKey(new Date());
     const yesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000));
     let note = $state("");
+    let saveAsFact = $state(false);
+    let factCategory = $state<FactCategory>("preference");
+    let isTaboo = $state(false);
     let busy = $state(false);
     let errorMessage = $state("");
     let textareaEl = $state<HTMLTextAreaElement | undefined>(undefined);
@@ -79,6 +83,17 @@
                 ? Date.now()
                 : new Date(`${targetDate}T12:00:00`).getTime();
             await facade.recordInteraction(selectedPerson.docId, note.trim() || undefined, type, { occurredAt });
+            if (saveAsFact && note.trim() && facade.loadPersonFacts && facade.savePersonFacts) {
+                const existing = await facade.loadPersonFacts(selectedPerson.docId);
+                const newFact: PersonFactItem = {
+                    id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    text: note.trim(),
+                    category: factCategory,
+                    ...(factCategory === "preference" && isTaboo ? { isTaboo: true } : {}),
+                    date: targetDate,
+                };
+                await facade.savePersonFacts(selectedPerson.docId, [newFact, ...existing]);
+            }
             await onSaved();
             onClose();
         } catch (err) {
@@ -162,11 +177,36 @@
             bind:this={textareaEl}
             class="b3-text-field fn__block"
             rows="3"
-            placeholder="记下本次沟通重点、约定或备忘…"
+            placeholder="记下本次沟通重点、约定或忌口偏好…"
             bind:value={note}
             disabled={busy}
             onkeydown={handleTextareaKeydown}
         ></textarea>
+        {#if facade.loadPersonFacts && facade.savePersonFacts}
+            <label style="display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; cursor: pointer;">
+                <input type="checkbox" bind:checked={saveAsFact} disabled={busy} />
+                <span>顺带存为「记住的事 / 忌口偏好」</span>
+            </label>
+            {#if saveAsFact}
+                <div class="lvct-mobile-quick-record__chips" style="margin-top: 6px;">
+                    {#each (["preference", "quote", "background", "fact"] as const) as cat (cat)}
+                        <button
+                            type="button"
+                            class="b3-chip"
+                            class:b3-chip--primary={factCategory === cat}
+                            disabled={busy}
+                            onclick={() => { factCategory = cat; if (cat !== "preference") isTaboo = false; }}
+                        >{FACT_CATEGORY_META[cat].label}</button>
+                    {/each}
+                    {#if factCategory === "preference"}
+                        <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin-left: 4px;">
+                            <input type="checkbox" bind:checked={isTaboo} disabled={busy} />
+                            <span>标为忌口红线</span>
+                        </label>
+                    {/if}
+                </div>
+            {/if}
+        {/if}
     </div>
 
     <div class="lvct-form__actions">

@@ -17,6 +17,8 @@ export interface ExchangeRecord {
     status: ExchangeStatus;
     settledOn: string;
     note: string;
+    /** 跨插件幂等来源键（如 favor:<itemID>），用于防止管家等外部调用重复记账 */
+    externalRef?: string;
     createdAt: number;
     updatedAt: number;
 }
@@ -100,6 +102,7 @@ function parseRecord(raw: unknown): ExchangeRecord | null {
         status: record.status,
         settledOn: record.settledOn ?? "",
         note: record.note.trim(),
+        ...(typeof record.externalRef === "string" && record.externalRef.trim() ? { externalRef: record.externalRef.trim() } : {}),
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
     };

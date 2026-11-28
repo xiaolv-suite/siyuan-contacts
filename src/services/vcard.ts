@@ -3,20 +3,19 @@
  * 写放大控制对齐收编路径（DATA-CONTRACT §4）：逐篇建文档不可避免，
  * 绑行 200/批合并、绑定映射一次批量、单元格写入复用 contacts 的 writeDraftCells。
  */
-import { parseVcfForImport, serializeVcf } from "../domain/vcard.ts";
+import { buildVCardContactFromSummary, parseVcfForImport, serializeVcf } from "../domain/vcard.ts";
 import { parseCsvContacts } from "../domain/csv-contacts.ts";
 import type { VCardContact, VcfDocumentCheckpoint } from "../domain/vcard.ts";
-import { emptyDraft, validateDraft } from "../domain/person";
+import { emptyDraft, formatLunarBirthdayAttr, LUNAR_BIRTHDAY_ATTR, validateDraft } from "../domain/person";
 import type { ContactDraft, ContactSummary } from "../domain/person";
 import type { WritableContactField } from "../domain/contact-write.ts";
 import { buildContactWritePlan } from "../domain/contact-write.ts";
 import type { ContactsSettings } from "../domain/model";
-import { VCARD_REQUEST_ATTR } from "../api/blocks";
+import { setBlockAttrs, VCARD_REQUEST_ATTR } from "../api/blocks";
+import { normalizeEmailKey, normalizePhoneKey } from "../domain/duplicate-check.ts";
 import { ensurePersonRequestDocument, PersonCreationUnknownError } from "./person-document";
 import { ATTRIBUTE_VIEW_BATCH_SIZE, bindDocsAsRows, mapBoundDocIds } from "../api/av";
 import { getRoster, invalidateRoster } from "./roster";
-import { profileText } from "../domain/people-profiles";
-import { extractNormalizedRegion } from "../domain/region";
 import { assertContactWriteReady, previewContactCreation } from "./contacts";
 import { withStoreLock } from "../data/storage";
 import { draftImportMappings, importAnchor } from "../domain/import.ts";
@@ -41,6 +40,11 @@ function newFieldUuidV4(): string {
 }
 
 async function persistImportedDocExtras(docId: string, contact: VCardContact): Promise<void> {
+    if (contact.isLunar && contact.birthday) {
+        await setBlockAttrs(docId, {
+            [LUNAR_BIRTHDAY_ATTR]: formatLunarBirthdayAttr(contact.birthday, true, Boolean(contact.lunarLeap)),
+        }).catch(() => {});
+    }
     const note = contact.note?.trim() ?? "";
     if (note) {
         const currentNote = await loadPersonNote(docId);
@@ -72,8 +76,9 @@ async function persistImportedDocExtras(docId: string, contact: VCardContact): P
 export interface VcfImportPlan {
     contact: VCardContact;
     draft: ContactDraft;
-    /** 与名册（或本批次在前项）同名：默认不勾选，导入时跳过（D-0007 防重同源语义） */
+    /** 与名册（或本批次在前项）同名或同号/同邮箱：默认不勾选，导入时跳过 */
     duplicate: boolean;
+    duplicateReason?: string;
     allowSameName?: boolean;
     existingCandidates?: Array<{ docId: string; itemId: string; name: string }>;
     sameNameInBatch?: boolean;
@@ -140,16 +145,62 @@ export async function buildVcfImportPlan(settings: ContactsSettings, text: strin
     invalidateRoster();
     const roster = await getRoster(settings);
     const existingNames = new Set(roster.map((person) => person.name));
+    const phoneToPeople = new Map<string, ContactSummary[]>();
+    const emailToPeople = new Map<string, ContactSummary[]>();
+    const addIndex = (map: Map<string, ContactSummary[]>, key: string, person: ContactSummary) => {
+        if (!key) return;
+        const list = map.get(key) ?? [];
+        if (!list.includes(person)) list.push(person);
+        map.set(key, list);
+    };
+    for (const person of roster) {
+        if (person.phone) addIndex(phoneToPeople, normalizePhoneKey(person.phone), person);
+        if (person.email) addIndex(emailToPeople, normalizeEmailKey(person.email), person);
+        for (const ch of person.channels ?? []) {
+            if ((ch.type === "phone" || ch.type === "landline") && ch.value) addIndex(phoneToPeople, normalizePhoneKey(ch.value), person);
+            if (ch.type === "email" && ch.value) addIndex(emailToPeople, normalizeEmailKey(ch.value), person);
+        }
+    }
     const seenInBatch = new Set<string>();
+    const seenPhonesInBatch = new Set<string>();
     const unbound = await discoverAllImportCandidates(settings, settings.notebookId);
     return parsed.map((contact) => {
         const sameNameInBatch = seenInBatch.has(contact.name);
-        const duplicate = existingNames.has(contact.name) || sameNameInBatch;
+        const contactPhones = (contact.phoneValues ?? (contact.phone ? contact.phone.split("/") : []))
+            .map((p) => normalizePhoneKey(p))
+            .filter(Boolean);
+        const contactEmails = (contact.emailValues ?? (contact.email ? [contact.email] : []))
+            .map((e) => normalizeEmailKey(e))
+            .filter(Boolean);
+        const phoneMatchedPeople = contactPhones.flatMap((key) => phoneToPeople.get(key) ?? []);
+        const emailMatchedPeople = contactEmails.flatMap((key) => emailToPeople.get(key) ?? []);
+        const samePhoneInBatch = contactPhones.some((key) => seenPhonesInBatch.has(key));
+
+        const nameMatched = roster.filter((person) => person.name === contact.name);
+        const candidateMap = new Map<string, { docId: string; itemId: string; name: string }>();
+        for (const p of [...nameMatched, ...phoneMatchedPeople, ...emailMatchedPeople]) {
+            if (!candidateMap.has(p.docId)) {
+                candidateMap.set(p.docId, { docId: p.docId, itemId: p.itemId, name: p.name });
+            }
+        }
+        const duplicateByName = existingNames.has(contact.name) || sameNameInBatch;
+        const duplicateByPhone = phoneMatchedPeople.length > 0 || samePhoneInBatch;
+        const duplicateByEmail = emailMatchedPeople.length > 0;
+        const duplicate = duplicateByName || duplicateByPhone || duplicateByEmail;
+
+        const reasons: string[] = [];
+        if (duplicateByName) reasons.push("同名");
+        if (duplicateByPhone) reasons.push(duplicateByName ? "同号" : "同号不同名（疑似同一人）");
+        if (duplicateByEmail) reasons.push(duplicateByName ? "同邮箱" : "同邮箱（疑似同一人）");
+
         seenInBatch.add(contact.name);
+        for (const key of contactPhones) seenPhonesInBatch.add(key);
+
         const draft: ContactDraft = {
             ...emptyDraft(), name: contact.name, phone: contact.phone, email: contact.email,
             wechat: contact.wechat ?? "",
             website: contact.website, birthday: contact.birthday, isLunar: contact.isLunar,
+            ...(contact.isLunar && contact.lunarLeap ? { lunarLeap: true } : {}),
             group: contact.group ?? "",
             tags: [...contact.tags],
         };
@@ -159,7 +210,8 @@ export async function buildVcfImportPlan(settings: ContactsSettings, text: strin
             anchor: importAnchor(settings),
             mappings: draftImportMappings("vcard", draft, contact.unsupportedProperties, contact.needsReview),
             duplicate,
-            existingCandidates: roster.filter((person) => person.name === contact.name).map((person) => ({ docId: person.docId, itemId: person.itemId, name: person.name })),
+            ...(reasons.length > 0 ? { duplicateReason: reasons.join(" · ") } : {}),
+            existingCandidates: [...candidateMap.values()],
             sameNameInBatch,
             unresolvedDocIds: unbound.filter((candidate) => candidate.name === contact.name).map((candidate) => candidate.docId),
         };
@@ -428,35 +480,7 @@ export async function exportVcfText(
     } else {
         exportPeople = await getRoster(settings);
     }
-    const contacts: VCardContact[] = exportPeople.map((person) => {
-        const contact: VCardContact = {
-            name: person.name,
-            phone: person.phone,
-            wechat: person.wechat,
-            email: person.email,
-            website: person.website,
-            birthday: person.birthday,
-            isLunar: person.isLunar,
-            tags: person.tags,
-        };
-        const region = extractNormalizedRegion(person);
-        if (region.city && region.city !== "未知") {
-            contact.city = region.city;
-        }
-        if (person.profile) {
-            const work = profileText(person.profile, "work");
-            if (work && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实") {
-                contact.org = work;
-            }
-            if (person.profile.affiliations?.state === "known") {
-                const works = person.profile.affiliations.value.work || [];
-                if (works.length > 0 && works[0].title) {
-                    contact.title = works[0].title;
-                }
-            }
-        }
-        return contact;
-    });
+    const contacts: VCardContact[] = exportPeople.map((person) => buildVCardContactFromSummary(person));
     return serializeVcf(contacts);
 }
 

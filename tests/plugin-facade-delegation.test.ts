@@ -364,6 +364,12 @@ if (typeof globalThis.window === "undefined") {
             setItem: () => {},
             removeItem: () => {},
         },
+        __LV_KIT_CHUNKS__: {
+            "lv-kit-compass": {
+                protocol: 210,
+                init: () => ({}),
+            },
+        },
     };
 }
 

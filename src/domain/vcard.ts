@@ -5,9 +5,12 @@
  * 映射语义决策见 docs/DECISIONS.md D-0013。
  */
 import { isValidDateKey } from "./date-key.ts";
+import { parseLunarBirthdayAttr } from "./person.ts";
 import type { ContactSummary } from "./person.ts";
 import { extractNormalizedRegion, extractCityFromAddress } from "./region.ts";
+import { formatContactLocation } from "./china-regions.ts";
 import { profileText } from "./people-profiles.ts";
+import { normalizeEmailKey, normalizePhoneKey } from "./duplicate-check.ts";
 
 /** 源卡片中的联系方式候选；只供本次导入预览，不是持久条目身份。 */
 export interface VCardMethodPreview {
@@ -60,12 +63,16 @@ export interface VCardContact {
     group?: string;
     /** 常驻城市或地址 */
     city?: string;
+    /** 导出时可选的多地址列表（带 TYPE=WORK/HOME 标签） */
+    extraAddresses?: readonly VCardMethodExportEntry[];
     /** 备注说明 */
     note?: string;
     /** YYYY-MM-DD；无法表示的（无年份、文本形式）为空串 */
     birthday: string;
     /** 仅当读入 X-LVCT-BDAY-LUNAR（本插件导出的农历回写）时为 true；外部 vCard 一律公历 */
     isLunar: boolean;
+    /** 农历生日是否为闰月 */
+    lunarLeap?: boolean;
     /** CATEGORIES 属性 */
     tags: string[];
     /** 输入卡片里未映射到联系人字段契约的属性名；仅提示，不写入。 */
@@ -278,11 +285,22 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     const bday = normalizeVcfDate(first("BDAY"));
     let birthday = bday;
     let isLunar = false;
+    let lunarLeap = false;
     if (!bday) {
-        const lunar = normalizeVcfDate(first("X-LVCT-BDAY-LUNAR"));
-        if (lunar) {
-            birthday = lunar;
+        const rawLunar = first("X-LVCT-BDAY-LUNAR").trim();
+        const parsedLunarAttr = parseLunarBirthdayAttr(rawLunar);
+        if (parsedLunarAttr) {
+            birthday = parsedLunarAttr.birthday;
             isLunar = true;
+            lunarLeap = parsedLunarAttr.lunarLeap;
+        } else {
+            const compactMatch = /^(\d{4})(\d{2})(\d{2})(L)?$/i.exec(rawLunar);
+            const compactLunar = compactMatch ? parseLunarBirthdayAttr(`${compactMatch[1]}-${compactMatch[2]}-${compactMatch[3]}${compactMatch[4] ?? ""}`) : null;
+            if (compactLunar) {
+                birthday = compactLunar.birthday;
+                isLunar = true;
+                lunarLeap = compactLunar.lunarLeap;
+            }
         }
     }
 
@@ -325,6 +343,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         ...(methodPreview ? { methodPreview } : {}),
         birthday,
         isLunar,
+        ...(isLunar && lunarLeap ? { lunarLeap: true } : {}),
         tags,
         ...(wechat ? { wechat } : {}),
         ...(org ? { org } : {}),
@@ -553,7 +572,14 @@ export function serializeVcf(people: readonly VCardContact[]): string {
         if (person.wechat?.trim()) {
             lines.push(`X-WECHAT:${escapeVcf(person.wechat.trim())}`);
         }
-        if (person.city?.trim()) {
+        if (person.extraAddresses && person.extraAddresses.length > 0) {
+            for (const ea of person.extraAddresses) {
+                const val = ea.value.trim();
+                if (!val) continue;
+                const typeTag = ea.type?.trim().toUpperCase() || "HOME";
+                lines.push(`ADR;TYPE=${escapeVcf(typeTag)}:;;;;${escapeVcf(val)};;`);
+            }
+        } else if (person.city?.trim()) {
             lines.push(`ADR;TYPE=HOME:;;;;${escapeVcf(person.city.trim())};;`);
         }
 
@@ -596,7 +622,7 @@ export function serializeVcf(people: readonly VCardContact[]): string {
         }
 
         if (person.birthday) {
-            if (person.isLunar) lines.push(`X-LVCT-BDAY-LUNAR:${person.birthday}`);
+            if (person.isLunar) lines.push(`X-LVCT-BDAY-LUNAR:${person.birthday}${person.lunarLeap ? "L" : ""}`);
             else lines.push(`BDAY:${person.birthday}`);
         }
         if (person.tags.length > 0) {
@@ -610,12 +636,21 @@ export function serializeVcf(people: readonly VCardContact[]): string {
     return lines.length > 0 ? lines.join("\r\n") + "\r\n" : "";
 }
 
+function inferVcfMethodType(label: string, fallback: string): string {
+    const t = label.trim();
+    if (/传真|fax/i.test(t)) return "FAX";
+    if (/工作|公司|办公|企业|商务|单位|work/i.test(t)) return "WORK";
+    if (/家|个人|生活|住址|住宅|私人|home/i.test(t)) return "HOME";
+    if (/座机|固话|voice/i.test(t)) return "VOICE";
+    return fallback;
+}
+
 /**
- * 将单个联系人实体完整导出为标准 vCard 3.0 / RFC 6350 文本。
- * 包含姓名、电话、邮箱、微信号、常驻城市、机构/职务、生日与标签全要素。
+ * 将 ContactSummary（含 channels、locations、profile、lunarLeap）转为完整 VCardContact。
+ * 供单人导出与批量导出共同复用，确保副手机号、工作邮箱、多地址和农历闰月零丢失。
  */
-export function exportSinglePersonVcf(person: ContactSummary): string {
-    const vCardContact: VCardContact = {
+export function buildVCardContactFromSummary(person: ContactSummary): VCardContact {
+    const contact: VCardContact = {
         name: person.name,
         phone: person.phone,
         email: person.email,
@@ -623,28 +658,119 @@ export function exportSinglePersonVcf(person: ContactSummary): string {
         website: person.website,
         birthday: person.birthday,
         isLunar: person.isLunar,
+        ...(person.isLunar && person.lunarLeap ? { lunarLeap: true } : {}),
         tags: person.tags,
     };
 
     const region = extractNormalizedRegion(person);
     if (region.city && region.city !== "未知") {
-        vCardContact.city = region.city;
+        contact.city = region.city;
     } else if (person.profile && (person.profile as { city?: string }).city) {
-        vCardContact.city = (person.profile as { city?: string }).city;
+        contact.city = (person.profile as { city?: string }).city;
     }
 
     if (person.profile) {
         const work = profileText(person.profile, "work");
         if (work && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实") {
-            vCardContact.org = work;
+            contact.org = work;
         }
         if (person.profile.affiliations?.state === "known") {
             const works = person.profile.affiliations.value.work || [];
             if (works.length > 0 && works[0].title) {
-                vCardContact.title = works[0].title;
+                contact.title = works[0].title;
             }
         }
     }
 
-    return serializeVcf([vCardContact]);
+    const channels = Array.isArray(person.channels) ? person.channels : [];
+    const extraPhones: VCardMethodExportEntry[] = [];
+    const seenPhones = new Set<string>();
+    const addPhone = (val: string, typeTag: string) => {
+        const clean = val.trim();
+        if (!clean) return;
+        const key = normalizePhoneKey(clean) || clean.toLowerCase();
+        if (seenPhones.has(key)) return;
+        seenPhones.add(key);
+        extraPhones.push({ value: clean, type: typeTag });
+    };
+    if (person.phone) addPhone(person.phone, "CELL");
+    for (const ch of channels) {
+        if (ch.type === "phone" || ch.type === "landline") {
+            addPhone(ch.value, inferVcfMethodType(ch.label, ch.type === "landline" ? "WORK" : "CELL"));
+        }
+    }
+    if (extraPhones.length > 0) contact.extraPhones = extraPhones;
+
+    const extraEmails: VCardMethodExportEntry[] = [];
+    const seenEmails = new Set<string>();
+    const addEmail = (val: string, typeTag: string) => {
+        const clean = val.trim();
+        if (!clean) return;
+        const key = normalizeEmailKey(clean);
+        if (seenEmails.has(key)) return;
+        seenEmails.add(key);
+        extraEmails.push({ value: clean, type: typeTag });
+    };
+    if (person.email) addEmail(person.email, "INTERNET");
+    for (const ch of channels) {
+        if (ch.type === "email") {
+            addEmail(ch.value, inferVcfMethodType(ch.label, "INTERNET"));
+        }
+    }
+    if (extraEmails.length > 0) contact.extraEmails = extraEmails;
+
+    const extraWebsites: VCardMethodExportEntry[] = [];
+    const seenWebsites = new Set<string>();
+    const addWeb = (val: string) => {
+        const clean = val.trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (seenWebsites.has(key)) return;
+        seenWebsites.add(key);
+        extraWebsites.push({ value: clean });
+    };
+    if (person.website) addWeb(person.website);
+    for (const ch of channels) {
+        if ((ch.type === "social" || ch.type === "custom") && /^https?:\/\//i.test(ch.value.trim())) {
+            addWeb(ch.value);
+        }
+    }
+    if (extraWebsites.length > 0) contact.extraWebsites = extraWebsites;
+
+    const extraAddresses: VCardMethodExportEntry[] = [];
+    const seenAddrs = new Set<string>();
+    const addAddr = (val: string, typeTag: string) => {
+        const clean = val.trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (seenAddrs.has(key)) return;
+        seenAddrs.add(key);
+        extraAddresses.push({ value: clean, type: typeTag });
+    };
+    if (person.locations?.resident) {
+        const txt = formatContactLocation(person.locations.resident);
+        if (txt) addAddr(txt, "HOME");
+    } else if (contact.city) {
+        addAddr(contact.city, "HOME");
+    }
+    if (person.locations?.hometown) {
+        const txt = formatContactLocation(person.locations.hometown);
+        if (txt) addAddr(`籍贯：${txt}`, "OTHER");
+    }
+    for (const ch of channels) {
+        if (ch.type === "address") {
+            addAddr(ch.value, inferVcfMethodType(ch.label, "HOME"));
+        }
+    }
+    if (extraAddresses.length > 0) contact.extraAddresses = extraAddresses;
+
+    return contact;
+}
+
+/**
+ * 将单个联系人实体完整导出为标准 vCard 3.0 / RFC 6350 文本。
+ * 包含姓名、多渠道电话/邮箱/网址/地址、微信号、常驻城市、机构/职务、生日（含农历闰月）与标签全要素。
+ */
+export function exportSinglePersonVcf(person: ContactSummary): string {
+    return serializeVcf([buildVCardContactFromSummary(person)]);
 }

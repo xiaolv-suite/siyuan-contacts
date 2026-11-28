@@ -487,7 +487,7 @@
         </label>
         <div class="lvct-form__item">
             <span>{text("formBirthday", "生日")}</span>
-            <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} disabled={baseFieldsLocked} onValueChange={(value) => (draft.birthday = value)} onModeChange={(isLunar) => (draft.isLunar = isLunar)} />
+            <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} disabled={baseFieldsLocked} onValueChange={(value) => (draft.birthday = value)} onModeChange={(isLunar) => (draft.isLunar = isLunar)} onLeapChange={(lunarLeap) => (draft.lunarLeap = lunarLeap)} />
         </div>
         <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={baseFieldsLocked} />
         <label class="lvct-form__item">

@@ -16,6 +16,7 @@ import { isSelfDoc } from "../domain/self-identity";
 import { loadSelfIdentityBound } from "../data/self-identity";
 import { normalizeChannels, type ContactChannel } from "../domain/person-channels";
 import { parseContactLocationsAttr, type ContactLocations } from "../domain/china-regions";
+import { LUNAR_BIRTHDAY_ATTR, parseLunarBirthdayAttr } from "../domain/person";
 
 let cache: RosterEntry | null = null;
 let cacheKey: string | null = null;
@@ -28,6 +29,12 @@ const associatedDocIdSet = new Set<string>();
 
 export { ROSTER_TTL_MS };
 
+interface DocIalProjection {
+    channels?: ContactChannel[];
+    locations?: ContactLocations;
+    lunarBirthday?: { birthday: string; lunarLeap: boolean };
+}
+
 function extractLocationsIalValue(ial: string): string | undefined {
     for (const attr of ["custom-lv-locations", "custom-lvct-locations"]) {
         const m = ial.match(new RegExp(`(?:^|[\\s{:])${attr}="([^"]*)"`));
@@ -38,13 +45,13 @@ function extractLocationsIalValue(ial: string): string | undefined {
 
 function parseLocationsAndChannelsFromRows(
     rows: unknown,
-    targetMap: Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>,
+    targetMap: Map<string, DocIalProjection>,
 ): void {
     if (!Array.isArray(rows)) return;
     for (const r of rows as Array<{ id?: string; ial?: string }>) {
         if (!r || typeof r.id !== "string" || !r.id) continue;
         const ial = r.ial || "";
-        const entry: { channels?: ContactChannel[]; locations?: ContactLocations } = {};
+        const entry: DocIalProjection = {};
         const m = ial.match(/(?:^|[\s{:])custom-lvct-channels="([^"]*)"/);
         if (m && m[1]) {
             const rawCh = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&");
@@ -65,49 +72,65 @@ function parseLocationsAndChannelsFromRows(
                 entry.locations = parsedLocs;
             }
         }
+        const lunarMatch = ial.match(new RegExp(`(?:^|[\\s{:])${LUNAR_BIRTHDAY_ATTR}="([^"]*)"`));
+        if (lunarMatch?.[1]) {
+            const parsedLunar = parseLunarBirthdayAttr(lunarMatch[1]);
+            if (parsedLunar) {
+                entry.lunarBirthday = parsedLunar;
+            }
+        }
         targetMap.set(r.id, entry);
     }
 }
 
-/** 批量预加载文档 IAL 中的 custom-lvct-channels 与 custom-lv-locations / custom-lvct-locations 并投影到联系人列表 */
+function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection | undefined): ContactSummary {
+    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday)) return person;
+    const lunarOverride = extra.lunarBirthday && (person.isLunar || !person.birthday)
+        ? {
+            birthday: extra.lunarBirthday.birthday,
+            isLunar: true,
+            ...(extra.lunarBirthday.lunarLeap ? { lunarLeap: true } : { lunarLeap: false }),
+        }
+        : {};
+    return {
+        ...person,
+        ...(extra.channels ? { channels: extra.channels } : {}),
+        ...(extra.locations ? { locations: extra.locations } : {}),
+        ...lunarOverride,
+    };
+}
+
+/** 批量预加载文档 IAL 中的 custom-lvct-channels、custom-lv-locations 与 custom-lvct-lunar-birthday 并投影到联系人列表 */
 export async function enrichContactLocationsAndChannels(
     people: ContactSummary[],
 ): Promise<ContactSummary[]> {
     try {
         const docIds = [...new Set(people.map((p) => p.docId).filter(Boolean))];
         if (docIds.length === 0) return people;
-        const resultCache = new Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>();
+        const resultCache = new Map<string, DocIalProjection>();
         for (let i = 0; i < docIds.length; i += 500) {
             const batch = docIds.slice(i, i + 500);
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%')`,
+                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%')`,
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);
         }
-        return people.map((person) => {
-            const extra = resultCache.get(person.docId);
-            if (!extra || (!extra.channels && !extra.locations)) return person;
-            return {
-                ...person,
-                ...(extra.channels ? { channels: extra.channels } : {}),
-                ...(extra.locations ? { locations: extra.locations } : {}),
-            };
-        });
+        return people.map((person) => applyDocIalProjection(person, resultCache.get(person.docId)));
     } catch {
         /* 旁路容错，不阻断名册返回 */
         return people;
     }
 }
 
-/** 渐进列表投影器：同轮跨页仅读取一次地区与通讯条目 IAL 快照，并缓存复用 */
+/** 渐进列表投影器：同轮跨页仅读取一次地区、通讯条目与农历生日 IAL 快照，并缓存复用 */
 export function createContactLocationsAndChannelsProjection(): (people: ContactSummary[]) => Promise<ContactSummary[]> {
-    let snapshotPromise: Promise<Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>> | undefined;
-    const readSnapshot = async (): Promise<Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>> => {
-        const map = new Map<string, { channels?: ContactChannel[]; locations?: ContactLocations }>();
+    let snapshotPromise: Promise<Map<string, DocIalProjection>> | undefined;
+    const readSnapshot = async (): Promise<Map<string, DocIalProjection>> => {
+        const map = new Map<string, DocIalProjection>();
         try {
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%') LIMIT 5000`,
+                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%') LIMIT 5000`,
             );
             parseLocationsAndChannelsFromRows(rows, map);
         } catch {
@@ -119,15 +142,7 @@ export function createContactLocationsAndChannelsProjection(): (people: ContactS
         if (people.length === 0) return people;
         const map = await (snapshotPromise ??= readSnapshot());
         if (map.size === 0) return people;
-        return people.map((person) => {
-            const extra = map.get(person.docId);
-            if (!extra || (!extra.channels && !extra.locations)) return person;
-            return {
-                ...person,
-                ...(extra.channels ? { channels: extra.channels } : {}),
-                ...(extra.locations ? { locations: extra.locations } : {}),
-            };
-        });
+        return people.map((person) => applyDocIalProjection(person, map.get(person.docId)));
     };
 }
 

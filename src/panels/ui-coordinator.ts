@@ -27,6 +27,7 @@ import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
 import QuickFillDialog from "../components/people/QuickFillDialog.svelte";
 import AddPersonDialog from "../components/people/AddPersonDialog.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
+import ContactPickerModal from "../components/people/ContactPickerModal.svelte";
 import ContactOrganizationDialog from "../components/org/ContactOrganizationDialog.svelte";
 import OrgManagerDialog from "../components/org/OrgManagerDialog.svelte";
 import PreMeetingHubDialog from "../components/dashboard/PreMeetingHubDialog.svelte";
@@ -129,6 +130,41 @@ export const uiCoordinatorMethods = {
         };
         this.ownedDialogDisposers.add(dispose);
         return dispose;
+    },
+
+    async openContactPicker(
+        this: any,
+        options: { title?: string; selectedDocId?: string } = {},
+    ): Promise<ContactSummary | null> {
+        if (!this.isLifecycleActive() || !this.settings) return null;
+        const people = (await this.listContacts()).filter((p: ContactSummary) => !p.isSelf);
+        return await new Promise<ContactSummary | null>((resolve) => {
+            let settled = false;
+            const settle = (value: ContactSummary | null) => {
+                if (settled) return;
+                settled = true;
+                resolve(value);
+            };
+            const close = this.openOwnedDialog({
+                title: options.title?.trim() || "选择联系人",
+                width: this.isMobile ? "96vw" : "460px",
+                component: ContactPickerModal,
+                props: {
+                    people,
+                    initialDocId: options.selectedDocId ?? "",
+                    title: options.title?.trim() || "选择联系人",
+                    onSelect: (person: ContactSummary | null) => {
+                        settle(person);
+                        close();
+                    },
+                    onCancel: () => {
+                        settle(null);
+                        close();
+                    },
+                },
+                callback: () => settle(null),
+            });
+        });
     },
 
     captureFromCurrentNote(this: any): void {

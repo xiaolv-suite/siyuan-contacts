@@ -54,7 +54,7 @@ function lunarMonthDays(year: number, month: number, leap: boolean): number {
     return info & (0x10000 >> month) ? 30 : 29;
 }
 
-function lunarLeapMonth(year: number): number {
+export function lunarLeapMonth(year: number): number {
     return infoOf(year) & 0xf;
 }
 

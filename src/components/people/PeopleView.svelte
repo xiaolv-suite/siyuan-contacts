@@ -41,7 +41,8 @@
     import ViewState from "../ViewState.svelte";
     import { useCloseGuard } from "../close-guard";
     import { emitDataChanged } from "../../libs/data-events";
-    import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock } from "@lucide/svelte";
+    import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock, Map as MapIcon, Building2 } from "@lucide/svelte";
+    import OfflineContactsMap from "./OfflineContactsMap.svelte";
     import { computeRelationshipHealth } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/date-key.ts";
     import { resolveBatchTrashTargets } from "../../domain/trash.ts";
@@ -90,6 +91,7 @@
         onGroupsChange,
         onOpenPersonDoc,
         onOpenGraphPerson,
+        onOpenOrgs,
         onLoadOrgCandidates,
         onCreateOrganization,
         onAddOrgMembership,
@@ -146,6 +148,7 @@
         onGroupsChange?: (groups: string[]) => void;
         onOpenPersonDoc?: (docId: string) => void;
         onOpenGraphPerson?: (docId: string) => void;
+        onOpenOrgs?: () => void;
         onLoadOrgCandidates?: () => Promise<ReadonlyArray<{ docId: string; name: string; archived?: boolean }>>;
         onCreateOrganization?: (initialName?: string) => void | { docId: string; name: string } | Promise<void | { docId: string; name: string }>;
         /** B13.3：批量将已选联系人登记为目标组织的当前成员。 */
@@ -375,7 +378,7 @@
     const recentFilterRequested = $derived(Boolean(extraFilter.recentFrom || extraFilter.recentTo || extraFilter.neverContacted));
     const recentFiltersPaused = $derived(recentFilterRequested && recentState !== "ready");
     // svelte-ignore state_referenced_locally
-    let viewMode: "cards" | "table" = $state(preferences.peopleView === "table" ? "table" : "cards");
+    let viewMode: "cards" | "table" | "map" = $state(preferences.peopleView === "table" ? "table" : "cards");
     // svelte-ignore state_referenced_locally
     let tableColumns: PeopleTableColumn[] = $state(normalizeTableColumns(preferences.tableColumns));
     // 连续切换期间父层 props 可能仍是旧 revision；本地意图作为下一次操作的基线，
@@ -387,6 +390,16 @@
     let pendingViewMode: "cards" | "table" | null = $state(null);
     let prefError = $state("");
     let colMenuOpen = $state(false);
+    const lastDaysAgoByDocId = $derived.by(() => {
+        const map = new Map<string, number>();
+        const nowMs = Date.now();
+        for (const [docId, rec] of Object.entries(recent)) {
+            if (rec?.occurredAt) {
+                map.set(docId, Math.max(0, Math.floor((nowMs - rec.occurredAt) / 86400000)));
+            }
+        }
+        return map;
+    });
     const columnLabels: Record<PeopleTableColumn, { labelKey: string; fallback: string }> = {
         group: { labelKey: "peopleGroup", fallback: "分组" },
         phone: { labelKey: "peoplePhone", fallback: "电话" },
@@ -409,7 +422,9 @@
             if (incomingMode === pendingViewMode) pendingViewMode = null;
             else return;
         }
-        viewMode = incomingMode;
+        if (viewMode !== "map") {
+            viewMode = incomingMode;
+        }
     });
 
     // svelte-ignore state_referenced_locally
@@ -442,12 +457,13 @@
         }
     }
 
-    function setViewMode(mode: "cards" | "table") {
+    function setViewMode(mode: "cards" | "table" | "map") {
         if (viewMode === mode) return;
         viewMode = mode;
-        pendingViewMode = mode;
         virtualScrollTop = 0;
         if (peopleListElement) peopleListElement.scrollTop = 0;
+        if (mode === "map") return;
+        pendingViewMode = mode;
         const intent = nextPreferenceIntent({ peopleView: mode === "table" ? "table" : "card" });
         void persistPreferences(intent.next);
     }
@@ -2063,20 +2079,6 @@
                 <option value={group}>{group}</option>
             {/each}
         </select>
-        <select
-            class="b3-select"
-            bind:value={sortMode}
-            aria-label={text("peopleSortLabel", "排序方式")}
-            title={text("peopleSortLabel", "排序方式")}
-            onchange={() => (visibleCount = PAGE_SIZE)}
-        >
-            <option value="name">{text("peopleSortName", "按姓名")}</option>
-            <option value="group">{text("peopleSortGroup", "按分组")}</option>
-            <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
-            <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? "按最近互动（读取失败）" : recentState === "loading" ? "按最近互动（读取中）" : text("peopleSortRecent", "按最近互动")}</option>
-            <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? "按交往密度（读取失败）" : recentState === "loading" ? "按交往密度（读取中）" : text("peopleSortFrequency", "按交往密度")}</option>
-            <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
-        </select>
         <span id="lvct-people-moremenu" bind:this={moreMenuWrap} style="position:relative; display:inline-flex">
             <button
                 class="b3-button b3-button--outline"
@@ -2312,7 +2314,7 @@
                         >紧凑</button>
                     </span>
                 {/if}
-                <span class="lvct-seg" role="group" aria-label="切换卡片/表格" title="切换卡片/表格">
+                <span class="lvct-seg" role="group" aria-label="切换卡片/表格/地图" title="切换卡片/表格/地图">
                     <button
                         type="button"
                         class="lvct-seg__item"
@@ -2327,6 +2329,13 @@
                         aria-pressed={viewMode === "table"}
                         onclick={() => setViewMode("table")}
                     ><List size={14} strokeWidth={1.6} />{text("peopleTable", "表格")}</button>
+                    <button
+                        type="button"
+                        class="lvct-seg__item"
+                        class:lvct-seg__item--active={viewMode === "map"}
+                        aria-pressed={viewMode === "map"}
+                        onclick={() => setViewMode("map")}
+                    ><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "地图")}</button>
                 </span>
                 {#if viewMode === "table"}
                     <span id="lvct-people-colmenu" bind:this={colMenuWrap} style="position:relative; display:inline-flex">
@@ -2392,6 +2401,26 @@
             </details>
         {/if}
     </div>
+
+    <!-- 手机端人脉子视图切换条：卡片 / 表格 / 地图 / 组织 -->
+    {#if isMobile}
+        <div class="lvct-people__mobile-subnav" role="tablist" aria-label="人脉子视图">
+            <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "cards"} aria-selected={viewMode === "cards"} onclick={() => setViewMode("cards")}>
+                <LayoutGrid size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 卡片
+            </button>
+            <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "table"} aria-selected={viewMode === "table"} onclick={() => setViewMode("table")}>
+                <List size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 表格
+            </button>
+            <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "map"} aria-selected={viewMode === "map"} onclick={() => setViewMode("map")}>
+                <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 地图
+            </button>
+            {#if onOpenOrgs}
+                <button type="button" class="lvct-people__group-tab" onclick={() => onOpenOrgs?.()}>
+                    <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 组织
+                </button>
+            {/if}
+        </div>
+    {/if}
 
     <!-- 常用分组快捷切换胶囊栏 -->
     {#if !isMobile && (groups.length > 0 || people.length > 0 || starredCount > 0)}
@@ -2573,9 +2602,10 @@
                 {@render viewMenuControl()}
                 {@render filterControls()}
                 <div class="lvct-people__sheet-viewmode">
-                    <span class="lvct-seg" role="group" aria-label="切换卡片/表格">
+                    <span class="lvct-seg" role="group" aria-label="切换卡片/表格/地图">
                         <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "cards"} aria-pressed={viewMode === "cards"} onclick={() => setViewMode("cards")}><LayoutGrid size={14} strokeWidth={1.6} />{text("peopleCards", "卡片")}</button>
                         <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "table"} aria-pressed={viewMode === "table"} onclick={() => setViewMode("table")}><List size={14} strokeWidth={1.6} />{text("peopleTable", "表格")}</button>
+                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "map"} aria-pressed={viewMode === "map"} onclick={() => { setViewMode("map"); closeMobileSheet(false); }}><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "地图")}</button>
                     </span>
                     {#if viewMode === "cards"}
                         <span class="lvct-seg" role="group" aria-label="卡片密度">
@@ -2720,6 +2750,8 @@
                 </button>
             {/if}
             <button class="b3-button b3-button--cancel lvct-people__remove" onclick={removeSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchRemoveFromContacts", "从人脉移除")}</button>
+            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || visible.length === 0} onclick={selectVisibleScope}>全选本页 ({visible.length})</button>
+            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || !allFilteredScopeReady || filtered.length === 0} onclick={selectAllFiltered}>全选筛选 ({filtered.length})</button>
             <button class="b3-button b3-button--text" onclick={() => (selectedIds = [])} disabled={batchBusy || batchOrgBusy || exportingSelected} title={batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchCancelSelection", "取消选择")}</button>
             {#if selectionScopePending}<span role="status">{pendingScopeMessage}</span>{/if}
         </div>
@@ -2743,18 +2775,14 @@
                 · 最近互动筛选范围待核实
             {:else if !rosterComplete}
                 · 正在核实完整名册
-            {:else}
-                · 已读取完整名册
             {/if}
         </div>
     {/snippet}
-    <div class="lvct-people__list-context">
-        <div class="lvct-people__actions" role="group" aria-label="选择联系人范围">
-            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || visible.length === 0} title={batchBusy || batchOrgBusy || exportingSelected ? "批量操作进行中，请稍候" : visible.length === 0 ? "当前页没有可选择的联系人" : undefined} onclick={selectVisibleScope}>选择当前页（{visible.length} 人）</button>
-            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || !allFilteredScopeReady || filtered.length === 0} title={batchBusy || batchOrgBusy || exportingSelected ? "批量操作进行中，请稍候" : !allFilteredScopeReady ? "筛选范围待核实，名册与相关资料完整读取后再选择全部筛选" : filtered.length === 0 ? "当前筛选没有联系人" : undefined} onclick={selectAllFiltered}>选择全部筛选（{filtered.length} 人）</button>
+    {#if !loading && !errorText && filtered.length > 0 && (rosterLoadingMore || rosterLoadError || rosterHasMore || queryProjectionIncomplete || recentFiltersPaused || !rosterComplete)}
+        <div class="lvct-people__list-context">
+            {@render rosterProgress()}
         </div>
-        {#if !loading && !errorText && filtered.length > 0}{@render rosterProgress()}{/if}
-    </div>
+    {/if}
     {#if batchResult}<p role="status" tabindex="-1" bind:this={batchResultElement}>{batchResult}</p>{/if}
     {#if batchError && !batchOpen}
         <div class="lvct-form__error" role="alert">批量操作失败：{batchError}</div>
@@ -2836,6 +2864,20 @@
                 </div>
             {/if}
         </div>
+    {:else if viewMode === "map"}
+        <OfflineContactsMap
+            contacts={filtered}
+            {groups}
+            {lastDaysAgoByDocId}
+            notebookId={settings.notebookId}
+            {isMobile}
+            onOpenDetail={(person) => onOpenDetail(person)}
+            onOpenDoc={onOpenPersonDoc}
+            onFilterCity={(city) => {
+                extraFilter = { ...extraFilter, region: city };
+                setViewMode("cards");
+            }}
+        />
     {:else if viewMode === "cards"}
         <div class="lvct-people__cards" bind:this={peopleListElement} tabindex="-1" aria-label="联系人列表">
             {#if virtualized && virtualTopSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualTopSpacer}px`} aria-hidden="true"></div>{/if}
@@ -2907,7 +2949,7 @@
                                     {#if column === "group"}{person.group || "—"}
                                     {:else if column === "phone"}{person.phone || "—"}
                                     {:else if column === "wechat"}{person.wechat || "—"}
-                                    {:else if column === "birthday"}{person.birthday ? formatBirthdayDisplay(person.birthday, person.isLunar) : "—"}
+                                    {:else if column === "birthday"}{person.birthday ? formatBirthdayDisplay(person.birthday, person.isLunar, Boolean(person.lunarLeap)) : "—"}
                                     {:else if column === "recent"}{recentState !== "ready" ? "待核实" : recent[person.docId]?.localDate ?? "—"}
                                     {:else if column === "org"}{profileText(person.profile, "work")}
                                     {:else if column === "school"}{profileText(person.profile, "education")}

@@ -54,13 +54,14 @@
         alive = false;
     });
 
-    // 默认优先展示具有实际偏好、忌口、承诺或谈资的人物
+    // 默认优先展示具有实际偏好、忌口、承诺、谈资或未结人情的人物
     const activeDossiers = $derived(
         allDossiers.filter((d) =>
             d.taboos.length > 0 ||
             d.normalPreferences.length > 0 ||
             d.pendingPromises.length > 0 ||
-            d.topics.length > 0
+            d.topics.length > 0 ||
+            (d.openExchanges?.length ?? 0) > 0
         )
     );
 
@@ -175,6 +176,14 @@
                             </div>
                         </div>
 
+                        <!-- 上次互动摘要 -->
+                        {#if d.lastMetSummary}
+                            <div class="dossier-section">
+                                <span class="section-label">{text("preMeetingLastMetLabel", "上次互动")}</span>
+                                <div class="topic-row">{d.lastMetSummary}</div>
+                            </div>
+                        {/if}
+
                         <!-- 忌口与红线雷区 -->
                         {#if d.taboos.length > 0}
                             <div class="dossier-section">
@@ -225,6 +234,23 @@
                                             {#if p.dueOn}
                                                 <span class="promise-due">({p.dueOn})</span>
                                             {/if}
+                                        </div>
+                                    {/each}
+                                </div>
+                            </div>
+                        {/if}
+
+                        <!-- 未结人情往来 -->
+                        {#if d.openExchanges && d.openExchanges.length > 0}
+                            <div class="dossier-section">
+                                <span class="section-label">{text("preMeetingExchangesLabel", "未结人情往来")}</span>
+                                <div class="promises-list">
+                                    {#each d.openExchanges as ex (ex.id)}
+                                        <div class="promise-row">
+                                            <span class="promise-tag {ex.direction === 'receivable' ? 'they_promised' : 'i_promised'}">
+                                                {ex.direction === "receivable" ? "应收" : "应付"}
+                                            </span>
+                                            <span class="promise-text">{ex.description}{typeof ex.amount === "number" ? ` ¥${ex.amount}` : ""}</span>
                                         </div>
                                     {/each}
                                 </div>

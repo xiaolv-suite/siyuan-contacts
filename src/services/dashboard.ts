@@ -212,20 +212,22 @@ export async function loadDashboard(
     }
     const birthdaysByDocId = new Map(birthdays.map((item) => [item.person.docId, item]));
     const staleByDocId = new Map(staleRemindable.map((info) => [info.person.docId, info]));
-    const annivsByDoc = new Map<string, { id: string; title: string; daysUntil: number; date: string; yearsCount?: number }[]>();
+    const annivsByDoc = new Map<string, { id: string; title: string; daysUntil: number; date: string; yearsCount?: number; remindDaysBefore?: number }[]>();
     for (const [docId, list] of Object.entries(anniversaryStore.anniversaries ?? {})) {
         if (!Array.isArray(list)) continue;
-        const validProjs: { id: string; title: string; daysUntil: number; date: string; yearsCount?: number }[] = [];
+        const validProjs: { id: string; title: string; daysUntil: number; date: string; yearsCount?: number; remindDaysBefore?: number }[] = [];
         for (const item of list) {
             if (item.remindDisabled === true) continue;
             const proj = nextAnniversary(item, now);
-            if (proj && proj.daysUntil >= 0 && proj.daysUntil <= (item.remindDaysBefore ?? 7)) {
+            const remindDaysBefore = item.remindDaysBefore ?? 7;
+            if (proj && proj.daysUntil >= 0 && proj.daysUntil <= remindDaysBefore) {
                 validProjs.push({
                     id: item.id,
                     title: item.title,
                     daysUntil: proj.daysUntil,
                     date: toLocalDateKey(proj.nextDate),
                     yearsCount: proj.yearsCount,
+                    remindDaysBefore,
                 });
             }
         }

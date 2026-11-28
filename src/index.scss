@@ -17452,6 +17452,563 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 }
 
+/* ========================================================================= */
+/* v3 清晰化重构 & 离线人脉地图样式（双主题自适应） */
+/* ========================================================================= */
+
+.lvct-dash__workspace-split {
+    display: grid;
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.lvct-dash__workspace-main,
+.lvct-dash__workspace-rail {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.lvct-dash__queue-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 2px 0 10px;
+}
+
+.lvct-dash__row-quick-ops {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.lvct-dash__rail-quick {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    h3 {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--lvct-text-1);
+    }
+}
+
+.lvct-dash__rail-types {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.lvct-dash__rail-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.lvct-people__mobile-subnav {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    overflow-x: auto;
+    padding: 2px 0 6px;
+    scrollbar-width: none;
+}
+
+.lvct-person-card__mobile-trail {
+    min-width: 34px !important;
+    min-height: 34px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: var(--lvct-text-2);
+    text-decoration: none;
+}
+
+.lvct-detail__premeeting-glance {
+    padding: 12px 14px;
+    border-radius: var(--lvct-r-card, 10px);
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-canvas, var(--lvct-bg-surface));
+}
+
+.lvct-detail__brief-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.lvct-detail__brief-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.5;
+
+    b {
+        flex: 0 0 auto;
+        font-size: 11.5px;
+        color: var(--lvct-text-3);
+        font-weight: 600;
+        min-width: 56px;
+    }
+
+    span {
+        color: var(--lvct-text-1);
+        min-width: 0;
+        word-break: break-word;
+    }
+}
+
+.lvct-detail__group-card {
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 10px);
+    background: var(--lvct-bg-surface);
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.lvct-detail__group-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    background: var(--lvct-bg-surface);
+    border-bottom: 1px solid transparent;
+
+    b {
+        font-size: 13.5px;
+        font-weight: 650;
+        color: var(--lvct-text-1);
+    }
+}
+
+.lvct-detail__group-card[open] > .lvct-detail__group-summary {
+    border-bottom-color: var(--lvct-border-hairline);
+}
+
+.lvct-detail__group-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.lvct-detail__memory-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.lvct-detail__enable-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding-top: 8px;
+    border-top: 1px dashed var(--lvct-border-subtle);
+
+    .b3-chip {
+        cursor: pointer;
+    }
+}
+
+.lvct-person-edit__accordion {
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 10px);
+    background: var(--lvct-bg-surface);
+    margin-top: 10px;
+}
+
+.lvct-person-edit__accordion-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lvct-text-1);
+}
+
+.lvct-person-edit__accordion-body {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--lvct-border-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* 离线人脉地图组件 */
+.lvct-offline-map {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 440px;
+    height: 100%;
+    color: var(--lvct-text-1);
+}
+
+.lvct-offline-map__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 10px);
+    background: var(--lvct-bg-surface);
+}
+
+.lvct-offline-map__perspectives,
+.lvct-offline-map__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.lvct-offline-map__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: var(--lv-r-pill, 9999px);
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-canvas, transparent);
+    color: var(--lvct-text-2);
+    cursor: pointer;
+    transition: background var(--lvct-dur-fast) var(--lvct-ease), color var(--lvct-dur-fast) var(--lvct-ease), border-color var(--lvct-dur-fast) var(--lvct-ease);
+
+    &.is-active {
+        background: var(--lvct-accent);
+        border-color: var(--lvct-accent);
+        color: #ffffff;
+    }
+
+    &.is-warn {
+        background: color-mix(in srgb, var(--lvct-warn, #d97706) 14%, transparent);
+        border-color: var(--lvct-warn, #d97706);
+        color: var(--lvct-warn, #d97706);
+    }
+}
+
+.lvct-offline-map__group-select {
+    font-size: 12px;
+    min-height: 28px;
+}
+
+.lvct-offline-map__stats-text {
+    font-size: 12px;
+    color: var(--lvct-text-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.lvct-offline-map__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 12px;
+    min-height: 400px;
+    flex: 1 1 auto;
+}
+
+.lvct-offline-map__stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lvct-map-canvas {
+    position: relative;
+    width: 100%;
+    height: 440px;
+    border-radius: var(--lvct-r-card, 10px);
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-canvas, #f4f6fa);
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+
+    &.is-dragging {
+        cursor: grabbing;
+    }
+}
+
+.lvct-map-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    user-select: none;
+}
+
+.lvct-map-province {
+    transition: fill var(--lvct-dur-fast) var(--lvct-ease);
+
+    &:hover {
+        fill: var(--lvct-bg-hover);
+    }
+}
+
+.lvct-map-bubble {
+    cursor: pointer;
+    outline: none;
+}
+
+.lvct-map-zoom-ctrls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lvct-map-zoom-btn {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 8px;
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-1);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--lvct-bg-hover);
+    }
+}
+
+.lvct-map-hint {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    font-size: 11px;
+    color: var(--lvct-text-3);
+    background: color-mix(in srgb, var(--lvct-bg-surface) 88%, transparent);
+    padding: 2px 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lvct-offline-map__overseas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 8px;
+    background: var(--lvct-bg-surface);
+}
+
+.lvct-offline-map__overseas-label {
+    font-size: 12px;
+    color: var(--lvct-text-3);
+}
+
+.lvct-offline-map__drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 10px);
+    background: var(--lvct-bg-surface);
+    max-height: 490px;
+    min-width: 0;
+}
+
+.lvct-offline-map__drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+
+    h4 {
+        margin: 0 0 2px;
+        font-size: 14px;
+        font-weight: 650;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    p {
+        margin: 0;
+    }
+}
+
+.lvct-offline-map__count-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: var(--lv-r-pill, 9999px);
+    background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
+    color: var(--lvct-accent);
+}
+
+.lvct-offline-map__nearby {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.lvct-offline-map__nearby-chip {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: var(--lv-r-pill, 9999px);
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-canvas, transparent);
+    color: var(--lvct-text-2);
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent);
+    }
+}
+
+.lvct-offline-map__people {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+}
+
+.lvct-offline-map__person-card {
+    padding: 8px 10px;
+    border: 1px solid var(--lvct-border-hairline);
+    border-radius: 8px;
+    background: var(--lvct-bg-canvas, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    &.is-active {
+        border-color: var(--lvct-accent);
+        background: color-mix(in srgb, var(--lvct-accent) 6%, var(--lvct-bg-surface));
+    }
+}
+
+.lvct-offline-map__person-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.lvct-offline-map__person-name {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lvct-text-1);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    text-align: left;
+
+    &:hover {
+        color: var(--lvct-accent);
+    }
+}
+
+.lvct-offline-map__person-badges {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.lvct-offline-map__person-sub {
+    font-size: 11.5px;
+    color: var(--lvct-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lvct-offline-map__person-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.lvct-offline-map__drawer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--lvct-border-hairline);
+}
+
+.lvct-offline-map__doc-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lvct-offline-map__state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 220px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--lvct-text-3);
+}
+
+@media (max-width: 900px) {
+    .lvct-dash__workspace-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lvct-offline-map__body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lvct-map-canvas {
+        height: 300px;
+    }
+
+    .lvct-offline-map__drawer {
+        max-height: none;
+    }
+}
+
 /* 打印与导出 PDF 时隐藏人脉文档条及各类浮层（仅作用于 lvct-* 自有类，严禁污染宿主元素） */
 @media print {
     .lvct-strip,

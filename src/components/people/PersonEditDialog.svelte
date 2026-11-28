@@ -3,8 +3,7 @@
     import { retryContactFields, updateContactFields } from "../../services/contacts";
     import type { ContactWriteReport, WritableContactField } from "../../domain/contact-write.ts";
     import { changedContactWriteFields } from "../../domain/contact-write.ts";
-    import type { ContactDraft } from "../../domain/person";
-    import type { ContactSummary } from "../../domain/person";
+    import { validateDraft, type ContactDraft, type ContactSummary } from "../../domain/person";
     import type { ContactsSettings } from "../../domain/model";
     import { isValidMembershipPeriod, isValidOrgStatusLabel, isValidOrgMembershipNote, orgMembershipStatusLabel } from "../../domain/org-membership";
     import type { OrgAffiliationKind, OrgMembership, OrgMembershipPatch, OrgMembershipStatus } from "../../domain/org-membership";
@@ -80,6 +79,7 @@
         website: person.website,
         birthday: person.birthday,
         isLunar: person.isLunar,
+        lunarLeap: Boolean(person.lunarLeap),
         group: person.group,
         tags: [...person.tags],
     }));
@@ -193,11 +193,19 @@
         if (!value.name.trim()) errors.push({ field: "name", message: "姓名不能为空" });
         if (value.email.trim() && !/^\S+@\S+\.\S+$/.test(value.email.trim())) errors.push({ field: "email", message: "邮箱格式不正确" });
         if (value.birthday.trim()) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(value.birthday.trim())) errors.push({ field: "birthday", message: "生日日期格式不正确" });
-            else {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value.birthday.trim())) {
+                errors.push({ field: "birthday", message: "生日日期格式不正确" });
+            } else if (typeof validateDraft === "function") {
+                const domainErrors = validateDraft(value, ["birthday", "isLunar", "lunarBirthday"]);
+                for (const msg of domainErrors) {
+                    errors.push({ field: "birthday", message: msg });
+                }
+            } else {
                 const [year, month, day] = value.birthday.split("-").map(Number);
                 const date = new Date(year, month - 1, day);
-                if (!value.isLunar && (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day)) errors.push({ field: "birthday", message: "生日不是有效日期" });
+                if (!value.isLunar && (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day)) {
+                    errors.push({ field: "birthday", message: "生日不是有效日期" });
+                }
             }
         }
         return errors;
@@ -787,20 +795,97 @@
 
 <div class="lvct-form" bind:this={formRoot}>
     <div class="lvct-form__toolbar">
-        <button type="button" class="b3-button b3-button--text lvct-form__toolbar-btn" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (quickFillOpen = true)} disabled={running}>
+        <button type="button" class="b3-button b3-button--text lvct-form__toolbar-btn" onclick={() => (quickFillOpen = true)} disabled={running}>
             <ClipboardPaste size={14} strokeWidth={1.6} />{text("qfOpen", "粘贴并识别")}
         </button>
     </div>
-    {#if profileSupported}
-        <section class="lvct-detail__section lvct-person-edit__profile" aria-labelledby="lvct-person-edit-profile-title" bind:this={profileSection}>
-            <div class="lvct-detail__section-head">
-                <div>
-                    <h4 id="lvct-person-edit-profile-title">{person.isSelf ? "组织归属" : "组织归属与我的关系"}</h4>
-                    <p class="ft__smaller ft__on-surface">{person.isSelf
-        ? "可添加多个家庭、工作单位、学校或其他组织；离职、毕业和自定义状态都会保留历史。"
-        : "可直接填写关系称谓，也可添加多个家庭、工作单位、学校或其他组织；每段经历独立保存。"}</p>
+
+    <!-- 第 1 组：核心联系与身份（高频字段置顶默认展开） -->
+    <div class="lvct-form__grid">
+        <label class="lvct-form__item">
+            <span>{text("formPhone", "电话")}</span>
+            <input class="b3-text-field fn__block" type="tel" bind:value={draft.phone} disabled={running} />
+        </label>
+        <label class="lvct-form__item">
+            <span>{text("formWechat", "微信")}</span>
+            <input class="b3-text-field fn__block" type="text" bind:value={draft.wechat} disabled={running} />
+        </label>
+        <label class="lvct-form__item">
+            <span>{text("formEmail", "邮箱")}</span>
+            <input class="b3-text-field fn__block" type="email" bind:this={emailInput} bind:value={draft.email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "lvct-person-edit-email-error" : undefined} oninput={() => clearFieldError("email")} disabled={running} />
+            {#if fieldErrors.email}<small id="lvct-person-edit-email-error" class="lvct-form__error" role="alert">{fieldErrors.email}</small>{/if}
+        </label>
+        <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={running} />
+        <div class="lvct-form__item" bind:this={birthdayField}>
+            <span>{text("formBirthday", "生日")}</span>
+            <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} invalid={Boolean(fieldErrors.birthday)} describedBy={fieldErrors.birthday ? "lvct-person-edit-birthday-error" : undefined} disabled={running} onValueChange={(value) => { draft.birthday = value; clearFieldError("birthday"); }} onModeChange={(isLunar) => { draft.isLunar = isLunar; clearFieldError("birthday"); }} onLeapChange={(lunarLeap) => { draft.lunarLeap = lunarLeap; clearFieldError("birthday"); }} />
+            {#if fieldErrors.birthday}<small id="lvct-person-edit-birthday-error" class="lvct-form__error" role="alert">{fieldErrors.birthday}</small>{/if}
+        </div>
+        <label class="lvct-form__item">
+            <span style="display: flex; align-items: center; justify-content: space-between;">
+                <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
+                {#if suggestedTags.length > 0}
+                    <button
+                        type="button"
+                        class="b3-button b3-button--text b3-button--small"
+                        style="padding: 0 8px; font-size: 11px; color: var(--lv-brand, #ea580c);"
+                        onclick={applyAllSuggestedTags}
+                        title="一键追加全部推断画像标签"
+                    >+ 采纳全部建议标签</button>
+                {/if}
+            </span>
+            <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={running} />
+            {#if suggestedTags.length > 0}
+                <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
+                    <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
+                        <Sparkles size={11} strokeWidth={1.6} /> 智能推断建议：
+                    </span>
+                    {#each suggestedTags as stag}
+                        <button
+                            type="button"
+                            class="b3-chip font-size-11"
+                            style="cursor: pointer;"
+                            title={`点击将「${stag}」追加到标签`}
+                            onclick={() => appendSuggestedTag(stag)}
+                        >+ {stag}</button>
+                    {/each}
                 </div>
-            </div>
+            {/if}
+        </label>
+    </div>
+
+    <!-- 第 2 组：地区与个人网站（默认折叠，有脏改或按需点开） -->
+    <details class="lvct-person-edit__accordion" open={locationsDirty || Boolean(draft.website.trim())}>
+        <summary class="lvct-person-edit__accordion-summary">
+            <span>常住地、籍贯与个人网站</span>
+            <small class="ft__smaller ft__on-surface">
+                {[residentDraft?.cityName || residentDraft?.rawText, hometownDraft?.cityName || hometownDraft?.rawText, draft.website.trim() ? "已设网址" : ""].filter(Boolean).join(" · ") || "选填"}
+            </small>
+        </summary>
+        <div class="lvct-person-edit__accordion-body">
+            <label class="lvct-form__item">
+                <span>{text("formWebsite", "网站")}</span>
+                <input class="b3-text-field fn__block" type="url" bind:value={draft.website} disabled={running} />
+            </label>
+            {#if onSaveLocations}
+                <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
+                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} disabled={running} onChange={(next) => (residentDraft = next)} />
+                    <RegionPicker kind="hometown" label="籍贯 / 老家" value={hometownDraft} disabled={running} onChange={(next) => (hometownDraft = next)} />
+                </div>
+            {/if}
+        </div>
+    </details>
+
+    <!-- 第 3 组：组织归属与我的关系（折叠后置，取消独立保存按钮，由底部主「保存」统一事务提交） -->
+    {#if profileSupported}
+        <details class="lvct-person-edit__accordion lvct-person-edit__profile" open={orgDrafts.length > 0 || Boolean(profileError) || Boolean(removingOrgDocId)} bind:this={profileSection}>
+            <summary class="lvct-person-edit__accordion-summary">
+                <span id="lvct-person-edit-profile-title">{person.isSelf ? "组织归属" : "组织归属与我的关系"}</span>
+                <small class="ft__smaller ft__on-surface">
+                    {orgMemberships.length > 0 ? `已登记 ${orgMemberships.length} 段经历` : "选填"}
+                </small>
+            </summary>
+            <div class="lvct-person-edit__accordion-body">
             {#if profileLoading}
                 <p role="status">正在读取可编辑资料…</p>
             {:else}
@@ -819,14 +904,14 @@
                         <div class="lvct-person-edit__org-confirm" role="alertdialog" aria-modal="false" aria-label="取消组织经历" tabindex="-1" bind:this={organizationRemovalPanel}
                             onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); keepOrganizationDraft(); } }}>
                             <p>取消选择「{pendingOrg?.name ?? removingOrgDocId}」将丢失已填写的组织资料。</p>
-                            <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={keepOrganizationDraft}>保留经历</button>
-                            <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={confirmRemoveOrganizationDraft}>确认移除这条经历</button>
+                            <button type="button" class="b3-button b3-button--cancel" onclick={keepOrganizationDraft}>保留经历</button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={confirmRemoveOrganizationDraft}>确认移除这条经历</button>
                         </div>
                     {/if}
                     {#each orgDrafts as entry (entry.orgDocId)}
                         <div class="lvct-person-edit__org-draft" data-org-doc-id={entry.orgDocId} oninput={() => { entry.error = ""; entry.errorField = undefined; }} onchange={() => { entry.error = ""; entry.errorField = undefined; }}>
                             <div class="lvct-person-edit__org-draft-head"><strong>{entry.name}</strong>
-                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={`${entry.attempted ? "放弃本地草稿" : "取消选择"}${entry.name}`} disabled={profileBusy} onclick={() => discardOrgDraft(entry)}>{entry.attempted ? "放弃本地草稿" : "取消选择"}</button>
+                                <button type="button" class="b3-button b3-button--text" aria-label={`${entry.attempted ? "放弃本地草稿" : "取消选择"}${entry.name}`} disabled={profileBusy} onclick={() => discardOrgDraft(entry)}>{entry.attempted ? "放弃本地草稿" : "取消选择"}</button>
                             </div>
                             <div class="lvct-form__grid">
                                 <label class="lvct-form__item"><span>归属分类</span><select class="b3-select fn__block" bind:value={entry.affiliationKind} disabled={profileBusy || Boolean(entry.attempted)}><option value="work">工作单位</option><option value="education">学校</option><option value="family">家庭</option><option value="unspecified">其他组织</option></select></label>
@@ -845,7 +930,7 @@
                             </details>
                             {#if entry.error}<p class="lvct-form__error lvct-person-edit__org-error" id={`lvct-org-draft-error-${entry.orgDocId}`} tabindex="-1" role="alert">{entry.error}</p>{/if}
                             {#if entry.archived}<p class="ft__smaller ft__on-surface">组织已归档，只能补录历史经历。</p>{/if}
-                            {#if entry.attempted}<p class="ft__smaller ft__on-surface">原输入已保留，请点击“保存组织与称谓”核实并重试；已确认的经历不会重复添加。</p>{/if}
+                            {#if entry.attempted}<p class="ft__smaller ft__on-surface">原输入已保留，请点击底部“保存”核实并重试；已确认的经历不会重复添加。</p>{/if}
                         </div>
                     {/each}
                     {#if orgMemberships.length > 0}
@@ -865,9 +950,9 @@
                                         {#if membership.joinedOn || membership.leftOn}<span class="ft__smaller ft__on-surface"> · {membership.joinedOn || "未知"} – {membership.leftOn || "至今"}</span>{/if}
                                         {#if membership.note}<span class="ft__smaller ft__on-surface" title={membership.note}> · {membership.note}</span>{/if}
                                     </div>
-                                    {#if onUpdateOrgMembership}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => startEditMembership(membership)} disabled={profileBusy || profileLoading || membership.removed}>编辑</button>{/if}
-                                    {#if !membership.removed}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => addOrgDraft({ docId: membership.orgDocId, name: membership.orgName, archived: membership.archived }, true)} disabled={profileBusy || profileLoading || selectedOrgIds.includes(membership.orgDocId)}>补录历史</button>{/if}
-                                    {#if onRemoveOrgMembership}<button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void removeMembership(membership)} disabled={profileBusy || profileLoading || membership.removed || removingMembershipId === membership.id}>删除</button>{/if}
+                                    {#if onUpdateOrgMembership}<button type="button" class="b3-button b3-button--text" onclick={() => startEditMembership(membership)} disabled={profileBusy || profileLoading || membership.removed}>编辑</button>{/if}
+                                    {#if !membership.removed}<button type="button" class="b3-button b3-button--text" onclick={() => addOrgDraft({ docId: membership.orgDocId, name: membership.orgName, archived: membership.archived }, true)} disabled={profileBusy || profileLoading || selectedOrgIds.includes(membership.orgDocId)}>补录历史</button>{/if}
+                                    {#if onRemoveOrgMembership}<button type="button" class="b3-button b3-button--cancel" onclick={() => void removeMembership(membership)} disabled={profileBusy || profileLoading || membership.removed || removingMembershipId === membership.id}>删除</button>{/if}
                                     {#if membership.removed}<span class="ft__smaller ft__on-surface">组织已移除；恢复组织后才能维护这段经历。</span>{/if}
                                 </div>
                                 {#if editingMembershipId === membership.id}
@@ -880,7 +965,7 @@
                                         <label class="lvct-form__item"><span>职位/身份</span><input class="b3-text-field fn__block" bind:value={editingOrgTitle} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
                                         <label class="lvct-form__item"><span>开始日期</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgJoinedOn} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
                                         <label class="lvct-form__item"><span>结束日期</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgLeftOn} disabled={profileBusy || Boolean(editingAttemptedInput) || editingOrgStatus === "active"} /></label>
-                                        <div class="lvct-form__actions"><button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void saveEditMembership()} disabled={profileBusy}>保存</button><button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={cancelEditMembership} disabled={profileBusy}>取消</button></div>
+                                        <div class="lvct-form__actions"><button type="button" class="b3-button b3-button--text" onclick={() => void saveEditMembership()} disabled={profileBusy}>保存</button><button type="button" class="b3-button b3-button--cancel" onclick={cancelEditMembership} disabled={profileBusy}>取消</button></div>
                                     </div>
                                 {/if}
                             {/each}
@@ -893,79 +978,14 @@
                 {#if recoveredMemberships.length}<p role="status">已重读核实：{recoveredMemberships.join("、")}。成员事实已保留；双链状态请到设置 → 数据与字段 → 组织成员双链核对。</p>{/if}
                 {#if profileError}
                     <p class="lvct-form__error" role="alert">{profileError}</p>
-                    <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void loadProfileEditor(true)} disabled={profileBusy || profileLoading}>
+                    <button type="button" class="b3-button b3-button--outline" onclick={() => void loadProfileEditor(true)} disabled={profileBusy || profileLoading}>
                         {profileLoading ? "重新读取中…" : "重新读取资料"}
                     </button>
                 {/if}
                 {#if profileMessage}<p role="status">{profileMessage}</p>{/if}
-                <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void saveProfileEditor()} disabled={profileBusy || creatingOrganization || running || Boolean(removingOrgDocId) || !profileDirty}>
-                    {profileBusy ? "保存资料中…" : "保存组织与称谓"}
-                </button>
             {/if}
-        </section>
-    {/if}
-    <div class="lvct-form__grid">
-        <label class="lvct-form__item">
-            <span>{text("formPhone", "电话")}</span>
-            <input class="b3-text-field fn__block" type="tel" bind:value={draft.phone} disabled={running} />
-        </label>
-        <label class="lvct-form__item">
-            <span>{text("formWechat", "微信")}</span>
-            <input class="b3-text-field fn__block" type="text" bind:value={draft.wechat} disabled={running} />
-        </label>
-        <label class="lvct-form__item">
-            <span>{text("formEmail", "邮箱")}</span>
-            <input class="b3-text-field fn__block" type="email" bind:this={emailInput} bind:value={draft.email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "lvct-person-edit-email-error" : undefined} oninput={() => clearFieldError("email")} disabled={running} />
-            {#if fieldErrors.email}<small id="lvct-person-edit-email-error" class="lvct-form__error" role="alert">{fieldErrors.email}</small>{/if}
-        </label>
-        <label class="lvct-form__item">
-            <span>{text("formWebsite", "网站")}</span>
-            <input class="b3-text-field fn__block" type="url" bind:value={draft.website} disabled={running} />
-        </label>
-        <div class="lvct-form__item" bind:this={birthdayField}>
-            <span>{text("formBirthday", "生日")}</span>
-            <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} invalid={Boolean(fieldErrors.birthday)} describedBy={fieldErrors.birthday ? "lvct-person-edit-birthday-error" : undefined} disabled={running} onValueChange={(value) => { draft.birthday = value; clearFieldError("birthday"); }} onModeChange={(isLunar) => { draft.isLunar = isLunar; clearFieldError("birthday"); }} />
-            {#if fieldErrors.birthday}<small id="lvct-person-edit-birthday-error" class="lvct-form__error" role="alert">{fieldErrors.birthday}</small>{/if}
-        </div>
-        <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={running} />
-        <label class="lvct-form__item">
-            <span style="display: flex; align-items: center; justify-content: space-between;">
-                <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
-                {#if suggestedTags.length > 0}
-                    <button
-                        type="button"
-                        class="b3-button b3-button--text b3-button--small"
-                        style="padding: 0 8px; font-size: 11px; color: var(--lv-brand, #ea580c); border-radius: var(--lv-r-pill, 9999px);"
-                        onclick={applyAllSuggestedTags}
-                        title="一键追加全部推断画像标签"
-                    >+ 采纳全部建议标签</button>
-                {/if}
-            </span>
-            <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={running} />
-            {#if suggestedTags.length > 0}
-                <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
-                    <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
-                        <Sparkles size={11} strokeWidth={1.6} /> 智能推断建议：
-                    </span>
-                    {#each suggestedTags as stag}
-                        <button
-                            type="button"
-                            class="b3-chip font-size-11"
-                            style="cursor: pointer; border-radius: var(--lv-r-pill, 9999px);"
-                            title={`点击将「${stag}」追加到标签`}
-                            onclick={() => appendSuggestedTag(stag)}
-                        >+ {stag}</button>
-                    {/each}
-                </div>
-            {/if}
-        </label>
-    </div>
-
-    {#if onSaveLocations}
-        <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-card, 12px);">
-            <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} disabled={running} onChange={(next) => (residentDraft = next)} />
-            <RegionPicker kind="hometown" label="籍贯 / 老家" value={hometownDraft} disabled={running} onChange={(next) => (hometownDraft = next)} />
-        </div>
+            </div>
+        </details>
     {/if}
 
     {#if errorText}
@@ -974,11 +994,11 @@
     {/if}
 
     <div class="lvct-form__actions">
-        <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onClose)} disabled={running}>{text("formCancel", "取消")}</button>
+        <button class="b3-button b3-button--cancel" onclick={() => guardedClose(onClose)} disabled={running}>{text("formCancel", "取消")}</button>
         {#if failedFields.length > 0}
-            <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={retryFailed} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>{text("formRetryFailed", "核实并重试未完成字段")}</button>
+            <button class="b3-button b3-button--outline" onclick={retryFailed} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>{text("formRetryFailed", "核实并重试未完成字段")}</button>
         {/if}
-        <button class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" onclick={submit} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>
+        <button class="b3-button b3-button--primary" onclick={submit} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>
             {running ? text("formSaving", "保存中…") : text("formSave", "保存")}
         </button>
     </div>

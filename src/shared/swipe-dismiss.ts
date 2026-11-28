@@ -31,10 +31,10 @@ export function swipeDismiss(node: HTMLElement, options: SwipeDismissOptions) {
         const touch = getTouch(event);
         if (!touch) return;
 
-        // 表单输入与软键盘状态豁免：触摸目标是输入表单或焦点处于输入状态时，严禁抢夺手势触发关闭
+        // 表单输入、地图画布与软键盘状态豁免：触摸目标是输入表单、离线地图画布或焦点处于输入状态时，严禁抢夺手势触发关闭
         const target = event.target as HTMLElement | null;
         if (target && typeof target.closest === "function") {
-            if (target.closest("input, textarea, select, [contenteditable='true'], form, .b3-text-field")) {
+            if (target.closest("input, textarea, select, [contenteditable='true'], form, .b3-text-field, .lvct-map-canvas")) {
                 return;
             }
         }

@@ -101,11 +101,12 @@
     const views: readonly { id: ViewId; label: string; shortLabel: string; enabled: boolean }[] = $derived(
         isMobile
             ? [
-                { id: "home", label: text("navHome", "首页"), shortLabel: text("navHome", "首页"), enabled: true },
-                { id: "people", label: text("navPeople", "联系人"), shortLabel: text("navPeople", "联系人"), enabled: true },
+                { id: "home", label: text("navHome", "今日"), shortLabel: text("navHome", "今日"), enabled: true },
+                { id: "people", label: text("navPeople", "人脉"), shortLabel: text("navPeople", "人脉"), enabled: true },
+                { id: "graph", label: text("navGraph", "图谱"), shortLabel: text("navGraphShort", "图谱"), enabled: true },
             ]
             : [
-                { id: "home", label: text("navHome", "首页"), shortLabel: text("navHome", "首页"), enabled: true },
+                { id: "home", label: text("navHome", "今日"), shortLabel: text("navHome", "首页"), enabled: true },
                 { id: "people", label: text("navPeople", "联系人"), shortLabel: text("navPeople", "联系人"), enabled: true },
                 { id: "graph", label: text("navGraph", "关系图谱"), shortLabel: text("navGraphShort", "关系图"), enabled: true },
                 { id: "orgs", label: text("navOrganizations", "组织"), shortLabel: text("navOrganizations", "组织"), enabled: true },
@@ -893,6 +894,7 @@
                     onPreferencesChange={savePreferences}
                     {onOpenPersonDoc}
                     onOpenGraphPerson={openGraphPerson}
+                    onOpenOrgs={() => void selectView("orgs")}
                     onLoadOrgCandidates={async () => (await facade.listOrganizations()).map((org) => ({ docId: org.docId, name: org.name, archived: org.archived }))}
                     onCreateOrganization={openCreateOrganizationForContact}
                     onAddOrgMembership={(personDocId, orgDocId, extra) => facade.addOrganizationMember(orgDocId, personDocId, extra)}

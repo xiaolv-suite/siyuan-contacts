@@ -5,7 +5,7 @@
 
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
-import type { ContactDraft } from "../domain/person.ts";
+import { formatLunarBirthdayAttr, LUNAR_BIRTHDAY_ATTR, type ContactDraft } from "../domain/person.ts";
 import {
     resolveMergePlan,
     validateMergePlan,
@@ -18,6 +18,7 @@ import { addRelation } from "./relations.ts";
 import { removeContactToTrash } from "./trash.ts";
 import { emitDataChanged } from "../libs/data-events.ts";
 import { saveJsonVerified, withStoreLock } from "../data/storage.ts";
+import { withDocLock } from "../libs/lv-notice-kit.ts";
 import { INTERACTION_STORAGE_KEY, loadInteractionStoreStrict } from "../data/interactions.ts";
 import { FOLLOW_UP_STORAGE_KEY, loadFollowUpStoreStrict } from "../data/followups.ts";
 import { TOPICS_STORAGE_KEY, loadTopicsStoreStrict } from "../data/topics.ts";
@@ -41,6 +42,20 @@ import { PERSON_ORIGIN_STORAGE_KEY, loadPersonOriginStoreStrict } from "../data/
 import { RELATIONSHIP_LABEL_STORAGE_KEY, loadRelationshipLabelStore } from "../data/person-relationship-labels.ts";
 import { OCCASIONS_STORAGE_KEY, loadOccasionStoreStrict } from "../data/occasions.ts";
 import { setBlockAttrs } from "../api/blocks.ts";
+import { queryBlockIal } from "../api/sql-coalescer.ts";
+import { organizationIalAttributes } from "../domain/organization-operations.ts";
+import { normalizeChannels, type ContactChannel } from "../domain/person-channels.ts";
+import { normalizePhoneKey } from "../domain/duplicate-check.ts";
+import {
+    LEGACY_LOCATIONS_ATTR,
+    LOCATIONS_ATTR,
+    normalizeContactLocations,
+    parseContactLocationsAttr,
+    serializeContactLocationsAttr,
+    type ContactLocations,
+} from "../domain/china-regions.ts";
+import { loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection } from "./doc-section.ts";
+import { loadPersonFields, savePersonFields } from "./person-fields.ts";
 
 export interface ExecuteMergeResult {
     primaryDocId: string;
@@ -67,6 +82,12 @@ export interface ExecuteMergeResult {
         origins: number;
         relationshipLabels: number;
         occasions: number;
+        channels: number;
+        locations: number;
+        facts: number;
+        personFields: number;
+        avatar: number;
+        businessCard: number;
     };
 }
 
@@ -125,6 +146,12 @@ export async function executeContactMerge(
         origins: 0,
         relationshipLabels: 0,
         occasions: 0,
+        channels: 0,
+        locations: 0,
+        facts: 0,
+        personFields: 0,
+        avatar: 0,
+        businessCard: 0,
     };
 
     // 2. 迁移互动事件（interaction-events.json）
@@ -666,6 +693,205 @@ export async function executeContactMerge(
         }
     } catch (relErr) {
         console.warn("[LvContacts] 迁移次人物 AV 双向关联时出现异常:", relErr);
+    }
+
+    // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、事实要点、补充资料、头像、名片、农历生日）
+    let mergedChannelsForDocSync: ContactChannel[] | null = null;
+    try {
+        const decodeChannels = (ialStr: string | null | undefined): ContactChannel[] => {
+            if (!ialStr) return [];
+            let attrs: Record<string, string> = {};
+            try { attrs = organizationIalAttributes(ialStr); } catch {}
+            const raw = attrs["custom-lvct-channels"]
+                ?? ialStr.match(/custom-lvct-channels="([^"]*)"/)?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+            if (!raw) return [];
+            try { return normalizeChannels(JSON.parse(decodeURIComponent(raw))); } catch {}
+            try { return normalizeChannels(JSON.parse(raw)); } catch {}
+            return [];
+        };
+        const decodeLocations = (ialStr: string | null | undefined): ContactLocations => {
+            if (!ialStr) return {};
+            let attrs: Record<string, string> = {};
+            try { attrs = organizationIalAttributes(ialStr); } catch {}
+            const raw = attrs[LOCATIONS_ATTR] || attrs[LEGACY_LOCATIONS_ATTR]
+                || ialStr.match(new RegExp(`${LOCATIONS_ATTR}="([^"]*)"`))?.[1]
+                || ialStr.match(new RegExp(`${LEGACY_LOCATIONS_ATTR}="([^"]*)"`))?.[1];
+            return raw ? parseContactLocationsAttr(raw.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) : {};
+        };
+        const parseAttrs = (ialStr: string | null | undefined): Record<string, string> => {
+            if (!ialStr) return {};
+            try { return organizationIalAttributes(ialStr); } catch { return {}; }
+        };
+
+        const [priIal, secIal] = await Promise.all([
+            queryBlockIal(primary.docId).catch(() => null),
+            queryBlockIal(secondary.docId).catch(() => null),
+        ]);
+        const priAttrs = parseAttrs(priIal);
+        const secAttrs = parseAttrs(secIal);
+
+        let priChannels = decodeChannels(priIal);
+        if (priChannels.length === 0) {
+            priChannels = await loadChannelsFromDoc(primary.docId).catch(() => []);
+        }
+        let secChannels = decodeChannels(secIal);
+        if (secChannels.length === 0) {
+            secChannels = await loadChannelsFromDoc(secondary.docId).catch(() => []);
+        }
+        // 将次人物的 AV 主手机号/微信/邮箱/网址也视为可迁移渠道，避免仅存在 AV 字段的副信息丢失
+        const secSynthetic: ContactChannel[] = [...secChannels];
+        if (secondary.phone?.trim()) secSynthetic.push({ id: "sec-av-phone", type: "phone", label: "手机", value: secondary.phone.trim() });
+        if (secondary.wechat?.trim()) secSynthetic.push({ id: "sec-av-wechat", type: "wechat", label: "微信", value: secondary.wechat.trim() });
+        if (secondary.email?.trim()) secSynthetic.push({ id: "sec-av-email", type: "email", label: "邮箱", value: secondary.email.trim() });
+        if (secondary.website?.trim()) secSynthetic.push({ id: "sec-av-web", type: "social", label: "个人网站", value: secondary.website.trim() });
+
+        const channelDedupeKey = (ch: ContactChannel): string => {
+            if (ch.type === "phone" || ch.type === "landline") {
+                const nk = normalizePhoneKey(ch.value);
+                return `phone:${nk || ch.value.trim().toLowerCase()}`;
+            }
+            return `${ch.type}:${ch.value.trim().toLowerCase()}`;
+        };
+        const seenChannelKeys = new Set<string>(priChannels.map(channelDedupeKey));
+        if (draft.phone?.trim()) seenChannelKeys.add(`phone:${normalizePhoneKey(draft.phone) || draft.phone.trim().toLowerCase()}`);
+        if (draft.wechat?.trim()) seenChannelKeys.add(`wechat:${draft.wechat.trim().toLowerCase()}`);
+        if (draft.email?.trim()) seenChannelKeys.add(`email:${draft.email.trim().toLowerCase()}`);
+        if (draft.website?.trim()) seenChannelKeys.add(`social:${draft.website.trim().toLowerCase()}`);
+
+        const mergedChannels = [...priChannels];
+        for (const ch of secSynthetic) {
+            const key = channelDedupeKey(ch);
+            if (!seenChannelKeys.has(key)) {
+                seenChannelKeys.add(key);
+                mergedChannels.push({ ...ch, isPrimary: false });
+                migrated.channels += 1;
+            }
+        }
+
+        const priLocs = decodeLocations(priIal);
+        const secLocs = decodeLocations(secIal);
+        const nextLocs: ContactLocations = { ...priLocs };
+        let locsChanged = false;
+        if (!nextLocs.resident && secLocs.resident) {
+            nextLocs.resident = secLocs.resident;
+            locsChanged = true;
+            migrated.locations += 1;
+        }
+        if (!nextLocs.hometown && secLocs.hometown) {
+            nextLocs.hometown = secLocs.hometown;
+            locsChanged = true;
+            migrated.locations += 1;
+        }
+
+        const attrsToWrite: Record<string, string> = {};
+        if (migrated.channels > 0) {
+            attrsToWrite["custom-lvct-channels"] = encodeURIComponent(JSON.stringify(mergedChannels));
+            mergedChannelsForDocSync = mergedChannels;
+        }
+        if (locsChanged) {
+            const serialized = serializeContactLocationsAttr(normalizeContactLocations(nextLocs));
+            attrsToWrite[LOCATIONS_ATTR] = serialized;
+            attrsToWrite[LEGACY_LOCATIONS_ATTR] = serialized;
+        }
+        const priAvatar = priAttrs["custom-lvct-avatar"] || primary.avatar || "";
+        const secAvatar = secAttrs["custom-lvct-avatar"] || secondary.avatar || "";
+        if (!priAvatar && secAvatar) {
+            attrsToWrite["custom-lvct-avatar"] = secAvatar;
+            attrsToWrite.icon = secAvatar;
+            migrated.avatar += 1;
+        }
+        const priCard = priAttrs["custom-lvct-business-card"] || "";
+        const secCard = secAttrs["custom-lvct-business-card"] || "";
+        if (!priCard && secCard) {
+            attrsToWrite["custom-lvct-business-card"] = secCard;
+            migrated.businessCard += 1;
+        }
+        if (draft.isLunar && draft.birthday) {
+            attrsToWrite[LUNAR_BIRTHDAY_ATTR] = formatLunarBirthdayAttr(draft.birthday, true, Boolean(draft.lunarLeap));
+        }
+
+        if (Object.keys(attrsToWrite).length > 0) {
+            await withDocLock(primary.docId, async () => {
+                await setBlockAttrs(primary.docId, attrsToWrite);
+            });
+        }
+        if (mergedChannelsForDocSync) {
+            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync).catch(() => {});
+        }
+    } catch (assetErr) {
+        console.warn("[LvContacts] 合并迁移文档 IAL 资产时出现异常:", assetErr);
+    }
+
+    // 20.7 迁移文档事实要点（custom-lvct-facts）
+    try {
+        const [priFacts, secFacts] = await Promise.all([
+            loadPersonFactsFromDoc(primary.docId).catch(() => []),
+            loadPersonFactsFromDoc(secondary.docId).catch(() => []),
+        ]);
+        if (secFacts.length > 0) {
+            const seenFactKeys = new Set(priFacts.map((f) => `${f.category}:${f.text.trim().toLowerCase()}`));
+            const mergedFacts = [...priFacts];
+            let addedFacts = 0;
+            for (const f of secFacts) {
+                const key = `${f.category}:${f.text.trim().toLowerCase()}`;
+                if (!priFacts.some((pf) => pf.id === f.id) && !seenFactKeys.has(key)) {
+                    seenFactKeys.add(key);
+                    mergedFacts.push(f);
+                    addedFacts += 1;
+                }
+            }
+            if (addedFacts > 0) {
+                await savePersonFactsToDoc(primary.docId, mergedFacts);
+                migrated.facts += addedFacts;
+            }
+        }
+    } catch (factsErr) {
+        console.warn("[LvContacts] 合并迁移文档事实要点时出现异常:", factsErr);
+    }
+
+    // 20.8 迁移人物补充资料（custom-lv-person-fields）
+    try {
+        const [priFields, secFields] = await Promise.all([
+            loadPersonFields(primary.docId).catch(() => null),
+            loadPersonFields(secondary.docId).catch(() => null),
+        ]);
+        if (priFields && secFields && secFields.snapshot.items.length > 0) {
+            const priItems = [...priFields.snapshot.items];
+            const priGroupIdsByLabel = new Map<string, string>();
+            for (const item of priItems) {
+                if (item.kind === "group") priGroupIdsByLabel.set(item.label.trim().toLowerCase(), item.id);
+            }
+            const secGroupLabelById = new Map<string, string>();
+            for (const item of secFields.snapshot.items) {
+                if (item.kind === "group") secGroupLabelById.set(item.id, item.label.trim());
+            }
+            let addedFields = 0;
+            for (const item of secFields.snapshot.items) {
+                if (item.kind === "group") {
+                    const key = item.label.trim().toLowerCase();
+                    if (!priGroupIdsByLabel.has(key)) {
+                        priItems.push({ ...item });
+                        priGroupIdsByLabel.set(key, item.id);
+                        addedFields += 1;
+                    }
+                } else {
+                    const targetParentId = item.parentId
+                        ? (priGroupIdsByLabel.get((secGroupLabelById.get(item.parentId) ?? "").toLowerCase()) ?? item.parentId)
+                        : undefined;
+                    const exists = priItems.some((p) => p.kind === "entry" && p.label.trim() === item.label.trim() && p.value === item.value);
+                    if (!exists) {
+                        priItems.push({ ...item, ...(targetParentId ? { parentId: targetParentId } : {}) });
+                        addedFields += 1;
+                    }
+                }
+            }
+            if (addedFields > 0) {
+                await savePersonFields(primary.docId, { ...priFields.snapshot, items: priItems }, priFields);
+                migrated.personFields += addedFields;
+            }
+        }
+    } catch (fieldsErr) {
+        console.warn("[LvContacts] 合并迁移补充资料字段时出现异常:", fieldsErr);
     }
 
     // 21. 将次人物移入回收站缓冲 30 天，并从主库解绑

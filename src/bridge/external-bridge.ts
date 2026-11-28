@@ -6,13 +6,17 @@ import type { ContactCreationRequest } from "../services/contacts";
 import { createExternalBridgeApi, mountBridgeAliases, unmountBridgeAliases } from "../services/external-bridge.ts";
 import type { LvContactsBridgeApi } from "../services/external-bridge.ts";
 import { recordInteractionWithResult, INTERACTION_STORAGE_KEY } from "../data/interactions";
+import { createExchangeRecord, EXCHANGE_STORAGE_KEY } from "../data/exchanges";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
+import { toLocalDateKey } from "../domain/interactions.ts";
+import { normalizeExchangeStoreForWrite } from "../domain/exchanges.ts";
 import { defaultBridgeRef } from "../domain/interactions.ts";
 import { logCheckinEventSafely } from "../libs/ecosystem-bridge-kit";
 import {
     BRIDGE_STORAGE_KEY, BridgeError, BridgePersonAmbiguityError, bridgeEventEvidence, bridgePerson, normalizeBridgeRequestStore,
     resolveBridgePerson,
 } from "../domain/external-bridge.ts";
+import type { BridgePerson } from "../domain/external-bridge.ts";
 import { personDocumentHPath } from "../domain/format.ts";
 import { emptyDraft } from "../domain/person.ts";
 import { invalidateRoster } from "../services/roster";
@@ -133,6 +137,41 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
         },
         saveFacts: async (docId, items) => {
             await (plugin as unknown as { savePersonFacts?: (id: string, items: readonly import("../domain/doc-section").PersonFactItem[]) => Promise<void> }).savePersonFacts?.(docId, items);
+        },
+        recordExchange: async (input) => {
+            const existingStore = normalizeExchangeStoreForWrite(await loadJsonStrict(plugin, EXCHANGE_STORAGE_KEY));
+            const existing = existingStore.records.find((r) => r.externalRef === input.externalRef);
+            if (existing) return { recorded: false, record: existing };
+            const kind = input.kind ?? (typeof input.amount === "number" && input.amount > 0 ? "money" : "favor");
+            const direction = input.direction ?? "payable";
+            const occurredOn = input.occurredOn ?? toLocalDateKey(new Date());
+            const status = input.status ?? "open";
+            const settledOn = status === "settled" ? (input.settledOn ?? occurredOn) : "";
+            const created = await createExchangeRecord(plugin, {
+                requestId: newNodeId(),
+                personDocId: input.personDocId,
+                kind,
+                direction,
+                description: input.description,
+                ...(kind === "money" && typeof input.amount === "number" ? { amount: input.amount } : {}),
+                currency: input.currency ?? "CNY",
+                occurredOn,
+                dueOn: input.dueOn ?? "",
+                status,
+                settledOn,
+                note: input.note ?? "",
+                externalRef: input.externalRef,
+            });
+            return { recorded: true, record: created };
+        },
+        pickContact: async (_settings, options) => {
+            const opener = (plugin as unknown as {
+                openContactPicker?: (opts?: { title?: string; selectedDocId?: string }) => Promise<BridgePerson | null>;
+            }).openContactPicker;
+            if (typeof opener === "function") {
+                return await opener.call(plugin, options);
+            }
+            return null;
         },
         // 桥版本单一事实源：以运行时 manifest 为准，避免与发布版本漂移
         version: () => {

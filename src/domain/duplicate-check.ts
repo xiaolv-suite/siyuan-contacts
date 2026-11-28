@@ -25,7 +25,14 @@ export interface DuplicatePair {
 }
 
 export function normalizePhoneKey(phone: string): string {
-    const digits = phone.replace(/[\s\-().＋+]/g, "");
+    let digits = phone.replace(/[\s\-().＋+]/g, "");
+    if (!/^\d+$/.test(digits)) return "";
+    // 标准化中国大陆国家码（+86 / 0086 / 861xxxxxxxxxx）
+    if (digits.startsWith("0086") && digits.length >= 15) {
+        digits = digits.slice(4);
+    } else if (digits.startsWith("86") && /^861\d{10}$/.test(digits)) {
+        digits = digits.slice(2);
+    }
     return /^\d{6,}$/.test(digits) ? digits : "";
 }
 
@@ -54,18 +61,43 @@ export function findDuplicatePairs(people: readonly ContactSummary[], maxPairs: 
     const names = new Map<string, ContactSummary[]>();
     const index = (bucket: Map<string, ContactSummary[]>, key: string, person: ContactSummary) => {
         const members = bucket.get(key);
-        if (members) members.push(person);
-        else bucket.set(key, [person]);
+        if (members) {
+            if (!members.includes(person)) members.push(person);
+        } else {
+            bucket.set(key, [person]);
+        }
     };
     for (const person of people) {
+        const phoneKeys = new Set<string>();
         if (person.phone) {
             const key = normalizePhoneKey(person.phone);
-            if (key) index(phones, key, person);
+            if (key) phoneKeys.add(key);
         }
+        if (Array.isArray(person.channels)) {
+            for (const ch of person.channels) {
+                if ((ch.type === "phone" || ch.type === "landline") && ch.value) {
+                    const key = normalizePhoneKey(ch.value);
+                    if (key) phoneKeys.add(key);
+                }
+            }
+        }
+        for (const key of phoneKeys) index(phones, key, person);
+
+        const emailKeys = new Set<string>();
         if (person.email) {
             const key = normalizeEmailKey(person.email);
-            if (key) index(emails, key, person);
+            if (key) emailKeys.add(key);
         }
+        if (Array.isArray(person.channels)) {
+            for (const ch of person.channels) {
+                if (ch.type === "email" && ch.value) {
+                    const key = normalizeEmailKey(ch.value);
+                    if (key) emailKeys.add(key);
+                }
+            }
+        }
+        for (const key of emailKeys) index(emails, key, person);
+
         const nameKey = normalizeNameKey(person.name);
         if (nameKey) index(names, nameKey, person);
     }

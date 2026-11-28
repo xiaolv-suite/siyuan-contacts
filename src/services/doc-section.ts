@@ -227,11 +227,18 @@ export async function syncFollowUpsDocSection(plugin: Plugin, personDocId: strin
     if (!personDocId) return;
     return withDocLock(personDocId, async () => {
         try {
+            // 先按 followUpId 增量 diff 同步原生任务块，保留原有 blockId 与思源双链引用
+            const report = await syncFollowUpTasksToDoc(plugin, personDocId);
+            if (options.strict && report.failed.length > 0) {
+                throw new Error(report.failed[0].message);
+            }
+            // 仅在同步成功后清理纯静态历史遗留区块（含 custom-lvct-followup 原生任务项的容器绝不删除）
             const existing = await readMarkedBlocks(personDocId, FOLLOWUPS_SECTION_ATTR);
             for (const b of existing) {
-                await deleteBlock(b.id).catch(() => {});
+                if (!b.markdown.includes("custom-lvct-followup=")) {
+                    await deleteBlock(b.id).catch(() => {});
+                }
             }
-            await syncFollowUpTasksToDoc(plugin, personDocId);
         } catch (err) {
             if (options.strict) throw err;
             console.warn("[LvContacts] 原生跟进任务同步到正文未完成", err);

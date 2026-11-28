@@ -31,16 +31,21 @@ test("【P0-2】移动端首页指标带 .lvct-dash__stats 移除 4 列 !importa
     assert.ok(!compiled.includes(":has("), "compiled CSS 必须保持 0 :has(");
 });
 
-test("【P0-3】PersonDetail 跨页签转入行内速记全部经 switchTabInternal/focusOverviewQuickNote 且不触发 canLeave 拦截", () => {
+test("【P0-3】PersonDetail 跨页签转入与互动页签快捷芯片原地聚焦，不触发 canLeave 拦截", () => {
     const detail = readSrc("components/people/PersonDetail.svelte");
     assert.ok(detail.includes("function switchTabInternal("));
     assert.ok(detail.includes("async function focusOverviewQuickNote()"));
-    assert.ok(!detail.includes('applyQuickInteractionChip("call", "电话联络 30 分钟"); void selectTab("overview")'));
-    assert.ok(!detail.includes('applyQuickInteractionChip("message", "微信互动"); void selectTab("overview")'));
-    assert.ok(!detail.includes('applyQuickInteractionChip("meeting", "见面交流"); void selectTab("overview")'));
-    // 行程 / 便签 / 承诺 / 谈资 / 模板均调用 focusOverviewQuickNote
-    const focusMatches = detail.match(/await focusOverviewQuickNote\(\)/g) ?? [];
-    assert.ok(focusMatches.length >= 8, `应至少 8 处跨页签/快捷转入调用 focusOverviewQuickNote，实际 ${focusMatches.length}`);
+    assert.ok(detail.includes("async function focusActivityQuickNote()"));
+    // 互动与时间轴页签内的快捷芯片原地聚焦，不再误跳回概览 Tab
+    assert.ok(!detail.includes('applyQuickInteractionChip("call", "电话联络 30 分钟"); await focusOverviewQuickNote()'));
+    assert.ok(!detail.includes('applyQuickInteractionChip("message", "微信互动"); await focusOverviewQuickNote()'));
+    assert.ok(!detail.includes('applyQuickInteractionChip("meeting", "见面交流"); await focusOverviewQuickNote()'));
+    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("call", "电话联络 30 分钟")}'));
+    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("message", "微信互动")}'));
+    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("meeting", "见面交流")}'));
+    // 行程 / 便签 / 承诺 / 谈资 / 模板调用受控内部聚焦
+    const focusMatches = detail.match(/await focus(?:Overview|Activity)QuickNote\(\)/g) ?? [];
+    assert.ok(focusMatches.length >= 6, `应至少 6 处跨页签/快捷转入调用 focus*QuickNote，实际 ${focusMatches.length}`);
 });
 
 test("【P0-4】PeopleView 向 <PersonCard> 透传 {isMobile}", () => {

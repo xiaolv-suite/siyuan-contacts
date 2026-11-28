@@ -16,11 +16,11 @@ function person(partial: Partial<ContactSummary> & { docId: string; name: string
     };
 }
 
-test("电话规范化：去格式纯数字比较，短号与空号不参与，国家码不猜测补全", () => {
+test("电话规范化：去格式与 +86/0086 前缀纯数字比较，短号与空号不参与", () => {
     assert.equal(normalizePhoneKey("138 2611-0427"), "13826110427");
-    assert.equal(normalizePhoneKey("+86 138 2611 0427"), "8613826110427");
-    // 不猜测补全：13826110427 与 8613826110427 数字串不同 → 不视为同一号码
-    assert.equal(normalizePhoneKey("138 2611-0427") === normalizePhoneKey("+86 138 2611 0427"), false);
+    assert.equal(normalizePhoneKey("+86 138 2611 0427"), "13826110427");
+    assert.equal(normalizePhoneKey("0086 138-2611-0427"), "13826110427");
+    assert.equal(normalizePhoneKey("138 2611-0427") === normalizePhoneKey("+86 138 2611 0427"), true);
     assert.equal(normalizePhoneKey("138-2611 0427"), "13826110427");
     assert.equal(normalizePhoneKey("12345"), "");
     assert.equal(normalizePhoneKey(""), "");

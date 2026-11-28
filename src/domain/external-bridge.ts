@@ -14,6 +14,21 @@ export interface BridgeFactInput {
     sourceRef?: string;
 }
 
+export interface BridgeExchangeInput {
+    personDocId: string;
+    kind?: "money" | "item" | "favor";
+    direction?: "receivable" | "payable";
+    description: string;
+    amount?: number;
+    currency?: string;
+    occurredOn?: string;
+    dueOn?: string;
+    status?: "open" | "settled" | "cancelled";
+    settledOn?: string;
+    note?: string;
+    externalRef: string;
+}
+
 export interface BridgePerson {
     docId: string;
     itemId: string;
@@ -22,6 +37,7 @@ export interface BridgePerson {
     tags: string[];
     birthday?: string;
     isLunar?: boolean;
+    lunarLeap?: boolean;
     phone?: string;
     email?: string;
     organization?: string;
@@ -216,6 +232,7 @@ export function bridgePerson(person: BridgePerson): BridgePerson {
         tags: [...person.tags],
         ...(person.birthday ? { birthday: person.birthday } : {}),
         ...(typeof person.isLunar === "boolean" ? { isLunar: person.isLunar } : {}),
+        ...(person.isLunar && person.lunarLeap ? { lunarLeap: true } : {}),
         ...(person.phone ? { phone: person.phone } : {}),
         ...(person.email ? { email: person.email } : {}),
         ...(person.organization ? { organization: person.organization } : {}),

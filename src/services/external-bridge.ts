@@ -4,13 +4,14 @@ import {
     resolveBridgePerson, summarizeBridgeInteraction,
 } from "../domain/external-bridge.ts";
 import type {
-    BridgeAnchors, BridgeCreateRequest, BridgeEnsureOptions, BridgeEnsureRequest, BridgeInteractionMeta,
+    BridgeAnchors, BridgeCreateRequest, BridgeEnsureOptions, BridgeEnsureRequest, BridgeExchangeInput, BridgeInteractionMeta,
     BridgeInteractionRequest, BridgeInteractionResult, BridgeItemResult, BridgeOperation, BridgePerson, BridgeRequestStore,
 } from "../domain/external-bridge.ts";
 import type { ContactsSettings } from "../domain/model";
 import { birthdayToMs } from "../domain/person.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 import { lvActivity } from "../libs/lv-notice-kit.ts";
+import type { ExchangeRecord } from "../domain/exchanges.ts";
 
 export interface BridgeDependencies {
     settings(): ContactsSettings;
@@ -25,6 +26,8 @@ export interface BridgeDependencies {
     create(settings: ContactsSettings, name: string, request: BridgeCreateRequest): Promise<BridgePerson>;
     event(docId: string, ref: string): Promise<{ date: string; note: string } | null>;
     record(docId: string, ref: string, occurredAt: number, note: string): Promise<{ recorded: boolean }>;
+    recordExchange?(input: BridgeExchangeInput): Promise<{ recorded: boolean; record: ExchangeRecord }>;
+    pickContact?(settings: ContactsSettings, options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
     loadFacts?(docId: string): Promise<import("../domain/doc-section").PersonFactItem[]>;
     saveFacts?(docId: string, items: readonly import("../domain/doc-section").PersonFactItem[]): Promise<void>;
     /** 运行期插件版本（来自 manifest）；缺省时回退到编译期常量 */
@@ -69,6 +72,8 @@ export interface LvContactsBridgeApi {
     recordInteraction(personDocIds: readonly string[], meta?: BridgeInteractionMeta): Promise<BridgeInteractionResult>;
     appendFact(personDocId: string, input: import("../domain/external-bridge").BridgeFactInput): Promise<import("../domain/doc-section").PersonFactItem>;
     getFacts(personDocId: string): Promise<import("../domain/doc-section").PersonFactItem[]>;
+    recordExchange?(input: BridgeExchangeInput): Promise<{ recorded: boolean; record: ExchangeRecord }>;
+    openContactPicker?(options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
     executeCommand?(command: string, args?: string[]): Promise<import("../libs/ecosystem-bridge-kit").ActionResult<unknown>>;
 }
 
@@ -162,7 +167,11 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
                 || capability === "appendFact"
                 || capability === "getFacts"
                 || capability === "facts.append"
-                || capability === "facts.read";
+                || capability === "facts.read"
+                || capability === "recordExchange"
+                || capability === "exchanges.write"
+                || capability === "openContactPicker"
+                || capability === "picker.open";
         },
         getOverview(): ContactsBridgeOverview {
             deps.guard();
@@ -411,6 +420,37 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
             deps.guard();
             if (!deps.loadFacts) return [];
             return deps.loadFacts(personDocId);
+        },
+        recordExchange: async (input: BridgeExchangeInput) => {
+            const settings = settingsFor("recordInteraction");
+            if (!input || !isBridgeId(input.personDocId) || typeof input.description !== "string" || !input.description.trim()
+                || typeof input.externalRef !== "string" || !input.externalRef.trim()) {
+                throw new BridgeError("invalid_input", "recordInteraction");
+            }
+            if (!deps.recordExchange) {
+                throw new BridgeError("unavailable", "recordInteraction");
+            }
+            const person = resolveBridgePerson(await freshPeople(settings, "recordInteraction"), input.personDocId, "recordInteraction");
+            if (!person || !await reachable(settings, input.personDocId, "recordInteraction")) {
+                throw new BridgeError("person_not_found", "recordInteraction");
+            }
+            const outcome = await deps.recordExchange({
+                ...input,
+                description: input.description.trim(),
+                externalRef: input.externalRef.trim(),
+            });
+            if (outcome.recorded && typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+                window.dispatchEvent(new CustomEvent("lv-contacts:data-changed", {
+                    detail: { v: 1, type: "data-changed", docId: input.personDocId },
+                }));
+            }
+            return outcome;
+        },
+        openContactPicker: async (options?: { title?: string; selectedDocId?: string }) => {
+            const settings = settingsFor("searchPeople");
+            if (!deps.pickContact) return null;
+            const picked = await deps.pickContact(settings, options);
+            return picked ? bridgePerson(picked) : null;
         },
         executeCommand: async (command: string, args: string[] = []): Promise<import("../libs/ecosystem-bridge-kit").ActionResult<unknown>> => {
             const cmd = command.trim().toLowerCase();

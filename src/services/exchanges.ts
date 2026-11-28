@@ -48,7 +48,10 @@ export interface CreatePersonExchangeInput {
     currency?: string;
     occurredOn: string;
     dueOn?: string;
+    status?: ExchangeStatus;
+    settledOn?: string;
     note?: string;
+    externalRef?: string;
 }
 
 export async function listPersonExchanges(plugin: Plugin, personDocId: string): Promise<ExchangeRecord[]> {

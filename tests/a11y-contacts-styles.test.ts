@@ -425,17 +425,17 @@ test("小驴人脉 · 首页仪表盘与名册工具栏对齐全量1.6细线图�
     const dashSvelte = fs.readFileSync(path.join(SRC, "components", "dashboard", "DashboardView.svelte"), "utf8");
     assert.match(dashSvelte, /copyingMemory/);
     assert.match(dashSvelte, /Users size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(dashSvelte, /Share2 size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(dashSvelte, /Cake size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(dashSvelte, /UserX size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(dashSvelte, /TrendingUp size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(dashSvelte, /MapPin size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(dashSvelte, /Calendar size=\{14\}\s*strokeWidth=\{1\.6\}/);
+    assert.match(dashSvelte, /TrendingUp size=\{13\}\s*strokeWidth=\{1\.6\}/);
+    assert.match(dashSvelte, /MapPin size=\{13\}\s*strokeWidth=\{1\.6\}/);
+    assert.match(dashSvelte, /Calendar size=\{13\.5\}\s*strokeWidth=\{1\.6\}/);
 
     // 2. 联系人名册视图切换与工具栏细线图标
     const peopleSvelte = fs.readFileSync(path.join(SRC, "components", "people", "PeopleView.svelte"), "utf8");
     assert.match(peopleSvelte, /LayoutGrid size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(peopleSvelte, /List size=\{14\}\s*strokeWidth=\{1\.6\}/);
+    assert.match(peopleSvelte, /MapIcon size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(peopleSvelte, /Columns3 size=\{16\}\s*strokeWidth=\{1\.6\}/);
     assert.match(peopleSvelte, /UserPlus size=\{16\}\s*strokeWidth=\{1\.6\}/);
     assert.match(peopleSvelte, /SlidersHorizontal size=\{16\}\s*strokeWidth=\{1\.6\}/);
@@ -445,24 +445,18 @@ test("小驴人脉 · 首页仪表盘与名册工具栏对齐全量1.6细线图�
 });
 
 test("小驴人脉 · 联系人卡片与右侧上下文面板对齐1.6细线图标、实体状态圆点与复制防连发锁", () => {
-    // 1. 联系人卡片
+    // 1. 联系人卡片（第三版 4 视觉锚点清晰化重构）
     const cardSvelte = fs.readFileSync(path.join(SRC, "components", "people", "PersonCard.svelte"), "utf8");
     assert.match(cardSvelte, /copyingWechat/);
     assert.match(cardSvelte, /copyingEmail/);
-    assert.match(cardSvelte, /Cake size=\{11\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /Phone size=\{11\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /Star size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /MessageSquarePlus size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /Network size=\{14\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /ExternalLink size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Star size=\{16\}\s*strokeWidth=\{1\.6\}/);
+    assert.match(cardSvelte, /MessageSquarePlus size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /MessageSquarePlus size=\{16\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Network size=\{16\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /ExternalLink size=\{16\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Phone size=\{13\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /MessageCircle size=\{13\}\s*strokeWidth=\{1\.6\}/);
     assert.match(cardSvelte, /Mail size=\{13\}\s*strokeWidth=\{1\.6\}/);
-    assert.match(cardSvelte, /Clock3 size=\{13\}\s*strokeWidth=\{1\.6\}/);
 });
 
 test("小驴人脉 · 群体活动弹窗对齐12px大圆角分层、全胶囊药丸、1.6细线图标与Ctrl+Enter快捷键", () => {

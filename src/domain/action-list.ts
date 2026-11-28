@@ -35,6 +35,7 @@ export interface ActionAnniversaryInput {
     daysUntil: number;
     date: string;
     yearsCount?: number;
+    remindDaysBefore?: number;
 }
 
 export interface ActionPersonInput {
@@ -72,7 +73,8 @@ export function buildActionCards(
         }
         if (input.anniversaries && input.anniversaries.length > 0) {
             for (const anniv of input.anniversaries) {
-                if (anniv.daysUntil > WEEK_HORIZON) continue;
+                const horizon = anniv.remindDaysBefore ?? WEEK_HORIZON;
+                if (anniv.daysUntil > horizon) continue;
                 const bucket: ActionBucket = anniv.daysUntil === 0 ? "today" : "week";
                 const yearsTag = anniv.yearsCount ? ` (第 ${anniv.yearsCount} 周年)` : "";
                 reasons.push({

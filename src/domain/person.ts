@@ -6,9 +6,11 @@ import type { AvRow, AvValue } from "../api/av";
 import type { FieldKey } from "./fields";
 import { validatePersonName } from "./format.ts";
 import type { PersonProfile } from "./people-profiles.ts";
-import { lunarToSolar } from "./lunar.ts";
+import { lunarLeapMonth, lunarToSolar } from "./lunar.ts";
 import { isValidDateKey } from "./date-key.ts";
 import type { ContactLocations } from "./china-regions.ts";
+
+export const LUNAR_BIRTHDAY_ATTR = "custom-lvct-lunar-birthday";
 
 /** 新建联系人表单草稿 */
 export interface ContactDraft {
@@ -23,12 +25,37 @@ export interface ContactDraft {
      */
     birthday: string;
     isLunar: boolean;
+    /** 农历生日是否为闰月（需配合 isLunar=true 使用） */
+    lunarLeap?: boolean;
     group: string;
     tags: string[];
 }
 
 export function emptyDraft(): ContactDraft {
-    return { name: "", phone: "", email: "", wechat: "", website: "", birthday: "", isLunar: false, group: "", tags: [] };
+    return { name: "", phone: "", email: "", wechat: "", website: "", birthday: "", isLunar: false, lunarLeap: false, group: "", tags: [] };
+}
+
+export function formatLunarBirthdayAttr(birthday: string, isLunar: boolean, lunarLeap = false): string {
+    const clean = (birthday ?? "").trim();
+    if (!isLunar || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) return "";
+    return `${clean}${lunarLeap ? "L" : ""}`;
+}
+
+export function parseLunarBirthdayAttr(raw: string | undefined): { birthday: string; lunarLeap: boolean } | null {
+    if (!raw) return null;
+    const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})(L)?$/i);
+    if (!m) return null;
+    const birthday = m[1];
+    const lunarLeap = Boolean(m[2]);
+    const [year, month, day] = birthday.split("-").map(Number);
+    if (month < 1 || month > 12 || day < 1 || day > 30) return null;
+    if (year > 0) {
+        if (lunarLeap && lunarLeapMonth(year) !== month) return null;
+        if (!lunarToSolar(year, month, day, lunarLeap) && !(day === 30 && lunarToSolar(year, month, 29, lunarLeap))) {
+            return null;
+        }
+    }
+    return { birthday, lunarLeap };
 }
 
 export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[]): string[] {
@@ -49,7 +76,11 @@ export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[
         } else if (birthday) {
             const [year, month, day] = birthday.split("-").map(Number);
             if (draft.isLunar) {
-                if (day > 30 || (!lunarToSolar(year, month, day) && (day !== 30 || !lunarToSolar(year, month, 29)))) {
+                const leap = Boolean(draft.lunarLeap);
+                const checkYear = year === 0 ? 2000 : year;
+                if (leap && year > 0 && lunarLeapMonth(year) !== month) {
+                    errors.push("该农历年份没有对应的闰月");
+                } else if (day > 30 || month < 1 || month > 12 || (year > 0 && !lunarToSolar(checkYear, month, day, leap) && !(day === 30 && lunarToSolar(checkYear, month, 29, leap)))) {
                     errors.push("农历生日不是有效日期");
                 }
             } else if (birthdayToMs(birthday) === null) {
@@ -61,12 +92,12 @@ export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[
 }
 
 /** "YYYY-MM-DD" → 当地时区当日零点的毫秒时间戳；无效返回 null */
-export function birthdayToMs(birthday: string, isLunar = false): number | null {
+export function birthdayToMs(birthday: string, isLunar = false, lunarLeap = false): number | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
     const [year, month, day] = birthday.split("-").map(Number);
     if (isLunar) {
         if (day > 30) return null;
-        const solar = lunarToSolar(year, month, day) ?? (day === 30 ? lunarToSolar(year, month, 29) : null);
+        const solar = lunarToSolar(year, month, day, lunarLeap) ?? (day === 30 ? lunarToSolar(year, month, 29, lunarLeap) : null);
         return solar ? solar.getTime() : null;
     }
     if (!isValidDateKey(birthday)) return null;
@@ -103,6 +134,8 @@ export interface ContactSummary {
     /** YYYY-MM-DD；公历为完整日期，农历时月日按农历解释；空串表示未填 */
     birthday: string;
     isLunar: boolean;
+    /** 农历生日是否为闰月 */
+    lunarLeap?: boolean;
     group: string;
     tags: string[];
     /** 相关人 itemID 列表（M3 图谱直接消费） */

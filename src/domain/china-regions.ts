@@ -35,9 +35,13 @@ export interface ContactLocation {
     rawText?: string;
 }
 
+export type MapAddressRole = "work" | "home" | "school" | "hometown";
+
 export interface ContactLocations {
     resident?: ContactLocation;
     hometown?: ContactLocation;
+    /** 地图主锚点手动偏好（可选，缺省时按身份/分组智能选点） */
+    mapPrimaryRole?: MapAddressRole;
 }
 
 export const LOCATIONS_ATTR = "custom-lv-locations";
@@ -712,9 +716,15 @@ export function normalizeContactLocations(raw: unknown): ContactLocations {
         const obj = raw as Record<string, unknown>;
         const resident = normalizeContactLocation(obj.resident, "resident");
         const hometown = normalizeContactLocation(obj.hometown, "hometown");
+        const rawPrimary = obj.mapPrimaryRole;
+        const mapPrimaryRole: MapAddressRole | undefined =
+            rawPrimary === "work" || rawPrimary === "home" || rawPrimary === "school" || rawPrimary === "hometown"
+                ? rawPrimary
+                : undefined;
         return {
             ...(resident ? { resident } : {}),
             ...(hometown ? { hometown } : {}),
+            ...(mapPrimaryRole ? { mapPrimaryRole } : {}),
         };
     }
     return {};

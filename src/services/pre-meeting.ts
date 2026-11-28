@@ -10,8 +10,11 @@ import { readMarkedBlocksByRoots } from "../api/blocks.ts";
 import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
 import { loadPromisesStore } from "../data/promises.ts";
 import { loadTopicsStore } from "../data/topics.ts";
+import { loadInteractionStore } from "../data/interactions.ts";
+import { loadExchangeStore } from "../data/exchanges.ts";
 import { FACTS_SECTION_ATTR, parseFactsSectionMarkdown } from "../domain/doc-section.ts";
-import { toLocalDateKey } from "../domain/interactions.ts";
+import { toLocalDateKey, emptyStore } from "../domain/interactions.ts";
+import { emptyExchangeStore } from "../domain/exchanges.ts";
 import {
     buildContactPreMeetingDossier,
     type ContactPreMeetingDossier,
@@ -21,12 +24,31 @@ export async function loadAllPreMeetingDossiers(
     plugin: Plugin,
     settings: ContactsSettings,
 ): Promise<ContactPreMeetingDossier[]> {
-    const [roster, prefsStore, promisesStore, topicsStore] = await Promise.all([
+    const [roster, prefsStore, promisesStore, topicsStore, interactionStore, exchangeStore] = await Promise.all([
         getRoster(settings),
         loadSocialPreferencesStore(plugin).catch((): import("../domain/social-preferences.ts").PersonSocialPreferencesStore => ({ schemaVersion: 1, preferences: {} })),
         loadPromisesStore(plugin).catch((): import("../domain/promises.ts").PersonPromisesStore => ({ schemaVersion: 1, promises: {} })),
         loadTopicsStore(plugin).catch((): import("../domain/topics.ts").PersonTopicStore => ({ schemaVersion: 1, topics: {} })),
+        loadInteractionStore(plugin).catch(() => emptyStore()),
+        loadExchangeStore(plugin).catch(() => emptyExchangeStore()),
     ]);
+
+    const tombstones = new Set(interactionStore.tombstones ?? []);
+    const latestInteractionByDoc = new Map<string, { localDate: string; note?: string; occurredAt: number }>();
+    for (const ev of interactionStore.events ?? []) {
+        if (tombstones.has(ev.id)) continue;
+        const prev = latestInteractionByDoc.get(ev.personDocId);
+        if (!prev || ev.occurredAt > prev.occurredAt) {
+            latestInteractionByDoc.set(ev.personDocId, { localDate: ev.localDate, note: ev.note, occurredAt: ev.occurredAt });
+        }
+    }
+    const openExchangesByDoc = new Map<string, import("../domain/exchanges.ts").ExchangeRecord[]>();
+    for (const ex of exchangeStore.records ?? []) {
+        if (ex.status !== "open") continue;
+        const list = openExchangesByDoc.get(ex.personDocId) ?? [];
+        list.push(ex);
+        openExchangesByDoc.set(ex.personDocId, list);
+    }
 
     const factBlocksByDoc = await readMarkedBlocksByRoots(roster.map((p) => p.docId), FACTS_SECTION_ATTR).catch(() => ({} as Record<string, string>));
     const todayStr = toLocalDateKey(new Date());
@@ -69,12 +91,19 @@ export async function loadAllPreMeetingDossiers(
             }
         }
 
+        const latest = latestInteractionByDoc.get(person.docId);
+        const lastMetSummary = latest
+            ? `${latest.localDate}${latest.note?.trim() ? ` · ${latest.note.trim()}` : " · 已记录互动"}`
+            : undefined;
+        const openExchanges = openExchangesByDoc.get(person.docId) ?? [];
+
         const dossier = buildContactPreMeetingDossier(
             person,
             [...docPrefs, ...legacyPrefs],
             promises,
             [...docTopics, ...legacyTopics],
             todayStr,
+            { openExchanges, lastMetSummary },
         );
         dossiers.push(dossier);
     }
