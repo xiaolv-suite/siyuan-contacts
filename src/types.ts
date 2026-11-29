@@ -243,6 +243,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     sendGreetingReminderToHome?(personName: string, daysOverdue: number): Promise<boolean>;
     /** IDEA-17：将重要相识/相聚纪念日及生日自动同步至小驴管家日历日程 */
     syncAnniversariesToHome?(title: string, dueDate: string): Promise<boolean>;
+    /** 主动向小驴打卡推送联系人生日与纪念日事项 */
+    syncOccasionsToCheckin?(options?: { force?: boolean; docIds?: string[] }): Promise<{ ok: boolean; birthdaysSynced: number; anniversariesPushed: number; skipped?: string }>;
     /** RF-09 / Issue #135：谈资备忘与关键事实画像（Person Facts & Quotes） */
     loadPersonFacts?(personDocId: string): Promise<import("./domain/doc-section").PersonFactItem[]>;
     savePersonFacts?(personDocId: string, items: readonly import("./domain/doc-section").PersonFactItem[]): Promise<void>;

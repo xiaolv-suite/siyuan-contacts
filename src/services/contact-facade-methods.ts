@@ -117,6 +117,7 @@ import {
     updatePersonAnniversary,
     removePersonAnniversary,
     listUpcomingAnniversaries,
+    loadAnniversaryStore,
 } from "../data/anniversaries.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
 import {
@@ -198,10 +199,26 @@ import {
     type ContactLocations,
 } from "../domain/china-regions";
 import { lvActivity, lvEcosystem, lvNotify } from "../libs/lv-notice-kit";
-import { emitDataChanged, emitWorkspaceState } from "../libs/data-events";
+import { emitDataChanged, emitWorkspaceState, requestPersonNavigation } from "../libs/data-events";
+import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bridge/checkin";
 import { detectChangedCities } from "../domain/city-topic";
 import { autoRebaseCityTopics } from "./city-topic";
 import type { ContactsSettings } from "../domain/model";
+
+const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
+
+function rememberInteractionCheckinRef(owner: object, eventId: string, itemId: string, externalRef: string): void {
+    let map = interactionCheckinRefs.get(owner);
+    if (!map) {
+        map = new Map();
+        interactionCheckinRefs.set(owner, map);
+    }
+    map.set(eventId, { itemId, externalRef });
+    if (map.size > 500) {
+        const first = map.keys().next().value;
+        if (first) map.delete(first);
+    }
+}
 
 export const contactFacadeMethods = {
     async initialize(
@@ -251,17 +268,21 @@ export const contactFacadeMethods = {
         options?: { occurredAt?: number; source?: InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
     ): Promise<void> {
         const recordResult = await recordInteractionWithResult(this, { personDocId, note, type, ...options });
+        const lastEvent = recordResult.store.events[recordResult.store.events.length - 1];
+        const eventId = lastEvent?.id;
         if (!options?.skipDocSync) {
-            await syncInteractionDocSection(this, personDocId).catch(() => {});
+            await syncInteractionDocSection(this, personDocId).catch((err) => {
+                console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
+                lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但人物文档正文同步未完成", level: "warn" });
+            });
         }
         if (!options?.skipDailyNoteSync && this.settings?.notebookId) {
             const notebookId = this.settings.notebookId;
             const date = toLocalDateKey(options?.occurredAt ? new Date(options.occurredAt) : new Date());
-            const lastEvent = recordResult.store.events[recordResult.store.events.length - 1];
             await this.listContacts().then((roster: ContactSummary[]) => {
                 const person = roster.find((p) => p.docId === personDocId);
                 return appendInteractionToDailyNote(notebookId, {
-                    eventId: lastEvent?.id,
+                    eventId,
                     personDocId,
                     personName: person?.name || "联系人",
                     localDate: date,
@@ -269,20 +290,28 @@ export const contactFacadeMethods = {
                     note,
                     occurredAt: options?.occurredAt,
                 });
-            }).catch(() => {});
+            }).catch((err: unknown) => {
+                console.warn("[LvContacts] 互动记录写入日记未完成:", err);
+            });
         }
         if (this.settings?.checkinItemId) {
             const date = toLocalDateKey(options?.occurredAt ? new Date(options.occurredAt) : new Date());
+            const externalRef = eventId
+                ? `contacts:${personDocId}:ev:${eventId}`
+                : `contacts:${personDocId}:${date}:${options?.occurredAt ?? Date.now()}`;
+            if (eventId) {
+                rememberInteractionCheckinRef(this, eventId, this.settings.checkinItemId, externalRef);
+            }
             void logCheckinEventSafely({
                 itemId: this.settings.checkinItemId,
                 value: 1,
-                externalRef: `contacts:${personDocId}:${date}:${options?.occurredAt ?? Date.now()}`,
+                externalRef,
                 note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
-            }).catch(() => {});
+            }).catch((err) => {
+                console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
+            });
         }
         if (recordResult.recorded) {
-            const lastEvent = recordResult.store.events[recordResult.store.events.length - 1];
-            const eventId = lastEvent?.id;
             void this.listContacts().then((roster: ContactSummary[]) => {
                 const person = roster.find((p) => p.docId === personDocId);
                 const name = person?.name || "联系人";
@@ -322,21 +351,37 @@ export const contactFacadeMethods = {
                 } else {
                     lvNotify.capsule({ source: "小驴人脉", message: `已记录与「${name}」的互动`, level: "success" });
                 }
-            }).catch(() => {});
+            }).catch((err: unknown) => {
+                console.warn("[LvContacts] 互动记录后续通知与活动流更新未完成:", err);
+            });
         }
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
     },
 
     async deleteInteraction(this: any, personDocId: string, eventId: string): Promise<void> {
         await deleteInteraction(this, eventId, personDocId);
-        await syncInteractionDocSection(this, personDocId).catch(() => {});
-        await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
+        await syncInteractionDocSection(this, personDocId).catch((err) => {
+            console.warn("[LvContacts] 撤销互动后同步人物文档未完成:", err);
+        });
+        await removeDailyNoteInteractionByEventId(eventId).catch((err) => {
+            console.warn("[LvContacts] 撤销互动后清理日记记录未完成:", err);
+        });
+        const mappedRef = interactionCheckinRefs.get(this)?.get(eventId);
+        if (mappedRef) interactionCheckinRefs.get(this)?.delete(eventId);
+        await revokeCheckinEventForInteraction({
+            itemId: mappedRef?.itemId ?? this.settings?.checkinItemId,
+            externalRef: mappedRef?.externalRef ?? `contacts:${personDocId}:ev:${eventId}`,
+            eventId,
+            personDocId,
+        });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
     },
 
     async amendInteraction(this: any, personDocId: string, eventId: string, amendment: InteractionAmendment): Promise<void> {
         const res = await amendInteraction(this, eventId, personDocId, amendment);
-        await syncInteractionDocSection(this, personDocId).catch(() => {});
+        await syncInteractionDocSection(this, personDocId).catch((err) => {
+            console.warn("[LvContacts] 修订互动后同步人物文档未完成:", err);
+        });
         await this.listContacts().then((roster: ContactSummary[]) => {
             const person = roster.find((p) => p.docId === personDocId);
             return updateDailyNoteInteractionByEventId({
@@ -348,7 +393,9 @@ export const contactFacadeMethods = {
                 note: res.event.note,
                 occurredAt: res.event.occurredAt,
             });
-        }).catch(() => {});
+        }).catch((err: unknown) => {
+            console.warn("[LvContacts] 修订互动后更新日记记录未完成:", err);
+        });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
     },
 
@@ -411,7 +458,13 @@ export const contactFacadeMethods = {
 
     async updatePersonFields(this: any, personItemId: string, draft: ContactDraft) {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return updateContactFields(this.settings, personItemId, draft);
+        const report = await updateContactFields(this.settings, personItemId, draft);
+        if (report?.complete && draft?.birthday) {
+            void this.syncOccasionsToCheckin?.().catch((err: unknown) => {
+                console.warn("[LvContacts] 更新生日后推送小驴打卡未完成:", err);
+            });
+        }
+        return report;
     },
 
     async savePersonAvatar(this: any, personDocId: string, avatarDataUrl: string): Promise<void> {
@@ -1080,6 +1133,9 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         const res = await addPersonAnniversary(this, item);
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
+        void this.syncOccasionsToCheckin?.({ docIds: [item.personDocId] }).catch((err: unknown) => {
+            console.warn("[LvContacts] 新增纪念日后推送小驴打卡未完成:", err);
+        });
         return res;
     },
 
@@ -1087,6 +1143,9 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         const res = await updatePersonAnniversary(this, personDocId, annivId, patch);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+        void this.syncOccasionsToCheckin?.({ docIds: [personDocId] }).catch((err: unknown) => {
+            console.warn("[LvContacts] 更新纪念日后推送小驴打卡未完成:", err);
+        });
         return res;
     },
 
@@ -1344,6 +1403,29 @@ export const contactFacadeMethods = {
         return loadAllPersonOrigins(this);
     },
 
+    async syncOccasionsToCheckin(this: any, options?: { force?: boolean; docIds?: string[] }) {
+        const enabled = options?.force === true || this.viewPreferences?.syncOccasionsToCheckin !== false;
+        if (!enabled) {
+            return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "disabled" };
+        }
+        if (!this.settings) {
+            return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "uninitialized" };
+        }
+        const [contacts, annivStore] = await Promise.all([
+            this.listContacts().catch(() => [] as ContactSummary[]),
+            loadAnniversaryStore(this).catch(() => ({ anniversaries: {} as Record<string, any[]> })),
+        ]);
+        const filterSet = options?.docIds?.length ? new Set(options.docIds) : null;
+        const allAnnivs = Object.entries(annivStore?.anniversaries ?? {})
+            .filter(([docId]) => !filterSet || filterSet.has(docId))
+            .flatMap(([, list]) => (Array.isArray(list) ? list : []));
+        return pushOccasionsToCheckin({
+            enabled,
+            contacts: filterSet ? contacts.filter((c: ContactSummary) => filterSet.has(c.docId)) : contacts,
+            anniversaries: allAnnivs,
+        });
+    },
+
     async sendGreetingReminderToHome(this: any, personName: string, daysOverdue: number): Promise<boolean> {
         const today = toLocalDateKey(new Date());
         return callBridge<HomeBridgeApi, boolean>(
@@ -1565,15 +1647,10 @@ export const contactFacadeMethods = {
                             if (this.isMobile && firstDocId) {
                                 this.openPersonDoc(firstDocId);
                             } else {
-                                this.openWorkbench("people");
                                 if (firstDocId) {
-                                    void this.listContacts().then((roster: any[]) => {
-                                        const person = roster.find((p: any) => p.docId === firstDocId);
-                                        if (person) {
-                                            window.dispatchEvent(new CustomEvent("lvct-workbench-person", { detail: { person } }));
-                                        }
-                                    }).catch(() => {});
+                                    requestPersonNavigation(this, { docId: firstDocId, source: "document" }, this.lifecycleToken);
                                 }
+                                this.openWorkbench("people");
                             }
                         },
                     },

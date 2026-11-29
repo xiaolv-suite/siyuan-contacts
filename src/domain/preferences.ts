@@ -178,6 +178,8 @@ export interface ViewPreferences {
     readonly themeScheme: ThemeScheme;
     /** 名片私密信息离席隐私保护盾默认开启偏好（为 false 时不默认遮挡，需要保护的用户可自由开启） */
     readonly privacyShieldEnabled: boolean;
+    /** 是否将联系人生日与纪念日主动推送到小驴打卡（能力探测 + 幂等） */
+    readonly syncOccasionsToCheckin: boolean;
 }
 
 export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
@@ -207,6 +209,7 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     starredDocIds: [],
     themeScheme: "cognac",
     privacyShieldEnabled: false,
+    syncOccasionsToCheckin: true,
 };
 
 /** 设置页数字输入的保存前校验：必须是 0–365 的整数。 */
@@ -308,6 +311,7 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
         starredDocIds: normalizeStarredDocIds(record.starredDocIds),
         themeScheme: isThemeScheme(record.themeScheme) ? record.themeScheme : DEFAULT_VIEW_PREFERENCES.themeScheme,
         privacyShieldEnabled: typeof record.privacyShieldEnabled === "boolean" ? record.privacyShieldEnabled : DEFAULT_VIEW_PREFERENCES.privacyShieldEnabled,
+        syncOccasionsToCheckin: typeof record.syncOccasionsToCheckin === "boolean" ? record.syncOccasionsToCheckin : DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin,
     };
 }
 

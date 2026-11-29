@@ -288,6 +288,11 @@ export default class LvContactsPlugin extends Plugin {
 
         if (this.settings && this.workspaceState.kind === "ready") {
             void this.refreshFollowupDueCount();
+            if (this.viewPreferences.syncOccasionsToCheckin !== false) {
+                void (this as any).syncOccasionsToCheckin?.().catch((err: unknown) => {
+                    console.warn("[LvContacts] 启动推送生日/纪念日到小驴打卡未完成:", err);
+                });
+            }
         }
     }
 

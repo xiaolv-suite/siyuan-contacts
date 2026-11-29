@@ -2070,6 +2070,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 <h3>{text("dashBridgeTitle", "小驴打卡联动")}</h3>
                 {#if bridge.state === "ready"}
                     <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>已连接（协议 v{bridge.protocol}）</b></div>
+                    <p class="ft__smaller ft__on-surface">
+                        {facade.syncOccasionsToCheckin ? "已打通生日/纪念日事项推送与互动打卡撤销同步。" : "已连接小驴打卡。"}
+                    </p>
                 {:else if bridge.state === "pending"}
                     <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>检测到旧版打卡（协议 v{bridge.protocol ?? "?"}）</b></div>
                 {:else if bridge.state === "failed"}

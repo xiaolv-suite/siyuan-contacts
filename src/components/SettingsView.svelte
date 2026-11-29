@@ -2313,6 +2313,11 @@ import { attachDialogRootClass } from "../shared/modal-host";
                         </label>
                     {/if}
 
+                    <label class="lvct-settings__switch-row">
+                        <div><b>{text("settingsSyncCheckinOccasionsLabel", "同步生日与纪念日到小驴打卡")}</b><small>{text("settingsSyncCheckinOccasionsDesc", "开启后，检测到小驴打卡就绪时自动幂等推送联系人生日与纪念日提醒")}</small></div>
+                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.syncOccasionsToCheckin} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
+                    </label>
+
                     <div class="lvct-settings__actions">
                         <button
                             class="b3-button {preferencesDirty ? 'b3-button--primary' : 'b3-button--outline'}"
@@ -2374,6 +2379,25 @@ import { attachDialogRootClass } from "../shared/modal-host";
                     <p class="lvct-settings__inline-hint">
                         能力：{window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。"}
                     </p>
+                    {#if facade.syncOccasionsToCheckin}
+                        <div class="lvct-settings__actions" style="margin-top: 10px;">
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline"
+                                onclick={async () => {
+                                    const res = await facade.syncOccasionsToCheckin?.({ force: true });
+                                    if (res?.ok) {
+                                        preferencesMessage = `已同步到小驴打卡（生日 ${res.birthdaysSynced} 条 · 纪念日 ${res.anniversariesPushed} 条）`;
+                                    } else {
+                                        preferencesMessage = `小驴打卡当前未就绪（${res?.skipped ?? "unsupported"}）`;
+                                    }
+                                }}
+                            >
+                                {text("settingsSyncCheckinNowBtn", "立即同步生日与纪念日到小驴打卡")}
+                            </button>
+                            <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} />
+                        </div>
+                    {/if}
                 </section>
             {:else if activeSection === "about"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->

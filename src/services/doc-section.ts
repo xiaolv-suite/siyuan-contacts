@@ -242,7 +242,7 @@ export async function syncFollowUpsDocSection(plugin: Plugin, personDocId: strin
             const existing = await readMarkedBlocks(personDocId, FOLLOWUPS_SECTION_ATTR);
             for (const b of existing) {
                 if (!b.markdown.includes("custom-lvct-followup=")) {
-                    await deleteBlock(b.id).catch(() => {});
+                    await deleteBlock(b.id).catch((delErr) => console.warn("[LvContacts] 清理历史静态待办区块失败:", delErr));
                 }
             }
         } catch (err) {
@@ -495,10 +495,12 @@ export async function syncFullPersonDocument(plugin: Plugin, person: ContactSumm
         const legacyStaticFollowups = await readMarkedBlocks(person.docId, FOLLOWUPS_SECTION_ATTR);
         if (legacyStaticFollowups.length > 0) {
             for (const b of legacyStaticFollowups) {
-                await deleteBlock(b.id).catch(() => {});
+                await deleteBlock(b.id).catch((delErr) => console.warn("[LvContacts] 清理历史静态待办区块失败:", delErr));
             }
         }
-    } catch {}
+    } catch (err) {
+        console.warn("[LvContacts] 检查历史静态待办区块未完成:", err);
+    }
 
     await Promise.all([
         syncPersonProfileDocSection(person, { strict: true, plugin }),
