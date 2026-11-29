@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.17** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v0.7.18** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,14 +25,16 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.17 · 2026-11-28 第二版正式版）
+## 🚀 本次更新要点（v0.7.18 · 2026-11-29 第三版正式版）
 
-- **全生态底座 v200 瘦身与原生罗盘图标**：接入 5 件根平铺确定性分包按需加载与唯一块助手收编（默认关闭、原生菜单融合、400ms 点选防抖），恢复小驴罗盘思源 3.8+ `litheness` 24×24 线性四宫格图标并全量加固内联线性 SVG；
-- **跨机容灾首接与文档只读重建**：接入 `lvSnapshotVault` 联合灾备向导与文档只读安全重建通道，全链路 AI 辅助识别强制经由 `lvAiGate` 隐私闸门；
-- **移动端 `2×2` 快捷卡与极速渲染**：新增 `390×844` 移动端首屏 `2×2` 快捷卡布局，严格保持零 `:has(` 与 60fps 流畅体验。
+- **第三版清晰化架构与离线人脉地图**：落地人脉清晰化信息层级重塑与离线人脉地图 Phase 1（含一人多址 4 视角，零外网请求）；
+- **全要素多维检索与全国 3237 离线区县**：新增统一多维检索（姓名/别名/单位/部门/职位/学校/分组/标签/全渠道/地区/称谓+拼音简拼+空格多词 AND），覆盖名册/图谱/选人器；离线区划升级为完整 GB/T 2260 三级表（34 省 348 市 **3,237 区县**）并支持自定义手填/海外兜底；
+- **全生态底座 v210 与三轮 UI/块助手根治**：同步 `lv-kit` v210（原生 `block_skill` 语义、块助手外部留白槽零遮挡+锚定按钮+排除非正文区、三层 Esc 焦栈），修复定位/遮罩 `pointerdown`/IME 守卫/样式污染与移动端 `>=36px` 热区，严格保持零 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.16 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v0.7.17 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v0.7.17**：全生态底座 v200 瘦身与原生罗盘图标恢复、`lvSnapshotVault` 跨机容灾、文档只读重建、`lvAiGate` 隐私闸门与移动端 `2×2` 快捷卡。
 
 - **v0.7.16**：石墨雾灰扁平界面重构、30 天回收站批量删保护、IME 提交与跨页签草稿安全加固及 `lv-kit` 零 Protyle DOM 残留治理。
 
