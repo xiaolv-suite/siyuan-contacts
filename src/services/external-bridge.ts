@@ -7,7 +7,8 @@ import type {
     BridgeAnchors, BridgeCreateRequest, BridgeEnsureOptions, BridgeEnsureRequest, BridgeExchangeInput, BridgeInteractionMeta,
     BridgeInteractionRequest, BridgeInteractionResult, BridgeItemResult, BridgeOperation, BridgePerson, BridgeRequestStore,
 } from "../domain/external-bridge.ts";
-import type { ContactsSettings } from "../domain/model";
+import type { ContactsSettings } from "../domain/model.ts";
+import { PLUGIN_VERSION } from "../domain/model.ts";
 import { birthdayToMs } from "../domain/person.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 import { lvActivity } from "../libs/lv-notice-kit.ts";
@@ -36,7 +37,7 @@ export interface BridgeDependencies {
 
 export const LVCONTACTS_BRIDGE_PROTOCOL = BRIDGE_PROTOCOL;
 /** 编译期回退版本；运行时一律以插件 manifest 版本为准（见 version() 依赖）。 */
-export const LVCONTACTS_BRIDGE_VERSION = "0.5.19";
+export const LVCONTACTS_BRIDGE_VERSION = PLUGIN_VERSION;
 export const LVCONTACTS_API_NAME = "LvContacts";
 export const LVCONTACTS_API_ALIASES = [
     "LvContacts",

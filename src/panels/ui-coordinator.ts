@@ -951,6 +951,10 @@ export const uiCoordinatorMethods = {
             destroyCallback: () => {
                 unbindMobileViewport?.();
                 unbindMobileViewport = null;
+                if (typeof document !== "undefined" && !document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
+                    document.getElementById("lvLaunchpadMobileEntry")?.classList.remove("lv-entry-suppressed");
+                }
+                (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
                 if (this.workbenchDialogToken !== dialogToken) return;
                 dialogToken.invalidate();
                 window.clearTimeout(this.viewRequestTimer);
@@ -966,6 +970,10 @@ export const uiCoordinatorMethods = {
         this.workbenchDialog.element.classList.add("lvct-dialog-host");
         const dialogContainer = this.workbenchDialog.element.querySelector(".b3-dialog__container") as HTMLElement | null;
         dialogContainer?.classList.add("lvct-dialog");
+        if (typeof document !== "undefined") {
+            document.getElementById("lvLaunchpadMobileEntry")?.classList.add("lv-entry-suppressed");
+        }
+        (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
         if (typeof window !== "undefined") {
             const vv = window.visualViewport;
             const mql = window.matchMedia?.("(max-width: 680px)");

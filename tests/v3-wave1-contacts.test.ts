@@ -637,4 +637,136 @@ test("v3-Service-S2/S3/DocSection: 增量跟进同步保留 blockId + vCard 按�
     }
 });
 
+test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首页行动列宽、移动4等分、罗盘抑制、地图浅暗对比、bridge版本与3页签E2E", async () => {
+    const { buildCityTopicSectionMarkdown } = await import("../src/domain/city-topic.ts");
+    const { PLUGIN_VERSION } = await import("../src/domain/model.ts");
+
+    // P1-1: buildCityTopicSectionMarkdown 标题后自带空行，对齐 SiYuan Lute 规范
+    const cityMd = buildCityTopicSectionMarkdown({
+        city: "上海",
+        generatedDate: "2026-11-29",
+        contacts: [makePerson({ docId: "20261129095253-5x4j2tn", name: "王浩然", phone: "13800138000", group: "同事" })],
+        organizations: [{ name: "测试集团", docId: "20261129095250-org0001" }],
+    });
+    assert.ok(cityMd.includes("## 城市人脉网络\n\n> "));
+    assert.ok(cityMd.includes("### 常驻与同城好友\n\n- "));
+    assert.ok(cityMd.includes("### 关联组织与机构\n\n- "));
+
+    // P1-1: Lute 落盘等价规范化（标题空行、#tag#、<!-- id:... -->、\*(主)\*）可通过且篡改必拒
+    const siyuanStub = "data:text/javascript," + encodeURIComponent(`
+        export function fetchPost(route, body, cb, _t, fail) {
+            globalThis.__lvctV3ServiceFetch(route, body).then(cb, fail);
+        }
+    `);
+    const hooks = registerHooks({
+        resolve(specifier, context, nextResolve) {
+            if (specifier === "siyuan") return { shortCircuit: true, url: siyuanStub };
+            if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
+                const candidate = new URL(specifier + ".ts", context.parentURL);
+                if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+            }
+            return nextResolve(specifier, context);
+        },
+        load(url, context, nextLoad) {
+            if (url.startsWith("file:") && url.endsWith(".ts")) {
+                return {
+                    shortCircuit: true,
+                    format: "module",
+                    source: ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
+                        compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ES2022 },
+                    }).outputText,
+                };
+            }
+            return nextLoad(url, context);
+        },
+    });
+    let currentReadback = "";
+    const attrsWrites: Array<{ id: string; attrs: Record<string, string> }> = [];
+    (globalThis as any).__lvctV3ServiceFetch = async (route: string, body: any) => {
+        const ok = (data: unknown = null) => ({ code: 0, msg: "", data });
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt || "");
+            if (stmt.includes("type = 'd'") && stmt.includes("LIMIT 1")) return ok([{ id: "20261129000000-citydoc" }]);
+            if (stmt.includes("custom-lvct-city=")) return ok([]);
+            return ok(currentReadback ? [{ id: "20261129000000-sblk001", markdown: currentReadback }] : []);
+        }
+        if (route === "/api/filetree/createDocWithMd") return ok("20261129000000-citydoc");
+        if (route === "/api/attr/setBlockAttrs") {
+            attrsWrites.push({ id: String(body?.id || ""), attrs: body?.attrs || {} });
+            return ok(null);
+        }
+        if (route === "/api/block/insertBlock") {
+            // 模拟 SiYuan Lute 落盘：超级块外层无 IAL，#tag 转 #tag#，去除 <!-- id:... -->，\* 转义
+            const raw = String(body?.data || "").replace(/\n\{:[^\n]*\}\s*$/, "");
+            currentReadback = raw
+                .replace(/<!--\s*id:[a-zA-Z0-9_-]+\s*-->/g, "")
+                .replace(/#同事/g, "#同事#")
+                .replace(/\*\(主\)\*/g, "\\*(主)\\*");
+            return ok([{ doOperations: [{ id: "20261129000000-sblk001", action: "insert" }] }]);
+        }
+        return ok(null);
+    };
+    try {
+        const { upsertMarkedBlock, normalizeLuteComparableMarkdown } = await import("../src/api/blocks.ts");
+        const { syncCityTopicDocument } = await import("../src/services/city-topic.ts");
+        assert.notEqual(
+            normalizeLuteComparableMarkdown("**相关人物**：甲"),
+            normalizeLuteComparableMarkdown("**相关人物**：乙"),
+        );
+        await upsertMarkedBlock(
+            "20261129000000-citydoc",
+            "custom-lvct-channels-section",
+            "## 📞 通讯与联系方式\n\n- 📱 **手机号**：13800138000 *(主)* <!-- id:ch1 -->\n- 🏷️ **分组**：#同事",
+        );
+        currentReadback = "";
+        const syncRes = await syncCityTopicDocument({
+            notebookId: "20261129000000-nb00001",
+            city: "上海",
+            contacts: [makePerson({ docId: "20261129095253-5x4j2tn", name: "王浩然", phone: "13800138000", group: "同事" })],
+        });
+        assert.equal(syncRes?.docId, "20261129000000-citydoc");
+        assert.ok(attrsWrites.some((w) => w.attrs["custom-lvct-city"] === "上海"));
+    } finally {
+        hooks.deregister();
+        Reflect.deleteProperty(globalThis, "__lvctV3ServiceFetch");
+    }
+
+    const mapSvelte = readFileSync(path.join(SRC, "components", "people", "OfflineContactsMap.svelte"), "utf8");
+    assert.match(mapSvelte, /actionError\s*=\s*`同步城市专题/);
+    assert.match(mapSvelte, /paint-order="stroke"/);
+
+    // P1-2 & P1-3 & P1-4 & P2-1 & P2-3: CSS 与组件/脚本契约核验
+    const indexScss = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    assert.match(indexScss, /\.lvct-dash__action-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*40px;/);
+    assert.match(indexScss, /\.lvct-workbench\[data-narrow="true"\]\s*\.lvct-workbench__nav\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(50px,\s*1fr\)\)/);
+    assert.match(indexScss, /\.lvct-detail__section-label-row\s*\{[\s\S]*?flex-wrap:\s*wrap;/);
+    assert.match(indexScss, /\.lvct-detail__link-action\s*\{[\s\S]*?white-space:\s*nowrap;/);
+    assert.match(indexScss, /\.lvct-offline-map__drawer-head\s*\{[\s\S]*?flex-shrink:\s*0;/);
+    assert.match(indexScss, /\.lvct-offline-map__drawer-actions\s*\{[\s\S]*?flex-shrink:\s*0;/);
+    assert.match(indexScss, /\.lvct-offline-map__doc-links\s*\{[\s\S]*?flex-shrink:\s*0;/);
+    assert.match(indexScss, /\.b3-dialog\.lvct-dialog-host\s*\{\s*z-index:\s*var\(--lvct-z-dialog,\s*2200\)\s*!important;/);
+
+    const tokensScss = readFileSync(path.join(SRC, "style", "_tokens.scss"), "utf8");
+    assert.equal((tokensScss.match(/--lvct-map-land:/g) ?? []).length >= 2, true);
+    assert.equal((tokensScss.match(/--lvct-map-stroke:/g) ?? []).length >= 2, true);
+
+    const wb = readFileSync(path.join(SRC, "components", "Workbench.svelte"), "utf8");
+    const dlg = readFileSync(path.join(SRC, "libs", "dialog.ts"), "utf8");
+    const coord = readFileSync(path.join(SRC, "panels", "ui-coordinator.ts"), "utf8");
+    assert.match(wb, /lvLaunchpadMobileEntry[\s\S]*lv-entry-suppressed/);
+    assert.match(dlg, /lvLaunchpadMobileEntry[\s\S]*lv-entry-suppressed/);
+    assert.match(coord, /lvLaunchpadMobileEntry[\s\S]*lv-entry-suppressed/);
+
+    // P2-2: external-bridge 在 SiYuan Plugin 无 manifest 时回退 PLUGIN_VERSION
+    const bridgeEntry = readFileSync(path.join(SRC, "bridge", "external-bridge.ts"), "utf8");
+    assert.match(bridgeEntry, /:\s*PLUGIN_VERSION;/);
+    const bridgeSvc = readFileSync(path.join(SRC, "services", "external-bridge.ts"), "utf8");
+    assert.match(bridgeSvc, /LVCONTACTS_BRIDGE_VERSION\s*=\s*PLUGIN_VERSION;/);
+    assert.equal(PLUGIN_VERSION, "0.7.17");
+
+    // P2-3: e2e-isolated.mjs 对齐 3 页签
+    const e2eScript = readFileSync(path.join(ROOT, "scripts", "e2e", "e2e-isolated.mjs"), "utf8");
+    assert.match(e2eScript, /\["lvct-detail-tab-overview",\s*"lvct-detail-tab-activity",\s*"lvct-detail-tab-records"\]/);
+});
+
 void LUNAR_BIRTHDAY_ATTR;

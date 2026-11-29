@@ -100,6 +100,8 @@
     --lvct-bg-active: #E8EBF0;
     --lvct-bg-raised: var(--lvct-bg-elevated);
     --lvct-bg-selected: var(--lvct-bg-active);
+    --lvct-map-land: #E8EDF6;
+    --lvct-map-stroke: #C7D1E2;
 
     /* ---------- 3. 语义色：文字三级 ---------- */
     --lvct-text-1: var(--lvct-color-ink-900);
@@ -407,6 +409,8 @@ body[data-theme-mode="dark"] .lvct-confirm-dialog-root,
     --lvct-bg-elevated-glass: #222630;
     --lvct-bg-hover: #252A35;
     --lvct-bg-active: #2E3442;
+    --lvct-map-land: #242A36;
+    --lvct-map-stroke: #3C4558;
     --lvct-text-1: #ECEFF4;
     --lvct-text-2: #B9C0CE;
     --lvct-text-3: #939BAD;

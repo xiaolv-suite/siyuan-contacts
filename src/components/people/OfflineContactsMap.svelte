@@ -295,7 +295,11 @@
                 organizations: extractCityOrganizations(people),
             });
             if (!alive) return;
-            if (res?.docId) lastCityDocId = res.docId;
+            if (res?.docId) {
+                lastCityDocId = res.docId;
+            } else {
+                actionError = `同步城市专题「${activeCluster.city}」未完成，请稍后重试`;
+            }
         } catch (err) {
             if (alive) actionError = requestErrorMessage(err);
         } finally {
@@ -404,9 +408,9 @@
                                     <path
                                         d={provincePolygonPath(prov.rings, dataset.projection)}
                                         class="lvct-map-province"
-                                        fill="var(--lvct-map-land, var(--lvct-bg-canvas))"
-                                        stroke="var(--lvct-map-stroke, var(--lvct-bg-surface))"
-                                        stroke-width={1.2 / zoom}
+                                        fill="var(--lvct-map-land, #E8EDF6)"
+                                        stroke="var(--lvct-map-stroke, #C7D1E2)"
+                                        stroke-width={1 / Math.pow(zoom, 0.5)}
                                     >
                                         <title>{prov.name}</title>
                                     </path>
@@ -438,9 +442,21 @@
                                     {/each}
                                     {#if activeAnchor}
                                         {#each activeAnchor.allLocations.filter((l) => !l.isOverseas) as loc (loc.role + loc.cityCode)}
+                                            {@const hasClusterBubble = summary.clusters.some((c) => c.cityCode === loc.cityCode)}
+                                            {@const tagOffsetY = hasClusterBubble ? -17 / Math.pow(zoom, 0.45) : -10 / Math.pow(zoom, 0.45)}
                                             <g transform={`translate(${loc.x}, ${loc.y})`}>
                                                 <circle r={4.5 / zoom} fill="var(--lvct-bg-surface)" stroke="var(--lvct-accent)" stroke-width={2 / zoom} />
-                                                <text y={-8 / zoom} text-anchor="middle" fill="var(--lvct-accent)" font-size={10 / zoom} font-weight="600">
+                                                <text
+                                                    y={tagOffsetY}
+                                                    text-anchor="middle"
+                                                    fill="var(--lvct-accent)"
+                                                    font-size={9.5 / Math.pow(zoom, 0.45)}
+                                                    font-weight="650"
+                                                    paint-order="stroke"
+                                                    stroke="var(--lvct-bg-surface)"
+                                                    stroke-width={3.5 / Math.pow(zoom, 0.45)}
+                                                    stroke-linejoin="round"
+                                                >
                                                     {ROLE_LABELS[loc.role]}·{loc.city}
                                                 </text>
                                             </g>

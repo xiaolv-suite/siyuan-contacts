@@ -57,11 +57,11 @@ export async function syncCityTopicDocument(
         const hPath = `/城市/${safeCityName}`;
         const newDocId = await createDocWithMd(input.notebookId, hPath, `# ${cityName}`);
         if (newDocId) {
-            await upsertMarkedBlock(newDocId, CITY_CONTACTS_SECTION_ATTR, sectionMarkdown);
             await setBlockAttrs(newDocId, {
                 [CITY_TOPIC_ATTR]: cityName,
                 "custom-lvct-created": String(Date.now()),
             });
+            await upsertMarkedBlock(newDocId, CITY_CONTACTS_SECTION_ATTR, sectionMarkdown);
             await flushBlockIndex();
             return { docId: newDocId, created: true };
         }

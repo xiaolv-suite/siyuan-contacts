@@ -90,10 +90,12 @@ export function buildCityTopicSectionMarkdown(input: CityTopicInput): string {
     const orgCount = input.organizations ? input.organizations.length : 0;
     
     lines.push("## 城市人脉网络");
+    lines.push("");
     lines.push(`> 城市人脉全貌：共 ${input.contacts.length} 位好友 · ${orgCount} 家关联机构 · 更新时间：${input.generatedDate}`);
     lines.push("");
 
     lines.push("### 常驻与同城好友");
+    lines.push("");
     if (input.contacts.length === 0) {
         lines.push("- 当前暂无常驻该城市的联系人");
     } else {
@@ -112,6 +114,7 @@ export function buildCityTopicSectionMarkdown(input: CityTopicInput): string {
 
     if (input.organizations && input.organizations.length > 0) {
         lines.push("### 关联组织与机构");
+        lines.push("");
         for (const org of input.organizations) {
             const cleanOrgName = escapeLinkLabel(org.name);
             if (org.docId) {

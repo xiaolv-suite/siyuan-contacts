@@ -290,6 +290,30 @@ export function markedBlockContent(markdown: string, attrName?: string): string 
     return unwrapSuperBlockBody(withoutIal);
 }
 
+/** 规范化 SiYuan Lute 落盘时会自动调整的纯版式差异（标题后空行、标签尾#、自动链接、转义符号、内部 id 注释与空白），不吞掉正文实际改动。 */
+export function normalizeLuteComparableMarkdown(markdown: string): string {
+    return markdown
+        .replace(/\r\n/g, "\n")
+        .replace(/^(#{1,6}[ \t]+[^\n]+)\n(?!\n)/gm, "$1\n\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .replace(/<!--\s*id:[a-zA-Z0-9_-]+\s*-->/g, "")
+        .replace(/(^|[\s：:])#([^\s#<>\n]+)#(?=$|[\s,，。；;])/gm, "$1#$2")
+        .replace(/\[([^\]]+)\]\(mailto:\1\)/g, "$1")
+        .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, (_, target: string) => target.replace(/^mailto:/, ""))
+        .replace(/\\([*()[\]_])/g, "$1")
+        .split("\n")
+        .map((line) => line.replace(/[ \t]+$/g, ""))
+        .join("\n")
+        .trim();
+}
+
+function markedContentMatches(actualMarkdown: string, expectedMarkdown: string, attrName: string): boolean {
+    const actualBody = markedBlockContent(actualMarkdown, attrName);
+    const expectedBody = markedBlockContent(expectedMarkdown);
+    if (actualBody === expectedBody) return true;
+    return normalizeLuteComparableMarkdown(actualBody) === normalizeLuteComparableMarkdown(expectedBody);
+}
+
 /** 回读拒绝不能作为原写请求被拒绝的证据。 */
 export class MarkedBlockWriteUnknownError extends Error {
     readonly cause: unknown;
@@ -304,11 +328,19 @@ export class MarkedBlockWriteUnknownError extends Error {
 /** 写入后必须重新读取唯一标记块；响应成功只代表请求被接受，不能代表正文已收敛。 */
 async function verifyMarkedBlockWrite(rootId: string, attrName: string, expectedMarkdown: string): Promise<void> {
     try {
-        const verified = await readMarkedBlocks(rootId, attrName);
-        const matches = expectedMarkdown
-            ? verified.length === 1 && markedBlockContent(verified[0].markdown, attrName) === markedBlockContent(expectedMarkdown)
-            : verified.length === 0;
-        if (!matches) {
+        let verified = await readMarkedBlocks(rootId, attrName);
+        const matchesNow = () => (
+            expectedMarkdown
+                ? verified.length === 1 && markedContentMatches(verified[0].markdown, expectedMarkdown, attrName)
+                : verified.length === 0
+        );
+        if (!matchesNow() && Boolean((globalThis as { window?: { siyuan?: { ws?: unknown } } }).window?.siyuan?.ws)) {
+            for (let retry = 0; retry < 3 && !matchesNow(); retry++) {
+                await new Promise((r) => setTimeout(r, 150));
+                verified = await readMarkedBlocks(rootId, attrName);
+            }
+        }
+        if (!matchesNow()) {
             throw new KernelProtocolError("/api/query/sql", "标记区块回读未核实预期内容");
         }
     } catch (error) {

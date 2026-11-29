@@ -20,7 +20,8 @@ import type { BridgePerson } from "../domain/external-bridge.ts";
 import { personDocumentHPath } from "../domain/format.ts";
 import { emptyDraft } from "../domain/person.ts";
 import { invalidateRoster } from "../services/roster";
-import type { ContactsSettings } from "../domain/model";
+import type { ContactsSettings } from "../domain/model.ts";
+import { PLUGIN_VERSION } from "../domain/model.ts";
 
 export { defaultBridgeRef };
 export { BRIDGE_PROTOCOL, BridgeError, BridgePersonAmbiguityError } from "../domain/external-bridge.ts";
@@ -173,10 +174,10 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
             }
             return null;
         },
-        // 桥版本单一事实源：以运行时 manifest 为准，避免与发布版本漂移
+        // 桥版本单一事实源：以运行时 manifest 为准，SiYuan Plugin 基类无 manifest 时回退到 PLUGIN_VERSION
         version: () => {
             const manifestVersion = (plugin as { manifest?: { version?: string } }).manifest?.version;
-            return typeof manifestVersion === "string" && manifestVersion.trim() ? manifestVersion.trim() : "";
+            return typeof manifestVersion === "string" && manifestVersion.trim() ? manifestVersion.trim() : PLUGIN_VERSION;
         },
     });
     const mountedAliases = typeof window !== "undefined"

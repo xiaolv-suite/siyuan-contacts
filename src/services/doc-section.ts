@@ -2,7 +2,7 @@
  * 人物文档各原子区块同步服务：把人脉基本资料、往来记录、跟进事项、人情往来与纪念日同步为文档内的 Markdown 区块。
  * 契约：各区块拥有独立 custom-lvct-* 属性标记，幂等更新，内容未变不触发写入。
  */
-import { deleteBlock, readMarkedBlocks, upsertMarkedBlock } from "../api/blocks";
+import { deleteBlock, normalizeLuteComparableMarkdown, readMarkedBlocks, upsertMarkedBlock } from "../api/blocks";
 import { KernelPermissionError, KernelResponseError } from "../api/client";
 import type { ContactSummary } from "../domain/person";
 import { withDocLock } from "../libs/lv-notice-kit";
@@ -108,6 +108,12 @@ function contentWithoutIal(markdown: string): string {
     return superMatch ? superMatch[1].trim() : withoutIal;
 }
 
+function isSameSectionContent(actualMarkdown: string, expectedMarkdown: string): boolean {
+    const actual = contentWithoutIal(actualMarkdown);
+    if (actual === expectedMarkdown) return true;
+    return normalizeLuteComparableMarkdown(actual) === normalizeLuteComparableMarkdown(expectedMarkdown);
+}
+
 /** 同步某人物文档的正文基本资料档案区块（真实落盘到思源笔记正文，受 withDocLock 保护） */
 export async function syncPersonProfileDocSection(
     person: ContactSummary,
@@ -134,7 +140,7 @@ export async function syncPersonProfileDocSection(
         }
         const markdown = profileSectionMarkdown(person, details);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
         try {
             await options.onIntent?.(markdown);
             await upsertMarkedBlock(person.docId, PROFILE_SECTION_ATTR, markdown, existing[0]?.id);
@@ -156,7 +162,7 @@ export async function syncChannelsDocSection(
         const existing = await readMarkedBlocks(personDocId, CHANNELS_SECTION_ATTR);
         const markdown = channelsSectionMarkdown(channels);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
         try {
             await upsertMarkedBlock(personDocId, CHANNELS_SECTION_ATTR, markdown, existing[0]?.id);
         } catch (err) {

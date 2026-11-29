@@ -689,6 +689,19 @@
         const hostContainer = workbenchElement?.closest<HTMLElement>(".b3-dialog__container");
         hostDialog?.classList.add("lvct-dialog-host", "lvct-dialog-host--workbench");
         hostContainer?.classList.add("lvct-dialog", "lvct-dialog--workbench");
+        const syncLaunchpadEntrySuppression = (open: boolean) => {
+            if (typeof document === "undefined") return;
+            const entry = document.getElementById("lvLaunchpadMobileEntry");
+            if (entry) {
+                if (open) entry.classList.add("lv-entry-suppressed");
+                else if (!document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
+                    entry.classList.remove("lv-entry-suppressed");
+                }
+            }
+            (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
+        };
+        syncLaunchpadEntrySuppression(true);
+        const suppressTimer = typeof window !== "undefined" ? window.setTimeout(() => syncLaunchpadEntrySuppression(true), 180) : 0;
         let unbindVv: (() => void) | null = null;
         if (typeof window !== "undefined") {
             const vv = window.visualViewport;
@@ -738,8 +751,10 @@
             }
         }, { invalidate: () => { invalidateRoster(); preferenceRequests.invalidate(); }, token: lifecycleToken });
         return () => {
+            if (suppressTimer && typeof window !== "undefined") window.clearTimeout(suppressTimer);
             hostDialog?.classList.remove("lvct-dialog-host--workbench");
             hostContainer?.classList.remove("lvct-dialog--workbench");
+            syncLaunchpadEntrySuppression(false);
             unbindVv?.();
             lifecycleToken.invalidate();
             unsubscribe();

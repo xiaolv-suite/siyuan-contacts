@@ -377,7 +377,7 @@ async function main() {
         const personDetail = page.locator('.lvct-detail').first();
         await personDetail.waitFor({ state: "visible", timeout: 15000 });
 
-        // 4a. 校验概览 65/35 分栏与 4 个一级页签
+        // 4a. 校验概览 65/35 分栏与 3 个一级页签
         const tabCheck = await personDetail.evaluate((el) => ({
             tabs: [...el.querySelectorAll('[role="tab"]')].map((t) => t.id),
             hasSplit: Boolean(el.querySelector(".lvct-detail__overview-split")),
@@ -386,13 +386,13 @@ async function main() {
         }));
         assert.deepEqual(
             tabCheck.tabs,
-            ["lvct-detail-tab-overview", "lvct-detail-tab-activity", "lvct-detail-tab-records", "lvct-detail-tab-relations"],
-            `人物详情必须呈 4 个一级页签: ${JSON.stringify(tabCheck.tabs)}`,
+            ["lvct-detail-tab-overview", "lvct-detail-tab-activity", "lvct-detail-tab-records"],
+            `人物详情必须呈 3 个一级页签: ${JSON.stringify(tabCheck.tabs)}`,
         );
         assert.ok(tabCheck.hasSplit && tabCheck.hasMain && tabCheck.hasRail, "概览必须包含 65/35 主次分栏");
 
-        // 切至「关系网」页签校验组织归属
-        await personDetail.locator("#lvct-detail-tab-relations").click();
+        // 切至「完整档案」页签校验组织归属与深度资料
+        await personDetail.locator("#lvct-detail-tab-records").click();
         const orgSection = personDetail.locator('section.lvct-detail__section').filter({ hasText: "组织归属" }).first();
         await orgSection.waitFor({ state: "visible", timeout: 10000 });
         await waitUntil(async () => {
@@ -409,11 +409,10 @@ async function main() {
         await pause(150);
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03c-person-detail-org-memberships.png") });
 
-        // 4b. 切至「往来与档案」页签校验更多资料默认展开 + 省市区三级联动 + 协作项目落盘思源文档
-        console.log("  🧭 校验往来与档案页签、更多资料默认展开、省市区三级联动与协作项目落盘...");
-        await personDetail.locator("#lvct-detail-tab-records").click();
+        // 4b. 在「完整档案」页签校验深度资料受控展开 + 省市区三级联动 + 协作项目落盘思源文档
+        console.log("  🧭 校验完整档案页签、深度资料默认展开、省市区三级联动与协作项目落盘...");
         const advOpen = await personDetail.evaluate((el) => Boolean(el.querySelector("details.lvct-detail__advanced")?.hasAttribute("open")));
-        assert.ok(advOpen, "人物详情「更多资料与扩展记录」首次打开必须默认展开");
+        assert.ok(advOpen, "人物详情「深度资料与文档资产」首次打开必须默认展开");
 
         // 操作省市区三级联动选择器：常住地选 四川省 -> 成都市 -> 高新区；籍贯选 四川省 -> 泸州市
         const editLocBtn = personDetail.locator('button').filter({ hasText: "编辑地区" }).first();

@@ -640,11 +640,11 @@ test("recordCheckinForContact 生态委托：就绪时正确转发并附加人�
     }
 });
 
-test("桥版本单一事实源：优先取 deps.version() 运行期版本，无时回退到常量 0.5.19", () => {
+test("桥版本单一事实源：优先取 deps.version() 运行期版本，无时回退到常量 PLUGIN_VERSION", () => {
     const { api } = fixture();
-    // 默认 fixture 未配 version()：回退到编译期常量 0.5.19
-    assert.equal(api.version, "0.5.19");
-    assert.equal(api.getOverview().version, "0.5.19");
+    // 默认 fixture 未配 version()：回退到编译期常量 LVCONTACTS_BRIDGE_VERSION (PLUGIN_VERSION)
+    assert.equal(api.version, LVCONTACTS_BRIDGE_VERSION);
+    assert.equal(api.getOverview().version, LVCONTACTS_BRIDGE_VERSION);
 
     // 配置了运行期 version()（如来自 plugin.manifest）：优先采用该版本
     const runtimeApi = createExternalBridgeApi({
@@ -659,7 +659,7 @@ test("桥版本单一事实源：优先取 deps.version() 运行期版本，无�
         ...fixture().deps,
         version: () => { throw new Error("manifest read failed"); },
     });
-    assert.equal(faultApi.version, "0.5.19");
+    assert.equal(faultApi.version, LVCONTACTS_BRIDGE_VERSION);
 });
 
 test("外部服务桥：支持 appendFact 与 getFacts 扩展能力（联动小驴拾遗与闪卡）", async () => {

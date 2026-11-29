@@ -6,7 +6,7 @@ import { mount, unmount } from "svelte";
 import type { Component } from "svelte";
 import { dialogEscapeScope } from "./dialog-escape-scope";
 import { createFocusTrap, type FocusTrapInstance } from "./lv-focus-trap";
-import { lvSurfaceStack } from "./lv-notice-kit";
+import { lvLaunchpad, lvSurfaceStack } from "./lv-notice-kit";
 
 /**
  * D-40：宿主关闭通道守卫。
@@ -71,9 +71,17 @@ export const simpleDialog = (args: {
                 closed = true;
                 popSurface();
             }
+            if (typeof document !== "undefined" && !document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
+                document.getElementById("lvLaunchpadMobileEntry")?.classList.remove("lv-entry-suppressed");
+            }
+            (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
             if (args.callback) args.callback();
         }
     });
+    if (typeof document !== "undefined") {
+        document.getElementById("lvLaunchpadMobileEntry")?.classList.add("lv-entry-suppressed");
+    }
+    (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
     if (dialog.element && typeof dialog.element.querySelectorAll === "function") {
         focusTrap = createFocusTrap(dialog.element, { fallbackToContainer: true, restoreFocus: true });
         focusTrap.activate();
