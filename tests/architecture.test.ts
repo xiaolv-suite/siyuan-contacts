@@ -222,3 +222,20 @@ test("生态基建守护 · lv-kit 投射文件必须完整存在且不得私自
     assert.ok(fs.statSync(uiKit).size > 1000, "lv-ui.ts 文件过小");
 });
 
+test("发布门禁守护 · check-release.mjs 白名单完整覆盖 public/lv-kit-*.js（含 lv-kit-reconcile.js）", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const scriptContent = fs.readFileSync(path.join(rootDir, "scripts", "check-release.mjs"), "utf-8");
+    const match = scriptContent.match(/const\s+ALLOWED_LV_KIT_CHUNKS\s*=\s*\/([^/]+)\/([gimsuy]*);/);
+    assert.ok(match, "scripts/check-release.mjs 必须声明 ALLOWED_LV_KIT_CHUNKS 正则");
+    const allowRe = new RegExp(match[1], match[2]);
+
+    const pubDir = path.join(rootDir, "public");
+    const kitChunks = fs.readdirSync(pubDir).filter((f) => /^lv-kit-.*\.js$/.test(f)).sort();
+    assert.ok(kitChunks.includes("lv-kit-reconcile.js"), "public/ 必须包含 v210 新增 lv-kit-reconcile.js");
+    for (const chunk of kitChunks) {
+        assert.match(chunk, allowRe, `check-release.mjs ALLOWED_LV_KIT_CHUNKS 遗漏合法分包: ${chunk}`);
+    }
+    assert.doesNotMatch("chunk-random.js", allowRe, "非白名单 js chunk 不得被放行");
+    assert.doesNotMatch("lv-kit-unknown.js", allowRe, "未知 lv-kit chunk 不得被放行");
+});
+

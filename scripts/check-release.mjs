@@ -50,7 +50,7 @@ check("preview.png ≤ 512KiB（集市限制）", fs.statSync(path.join(root, "p
    （表现为顶栏无入口按钮，v0.4.0 实证）。此处强制：dist 只允许单 js 文件，
    且 index.js 的 require 仅限 "siyuan"。 */
 const distFiles = fs.readdirSync(dist, { recursive: false });
-const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|ba-store|ai-hub|vault)\.js$/;
+const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|ba-store|ai-hub|vault|reconcile)\.js$/;
 const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$/.test(name) && name !== "index.js" && !ALLOWED_LV_KIT_CHUNKS.test(name)));
 check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
