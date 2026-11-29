@@ -28,8 +28,11 @@ test("lifecycle-stage domain: 初始化与各阶段元信息完整性", () => {
 
     assert.equal(isValidStageKey("invalid_stage"), false);
     assert.equal(isValidStageKey(null), false);
-    // 非法 key 降级为 acquaintance
-    assert.equal(getStageMeta("invalid").key, "acquaintance");
+    // 非法 key 映射为“未知阶段”，不可静默回退为初相识
+    const unknownMeta = getStageMeta("invalid");
+    assert.equal(unknownMeta.key, "unknown");
+    assert.equal(unknownMeta.shortLabel, "未知阶段");
+    assert.equal(unknownMeta.label, "未知阶段");
 });
 
 test("lifecycle-stage domain: normalizeLifecycleStore 容错规整化", () => {

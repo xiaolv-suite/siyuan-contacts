@@ -278,3 +278,43 @@ test("v3.1-05: icon.png <= 20KB 且 README 生态矩阵已修正", () => {
     assert.ok(!readme.includes("代码片段工作室、零卡死安全剪贴板历史与一键记事沙盒"));
     assert.ok(readme.includes("原生块常用语与模板资产库"));
 });
+
+test("v3.1-06: msg#6464 全量真机与桌面窄分栏回归（不透明底栏/单CTA/报错脱敏/兜底文案过滤）", async () => {
+    const { requestErrorMessage, sanitizeErrorMessageText } = await import("../src/shared/error-presenter.ts");
+    const { KernelResponseError } = await import("../src/api/kernel-contract.ts");
+
+    // 1. 跨 Realm 与 KernelResponseError 脱敏：不裸露 /api/... 与 code=-1 msg=
+    const leaked = new Error("/api/filetree/createDocWithMd code=-1 msg=正在应用同步改动，处理或取消恢复结束后可继续编辑");
+    assert.equal(sanitizeErrorMessageText(leaked.message), "思源正在应用同步改动，请稍候重试。");
+    assert.equal(requestErrorMessage(leaked), "思源正在应用同步改动，请稍候重试。");
+    assert.ok(!requestErrorMessage(new KernelResponseError("/api/query/sql", -1, "database busy")).includes("/api/"));
+    // 业务报错仍保留具体字段反馈
+    assert.equal(requestErrorMessage(new Error("姓名不能为空")), "姓名不能为空");
+
+    // 2. index.scss 桌面与移动操作栏改为不透明背景，keyboard-open 下解除 sticky，body 底部空白收口
+    const scss = fs.readFileSync(path.join(ROOT, "src/index.scss"), "utf8");
+    assert.ok(!/\.lvct-dialog-panel \.lvct-form > \.lvct-form__actions[\s\S]{0,400}color-mix\(in srgb, var\(--lvct-bg-elevated\) 95%, transparent\)/.test(scss));
+    assert.ok(!/\.lvct-form > \.lvct-form__actions,\s*\.lvct-qf > \.lvct-form__actions,\s*\.lvct-quick-record-dialog[\s\S]{0,400}color-mix\(in srgb, var\(--lvct-bg-elevated\) 95%, transparent\)/.test(scss));
+    assert.ok(scss.includes(".lvct-workbench--keyboard-open .lvct-dialog-panel .lvct-form > .lvct-form__actions"));
+    assert.ok(scss.includes("padding: 8px 8px calc(12px + env(safe-area-inset-bottom)) !important;"));
+    assert.ok(scss.includes("container-name: lvct-workbench;"));
+    assert.ok(scss.includes("@container lvct-workbench (max-width: 760px)"));
+    const wbSrc = fs.readFileSync(path.join(ROOT, "src/components/Workbench.svelte"), "utf8");
+    assert.ok(wbSrc.includes("containerNarrow") && wbSrc.includes("isMobile || containerNarrow"));
+
+    // 3. UI 源码契约：PersonCard 过滤“尚未核实/组织归属尚未核实”、OrgsView 空态单主 CTA、报错走 requestErrorMessage、触屏提示门控
+    const personCard = fs.readFileSync(path.join(ROOT, "src/components/people/PersonCard.svelte"), "utf8");
+    assert.ok(personCard.includes("尚未核实") && personCard.includes("组织归属尚未核实"));
+
+    const orgsView = fs.readFileSync(path.join(ROOT, "src/components/org/OrgsView.svelte"), "utf8");
+    assert.ok(orgsView.includes("!(filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError)"));
+
+    const recoverySrc = fs.readFileSync(path.join(ROOT, "src/components/WorkspaceRecovery.svelte"), "utf8");
+    assert.ok(recoverySrc.includes("requestErrorMessage(error)"));
+    const modalSrc = fs.readFileSync(path.join(ROOT, "src/components/capture/SelectionToInteractionModal.svelte"), "utf8");
+    assert.ok(modalSrc.includes("requestErrorMessage(err)"));
+    const detailSrc = fs.readFileSync(path.join(ROOT, "src/components/people/PersonDetail.svelte"), "utf8");
+    assert.ok(!detailSrc.includes('"回车保存"'));
+    const quickRecordSrc = fs.readFileSync(path.join(ROOT, "src/components/people/QuickRecordDialog.svelte"), "utf8");
+    assert.ok(quickRecordSrc.includes("lvct-desktop-kbd-hint"));
+});

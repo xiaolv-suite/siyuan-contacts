@@ -81,6 +81,24 @@ export const LIFECYCLE_STAGES: readonly StageMeta[] = [
     },
 ];
 
+export interface UnknownStageMeta {
+    key: "unknown";
+    label: string;
+    shortLabel: string;
+    icon: string;
+    description: string;
+    suggestedCadenceDays: number;
+}
+
+const UNKNOWN_STAGE_META: UnknownStageMeta = {
+    key: "unknown",
+    label: "未知阶段",
+    shortLabel: "未知阶段",
+    icon: "❔",
+    description: "阶段标识异常或尚未核实",
+    suggestedCadenceDays: 30,
+};
+
 const STAGE_META_MAP = new Map<RelationshipStageKey, StageMeta>(
     LIFECYCLE_STAGES.map((s) => [s.key, s])
 );
@@ -89,11 +107,11 @@ export function isValidStageKey(val: unknown): val is RelationshipStageKey {
     return typeof val === "string" && STAGE_META_MAP.has(val as RelationshipStageKey);
 }
 
-export function getStageMeta(stage: unknown): StageMeta {
+export function getStageMeta(stage: unknown): StageMeta | UnknownStageMeta {
     if (isValidStageKey(stage)) {
         return STAGE_META_MAP.get(stage)!;
     }
-    return STAGE_META_MAP.get("acquaintance")!;
+    return UNKNOWN_STAGE_META;
 }
 
 export function emptyLifecycleStore(): PersonLifecycleStore {

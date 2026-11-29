@@ -312,7 +312,7 @@
         <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => onOpenOrgManager()}>
             {text("orgsManage", "组织管理")}
         </button>
-        {#if onCreateOrganization}<button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" onclick={onCreateOrganization}><Plus size={15} />{text("orgsCreateFirst", "新建组织")}</button>{/if}
+        {#if onCreateOrganization && !(filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError)}<button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" onclick={onCreateOrganization}><Plus size={15} />{text("orgsCreateFirst", "新建组织")}</button>{/if}
         {#if organizationLoadError}
             <button type="button" class="b3-button b3-button--text" onclick={retryRemainingOrganizations} disabled={organizationLoadingMore}
                 title={organizationLoadingMore ? "组织列表正在继续读取，请稍候" : undefined}>

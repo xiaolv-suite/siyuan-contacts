@@ -4421,7 +4421,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             class="lvct-detail__quick-note-enter"
                             disabled={busy}
                             onclick={() => void submitOverviewQuickNote()}
-                        >{recorded && factsSaveError ? text("detailRetryFactSave", "重试沉淀") : busy ? "保存中…" : "回车保存"}</button>
+                        >{recorded && factsSaveError ? text("detailRetryFactSave", "重试沉淀") : busy ? "保存中…" : "保存"}</button>
                     </div>
                     <div class="lvct-detail__quick-note-opts">
                         <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="互动类型">

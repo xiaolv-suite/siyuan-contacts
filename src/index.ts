@@ -23,6 +23,7 @@ import { DisposerRegistry } from "./libs/disposer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
+import { requestErrorMessage } from "./shared/error-presenter";
 import type { ContactsSettings } from "./domain/model";
 import type { ContactSummary } from "./domain/person";
 import { DEFAULT_VIEW_PREFERENCES, type ViewPreferences } from "./domain/preferences";
@@ -189,7 +190,7 @@ export default class LvContactsPlugin extends Plugin {
             await this.loadViewPreferences();
         } catch (error) {
             if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive && preferencesEpoch === this.preferencesEpoch) {
-                const errMsg = error instanceof Error ? error.message : String(error);
+                const errMsg = requestErrorMessage(error);
                 notify((this.i18n?.["toast.prefReadFailed"] ?? "偏好读取失败，当前值尚未核实：${err}").replace("${err}", errMsg), 6000, "error");
             }
         }

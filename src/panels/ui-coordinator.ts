@@ -18,6 +18,7 @@ import { emitDataChanged } from "../libs/data-events";
 import { loadInteractionStore } from "../data/interactions";
 import { INTERACTION_TYPE_LABELS } from "../domain/interactions";
 import { lvActivity, lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem } from "../libs/lv-notice-kit";
+import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
 import type { WorkbenchView } from "../types";
@@ -362,7 +363,7 @@ export const uiCoordinatorMethods = {
 
                         close();
                     } catch (err) {
-                        const msg = err instanceof Error ? err.message : String(err);
+                        const msg = requestErrorMessage(err);
                         lvNotify.card({
                             source: "小驴人脉",
                             title: "记录互动失败",
@@ -861,7 +862,7 @@ export const uiCoordinatorMethods = {
         const opening = openSiYuanDocument(this.app, docId, options);
         void opening.catch((error: unknown) => {
             if (!this.isLifecycleActive()) return;
-            notify((this.i18n?.["toast.openDocFailed"] ?? "打开文档失败，请重试：${err}").replace("${err}", error instanceof Error ? error.message : String(error)), 6000, "error");
+            notify((this.i18n?.["toast.openDocFailed"] ?? "打开文档失败，请重试：${err}").replace("${err}", requestErrorMessage(error)), 6000, "error");
         });
         return opening;
     },
@@ -977,17 +978,25 @@ export const uiCoordinatorMethods = {
         if (typeof window !== "undefined") {
             const vv = window.visualViewport;
             const mql = window.matchMedia?.("(max-width: 680px)");
+            const screenH = window.screen?.availHeight || 0;
             let baselineHeight = Math.max(window.innerHeight || 0, Math.round(vv?.height ?? 0));
+            const isInputFocused = () => {
+                const el = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+                if (!el) return false;
+                const tag = el.tagName;
+                return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+            };
             const syncMobileDialog = () => {
                 const isMobileOrNarrow = Boolean(this.isMobile || lvLaunchpad.isMobileFrontend() || mql?.matches);
                 dialogContainer?.classList.toggle("lvct-mobile-dialog", isMobileOrNarrow);
                 const innerH = window.innerHeight || 0;
                 const rawH = vv ? vv.height : innerH;
                 const vvH = Math.max(180, Math.round(rawH || innerH));
-                if (vvH > baselineHeight) baselineHeight = vvH;
+                if (!isInputFocused() && vvH > baselineHeight) baselineHeight = vvH;
                 this.workbenchDialog?.element.style.setProperty("--lvct-vv-h", `${vvH}px`);
                 dialogContainer?.style.setProperty("--lvct-vv-h", `${vvH}px`);
-                const kbOpen = Math.max(baselineHeight, innerH) - vvH > 110;
+                const availCollapsed = isMobileOrNarrow && isInputFocused() && screenH >= 520 && vvH <= 560 && (screenH - vvH > 160);
+                const kbOpen = (Math.max(baselineHeight, innerH) - vvH > 110) || availCollapsed;
                 dialogContainer?.classList.toggle("lvct-vv-keyboard-open", kbOpen);
             };
             syncMobileDialog();
@@ -1050,7 +1059,7 @@ export const uiCoordinatorMethods = {
             }));
         } catch (error) {
             if (!isCurrent()) return;
-            loadState.textContent = `工作台载入失败：${error instanceof Error ? error.message : String(error)}`;
+            loadState.textContent = `工作台载入失败：${requestErrorMessage(error)}`;
             loadState.setAttribute("role", "alert");
             const retry = document.createElement("button");
             retry.type = "button";

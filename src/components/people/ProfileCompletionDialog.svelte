@@ -178,7 +178,7 @@
 {:else if currentPerson}
     <div class="lvct-qf">
         <p class="ft__smaller ft__on-surface">
-            {index + 1} / {queue.length} · 固定人物队列 · 范围：{queuedScopeLabel} · {text("qfCompletionHint", "只列出缺失字段；Tab 依次填写，回车保存并进下一位。")}
+            {index + 1} / {queue.length} · 固定人物队列 · 范围：{queuedScopeLabel} · {text("qfCompletionHint", "只列出缺失字段，填写后保存并进下一位。")}<span class="lvct-desktop-kbd-hint">（可按 Tab 切换字段，回车保存）</span>
         </p>
         <h3 style="margin:0">{currentPerson.name}</h3>
         <p class="ft__smaller">目标文档 {currentPerson.docId} · 行 {currentPerson.itemId}；来源：补录表单，只写本次填写字段，外部变化会停写冲突项。</p>

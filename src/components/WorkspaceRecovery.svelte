@@ -6,6 +6,7 @@
     import type { AnchorScanCursor } from "../domain/init-plan";
     import type { SettingsRebindPreview, SettingsAnchorPatch } from "../services/settings-health";
     import { attachDialogRootClass } from "../shared/modal-host";
+    import { requestErrorMessage } from "../shared/error-presenter";
 
     let { facade, workspace, onReady, onRetry, onStartInit }: {
         facade: ContactsPluginFacade;
@@ -48,7 +49,7 @@
         try {
             await onRetry();
         } catch (error) {
-            message = error instanceof Error ? error.message : String(error);
+            message = requestErrorMessage(error);
         } finally {
             retrying = false;
         }
@@ -70,7 +71,7 @@
                     ? `本轮已到扫描上限，暂有 ${candidates.length} 个候选；可继续扫描。${issueHint}`
                     : candidates.length ? `找到 ${candidates.length} 个候选，请核对后再重绑。${issueHint}` : `没有找到字段证据完整的候选数据库。${issueHint}`;
         } catch (error) {
-            message = error instanceof Error ? error.message : String(error);
+            message = requestErrorMessage(error);
         } finally {
             scanning = false;
         }
@@ -86,7 +87,7 @@
             const patch: SettingsAnchorPatch = { notebookId: candidate.notebookId, hostDocId: candidate.hostDocId, dbBlockId: candidate.dbBlockId, avId: candidate.avId };
             preview = await facade.previewRebindSettings(patch);
         } catch (error) {
-            message = error instanceof Error ? error.message : String(error);
+            message = requestErrorMessage(error);
         } finally {
             busy = false;
         }
@@ -100,7 +101,7 @@
             const settings = await facade.rebindSettings(patch, preview);
             onReady(settings);
         } catch (error) {
-            message = error instanceof Error ? error.message : String(error);
+            message = requestErrorMessage(error);
         } finally {
             busy = false;
         }

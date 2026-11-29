@@ -152,3 +152,29 @@ test("pre-aborted API calls do not start a transport request", async () => {
     await assert.rejects(kernelPost("/api/query/sql", { stmt: "SELECT never" }, { signal: controller.signal }), /请求已取消/);
     assert.equal(requests, 0);
 });
+
+test("kernelPost retries transient sync-lock code=-1 envelopes with backoff and stops on non-sync-lock code=-1", async () => {
+    let attempts = 0;
+    setRequestMock(async () => {
+        attempts += 1;
+        if (attempts < 3) {
+            return { code: -1, msg: "正在应用同步改动，处理或取消恢复结束后可继续编辑", data: null };
+        }
+        return { code: 0, msg: "", data: [{ id: "synced-row" }] };
+    });
+    const rows = await kernelPost<unknown[]>("/api/query/sql", { stmt: "SELECT 1" }, { timeoutMs: 8000 });
+    assert.equal(attempts, 3);
+    assert.deepEqual(rows, [{ id: "synced-row" }]);
+
+    // 负向验证：普通 code=-1 业务错误不重试
+    let normalAttempts = 0;
+    setRequestMock(async () => {
+        normalAttempts += 1;
+        return { code: -1, msg: "block not found", data: null };
+    });
+    await assert.rejects(
+        kernelPost("/api/block/updateBlock", { id: "b1", data: "x" }, { timeoutMs: 5000 }),
+        /block not found/,
+    );
+    assert.equal(normalAttempts, 1);
+});

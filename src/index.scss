@@ -74,6 +74,8 @@
     display: flex;
     overflow: hidden;
     background: var(--lvct-bg-base);
+    container-type: inline-size;
+    container-name: lvct-workbench;
 }
 
 .lvct-workbench__sidebar {
@@ -215,6 +217,91 @@
     /* B09-1：移动工具栏收纳——常驻搜索（整行）+ 视图切换/新建/筛选与整理，其余进底部弹层 */
     .lvct-people__toolbar { flex-wrap: wrap; row-gap: var(--lvct-sp-2); }
     .lvct-people__toolbar > .b3-text-field { flex-basis: 100%; }
+}
+
+/* 桌面端 420–760px 窄分栏 / Dock 镜像：容器查询 + ResizeObserver data-narrow 同步折叠左侧栏并允许页头与工具栏换行防挤切 */
+.lvct-workbench[data-narrow="true"] {
+    flex-direction: column;
+}
+
+@container lvct-workbench (max-width: 760px) {
+    .lvct-workbench__header {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+    .lvct-workbench__header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+    .lvct-workbench__header-actions input {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+    .lvct-people__toolbar {
+        flex-wrap: wrap;
+        row-gap: var(--lvct-sp-2);
+    }
+    .lvct-people__toolbar > .b3-text-field {
+        flex-basis: 100%;
+    }
+    .lvct-workbench__main {
+        order: 1;
+        flex: 1 1 0%;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+    }
+    .lvct-workbench__sidebar {
+        order: 2;
+        position: relative;
+        top: auto;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        width: 100%;
+        max-width: 100%;
+        flex: 0 0 auto;
+        height: auto;
+        max-height: none;
+        flex-direction: row;
+        align-items: center;
+        padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+        border-right: 0;
+        border-top: 1px solid var(--lvct-border-subtle);
+        background: var(--lvct-bg-app);
+    }
+    .lvct-workbench__brand,
+    .lvct-workbench__nav-label {
+        display: none;
+    }
+    .lvct-workbench__nav-item:disabled {
+        display: none;
+    }
+    .lvct-workbench__nav {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(50px, 1fr));
+        gap: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+    .lvct-workbench__nav-item--mobile-settings {
+        display: flex;
+    }
+    .lvct-workbench__nav-item {
+        min-width: 0;
+        width: auto;
+        justify-content: center;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 46px;
+        padding: 4px 0;
+        font-size: 11px;
+        white-space: nowrap;
+    }
 }
 
 /* B09-1：移动端「筛选与整理」底部弹层（复用对话框遮罩与令牌） */
@@ -3936,8 +4023,7 @@ body[data-theme-mode="dark"] .lvct-notice,
     margin-inline: 0;
     margin-bottom: calc(var(--lvct-sp-4) * -1);
     padding: var(--lvct-sp-3) 0;
-    background: color-mix(in srgb, var(--lvct-bg-elevated) 95%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--lvct-bg-elevated);
     border-top: 1px solid var(--lvct-border-hairline, var(--lvct-border-subtle));
     border-radius: 0 0 var(--lvct-r-xl) var(--lvct-r-xl);
 }
@@ -14198,7 +14284,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     .lvct-workbench__body {
         flex: 1 1 0% !important;
         min-height: 0 !important;
-        padding: 8px 8px calc(76px + env(safe-area-inset-bottom)) !important;
+        padding: 8px 8px calc(12px + env(safe-area-inset-bottom)) !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
         -webkit-overflow-scrolling: touch !important;
@@ -14812,8 +14898,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             margin-inline: calc(var(--lvct-sp-3) * -1);
             margin-bottom: calc(var(--lvct-sp-3) * -1);
             padding: var(--lvct-sp-2) var(--lvct-sp-3);
-            background: color-mix(in srgb, var(--lvct-bg-elevated) 95%, transparent);
-            backdrop-filter: blur(8px);
+            background: var(--lvct-bg-elevated);
             border-top: 1px solid var(--lvct-border-hairline, var(--lvct-border-subtle));
             border-radius: 0;
         }
@@ -14949,7 +15034,28 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     }
 }
 
-/* 软键盘弹起态（360x420）弹窗紧凑自适应：保障表单输入区与底部保存/取消按钮同屏可达 */
+/* 软键盘弹起态（360x420 或 keyboard-open 类）弹窗紧凑自适应：保障表单输入区与底部保存/取消按钮同屏可达 */
+.lvct-workbench--keyboard-open .lvct-dialog-panel .lvct-form > .lvct-form__actions,
+.lvct-workbench--keyboard-open .lvct-dialog-panel .lvct-qf > .lvct-form__actions,
+.lvct-workbench--keyboard-open .lvct-dialog-panel .lvct-quick-record-dialog > .dialog-actions,
+.lvct-workbench--keyboard-open .lvct-dialog-panel .lvct-occ-dialog > .lvct-occ-dialog__footer,
+.lvct-vv-keyboard-open .lvct-dialog-panel .lvct-form > .lvct-form__actions,
+.lvct-vv-keyboard-open .lvct-dialog-panel .lvct-qf > .lvct-form__actions,
+.lvct-vv-keyboard-open .lvct-dialog-panel .lvct-quick-record-dialog > .dialog-actions,
+.lvct-vv-keyboard-open .lvct-dialog-panel .lvct-occ-dialog > .lvct-occ-dialog__footer {
+    position: static !important;
+    box-shadow: none !important;
+    bottom: auto;
+    margin-bottom: 0;
+    padding-block: var(--lvct-sp-2);
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+    .lvct-desktop-kbd-hint {
+        display: none !important;
+    }
+}
+
 @media (max-height: 460px) {
     .lvct-dialog-panel,
     .lvct-dialog-panel--wide {

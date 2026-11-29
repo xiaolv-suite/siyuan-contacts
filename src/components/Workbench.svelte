@@ -210,6 +210,7 @@
     let organizationProfileCompletion: ((created?: { docId: string; name: string }) => void) | null = $state(null);
     let workbenchElement: HTMLDivElement | undefined = $state();
     let keyboardOpen = $state(false);
+    let containerNarrow = $state(false);
     const shouldHideBottomNav = $derived(
         keyboardOpen || Boolean(detailPerson || organizationOpen || organizationProfileOpen)
     );
@@ -705,25 +706,48 @@
         let unbindVv: (() => void) | null = null;
         if (typeof window !== "undefined") {
             const vv = window.visualViewport;
+            const screenH = window.screen?.availHeight || 0;
             let baselineH = Math.max(window.innerHeight || 0, Math.round(vv?.height ?? 0));
+            const isInputFocused = () => {
+                const el = document.activeElement as HTMLElement | null;
+                if (!el) return false;
+                const tag = el.tagName;
+                return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+            };
             const syncViewportAndModals = () => {
                 const innerH = window.innerHeight || 0;
                 const rawH = vv ? vv.height : innerH;
                 const vvH = Math.max(180, Math.round(rawH || innerH));
-                if (vvH > baselineH) baselineH = vvH;
+                if (!isInputFocused() && vvH > baselineH) baselineH = vvH;
                 workbenchElement?.style.setProperty("--lvct-vv-h", `${vvH}px`);
                 const dialogContainer = workbenchElement?.closest<HTMLElement>(".b3-dialog__container");
                 dialogContainer?.style.setProperty("--lvct-vv-h", `${vvH}px`);
-                keyboardOpen = Math.max(baselineH, innerH) - vvH > 110;
+                const narrowTouch = (window.innerWidth || 0) <= 680 || Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+                const availCollapsed = narrowTouch && isInputFocused() && screenH >= 520 && vvH <= 560 && (screenH - vvH > 160);
+                keyboardOpen = (Math.max(baselineH, innerH) - vvH > 110) || availCollapsed;
             };
             syncViewportAndModals();
             vv?.addEventListener("resize", syncViewportAndModals);
             vv?.addEventListener("scroll", syncViewportAndModals, { passive: true });
             window.addEventListener("resize", syncViewportAndModals);
+            let ro: ResizeObserver | null = null;
+            if (typeof ResizeObserver !== "undefined" && workbenchElement) {
+                const updateWidth = (w: number) => {
+                    if (w > 0) containerNarrow = w <= 760;
+                };
+                updateWidth(workbenchElement.clientWidth);
+                ro = new ResizeObserver((entries) => {
+                    for (const entry of entries) {
+                        updateWidth(entry.contentRect.width);
+                    }
+                });
+                ro.observe(workbenchElement);
+            }
             unbindVv = () => {
                 vv?.removeEventListener("resize", syncViewportAndModals);
                 vv?.removeEventListener("scroll", syncViewportAndModals);
                 window.removeEventListener("resize", syncViewportAndModals);
+                ro?.disconnect();
             };
         }
         void preferenceRequests.load().catch(() => {});
@@ -767,7 +791,7 @@
     class="lvct-workbench"
     class:lvct-workbench--keyboard-open={keyboardOpen}
     class:lvct-workbench--hide-bottom-nav={shouldHideBottomNav}
-    data-narrow={isMobile ? "true" : undefined}
+    data-narrow={isMobile || containerNarrow ? "true" : undefined}
     data-lvct-theme={currentPreferences.themeScheme && currentPreferences.themeScheme !== "cognac" ? currentPreferences.themeScheme : undefined}
     bind:this={workbenchElement}
 >

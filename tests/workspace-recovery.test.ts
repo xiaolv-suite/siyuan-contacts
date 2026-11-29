@@ -101,14 +101,15 @@ test("工作区恢复重读：并发点击只发起一次请求，完成或失�
     const functionSource = source.match(/async function retryWorkspace\(\): Promise<void> \{[\s\S]*?\n    \}(?=\n\n    async function scan)/)?.[0];
     assert.ok(functionSource, "找不到工作区重读控制函数");
     const runnable = ts.transpileModule(functionSource, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None } }).outputText;
-    const makeController = (onRetry: () => Promise<void>) => new Function("onRetry", `
+    const { requestErrorMessage } = await import("../src/shared/error-presenter.ts");
+    const makeController = (onRetry: () => Promise<void>) => new Function("onRetry", "requestErrorMessage", `
         let retrying = false;
         let busy = false;
         let scanning = false;
         let message = "旧消息";
         ${runnable}
         return { retryWorkspace, state: () => ({ retrying, message }) };
-    `)(onRetry) as { retryWorkspace: () => Promise<void>; state: () => { retrying: boolean; message: string } };
+    `)(onRetry, requestErrorMessage) as { retryWorkspace: () => Promise<void>; state: () => { retrying: boolean; message: string } };
 
     let resolveRetry!: () => void;
     let calls = 0;

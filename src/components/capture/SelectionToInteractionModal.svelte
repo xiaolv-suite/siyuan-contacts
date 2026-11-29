@@ -16,6 +16,7 @@
     import { Link2, MessageCircle, Phone, Users, X } from "@lucide/svelte";
     import { acquireModalBodyClass } from "../../shared/modal-host";
     import { attachPopover } from "../../libs/popover";
+    import { requestErrorMessage } from "../../shared/error-presenter";
 
     let {
         initialText = "",
@@ -131,7 +132,7 @@
                 blockId: blockId.trim() || undefined,
             });
         } catch (err) {
-            errorMessage = err instanceof Error ? err.message : String(err);
+            errorMessage = requestErrorMessage(err);
         } finally {
             saving = false;
         }

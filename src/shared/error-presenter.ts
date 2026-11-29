@@ -17,6 +17,23 @@ export interface RequestErrorPresentation {
     retryable: boolean;
 }
 
+const KERNEL_ROUTE_PREFIX_RE = /^(?:\/api\/[a-zA-Z0-9/_-]+(?:\s+权限失败|\s+传输失败：?)?\s*(?:code=-?\d+\s*)?(?:msg=)?)+/i;
+const SYNC_LOCK_RE = /正在应用同步改动|处理或取消恢复结束后可继续编辑|applying\s*sync|sync\s*(?:lock|in\s*progress)/i;
+
+export function sanitizeErrorMessageText(raw: string): string {
+    const trimmed = String(raw ?? "").replace(/\s+/g, " ").trim();
+    if (!trimmed) return "";
+    if (SYNC_LOCK_RE.test(trimmed)) {
+        return "思源正在应用同步改动，请稍候重试。";
+    }
+    const stripped = trimmed
+        .replace(KERNEL_ROUTE_PREFIX_RE, "")
+        .replace(/^kernel\s+error\s*(?:\([^)]*\))?\s*[:：]?\s*/i, "")
+        .replace(/^code=-?\d+\s*msg=/i, "")
+        .trim();
+    return stripped || "思源内核未能完成本次请求，请稍后重试。";
+}
+
 /**
  * 页面层统一使用的错误文案入口：边界错误走可操作的中文提示，业务校验错误
  * 保留服务层已经写好的具体原因，避免把“名称不能为空”等字段反馈抹掉。
@@ -29,8 +46,12 @@ export function requestErrorMessage(error: unknown, fallback = "操作未完成�
     }
     // UI 宿主可能从 iframe/插件边界传回另一 Realm 的 Error，不能依赖
     // `instanceof Error`，否则会把可恢复的锁超时/业务校验降级成笼统提示。
-    if (error instanceof Error && error.message.trim()) return error.message;
-    if (isCrossRealmError(error)) return error.message;
+    if (error instanceof Error && error.message.trim()) {
+        return sanitizeErrorMessageText(error.message) || fallback;
+    }
+    if (isCrossRealmError(error)) {
+        return sanitizeErrorMessageText(error.message) || fallback;
+    }
     return fallback;
 }
 
@@ -100,9 +121,17 @@ export function presentRequestError(error: unknown): RequestErrorPresentation {
     }
 
     if (error instanceof KernelResponseError) {
+        const cleaned = sanitizeErrorMessageText(error.responseMessage ?? "");
+        if (SYNC_LOCK_RE.test(error.responseMessage ?? "")) {
+            return {
+                kind: "kernel",
+                message: "思源正在应用同步改动，请稍候重试。",
+                retryable: true,
+            };
+        }
         return {
             kind: "kernel",
-            message: `思源内核未能完成本次请求${readableDetail(error.responseMessage)}。请核对数据状态后重试。`,
+            message: `思源内核未能完成本次请求${readableDetail(cleaned || error.responseMessage)}。请核对数据状态后重试。`,
             retryable: true,
         };
     }

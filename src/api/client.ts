@@ -47,7 +47,15 @@ const SAFE_READ_ROUTES = new Set([
 ]);
 const MAX_READ_TRANSPORT_RETRIES = 1;
 const READ_RETRY_DELAY_MS = 80;
+const SYNC_LOCK_RETRY_DELAYS_MS = [600, 1400] as const;
+const SYNC_LOCK_MSG_RE = /正在应用同步改动|处理或取消恢复结束后可继续编辑|applying\s*sync|sync\s*(?:lock|in\s*progress)/i;
 const inFlightReads = new Map<string, Promise<unknown>>();
+
+function isSyncLockKernelEnvelope(response: unknown): boolean {
+    if (typeof response !== "object" || response === null || Array.isArray(response)) return false;
+    const rec = response as { code?: unknown; msg?: unknown };
+    return rec.code === -1 && typeof rec.msg === "string" && SYNC_LOCK_MSG_RE.test(rec.msg);
+}
 
 function canonicalJson(value: unknown): string {
     if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -152,11 +160,24 @@ function kernelPost<T>(
     const sendWithPolicy = async (): Promise<unknown> => {
         const deadline = Date.now() + timeoutMs;
         let attempt = 0;
+        let syncLockAttempt = 0;
         while (true) {
             const remainingMs = deadline - Date.now();
             if (remainingMs <= 0) throw new AsyncTimeoutError(route, timeoutMs);
             try {
-                return await withTimeout(sendOnce, remainingMs, route, { signal: options.signal });
+                const response = await withTimeout(sendOnce, remainingMs, route, { signal: options.signal });
+                if (isSyncLockKernelEnvelope(response) && syncLockAttempt < SYNC_LOCK_RETRY_DELAYS_MS.length) {
+                    const syncDelay = Math.min(
+                        SYNC_LOCK_RETRY_DELAYS_MS[syncLockAttempt] ?? 600,
+                        Math.max(0, deadline - Date.now()),
+                    );
+                    if (syncDelay > 0) {
+                        syncLockAttempt += 1;
+                        await waitBeforeRetry(route, syncDelay, options.signal);
+                        continue;
+                    }
+                }
+                return response;
             } catch (error) {
                 if (!safeRead || !(error instanceof KernelTransportError) || attempt >= MAX_READ_TRANSPORT_RETRIES) throw error;
                 attempt += 1;

@@ -64,7 +64,7 @@
     const workText = $derived.by(() => {
         if (orgLine) return orgLine;
         const w = profileText(person.profile, "work");
-        return w && w !== "—" && w !== "未填写" ? w : "";
+        return w && w !== "—" && w !== "未填写" && w !== "尚未核实" && w !== "组织归属尚未核实" ? w : "";
     });
     const cardSubtitle = $derived.by(() => {
         const parts: string[] = [];

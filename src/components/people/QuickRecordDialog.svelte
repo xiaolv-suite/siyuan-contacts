@@ -298,7 +298,7 @@
             bind:value={note}
             disabled={busy}
         ></textarea>
-        <span class="ft__smaller ft__on-surface" style="margin-top: 4px; display: block; opacity: 0.7;">支持按 Ctrl+Enter 快捷保存，Esc 快速关闭</span>
+        <span class="ft__smaller ft__on-surface lvct-desktop-kbd-hint" style="margin-top: 4px; display: block; opacity: 0.7;">支持按 Ctrl+Enter 快捷保存，Esc 快速关闭</span>
     </div>
 
     <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--lvct-text-2); margin-top: -4px;">
