@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import type { ActivityHeatmapData, HeatmapDay } from "../../domain/activity-heatmap.ts";
     import { translateText } from "../../domain/translation";
 
@@ -28,17 +28,41 @@
     const WEEKDAY_LABELS = ["一", "", "三", "", "五", "", "日"];
 
     let hoveredDay = $state<HeatmapDay | null>(null);
-    let tooltipCoords = $state<{ x: number; y: number } | null>(null);
+    let tooltipEl = $state<HTMLElement | null>(null);
+    let tooltipCoords = $state<{ left: number; top: number } | null>(null);
 
     function handleCellEnter(day: HeatmapDay, event: MouseEvent | FocusEvent) {
         if (day.isFuture) return;
         const target = event.currentTarget as HTMLElement;
         const rect = target.getBoundingClientRect();
         hoveredDay = day;
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+        const estW = 200;
+        const estH = 72;
+        const rawLeft = rect.left + rect.width / 2 - estW / 2;
+        const left = Math.max(12, Math.min(vw - estW - 12, rawLeft));
+        const top = rect.top >= estH + 16
+            ? rect.top - estH - 8
+            : Math.min(vh - estH - 12, rect.bottom + 8);
         tooltipCoords = {
-            x: Math.round(rect.left + rect.width / 2),
-            y: Math.round(rect.top),
+            left: Math.round(left),
+            top: Math.round(top),
         };
+        void tick().then(() => {
+            if (!tooltipEl || hoveredDay !== day) return;
+            const tipRect = tooltipEl.getBoundingClientRect();
+            const curVw = window.innerWidth || vw;
+            const curVh = window.innerHeight || vh;
+            const clampedLeft = Math.max(12, Math.min(curVw - tipRect.width - 12, rect.left + rect.width / 2 - tipRect.width / 2));
+            const clampedTop = rect.top >= tipRect.height + 16
+                ? rect.top - tipRect.height - 8
+                : Math.min(curVh - tipRect.height - 12, rect.bottom + 8);
+            tooltipCoords = {
+                left: Math.round(clampedLeft),
+                top: Math.round(clampedTop),
+            };
+        });
     }
 
     function handleCellLeave() {
@@ -136,8 +160,9 @@
 
     {#if hoveredDay && tooltipCoords}
         <div
+            bind:this={tooltipEl}
             class="lvct-heatmap__tooltip"
-            style={`position: fixed; left: ${tooltipCoords.x}px; top: ${tooltipCoords.y - 8}px; transform: translate(-50%, -100%);`}
+            style={`position: fixed; left: ${tooltipCoords.left}px; top: ${tooltipCoords.top}px;`}
             role="tooltip"
         >
             <div class="lvct-heatmap__tooltip-date">{hoveredDay.dateKey}</div>

@@ -212,6 +212,55 @@ test("需求1：兼容旧自由文本无损回显与 IAL 序列化往返", () =>
     assert.equal(unknownText.resident?.rawText, "新加坡滨海湾金沙附近");
 });
 
+test("需求1 扩容 (msg#6378/6380)：全国离线三级区划区县 >= 2800，广元市 7 区县完整覆盖，支持自定义区县手填往返无损", () => {
+    let totalDistricts = 0;
+    for (const prov of CHINA_REGIONS) {
+        for (const city of prov.cities) {
+            totalDistricts += city.districts.length;
+        }
+    }
+    assert.ok(totalDistricts >= 2800, `全国区县总数应 >= 2800，实际 ${totalDistricts}`);
+
+    const gyDistricts = getDistrictsByCityCode("510000", "510800").map((d) => d.name);
+    for (const expected of ["利州区", "昭化区", "朝天区", "旺苍县", "青川县", "剑阁县", "苍溪县"]) {
+        assert.ok(gyDistricts.includes(expected), `四川省广元市缺少区县: ${expected}`);
+    }
+
+    // 仅传区县名也可反推归属地级市与省份
+    const cangxi = parseChinaRegionFromText("四川省苍溪县", "hometown");
+    assert.equal(cangxi?.provinceCode, "510000");
+    assert.equal(cangxi?.cityCode, "510800");
+    assert.equal(cangxi?.districtName, "苍溪县");
+
+    // 自定义区县 / 手填地址序列化与回读无损
+    const customLoc = {
+        resident: {
+            kind: "resident" as const,
+            provinceCode: "510000",
+            provinceName: "四川省",
+            cityCode: "510800",
+            cityName: "广元市",
+            districtName: "广元经开区",
+            rawText: "雪峰街道1号",
+        },
+        hometown: {
+            kind: "hometown" as const,
+            rawText: "新加坡乌节路",
+        },
+    };
+    const encoded = serializeContactLocationsAttr(customLoc);
+    const decoded = parseContactLocationsAttr(encoded);
+    assert.equal(decoded.resident?.cityCode, "510800");
+    assert.equal(decoded.resident?.districtName, "广元经开区");
+    assert.equal(decoded.resident?.rawText, "雪峰街道1号");
+    assert.equal(formatContactLocation(decoded.resident), "四川省 · 广元市 · 广元经开区");
+    assert.equal(decoded.hometown?.rawText, "新加坡乌节路");
+
+    const pickerSrc = readFileSync(path.join(ROOT, "src/components/people/RegionPicker.svelte"), "utf8");
+    assert.match(pickerSrc, /自定义 \/ 手填区县/);
+    assert.match(pickerSrc, /手填\/海外/);
+});
+
 /* ==========================================================================
  * 2. 人物详情页 4 段排序、更多资料默认展开 & 共同背景限行
  * ========================================================================== */

@@ -17,6 +17,7 @@
     import OrgMembershipResult from "./OrgMembershipResult.svelte";
     import OrgOperationRecovery from "./OrgOperationRecovery.svelte";
     import PersonPicker from "../people/PersonPicker.svelte";
+    import { buildContactSearchKeywords } from "../../domain/contact-search";
     import type { PickerItem } from "../people/PersonPicker.svelte";
     import { subscribeDataChanged } from "../../libs/data-events";
     import { organizationOptionLabel } from "../../domain/organization-scan";
@@ -296,8 +297,8 @@
         hint: [person.group, person.phone || person.email, person.docId].filter(Boolean).join(" · ") || undefined,
         docId: person.docId,
         itemId: person.itemId,
-        keywords: [person.group, person.phone, person.email, person.wechat, person.website, ...(person.tags ?? [])]
-            .filter(Boolean).join(" ").toLowerCase(),
+        keywords: buildContactSearchKeywords(person),
+        person,
     }));
     const addPickerItems = $derived(pickerItems(addCandidates));
     const replacementPickerItems = $derived(pickerItems(replacementCandidates));

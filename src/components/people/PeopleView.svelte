@@ -2207,8 +2207,8 @@
                 <input
                     class="b3-text-field fn__flex-1 lvct-people__mobile-search"
                     type="search"
-                    aria-label={text("peopleMobileSearchPlaceholder", "搜索姓名或电话")}
-                    placeholder={text("peopleMobileSearchPlaceholder", "搜索姓名或电话")}
+                    aria-label={text("peopleMobileSearchPlaceholder", "搜姓名/单位/地区")}
+                    placeholder={text("peopleMobileSearchPlaceholder", "搜姓名/单位/地区")}
                     value={searchInput}
                     oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                     onkeydown={(event) => {
@@ -2243,8 +2243,9 @@
                 bind:this={searchInputElement}
                 class="b3-text-field lvct-people__desktop-search"
                 type="search"
-                aria-label={text("peopleSearchPlaceholder", "搜索姓名、电话或标签")}
-                placeholder={text("peopleSearchPlaceholder", "搜索姓名、电话或标签")}
+                aria-label={text("peopleSearchPlaceholder", "搜姓名/单位/地区/电话")}
+                placeholder={text("peopleSearchPlaceholder", "搜姓名/单位/地区/电话")}
+                title="支持搜索姓名、别名、单位、部门、职位、学校、分组、标签、电话、微信、邮箱、地区、关系称谓及拼音简拼（空格分隔多词）"
                 value={searchInput}
                 oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                 onkeydown={(event) => {

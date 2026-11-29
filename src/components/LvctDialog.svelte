@@ -324,6 +324,7 @@
     onDestroy(() => {
         activeResizeCleanup?.();
     });
+    let maskPointerDownTarget: EventTarget | null = null;
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -331,8 +332,13 @@
 <div
     class={`lvct-dialog-mask${maskClass ? ` ${maskClass}` : ""}`}
     role="presentation"
+    onpointerdown={(event) => { maskPointerDownTarget = event.target; }}
+    onpointerup={() => { setTimeout(() => { maskPointerDownTarget = null; }, 0); }}
+    onpointercancel={() => { maskPointerDownTarget = null; }}
     onclick={(event) => {
-        if (closeOnBackdrop && event.target === event.currentTarget) void requestClose();
+        const target = maskPointerDownTarget;
+        maskPointerDownTarget = null;
+        if (closeOnBackdrop && event.target === event.currentTarget && (target === null || target === event.currentTarget)) void requestClose();
     }}
 >
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

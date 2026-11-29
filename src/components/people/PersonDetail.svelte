@@ -91,6 +91,7 @@ import PersonBusinessCardSection from "./detail/PersonBusinessCardSection.svelte
 import PersonOrgCommonSection from "./detail/PersonOrgCommonSection.svelte";
 import PersonRelationsTab from "./detail/PersonRelationsTab.svelte";
 import type { PickerItem } from "./PersonPicker.svelte";
+import { attachPopover } from "../../libs/popover";
 import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/connections-discovery.ts";
     import { dueLabel, hasFollowUpDraft } from "../../domain/followups";
     import type { FollowUpItem, SnoozeOption } from "../../domain/followups";
@@ -445,7 +446,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         docId: person.docId,
         itemId: person.itemId,
         hint: [person.group, person.phone || person.email, ...person.tags].filter(Boolean).join(" · "),
-        keywords: `${person.phone} ${person.wechat} ${person.email}`.toLowerCase(),
+        person,
     })));
     let busy: boolean = $state(false);
     let errorText: string = $state("");
@@ -3835,7 +3836,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     let detailRootEl: HTMLElement | undefined = $state();
     let moreToolsEl: HTMLDetailsElement | undefined = $state();
+    let moreToolsPanelEl: HTMLElement | undefined = $state();
     let moreToolsOpen = $state(false);
+    let cardViewerMaskPointerDownTarget: EventTarget | null = null;
+
+    $effect(() => {
+        if (!moreToolsOpen || !moreToolsEl || !moreToolsPanelEl) return;
+        const summary = moreToolsEl.querySelector<HTMLElement>("summary") ?? moreToolsEl;
+        return attachPopover(moreToolsPanelEl, moreToolsEl, () => {
+            moreToolsOpen = false;
+        }, { anchor: summary });
+    });
     let quickSaveSuccessToast = $state(false);
     let quickSaveSuccessTimer: ReturnType<typeof setTimeout> | null = null;
     onDestroy(() => {
@@ -3962,12 +3973,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         if (addingChannel && event.key === "Escape") {
+            if (event.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             addingChannel = false;
             channelsError = "";
             return;
         }
         if (editingChannelId && event.key === "Escape") {
+            if (event.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             editingChannelId = null;
             channelsError = "";
@@ -4116,7 +4129,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <MoreHorizontal size={15} strokeWidth={1.6} />
                     <span>更多</span>
                 </summary>
-                <div class="lvct-detail__more-tools-panel" role="group" aria-label="更多联系人操作">
+                <div class="lvct-detail__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="更多联系人操作">
                     {#if previousPerson || nextPerson}
                         <div class="lvct-detail__more-nav-row">
                             <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(previousPerson); }} disabled={!previousPerson || busy} title={previousPerson ? `上一位：${previousPerson.name} (Alt+←)` : undefined}>{text("detailPrevious", "上一位")}</button>
@@ -4878,7 +4891,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             aria-label="互动内容"
                                             aria-invalid={timelineEditError ? "true" : undefined}
                                             aria-describedby={timelineEditError ? `lvct-timeline-edit-error-${item.eventId}` : undefined}
-                                            onkeydown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commitEditTimelineItem(); } else if (event.key === "Escape") { event.stopPropagation(); editingTimeline = null; } }}
+                                            onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commitEditTimelineItem(); } else if (event.key === "Escape") { event.stopPropagation(); editingTimeline = null; } }}
                                         ></textarea>
                                         {#if timelineEditError}
                                             <div class="lvct-detail__timeline-edit-error" id={`lvct-timeline-edit-error-${item.eventId}`} role="alert">{timelineEditError}</div>
@@ -6271,7 +6284,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {#if cardViewerOpen && businessCardUrl}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="lvct-card-viewer-modal" style={`z-index: ${viewerZIndex()}`} onclick={() => (cardViewerOpen = false)}>
+    <div
+        class="lvct-card-viewer-modal"
+        style={`z-index: ${viewerZIndex()}`}
+        onpointerdown={(e) => { cardViewerMaskPointerDownTarget = e.target; }}
+        onpointerup={() => { setTimeout(() => { cardViewerMaskPointerDownTarget = null; }, 0); }}
+        onpointercancel={() => { cardViewerMaskPointerDownTarget = null; }}
+        onclick={(e) => {
+            const target = cardViewerMaskPointerDownTarget;
+            cardViewerMaskPointerDownTarget = null;
+            if (e.target === e.currentTarget && (target === null || target === e.currentTarget)) cardViewerOpen = false;
+        }}
+    >
         <div class="lvct-card-viewer-dialog" onclick={(e) => e.stopPropagation()}>
             <div class="lvct-card-viewer-header">
                 <div class="fn__flex" style="align-items: center; gap: 8px;">
@@ -6288,8 +6312,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </button>
                     <button
                         type="button"
-                        class="b3-button b3-button--text b3-button--small"
-                        style="font-size: 16px; padding: 0 6px;"
+                        class="b3-button b3-button--text b3-button--small lvct-card-viewer__close-btn"
+                        aria-label="关闭查看器"
                         onclick={() => (cardViewerOpen = false)}
                         title="关闭查看器"
                     >

@@ -44,9 +44,9 @@
         <PersonPicker
             items={pickerItems}
             value={selectedItemId}
-            placeholder="输入姓名、分组、电话筛选…"
+            placeholder="搜姓名/单位/地区/电话…"
             emptyText="暂无可选联系人"
-            searchText="输入姓名、分组、电话或微信"
+            searchText="搜姓名/单位/地区/电话或拼音"
             ariaLabel={title}
             onSelect={(id) => (selectedItemId = id)}
         />

@@ -286,11 +286,11 @@ test("ui-checker 石墨清雾家族像素对齐与 P0/P1 修复守卫", () => {
     assert.equal(addDialog.includes('style="border-radius: var(--lv-r-pill, 9999px);"'), false, "AddPersonDialog 禁止内联 9999px 圆角覆盖");
 
     const peopleView = fs.readFileSync(path.join(SRC, "components", "people", "PeopleView.svelte"), "utf8");
-    assert.match(peopleView, /peopleMobileSearchPlaceholder",\s*"搜索姓名或电话"/);
+    assert.match(peopleView, /peopleMobileSearchPlaceholder",\s*"搜姓名\/单位\/地区"/);
 
     const zh = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "i18n", "zh-CN.json"), "utf8"));
     const en = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "i18n", "en.json"), "utf8"));
-    assert.equal(zh.peopleMobileSearchPlaceholder, "搜索姓名或电话");
+    assert.equal(zh.peopleMobileSearchPlaceholder, "搜姓名/单位/地区");
     assert.ok(typeof en.peopleMobileSearchPlaceholder === "string" && en.peopleMobileSearchPlaceholder.length > 0);
 
     const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");

@@ -15,6 +15,7 @@
     import { lvLaunchpad } from "../../libs/lv-notice-kit";
     import { Link2, MessageCircle, Phone, Users, X } from "@lucide/svelte";
     import { acquireModalBodyClass } from "../../shared/modal-host";
+    import { attachPopover } from "../../libs/popover";
 
     let {
         initialText = "",
@@ -49,6 +50,7 @@
     let noteTextarea: HTMLTextAreaElement | undefined = $state();
     let searchInput: HTMLInputElement | undefined = $state();
     let popoverPanel: HTMLElement | undefined = $state();
+    let backdropPointerDownTarget: EventTarget | null = null;
 
     const filteredCandidates = $derived.by(() => {
         if (!isChangingPerson) return [];
@@ -59,38 +61,34 @@
         Boolean(selectedPerson && note.trim() && !saving)
     );
 
-    // 桌面 Popover 定位坐标计算（防视口溢出）
-    let popoverStyle = $state("");
-
-    function updatePopoverPlacement() {
+    $effect(() => {
         if (isMobile || !popoverPanel) return;
-        const width = 340;
-        const estimatedHeight = 330;
-        const margin = 12;
-
-        let left = rect ? rect.left : (window.innerWidth - width) / 2;
-        let top = rect ? rect.bottom + 8 : (window.innerHeight - estimatedHeight) / 2;
-
-        // 水平防溢出
-        if (left + width > window.innerWidth - margin) {
-            left = window.innerWidth - width - margin;
-        }
-        if (left < margin) {
-            left = margin;
-        }
-
-        // 垂直防溢出：下方放不下则翻转到选区上方
-        if (top + estimatedHeight > window.innerHeight - margin && rect) {
-            const above = rect.top - estimatedHeight - 8;
-            top = above >= margin ? above : Math.max(margin, window.innerHeight - estimatedHeight - margin);
-        }
-
-        popoverStyle = `position: fixed; left: ${Math.round(left)}px; top: ${Math.round(top)}px; width: ${width}px; z-index: 1000;`;
-    }
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+        const fallbackWidth = 340;
+        const fallbackHeight = 330;
+        const fallbackRect = {
+            left: Math.round((vw - fallbackWidth) / 2),
+            top: Math.round((vh - fallbackHeight) / 2),
+            right: Math.round((vw + fallbackWidth) / 2),
+            bottom: Math.round((vh - fallbackHeight) / 2),
+            width: fallbackWidth,
+            height: 0,
+        };
+        const anchorRect = rect ?? fallbackRect;
+        const virtualAnchor = {
+            getBoundingClientRect: () => anchorRect as DOMRect,
+        } as HTMLElement;
+        return attachPopover(popoverPanel, popoverPanel, onClose, {
+            anchor: virtualAnchor,
+            closeOnScroll: true,
+            closeOnResize: false,
+            disableOutsideClick: true,
+        });
+    });
 
     onMount(() => {
         const releaseModalClass = acquireModalBodyClass();
-        updatePopoverPlacement();
         void tick().then(() => {
             if (isChangingPerson) {
                 searchInput?.focus();
@@ -158,13 +156,20 @@
 <div
     class="lvct-selection-backdrop lvct-dialog-mask"
     role="presentation"
-    onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    onpointerdown={(e) => { backdropPointerDownTarget = e.target; }}
+    onpointerup={() => { setTimeout(() => { backdropPointerDownTarget = null; }, 0); }}
+    onpointercancel={() => { backdropPointerDownTarget = null; }}
+    onclick={(e) => {
+        const target = backdropPointerDownTarget;
+        backdropPointerDownTarget = null;
+        if (e.target === e.currentTarget && (target === null || target === e.currentTarget)) onClose();
+    }}
 >
     <div
         class="lvct-selection-modal"
         class:lvct-sheet={isMobile}
         class:lvct-selection-modal--mobile={isMobile}
-        style={isMobile ? "" : popoverStyle}
+        style={isMobile ? "" : "position: fixed; width: 340px; max-height: calc(100dvh - 24px); overflow-y: auto; z-index: 1000;"}
         bind:this={popoverPanel}
         role="dialog"
         aria-label="人脉：记一笔互动"

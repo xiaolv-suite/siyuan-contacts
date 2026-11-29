@@ -48,10 +48,7 @@
             hint: [person.group, person.phone || person.email, ...person.tags].filter(Boolean).join(" · ") || undefined,
             docId: person.docId,
             itemId: person.itemId,
-            keywords: [person.group, person.phone, person.email, person.wechat, ...person.tags]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase(),
+            person,
         })),
     );
 
@@ -124,7 +121,7 @@
             value={selectedItemId}
             placeholder="点击选择联系人…"
             emptyText="暂无可选联系人"
-            searchText="输入姓名、分组、电话或微信筛选"
+            searchText="搜姓名/单位/地区/电话或拼音"
             ariaLabel="选择记录互动的联系人"
             disabled={busy}
             onSelect={(id) => {

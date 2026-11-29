@@ -1,49 +1,163 @@
-/** 联系人搜索投影：关键词命中自身或其显式 related 关系两端。 */
+/** 联系人搜索投影：全要素多维检索匹配器 + 显式 related 关系两端扩展。 */
 import type { ContactSummary } from "./person";
-import { profileText } from "./people-profiles.ts";
+import { orgMembershipStatusLabel } from "./org-membership.ts";
 import { getPinyinInitials } from "./pinyin.ts";
 import { formatContactLocation } from "./china-regions.ts";
 
-function matchesOwnFields(person: ContactSummary, keyword: string): boolean {
-    const isAsciiKeyword = /^[a-z0-9]+$/i.test(keyword);
-    const nameInitials = isAsciiKeyword ? getPinyinInitials(person.name) : "";
-    const normalizedPhoneKeyword = keyword.replace(/[\s\-().+＋]/g, "");
-    const phoneDigitsMatch = normalizedPhoneKeyword.length >= 4 && /^\d+$/.test(normalizedPhoneKeyword)
-        && (
-            person.phone.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKeyword)
-            || Boolean(person.channels?.some((ch) =>
-                (ch.type === "phone" || ch.type === "landline")
-                && ch.value.replace(/[\s\-().+＋]/g, "").includes(normalizedPhoneKeyword)))
-        );
+export function tokenizeSearchQuery(query: string): string[] {
+    return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
 
-    const channelsMatch = Boolean(person.channels?.some((ch) =>
-        ch.value.toLowerCase().includes(keyword) || ch.label.toLowerCase().includes(keyword)));
-    const locationTexts = [
-        person.address ?? "",
-        person.locations?.resident ? formatContactLocation(person.locations.resident) : "",
-        person.locations?.resident?.rawText ?? "",
-        person.locations?.hometown ? formatContactLocation(person.locations.hometown) : "",
-        person.locations?.hometown?.rawText ?? "",
+export function matchesTextToken(texts: readonly string[], token: string): boolean {
+    const isAscii = /^[a-z0-9]+$/i.test(token);
+    for (const raw of texts) {
+        if (!raw) continue;
+        const lower = raw.toLowerCase();
+        if (lower.includes(token)) return true;
+        if (isAscii && getPinyinInitials(raw).includes(token)) return true;
+    }
+    return false;
+}
+
+export function matchesTextWithPinyin(texts: readonly string[], query: string): boolean {
+    const tokens = tokenizeSearchQuery(query);
+    if (tokens.length === 0) return true;
+    return tokens.every((token) => matchesTextToken(texts, token));
+}
+
+function collectContactSearchFields(
+    person: ContactSummary,
+    extraTexts: readonly string[] = [],
+): { texts: string[]; phoneNumbers: string[] } {
+    const texts: string[] = [];
+    const phoneNumbers: string[] = [];
+    const pushText = (v?: string | null) => {
+        const s = typeof v === "string" ? v.trim() : "";
+        if (s) texts.push(s);
+    };
+
+    pushText(person.name);
+    pushText(person.group);
+    for (const tag of person.tags) pushText(tag);
+
+    if (person.aliasProfile?.state === "known") {
+        for (const alias of person.aliasProfile.values) pushText(alias);
+    }
+
+    pushText(person.phone);
+    if (person.phone) phoneNumbers.push(person.phone.replace(/[\s\-().+＋]/g, ""));
+    pushText(person.wechat);
+    pushText(person.email);
+    pushText(person.website);
+
+    if (person.channels) {
+        for (const ch of person.channels) {
+            pushText(ch.value);
+            pushText(ch.label);
+            if ((ch.type === "phone" || ch.type === "landline") && ch.value) {
+                phoneNumbers.push(ch.value.replace(/[\s\-().+＋]/g, ""));
+            }
+        }
+    }
+
+    pushText(person.address);
+    const pushLocation = (loc?: import("./china-regions.ts").ContactLocation) => {
+        if (!loc) return;
+        pushText(loc.provinceName);
+        pushText(loc.cityName);
+        pushText(loc.districtName);
+        pushText(loc.rawText);
+        pushText(formatContactLocation(loc));
+    };
+    pushLocation(person.locations?.resident);
+    pushLocation(person.locations?.hometown);
+
+    if (person.profile?.affiliations.state === "known") {
+        const affs = person.profile.affiliations.value;
+        const allAffs = [
+            ...(affs.work ?? []),
+            ...(affs.education ?? []),
+            ...(affs.family ?? []),
+            ...(affs.unspecified ?? []),
+            ...(affs.history ?? []),
+        ];
+        for (const item of allAffs) {
+            pushText(item.orgName);
+            pushText(item.department);
+            pushText(item.title);
+            pushText(item.statusLabel ?? orgMembershipStatusLabel(item));
+        }
+    }
+
+    if (person.profile?.relationship.state === "known") {
+        for (const label of person.profile.relationship.labels) pushText(label);
+    } else if (person.profile?.relationship.state === "self") {
+        pushText("本人");
+    }
+
+    for (const extra of extraTexts) pushText(extra);
+
+    return { texts, phoneNumbers };
+}
+
+export function buildContactSearchKeywords(person: ContactSummary): string {
+    const { texts } = collectContactSearchFields(person);
+    return [...new Set(texts)].join(" ");
+}
+
+export function matchesContactQuery(
+    person: ContactSummary,
+    query: string,
+    extraTexts: readonly string[] = [],
+): boolean {
+    const tokens = tokenizeSearchQuery(query);
+    if (tokens.length === 0) return true;
+    const { texts, phoneNumbers } = collectContactSearchFields(person, extraTexts);
+    return tokens.every((token) => {
+        if (matchesTextToken(texts, token)) return true;
+        const normalizedPhoneDigits = token.replace(/[\s\-().+＋]/g, "");
+        if (normalizedPhoneDigits.length >= 4 && /^\d+$/.test(normalizedPhoneDigits)) {
+            return phoneNumbers.some((num) => num.includes(normalizedPhoneDigits));
+        }
+        return false;
+    });
+}
+
+export function matchesPickerItemQuery(
+    item: {
+        id: string;
+        label: string;
+        hint?: string;
+        keywords?: string;
+        docId?: string;
+        itemId?: string;
+        person?: ContactSummary;
+    },
+    query: string,
+    extraAliasText = "",
+): boolean {
+    const tokens = tokenizeSearchQuery(query);
+    if (tokens.length === 0) return true;
+    if (item.person) {
+        const extra = [item.hint ?? "", item.keywords ?? "", extraAliasText, item.docId ?? item.id, item.itemId ?? ""];
+        return matchesContactQuery(item.person, query, extra);
+    }
+    const texts = [
+        item.label,
+        item.hint ?? "",
+        item.keywords ?? "",
+        extraAliasText,
+        item.docId ?? item.id,
+        item.itemId ?? "",
     ];
-    const locationsMatch = locationTexts.some((txt) => txt && txt.toLowerCase().includes(keyword));
-
-    return Boolean(
-        person.name.toLowerCase().includes(keyword) ||
-        (isAsciiKeyword && nameInitials.includes(keyword)) ||
-        (person.aliasProfile?.state === "known" && person.aliasProfile.values.some((alias) =>
-            alias.toLowerCase().includes(keyword) || (isAsciiKeyword && getPinyinInitials(alias).includes(keyword)))) ||
-        person.phone.includes(keyword) ||
-        phoneDigitsMatch ||
-        person.wechat.toLowerCase().includes(keyword) ||
-        person.email.toLowerCase().includes(keyword) ||
-        channelsMatch ||
-        locationsMatch ||
-        person.tags.some((tag) => tag.toLowerCase().includes(keyword) || (isAsciiKeyword && getPinyinInitials(tag).includes(keyword))) ||
-        (person.profile ? ["family", "work", "education", "relationship"].some((field) =>
-            (field === "relationship" ? person.profile?.relationship.state === "known" && person.profile.relationship.labels.length > 0
-                : person.profile?.affiliations.state === "known" && person.profile.affiliations.value[field as "family" | "work" | "education"].length > 0)
-            && profileText(person.profile, field as "family" | "work" | "education" | "relationship").toLowerCase().includes(keyword)) : false)
-    );
+    return tokens.every((token) => {
+        if (matchesTextToken(texts, token)) return true;
+        const normalizedDigits = token.replace(/[\s\-().+＋]/g, "");
+        if (normalizedDigits.length >= 4 && /^\d+$/.test(normalizedDigits)) {
+            return texts.some((txt) => txt && txt.replace(/[\s\-().+＋]/g, "").includes(normalizedDigits));
+        }
+        return false;
+    });
 }
 
 /**
@@ -57,11 +171,11 @@ export function filterContactSearch(
     query: string,
     group = "",
 ): ContactSummary[] {
-    const keyword = query.trim().toLowerCase();
+    const tokens = tokenizeSearchQuery(query);
     const inGroup = (person: ContactSummary) => !group || person.group === group;
-    if (!keyword) return people.filter(inGroup);
+    if (tokens.length === 0) return people.filter(inGroup);
 
-    const direct = people.filter((person) => inGroup(person) && matchesOwnFields(person, keyword));
+    const direct = people.filter((person) => inGroup(person) && matchesContactQuery(person, query));
     if (direct.length === 0) return [];
     const directIds = new Set(direct.map((person) => person.itemId));
     const directRelatedIds = new Set(direct.flatMap((person) => person.relatedItemIds));

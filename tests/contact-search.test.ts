@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterContactSearch } from "../src/domain/contact-search.ts";
+import { filterContactSearch, matchesContactQuery, matchesPickerItemQuery, buildContactSearchKeywords } from "../src/domain/contact-search.ts";
+import { buildGraphQuerySnapshot } from "../src/domain/graph-query.ts";
 import { projectPersonAffiliations } from "../src/domain/org-membership.ts";
+import { parseChinaRegionFromText } from "../src/domain/china-regions.ts";
 import type { ContactSummary } from "../src/domain/person.ts";
 
 function person(docId: string, name: string, relatedItemIds: string[] = [], group = ""): ContactSummary {
@@ -124,5 +126,150 @@ test("联系人搜索：支持拼音首字母模糊检索命中姓名与别名",
 
     // 输入 "z" 前缀命中 "张三" 与 "赵六"
     assert.deepEqual(filterContactSearch(people, "z").map((p) => p.docId), ["p1", "p4"]);
+});
+
+test("全要素多维检索：支持单位/部门/职位/学校/分组/标签/全渠道/地区/自定义区县/关系称谓 + 拼音简拼 + 空格多词 AND，并共享于图谱与选人器", () => {
+    const zhang = {
+        ...person("p-zhang", "张伟", [], "同事"),
+        phone: "13800138000",
+        wechat: "wx_zhangwei",
+        email: "zhangwei@tencent.com",
+        tags: ["架构师", "云原生"],
+        channels: [
+            { id: "c1", type: "wechat" as const, label: "企业微信", value: "wecom_zw" },
+            { id: "c2", type: "address" as const, label: "办公点", value: "深圳市南山区科技园" },
+        ],
+        locations: {
+            resident: parseChinaRegionFromText("四川省广元市苍溪县", "resident")!,
+            hometown: {
+                kind: "hometown" as const,
+                provinceCode: "510000",
+                provinceName: "四川省",
+                cityCode: "510800",
+                cityName: "广元市",
+                districtName: "广元经开区",
+            },
+        },
+        aliasProfile: { state: "known" as const, values: ["老张"] },
+        profile: {
+            readAt: 1,
+            selfDocId: "self-doc",
+            affiliations: {
+                state: "known" as const,
+                value: projectPersonAffiliations("p-zhang", [
+                    {
+                        id: "m-work", personDocId: "p-zhang", orgDocId: "org-tx",
+                        department: "基础架构部", title: "首席工程师", joinedOn: "", leftOn: "", status: "active", affiliationKind: "work",
+                    },
+                    {
+                        id: "m-edu", personDocId: "p-zhang", orgDocId: "org-scu",
+                        department: "计算机学院", title: "硕士", joinedOn: "", leftOn: "", status: "former", affiliationKind: "education",
+                    },
+                ], new Map([
+                    ["org-tx", { name: "腾讯科技", archived: false }],
+                    ["org-scu", { name: "四川大学", archived: false }],
+                ])),
+            },
+            relationship: { state: "known" as const, labels: ["导师", "校友"] },
+        },
+    };
+    const li = {
+        ...person("p-li", "李敏", [], "朋友"),
+        locations: {
+            resident: parseChinaRegionFromText("四川省广元市利州区", "resident")!,
+        },
+    };
+    const list = [zhang, li];
+
+    // 单位、部门、职位、学校、分组、标签、全渠道、地区/区县、自定义区县、关系称谓
+    for (const q of [
+        "腾讯科技", "基础架构部", "首席工程师", "四川大学", "计算机学院",
+        "同事", "架构师", "wecom_zw", "苍溪县", "广元经开区", "导师", "老张",
+        // 拼音简拼
+        "txkj", "jcjgb", "cxx", "zw",
+        // 空格多词 AND 组合
+        "腾讯 基础架构 张", "四川大学 苍溪县", "tx 架构师 导师",
+    ]) {
+        assert.equal(matchesContactQuery(zhang, q), true, `应命中维度查询: ${q}`);
+        assert.deepEqual(filterContactSearch(list, q).map((p) => p.docId), ["p-zhang"], `名册搜索应仅命中张伟: ${q}`);
+    }
+    // 多词 AND 中有任意词不命中时排除
+    assert.deepEqual(filterContactSearch(list, "腾讯 利州区"), []);
+
+    // 关系图谱共享匹配（含组织节点与成员人物）
+    const graphSnapshot = buildGraphQuerySnapshot({
+        people: list,
+        organizations: [{
+            docId: "org-tx",
+            name: "腾讯科技",
+            archived: false,
+            memberships: [{ personDocId: "p-zhang", status: "active" }],
+        }],
+        selfDocId: null,
+        status: { roster: "verified", organizations: "verified", self: "verified" },
+        errors: {},
+        revision: 1,
+    }, {
+        mode: "relations",
+        scope: "global",
+        centerDocId: "",
+        orgDocId: "",
+        search: "基础架构部 苍溪县",
+        group: "",
+        isolatedOnly: false,
+        showOrgs: true,
+        depth: "direct",
+        focusId: "",
+        compareId: "",
+        queryMode: "common",
+    });
+    assert.deepEqual(graphSnapshot.graph.nodes.map((n) => n.id), ["p-zhang"]);
+
+    // 组织节点本身也支持拼音简拼搜索
+    const orgGraphSnapshot = buildGraphQuerySnapshot({
+        people: list,
+        organizations: [{
+            docId: "org-tx",
+            name: "腾讯科技",
+            archived: false,
+            memberships: [{ personDocId: "p-zhang", status: "active" }],
+        }],
+        selfDocId: null,
+        status: { roster: "verified", organizations: "verified", self: "verified" },
+        errors: {},
+        revision: 1,
+    }, {
+        mode: "relations",
+        scope: "global",
+        centerDocId: "",
+        orgDocId: "",
+        search: "txkj",
+        group: "",
+        isolatedOnly: false,
+        showOrgs: true,
+        depth: "direct",
+        focusId: "",
+        compareId: "",
+        queryMode: "common",
+    });
+    assert.deepEqual(orgGraphSnapshot.graph.nodes.map((n) => n.id).sort(), ["org-tx", "p-zhang"]);
+
+    // 选人器共享匹配（支持 person 与 keywords 双模式）
+    const pickerItems = list.map((p) => ({
+        id: p.itemId,
+        label: p.name,
+        docId: p.docId,
+        itemId: p.itemId,
+        keywords: buildContactSearchKeywords(p),
+        person: p,
+    }));
+    assert.deepEqual(
+        pickerItems.filter((item) => matchesPickerItemQuery(item, "腾讯 苍溪县")).map((i) => i.docId),
+        ["p-zhang"],
+    );
+    assert.deepEqual(
+        pickerItems.filter((item) => matchesPickerItemQuery({ ...item, person: undefined }, "基础架构 广元经开区")).map((i) => i.docId),
+        ["p-zhang"],
+    );
 });
 

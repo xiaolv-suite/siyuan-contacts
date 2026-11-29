@@ -7641,10 +7641,8 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
 .lvct-detail__more-tools-panel,
 .lvct-dash__more-tools-panel {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: var(--lvct-z-popover, 40);
+    position: fixed;
+    z-index: var(--lvct-z-popover, 200);
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -13964,6 +13962,15 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     font-size: 13.5px;
 }
 
+.lvct-card-viewer__close-btn {
+    min-width: 36px !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 0 6px !important;
+    font-size: 16px !important;
+    justify-content: center;
+}
+
 .lvct-card-viewer-body {
     flex: 1;
     overflow: auto;
@@ -14489,8 +14496,8 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             gap: var(--lvct-sp-1);
 
             .b3-button {
-                min-height: 28px !important;
-                height: 28px;
+                min-height: 36px !important;
+                height: 36px;
                 padding: 0 var(--lvct-sp-2);
                 font-size: var(--lvct-fs-caption, 11px);
                 white-space: nowrap;
@@ -14666,8 +14673,8 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             .b3-button {
                 flex-shrink: 0;
                 white-space: nowrap;
-                min-height: 28px;
-                height: 28px;
+                min-height: 36px;
+                height: 36px;
                 padding: 0 var(--lvct-sp-2);
             }
         }
@@ -14676,8 +14683,8 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             flex-shrink: 0;
 
             > summary.b3-button {
-                min-height: 30px;
-                height: 30px;
+                min-height: 36px;
+                height: 36px;
                 padding: 0 var(--lvct-sp-2);
                 white-space: nowrap;
             }
@@ -15250,8 +15257,10 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
     border: none;
     border-radius: 999px;
     background: transparent;
@@ -15423,6 +15432,10 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     gap: 8px;
     padding: 8px 14px 12px;
     border-top: 1px solid var(--lvct-border-subtle);
+}
+
+.lvct-selection-modal--mobile .lvct-selection-modal__foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 .lvct-selection-modal__btn {
@@ -15769,12 +15782,6 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .tab-btn:hover {
         background: color-mix(in srgb, var(--lvct-accent) 8%, transparent);
     }
-}
-
-/* BUG-4 同类预防（2026-11-14 走查）：人脉所有 Dialog 容器挂 lvct-dialog，
-   根节点统一抬到宿主 chrome（z:50）之上，避免被 sticky 头部截获命中测试 */
-.b3-dialog.lvct-dialog-host {
-    z-index: 60 !important;
 }
 
 /* ============================================================================
@@ -17781,6 +17788,11 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-map-bubble {
     cursor: pointer;
     outline: none;
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
 }
 
 .lvct-map-zoom-ctrls {

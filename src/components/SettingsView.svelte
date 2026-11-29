@@ -27,6 +27,7 @@ import type { ViewPreferences } from "../domain/preferences";
     import type { SelfIdentityChangePreview } from "../domain/self-identity";
     import OrgProjectionRepair from "./org/OrgProjectionRepair.svelte";
     import PersonPicker from "./people/PersonPicker.svelte";
+    import { buildContactSearchKeywords } from "../domain/contact-search";
     import type { MigrationImportResult } from "../services/migration-bundle";
     import type {
         OneDocMigrationDryRun,
@@ -132,8 +133,8 @@ import { attachDialogRootClass } from "../shared/modal-host";
         hint: [person.group, person.phone || person.email, ...person.tags].filter(Boolean).join(" · ") || undefined,
         docId: person.docId,
         itemId: person.itemId,
-        keywords: [person.group, person.phone, person.email, person.wechat, person.website, ...person.tags]
-            .filter(Boolean).join(" ").toLowerCase(),
+        keywords: buildContactSearchKeywords(person),
+        person,
     })));
     const selfDesignateTargetAvailable = $derived(
         designationPickerItems.some((item) => item.id === selfDesignateTarget),

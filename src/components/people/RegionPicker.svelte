@@ -37,13 +37,57 @@
     const selectedProvinceCode = $derived(resolvedInitial?.provinceCode ?? "");
     const selectedCityCode = $derived(resolvedInitial?.cityCode ?? "");
     const selectedDistrictCode = $derived(resolvedInitial?.districtCode ?? "");
+    const customDistrictName = $derived(!selectedDistrictCode ? (value?.districtName?.trim() ?? "") : "");
     const legacyRawText = $derived(value?.rawText?.trim() ?? "");
 
     const cityOptions = $derived(getCitiesByProvinceCode(selectedProvinceCode));
     const districtOptions = $derived(getDistrictsByCityCode(selectedProvinceCode, selectedCityCode));
+    const CUSTOM_DISTRICT_VALUE = "__custom__";
 
-    function emitSelection(provinceCode: string, cityCode: string, districtCode: string, keepRawText?: string) {
-        if (!provinceCode && !cityCode && !districtCode && !keepRawText) {
+    let customDistrictMode = $state(false);
+    let freeTextMode = $state(false);
+    let customDistrictDraft = $state("");
+    let freeTextDraft = $state("");
+
+    $effect(() => {
+        if (customDistrictName) {
+            customDistrictMode = true;
+            customDistrictDraft = customDistrictName;
+        } else if (selectedDistrictCode) {
+            customDistrictMode = false;
+            customDistrictDraft = "";
+        }
+    });
+
+    $effect(() => {
+        if (legacyRawText && !selectedProvinceCode && !selectedCityCode && !customDistrictName) {
+            freeTextMode = true;
+        }
+        if (legacyRawText) {
+            freeTextDraft = legacyRawText;
+        } else if (!value) {
+            freeTextDraft = "";
+        }
+    });
+
+    const districtSelectValue = $derived(
+        selectedDistrictCode
+            ? selectedDistrictCode
+            : (customDistrictMode || customDistrictName) && selectedCityCode
+                ? CUSTOM_DISTRICT_VALUE
+                : "",
+    );
+
+    function emitSelection(
+        provinceCode: string,
+        cityCode: string,
+        districtCode: string,
+        keepRawText?: string,
+        customDistrict?: string,
+    ) {
+        const trimmedCustomDistrict = customDistrict?.trim() || undefined;
+        const trimmedRawText = keepRawText?.trim() || undefined;
+        if (!provinceCode && !cityCode && !districtCode && !trimmedCustomDistrict && !trimmedRawText) {
             onChange(undefined);
             return;
         }
@@ -54,31 +98,60 @@
             kind,
             ...(prov ? { provinceCode: prov.code, provinceName: prov.name } : {}),
             ...(city ? { cityCode: city.code, cityName: city.name } : {}),
-            ...(dist ? { districtCode: dist.code, districtName: dist.name } : {}),
-            ...(keepRawText ? { rawText: keepRawText } : {}),
+            ...(dist
+                ? { districtCode: dist.code, districtName: dist.name }
+                : trimmedCustomDistrict
+                    ? { districtName: trimmedCustomDistrict }
+                    : {}),
+            ...(trimmedRawText ? { rawText: trimmedRawText } : {}),
         });
     }
 
     function handleProvinceChange(nextProvCode: string) {
+        customDistrictMode = false;
+        customDistrictDraft = "";
         if (!nextProvCode) {
-            emitSelection("", "", "", undefined);
+            emitSelection("", "", "", freeTextMode ? freeTextDraft : undefined);
             return;
         }
         const cities = getCitiesByProvinceCode(nextProvCode);
         // 直辖市/特区只有单一城市节点时自动带出市级
         const autoCityCode = cities.length === 1 ? cities[0].code : "";
-        emitSelection(nextProvCode, autoCityCode, "", undefined);
+        emitSelection(nextProvCode, autoCityCode, "", freeTextMode ? freeTextDraft : undefined);
     }
 
     function handleCityChange(nextCityCode: string) {
-        emitSelection(selectedProvinceCode, nextCityCode, "", undefined);
+        customDistrictMode = false;
+        customDistrictDraft = "";
+        emitSelection(selectedProvinceCode, nextCityCode, "", freeTextMode ? freeTextDraft : undefined);
     }
 
     function handleDistrictChange(nextDistCode: string) {
-        emitSelection(selectedProvinceCode, selectedCityCode, nextDistCode, undefined);
+        if (nextDistCode === CUSTOM_DISTRICT_VALUE) {
+            customDistrictMode = true;
+            emitSelection(selectedProvinceCode, selectedCityCode, "", freeTextMode ? freeTextDraft : undefined, customDistrictDraft);
+            return;
+        }
+        customDistrictMode = false;
+        customDistrictDraft = "";
+        emitSelection(selectedProvinceCode, selectedCityCode, nextDistCode, freeTextMode ? freeTextDraft : undefined);
+    }
+
+    function handleCustomDistrictInput(nextText: string) {
+        customDistrictDraft = nextText;
+        emitSelection(selectedProvinceCode, selectedCityCode, "", freeTextMode ? freeTextDraft : undefined, nextText);
+    }
+
+    function handleFreeTextInput(nextText: string) {
+        freeTextDraft = nextText;
+        emitSelection(selectedProvinceCode, selectedCityCode, selectedDistrictCode, nextText, customDistrictMode ? customDistrictDraft : undefined);
     }
 
     function handleClear() {
+        customDistrictMode = false;
+        freeTextMode = false;
+        customDistrictDraft = "";
+        freeTextDraft = "";
         onChange(undefined);
     }
 </script>
@@ -87,14 +160,23 @@
     {#if label}
         <div class="lvct-region-picker__head">
             <span class="lvct-region-picker__label">{label}</span>
-            {#if selectedProvinceCode || selectedCityCode || legacyRawText}
+            <div class="lvct-region-picker__head-actions">
                 <button
                     type="button"
                     class="b3-button b3-button--text b3-button--small lvct-region-picker__clear"
                     {disabled}
-                    onclick={handleClear}
-                >清空</button>
-            {/if}
+                    aria-pressed={freeTextMode}
+                    onclick={() => { freeTextMode = !freeTextMode; }}
+                >{freeTextMode ? "收起手填" : "手填/海外"}</button>
+                {#if selectedProvinceCode || selectedCityCode || customDistrictName || legacyRawText}
+                    <button
+                        type="button"
+                        class="b3-button b3-button--text b3-button--small lvct-region-picker__clear"
+                        {disabled}
+                        onclick={handleClear}
+                    >清空</button>
+                {/if}
+            </div>
         </div>
     {/if}
     <div class="lvct-region-picker__selects">
@@ -127,17 +209,41 @@
         <select
             class="b3-select lvct-region-picker__select"
             aria-label={`${label} - 区/县`}
-            value={selectedDistrictCode}
-            disabled={disabled || !selectedCityCode || districtOptions.length === 0}
+            value={districtSelectValue}
+            disabled={disabled || !selectedCityCode}
             onchange={(e) => handleDistrictChange(e.currentTarget.value)}
         >
             <option value="">{districtOptions.length > 0 ? "区/县（可选）" : "不限区县"}</option>
             {#each districtOptions as dist (dist.code)}
                 <option value={dist.code}>{dist.name}</option>
             {/each}
+            {#if selectedCityCode}
+                <option value={CUSTOM_DISTRICT_VALUE}>自定义 / 手填区县…</option>
+            {/if}
         </select>
     </div>
-    {#if legacyRawText}
+    {#if (customDistrictMode || customDistrictName) && selectedCityCode}
+        <input
+            type="text"
+            class="b3-text-field lvct-region-picker__custom-input"
+            aria-label={`${label} - 自定义区县/新区/乡镇`}
+            placeholder="输入自定义区县 / 开发区 / 新区 / 乡镇…"
+            value={customDistrictDraft}
+            {disabled}
+            oninput={(e) => handleCustomDistrictInput(e.currentTarget.value)}
+        />
+    {/if}
+    {#if freeTextMode}
+        <input
+            type="text"
+            class="b3-text-field lvct-region-picker__custom-input"
+            aria-label={`${label} - 手填地址或海外地区`}
+            placeholder="手填详细地址、乡镇或海外城市（如：新加坡 / 伦敦）…"
+            value={freeTextDraft}
+            {disabled}
+            oninput={(e) => handleFreeTextInput(e.currentTarget.value)}
+        />
+    {:else if legacyRawText}
         <div class="lvct-region-picker__legacy" title="兼容旧自由文本值无损回显">
             <span class="ft__smaller ft__on-surface">原自由文本：{legacyRawText}</span>
         </div>
@@ -156,6 +262,15 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+    }
+    .lvct-region-picker__head-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .lvct-region-picker__custom-input {
+        width: 100%;
+        box-sizing: border-box;
     }
     .lvct-region-picker__label {
         font-size: 12.5px;

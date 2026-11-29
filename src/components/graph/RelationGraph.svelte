@@ -27,7 +27,8 @@
     import type { PersonInsights } from "../../services/insights";
     import type { ContactsPluginFacade } from "../../types";
     import PersonPicker from "../people/PersonPicker.svelte";
-    import type { PickerItem } from "../people/PersonPicker.svelte";
+    import { buildContactSearchKeywords } from "../../domain/contact-search";
+    import { type PickerItem } from "../people/PersonPicker.svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { addRelation } from "../../services/relations";
     import { emitDataChanged } from "../../libs/data-events";
@@ -322,7 +323,8 @@
             docId: person.docId,
             itemId: person.itemId,
             hint: [person.group, person.phone || person.email, ...person.tags].filter(Boolean).join(" · ") || undefined,
-            keywords: `${person.phone} ${person.wechat} ${person.email}`.toLowerCase(),
+            keywords: buildContactSearchKeywords(person),
+            person,
         };
     }));
     /* B14.8 按组织收窄：选中组织后画布人物=该组织成员（成员边来自组织覆盖层） */
@@ -1948,7 +1950,7 @@
                     onclick={() => void switchGraphMode("native")}
                 >{text("graphModeNative", "文档引用")}</button>
             </div>
-            <input class="b3-text-field" type="search" placeholder={text("graphSearchPlaceholder", "搜索节点…")} aria-label={text("graphSearchNodes", "搜索关系图谱节点")} aria-controls="lvct-graph-results" aria-describedby="lvct-graph-status" value={searchInput} oninput={handleSearchInput} />
+            <input class="b3-text-field" type="search" placeholder={text("graphSearchPlaceholder", "搜姓名/单位/地区/组织")} title="支持搜索姓名、别名、单位、部门、职位、学校、地区、标签、电话、组织及拼音简拼（空格分隔多词）" aria-label={text("graphSearchNodes", "搜索关系图谱节点")} aria-controls="lvct-graph-results" aria-describedby="lvct-graph-status" value={searchInput} oninput={handleSearchInput} />
             {#if searchNeedle}<span class="ft__smaller ft__on-surface">{text("graphSnapshotHits", "筛选后 {n} 个节点（含保留中心）", { n: snapshot.counts.filteredNodes })}</span>{/if}
         </div>
         <div class="lvct-graph-toolbar__actions">

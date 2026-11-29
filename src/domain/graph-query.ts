@@ -6,6 +6,7 @@ import type { OrgMembership } from "./org-membership.ts";
 import type { GraphQueryKind } from "./graph-types.ts";
 import type { InteractionEvent } from "./interactions.ts";
 import type { PersonOrigin } from "./person-origin.ts";
+import { matchesContactQuery, matchesTextWithPinyin } from "./contact-search.ts";
 
 export type GraphReadStatus = "verified" | "unknown";
 export type GraphSourceKey = "roster" | "organizations" | "self" | "references";
@@ -234,10 +235,27 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
     const needle = query.search.trim().toLowerCase();
     const isolated = new Set(related.nodes.filter((node) => node.degree === 0).map((node) => node.id));
     const byPerson = new Map(registry.people.map((person) => [person.docId, person]));
+    const orgNamesByPerson = new Map<string, string[]>();
+    for (const org of registry.organizations) {
+        for (const edge of registry.graph.edges) {
+            if (edge.kind !== "member") continue;
+            const personId = edge.source === org.id ? edge.target : edge.target === org.id ? edge.source : "";
+            if (!personId) continue;
+            const list = orgNamesByPerson.get(personId) ?? [];
+            if (!list.includes(org.label)) list.push(org.label);
+            orgNamesByPerson.set(personId, list);
+        }
+    }
     const retainedByFilter: string[] = [];
     const filteredIds = new Set(rangeGraph.nodes.filter((node) => {
         const person = byPerson.get(node.id);
-        const matchesSearch = !needle || (query.mode === "native" ? `${node.label} ${node.id}` : person ? [person.name, person.phone, person.wechat, person.email, ...person.tags].join(" ") : node.label).toLowerCase().includes(needle);
+        const matchesSearch = !needle || (
+            query.mode === "native"
+                ? matchesTextWithPinyin([node.label, node.id], query.search)
+                : person
+                    ? matchesContactQuery(person, query.search, orgNamesByPerson.get(person.docId))
+                    : matchesTextWithPinyin([node.label, node.id], query.search)
+        );
         const matches = matchesSearch && (query.mode === "native" || ((!query.group || person?.group === query.group)
             && (!query.tag || person?.tags.includes(query.tag))
             && (!query.isolatedOnly || isolated.has(node.id)) && (node.kind !== "org" || query.showOrgs)));

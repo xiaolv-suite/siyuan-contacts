@@ -7,6 +7,8 @@
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
     import { translateText } from "../../domain/translation";
     import { loadContactAliasIndex } from "../../services/contact-aliases";
+    import { matchesPickerItemQuery } from "../../domain/contact-search";
+    import type { ContactSummary } from "../../domain/person";
     import { X } from "@lucide/svelte";
 
     export interface PickerItem {
@@ -16,8 +18,10 @@
         hint?: string;
         docId?: string;
         itemId?: string;
-        /** 参与搜索的附加关键词（电话/微信/邮箱），调用方拼好小写 */
+        /** 参与搜索的附加关键词（单位/部门/地区/电话/微信/邮箱），调用方拼好 */
         keywords?: string;
+        /** 可选完整联系人摘要，供共享全要素多维检索直接读取 */
+        person?: ContactSummary;
     }
 
     let {
@@ -25,7 +29,7 @@
         value = "",
         placeholder = "选择联系人…",
         emptyText = "没有匹配的联系人",
-        searchText = "输入姓名、电话、微信筛选",
+        searchText = "搜索姓名/单位/地区/电话或拼音",
         ariaLabel = "选择联系人",
         clearable = true,
         clearLabel = "",
@@ -94,12 +98,8 @@
         return new Set([...counts].filter(([, count]) => count > 1).map(([label]) => label));
     });
     const filtered = $derived.by(() => {
-        const needle = query.trim().toLowerCase();
-        if (!needle) return items;
-        return items.filter((item) =>
-            item.label.toLowerCase().includes(needle) || (item.keywords ?? "").includes(needle)
-            || (aliasKeywords[item.docId ?? item.id] ?? "").includes(needle)
-            || (item.docId ?? item.id).includes(needle) || (item.itemId ?? "").includes(needle));
+        if (!query.trim()) return items;
+        return items.filter((item) => matchesPickerItemQuery(item, query, aliasKeywords[item.docId ?? item.id] ?? ""));
     });
 
     $effect(() => {

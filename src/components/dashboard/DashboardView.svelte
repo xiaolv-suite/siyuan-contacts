@@ -28,6 +28,7 @@
         Search,
     } from "@lucide/svelte";
     import { queryBlocksIal } from "../../api/sql-coalescer";
+    import { attachPopover } from "../../libs/popover";
     import { lvTicker, lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
     import { formatBirthdayDisplay } from "../../domain/occasions";
     import { organizationIalAttributes } from "../../domain/organization-operations";
@@ -207,7 +208,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             hint: [p.group, p.phone || p.wechat].filter(Boolean).join(" · ") || undefined,
             docId: p.docId,
             itemId: p.itemId,
-            keywords: [p.group, p.phone, p.wechat, p.email, ...p.tags].filter(Boolean).join(" ").toLowerCase(),
+            person: p,
         })),
     );
 
@@ -329,6 +330,15 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let rowMenuKey = $state("");
     let moreToolsOpen = $state(false);
     let moreToolsEl: HTMLDetailsElement | undefined = $state();
+    let moreToolsPanelEl: HTMLElement | undefined = $state();
+
+    $effect(() => {
+        if (!moreToolsOpen || !moreToolsEl || !moreToolsPanelEl) return;
+        const summary = moreToolsEl.querySelector<HTMLElement>("summary") ?? moreToolsEl;
+        return attachPopover(moreToolsPanelEl, moreToolsEl, () => {
+            moreToolsOpen = false;
+        }, { anchor: summary });
+    });
 
     function toggleRowMenu(key: string): void {
         rowMenuKey = rowMenuKey === key ? "" : key;
@@ -1441,7 +1451,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     {/if}
                     <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
                         <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索与大盘 ▾")}</summary>
-                        <div class="lvct-dash__more-tools-panel" role="group" aria-label="探索与统计大盘">
+                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="探索与统计大盘">
                             {#if facade.loadAllPreMeetingDossiers}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"

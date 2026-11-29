@@ -4,8 +4,8 @@
  */
 import type { ContactSummary } from "./person.ts";
 import type { InteractionType } from "./interactions.ts";
-import { getPinyinInitials } from "./pinyin.ts";
 import { toLocalDateKey } from "./interactions.ts";
+import { matchesContactQuery } from "./contact-search.ts";
 
 export interface SelectionInteractionPayload {
     personDocId: string;
@@ -59,34 +59,14 @@ export function resolvePreselectedPerson(
 }
 
 /**
- * 2. 联系人快速搜索（拼音首字母简拼 + 姓名 + 别名 + 手机号）
+ * 2. 联系人快速搜索（共享全要素多维检索：拼音首字母 + 姓名 + 别名 + 单位部门职位 + 地区 + 全渠道）
  */
 export function searchPeopleForSelection(
     people: readonly ContactSummary[],
     query: string,
 ): ContactSummary[] {
-    const q = query.trim().toLowerCase();
-    if (!q) return [...people];
-    const isAscii = /^[a-z0-9]+$/i.test(q);
-    return people.filter((person) => {
-        const name = person.name.toLowerCase();
-        if (name.includes(q)) return true;
-        if (isAscii) {
-            const initials = getPinyinInitials(person.name).toLowerCase();
-            if (initials.includes(q)) return true;
-        }
-        if (person.aliasProfile?.state === "known") {
-            if (person.aliasProfile.values.some((alias) => {
-                const a = alias.toLowerCase();
-                return a.includes(q) || (isAscii && getPinyinInitials(alias).toLowerCase().includes(q));
-            })) {
-                return true;
-            }
-        }
-        if (person.phone && person.phone.includes(q)) return true;
-        if (person.group && person.group.toLowerCase().includes(q)) return true;
-        return false;
-    });
+    if (!query.trim()) return [...people];
+    return people.filter((person) => matchesContactQuery(person, query));
 }
 
 /**

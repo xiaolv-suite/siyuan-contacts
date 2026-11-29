@@ -23,6 +23,8 @@ export interface PopoverOptions {
     closeOnScroll?: boolean;
     /** 默认窗口尺寸变化时关闭；移动端软键盘打开会触发 resize。 */
     closeOnResize?: boolean;
+    /** 仅复用定位与 ResizeObserver 钳制，由外层遮罩自行处理关闭时设为 true。 */
+    disableOutsideClick?: boolean;
 }
 
 export function attachPopover(
@@ -105,15 +107,17 @@ export function attachPopover(
     window.addEventListener("keydown", onKeyDown);
 
     let active = true;
-    const bindTimer = setTimeout(() => {
-        if (!active) return;
-        window.addEventListener("pointerdown", onPointerDown, true);
-        window.addEventListener("click", onClick);
-    }, 0);
+    const bindTimer = options.disableOutsideClick
+        ? undefined
+        : setTimeout(() => {
+            if (!active) return;
+            window.addEventListener("pointerdown", onPointerDown, true);
+            window.addEventListener("click", onClick);
+        }, 0);
 
     return () => {
         active = false;
-        clearTimeout(bindTimer);
+        if (bindTimer !== undefined) clearTimeout(bindTimer);
         resizeObserver?.disconnect();
         if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
         window.removeEventListener("scroll", onScroll, true);
