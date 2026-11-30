@@ -2318,27 +2318,7 @@
                 <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
             </select>
 
-            <span class="lvct-people__viewtoggle" class:lvct-people__viewtoggle--dual={viewMode === "cards"}>
-                {#if viewMode === "cards"}
-                    <span class="lvct-seg" role="group" aria-label="卡片密度" title="卡片密度">
-                        <button
-                            type="button"
-                            class="lvct-seg__item"
-                            class:lvct-seg__item--active={cardDensity === "comfortable"}
-                            aria-pressed={cardDensity === "comfortable"}
-                            onclick={() => (cardDensity = "comfortable")}
-                            title="详细卡片视图"
-                        >详细</button>
-                        <button
-                            type="button"
-                            class="lvct-seg__item"
-                            class:lvct-seg__item--active={cardDensity === "compact"}
-                            aria-pressed={cardDensity === "compact"}
-                            onclick={() => (cardDensity = "compact")}
-                            title="紧凑卡片视图：一屏浏览更多联系人"
-                        >紧凑</button>
-                    </span>
-                {/if}
+            <span class="lvct-people__viewtoggle">
                 <span class="lvct-seg" role="group" aria-label="切换卡片/表格/地图" title="切换卡片/表格/地图">
                     <button
                         type="button"
@@ -2447,49 +2427,73 @@
         </div>
     {/if}
 
-    <!-- 常用分组快捷切换胶囊栏 -->
-    {#if !isMobile && (groups.length > 0 || people.length > 0 || starredCount > 0)}
-        <div class="lvct-people__group-tabs" role="tablist" aria-label="快捷分组">
-            {#if starredCount > 0}
-                <button
-                    type="button"
-                    class="lvct-people__group-tab lvct-people__group-tab--starred"
-                    class:lvct-people__group-tab--active={filterStarredOnly}
-                    onclick={() => { filterStarredOnly = !filterStarredOnly; visibleCount = PAGE_SIZE; }}
-                    title={text("starredOnlyTip", "只看星标常用联系人")}
-                ><Star size={12} strokeWidth={1.6} class="lvct-icon-inline" fill={filterStarredOnly ? "currentColor" : "none"} />{text("starredGroupTab", "常用 ({n})", { n: starredCount })}</button>
+    <!-- 常用分组快捷切换胶囊栏 + 卡片密度开关 -->
+    {#if !isMobile && (groups.length > 0 || people.length > 0 || starredCount > 0 || viewMode === "cards")}
+        <div class="lvct-people__subbar">
+            {#if groups.length > 0 || people.length > 0 || starredCount > 0}
+                <div class="lvct-people__group-tabs" role="tablist" aria-label="快捷分组">
+                    {#if starredCount > 0}
+                        <button
+                            type="button"
+                            class="lvct-people__group-tab lvct-people__group-tab--starred"
+                            class:lvct-people__group-tab--active={filterStarredOnly}
+                            onclick={() => { filterStarredOnly = !filterStarredOnly; visibleCount = PAGE_SIZE; }}
+                            title={text("starredOnlyTip", "只看星标常用联系人")}
+                        ><Star size={12} strokeWidth={1.6} class="lvct-icon-inline" fill={filterStarredOnly ? "currentColor" : "none"} />{text("starredGroupTab", "常用 ({n})", { n: starredCount })}</button>
+                    {/if}
+                    {#if overduePeopleCount > 0}
+                        <button
+                            type="button"
+                            class="lvct-people__group-tab lvct-people__group-tab--overdue"
+                            class:lvct-people__group-tab--active={extraFilter.heatLevel === "overdue"}
+                            onclick={() => {
+                                extraFilter = {
+                                    ...extraFilter,
+                                    heatLevel: extraFilter.heatLevel === "overdue" ? "" : "overdue",
+                                };
+                                filterStarredOnly = false;
+                                visibleCount = PAGE_SIZE;
+                            }}
+                            title={text("overdueHeatTip", "只看超过联络周期或需要破冰问候的联系人")}
+                        ><Clock size={12} strokeWidth={1.6} class="lvct-icon-inline" />{text("overdueGroupTab", "待问候 ({n})", { n: overduePeopleCount })}</button>
+                    {/if}
+                    <button
+                        type="button"
+                        class="lvct-people__group-tab"
+                        class:lvct-people__group-tab--active={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
+                        onclick={() => { groupFilter = ""; filterStarredOnly = false; if (extraFilter.heatLevel === "overdue") extraFilter = { ...extraFilter, heatLevel: "" }; visibleCount = PAGE_SIZE; }}
+                    >{text("allGroupTab", "全部 ({n})", { n: people.length })}</button>
+                    {#each groups as g}
+                        {@const count = people.filter((p) => p.group === g).length}
+                        <button
+                            type="button"
+                            class="lvct-people__group-tab"
+                            class:lvct-people__group-tab--active={groupFilter === g && !filterStarredOnly}
+                            onclick={() => { groupFilter = groupFilter === g ? "" : g; filterStarredOnly = false; visibleCount = PAGE_SIZE; }}
+                        >{g} ({count})</button>
+                    {/each}
+                </div>
             {/if}
-            {#if overduePeopleCount > 0}
-                <button
-                    type="button"
-                    class="lvct-people__group-tab lvct-people__group-tab--overdue"
-                    class:lvct-people__group-tab--active={extraFilter.heatLevel === "overdue"}
-                    onclick={() => {
-                        extraFilter = {
-                            ...extraFilter,
-                            heatLevel: extraFilter.heatLevel === "overdue" ? "" : "overdue",
-                        };
-                        filterStarredOnly = false;
-                        visibleCount = PAGE_SIZE;
-                    }}
-                    title={text("overdueHeatTip", "只看超过联络周期或需要破冰问候的联系人")}
-                ><Clock size={12} strokeWidth={1.6} class="lvct-icon-inline" />{text("overdueGroupTab", "待问候 ({n})", { n: overduePeopleCount })}</button>
+            {#if viewMode === "cards"}
+                <span class="lvct-seg lvct-people__density-seg" role="group" aria-label="卡片密度" title="卡片密度">
+                    <button
+                        type="button"
+                        class="lvct-seg__item"
+                        class:lvct-seg__item--active={cardDensity === "comfortable"}
+                        aria-pressed={cardDensity === "comfortable"}
+                        onclick={() => (cardDensity = "comfortable")}
+                        title="详细卡片视图"
+                    >详细</button>
+                    <button
+                        type="button"
+                        class="lvct-seg__item"
+                        class:lvct-seg__item--active={cardDensity === "compact"}
+                        aria-pressed={cardDensity === "compact"}
+                        onclick={() => (cardDensity = "compact")}
+                        title="紧凑卡片视图：一屏浏览更多联系人"
+                    >紧凑</button>
+                </span>
             {/if}
-            <button
-                type="button"
-                class="lvct-people__group-tab"
-                class:lvct-people__group-tab--active={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
-                onclick={() => { groupFilter = ""; filterStarredOnly = false; if (extraFilter.heatLevel === "overdue") extraFilter = { ...extraFilter, heatLevel: "" }; visibleCount = PAGE_SIZE; }}
-            >{text("allGroupTab", "全部 ({n})", { n: people.length })}</button>
-            {#each groups as g}
-                {@const count = people.filter((p) => p.group === g).length}
-                <button
-                    type="button"
-                    class="lvct-people__group-tab"
-                    class:lvct-people__group-tab--active={groupFilter === g && !filterStarredOnly}
-                    onclick={() => { groupFilter = groupFilter === g ? "" : g; filterStarredOnly = false; visibleCount = PAGE_SIZE; }}
-                >{g} ({count})</button>
-            {/each}
         </div>
     {/if}
 

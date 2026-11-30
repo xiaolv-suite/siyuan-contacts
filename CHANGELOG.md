@@ -2,9 +2,11 @@
 
 ## v0.7.21 - 2026-11-30
 
-### v4.0.1 底座开关思源磁盘持久化与块助手资产库「超级块制卡」上架
+### v4.0.1 底座开关思源磁盘持久化、块助手「超级块制卡」上架与联系人/地图顶部工具栏 UI 精修
 - **底座开关思源磁盘持久化（防动态端口重启复位）**：同步最新 `lv-kit`，块助手与生态开关持久化落盘至 `/data/storage/petal/lv-kit-prefs.json`（配 `explicitWriteEpoch` 竞态防线与离线静默降级），彻底防止动态端口重启清空 `localStorage` 后开关复位；
-- **块助手资产库上架「超级块制卡」**：同步 `make-superblock-card` 动作目录（含默认启用与 `exam` 预设、只读拦截与批量支持），保持 `disabledInPublish: false` 与 0 `:has(`。
+- **块助手资产库上架「超级块制卡」**：同步 `make-superblock-card` 动作目录（含默认启用与 `exam` 预设、只读拦截与批量支持），保持 `disabledInPublish: false` 与 0 `:has(`；
+- **联系人顶栏折行重叠修复与密度开关迁移**：解除 `PeopleView.svelte` 顶栏与 `.lvct-people__viewtoggle` 的 `flex-wrap: nowrap` / 固定 `height: 36px` 裁切，将仅作用于卡片视图的「详细 | 紧凑」密度切换迁移至下方二级分组标签栏（`.lvct-people__subbar`）右侧对齐，切换「卡片 / 表格 / 地图」时顶栏始终保持单行稳定、零跳动、零遮挡（同步兼容 `390×844` 移动端与深浅双色主题）；
+- **离线人脉地图顶部筛选栏垂直对齐**：统一 `.lvct-offline-map__pill`、右侧「全部分组」`.b3-select.lvct-offline-map__group-select` 与计数文字的高度（桌面 `28px` / 触控 `34px`）及垂直居中对齐。
 
 ## v0.7.20 - 2026-11-30
 
