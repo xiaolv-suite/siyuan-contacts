@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v0.7.20** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.20) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v0.7.21** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.21) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,14 +19,15 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v0.7.20 (2026-11-30 v4.0 Release)
+## 🚀 What's New in v0.7.21 (2026-11-30 v4.0.1 Release)
 
-- **Pilot Bundle Slimming (-604 KiB)**: Extracted `cytoscape` & Relation Graph into a deterministic `0-require` IIFE chunk (`chunks/relation-graph.js`) and externalized all 3,237 GB/T 2260 districts/map data as lazy JSON with explicit error & retry;
-- **3 UX Enhancements & Fail-Closed Follow-Up Sync**: Delivered 3 high-frequency UX improvements and SQL-only Fail-Closed follow-up task sync without DOM fallback;
-- **v4.0 Shared `lv-kit` Upgrade**: Synced slimmed `lv-kit` (`172.73 KiB` entry, `14.65 KB` `ui/lv-ui.ts`, Task Horizon 3-item compatibility, Block Assistant 8px right-slot hover corridor) with `disabledInPublish: false` and zero `:has(`.
+- **Shared `lv-kit` Disk Persistence for Ecosystem & Block Assistant Toggles**: Persists toggle states to `/data/storage/petal/lv-kit-prefs.json` (with `explicitWriteEpoch` race guard), preventing resets after dynamic-port restarts wipe `localStorage`;
+- **Block Assistant `make-superblock-card` Action**: Added `make-superblock-card` to the Block Assistant action catalog (with readonly guard & batch support), keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v0.7.19 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v0.7.20 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v0.7.20**: v4.0 Pilot bundle slimming (-604 KiB), 3 UX enhancements, SQL-only Fail-Closed follow-up sync, and slimmed `lv-kit` upgrade.
 
 - **v0.7.19**: v3.1 cross-plugin interop closure, `lv-kit` Plan B Block Assistant, and Android/desktop-mirror fixes.
 
