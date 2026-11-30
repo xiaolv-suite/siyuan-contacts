@@ -27,6 +27,7 @@ import { emitDataChanged, requestPersonNavigation, requestWorkbenchNavigation } 
 import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import { translateText } from "../domain/translation";
+import { listContacts } from "../services/contacts";
 import { extractNormalizedRegion } from "../domain/region";
 import { CITY_TOPIC_ATTR } from "../domain/city-topic";
 import { assertSafeBlockId } from "../api/client";
@@ -633,6 +634,7 @@ function openEditDialog(context: PanelContext, protyle: ProtyleLike, person: Con
             settings: context.settings,
             i18n: context.i18n,
             person,
+            onLoadPeople: () => listContacts(context.settings!),
             onSaved: () => {
                 emitDataChanged({ topics: ["people"], docIds: [person.docId] }, context.lifecycleToken);
                 void updateStrip(context, protyle, person.docId);

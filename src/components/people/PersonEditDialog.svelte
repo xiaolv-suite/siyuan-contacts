@@ -18,7 +18,7 @@
     import GroupField from "./GroupField.svelte";
     import BirthdayField from "./BirthdayField.svelte";
     import RegionPicker from "./RegionPicker.svelte";
-    import { extractLocationsFromPerson } from "../../domain/region";
+    import { extractLocationsFromPerson, type Person } from "../../domain/region";
     import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
     import { ClipboardPaste, Sparkles } from "@lucide/svelte";
     import { inferPersonaTags } from "../../domain/tag-inference.ts";
@@ -29,6 +29,7 @@
         settings,
         i18n,
         availableGroups = [],
+        people = [],
         person,
         initialPatch,
         onLoadRelationshipLabels,
@@ -41,6 +42,7 @@
         onRemoveOrgMembership,
         onLoadLocations,
         onSaveLocations,
+        onLoadPeople,
         hostCloseChannel,
         onSaved,
         onClose,
@@ -49,6 +51,8 @@
         i18n?: Readonly<Record<string, string>>;
         /** 当前名册中已使用的自定义分组；用于选择已有分组选项。 */
         availableGroups?: readonly string[];
+        /** 现有联系人列表（用于计算高频常住地/老家置顶）。 */
+        people?: readonly Person[];
         person: ContactSummary;
         /** 识别结果仅预填草稿；person 始终保留打开时已保存的原人物。 */
         initialPatch?: Partial<ContactDraft>;
@@ -63,6 +67,7 @@
         onRemoveOrgMembership?: (membershipId: string, expected?: OrgMembership) => Promise<unknown>;
         onLoadLocations?: (personDocId: string) => Promise<ContactLocations>;
         onSaveLocations?: (personDocId: string, locations: ContactLocations) => Promise<void>;
+        onLoadPeople?: () => Promise<readonly Person[]>;
         /** D-40：libs/dialog 注入的宿主关闭通道（X/Esc/遮罩经守卫路由）；缺省保持宿主原行为 */
         hostCloseChannel?: { request?: (close: () => void) => void; check?: () => Promise<boolean> };
         onSaved: () => void;
@@ -108,6 +113,17 @@
     let baseLocationsSnapshot: ContactLocations = $state(initialLocs);
     let residentDraft = $state<ContactLocation | undefined>(initialLocs.resident);
     let hometownDraft = $state<ContactLocation | undefined>(initialLocs.hometown);
+    let loadedPeople = $state<readonly Person[]>([]);
+    const regionUsagePeople = $derived.by(() => (people.length > 0 ? people : (loadedPeople.length > 0 ? loadedPeople : [person])));
+    if (typeof onMount === "function") {
+        onMount(() => {
+            if (people.length === 0 && onLoadPeople) {
+                void onLoadPeople().then((list) => {
+                    if (alive && Array.isArray(list)) loadedPeople = list;
+                }).catch(() => {});
+            }
+        });
+    }
     const locationsDirty = $derived.by(() => {
         const next: ContactLocations = {
             ...(residentDraft ? { resident: residentDraft } : {}),
@@ -869,8 +885,8 @@
             </label>
             {#if onSaveLocations}
                 <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
-                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} disabled={running} onChange={(next) => (residentDraft = next)} />
-                    <RegionPicker kind="hometown" label="籍贯 / 老家" value={hometownDraft} disabled={running} onChange={(next) => (hometownDraft = next)} />
+                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />
+                    <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownDraft = next)} />
                 </div>
             {/if}
         </div>

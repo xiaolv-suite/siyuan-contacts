@@ -14,22 +14,38 @@
     } from "../../domain/china-regions";
     import { loadChinaRegionsDataset } from "../../services/china-regions-loader";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import type { Person } from "../../domain/region";
+    import {
+        MAX_FREQUENT_REGIONS,
+        extractRegionUsageCountsFromPeople,
+        getRegionUsageRevision,
+        incrementPersistedRegionSelection,
+        mergeRegionUsageCounts,
+        rankFrequentItems,
+        readPersistedRegionUsageCounts,
+        subscribeRegionUsageChanges,
+        type RegionUsageCounts,
+    } from "../../domain/region-frequency";
 
     let {
         kind = "resident",
         label = kind === "resident" ? "常住地" : "籍贯",
         value,
+        people = [],
         disabled = false,
         onChange,
     }: {
         kind?: ContactLocationKind;
         label?: string;
         value?: ContactLocation;
+        people?: readonly Person[];
         disabled?: boolean;
         onChange: (next: ContactLocation | undefined) => void;
     } = $props();
 
     let regionsRevision = $state(getChinaRegionsRevision());
+    let usageRevision = $state(getRegionUsageRevision());
+    let persistedCounts = $state<RegionUsageCounts>(readPersistedRegionUsageCounts());
     let districtsLoading = $state(!isChinaRegionsHydrated());
     let districtsError = $state("");
 
@@ -52,13 +68,21 @@
     }
 
     onMount(() => {
-        const unsub = subscribeChinaRegions(() => {
+        persistedCounts = readPersistedRegionUsageCounts();
+        const unsubRegions = subscribeChinaRegions(() => {
             regionsRevision = getChinaRegionsRevision();
+        });
+        const unsubUsage = subscribeRegionUsageChanges(() => {
+            usageRevision = getRegionUsageRevision();
+            persistedCounts = readPersistedRegionUsageCounts();
         });
         if (!isChinaRegionsHydrated()) {
             void ensureFullRegionsLoaded();
         }
-        return unsub;
+        return () => {
+            unsubRegions();
+            unsubUsage();
+        };
     });
 
     const resolvedInitial = $derived.by((): ContactLocation | undefined => {
@@ -86,6 +110,29 @@
     const districtOptions = $derived.by(() => {
         void regionsRevision;
         return getDistrictsByCityCode(selectedProvinceCode, selectedCityCode);
+    });
+    const combinedCounts = $derived.by(() => {
+        void regionsRevision;
+        void usageRevision;
+        return mergeRegionUsageCounts(extractRegionUsageCountsFromPeople(people), persistedCounts);
+    });
+    const frequentProvinces = $derived.by(() => {
+        void regionsRevision;
+        return CHINA_REGIONS.length > 1
+            ? rankFrequentItems(CHINA_REGIONS, combinedCounts.provinces, MAX_FREQUENT_REGIONS)
+            : [];
+    });
+    const frequentCities = $derived.by(() => {
+        void regionsRevision;
+        return cityOptions.length > 1
+            ? rankFrequentItems(cityOptions, combinedCounts.cities, MAX_FREQUENT_REGIONS)
+            : [];
+    });
+    const frequentDistricts = $derived.by(() => {
+        void regionsRevision;
+        return districtOptions.length > 1
+            ? rankFrequentItems(districtOptions, combinedCounts.districts, MAX_FREQUENT_REGIONS)
+            : [];
     });
     const savedFallbackDistrict = $derived(
         selectedDistrictCode && !districtOptions.some((d) => d.code === selectedDistrictCode)
@@ -167,12 +214,19 @@
         const cities = getCitiesByProvinceCode(nextProvCode);
         // 直辖市/特区只有单一城市节点时自动带出市级
         const autoCityCode = cities.length === 1 ? cities[0].code : "";
+        persistedCounts = incrementPersistedRegionSelection({
+            provinceCode: nextProvCode,
+            ...(autoCityCode ? { cityCode: autoCityCode } : {}),
+        });
         emitSelection(nextProvCode, autoCityCode, "", freeTextMode ? freeTextDraft : undefined);
     }
 
     function handleCityChange(nextCityCode: string) {
         customDistrictMode = false;
         customDistrictDraft = "";
+        if (nextCityCode) {
+            persistedCounts = incrementPersistedRegionSelection({ cityCode: nextCityCode });
+        }
         emitSelection(selectedProvinceCode, nextCityCode, "", freeTextMode ? freeTextDraft : undefined);
     }
 
@@ -184,6 +238,9 @@
         }
         customDistrictMode = false;
         customDistrictDraft = "";
+        if (nextDistCode) {
+            persistedCounts = incrementPersistedRegionSelection({ districtCode: nextDistCode });
+        }
         emitSelection(selectedProvinceCode, selectedCityCode, nextDistCode, freeTextMode ? freeTextDraft : undefined);
     }
 
@@ -238,9 +295,22 @@
             onchange={(e) => handleProvinceChange(e.currentTarget.value)}
         >
             <option value="">选择省/直辖市…</option>
-            {#each CHINA_REGIONS as prov (prov.code)}
-                <option value={prov.code}>{prov.name}</option>
-            {/each}
+            {#if frequentProvinces.length > 0}
+                <optgroup label="常用地区">
+                    {#each frequentProvinces as prov (`freq:${prov.code}`)}
+                        <option value={prov.code}>{prov.name}</option>
+                    {/each}
+                </optgroup>
+                <optgroup label="全部地区">
+                    {#each CHINA_REGIONS as prov (`all:${prov.code}`)}
+                        <option value={prov.code}>{prov.name}</option>
+                    {/each}
+                </optgroup>
+            {:else}
+                {#each CHINA_REGIONS as prov (prov.code)}
+                    <option value={prov.code}>{prov.name}</option>
+                {/each}
+            {/if}
         </select>
 
         <select
@@ -251,9 +321,22 @@
             onchange={(e) => handleCityChange(e.currentTarget.value)}
         >
             <option value="">{selectedProvinceCode ? "选择城市…" : "请先选省"}</option>
-            {#each cityOptions as city (city.code)}
-                <option value={city.code}>{city.name}</option>
-            {/each}
+            {#if frequentCities.length > 0}
+                <optgroup label="常用地区">
+                    {#each frequentCities as city (`freq:${city.code}`)}
+                        <option value={city.code}>{city.name}</option>
+                    {/each}
+                </optgroup>
+                <optgroup label="全部地区">
+                    {#each cityOptions as city (`all:${city.code}`)}
+                        <option value={city.code}>{city.name}</option>
+                    {/each}
+                </optgroup>
+            {:else}
+                {#each cityOptions as city (city.code)}
+                    <option value={city.code}>{city.name}</option>
+                {/each}
+            {/if}
         </select>
 
         <select
@@ -267,9 +350,22 @@
             {#if savedFallbackDistrict}
                 <option value={savedFallbackDistrict.code}>{savedFallbackDistrict.name}</option>
             {/if}
-            {#each districtOptions as dist (dist.code)}
-                <option value={dist.code}>{dist.name}</option>
-            {/each}
+            {#if frequentDistricts.length > 0}
+                <optgroup label="常用地区">
+                    {#each frequentDistricts as dist (`freq:${dist.code}`)}
+                        <option value={dist.code}>{dist.name}</option>
+                    {/each}
+                </optgroup>
+                <optgroup label="全部地区">
+                    {#each districtOptions as dist (`all:${dist.code}`)}
+                        <option value={dist.code}>{dist.name}</option>
+                    {/each}
+                </optgroup>
+            {:else}
+                {#each districtOptions as dist (dist.code)}
+                    <option value={dist.code}>{dist.name}</option>
+                {/each}
+            {/if}
             {#if selectedCityCode}
                 <option value={CUSTOM_DISTRICT_VALUE}>自定义 / 手填区县…</option>
             {/if}
@@ -348,6 +444,16 @@
     .lvct-region-picker__select {
         width: 100%;
         min-width: 0;
+    }
+    .lvct-region-picker__select optgroup {
+        background-color: var(--lvct-bg-surface, var(--b3-theme-surface));
+        color: var(--lvct-text-2, var(--b3-theme-on-surface));
+        font-weight: 600;
+    }
+    .lvct-region-picker__select option {
+        background-color: var(--lvct-bg-surface, var(--b3-theme-surface));
+        color: var(--lvct-text-1, var(--b3-theme-on-background));
+        font-weight: 400;
     }
     .lvct-region-picker__legacy {
         padding: 2px 6px;

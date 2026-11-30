@@ -2821,10 +2821,11 @@
         {@const isOrgFocus = focusLabel.startsWith("组织 · ")}
         {@const isOccasionFocus = focusLabel.startsWith("群体活动") || focusLabel.includes("Occasion")}
         {@const isSameCityFocus = focusLabel.startsWith("同城人脉 · ")}
+        {@const isSameHometownFocus = focusLabel.startsWith("同乡人脉 · ")}
         {@const isCityFocus = isSameCityFocus || focusLabel.startsWith("城市 · ") || focusLabel.includes("城市")}
         <div class="lvct-people__focusbar">
-            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isSameCityFocus ? text("focusSameCity", "同城筛选") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}：{focusLabel}（{filtered.length} 人）</span>
-            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isSameCityFocus ? text("focusClearSameCity", "清除同城筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
+            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isSameCityFocus ? text("focusSameCity", "同城筛选") : isSameHometownFocus ? text("focusSameHometown", "同乡筛选") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}：{focusLabel}（{filtered.length} 人）</span>
+            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isSameCityFocus ? text("focusClearSameCity", "清除同城筛选") : isSameHometownFocus ? text("focusClearSameHometown", "清除同乡筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
         </div>
     {/if}
 
@@ -3016,6 +3017,7 @@
                 {i18n}
                 initial={addPersonInitial}
                 availableGroups={groups}
+                {people}
                 onCreated={() => { refresh(); addPersonInitial = undefined; }}
                 {onLoadOrgCandidates}
                 {onCreateOrganization}

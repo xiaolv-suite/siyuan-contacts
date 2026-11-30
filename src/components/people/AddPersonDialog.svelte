@@ -14,18 +14,20 @@
     import BirthdayField from "./BirthdayField.svelte";
     import RegionPicker from "./RegionPicker.svelte";
     import type { ContactLocation } from "../../domain/china-regions";
+    import type { Person } from "../../domain/region";
     import OrgMultiSelect from "../org/OrgMultiSelect.svelte";
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
     import { ClipboardPaste } from "@lucide/svelte";
     import type { ContactExtendedDraft, ContactOrgAffiliationDraft } from "../../domain/contact-create";
     import { validateContactExtendedDraft } from "../../domain/contact-create";
     import type { SelfIdentity, SelfIdentityChangePreview } from "../../domain/self-identity";
-    import { onDestroy, tick } from "svelte";
+    import { onDestroy, onMount, tick } from "svelte";
 
     let {
         settings,
         i18n,
         availableGroups = [],
+        people = [],
         initial,
         hostCloseChannel,
         onLoadOrgCandidates,
@@ -33,6 +35,7 @@
         onValidateExtended,
         onCreateSelfProfile,
         onLoadSelfCandidates,
+        onLoadPeople,
         onPreviewSelfIdentityChange,
         onApplySelfIdentityChange,
         onSaveExtended,
@@ -43,6 +46,8 @@
         i18n?: Readonly<Record<string, string>>;
         /** 当前名册中已使用的自定义分组；用于复用已有分组选项。 */
         availableGroups?: readonly string[];
+        /** 现有联系人列表（用于计算高频常住地/老家置顶）。 */
+        people?: readonly Person[];
         /** FAST-01.3：识别资料后预填的初始草稿（打开快照，不随外部变化） */
         initial?: ContactDraft;
         /** D-40：libs/dialog 注入的宿主关闭通道（X/Esc/遮罩经守卫路由）；缺省保持宿主原行为 */
@@ -56,6 +61,7 @@
         /** 关系称谓缺少本人档案时，在当前草稿中完成本人档案设置。 */
         onCreateSelfProfile?: () => Promise<SelfIdentity | null>;
         onLoadSelfCandidates?: () => Promise<ContactSummary[]>;
+        onLoadPeople?: () => Promise<readonly Person[]>;
         onPreviewSelfIdentityChange?: (personItemId: string) => Promise<SelfIdentityChangePreview>;
         onApplySelfIdentityChange?: (preview: SelfIdentityChangePreview) => Promise<SelfIdentity | null>;
         onSaveExtended?: (person: ContactSummary, details: ContactExtendedDraft) => Promise<void>;
@@ -102,6 +108,15 @@
     let note = $state("");
     let residentLocation = $state<ContactLocation | undefined>(undefined);
     let hometownLocation = $state<ContactLocation | undefined>(undefined);
+    let loadedPeople = $state<readonly Person[]>([]);
+    const regionUsagePeople = $derived(people.length > 0 ? people : loadedPeople);
+    onMount(() => {
+        if (people.length === 0 && onLoadPeople) {
+            void onLoadPeople().then((list) => {
+                if (alive && Array.isArray(list)) loadedPeople = list;
+            }).catch(() => {});
+        }
+    });
     let selfSetupOpen = $state(false);
     let selfSetupBusy = $state(false);
     let selfSetupError = $state("");
@@ -560,8 +575,8 @@
                         {#if extraError}<p class="lvct-form__error" role="alert">组织读取失败：{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>重试</button></p>{/if}
                     {/if}
                     <label class="lvct-form__item"><span>别名 / 常用称呼</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder="例如：张老师、英文名；多个称呼用顿号分隔" /></label>
-                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} disabled={running} onChange={(next) => (residentLocation = next)} />
-                    <RegionPicker kind="hometown" label="籍贯 / 老家" value={hometownLocation} disabled={running} onChange={(next) => (hometownLocation = next)} />
+                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
+                    <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
                     <label class="lvct-form__item"><span>与我的关系称谓</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder="例如：同事、朋友、校友；多个称谓用顿号分隔" /><small class="lvct-form__hint">需先在设置中指定“我”的档案；不填写无需设置。{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>设置本人档案</button>{/if}</small></label>
                     <label class="lvct-form__item"><span>人物备注</span><textarea class="b3-text-field fn__block" rows="3" maxlength="5000" bind:value={note} disabled={running} placeholder="记录你希望长期保留的补充信息"></textarea></label>
                 </div>

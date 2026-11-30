@@ -66,7 +66,13 @@
     import { extractFactsFromText } from "../../domain/fact-extraction.ts";
     import { profileText } from "../../domain/people-profiles.ts";
     import { isPersonStarred, togglePersonStarred, type ViewPreferences } from "../../domain/preferences";
-    import { extractNormalizedRegion, extractLocationsFromPerson, isSameResidentCity } from "../../domain/region.ts";
+    import {
+        extractNormalizedRegion,
+        extractLocationsFromPerson,
+        getHometownCityMatchKey,
+        isSameHometownCity,
+        isSameResidentCity,
+    } from "../../domain/region.ts";
     import { formatContactLocation, type ContactLocation, type ContactLocations } from "../../domain/china-regions.ts";
     import RegionPicker from "./RegionPicker.svelte";
     import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
@@ -3594,8 +3600,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    const effectiveLocations = $derived(extractLocationsFromPerson({ ...current, channels, locations: locationsState }));
-    const personRegion = $derived(extractNormalizedRegion({ ...current, channels, locations: locationsState }));
+    const selfForLocationMatch = $derived({ ...current, channels, locations: locationsState });
+    const effectiveLocations = $derived(extractLocationsFromPerson(selfForLocationMatch));
+    const personRegion = $derived(extractNormalizedRegion(selfForLocationMatch));
+    const hometownKey = $derived(getHometownCityMatchKey(selfForLocationMatch));
+    const hasResidentCity = $derived(Boolean(onOpenPeople && personRegion.city && personRegion.city !== "未知"));
+    const hasHometownCity = $derived(Boolean(onOpenPeople && hometownKey));
+    const regionUsagePeople = $derived([
+        selfForLocationMatch,
+        ...others.filter((p) => p.itemId !== current.itemId),
+    ]);
     const isStarred = $derived(preferences ? isPersonStarred(preferences, current.docId) : false);
     const detailSuggestedTags = $derived(inferPersonaTags({
         name: current.name,
@@ -4040,10 +4054,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </button>
                     {/if}
                 </div>
-                {#if heroIdentityLine || insights?.backlinks?.length}
+                {#if heroIdentityLine || hasResidentCity || hasHometownCity || insights?.backlinks?.length}
                     <p class="lvct-detail__hero-subtitle">
-                        {#if heroIdentityLine}<span>{heroIdentityLine}</span>{/if}
-                        {#if onOpenPeople && personRegion.city && personRegion.city !== "未知"}
+                        {#if heroIdentityLine}<span>{heroIdentityLine}</span>{:else if hometownKey}<span>籍贯 · {hometownKey.city}</span>{/if}
+                        {#if hasResidentCity}
                             <button
                                 type="button"
                                 class="lvct-detail__inline-link"
@@ -4060,6 +4074,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     })();
                                 }}
                             >同城人脉</button>
+                        {/if}
+                        {#if hasHometownCity && hometownKey}
+                            <button
+                                type="button"
+                                class="lvct-detail__inline-link"
+                                style={heroIdentityLine || hasResidentCity || hometownKey ? "margin-left: 6px;" : undefined}
+                                title={`筛选老家在 ${hometownKey.city} 的同乡联系人`}
+                                onclick={() => {
+                                    const targetHometownCity = hometownKey.city;
+                                    void (async () => {
+                                        if (await canLeave.requestClose()) {
+                                            onClose();
+                                            const selfForHometown = { ...current, channels, locations: locationsState };
+                                            const matched = others.filter((p) => p.itemId !== current.itemId && isSameHometownCity(selfForHometown, p));
+                                            onOpenPeople?.({ itemIds: [current.itemId, ...matched.map((p) => p.itemId)], label: `同乡人脉 · ${targetHometownCity}` });
+                                        }
+                                    })();
+                                }}
+                            >同乡人脉</button>
                         {/if}
                         {#if insights?.backlinks?.length}
                             <button
@@ -5262,8 +5295,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </div>
                     {#if locationEditing}
                         <div class="lvct-detail__locations-editor" style="display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--lvct-r-md, 8px); background: var(--lvct-bg-canvas, var(--b3-theme-background)); border: 1px solid var(--lvct-border-subtle);">
-                            <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} disabled={locationSaving} onChange={(next) => (residentDraft = next)} />
-                            <RegionPicker kind="hometown" label="籍贯 / 老家（不参与同城匹配）" value={hometownDraft} disabled={locationSaving} onChange={(next) => (hometownDraft = next)} />
+                            <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (residentDraft = next)} />
+                            <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (hometownDraft = next)} />
                             {#if locationError}<div class="lvct-form__error" role="alert">{locationError}</div>{/if}
                             <div class="fn__flex" style="justify-content: flex-end; gap: 8px;">
                                 <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>取消</button>
@@ -6106,6 +6139,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {settings}
             {i18n}
             {availableGroups}
+            people={regionUsagePeople}
             person={current}
             onLoadRelationshipLabels={onLoadRelationshipLabels}
             onSaveRelationshipLabels={onSaveRelationshipLabels}

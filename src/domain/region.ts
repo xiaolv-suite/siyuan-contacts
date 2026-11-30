@@ -517,6 +517,14 @@ export function extractLocationsFromPerson(person: Person): ContactLocations {
 
     const channels = extractChannelsFromPerson(person);
     if (!resident) {
+        if (person.resident_city || person.resident_province || person.resident_district) {
+            const residentRaw = [person.resident_province, person.resident_city, person.resident_district].filter(Boolean).join(" ").trim();
+            if (residentRaw) {
+                resident = parseChinaRegionFromText(residentRaw, "resident") ?? { kind: "resident", rawText: residentRaw };
+            }
+        }
+    }
+    if (!resident) {
         const residentAddrs = extractAddressCandidatesFromChannels(channels);
         if (residentAddrs.length > 0) {
             resident = parseChinaRegionFromText(residentAddrs[0], "resident") ?? undefined;
@@ -525,6 +533,12 @@ export function extractLocationsFromPerson(person: Person): ContactLocations {
             if (explicitAddr && !HOMETOWN_VALUE_PREFIX_RE.test(explicitAddr)) {
                 resident = parseChinaRegionFromText(explicitAddr, "resident") ?? undefined;
             }
+        }
+    }
+    if (!hometown) {
+        if (typeof person.hometown === "string" && person.hometown.trim()) {
+            const cleanedVal = person.hometown.trim().replace(HOMETOWN_VALUE_PREFIX_RE, "").trim();
+            hometown = parseChinaRegionFromText(cleanedVal || person.hometown.trim(), "hometown") ?? undefined;
         }
     }
     if (!hometown) {
@@ -799,6 +813,72 @@ export function matchesResidentCity(person: Person, targetCityOrCode: string | C
     if (kp.cityCode && resolvedTarget) return kp.cityCode === resolvedTarget.cityCode;
     const normalizedTarget = resolvedTarget?.canonicalCity ?? normalizeChinaCityName(targetInput);
     return Boolean(normalizedTarget && kp.city === normalizedTarget);
+}
+
+/**
+ * 获取严格基于籍贯/老家（locations.hometown）的同乡匹配键，绝不与常住地混淆
+ */
+export function getHometownCityMatchKey(person: Person): { cityCode?: string; city: string } | null {
+    if (!person) return null;
+    const hometown = extractLocationsFromPerson(person).hometown;
+    if (!hometown) return null;
+
+    const candidateInput = (hometown.cityCode || hometown.cityName || "").trim();
+    if (candidateInput) {
+        const resolved = resolveChinaCity(candidateInput);
+        if (resolved) {
+            return { cityCode: resolved.cityCode, city: resolved.canonicalCity };
+        }
+        const normalized = normalizeChinaCityName(candidateInput) || candidateInput;
+        if (normalized && normalized !== "未知" && normalized !== "未填写") {
+            return {
+                ...(hometown.cityCode ? { cityCode: hometown.cityCode } : {}),
+                city: normalized,
+            };
+        }
+    }
+
+    if (hometown.rawText) {
+        const parsed = parseChinaRegionFromText(hometown.rawText, "hometown");
+        if (parsed?.cityCode || parsed?.cityName) {
+            const resolved = resolveChinaCity(parsed.cityCode || parsed.cityName);
+            if (resolved) {
+                return { cityCode: resolved.cityCode, city: resolved.canonicalCity };
+            }
+            const normalized = normalizeChinaCityName(parsed.cityName) || parsed.cityName || "";
+            if (normalized && normalized !== "未知" && normalized !== "未填写") {
+                return {
+                    ...(parsed.cityCode ? { cityCode: parsed.cityCode } : {}),
+                    city: normalized,
+                };
+            }
+        }
+        const fromAddr = extractCityFromAddress(hometown.rawText);
+        if (fromAddr) {
+            const resolved = resolveChinaCity(fromAddr.city);
+            if (resolved) {
+                return { cityCode: resolved.cityCode, city: resolved.canonicalCity };
+            }
+            const isDirectMunicipalityOrSar = ["北京", "上海", "天津", "重庆", "香港", "澳门"].includes(fromAddr.city);
+            const isPureProvince = PROVINCES.includes(fromAddr.city) && !isDirectMunicipalityOrSar;
+            if (!isPureProvince && fromAddr.city && fromAddr.city !== "未知" && fromAddr.city !== "未填写") {
+                return { city: normalizeChinaCityName(fromAddr.city) || fromAddr.city };
+            }
+        }
+    }
+
+    return null;
+}
+
+/**
+ * 判断两位联系人是否同乡：严格基于籍贯/老家（locations.hometown）标准 cityCode 优先、次选规范化城市名匹配，绝不与常住地混淆
+ */
+export function isSameHometownCity(a: Person, b: Person): boolean {
+    const ka = getHometownCityMatchKey(a);
+    const kb = getHometownCityMatchKey(b);
+    if (!ka || !kb) return false;
+    if (ka.cityCode && kb.cityCode) return ka.cityCode === kb.cityCode;
+    return ka.city === kb.city;
 }
 
 /**

@@ -427,6 +427,7 @@ export const uiCoordinatorMethods = {
                 i18n: this.i18n,
                 person,
                 initialPatch: options.initialPatch,
+                onLoadPeople: () => this.listContacts(),
                 onLoadRelationshipLabels: (docId: string) => this.loadPersonRelationshipLabels(docId),
                 onSaveRelationshipLabels: (docId: string, selfDocId: string, labels: string[], expected: any) =>
                     this.savePersonRelationshipLabels(docId, selfDocId, labels, expected),
@@ -485,6 +486,7 @@ export const uiCoordinatorMethods = {
                 settings: this.settings,
                 i18n: this.i18n,
                 initial: draft,
+                onLoadPeople: () => this.listContacts(),
                 onLoadOrgCandidates: async () => (await this.listOrganizations()).map((org: any) => ({ docId: org.docId, name: org.name, archived: org.archived })),
                 onCreateOrganization: (initialName?: string) => this.openCreateOrganizationForContact(initialName),
                 onCreateSelfProfile: () => this.ensureSelfIdentity(),
