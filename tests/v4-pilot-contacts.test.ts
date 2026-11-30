@@ -266,6 +266,181 @@ test("msg#6550 P2 回归：writeFollowUpTask 增量更新已有任务块绝不�
     });
 });
 
+test("msg#6560/6562 PILOT HOLD 负向回归 1：首查询 SQL 读取失败与空结果均 fail-closed 拒绝，0 写请求且禁止整块 DOM 回退", async () => {
+    const rootDocId = "20261130000000-doc0001";
+    const taskBlockId = "20261130000000-tsk0001";
+    const item = {
+        id: "fu-hold-1",
+        personDocId: rootDocId,
+        title: "回电张总",
+        dueDate: "2026-12-01",
+        status: "done" as const,
+        createdAt: 1,
+        updatedAt: 2,
+    };
+    const calls: Array<{ route: string; body: any }> = [];
+
+    // 1a. 首个 SQL 查询报错（模拟内核/权限/SQL 故障）
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            return { code: -1, msg: "simulated primary sql read failure", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(
+        writeFollowUpTask(rootDocId, item, taskBlockId, false),
+        /simulated primary sql read failure/,
+    );
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "首查询故障时必须 0 写请求（严禁 updateBlock/marker/attrs）",
+    );
+
+    // 1b. 首个 SQL 成功读取但为空（任务块不存在或非列表项）
+    calls.length = 0;
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            return { code: 0, msg: "", data: [] };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(
+        writeFollowUpTask(rootDocId, item, taskBlockId, false),
+        /不存在或非列表项/,
+    );
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "首查询为空时必须 fail-closed 抛错且 0 写请求，禁止回退整块 NodeListItem DOM",
+    );
+});
+
+test("msg#6560/6562 PILOT HOLD 负向回归 2：子块查询 SQL 读取失败 fail-closed 拒绝且 0 写请求", async () => {
+    const rootDocId = "20261130000000-doc0001";
+    const taskBlockId = "20261130000000-tsk0002";
+    const calls: Array<{ route: string; body: any }> = [];
+
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            if (stmt.includes(`WHERE id = '${taskBlockId}'`)) {
+                return {
+                    code: 0,
+                    msg: "",
+                    data: [{ id: taskBlockId, markdown: "- [ ] 原标题 📅2026-12-01\n  - 用户手写备注" }],
+                };
+            }
+            if (stmt.includes(`WHERE parent_id = '${taskBlockId}'`)) {
+                return { code: -1, msg: "simulated child sql read failure", data: null };
+            }
+        }
+        return { code: 0, msg: "", data: null };
+    };
+
+    await assert.rejects(
+        writeFollowUpTask(rootDocId, {
+            id: "fu-hold-2",
+            personDocId: rootDocId,
+            title: "修改后的标题",
+            dueDate: "2026-12-05",
+            status: "done",
+            createdAt: 1,
+            updatedAt: 3,
+        }, taskBlockId, false),
+        /simulated child sql read failure/,
+    );
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "子块查询失败时必须 0 写请求（无 updateBlock、无 marker、无 attrs）",
+    );
+});
+
+test("msg#6560/6562 PILOT HOLD 负向回归 3：缺失首段落等未知子块/任务结构一律 fail-closed 拒绝且 0 写请求", async () => {
+    const rootDocId = "20261130000000-doc0001";
+    const taskBlockId = "20261130000000-tsk0003";
+    const item = {
+        id: "fu-hold-3",
+        personDocId: rootDocId,
+        title: "修改后的标题",
+        dueDate: "2026-12-05",
+        status: "done" as const,
+        createdAt: 1,
+        updatedAt: 3,
+    };
+    const calls: Array<{ route: string; body: any }> = [];
+
+    // 3a. 子块列表为空（缺失首段落）
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            if (stmt.includes(`WHERE id = '${taskBlockId}'`)) {
+                return { code: 0, msg: "", data: [{ id: taskBlockId, markdown: "- [ ] 原标题 📅2026-12-01\n  - 用户备注" }] };
+            }
+            if (stmt.includes(`WHERE parent_id = '${taskBlockId}'`)) {
+                return { code: 0, msg: "", data: [] };
+            }
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(writeFollowUpTask(rootDocId, item, taskBlockId, false), /缺失子块结构/);
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "子块为空（缺失首段落）时严禁整块重写或写入 marker/attrs",
+    );
+
+    // 3b. 首个子块不是段落 p（如子列表前置、仅有非首段落子块），不得误改后续段落或整块重写
+    calls.length = 0;
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            if (stmt.includes(`WHERE id = '${taskBlockId}'`)) {
+                return { code: 0, msg: "", data: [{ id: taskBlockId, markdown: "- [ ] 原标题 📅2026-12-01\n  - 用户备注" }] };
+            }
+            if (stmt.includes(`WHERE parent_id = '${taskBlockId}'`)) {
+                return {
+                    code: 0,
+                    msg: "",
+                    data: [
+                        { id: "20261130000000-sub0002", type: "l" },
+                        { id: "20261130000000-par9999", type: "p" },
+                    ],
+                };
+            }
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(writeFollowUpTask(rootDocId, item, taskBlockId, false), /首子块非有效段落结构/);
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "首子块非段落 p 时必须 fail-closed 拒绝且 0 写请求",
+    );
+
+    // 3c. 首行 markdown 非合法任务列表项结构
+    calls.length = 0;
+    (globalThis as any).__lvctV4PilotKernel = async (route: string, body: any) => {
+        calls.push({ route, body });
+        if (route === "/api/query/sql") {
+            return { code: 0, msg: "", data: [{ id: taskBlockId, markdown: "非待办列表项结构" }] };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(writeFollowUpTask(rootDocId, item, taskBlockId, false), /首行结构未识别/);
+    assert.deepEqual(
+        calls.filter((c) => c.route !== "/api/query/sql"),
+        [],
+        "任务行结构未识别时必须 fail-closed 拒绝且 0 写请求",
+    );
+});
+
 test("v4.0 Pilot 区县外置 JSON：轻量同步回退 + 按需水合 3237 区县 + 缺失/坏格式诚实报错降级", async () => {
     resetChinaRegionsLoaderForTest();
     assert.equal(isChinaRegionsHydrated(), false);

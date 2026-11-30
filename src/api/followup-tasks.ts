@@ -12,6 +12,7 @@ function assertNodeId(value: string): void {
 }
 
 export class FollowUpDocumentMissingError extends Error {}
+export class FollowUpTaskBlockMissingError extends Error {}
 
 export async function readFollowUpTaskBlocks(rootId: string): Promise<DocTaskBlock[]> {
     assertNodeId(rootId);
@@ -64,54 +65,50 @@ export async function writeFollowUpTask(rootId: string, item: FollowUpItem, bloc
     }
 
     // 增量更新已有任务块：严禁整块重放 DOM 覆盖用户在任务管理器中手改的子块/备注/优先级，
-    // 仅更新完成态 marker、首行标题日期段落（仅当内容变化时）与本插件管理的属性。
+    // 仅在明确核实的安全结构上更新首行标题日期段落（仅当内容变化时）、完成态 marker 与本插件管理的属性；
+    // 任何 SQL 读取故障、空结果或未识别子块结构一律 fail-closed 抛错，保证 0 写请求。
     const done = item.status === "done";
     const expectedTitle = parseTaskMarkdown(buildTaskMarkdown(item.title, item.dueDate, done)).title;
     const expectedParagraph = `${expectedTitle} 📅${item.dueDate}`;
     const existingRows = await querySql<unknown>(
         `SELECT id, markdown FROM blocks WHERE id = '${blockId}' AND type = 'i' LIMIT 1`,
-    ).catch(() => []);
-    const existingRow = existingRows.length > 0 ? assertKernelRecord("/api/query/sql", existingRows[0]) : undefined;
-    const existingMarkdown = typeof existingRow?.markdown === "string" ? existingRow.markdown : "";
-    const firstLineMarkdown = existingMarkdown ? existingMarkdown.split(/\r?\n/)[0] : "";
-    const parsedExisting = firstLineMarkdown ? parseTaskMarkdown(firstLineMarkdown) : null;
-    const contentMatches = Boolean(
-        parsedExisting
-        && parsedExisting.title === expectedTitle
-        && parsedExisting.dueDate === item.dueDate,
     );
+    if (existingRows.length === 0) {
+        throw new FollowUpTaskBlockMissingError(`跟进任务块 ${blockId} 不存在或非列表项，已取消增量写入`);
+    }
+    if (existingRows.length !== 1) {
+        throw new KernelProtocolError("/api/query/sql", "跟进任务块查询返回多行，身份不唯一，已取消写入");
+    }
+    const existingRow = assertKernelRecord("/api/query/sql", existingRows[0]);
+    if (existingRow.id !== blockId || typeof existingRow.markdown !== "string") {
+        throw new KernelProtocolError("/api/query/sql", "跟进任务块查询返回异常形状，已取消写入");
+    }
+    const firstLineMarkdown = existingRow.markdown.split(/\r?\n/)[0] ?? "";
+    if (!/^[-*] \[[ xX-]\] /.test(firstLineMarkdown)) {
+        throw new KernelProtocolError("/api/query/sql", "跟进任务块首行结构未识别，已取消写入");
+    }
+    const parsedExisting = parseTaskMarkdown(firstLineMarkdown);
+    const contentMatches = parsedExisting.title === expectedTitle && parsedExisting.dueDate === item.dueDate;
 
-    if (existingRow && !contentMatches) {
+    if (!contentMatches) {
         const childRows = await querySql<unknown>(
             `SELECT id, type FROM blocks WHERE parent_id = '${blockId}' ORDER BY sort, id`,
-        ).catch(() => []);
-        const firstPara = childRows
-            .map((raw) => {
-                try { return assertKernelRecord("/api/query/sql", raw); } catch { return null; }
-            })
-            .find((rec) => rec && rec.type === "p" && typeof rec.id === "string" && NODE_ID.test(rec.id));
-        if (firstPara && typeof firstPara.id === "string") {
-            await kernelPost("/api/block/updateBlock", {
-                id: firstPara.id,
-                dataType: "markdown",
-                data: expectedParagraph,
-            });
-        } else {
-            await kernelPost("/api/block/updateBlock", {
-                id: blockId,
-                dataType: "dom",
-                data: taskItemDom(item, blockId),
-            });
+        );
+        if (childRows.length === 0) {
+            throw new KernelProtocolError("/api/query/sql", "跟进任务块缺失子块结构（无首段落），已取消写入");
         }
-    } else if (!existingRow) {
+        const firstChild = assertKernelRecord("/api/query/sql", childRows[0]);
+        if (firstChild.type !== "p" || typeof firstChild.id !== "string" || !NODE_ID.test(firstChild.id) || firstChild.id === blockId) {
+            throw new KernelProtocolError("/api/query/sql", "跟进任务块首子块非有效段落结构，已取消写入");
+        }
         await kernelPost("/api/block/updateBlock", {
-            id: blockId,
-            dataType: "dom",
-            data: taskItemDom(item, blockId),
+            id: firstChild.id,
+            dataType: "markdown",
+            data: expectedParagraph,
         });
     }
 
-    if (!parsedExisting || parsedExisting.done !== done) {
+    if (parsedExisting.done !== done) {
         await updateTaskListItemMarker(blockId, done ? "x" : " ");
     }
     await setBlockAttrs(blockId, {

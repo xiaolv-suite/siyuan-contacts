@@ -453,6 +453,12 @@ test("v3-Service-S2/S3/DocSection: 增量跟进同步保留 blockId + vCard 按�
             if (stmt.includes("custom-lvct-followup=")) {
                 return ok([fuBlock]);
             }
+            if (stmt.includes(`WHERE id = '${fuBlockId}' AND type = 'i'`)) {
+                return ok([fuBlock]);
+            }
+            if (stmt.includes(`WHERE parent_id = '${fuBlockId}'`)) {
+                return ok([{ id: "20261129000000-fupar01", type: "p" }]);
+            }
             if (stmt.includes("custom-lvct-facts")) {
                 const m = stmt.match(/root_id = '([^']+)'/);
                 const md = m ? factBlocks.get(m[1]) : undefined;
