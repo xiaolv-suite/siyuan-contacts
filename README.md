@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.21** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.11.1** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,13 +25,18 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.21 · 2026-11-30 v4.0.1 正式版）
+## 🚀 本次更新要点（v2026.11.1 · 2026-11-30 生态 v4.1 统一日历版）
 
-- **底座开关思源磁盘持久化（防动态端口重启复位）**：同步最新 `lv-kit`，块助手与生态开关落盘至 `/data/storage/petal/lv-kit-prefs.json`（配 `explicitWriteEpoch` 竞态防线），动态端口重启清空 `localStorage` 后不再复位；
-- **块助手资产库上架「超级块制卡」**：同步 `make-superblock-card` 动作目录（支持只读拦截与批量），保持 `disabledInPublish: false` 与 0 `:has(`。
+> 全生态 8 款插件自本版起统一启用 `YYYY.M.N` 日历版本号。
+
+- **高频地区置顶与「同城 / 同乡」双入口**：支持按常住地与老家实时频次置顶 Top 5 省/市/区县，详情页并排提供「同城人脉 / 同乡人脉」一键筛选；
+- **P1 安全清零 + 增量图谱与移动端破冰卡**：补齐写盘并发与边界安全防护，关系图谱支持增量更新，移动端新增会前 30 秒破冰快览卡；
+- **全生态 `lv-kit` v4.1 底座同步**：同步 `openExternalUrl` `http/https` 白名单与去全局挂载、AI 路由路径闸门及底座防重入加固，保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.20 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v0.7.21 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v0.7.21**：v4.0.1 底座开关思源磁盘持久化、块助手上架「超级块制卡」与联系人/地图顶部工具栏 UI 精修。
 
 - **v0.7.20**：第四版（v4.0）`cytoscape` 与 3,237 区县外置拆包（主包净减 604 KiB）、3 项交互升级、跟进任务 SQL Fail-Closed 与 `lv-kit` 底座升级。
 

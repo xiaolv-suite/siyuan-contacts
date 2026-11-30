@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v0.7.21** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.21) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.11.1** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.11.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,13 +19,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v0.7.21 (2026-11-30 v4.0.1 Release)
+## 🚀 What's New in v2026.11.1 (2026-11-30 Ecosystem v4.1 CalVer Milestone)
 
-- **Shared `lv-kit` Disk Persistence for Ecosystem & Block Assistant Toggles**: Persists toggle states to `/data/storage/petal/lv-kit-prefs.json` (with `explicitWriteEpoch` race guard), preventing resets after dynamic-port restarts wipe `localStorage`;
-- **Block Assistant `make-superblock-card` Action**: Added `make-superblock-card` to the Block Assistant action catalog (with readonly guard & batch support), keeping `disabledInPublish: false` and zero `:has(`.
+> All 8 Xiaolv ecosystem plugins adopt unified `YYYY.M.N` calendar versioning starting from this release.
+
+- **Frequent Region Pinning & Dual Resident/Hometown Filters**: Pins top 5 frequent provinces/cities/districts in `RegionPicker` and adds side-by-side "Same City" & "Hometown" quick filters in `PersonDetail` and `PeopleView`;
+- **P1 Safety Closure + Incremental Graph & Mobile Icebreaker Card**: Cleared P1 write/boundary safety gaps, added incremental relation graph updates, and shipped mobile 30-second pre-meeting icebreaker cards;
+- **v4.1 Shared `lv-kit` Upgrade**: Synced `openExternalUrl` `http/https` allowlist & global unmount, AI router relative-path gate, and v4.1 kit hardening while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v0.7.20 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v0.7.21 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v0.7.21**: v4.0.1 shared `lv-kit` disk persistence, `make-superblock-card` catalog entry, and People/Map top toolbar UI polish.
 
 - **v0.7.20**: v4.0 Pilot bundle slimming (-604 KiB), 3 UX enhancements, SQL-only Fail-Closed follow-up sync, and slimmed `lv-kit` upgrade.
 
