@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v0.7.18** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.18) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v0.7.19** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.19) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,11 +19,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v0.7.18 (2026-11-29 V3 Release)
+## 🚀 What's New in v0.7.19 (2026-11-30 v3.1 Release)
 
-- **V3 Clarity UI Overhaul & Offline Map Phase 1**: Streamlined contact information hierarchy and shipped offline contact map Phase 1 (4 perspectives, zero external network requests);
-- **Full-Element Multi-Dimensional Search & Complete 3,237 China Regions**: Shared matcher across roster, relation graph, and pickers (name/alias/org/dept/title/school/group/tags/channels/region/relation + pinyin/multi-term AND); upgraded offline GB/T 2260 dataset to all 34 provinces, 348 cities, and **3,237 districts/counties** with custom manual/overseas fallback;
-- **Shared `lv-kit` v210 & R3 UI/Block-Assistant Fixes**: Synced `lv-kit` v210 (native `block_skill` semantics, Block Assistant zero-occlusion/trigger-button anchor/`.protyle-wysiwyg`-only scope, 3-tier Esc stack), fixed popover positioning, modal `pointerdown` scrim safety, IME guards, and `>=36px` mobile touch targets with zero `:has(`.
+- **Cross-Plugin Interop Closure & Marketplace Compliance**: Synced birthday/anniversary push & undo-interaction hooks to Lv Check-in, fixed cold-start jump queue & error swallowing, and compressed `icon.png <= 20KB`;
+- **Shared `lv-kit` Plan B Block Assistant**: Synced `lv-kit` v210 (desktop `26×26px` hover icon with clearance auto-hide, zero mobile capsule falling back to native `#keyboardToolbar`/breadcrumb/block menu, Android readonly root-fix, `lvKernelPost` sync-lock retries, and error sanitization);
+- **Android & Desktop-Mirror Fixes**: Made form action bars 100% opaque with keyboard-open sticky release, mirrored narrow sidebar collapse & wrapping into `@container lvct-workbench (max-width: 760px)`, hid desktop shortcut hints, deduplicated org empty-state CTAs, and added `kernelPost` sync-lock backoff + user-friendly error sanitization with zero `:has(`.
+
+<details>
+<summary>View Historical Release Highlights (v0.7.18 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v0.7.18**: Clarity UI overhaul & offline contact map Phase 1, full-element multi-dimensional search, complete 3,237 China GB/T 2260 districts/counties, and `lv-kit` v210 R3 UI/Block-Assistant polish.
+
+</details>
 
 ---
 

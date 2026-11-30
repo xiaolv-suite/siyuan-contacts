@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.7.19 - 2026-11-30
+
+### v3.1 跨插件闭环、底座块助手方案 B 与安卓真机/桌面窄分栏 Bug 全量清零
+- **跨插件生日/纪念日联动闭环与合规升级**：补齐向小驴打卡推送生日/纪念日及撤销互动同步，修复冷启跳转队列与主线静默吞错；完成集市图标压缩（`icon.png <= 20KB`）；
+- **全生态 `lv-kit` 块助手方案 B 与底座安全升级**：同步最新 `lv-kit` v210（桌面 `26×26px` 悬停单标与净空退隐、移动端零胶囊融回原生 `#keyboardToolbar`/面包屑/块菜单、根治安卓只读误判、`lvKernelPost` 同步锁重试与报错脱敏）；
+- **安卓真机与桌面窄分栏同类 Bug 清零**：桌面与移动底部操作栏改为 100% 不透明实体背景并在软键盘弹起时解除 sticky、`.lvct-workbench__body` 补齐 `env(safe-area-inset-bottom)`；`.lvct-workbench` 接入 `ResizeObserver` + `@container lvct-workbench (max-width: 760px)` 镜像桌面窄分栏侧栏折叠与页头换行；去快捷键提示、组织空态单主 CTA 去重、补过滤「尚未核实」兜底词、`kernelPost` 同步锁退避重试及全线 `requestErrorMessage` 报错脱敏；保持 `disabledInPublish: false` 与 0 `:has(`。
+
 ## v0.7.18 - 2026-11-29
 
 ### 第三版核心升级：清晰化信息架构与离线人脉地图、全要素多维检索、全国 3237 区县补全及三轮 UI/块助手清零

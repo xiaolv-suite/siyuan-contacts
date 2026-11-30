@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.18** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v0.7.19** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,14 +25,16 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.18 · 2026-11-29 第三版正式版）
+## 🚀 本次更新要点（v0.7.19 · 2026-11-30 v3.1 正式版）
 
-- **第三版清晰化架构与离线人脉地图**：落地人脉清晰化信息层级重塑与离线人脉地图 Phase 1（含一人多址 4 视角，零外网请求）；
-- **全要素多维检索与全国 3237 离线区县**：新增统一多维检索（姓名/别名/单位/部门/职位/学校/分组/标签/全渠道/地区/称谓+拼音简拼+空格多词 AND），覆盖名册/图谱/选人器；离线区划升级为完整 GB/T 2260 三级表（34 省 348 市 **3,237 区县**）并支持自定义手填/海外兜底；
-- **全生态底座 v210 与三轮 UI/块助手根治**：同步 `lv-kit` v210（原生 `block_skill` 语义、块助手外部留白槽零遮挡+锚定按钮+排除非正文区、三层 Esc 焦栈），修复定位/遮罩 `pointerdown`/IME 守卫/样式污染与移动端 `>=36px` 热区，严格保持零 `:has(`。
+- **跨插件联动闭环与图标合规**：补齐向小驴打卡推送生日/纪念日与撤销互动同步、修复冷启跳转队列与主线吞错，并完成 `icon.png <= 20KB` 集市合规压缩；
+- **底座块助手方案 B（双端分治原生锚定）**：同步最新 `lv-kit` v210（桌面 `26×26px` 悬停单标+净空退隐、移动端零胶囊融回原生工具栏/面包屑/块菜单、根治安卓只读误判与 `lvKernelPost` 同步锁重试/报错脱敏）；
+- **安卓真机与桌面窄分栏 Bug 清零**：操作栏 100% 不透明与软键盘避让、`@container lvct-workbench (max-width: 760px)` 桌面窄分栏侧栏折叠与换行、去快捷键提示、空态单主 CTA 去重、同步锁重试与全线报错脱敏，严格保持零 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.17 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v0.7.18 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v0.7.18**：清晰化信息架构与离线人脉地图 Phase 1、全要素多维检索、全国 3,237 区县补全及 `lv-kit` v210 三轮 UI/块助手清零。
 
 - **v0.7.17**：全生态底座 v200 瘦身与原生罗盘图标恢复、`lvSnapshotVault` 跨机容灾、文档只读重建、`lvAiGate` 隐私闸门与移动端 `2×2` 快捷卡。
 
