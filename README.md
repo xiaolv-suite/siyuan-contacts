@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v0.7.19** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v0.7.20** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,14 +25,16 @@
 
 ---
 
-## 🚀 本次更新要点（v0.7.19 · 2026-11-30 v3.1 正式版）
+## 🚀 本次更新要点（v0.7.20 · 2026-11-30 v4.0 正式版）
 
-- **跨插件联动闭环与图标合规**：补齐向小驴打卡推送生日/纪念日与撤销互动同步、修复冷启跳转队列与主线吞错，并完成 `icon.png <= 20KB` 集市合规压缩；
-- **底座块助手方案 B（双端分治原生锚定）**：同步最新 `lv-kit` v210（桌面 `26×26px` 悬停单标+净空退隐、移动端零胶囊融回原生工具栏/面包屑/块菜单、根治安卓只读误判与 `lvKernelPost` 同步锁重试/报错脱敏）；
-- **安卓真机与桌面窄分栏 Bug 清零**：操作栏 100% 不透明与软键盘避让、`@container lvct-workbench (max-width: 760px)` 桌面窄分栏侧栏折叠与换行、去快捷键提示、空态单主 CTA 去重、同步锁重试与全线报错脱敏，严格保持零 `:has(`。
+- **关系图谱与 3,237 区县外置拆包（主包净减 604 KiB）**：`cytoscape` 与图谱拆为确定性 `0 require` IIFE 分包，全国 3,237 区县与地图数据外置 JSON 按需加载（缺失显式报错+重试）；
+- **3 项体验升级与 Fail-Closed 跟进同步**：落地 3 项高频交互优化，跟进任务增量同步强制 SQL Fail-Closed 防覆写（无 DOM 回退）；
+- **v4.0 底座大瘦身与安全走廊**：同步最新 `lv-kit`（`172.73 KiB` 主入口、`14.65 KB` `ui/lv-ui.ts`、Task Horizon 3 项兼容、块助手右槽 `8px` 悬停安全走廊），保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.18 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v0.7.19 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v0.7.19**：v3.1 跨插件闭环、底座块助手方案 B 与安卓真机/桌面窄分栏 Bug 全量清零。
 
 - **v0.7.18**：清晰化信息架构与离线人脉地图 Phase 1、全要素多维检索、全国 3,237 区县补全及 `lv-kit` v210 三轮 UI/块助手清零。
 

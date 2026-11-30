@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v0.7.19** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.19) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v0.7.20** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v0.7.20) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,14 +19,16 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v0.7.19 (2026-11-30 v3.1 Release)
+## 🚀 What's New in v0.7.20 (2026-11-30 v4.0 Release)
 
-- **Cross-Plugin Interop Closure & Marketplace Compliance**: Synced birthday/anniversary push & undo-interaction hooks to Lv Check-in, fixed cold-start jump queue & error swallowing, and compressed `icon.png <= 20KB`;
-- **Shared `lv-kit` Plan B Block Assistant**: Synced `lv-kit` v210 (desktop `26×26px` hover icon with clearance auto-hide, zero mobile capsule falling back to native `#keyboardToolbar`/breadcrumb/block menu, Android readonly root-fix, `lvKernelPost` sync-lock retries, and error sanitization);
-- **Android & Desktop-Mirror Fixes**: Made form action bars 100% opaque with keyboard-open sticky release, mirrored narrow sidebar collapse & wrapping into `@container lvct-workbench (max-width: 760px)`, hid desktop shortcut hints, deduplicated org empty-state CTAs, and added `kernelPost` sync-lock backoff + user-friendly error sanitization with zero `:has(`.
+- **Pilot Bundle Slimming (-604 KiB)**: Extracted `cytoscape` & Relation Graph into a deterministic `0-require` IIFE chunk (`chunks/relation-graph.js`) and externalized all 3,237 GB/T 2260 districts/map data as lazy JSON with explicit error & retry;
+- **3 UX Enhancements & Fail-Closed Follow-Up Sync**: Delivered 3 high-frequency UX improvements and SQL-only Fail-Closed follow-up task sync without DOM fallback;
+- **v4.0 Shared `lv-kit` Upgrade**: Synced slimmed `lv-kit` (`172.73 KiB` entry, `14.65 KB` `ui/lv-ui.ts`, Task Horizon 3-item compatibility, Block Assistant 8px right-slot hover corridor) with `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v0.7.18 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v0.7.19 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v0.7.19**: v3.1 cross-plugin interop closure, `lv-kit` Plan B Block Assistant, and Android/desktop-mirror fixes.
 
 - **v0.7.18**: Clarity UI overhaul & offline contact map Phase 1, full-element multi-dimensional search, complete 3,237 China GB/T 2260 districts/counties, and `lv-kit` v210 R3 UI/Block-Assistant polish.
 

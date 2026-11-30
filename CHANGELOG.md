@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.7.20 - 2026-11-30
+
+### 第四版（v4.0）Pilot 性能拆包 -604 KiB、3 项用户体验升级、Fail-Closed 增量同步与底座升级
+- **关系图谱与 3,237 区县外置拆包（主包净减 604 KiB）**：将 `cytoscape`（434 KB）与离线关系图谱拆为独立确定性 `0 require` IIFE 分包 `chunks/relation-graph.js`，并将全国 3,237 区县行政区划与地图数据外置为静态 JSON 按需拉取，缺失分包显式提示与重试；
+- **3 项实机反馈与跟进任务 SQL Fail-Closed**：落地用户 3 项高频交互反馈升级，跟进任务同步严格走 SQL + Fail-Closed 防覆写路径（无 DOM 回退）；
+- **v4.0 全生态底座同步**：同步最新 `lv-kit`（`lv-notice-kit` 瘦身至 `172.73 KiB`、`ui/lv-ui.ts` 瘦身至 `14.65 KB`、Task Horizon 3 项兼容修复、块助手右槽 `8px` 悬停安全走廊与 BA 延迟卸载竞态防护）；保持 `disabledInPublish: false` 与 0 `:has(`。
+
 ## v0.7.19 - 2026-11-30
 
 ### v3.1 跨插件闭环、底座块助手方案 B 与安卓真机/桌面窄分栏 Bug 全量清零
