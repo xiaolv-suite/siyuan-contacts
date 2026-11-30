@@ -1,5 +1,6 @@
 import { mount, unmount, tick } from "svelte";
 import RelationGraph from "../../../src/components/graph/RelationGraph.svelte";
+import { createRelationGraphHostBridge } from "../../../src/components/graph/graph-host-bridge";
 import { invalidateRoster } from "../../../src/services/roster";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 
@@ -68,6 +69,7 @@ export async function runGraphLayoutRegression({ test, assert, kernel, settings,
     function mountGraph(callbacks = {}) {
         const { facade: facadeOverrides = {}, preferences: preferenceOverrides = {}, ...handlers } = callbacks;
         return mount(RelationGraph, { target: fixture, props: { settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, ...preferenceOverrides },
+            hostBridge: createRelationGraphHostBridge(),
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail() {}, onOpenOrgs() {},
             facade: { listOrganizations: async () => organizations(), loadSelfIdentity: async () => ({ selfDocId: personId(0) }),
                 loadPersonInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }), ...facadeOverrides },

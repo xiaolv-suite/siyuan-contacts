@@ -24,9 +24,38 @@ check("版本一致（README.md 最新版本 = package.json）", readmeHasVersio
 check("插件名 = 仓库名约定", plugin.name === pkg.name, plugin.name);
 
 const dist = path.join(root, "dist");
-for (const file of ["index.js", "index.css", "plugin.json", "icon.png", "preview.png", "README.md", "README.en-US.md", "i18n/zh-CN.json", "i18n/en.json"]) {
+for (const file of [
+    "index.js",
+    "index.css",
+    "plugin.json",
+    "icon.png",
+    "preview.png",
+    "README.md",
+    "README.en-US.md",
+    "i18n/zh-CN.json",
+    "i18n/en.json",
+    "chunks/relation-graph.js",
+    "chunks/relation-graph.css",
+    "lvct-china-regions.json",
+    "lvct-china-map-data.json",
+]) {
     const p = path.join(dist, file);
     check(`dist/${file}`, fs.existsSync(p) && fs.statSync(p).size > 0);
+}
+
+const publishResources = Array.isArray(plugin.publish?.resources) ? plugin.publish.resources : [];
+for (const requiredResource of [
+    "chunks/relation-graph.js",
+    "chunks/relation-graph.css",
+    "lvct-china-regions.json",
+    "lvct-china-map-data.json",
+    "lv-kit-ai-hub.js",
+    "lv-kit-ba-store.js",
+    "lv-kit-compass.js",
+    "lv-kit-reconcile.js",
+    "lv-kit-vault.js",
+]) {
+    check(`plugin.json publish.resources 包含 ${requiredResource}`, publishResources.includes(requiredResource));
 }
 
 const distManifest = JSON.parse(fs.readFileSync(path.join(dist, "plugin.json"), "utf8"));
@@ -47,16 +76,32 @@ check("preview.png ≤ 512KiB（集市限制）", fs.statSync(path.join(root, "p
 
 /* v0.4.0 事故防线：源码动态 import 会让 Rollup 拆出独立 chunk，index.js 顶层出现
    require("./xxx.cjs")——宿主插件 loader 的 require 只认 "siyuan"，加载即抛错
-   （表现为顶栏无入口按钮，v0.4.0 实证）。此处强制：dist 只允许单 js 文件，
-   且 index.js 的 require 仅限 "siyuan"。 */
+   （表现为顶栏无入口按钮，v0.4.0 实证）。此处强制：dist 只允许单入口 index.js +
+   确定性 IIFE 懒加载分包（lv-kit-*.js 与 chunks/relation-graph.js），且 index.js 的
+   require 仅限 "siyuan"，IIFE chunk 0 require。 */
 const distFiles = fs.readdirSync(dist, { recursive: false });
 const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|ba-store|ai-hub|vault|reconcile)\.js$/;
 const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$/.test(name) && name !== "index.js" && !ALLOWED_LV_KIT_CHUNKS.test(name)));
 check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
+const chunksDir = path.join(dist, "chunks");
+const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
+const unexpectedChunkFiles = chunkFiles.filter((name) => name !== "relation-graph.js" && name !== "relation-graph.css");
+check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
 const foreignRequires = [...new Set(requiredIds.filter((id) => id !== "siyuan"))];
 check("index.js require 仅限 siyuan", foreignRequires.length === 0, foreignRequires.join(",") || `共 ${requiredIds.length} 处均为 siyuan`);
+const graphChunkPath = path.join(chunksDir, "relation-graph.js");
+if (fs.existsSync(graphChunkPath)) {
+    const graphChunkJs = fs.readFileSync(graphChunkPath, "utf8");
+    const chunkRequires = [...graphChunkJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
+    check("chunks/relation-graph.js 为纯 IIFE（0 require）", chunkRequires.length === 0, chunkRequires.join(",") || "0 require");
+}
+const graphChunkCssPath = path.join(chunksDir, "relation-graph.css");
+if (fs.existsSync(graphChunkCssPath)) {
+    const graphChunkCss = fs.readFileSync(graphChunkCssPath, "utf8");
+    check("chunks/relation-graph.css 包含 0 条 :has(", (graphChunkCss.match(/:has\(/g) ?? []).length === 0);
+}
 
 if (failures.length > 0) {
     console.error(`\n发布门禁未通过：${failures.length} 项`);

@@ -12,6 +12,7 @@ const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
+const chunkTarget = env.VITE_CHUNK === "relation-graph" ? "relation-graph" : "";
 
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
 const packageImageTargets = [
@@ -25,8 +26,43 @@ const packageImageTargets = [
 console.log("isDev=>", isDev);
 console.log("isSrcmap=>", isSrcmap);
 console.log("outputDir=>", outputDir);
+if (chunkTarget) console.log("chunkTarget=>", chunkTarget);
 
-export default defineConfig({
+export default defineConfig(chunkTarget ? {
+    resolve: {
+        alias: {
+            "@": resolve(import.meta.dirname, "src"),
+        },
+    },
+    publicDir: false,
+    plugins: [svelte()],
+    define: {
+        "process.env.DEV_MODE": JSON.stringify(isDev),
+        "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
+        "__LV_VERSION__": JSON.stringify(pluginManifest.version),
+    },
+    build: {
+        outDir: outputDir,
+        emptyOutDir: false,
+        minify: true,
+        sourcemap: isSrcmap ? "inline" : false,
+        lib: {
+            entry: resolve(import.meta.dirname, `src/chunks/${chunkTarget}.ts`),
+            name: "lvChunk_relationGraph",
+            fileName: () => `chunks/${chunkTarget}.js`,
+            formats: ["iife"],
+            cssFileName: chunkTarget,
+        },
+        rollupOptions: {
+            external: ["siyuan", "process"],
+            output: {
+                entryFileNames: `chunks/${chunkTarget}.js`,
+                assetFileNames: (assetInfo) => assetInfo.name?.endsWith(".css") ? `chunks/${chunkTarget}[extname]` : (assetInfo.name ?? "asset"),
+                globals: { siyuan: "__lvSiyuan", process: "process" },
+            },
+        },
+    },
+} : {
     resolve: {
         alias: {
             "@": resolve(import.meta.dirname, "src"),
@@ -48,7 +84,8 @@ export default defineConfig({
 
     define: {
         "process.env.DEV_MODE": JSON.stringify(isDev),
-        "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV)
+        "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
+        "__LV_VERSION__": JSON.stringify(pluginManifest.version),
     },
 
     build: {

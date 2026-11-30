@@ -1,13 +1,19 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import {
         CHINA_REGIONS,
+        getChinaRegionsRevision,
         getCitiesByProvinceCode,
         getDistrictsByCityCode,
+        isChinaRegionsHydrated,
         normalizeContactLocation,
         parseChinaRegionFromText,
+        subscribeChinaRegions,
         type ContactLocation,
         type ContactLocationKind,
     } from "../../domain/china-regions";
+    import { loadChinaRegionsDataset } from "../../services/china-regions-loader";
+    import { requestErrorMessage } from "../../shared/error-presenter";
 
     let {
         kind = "resident",
@@ -23,7 +29,40 @@
         onChange: (next: ContactLocation | undefined) => void;
     } = $props();
 
+    let regionsRevision = $state(getChinaRegionsRevision());
+    let districtsLoading = $state(!isChinaRegionsHydrated());
+    let districtsError = $state("");
+
+    async function ensureFullRegionsLoaded(): Promise<void> {
+        if (isChinaRegionsHydrated()) {
+            districtsLoading = false;
+            districtsError = "";
+            return;
+        }
+        districtsLoading = true;
+        districtsError = "";
+        try {
+            await loadChinaRegionsDataset();
+            regionsRevision = getChinaRegionsRevision();
+        } catch (err) {
+            districtsError = `区县字典加载失败：${requestErrorMessage(err)}；当前保留省市与自定义区县手填。`;
+        } finally {
+            districtsLoading = false;
+        }
+    }
+
+    onMount(() => {
+        const unsub = subscribeChinaRegions(() => {
+            regionsRevision = getChinaRegionsRevision();
+        });
+        if (!isChinaRegionsHydrated()) {
+            void ensureFullRegionsLoaded();
+        }
+        return unsub;
+    });
+
     const resolvedInitial = $derived.by((): ContactLocation | undefined => {
+        void regionsRevision;
         if (!value) return undefined;
         if (value.provinceCode || value.cityCode || value.districtCode) {
             return normalizeContactLocation(value, kind);
@@ -40,8 +79,19 @@
     const customDistrictName = $derived(!selectedDistrictCode ? (value?.districtName?.trim() ?? "") : "");
     const legacyRawText = $derived(value?.rawText?.trim() ?? "");
 
-    const cityOptions = $derived(getCitiesByProvinceCode(selectedProvinceCode));
-    const districtOptions = $derived(getDistrictsByCityCode(selectedProvinceCode, selectedCityCode));
+    const cityOptions = $derived.by(() => {
+        void regionsRevision;
+        return getCitiesByProvinceCode(selectedProvinceCode);
+    });
+    const districtOptions = $derived.by(() => {
+        void regionsRevision;
+        return getDistrictsByCityCode(selectedProvinceCode, selectedCityCode);
+    });
+    const savedFallbackDistrict = $derived(
+        selectedDistrictCode && !districtOptions.some((d) => d.code === selectedDistrictCode)
+            ? { code: selectedDistrictCode, name: resolvedInitial?.districtName || value?.districtName || selectedDistrictCode }
+            : null,
+    );
     const CUSTOM_DISTRICT_VALUE = "__custom__";
 
     let customDistrictMode = $state(false);
@@ -213,7 +263,10 @@
             disabled={disabled || !selectedCityCode}
             onchange={(e) => handleDistrictChange(e.currentTarget.value)}
         >
-            <option value="">{districtOptions.length > 0 ? "区/县（可选）" : "不限区县"}</option>
+            <option value="">{districtsLoading && selectedCityCode ? "正在加载区县…" : districtOptions.length > 0 ? "区/县（可选）" : "不限区县"}</option>
+            {#if savedFallbackDistrict}
+                <option value={savedFallbackDistrict.code}>{savedFallbackDistrict.name}</option>
+            {/if}
             {#each districtOptions as dist (dist.code)}
                 <option value={dist.code}>{dist.name}</option>
             {/each}
@@ -222,6 +275,12 @@
             {/if}
         </select>
     </div>
+    {#if districtsError}
+        <div class="lvct-region-picker__error" role="alert">
+            <span>{districtsError}</span>
+            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={disabled || districtsLoading} onclick={() => void ensureFullRegionsLoaded()}>重试</button>
+        </div>
+    {/if}
     {#if (customDistrictMode || customDistrictName) && selectedCityCode}
         <input
             type="text"
@@ -296,6 +355,17 @@
         background: var(--lvct-bg-surface, var(--b3-theme-surface));
         border: 1px dashed var(--lvct-border-subtle, var(--b3-border-color));
         overflow-wrap: anywhere;
+    }
+    .lvct-region-picker__error {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 4px 8px;
+        border-radius: var(--lvct-r-sm, 6px);
+        background: color-mix(in srgb, var(--b3-card-error-color, #d93025) 10%, var(--lvct-bg-surface, var(--b3-theme-surface)));
+        color: var(--b3-card-error-color, #d93025);
+        font-size: 11.5px;
     }
     @media (max-width: 520px) {
         .lvct-region-picker__selects {

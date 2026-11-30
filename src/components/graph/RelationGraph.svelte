@@ -5,14 +5,12 @@
     import { Scan, ZoomIn, ZoomOut, Network, RefreshCw, Maximize2, Minimize2, Target, GitFork, CircleDot, Building2, Users, X, Copy, Check, ExternalLink, MapPin, Phone, MessageSquare, Mail, Briefcase, Sparkles, MessageSquarePlus, Eye, EyeOff, Shield, Play, Pause, RotateCcw, Share2, Clock, Zap, Lightbulb, Heart, Pin } from "@lucide/svelte";
     import { maskPhone, maskEmail, maskWechat } from "../../domain/privacy-mask.ts";
     import { copyPlainText } from "../../shared/clipboard";
-    import { lvNotify, pushDiagError } from "../../libs/lv-notice-kit";
     import { profileText } from "../../domain/people-profiles";
     import { extractNormalizedRegion } from "../../domain/region";
     import ViewState from "../ViewState.svelte";
     import StatusNotice from "../StatusNotice.svelte";
     import LvctDialog from "../LvctDialog.svelte";
     import NetworkHubsModal from "./NetworkHubsModal.svelte";
-    import { loadGraphSources, loadGraphReferences } from "../../services/graph-query";
     import { GRAPH_MAX_NODES, filterGraphEdges, filterGraphByMaxYear, extractDetailedGraphTimeSpan, filterGraphByMaxDateKey, type DetailedGraphTimeSpan } from "../../domain/graph";
     import { buildGraphQuerySnapshot, graphEdgeLabel } from "../../domain/graph-query";
     import type { GraphSources, GraphQuery, GraphReferenceSource, GraphScope } from "../../domain/graph-query";
@@ -30,9 +28,7 @@
     import { buildContactSearchKeywords } from "../../domain/contact-search";
     import { type PickerItem } from "../people/PersonPicker.svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
-    import { addRelation } from "../../services/relations";
-    import { emitDataChanged } from "../../libs/data-events";
-    import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
+    import type { RelationGraphHostBridge } from "./graph-host-bridge";
 
     let {
         settings,
@@ -47,6 +43,7 @@
         onOpenOrgs,
         initialCenterDocId = "",
         initialOrgDocId = "",
+        hostBridge,
     }: {
         settings: ContactsSettings;
         revision?: number;
@@ -65,6 +62,8 @@
         initialCenterDocId?: string;
         /** 外部显式指定聚焦收窄的组织（双向闭环联动） */
         initialOrgDocId?: string;
+        /** 主包宿主桥接（分包运行时复用主包存储绑定、通知与服务能力） */
+        hostBridge?: RelationGraphHostBridge;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
@@ -241,13 +240,15 @@
         const front = `[人脉常识] ${drawerPerson.name} 的【${catLabel}】是什么？`;
         const back = `${fact.text}${fact.sourceRef ? `（出处：${fact.sourceRef}）` : ""}`;
         try {
-            const pushed = await pushFlashcardSafely({
-                front,
-                back,
-                deckName: "人脉常识",
-                tags: ["人脉常识", drawerPerson.name],
-                sourceDocId: drawerPerson.docId,
-            });
+            const pushed = hostBridge
+                ? await hostBridge.pushFlashcardSafely({
+                    front,
+                    back,
+                    deckName: "人脉常识",
+                    tags: ["人脉常识", drawerPerson.name],
+                    sourceDocId: drawerPerson.docId,
+                })
+                : false;
             if (!pushed) {
                 await copyPlainText(`Q: ${front}\nA: ${back}`);
             }
@@ -257,8 +258,8 @@
         } catch (err) {
             console.warn("[LvContacts] 图谱抽屉制作闪卡失败", err);
             /* A1 审计修复：写路径失败必须有可见反馈 + 诊断留痕，防用户误以为卡片已建 */
-            lvNotify.capsule({ source: "小驴人脉", message: "制卡失败，未写入闪卡（已记录诊断）", level: "error", duration: 2800, archive: false });
-            pushDiagError({ source: "小驴人脉", message: `图谱制卡失败：${err instanceof Error ? err.message : String(err)}` });
+            hostBridge?.notifyCapsule({ source: "小驴人脉", message: "制卡失败，未写入闪卡（已记录诊断）", level: "error", duration: 2800, archive: false });
+            hostBridge?.pushDiagError({ source: "小驴人脉", message: `图谱制卡失败：${err instanceof Error ? err.message : String(err)}` });
         }
     }
 
@@ -793,7 +794,10 @@
         loading = true;
         errorText = "";
         try {
-            const next = await loadGraphSources(settings, {
+            if (!hostBridge) {
+                throw new Error("关系图谱宿主桥接未就绪，请重试加载");
+            }
+            const next = await hostBridge.loadGraphSources(settings, {
                 listOrganizations: facade?.listOrganizations ? () => facade.listOrganizations() : undefined,
                 loadSelfIdentity: facade?.loadSelfIdentity ? () => facade.loadSelfIdentity() : undefined,
                 loadInteractionEvents: facade?.loadInteractionEvents ? () => facade.loadInteractionEvents!() : undefined,
@@ -892,7 +896,10 @@
         nativeLoading = true;
         references = { status: "unknown", graph: { nodes: [], edges: [] } };
         try {
-            const next = await loadGraphReferences(currentSources, currentQuery);
+            if (!hostBridge) {
+                throw new Error("关系图谱宿主桥接未就绪，无法读取引用图");
+            }
+            const next = await hostBridge.loadGraphReferences(currentSources, currentQuery);
             if (alive && version === nativeVersion && graphMode === "native") {
                 references = next;
             }
@@ -1520,9 +1527,12 @@
         establishingRelation = true;
         establishRelationError = "";
         try {
-            await addRelation(settings, personA, personB);
+            if (!hostBridge) {
+                throw new Error("关系图谱宿主桥接未就绪，未写入关联关系");
+            }
+            await hostBridge.addRelation(settings, personA, personB);
             activeEvidence = null;
-            emitDataChanged({ topics: ["people"], docIds: [personA.docId, personB.docId] });
+            hostBridge.emitDataChanged({ topics: ["people"], docIds: [personA.docId, personB.docId] });
             await refresh(true);
         } catch (error) {
             establishRelationError = requestErrorMessage(error);
@@ -2011,6 +2021,7 @@
                             placeholder={text("graphPickNone", "未选择")}
                             emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
                             ariaLabel={text("graphNativePickCenter", "中心人物")}
+                            loadAliasIndex={hostBridge?.loadAliasIndex}
                             onSelect={(id) => void pickNativeCenter(id)}
                         />
                     {/if}
@@ -2022,7 +2033,7 @@
                         <option value="person">{text("graphScopePerson", "以人物为中心")}</option>
                         <option value="org">{text("graphScopeOrganization", "以组织为中心")}</option>
                     </select>
-                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "范围中心人物")} onSelect={(id) => (relationCenterDocId = id)} />{/if}
+                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "范围中心人物")} loadAliasIndex={hostBridge?.loadAliasIndex} onSelect={(id) => (relationCenterDocId = id)} />{/if}
                     {#if relationScope === "person" || relationScope === "self"}
                         <div class="lvct-graph-toolbar__depth-tabs" style="display: inline-flex; gap: 4px; margin-left: 6px;">
                             <button
@@ -2789,6 +2800,7 @@
                     placeholder={text("graphPickNone", "未选择")}
                     emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
                     ariaLabel={text("graphCenterLabel", "关系中心")}
+                    loadAliasIndex={hostBridge?.loadAliasIndex}
                     onSelect={(id) => {
                         /* 更换关系中心会使旧对比人物失去语义；清空它，避免
                          * 选人器显示“未选择”却仍用旧 compareId 计算结果。 */
@@ -2806,6 +2818,7 @@
                     emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
                     ariaLabel={text("graphCompareLabel", "对比人物")}
                     disabled={!focusId}
+                    loadAliasIndex={hostBridge?.loadAliasIndex}
                     onSelect={(id) => (compareId = id)}
                 />
             </div>

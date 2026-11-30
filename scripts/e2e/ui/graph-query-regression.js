@@ -1,5 +1,9 @@
-import { mount, unmount, tick, createRawSnippet } from "svelte";
+import { mount as svelteMount, unmount, tick, createRawSnippet } from "svelte";
 import RelationGraph from "../../../src/components/graph/RelationGraph.svelte";
+import { createRelationGraphHostBridge } from "../../../src/components/graph/graph-host-bridge";
+const mount = (comp, opts) => comp === RelationGraph
+    ? svelteMount(comp, { ...opts, props: { hostBridge: createRelationGraphHostBridge(), ...opts.props } })
+    : svelteMount(comp, opts);
 import LvctDialog from "../../../src/components/LvctDialog.svelte";
 import { invalidateRoster } from "../../../src/services/roster";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";

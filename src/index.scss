@@ -3370,6 +3370,21 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     &:focus-visible { outline: 2px solid var(--lvct-accent); outline-offset: 3px; border-radius: var(--lvct-r-sm); }
 }
 .lvct-person-card__sub { color: var(--lvct-text-3); font-size: 12px; margin-top: 3px; font-weight: 450; }
+.lvct-person-card__kinship-hit {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 1px 7px;
+    border-radius: var(--lvct-r-sm, 6px);
+    background: var(--lvct-group-family-soft, color-mix(in srgb, var(--lvct-group-family, #C94A5A) 11%, transparent));
+    color: var(--lvct-group-family, #C94A5A);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
 .lvct-person-card__org {
     display: inline-flex;
     align-items: center;

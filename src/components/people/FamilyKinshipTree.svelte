@@ -7,6 +7,7 @@
     } from "../../domain/kinship.ts";
     import { translateText } from "../../domain/translation";
     import { confirmDialog } from "../../libs/confirm-dialog";
+    import PersonPicker, { type PickerItem } from "./PersonPicker.svelte";
     import {
         Heart,
         Plus,
@@ -20,15 +21,19 @@
     let {
         personDocId,
         items = [],
+        candidates = [],
         onAddMember,
         onRemoveMember,
+        onOpenPersonDetail,
         onOpenDoc,
         i18n,
     }: {
         personDocId: string;
         items: KinshipMemberItem[];
+        candidates?: readonly PickerItem[];
         onAddMember: (item: KinshipMemberItem) => Promise<unknown>;
         onRemoveMember: (memberId: string) => Promise<unknown>;
+        onOpenPersonDetail?: (docId: string) => void;
         onOpenDoc?: (docId: string) => void;
         i18n?: Readonly<Record<string, string>>;
     } = $props();
@@ -38,6 +43,8 @@
 
     let adding = $state(false);
     let newRole: KinshipRole = $state("spouse");
+    let linkedDocId = $state("");
+    let lastLinkedName = $state("");
     let newName = $state("");
     let newLabel = $state("");
     let newBirth = $state("");
@@ -47,6 +54,34 @@
     let errorText = $state("");
 
     const grouped = $derived(groupKinshipByRole(items));
+
+    function handlePickCandidate(id: string) {
+        linkedDocId = id;
+        if (!id) {
+            if (newName.trim() === lastLinkedName) newName = "";
+            lastLinkedName = "";
+            return;
+        }
+        const picked = candidates.find((c) => c.id === id || c.docId === id);
+        if (picked) {
+            if (!newName.trim() || newName.trim() === lastLinkedName) {
+                newName = picked.label;
+            }
+            lastLinkedName = picked.label;
+        }
+    }
+
+    function resetAddForm() {
+        adding = false;
+        newRole = "spouse";
+        linkedDocId = "";
+        lastLinkedName = "";
+        newLabel = "";
+        newName = "";
+        newBirth = "";
+        newNote = "";
+        errorText = "";
+    }
 
     async function handleAdd() {
         if (saving || removingId) return;
@@ -59,22 +94,20 @@
         saving = true;
         errorText = "";
         try {
+            const resolvedLinkedDocId = linkedDocId.trim();
             const member: KinshipMemberItem = {
                 id: newKinshipMemberId(),
                 personDocId,
                 role: newRole,
                 name: nameTrimmed,
+                ...(resolvedLinkedDocId && resolvedLinkedDocId !== personDocId ? { linkedDocId: resolvedLinkedDocId } : {}),
                 ...(newLabel.trim() ? { relationLabel: newLabel.trim() } : {}),
                 ...(newBirth.trim() ? { birthYearOrDate: newBirth.trim() } : {}),
                 ...(newNote.trim() ? { note: newNote.trim() } : {}),
                 createdAt: Date.now(),
             };
             await onAddMember(member);
-            newName = "";
-            newLabel = "";
-            newBirth = "";
-            newNote = "";
-            adding = false;
+            resetAddForm();
         } catch (err: unknown) {
             errorText = err instanceof Error ? err.message : String(err);
         } finally {
@@ -132,6 +165,36 @@
         {/if}
     </div>
 
+    {#snippet kinshipCard(m: KinshipMemberItem, fallbackLabel: string, extraClass = "")}
+        <div class={`lvct-kinship-tree__card ${extraClass}`.trim()}>
+            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || fallbackLabel}</span>
+            {#if m.linkedDocId && (onOpenPersonDetail || onOpenDoc)}
+                <button
+                    type="button"
+                    class="b3-button b3-button--text lvct-kinship-tree__name"
+                    title="点击查看该联系人详情"
+                    onclick={() => (onOpenPersonDetail ?? onOpenDoc)?.(m.linkedDocId!)}
+                >
+                    {m.name} ↗
+                </button>
+            {:else}
+                <b class="lvct-kinship-tree__name">{m.name}</b>
+            {/if}
+            {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
+            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
+            <button
+                type="button"
+                class="lvct-kinship-tree__remove"
+                disabled={saving || removingId === m.id}
+                onclick={() => void handleRemove(m.id)}
+                title="移除亲属"
+                aria-label={`移除亲属 ${m.name}`}
+            >
+                <X size={11} strokeWidth={1.6} />
+            </button>
+        </div>
+    {/snippet}
+
     <!-- 亲属层级卡片展示 -->
     <div class="lvct-kinship-tree__groups">
         <!-- 1. 长辈 -->
@@ -143,28 +206,7 @@
                 </span>
                 <div class="lvct-kinship-tree__cards">
                     {#each grouped.parent as m (m.id)}
-                        <div class="lvct-kinship-tree__card">
-                            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || "长辈"}</span>
-                            {#if m.linkedDocId && onOpenDoc}
-                                <button type="button" class="b3-button b3-button--text lvct-kinship-tree__name" onclick={() => onOpenDoc?.(m.linkedDocId!)}>
-                                    {m.name} ↗
-                                </button>
-                            {:else}
-                                <b class="lvct-kinship-tree__name">{m.name}</b>
-                            {/if}
-                            {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
-                            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
-                            <button
-                                type="button"
-                                class="lvct-kinship-tree__remove"
-                                disabled={saving || removingId === m.id}
-                                onclick={() => void handleRemove(m.id)}
-                                title="移除亲属"
-                                aria-label={`移除亲属 ${m.name}`}
-                            >
-                                <X size={11} strokeWidth={1.6} />
-                            </button>
-                        </div>
+                        {@render kinshipCard(m, "长辈")}
                     {/each}
                 </div>
             </div>
@@ -179,28 +221,7 @@
                 </span>
                 <div class="lvct-kinship-tree__cards">
                     {#each grouped.spouse as m (m.id)}
-                        <div class="lvct-kinship-tree__card lvct-kinship-tree__card--spouse">
-                            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || "配偶"}</span>
-                            {#if m.linkedDocId && onOpenDoc}
-                                <button type="button" class="b3-button b3-button--text lvct-kinship-tree__name" onclick={() => onOpenDoc?.(m.linkedDocId!)}>
-                                    {m.name} ↗
-                                </button>
-                            {:else}
-                                <b class="lvct-kinship-tree__name">{m.name}</b>
-                            {/if}
-                            {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
-                            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
-                            <button
-                                type="button"
-                                class="lvct-kinship-tree__remove"
-                                disabled={saving || removingId === m.id}
-                                onclick={() => void handleRemove(m.id)}
-                                title="移除亲属"
-                                aria-label={`移除亲属 ${m.name}`}
-                            >
-                                <X size={11} strokeWidth={1.6} />
-                            </button>
-                        </div>
+                        {@render kinshipCard(m, "配偶", "lvct-kinship-tree__card--spouse")}
                     {/each}
                 </div>
             </div>
@@ -215,28 +236,7 @@
                 </span>
                 <div class="lvct-kinship-tree__cards">
                     {#each grouped.sibling as m (m.id)}
-                        <div class="lvct-kinship-tree__card">
-                            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || "手足"}</span>
-                            {#if m.linkedDocId && onOpenDoc}
-                                <button type="button" class="b3-button b3-button--text lvct-kinship-tree__name" onclick={() => onOpenDoc?.(m.linkedDocId!)}>
-                                    {m.name} ↗
-                                </button>
-                            {:else}
-                                <b class="lvct-kinship-tree__name">{m.name}</b>
-                            {/if}
-                            {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
-                            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
-                            <button
-                                type="button"
-                                class="lvct-kinship-tree__remove"
-                                disabled={saving || removingId === m.id}
-                                onclick={() => void handleRemove(m.id)}
-                                title="移除亲属"
-                                aria-label={`移除亲属 ${m.name}`}
-                            >
-                                <X size={11} strokeWidth={1.6} />
-                            </button>
-                        </div>
+                        {@render kinshipCard(m, "手足")}
                     {/each}
                 </div>
             </div>
@@ -251,28 +251,7 @@
                 </span>
                 <div class="lvct-kinship-tree__cards">
                     {#each grouped.child as m (m.id)}
-                        <div class="lvct-kinship-tree__card lvct-kinship-tree__card--child">
-                            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || "子女"}</span>
-                            {#if m.linkedDocId && onOpenDoc}
-                                <button type="button" class="b3-button b3-button--text lvct-kinship-tree__name" onclick={() => onOpenDoc?.(m.linkedDocId!)}>
-                                    {m.name} ↗
-                                </button>
-                            {:else}
-                                <b class="lvct-kinship-tree__name">{m.name}</b>
-                            {/if}
-                            {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
-                            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
-                            <button
-                                type="button"
-                                class="lvct-kinship-tree__remove"
-                                disabled={saving || removingId === m.id}
-                                onclick={() => void handleRemove(m.id)}
-                                title="移除亲属"
-                                aria-label={`移除亲属 ${m.name}`}
-                            >
-                                <X size={11} strokeWidth={1.6} />
-                            </button>
-                        </div>
+                        {@render kinshipCard(m, "子女", "lvct-kinship-tree__card--child")}
                     {/each}
                 </div>
             </div>
@@ -287,21 +266,7 @@
                 </span>
                 <div class="lvct-kinship-tree__cards">
                     {#each grouped.relative as m (m.id)}
-                        <div class="lvct-kinship-tree__card">
-                            <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || "亲属"}</span>
-                            <b class="lvct-kinship-tree__name">{m.name}</b>
-                            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
-                            <button
-                                type="button"
-                                class="lvct-kinship-tree__remove"
-                                disabled={saving || removingId === m.id}
-                                onclick={() => void handleRemove(m.id)}
-                                title="移除亲属"
-                                aria-label={`移除亲属 ${m.name}`}
-                            >
-                                <X size={11} strokeWidth={1.6} />
-                            </button>
-                        </div>
+                        {@render kinshipCard(m, "亲属")}
                     {/each}
                 </div>
             </div>
@@ -317,6 +282,21 @@
     <!-- 录入表单 -->
     {#if adding}
         <div class="lvct-kinship-tree__form fn__flex" style="flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center;">
+            {#if candidates.length > 0}
+                <div style="flex: 1 1 220px; min-width: 180px;">
+                    <PersonPicker
+                        items={candidates}
+                        value={linkedDocId}
+                        placeholder="关联已有联系人（可选，留空可手填）"
+                        searchText="搜索姓名/单位/地区/电话或拼音"
+                        ariaLabel="关联已有联系人"
+                        clearable={true}
+                        disabled={saving}
+                        {i18n}
+                        onSelect={handlePickCandidate}
+                    />
+                </div>
+            {/if}
             <select class="b3-select" bind:value={newRole} disabled={saving} style="flex: 1 1 110px; min-width: 100px;">
                 <option value="spouse">伴侣 / 配偶</option>
                 <option value="child">子女 / 晚辈</option>
@@ -335,10 +315,10 @@
             <input
                 type="text"
                 class="b3-text-field"
-                placeholder="姓名 *"
+                placeholder="姓名 *（可直接手填未建档亲属）"
                 bind:value={newName}
                 disabled={saving}
-                style="flex: 1 1 90px; min-width: 80px;"
+                style="flex: 1 1 120px; min-width: 96px;"
             />
             <input
                 type="text"
@@ -356,6 +336,9 @@
                 disabled={saving}
                 style="flex: 2 1 140px; min-width: 110px;"
             />
+            {#if linkedDocId}
+                <span class="ft__smaller ft__on-surface">已关联已有联系人（保存后点击姓名可直达详情）</span>
+            {/if}
             <div style="display: flex; gap: 6px; margin-left: auto;">
                 <button
                     type="button"
@@ -369,7 +352,7 @@
                     type="button"
                     class="b3-button b3-button--cancel"
                     disabled={saving}
-                    onclick={() => { adding = false; newRole = "spouse"; newLabel = ""; newName = ""; newBirth = ""; newNote = ""; errorText = ""; }}
+                    onclick={resetAddForm}
                 >
                     取消
                 </button>

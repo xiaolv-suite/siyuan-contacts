@@ -20,6 +20,7 @@ import {
 } from "./roster";
 import { createContactProfileProjection, enrichContactProfiles } from "./people-profiles";
 import { createContactAliasProjection, enrichContactAliases } from "./contact-aliases";
+import { createContactKinshipProjection, enrichContactKinships } from "./kinship-service";
 import { filterContactSearch } from "../domain/contact-search";
 import { profileText } from "../domain/people-profiles";
 import { formatContactLocation } from "../domain/china-regions";
@@ -118,7 +119,8 @@ export function createContactListProjection(): ContactListProjection {
     const profile = createContactProfileProjection();
     const aliases = createContactAliasProjection();
     const locAndChannels = createContactLocationsAndChannelsProjection();
-    return async (people) => markSelfContacts(await locAndChannels(await aliases(await profile(people))));
+    const kinships = createContactKinshipProjection();
+    return async (people) => markSelfContacts(await kinships(await locAndChannels(await aliases(await profile(people)))));
 }
 
 function markSelfContacts(people: ContactSummary[]): ContactSummary[] {
@@ -168,7 +170,7 @@ export async function listContactPage(
     }
     if (totalKnown && rawPeople.length > 0 && offset + rawPeople.length > total) throw new Error("联系人分页总数与实际读取不一致，请重新读取核实");
     const enriched = options.project ? await options.project(rawPeople)
-        : await enrichContactLocationsAndChannels(await enrichContactAliases(await enrichContactProfiles(rawPeople)));
+        : await enrichContactKinships(await enrichContactLocationsAndChannels(await enrichContactAliases(await enrichContactProfiles(rawPeople))));
     const people = markSelfContacts(enriched);
     const state = rosterPageState(page, effectivePageSize, total, people.length);
     return {
@@ -340,7 +342,7 @@ async function executeContactWritePlan(
  * 搜索/筛选在名册上做客户端过滤——万级以内的字符串过滤远快于反复打内核。
  */
 export async function listContacts(settings: ContactsSettings): Promise<ContactSummary[]> {
-    const people = await enrichContactAliases(await enrichContactProfiles(await getRoster(settings)));
+    const people = await enrichContactKinships(await enrichContactAliases(await enrichContactProfiles(await getRoster(settings))));
     // 与分页入口保持一致：所有打开人物详情的入口都必须保留本人标记，
     // 否则首页/全局搜索打开「我自己」时会误显示与我的关系编辑项。
     return people.map((person) => person.profile?.selfDocId === person.docId
@@ -382,6 +384,8 @@ export function filterContacts(people: readonly ContactSummary[], query: string,
             channelsMatch ||
             locationsMatch ||
             person.tags.some((tag) => tag.toLowerCase().includes(keyword)) ||
+            Boolean(person.kinshipMembers?.some((k) =>
+                k.name.toLowerCase().includes(keyword) || (k.relationLabel ?? "").toLowerCase().includes(keyword))) ||
             (person.profile ? ["family", "work", "education", "relationship"].some((field) =>
                 (field === "relationship" ? person.profile?.relationship.state === "known" && person.profile.relationship.labels.length > 0
                     : person.profile?.affiliations.state === "known" && person.profile.affiliations.value[field as "family" | "work" | "education"].length > 0)

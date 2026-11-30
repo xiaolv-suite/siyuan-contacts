@@ -2,6 +2,7 @@ import { mount as mountComponent, unmount, tick } from "svelte";
 import Workbench from "../../../src/components/Workbench.svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
 import RelationGraph from "../../../src/components/graph/RelationGraph.svelte";
+import { createRelationGraphHostBridge } from "../../../src/components/graph/graph-host-bridge";
 import VCardDialog from "../../../src/components/people/VCardDialog.svelte";
 import CaptureDialog from "../../../src/components/capture/CaptureDialog.svelte";
 import InitWizard from "../../../src/components/InitWizard.svelte";
@@ -224,6 +225,12 @@ const person = {
 };
 const emptyInsights = () => ({ timeline: [], coAttendance: [], totalEvents: 0 });
 function mount(component, options) {
+    if (component === RelationGraph) {
+        return mountComponent(component, {
+            ...options,
+            props: { hostBridge: createRelationGraphHostBridge(), ...options.props },
+        });
+    }
     if (component !== Workbench) return mountComponent(component, options);
     return mountComponent(component, {
         ...options,

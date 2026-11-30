@@ -1,4 +1,5 @@
 import { assertKernelRecord, decodeInsertBlockData, kernelPost, KernelProtocolError, newNodeId, querySql } from "./client";
+import { setBlockAttrs, updateTaskListItemMarker } from "./blocks";
 import { buildTaskMarkdown, parseTaskMarkdown } from "../domain/followup-doc";
 import type { DocTaskBlock } from "../domain/followup-doc";
 import type { FollowUpItem } from "../domain/followups";
@@ -53,13 +54,68 @@ function taskItemDom(item: FollowUpItem, blockId: string): string {
 export async function writeFollowUpTask(rootId: string, item: FollowUpItem, blockId: string, insert: boolean): Promise<void> {
     assertNodeId(rootId);
     assertNodeId(blockId);
-    const task = taskItemDom(item, blockId);
     if (insert) {
+        const task = taskItemDom(item, blockId);
         await kernelPost("/api/block/insertBlock", {
             parentID: rootId, dataType: "dom",
             data: `<div data-node-id="${newNodeId()}" data-type="NodeList" data-subtype="t" class="list">${task}</div>`,
         }, { decode: (data) => decodeInsertBlockData("/api/block/insertBlock", data) });
-    } else {
-        await kernelPost("/api/block/updateBlock", { id: blockId, dataType: "dom", data: task });
+        return;
     }
+
+    // 增量更新已有任务块：严禁整块重放 DOM 覆盖用户在任务管理器中手改的子块/备注/优先级，
+    // 仅更新完成态 marker、首行标题日期段落（仅当内容变化时）与本插件管理的属性。
+    const done = item.status === "done";
+    const expectedTitle = parseTaskMarkdown(buildTaskMarkdown(item.title, item.dueDate, done)).title;
+    const expectedParagraph = `${expectedTitle} 📅${item.dueDate}`;
+    const existingRows = await querySql<unknown>(
+        `SELECT id, markdown FROM blocks WHERE id = '${blockId}' AND type = 'i' LIMIT 1`,
+    ).catch(() => []);
+    const existingRow = existingRows.length > 0 ? assertKernelRecord("/api/query/sql", existingRows[0]) : undefined;
+    const existingMarkdown = typeof existingRow?.markdown === "string" ? existingRow.markdown : "";
+    const firstLineMarkdown = existingMarkdown ? existingMarkdown.split(/\r?\n/)[0] : "";
+    const parsedExisting = firstLineMarkdown ? parseTaskMarkdown(firstLineMarkdown) : null;
+    const contentMatches = Boolean(
+        parsedExisting
+        && parsedExisting.title === expectedTitle
+        && parsedExisting.dueDate === item.dueDate,
+    );
+
+    if (existingRow && !contentMatches) {
+        const childRows = await querySql<unknown>(
+            `SELECT id, type FROM blocks WHERE parent_id = '${blockId}' ORDER BY sort, id`,
+        ).catch(() => []);
+        const firstPara = childRows
+            .map((raw) => {
+                try { return assertKernelRecord("/api/query/sql", raw); } catch { return null; }
+            })
+            .find((rec) => rec && rec.type === "p" && typeof rec.id === "string" && NODE_ID.test(rec.id));
+        if (firstPara && typeof firstPara.id === "string") {
+            await kernelPost("/api/block/updateBlock", {
+                id: firstPara.id,
+                dataType: "markdown",
+                data: expectedParagraph,
+            });
+        } else {
+            await kernelPost("/api/block/updateBlock", {
+                id: blockId,
+                dataType: "dom",
+                data: taskItemDom(item, blockId),
+            });
+        }
+    } else if (!existingRow) {
+        await kernelPost("/api/block/updateBlock", {
+            id: blockId,
+            dataType: "dom",
+            data: taskItemDom(item, blockId),
+        });
+    }
+
+    if (!parsedExisting || parsedExisting.done !== done) {
+        await updateTaskListItemMarker(blockId, done ? "x" : " ");
+    }
+    await setBlockAttrs(blockId, {
+        "custom-lvct-followup": item.id,
+        "custom-status": done ? "done" : "todo",
+    });
 }

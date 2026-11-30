@@ -91,6 +91,7 @@ import PersonBusinessCardSection from "./detail/PersonBusinessCardSection.svelte
 import PersonOrgCommonSection from "./detail/PersonOrgCommonSection.svelte";
 import PersonRelationsTab from "./detail/PersonRelationsTab.svelte";
 import type { PickerItem } from "./PersonPicker.svelte";
+import { buildContactSearchKeywords } from "../../domain/contact-search";
 import { attachPopover } from "../../libs/popover";
 import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/connections-discovery.ts";
     import { dueLabel, hasFollowUpDraft } from "../../domain/followups";
@@ -1690,6 +1691,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             maxResults: 6,
         });
     });
+    const kinshipPickerItems = $derived.by((): PickerItem[] =>
+        others
+            .filter((p) => p.docId && p.docId !== current.docId)
+            .map((p) => ({
+                id: p.docId,
+                docId: p.docId,
+                itemId: p.itemId,
+                label: p.name,
+                hint: [p.group, p.tags.slice(0, 2).join("·")].filter(Boolean).join(" · ") || undefined,
+                keywords: buildContactSearchKeywords(p),
+                person: p,
+            })),
+    );
     const orderedPeople = $derived(navigationOrder ?? others);
     const currentIndex = $derived(orderedPeople.findIndex((item) => item.itemId === current.itemId));
     const previousPerson = $derived(currentIndex > 0 ? orderedPeople[currentIndex - 1] : null);
@@ -5506,8 +5520,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <FamilyKinshipTree
                         personDocId={current.docId}
                         items={kinships}
+                        candidates={kinshipPickerItems}
                         onAddMember={async (item) => { kinships = await onAddKinship!(item); }}
                         onRemoveMember={async (id) => { kinships = await onRemoveKinship!(current.docId, id); }}
+                        onOpenPersonDetail={(docId) => void (async () => {
+                            if (!detailAlive) return;
+                            if (onNavigateDocId) {
+                                await onNavigateDocId(docId);
+                                return;
+                            }
+                            const target = others.find((p) => p.docId === docId);
+                            if (target && await canLeave.requestClose() && detailAlive) {
+                                onNavigate(target);
+                                return;
+                            }
+                            await handleOpenPersonDoc(docId);
+                        })()}
                         onOpenDoc={(docId) => void handleOpenPersonDoc(docId)}
                         {i18n}
                     />

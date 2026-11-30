@@ -2,6 +2,7 @@
     import type { ContactsPluginFacade } from "../../types";
     import type { ContactSummary } from "../../domain/person";
     import type { LvSearchResultItem } from "../../libs/lv-notice-kit";
+    import { matchesContactQuery, findMatchedKinshipMembers } from "../../domain/contact-search";
     import { Search, User, Building2, MessageSquare } from "@lucide/svelte";
     import { onDestroy, onMount, tick } from "svelte";
 
@@ -41,28 +42,27 @@
     });
 
     function buildLocalFallback(kw: string): LvSearchResultItem[] {
-        const q = kw.trim().toLowerCase();
+        const q = kw.trim();
         if (!q) return [];
         return people
-            .filter((p) =>
-                p.name.toLowerCase().includes(q)
-                || p.phone.includes(q)
-                || p.wechat.toLowerCase().includes(q)
-                || p.email.toLowerCase().includes(q)
-                || p.group.toLowerCase().includes(q)
-                || p.tags.some((t) => t.toLowerCase().includes(q)),
-            )
+            .filter((p) => matchesContactQuery(p, q))
             .slice(0, 15)
-            .map((person) => ({
-                id: `contact_${person.docId}`,
-                source: "人脉",
-                category: "联系人",
-                title: person.name,
-                snippet: [person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
-                badge: person.group || "联系人",
-                linkBlockId: person.docId,
-                onClick: () => onOpenPerson(person),
-            }));
+            .map((person) => {
+                const kinshipHits = findMatchedKinshipMembers(person, q);
+                const kinshipNote = kinshipHits.length > 0
+                    ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
+                    : "";
+                return {
+                    id: `contact_${person.docId}`,
+                    source: "人脉",
+                    category: "联系人",
+                    title: person.name,
+                    snippet: [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
+                    badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
+                    linkBlockId: person.docId,
+                    onClick: () => onOpenPerson(person),
+                };
+            });
     }
 
     async function executeSearch(q: string) {

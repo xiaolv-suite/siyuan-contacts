@@ -95,9 +95,38 @@ function collectContactSearchFields(
         pushText("本人");
     }
 
+    if (person.kinshipMembers?.length) {
+        for (const member of person.kinshipMembers) {
+            pushText(member.name);
+            pushText(member.relationLabel);
+        }
+    }
+
     for (const extra of extraTexts) pushText(extra);
 
     return { texts, phoneNumbers };
+}
+
+export interface KinshipSearchHit {
+    name: string;
+    role: import("./kinship.ts").KinshipRole;
+    relationLabel?: string;
+    linkedDocId?: string;
+    note?: string;
+}
+
+export function findMatchedKinshipMembers(
+    person: ContactSummary,
+    query: string,
+): KinshipSearchHit[] {
+    const tokens = tokenizeSearchQuery(query);
+    if (tokens.length === 0 || !person.kinshipMembers?.length) return [];
+    const personMatched = matchesContactQuery(person, query);
+    return person.kinshipMembers.filter((member) => {
+        const texts = [member.name, member.relationLabel ?? ""].filter(Boolean);
+        if (tokens.every((token) => matchesTextToken(texts, token))) return true;
+        return personMatched && tokens.some((token) => matchesTextToken([member.name], token));
+    });
 }
 
 export function buildContactSearchKeywords(person: ContactSummary): string {

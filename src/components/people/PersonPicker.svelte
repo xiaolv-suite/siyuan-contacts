@@ -35,6 +35,7 @@
         clearLabel = "",
         disabled = false,
         i18n,
+        loadAliasIndex,
         onSelect,
     }: {
         items: readonly PickerItem[];
@@ -48,6 +49,7 @@
         clearLabel?: string;
         disabled?: boolean;
         i18n?: Readonly<Record<string, string>>;
+        loadAliasIndex?: () => Promise<import("../../domain/person-aliases").PersonAliasStore | null>;
         onSelect: (id: string) => void;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string) => translateText(i18n, key, fallback));
@@ -76,7 +78,7 @@
         const request = ++aliasRequest;
         aliasLoading = true;
         try {
-            const index = await loadContactAliasIndex();
+            const index = await (loadAliasIndex ? loadAliasIndex() : loadContactAliasIndex());
             if (request !== aliasRequest) return;
             const keywords: Record<string, string> = {};
             for (const entry of index?.aliases ?? []) keywords[entry.personDocId] = `${keywords[entry.personDocId] ?? ""} ${entry.alias.toLowerCase()}`;

@@ -21,6 +21,7 @@ import { lvActivity, lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearc
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
+import { matchesContactQuery, findMatchedKinshipMembers } from "../domain/contact-search";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor } from "../domain/selection-resolver";
 import CaptureDialog from "../components/capture/CaptureDialog.svelte";
@@ -768,23 +769,20 @@ export const uiCoordinatorMethods = {
         try {
             const roster = await this.listContacts();
             const matchedPeople = roster
-                .filter((p: any) =>
-                    p.name.toLowerCase().includes(kw) ||
-                    p.phone.includes(kw) ||
-                    p.wechat.toLowerCase().includes(kw) ||
-                    p.email.toLowerCase().includes(kw) ||
-                    p.group.toLowerCase().includes(kw) ||
-                    p.tags.some((t: string) => t.toLowerCase().includes(kw)),
-                )
+                .filter((p: any) => matchesContactQuery(p, keyword))
                 .slice(0, 15);
             for (const person of matchedPeople) {
+                const kinshipHits = findMatchedKinshipMembers(person, keyword);
+                const kinshipNote = kinshipHits.length > 0
+                    ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
+                    : "";
                 results.push({
                     id: `contact_${person.docId}`,
                     source: "人脉",
                     category: "联系人",
                     title: person.name,
-                    snippet: [person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
-                    badge: person.group || "联系人",
+                    snippet: [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
+                    badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
                     linkBlockId: person.docId,
                     onClick: () => {
                         openResultDoc(person.docId);

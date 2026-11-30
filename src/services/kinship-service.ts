@@ -10,10 +10,70 @@
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model";
 import type { LifecycleToken } from "../domain/lifecycle";
-import type { KinshipMemberItem } from "../domain/kinship";
-import { addPersonKinship, loadPersonKinships, removePersonKinship } from "../data/kinship";
+import type { KinshipMemberItem, KinshipRole } from "../domain/kinship";
+import type { ContactSummary } from "../domain/person";
+import { addPersonKinship, loadKinshipStore, loadPersonKinships, removePersonKinship } from "../data/kinship";
 import { ensureDefaultFamilyOrganization } from "./org";
 import type { DataChangeDetail } from "../libs/data-events";
+
+let kinshipPlugin: Plugin | undefined;
+
+export function bindContactKinshipStorage(plugin: Plugin): () => void {
+    kinshipPlugin = plugin;
+    return () => { if (kinshipPlugin === plugin) kinshipPlugin = undefined; };
+}
+
+type ContactKinshipProjectionItem = {
+    name: string;
+    role: KinshipRole;
+    relationLabel?: string;
+    linkedDocId?: string;
+    note?: string;
+};
+
+async function readContactKinshipSnapshot(plugin: Plugin | undefined): Promise<Map<string, ContactKinshipProjectionItem[]> | null | undefined> {
+    if (!plugin) return null;
+    try {
+        const store = await loadKinshipStore(plugin);
+        const byDoc = new Map<string, ContactKinshipProjectionItem[]>();
+        for (const [docId, list] of Object.entries(store.kinships)) {
+            if (!list || list.length === 0) continue;
+            byDoc.set(docId, list.map((item) => ({
+                name: item.name,
+                role: item.role,
+                ...(item.relationLabel ? { relationLabel: item.relationLabel } : {}),
+                ...(item.linkedDocId ? { linkedDocId: item.linkedDocId } : {}),
+                ...(item.note ? { note: item.note } : {}),
+            })));
+        }
+        return byDoc;
+    } catch {
+        return undefined;
+    }
+}
+
+function projectContactKinships(
+    people: ContactSummary[],
+    snapshot: Awaited<ReturnType<typeof readContactKinshipSnapshot>>,
+): ContactSummary[] {
+    if (snapshot === null || snapshot === undefined) return people;
+    return people.map((person) => {
+        const members = snapshot.get(person.docId);
+        return members && members.length > 0
+            ? { ...person, kinshipMembers: [...members] }
+            : person;
+    });
+}
+
+/** 绑定在创建时捕获；每轮读取一次亲属树谱并投影到联系人摘要，供全要素搜索与命中提示消费。 */
+export function createContactKinshipProjection(plugin = kinshipPlugin): (people: ContactSummary[]) => Promise<ContactSummary[]> {
+    let snapshot: ReturnType<typeof readContactKinshipSnapshot> | undefined;
+    return async (people) => projectContactKinships(people, await (snapshot ??= readContactKinshipSnapshot(plugin)));
+}
+
+export async function enrichContactKinships(people: ContactSummary[]): Promise<ContactSummary[]> {
+    return projectContactKinships(people, await readContactKinshipSnapshot(kinshipPlugin));
+}
 
 export interface KinshipHost {
     readonly plugin: Plugin;

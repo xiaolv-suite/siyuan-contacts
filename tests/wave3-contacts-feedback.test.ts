@@ -46,6 +46,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 const {
     CHINA_REGIONS,
+    hydrateChinaRegions,
     getCitiesByProvinceCode,
     getDistrictsByCityCode,
     resolveChinaCity,
@@ -54,6 +55,9 @@ const {
     serializeContactLocationsAttr,
     parseContactLocationsAttr,
 } = await import("../src/domain/china-regions.ts");
+
+const FULL_REGIONS_DATASET = JSON.parse(readFileSync(path.join(ROOT, "public/lvct-china-regions.json"), "utf8"));
+hydrateChinaRegions(FULL_REGIONS_DATASET.provinces);
 
 const {
     extractNormalizedRegion,

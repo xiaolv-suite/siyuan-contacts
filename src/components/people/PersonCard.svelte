@@ -12,6 +12,7 @@
     import { onDestroy } from "svelte";
     import { lvLaunchpad } from "../../libs/lv-notice-kit";
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
+    import type { KinshipSearchHit } from "../../domain/contact-search";
 
     let {
         person,
@@ -32,6 +33,7 @@
         compact = false,
         cardFields,
         isMobile = false,
+        kinshipHits = [],
     }: {
         person: ContactSummary;
         onOpen: (person: ContactSummary) => void;
@@ -54,7 +56,14 @@
         cardFields?: readonly PersonCardField[];
         /** Mobile Spec v1：手机端呈现行内快拨（电话/复制手机号）按钮 */
         isMobile?: boolean;
+        /** 搜索命中该联系人的亲属树成员时展示关联命中提示 */
+        kinshipHits?: readonly KinshipSearchHit[];
     } = $props();
+
+    const kinshipHitSummary = $derived.by(() => {
+        if (!kinshipHits?.length) return "";
+        return kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、");
+    });
 
     const isFieldVisible = $derived((field: PersonCardField) => {
         return !cardFields || cardFields.includes(field);
@@ -214,7 +223,9 @@
                 </span>
                 <span class="lvct-person-card__compact-name-wrap">
                     <strong class="lvct-person-card__name" title={person.name}>{person.name}</strong>
-                    {#if workText || (isFieldVisible("tags") && person.group)}
+                    {#if kinshipHitSummary}
+                        <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联：{kinshipHitSummary}</span>
+                    {:else if workText || (isFieldVisible("tags") && person.group)}
                         <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
                     {/if}
                 </span>
@@ -274,6 +285,9 @@
                     </span>
                     {#if cardSubtitle}
                         <span class="lvct-person-card__sub" title={cardSubtitle}>{cardSubtitle}</span>
+                    {/if}
+                    {#if kinshipHitSummary}
+                        <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联命中：{kinshipHitSummary}</span>
                     {/if}
                 </span>
             </button>

@@ -1,5 +1,5 @@
 import type { Plugin } from "siyuan";
-import { deleteBlock, updateTaskListItemMarker } from "../api/blocks";
+import { deleteBlock, setBlockAttrs, updateTaskListItemMarker } from "../api/blocks";
 import { newNodeId } from "../api/client";
 import { FollowUpDocumentMissingError, readFollowUpTaskBlocks, writeFollowUpTask } from "../api/followup-tasks";
 import { observeFollowUpTasks, planTaskSync, taskMatchesItem } from "../domain/followup-doc";
@@ -130,7 +130,10 @@ export async function syncFollowUpTasksToDoc(
             if (plan) {
                 try {
                     if (plan.action === "delete") await deleteBlock(blockId);
-                    else if (plan.action === "done") await updateTaskListItemMarker(blockId, "x");
+                    else if (plan.action === "done") {
+                        await updateTaskListItemMarker(blockId, "x");
+                        await setBlockAttrs(blockId, { "custom-lvct-followup": item.id, "custom-status": "done" });
+                    }
                     else await writeFollowUpTask(personDocId, item, blockId, plan.action === "insert");
                 } catch (error) { writeError = error; }
             }

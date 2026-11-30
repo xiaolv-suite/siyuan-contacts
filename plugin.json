@@ -6,6 +6,20 @@
   "minAppVersion": "3.8.5",
   "settingsWindow": true,
   "disabledInPublish": false,
+  "publish": {
+    "resources": [
+      "chunks/relation-graph.js",
+      "chunks/relation-graph.css",
+      "lvct-china-regions.json",
+      "lvct-china-map-data.json",
+      "lv-kit-ai-hub.js",
+      "lv-kit-ba-store.js",
+      "lv-kit-compass.js",
+      "lv-kit-reconcile.js",
+      "lv-kit-vault.js",
+      "lv-sponsor-card.png"
+    ]
+  },
   "backends": [
     "all"
   ],

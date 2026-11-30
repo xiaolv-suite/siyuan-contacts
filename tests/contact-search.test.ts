@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { filterContactSearch, matchesContactQuery, matchesPickerItemQuery, buildContactSearchKeywords } from "../src/domain/contact-search.ts";
 import { buildGraphQuerySnapshot } from "../src/domain/graph-query.ts";
 import { projectPersonAffiliations } from "../src/domain/org-membership.ts";
-import { parseChinaRegionFromText } from "../src/domain/china-regions.ts";
+import { hydrateChinaRegions, parseChinaRegionFromText } from "../src/domain/china-regions.ts";
 import type { ContactSummary } from "../src/domain/person.ts";
+
+const FULL_REGIONS_JSON = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../public/lvct-china-regions.json"), "utf8"));
+hydrateChinaRegions(FULL_REGIONS_JSON.provinces);
 
 function person(docId: string, name: string, relatedItemIds: string[] = [], group = ""): ContactSummary {
     return {

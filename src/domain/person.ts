@@ -149,6 +149,14 @@ export interface ContactSummary {
     address?: string;
     /** 结构化常住地与籍贯（由文档 IAL custom-lv-locations 批量投影） */
     locations?: ContactLocations;
+    /** 家庭与亲属成员投影（用于全要素搜索与亲属关联命中提示） */
+    kinshipMembers?: Array<{
+        name: string;
+        role: import("./kinship.ts").KinshipRole;
+        relationLabel?: string;
+        linkedDocId?: string;
+        note?: string;
+    }>;
 }
 
 /** 渲染响应的一行 → 联系人摘要。纯函数，逐单元格容错（缺值/未知字段跳过） */

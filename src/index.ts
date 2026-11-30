@@ -3,6 +3,11 @@
  * 业务编排在 services/，内核交互在 api/，自管数据在 data/，纯函数在 domain/。
  */
 import { Plugin, getFrontend, Dialog } from "siyuan";
+import * as siyuanNamespace from "siyuan";
+if (typeof window !== "undefined") {
+    (window as any).__lvSiyuan = siyuanNamespace;
+    (globalThis as any).__lvSiyuan = siyuanNamespace;
+}
 import "./index.scss";
 import { lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
 import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./services/snapshot-vault";
@@ -31,7 +36,7 @@ import { createLifecycleToken, type LifecycleToken } from "./domain/lifecycle";
 import type { ContactsPluginFacade, WorkbenchView } from "./types";
 import type { WorkspaceState } from "./domain/workspace-state";
 import { OrganizationService } from "./services/org-service";
-import { KinshipService } from "./services/kinship-service";
+import { KinshipService, bindContactKinshipStorage } from "./services/kinship-service";
 import { loadViewPreferences as loadViewPreferencesService, saveViewPreferences as saveViewPreferencesService, createPreferenceRequests } from "./services/preferences";
 import { invalidateRoster } from "./services/roster";
 import { dismissReminder } from "./data/reminder-dismissals";
@@ -147,6 +152,7 @@ export default class LvContactsPlugin extends Plugin {
         bindOrgMembershipStorage(this);
         lifecycleToken.onDispose(bindPeopleProfileStorage(this));
         lifecycleToken.onDispose(bindContactAliasStorage(this));
+        lifecycleToken.onDispose(bindContactKinshipStorage(this));
         lifecycleToken.onDispose(() => disposeDocMirrorScheduler());
 
         this.backupCleaner = lvBackup.register("siyuan-contacts", async () => this.dumpData(), async (data) => this.restoreData(data));

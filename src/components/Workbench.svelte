@@ -227,6 +227,7 @@
     let peopleView: {
         focusContact: (itemId: string) => Promise<"restored" | "cancelled" | "missing">;
         cancelContactFocus: () => void;
+        clearSearchForFocus: () => void;
     } | undefined = $state();
     let graphInitialCenterDocId = $state("");
     let graphInitialOrgDocId = $state("");
@@ -463,6 +464,7 @@
     let peopleFocusIds: string[] = $state([]);
     let peopleFocusLabel = $state("");
     let peopleFocusSort: "name" | "group" | "birthday" | "recent" | undefined = $state(undefined);
+    let peopleFocusResetSeq = $state(0);
     let detailInitialTab: "overview" | "activity" | "relations" = $state("overview");
     const currentMeta = $derived(viewMeta[current]);
 
@@ -556,6 +558,11 @@
             targetItemIds = source.filter((p: any) => docIdSet.has(p.docId)).map((p: any) => p.itemId);
         }
 
+        if (focus) {
+            globalSearch = "";
+            peopleFocusResetSeq += 1;
+            peopleView?.clearSearchForFocus();
+        }
         peopleFocusIds = targetItemIds;
         peopleFocusLabel = focus?.label ?? "";
         peopleFocusSort = focus?.sort;
@@ -911,6 +918,7 @@
                     initialSort={peopleFocusSort ?? currentPreferences.peopleSort}
                     focusIds={peopleFocusIds}
                     focusLabel={peopleFocusLabel}
+                    focusResetSeq={peopleFocusResetSeq}
                     externalSearch={globalSearch}
                     onExternalSearchCleared={() => (globalSearch = "")}
                     onExternalSearchChange={(value) => (globalSearch = value)}

@@ -4,10 +4,10 @@
     import { organizationIalAttributes } from "../../domain/organization-operations";
     import { batchUpdateContacts, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
     import type { ContactPage } from "../../services/contacts";
-    import { filterContactSearch } from "../../domain/contact-search";
+    import { filterContactSearch, findMatchedKinshipMembers } from "../../domain/contact-search";
     import { GROUP_CLEAR_OPTION, GROUP_KEEP_OPTION } from "../../domain/contact-group";
     import { profileText } from "../../domain/people-profiles";
-    import { onDestroy, tick } from "svelte";
+    import { onDestroy, tick, untrack } from "svelte";
     // DL2 阶段3：空态吉祥物（mascot 偏好门控，关闭回退线性图标）
     import { lvMascot } from "../../libs/ui/mascots";
     import { resolveEffectiveMotion } from "../../libs/lv-ui-prefs";
@@ -75,6 +75,7 @@
         initialSort,
         focusIds = [],
         focusLabel = "",
+        focusResetSeq = 0,
         externalSearch = "",
         onExternalSearchCleared,
         onExternalSearchChange,
@@ -125,6 +126,7 @@
         initialSort: PeopleSortMode;
         focusIds?: readonly string[];
         focusLabel?: string;
+        focusResetSeq?: number;
         externalSearch?: string;
         /** 首页搜索下推到联系人页后，清除条件时同步清空上游搜索框。 */
         onExternalSearchCleared?: () => void;
@@ -227,6 +229,23 @@
             searchDebouncer.schedule(val);
         }
     }
+    export function clearSearchForFocus(): void {
+        searchDebouncer.cancel();
+        searchInput = "";
+        searchText = "";
+        activeLetterFilter = "";
+        visibleCount = defaultPageSize;
+        onExternalSearchCleared?.();
+    }
+
+    let lastHandledFocusResetSeq = untrack(() => focusResetSeq);
+    $effect(() => {
+        if (focusResetSeq !== lastHandledFocusResetSeq) {
+            lastHandledFocusResetSeq = focusResetSeq;
+            clearSearchForFocus();
+        }
+    });
+
     let selectedPeopleCache: Record<string, ContactSummary> = $state({});
     $effect(() => {
         searchInput = externalSearch;
@@ -1074,6 +1093,7 @@
     const conditionChips: ConditionChip[] = $derived.by(() => {
         const chips: ConditionChip[] = [];
         if (activeViewName) chips.push({ key: "view", label: `视图：${activeViewName}` });
+        if (focusLabel.trim()) chips.push({ key: "focus", label: focusLabel.trim() });
         if (searchText.trim()) chips.push({ key: "search", label: `搜索「${searchText.trim()}」` });
         if (groupFilter) chips.push({ key: "group", label: `分组：${groupFilter}` });
         if (tagFilter.length > 0) chips.push({ key: "tags", label: `标签${extraFilter.tagMatch === "any" ? "（任一）" : ""}：${tagFilter.join(" / ")}` });
@@ -1109,6 +1129,10 @@
             // 仅取消当前视图标记，保留已应用的条件
             currentViewId = "";
             activeViewName = "";
+            return;
+        }
+        if (key === "focus") {
+            onClearFocus?.();
             return;
         }
         if (key === "search") {
@@ -2792,10 +2816,11 @@
     {#if focusLabel}
         {@const isOrgFocus = focusLabel.startsWith("组织 · ")}
         {@const isOccasionFocus = focusLabel.startsWith("群体活动") || focusLabel.includes("Occasion")}
-        {@const isCityFocus = focusLabel.startsWith("城市 · ") || focusLabel.includes("城市")}
+        {@const isSameCityFocus = focusLabel.startsWith("同城人脉 · ")}
+        {@const isCityFocus = isSameCityFocus || focusLabel.startsWith("城市 · ") || focusLabel.includes("城市")}
         <div class="lvct-people__focusbar">
-            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}：{focusLabel}（{filtered.length} 人）</span>
-            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
+            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isSameCityFocus ? text("focusSameCity", "同城筛选") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}：{focusLabel}（{filtered.length} 人）</span>
+            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isSameCityFocus ? text("focusClearSameCity", "清除同城筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
         </div>
     {/if}
 
@@ -2899,6 +2924,7 @@
                     onToggleSelected={(selected) => toggleSelected(person.itemId, selected)}
                     onOpen={onOpenDetail}
                     onOpenActivity={(p) => onOpenDetail(p, "activity")}
+                    kinshipHits={searchText.trim() ? findMatchedKinshipMembers(person, searchText) : []}
                 />
             {/each}
             {#if virtualized && virtualBottomSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualBottomSpacer}px`} aria-hidden="true"></div>{/if}
@@ -2927,6 +2953,7 @@
                 <tbody>
                     {#if virtualized}<tr class="lvct-people__virtual-row" aria-hidden="true"><td colspan={tableColumns.length + 2} style={`height:${virtualTopSpacer}px`}></td></tr>{/if}
                     {#each renderedVisible as person (person.itemId)}
+                        {@const tableKinshipHits = searchText.trim() ? findMatchedKinshipMembers(person, searchText) : []}
                         <tr tabindex="-1" class:lvct-people__row--active={activePersonId === person.itemId} data-person-item-id={person.itemId}
                             onclick={(event) => { event.currentTarget.focus({ preventScroll: true }); onOpenDetail(person); }}>
                             <td class="lvct-people__select-cell">
@@ -2942,6 +2969,11 @@
                                 <button type="button" class="lvct-people__name-btn" aria-label={`查看 ${person.name} 的详情`} onclick={(event) => { event.stopPropagation(); onOpenDetail(person); }}>
                                     <b>{person.name}</b>
                                 </button>
+                                {#if tableKinshipHits.length > 0}
+                                    <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${tableKinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`}>
+                                        亲属关联：{tableKinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}
+                                    </span>
+                                {/if}
                                 {#if onOpenGraphPerson}<button type="button" class="lvct-people__open-doc" title={`在关系图谱中查看 ${person.name}`} aria-label={`在关系图谱中查看 ${person.name}`} onclick={(event) => { event.stopPropagation(); onOpenGraphPerson?.(person.docId); }}><Network size={16} strokeWidth={1.6} /></button>{/if}
                                 {#if onOpenPersonDoc}<button type="button" class="lvct-people__open-doc" title={`打开 ${person.name} 的文档`} aria-label={`打开 ${person.name} 的文档`} onclick={(event) => { event.stopPropagation(); onOpenPersonDoc(person.docId); }}><ExternalLink size={16} strokeWidth={1.6} /></button>{/if}
                             </td>
