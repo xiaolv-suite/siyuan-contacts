@@ -268,8 +268,10 @@ export const contactFacadeMethods = {
         options?: { occurredAt?: number; source?: InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
     ): Promise<void> {
         const recordResult = await recordInteractionWithResult(this, { personDocId, note, type, ...options });
-        const lastEvent = recordResult.store.events[recordResult.store.events.length - 1];
-        const eventId = lastEvent?.id;
+        if (!recordResult.recorded) {
+            return;
+        }
+        const eventId = recordResult.event?.id;
         if (!options?.skipDocSync) {
             await syncInteractionDocSection(this, personDocId).catch((err) => {
                 console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
@@ -311,50 +313,48 @@ export const contactFacadeMethods = {
                 console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
             });
         }
-        if (recordResult.recorded) {
-            void this.listContacts().then((roster: ContactSummary[]) => {
-                const person = roster.find((p) => p.docId === personDocId);
-                const name = person?.name || "联系人";
-                const actionLabel = type === "call" ? "电话沟通"
-                    : type === "message" ? "线上交流"
-                    : type === "email" ? "邮件联络"
-                    : type === "meal" ? "聚餐商谈"
-                    : "线下会面";
-                lvActivity.record({
-                    source: "人脉",
-                    category: "contact",
-                    title: `与 ${name} ${actionLabel}`,
-                    detail: note || undefined,
-                    linkBlockId: personDocId,
-                });
-                if (eventId) {
-                    lvNotify.card({
-                        source: "小驴人脉",
-                        message: `已记录与「${name}」的互动`,
-                        level: "success",
-                        duration: 5000,
-                        actions: [
-                            {
-                                label: "撤销",
-                                primary: true,
-                                onClick: async () => {
-                                    try {
-                                        await this.deleteInteraction(personDocId, eventId);
-                                        lvNotify.capsule({ source: "小驴人脉", message: `已撤销与「${name}」的互动记录`, level: "info" });
-                                    } catch (err) {
-                                        lvNotify.card({ source: "小驴人脉", title: "撤销失败", message: `未能撤销互动记录：${err instanceof Error ? err.message : String(err)}`, level: "error" });
-                                    }
-                                },
-                            },
-                        ],
-                    });
-                } else {
-                    lvNotify.capsule({ source: "小驴人脉", message: `已记录与「${name}」的互动`, level: "success" });
-                }
-            }).catch((err: unknown) => {
-                console.warn("[LvContacts] 互动记录后续通知与活动流更新未完成:", err);
+        void this.listContacts().then((roster: ContactSummary[]) => {
+            const person = roster.find((p) => p.docId === personDocId);
+            const name = person?.name || "联系人";
+            const actionLabel = type === "call" ? "电话沟通"
+                : type === "message" ? "线上交流"
+                : type === "email" ? "邮件联络"
+                : type === "meal" ? "聚餐商谈"
+                : "线下会面";
+            lvActivity.record({
+                source: "人脉",
+                category: "contact",
+                title: `与 ${name} ${actionLabel}`,
+                detail: note || undefined,
+                linkBlockId: personDocId,
             });
-        }
+            if (eventId) {
+                lvNotify.card({
+                    source: "小驴人脉",
+                    message: `已记录与「${name}」的互动`,
+                    level: "success",
+                    duration: 5000,
+                    actions: [
+                        {
+                            label: "撤销",
+                            primary: true,
+                            onClick: async () => {
+                                try {
+                                    await this.deleteInteraction(personDocId, eventId);
+                                    lvNotify.capsule({ source: "小驴人脉", message: `已撤销与「${name}」的互动记录`, level: "info" });
+                                } catch (err) {
+                                    lvNotify.card({ source: "小驴人脉", title: "撤销失败", message: `未能撤销互动记录：${err instanceof Error ? err.message : String(err)}`, level: "error" });
+                                }
+                            },
+                        },
+                    ],
+                });
+            } else {
+                lvNotify.capsule({ source: "小驴人脉", message: `已记录与「${name}」的互动`, level: "success" });
+            }
+        }).catch((err: unknown) => {
+            console.warn("[LvContacts] 互动记录后续通知与活动流更新未完成:", err);
+        });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
     },
 

@@ -9,6 +9,7 @@ import {
     diaryZoneKernelPost,
     findDailyNoteDocument,
     flushBlockIndex,
+    getBlockAttrs,
     insertBlockAfterMd,
     setBlockAttrs,
     updateBlockMd,
@@ -274,16 +275,24 @@ export async function appendFollowUpToDailyNote(
 
 /**
  * 根据互动事件 ID 精确定位并删除思源日记中的对应行（改删同步 P3）
+ * 查询限定本插件生命日志来源，并在删除前读回块属性核实归属，杜绝误删其他插件或用户日记行。
  */
 export async function removeDailyNoteInteractionByEventId(eventId: string): Promise<boolean> {
     if (!eventId) return false;
     try {
         const safeEventId = eventId.replace(/'/g, "''");
-        const rows = await querySql<{ id: string }>(
-            `SELECT id FROM blocks WHERE ial LIKE '%custom-lvct-event-id="${safeEventId}"%' LIMIT 1`
+        const rows = await querySql<{ id: string; ial?: string }>(
+            `SELECT id, ial FROM blocks WHERE (ial LIKE '%custom-lv-life-source="siyuan-contacts"%' OR ial LIKE '%custom-lv-source="siyuan-contacts"%') AND (ial LIKE '%custom-lvct-event-id="${safeEventId}"%' OR ial LIKE '%custom-lv-event-id="${safeEventId}"%') LIMIT 2`
         );
-        if (!rows || rows.length === 0) return false;
-        await deleteBlock(rows[0].id);
+        if (!rows || rows.length !== 1) return false;
+        const blockId = rows[0].id;
+        const attrs = await getBlockAttrs(blockId);
+        const ownerSource = attrs["custom-lv-life-source"] || attrs["custom-lv-source"];
+        const ownerEventId = attrs["custom-lvct-event-id"] || attrs["custom-lv-event-id"];
+        if (ownerSource !== "siyuan-contacts" || ownerEventId !== eventId) {
+            return false;
+        }
+        await deleteBlock(blockId);
         await flushBlockIndex();
         return true;
     } catch (err) {
@@ -311,11 +320,17 @@ export async function updateDailyNoteInteractionByEventId(
     if (!input.oldEventId) return false;
     try {
         const safeOldId = input.oldEventId.replace(/'/g, "''");
-        const rows = await querySql<{ id: string }>(
-            `SELECT id FROM blocks WHERE ial LIKE '%custom-lvct-event-id="${safeOldId}"%' LIMIT 1`
+        const rows = await querySql<{ id: string; ial?: string }>(
+            `SELECT id, ial FROM blocks WHERE (ial LIKE '%custom-lv-life-source="siyuan-contacts"%' OR ial LIKE '%custom-lv-source="siyuan-contacts"%') AND (ial LIKE '%custom-lvct-event-id="${safeOldId}"%' OR ial LIKE '%custom-lv-event-id="${safeOldId}"%') LIMIT 2`
         );
-        if (!rows || rows.length === 0) return false;
+        if (!rows || rows.length !== 1) return false;
         const blockId = rows[0].id;
+        const attrs = await getBlockAttrs(blockId);
+        const ownerSource = attrs["custom-lv-life-source"] || attrs["custom-lv-source"];
+        const ownerEventId = attrs["custom-lvct-event-id"] || attrs["custom-lv-event-id"];
+        if (ownerSource !== "siyuan-contacts" || ownerEventId !== input.oldEventId) {
+            return false;
+        }
 
         let occurredTimeStr: string | undefined;
         if (input.occurredAt) {

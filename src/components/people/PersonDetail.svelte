@@ -101,6 +101,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import type { PersonCadence, RelationshipHealth } from "../../domain/cadence";
     import type { PersonOrigin } from "../../domain/person-origin";
     import { buildPreMeetingBrief, formatPreMeetingBriefText, formatPreMeetingBriefCallout, type PreMeetingBrief } from "../../domain/pre-meeting-brief";
+    import PreMeetingIcebreakerCard from "./PreMeetingIcebreakerCard.svelte";
     import { computeMonthlyInteractionTrend } from "../../domain/interactions";
     import { renderTemplate } from "../../domain/interaction-templates";
     import type { NoteTemplate } from "../../domain/interaction-templates";
@@ -118,7 +119,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { extractMilestoneEvents } from "../../domain/timeline-milestones.ts";
     import BusinessCardModal from "./BusinessCardModal.svelte";
     import PersonSocialPreferences from "./PersonSocialPreferences.svelte";
-    import { extractPreferenceMicroTags, type PersonSocialPreferenceItem, type SocialPreferenceMicroTag } from "../../domain/social-preferences.ts";
+    import { type PersonSocialPreferenceItem } from "../../domain/social-preferences.ts";
     import PersonItinerary from "./PersonItinerary.svelte";
     import type { PersonItineraryItem } from "../../domain/itineraries.ts";
     import RelationshipLabels from "./RelationshipLabels.svelte";
@@ -133,7 +134,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { orgMembershipStatusLabel } from "../../domain/org-membership";
     import type { OrgAffiliationKind, OrgMembership, OrgMembershipPatch, OrgMembershipStatus } from "../../domain/org-membership";
     import { confirmDialog } from "../../libs/confirm-dialog";
-    import { deleteBlock } from "../../api/blocks";
     import { copyPlainText } from "../../shared/clipboard";
     import { convertGiftIdeaToExchange, newGiftIdeaId, type GiftIdeaItem, type GiftIdeaStatus, type GiftIdeaType } from "../../domain/gift-ideas";
     import {
@@ -1293,11 +1293,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let metAtDraft = $state("");
     let introducedByDraft = $state("");
     let preferencesDraft = $state("");
-    let preMeetingBriefCopied = $state(false);
-    let preMeetingBriefCopyTimer: ReturnType<typeof setTimeout> | null = null;
-    let preMeetingBriefCalloutCopied = $state(false);
-    let preMeetingBriefCalloutCopyTimer: ReturnType<typeof setTimeout> | null = null;
-    let preMeetingBriefDailyCopyTimer: ReturnType<typeof setTimeout> | null = null;
+    let icebreakerModalOpen = $state(false);
     let greetingReminderSending = $state(false);
     let greetingReminderSent = $state(false);
     let greetingReminderError = $state("");
@@ -1369,15 +1365,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const textToCopy = formatPreMeetingBriefText(preMeetingBrief);
         try {
             await copyPlainText(textToCopy);
-            preMeetingBriefCopied = true;
-            if (preMeetingBriefCopyTimer) clearTimeout(preMeetingBriefCopyTimer);
-            preMeetingBriefCopyTimer = setTimeout(() => {
-                if (detailAlive) preMeetingBriefCopied = false;
-            }, 2000);
         } catch (err) {
             copyFieldError = `复制会前简报失败：${requestErrorMessage(err)}`;
             if (copyFieldErrorTimer) clearTimeout(copyFieldErrorTimer);
             copyFieldErrorTimer = setTimeout(() => { copyFieldError = ""; }, 2500);
+            throw err;
         }
     }
 
@@ -1385,15 +1377,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const textToCopy = formatPreMeetingBriefCallout(preMeetingBrief);
         try {
             await copyPlainText(textToCopy);
-            preMeetingBriefCalloutCopied = true;
-            if (preMeetingBriefCalloutCopyTimer) clearTimeout(preMeetingBriefCalloutCopyTimer);
-            preMeetingBriefCalloutCopyTimer = setTimeout(() => {
-                if (detailAlive) preMeetingBriefCalloutCopied = false;
-            }, 2000);
         } catch (err) {
             copyFieldError = `复制思源引述块失败：${requestErrorMessage(err)}`;
             if (copyFieldErrorTimer) clearTimeout(copyFieldErrorTimer);
             copyFieldErrorTimer = setTimeout(() => { copyFieldError = ""; }, 2500);
+            throw err;
         }
     }
 
@@ -1459,9 +1447,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         return [...fromFacts, ...socialPreferences];
     });
 
-    const preferenceMicroTags = $derived.by<SocialPreferenceMicroTag[]>(() => {
-        return extractPreferenceMicroTags(mergedSocialPreferences, 4);
-    });
     let extractedFactsPreview = $state<PersonFactItem[]>([]);
 
     function handleAutoExtractFacts(): void {
@@ -2788,9 +2773,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     onDestroy(() => {
-        if (preMeetingBriefCopyTimer) clearTimeout(preMeetingBriefCopyTimer);
-        if (preMeetingBriefCalloutCopyTimer) clearTimeout(preMeetingBriefCalloutCopyTimer);
-        if (preMeetingBriefDailyCopyTimer) clearTimeout(preMeetingBriefDailyCopyTimer);
         if (greetingReminderTimer) clearTimeout(greetingReminderTimer);
         if (briefingCopyTimer) clearTimeout(briefingCopyTimer);
         if (siyuanRefTimer) clearTimeout(siyuanRefTimer);
@@ -2909,13 +2891,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     let deleteModalOpen = $state(false);
-    let deleteDocToo = $state(false);
-    let unboundForDeleteDoc = $state(false);
 
     function confirmDelete() {
         if (deleting || busy) return;
-        deleteDocToo = false;
-        unboundForDeleteDoc = false;
         errorText = "";
         deleteModalOpen = true;
     }
@@ -2925,29 +2903,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         deleting = true;
         errorText = "";
         try {
-            if (deleteDocToo) {
-                if (!unboundForDeleteDoc) {
-                    await removeContact(settings, current);
-                    unboundForDeleteDoc = true;
-                    emitDataChanged({ topics: ["people"], docIds: [current.docId] });
-                }
-                if (current.docId) {
-                    await deleteBlock(current.docId);
-                }
+            if (onRemoveContactToTrash) {
+                await onRemoveContactToTrash(current);
             } else {
-                if (onRemoveContactToTrash) {
-                    await onRemoveContactToTrash(current);
-                } else {
-                    await removeContact(settings, current);
-                }
-                emitDataChanged({ topics: ["people"], docIds: [current.docId] });
+                await removeContact(settings, current);
             }
+            emitDataChanged({ topics: ["people"], docIds: [current.docId] });
             deleteModalOpen = false;
             onDeleted();
         } catch (error) {
-            errorText = unboundForDeleteDoc
-                ? `联系人已从名册移除，但删除人物文档失败：${requestErrorMessage(error)}`
-                : requestErrorMessage(error);
+            errorText = requestErrorMessage(error);
         } finally {
             deleting = false;
         }
@@ -3494,6 +3459,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     });
 
     const preMeetingBrief = $derived.by((): PreMeetingBrief => {
+        const relLabelRaw = profileText(current.profile, "relationship");
+        const relationshipLabel = relLabelRaw && relLabelRaw !== "—" && relLabelRaw !== "未填写" ? relLabelRaw : undefined;
+        const firstMilestone = upcomingAnniversaryMilestones[0];
+        const upcomingMilestoneText = firstMilestone
+            ? `${firstMilestone.title}${firstMilestone.daysUntil === 0 ? "（今天）" : `（${firstMilestone.daysUntil}天后）`}`
+            : undefined;
         return buildPreMeetingBrief({
             person: current,
             origin: currentOrigin ?? undefined,
@@ -3505,6 +3476,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             topics,
             exchanges: exchangesList,
             introducerName: currentIntroducer?.name,
+            relationshipLabel,
+            orgText: activeOrgDisplay || undefined,
+            upcomingMilestoneText,
             cadenceDays: cadenceMode === "custom" ? cadenceDays : (preferences?.staleThresholdDays ?? 30),
         });
     });
@@ -3927,26 +3901,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (remain === 0) return "建议今日联系";
         return `已逾期 ${Math.abs(remain)} 天 · 建议尽快联络`;
     });
-    const overviewPrefTags = $derived.by(() => {
-        const out: Array<{ id: string; text: string; isTaboo: boolean }> = [];
-        const seen = new Set<string>();
-        for (const tag of preferenceMicroTags) {
-            const key = tag.text.trim();
-            if (!key || seen.has(key)) continue;
-            seen.add(key);
-            out.push({ id: tag.id, text: key, isTaboo: tag.isTaboo });
-        }
-        for (const fact of facts) {
-            if (fact.category === "preference") {
-                const key = fact.text.trim();
-                if (!key || seen.has(key)) continue;
-                seen.add(key);
-                out.push({ id: fact.id, text: key, isTaboo: Boolean(fact.isTaboo) });
-            }
-        }
-        return out.slice(0, 8);
-    });
-    const overviewMemoryFacts = $derived(facts.filter((f) => f.category !== "preference" || !overviewPrefTags.some((t) => t.id === f.id)));
 
     function maskContactValue(type: ChannelType, value: string): string {
         if (type === "phone") return maskPhone(value);
@@ -3964,7 +3918,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     function hasSecondaryOverlayOpen(): boolean {
-        if (cardModalOpen || cardViewerOpen || templateManagerOpen || briefingExportOpen) return true;
+        if (cardModalOpen || cardViewerOpen || templateManagerOpen || briefingExportOpen || icebreakerModalOpen) return true;
         if (typeof document === "undefined") return false;
         if (document.querySelector(".b3-dialog, .lvct-confirm-dialog-root")) return true;
         const ownMask = detailRootEl?.closest?.(".lvct-dialog-mask") ?? null;
@@ -4131,6 +4085,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 title="为当前联系人快速记录一笔互动"
             >
                 <Plus size={14} strokeWidth={1.6} /> 记一笔
+            </button>
+            <button
+                type="button"
+                class="b3-button b3-button--outline lvct-detail__icebreaker-btn"
+                onclick={() => (icebreakerModalOpen = true)}
+                title="打开会前 3 分钟破冰速览卡片（含最近 3 次互动、禁忌偏好与一键复制开场白）"
+            >
+                <Sparkles size={14} strokeWidth={1.6} /> 会前破冰
             </button>
             <button
                 type="button"
@@ -4344,75 +4306,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     />
                 {/if}
 
-                <!-- 会前 1 分钟一屏卡：最近聊了什么 + 待履约承诺 + 谈资 + 未结人情 + 忌口红线 -->
+                <!-- 会前 3 分钟破冰首屏卡片：最近 3 条互动摘要 + 偏好与禁忌高亮 + 个性化开场白一键复制 -->
                 <div
                     class="lvct-detail__main-section lvct-detail__premeeting-glance lvct-premeeting-brief"
                     role="region"
-                    aria-label="会前 1 分钟速览"
+                    aria-label="会前 3 分钟破冰速览"
                     ontouchstart={onBriefTouchStart}
                     ontouchend={onBriefTouchEnd}
                 >
-                    <div class="lvct-detail__section-label-row">
-                        <span class="lvct-detail__section-label">会前 1 分钟速览与忌口要点</span>
-                        <div class="fn__flex" style="align-items: center; gap: 8px;">
-                            <button type="button" class="lvct-detail__link-action" onclick={() => void handleCopyPreMeetingBrief()}>
-                                {#if preMeetingBriefCopied}<Check size={11.5} strokeWidth={1.6} /> 已复制{:else}<Copy size={11.5} strokeWidth={1.6} /> 复制速览{/if}
-                            </button>
-                            <button type="button" class="lvct-detail__link-action" onclick={() => void handleCopyPreMeetingBriefCallout()}>
-                                {#if preMeetingBriefCalloutCopied}<Check size={11.5} strokeWidth={1.6} /> 已复制引述{:else}引述块{/if}
-                            </button>
-                            <button type="button" class="lvct-detail__link-action" onclick={() => void selectTab("records")}>管理 →</button>
-                        </div>
-                    </div>
-
-                    {#if overviewPrefTags.length > 0}
-                        <div class="lvct-detail__pref-tags">
-                            {#each overviewPrefTags as tag (tag.id)}
-                                <span class="lvct-detail__pref-tag" class:lvct-detail__pref-tag--warn={tag.isTaboo}>{tag.text}</span>
-                            {/each}
-                        </div>
-                    {/if}
-
-                    <div class="lvct-detail__brief-rows">
-                        {#if insights?.timeline?.length}
-                            <div class="lvct-detail__brief-row">
-                                <b>最近聊了</b><span>{preMeetingBrief.lastMetText}</span>
-                            </div>
-                        {/if}
-                        {#if preMeetingBrief.pendingPromises.length > 0}
-                            <div class="lvct-detail__brief-row">
-                                <b>待履约</b><span>{preMeetingBrief.pendingPromises.slice(0, 2).join("；")}</span>
-                            </div>
-                        {/if}
-                        {#if preMeetingBrief.openExchanges.length > 0}
-                            <div class="lvct-detail__brief-row">
-                                <b>未结人情</b><span>{preMeetingBrief.openExchanges.slice(0, 2).join("；")}</span>
-                            </div>
-                        {/if}
-                        {#if topics.length > 0}
-                            <div class="lvct-detail__brief-row">
-                                <b>下次谈资</b><span>{topics.slice(0, 2).map((t) => t.text).join("；")}</span>
-                            </div>
-                        {/if}
-                    </div>
-
-                    {#if factsLoading}
-                        <p class="lvct-detail__quiet-hint" role="status">正在读取记忆要点…</p>
-                    {:else if overviewMemoryFacts.length > 0}
-                        <ul class="lvct-detail__facts-clean">
-                            {#each overviewMemoryFacts.slice(0, 5) as fact (fact.id)}
-                                <li>
-                                    <span>{fact.text}</span>
-                                    {#if fact.sourceRef}<small> · {fact.sourceRef}</small>{/if}
-                                </li>
-                            {/each}
-                        </ul>
-                        {#if overviewMemoryFacts.length > 5}
-                            <button type="button" class="lvct-detail__link-action" style="margin-top: 6px;" onclick={() => void selectTab("records")}>查看全部 {facts.length} 条记忆要点 →</button>
-                        {/if}
-                    {:else if overviewPrefTags.length === 0 && !insights?.timeline?.length && preMeetingBrief.pendingPromises.length === 0 && topics.length === 0}
-                        <p class="lvct-detail__quiet-hint">暂无忌口偏好或谈资，可在下方顺手记一句并勾选沉淀。</p>
-                    {/if}
+                    <PreMeetingIcebreakerCard
+                        person={current}
+                        brief={preMeetingBrief}
+                        relationshipLabel={profileText(current.profile, "relationship") !== "—" ? profileText(current.profile, "relationship") : ""}
+                        showIdentity={false}
+                        compact={true}
+                        loadingFacts={factsLoading}
+                        onCopyBrief={handleCopyPreMeetingBrief}
+                        onCopyCallout={handleCopyPreMeetingBriefCallout}
+                        onOpenRecords={() => void selectTab("records")}
+                    />
                 </div>
 
                 <!-- 行内极简速记框（保留 Round 2 IME 守卫、失败保草稿与 Enter/Esc 体验） -->
@@ -6164,32 +6076,23 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 </div>
 
 {#if deleteModalOpen}
-    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; if (unboundForDeleteDoc) onDeleted(); }}>
+    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; }}>
         <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 16px;">
             <div style="line-height: 1.6; color: var(--lvct-text-2); font-size: 13.5px;">
-                {text("detailRemoveConfirmPrompt", "确定从人脉名册中移除「{name}」吗？", { name: current.name })}
+                {text("detailRemoveConfirmPrompt", "确定将「{name}」移入联系人回收站吗？", { name: current.name })}
                 <p style="margin: 8px 0 0; font-size: 12px; color: var(--lvct-text-3);">
-                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中撤下，元数据快照将移入联系人回收站（30 天内可恢复）。")}
+                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中移除，完整元数据与关系快照将保存至联系人回收站（30 天内可随时一键恢复）；原人物笔记文档也会安全保留以便恢复，不会直接删除。")}
                 </p>
             </div>
-            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; padding: 10px 12px; background: var(--lvct-border-subtle, rgba(0,0,0,0.03)); border-radius: 8px; border: 1px solid var(--lvct-border-subtle);">
-                <input type="checkbox" bind:checked={deleteDocToo} style="margin-top: 3px; cursor: pointer;" />
-                <span style="font-size: 13px; line-height: 1.5; color: var(--lvct-text-2);">
-                    <strong>{text("detailRemoveDeleteDocLabel", "同时删除人物笔记文档")}</strong>
-                    <span style="display: block; font-size: 12px; color: var(--lvct-text-3); margin-top: 2px;">
-                        {text("detailRemoveDeleteDocDesc", "勾选后将一并移入思源文档回收站，彻底避免在文档树中残留无主孤儿文档。")}
-                    </span>
-                </span>
-            </label>
             {#if errorText}
                 <div class="lvct-form__error" role="alert">{errorText}</div>
             {/if}
             <div class="lvct-form__actions" style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 10px;">
-                <button class="b3-button b3-button--cancel" onclick={() => { deleteModalOpen = false; if (unboundForDeleteDoc) onDeleted(); }} disabled={deleting}>
+                <button class="b3-button b3-button--cancel" onclick={() => { deleteModalOpen = false; }} disabled={deleting}>
                     {text("closeDialog", "取消")}
                 </button>
                 <button class="b3-button b3-button--error" onclick={executeDeleteContact} disabled={deleting || busy}>
-                    {deleting ? text("detailRemoving", "移除中…") : (deleteDocToo ? text("detailRemoveWithDoc", "确认移除并删除文档") : text("detailRemove", "从人脉移除"))}
+                    {deleting ? text("detailRemoving", "移除中…") : text("detailRemoveConfirmTrash", "移入回收站（30 天内可恢复）")}
                 </button>
             </div>
         </div>
@@ -6223,6 +6126,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {#if templateManagerOpen}
     <LvctDialog title={text("tplManagerTitle", "管理互动备注模板")} beforeClose={() => templateManagerRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
         <TemplateManager bind:this={templateManagerRef} {i18n} templates={templates} onSave={persistTemplates} onReload={reloadTemplates} onClose={() => (templateManagerOpen = false)} />
+    </LvctDialog>
+{/if}
+
+{#if icebreakerModalOpen}
+    <LvctDialog title={`会前 3 分钟破冰 · ${current.name}`} beforeClose={() => Promise.resolve(true)} onClose={() => (icebreakerModalOpen = false)}>
+        <PreMeetingIcebreakerCard
+            person={current}
+            brief={preMeetingBrief}
+            relationshipLabel={profileText(current.profile, "relationship") !== "—" ? profileText(current.profile, "relationship") : ""}
+            showIdentity={true}
+            loadingFacts={factsLoading}
+            onOpenRecords={() => { icebreakerModalOpen = false; void selectTab("records"); }}
+        />
     </LvctDialog>
 {/if}
 

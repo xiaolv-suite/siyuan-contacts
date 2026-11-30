@@ -667,6 +667,18 @@ export async function setBlockAttrs(blockId: string, attrs: Record<string, strin
     await kernelPost<unknown>("/api/attr/setBlockAttrs", { id: blockId, attrs });
 }
 
+/** 读回块全部属性（官方 /api/attr/getBlockAttrs），用于删改前权威归属校验 */
+export async function getBlockAttrs(blockId: string): Promise<Record<string, string>> {
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
+    const data = await kernelPost<Record<string, unknown>>("/api/attr/getBlockAttrs", { id: blockId });
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(data)) {
+        if (typeof v === "string") out[k] = v;
+    }
+    return out;
+}
+
 /** 任务项勾选标记（官方端点只认列表项 ID；marker: "x" 勾选 / " " 取消） */
 export async function updateTaskListItemMarker(blockId: string, marker: "x" | " "): Promise<void> {
     if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");

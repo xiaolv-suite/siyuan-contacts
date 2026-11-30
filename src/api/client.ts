@@ -326,7 +326,7 @@ async function ensureAncestorHPathsReady(notebookId: string, hPath: string): Pro
     }
 }
 
-async function retryWhileDocMetadataNotReady<T>(
+export async function retryWhileDocMetadataNotReady<T>(
     operation: () => Promise<T>,
     onNotReady?: (attempt: number) => Promise<void>,
 ): Promise<T> {

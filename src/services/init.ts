@@ -6,7 +6,7 @@
  * 第二次撞同名笔记本"的卡死正是缺这条保证。
  * 识别现场只认「联系人总表」文档内的数据库块，绝不把同名笔记本里的无关数据库当自己的。
  */
-import { createDocWithMd, createNotebook, listNotebooks, newNodeId, openNotebook } from "../api/client";
+import { createDocWithMd, createNotebook, kernelPost, listNotebooks, newNodeId, openNotebook, retryWhileDocMetadataNotReady } from "../api/client";
 import { validateDocumentTitle, DEFAULT_CONTACTS_HUB_ROOT, isContactsHubNotebookName } from "../domain/format";
 import type { NotebookMeta } from "../api/client";
 import { countNotebookDocs, listNotebookDocs } from "../api/blocks";
@@ -67,6 +67,19 @@ const EMPTY_SNAPSHOT: WorkspaceSnapshot = {
     notebooks: [], notebook: null, hostDocId: null, dbBlockId: null, avId: null, existingFields: [],
 };
 
+async function openNotebookAndWaitReady(notebookId: string, name: string): Promise<void> {
+    try {
+        await openNotebook(notebookId);
+        await retryWhileDocMetadataNotReady(() =>
+            kernelPost("/api/filetree/listDocsByPath", { notebook: notebookId, path: "/" }),
+        );
+    } catch {
+        throw new Error(
+            `笔记本「${name}」已加密且处于锁定状态，无法自动打开。请先在思源左侧笔记本列表中点击该笔记本并输入密码解锁，再重试初始化。`,
+        );
+    }
+}
+
 /** 只读预检：同名笔记本 → 其中的「联系人总表」→ 文档内的数据库块与可对回字段 */
 export async function inspectWorkspace(notebookName: string): Promise<WorkspaceSnapshot> {
     const name = notebookName.trim();
@@ -76,18 +89,10 @@ export async function inspectWorkspace(notebookName: string): Promise<WorkspaceS
     if (notebooks.length === 0) return { ...EMPTY_SNAPSHOT };
 
     // 2026-11-21 走查修复：加密笔记本在重启后处于 closed=true（密码未输入则锁定），内核不索引
-    // 其块到 SQL → querySql 返回空 → 插件误判"笔记本为空"而重建设施或报错。自动打开后重试。
+    // 其块到 SQL → querySql 返回空 → 插件误判"笔记本为空"而重建设施或报错。自动打开并轮询就绪。
     for (const notebook of notebooks) {
         if (notebook.closed) {
-            try {
-                await openNotebook(notebook.id);
-                // 等待内核索引完成（加密笔记本解锁后需要时间）
-                await new Promise((resolve) => setTimeout(resolve, 1200));
-            } catch {
-                throw new Error(
-                    `笔记本「${name}」已加密且处于锁定状态，无法自动打开。请先在思源左侧笔记本列表中点击该笔记本并输入密码解锁，再重试初始化。`,
-                );
-            }
+            await openNotebookAndWaitReady(notebook.id, name);
         }
     }
 
@@ -495,14 +500,7 @@ export async function initializeWorkspace(
     const allNotebooks = (await listNotebooks()).filter((notebook) => notebook.name === name);
     for (const notebook of allNotebooks) {
         if (notebook.closed) {
-            try {
-                await openNotebook(notebook.id);
-                await new Promise((resolve) => setTimeout(resolve, 1200));
-            } catch {
-                throw new Error(
-                    `笔记本「${name}」已加密且处于锁定状态，无法自动打开。请先在思源左侧笔记本列表中点击该笔记本并输入密码解锁，再重试初始化。`,
-                );
-            }
+            await openNotebookAndWaitReady(notebook.id, name);
         }
     }
 

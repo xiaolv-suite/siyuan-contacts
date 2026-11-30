@@ -18276,3 +18276,302 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         display: none !important;
     }
 }
+
+/* ========================================================================= */
+/* 会前 3 分钟破冰首屏卡片（390x844 移动端一屏尽览 + 桌面一键打开，双主题自适应） */
+/* ========================================================================= */
+
+.lvct-icebreaker-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: var(--lvct-text-1);
+    min-width: 0;
+}
+
+.lvct-icebreaker-card__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--lvct-border-hairline);
+}
+
+.lvct-icebreaker-card__avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    font-size: 17px;
+    font-weight: 600;
+    background: var(--lvct-avatar-1-bg);
+    color: var(--lvct-avatar-1-fg);
+    border: 1px solid var(--lvct-avatar-1-bd);
+    overflow: hidden;
+
+    &[data-group="家人"] {
+        background: var(--lvct-avatar-4-bg);
+        color: var(--lvct-avatar-4-fg);
+        border-color: var(--lvct-avatar-4-bd);
+    }
+    &[data-group="朋友"] {
+        background: var(--lvct-avatar-2-bg);
+        color: var(--lvct-avatar-2-fg);
+        border-color: var(--lvct-avatar-2-bd);
+    }
+    &[data-group="同学"] {
+        background: var(--lvct-avatar-3-bg);
+        color: var(--lvct-avatar-3-fg);
+        border-color: var(--lvct-avatar-3-bd);
+    }
+}
+
+.lvct-icebreaker-card__identity {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.lvct-icebreaker-card__name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    strong {
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--lvct-text-1);
+    }
+}
+
+.lvct-icebreaker-card__role-pill,
+.lvct-icebreaker-card__circle-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: var(--lv-r-pill, 9999px);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.lvct-icebreaker-card__role-pill {
+    background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
+    color: var(--lvct-accent-text, var(--lvct-accent));
+}
+
+.lvct-icebreaker-card__circle-pill {
+    background: var(--lvct-surface-inset);
+    color: var(--lvct-text-2);
+    border: 1px solid var(--lvct-border-subtle);
+}
+
+.lvct-icebreaker-card__meta {
+    margin: 0;
+    font-size: 12px;
+    color: var(--lvct-text-3);
+    line-height: 1.4;
+}
+
+.lvct-icebreaker-card__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.lvct-icebreaker-card__kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--lvct-text-1);
+}
+
+.lvct-icebreaker-card__actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.lvct-icebreaker-card__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.lvct-icebreaker-card__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: var(--lv-r-pill, 9999px);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.35;
+
+    &--taboo {
+        background: var(--lvct-warn-wash, color-mix(in srgb, var(--lvct-danger, #dc2626) 11%, transparent));
+        color: var(--lvct-warn, #b45309);
+        border: 1px solid color-mix(in srgb, var(--lvct-warn, #b45309) 25%, transparent);
+        font-weight: 600;
+    }
+
+    &--pref {
+        background: var(--lvct-surface-inset);
+        color: var(--lvct-text-2);
+        border: 1px solid var(--lvct-border-subtle);
+    }
+
+    &--milestone {
+        background: color-mix(in srgb, var(--lvct-accent) 11%, transparent);
+        color: var(--lvct-accent-text, var(--lvct-accent));
+        border: 1px solid color-mix(in srgb, var(--lvct-accent) 22%, transparent);
+    }
+}
+
+.lvct-icebreaker-card__section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.lvct-icebreaker-card__section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--lvct-text-3);
+}
+
+.lvct-icebreaker-card__timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: var(--lvct-surface-inset);
+    }
+}
+
+.lvct-icebreaker-card__date {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--lvct-text-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.lvct-icebreaker-card__note {
+    min-width: 0;
+    color: var(--lvct-text-1);
+    overflow-wrap: anywhere;
+}
+
+.lvct-icebreaker-card__highlights {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.45;
+    padding-top: 2px;
+
+    div {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+    }
+
+    b {
+        flex: 0 0 auto;
+        min-width: 52px;
+        font-size: 11.5px;
+        color: var(--lvct-text-3);
+        font-weight: 600;
+    }
+
+    span {
+        min-width: 0;
+        color: var(--lvct-text-2);
+        overflow-wrap: anywhere;
+    }
+}
+
+.lvct-icebreaker-card__empty {
+    margin: 0;
+    font-size: 12px;
+    color: var(--lvct-text-3);
+}
+
+.lvct-icebreaker-card__opener {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-rail, var(--lvct-surface-inset));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lvct-icebreaker-card__opener-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--lvct-text-2);
+    }
+}
+
+.lvct-icebreaker-card__copy-opener {
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: var(--lv-r-pill, 9999px) !important;
+    font-size: 11.5px !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.lvct-icebreaker-card__opener-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--lvct-text-1);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .lvct-icebreaker-card__timeline li {
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .lvct-icebreaker-card__copy-opener {
+        min-height: 36px;
+        padding: 0 12px;
+    }
+}

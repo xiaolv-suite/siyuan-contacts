@@ -12,6 +12,7 @@
     import LvctDialog from "../LvctDialog.svelte";
     import NetworkHubsModal from "./NetworkHubsModal.svelte";
     import { GRAPH_MAX_NODES, filterGraphEdges, filterGraphByMaxYear, extractDetailedGraphTimeSpan, filterGraphByMaxDateKey, type DetailedGraphTimeSpan } from "../../domain/graph";
+    import { computeGraphTopologyDiff, computeGraphVisibilityState, graphEdgeElementId } from "../../domain/graph-incremental";
     import { buildGraphQuerySnapshot, graphEdgeLabel } from "../../domain/graph-query";
     import type { GraphSources, GraphQuery, GraphReferenceSource, GraphScope } from "../../domain/graph-query";
     import type { GraphNode } from "../../domain/graph";
@@ -444,7 +445,6 @@
         selectedMonthIndex = detailedTimeSpan.months.length - 1;
         selectedDayIndex = totalDays;
     }
-    const canvasData = $derived(JSON.stringify(displayGraph));
     const snapshotStatusText = $derived.by(() => loading || nativeLoading
         ? text("graphSnapshotLoading", "正在核实图查询…")
         : snapshot.state === "unknown" || snapshot.state === "center_missing" ? "范围尚未核实"
@@ -1026,12 +1026,11 @@
         circle: "全局环形 (全景圈)",
     };
 
-    function changeLayout(layoutName: GraphLayoutType) {
-        activeLayout = layoutName;
-        layoutMenuOpen = false;
-        const instance = graphInstance;
-        if (!instance) return;
-        if (layoutName === "concentric") {
+    function runGraphLayout(instance: cytoscape.Core, layoutName: GraphLayoutType, nodeCount: number, edgeCount: number) {
+        if (nodeCount === 0) return;
+        if (edgeCount === 0 && layoutName === "cose") {
+            instance.layout({ name: "grid", animate: false, padding: 40, spacingFactor: 1.5, avoidOverlap: true, nodeDimensionsIncludeLabels: true }).run();
+        } else if (layoutName === "concentric") {
             instance.layout({
                 name: "concentric",
                 animate: false,
@@ -1060,12 +1059,27 @@
                 animate: false,
                 padding: 30,
                 nodeDimensionsIncludeLabels: true,
+                numIter: nodeCount > 200 ? 500 : 1000,
+                nodeRepulsion: nodeCount > 200 ? 2500 : 4096,
+                idealEdgeLength: nodeCount > 200 ? 60 : 80,
             }).run();
         }
     }
 
+    function changeLayout(layoutName: GraphLayoutType) {
+        activeLayout = layoutName;
+        layoutMenuOpen = false;
+        const instance = graphInstance;
+        if (!instance || instance.destroyed()) return;
+        lastAppliedLayout = layoutName;
+        runGraphLayout(instance, layoutName, instance.nodes().length, instance.edges().length);
+    }
+
     function relayout() {
-        changeLayout(activeLayout);
+        const instance = graphInstance;
+        if (!instance || instance.destroyed()) return;
+        lastAppliedLayout = activeLayout;
+        runGraphLayout(instance, activeLayout, instance.nodes().length, instance.edges().length);
     }
 
     function highlightNeighbors(node: any) {
@@ -1181,65 +1195,23 @@
         }
     }
 
+    let lastAppliedLayout: GraphLayoutType | null = null;
+    let lastSearchNeedle = "";
+
+    // 1. 单 Cytoscape 实例生命周期管理（仅在画布卸载/切出时销毁，时间轴与筛选切换绝不销毁重建）
     $effect(() => {
         if (!container || presentation !== "canvas" || loading || nativeLoading || !canvasCanRender) return;
-        /* B14：数据源按模式切换——关系图用名册投影，文档引用图用内核局部图（均走规模裁剪） */
-        let graph: import("../../domain/graph").PersonGraph | null = null;
-        try {
-            graph = JSON.parse(canvasData);
-        } catch {
-            return;
-        }
-        if (!graph || !Array.isArray(graph.nodes) || graph.nodes.length === 0) return;
         const palette = themeColors();
-        const nodeCount = graph.nodes.length;
+        const initialCount = untrack(() => snapshot.graph.nodes.length);
 
         const instance = cytoscape({
             container,
             /* 画布撑满工作台后，小图的 fit 放大不设上限会糊脸（UX-02.13） */
             maxZoom: 2.5,
             minZoom: 0.12,
-            textureOnViewport: nodeCount > 50,
+            textureOnViewport: initialCount > 50,
             pixelRatio: "auto",
-            elements: [
-                ...graph.nodes.map((node) => ({
-                    data: {
-                        id: node.id,
-                        label: node.label,
-                        degree: node.degree,
-                        group: node.group,
-                        kind: node.kind ?? "person",
-                        color: groupColorValue(node.group, palette),
-                        themeText: palette.text,
-                        themeSurface: palette.surface,
-                        themeFocus: palette.focus,
-                    },
-                    classes: searchNeedle ? "lvct-graph-hit" : "",
-                })),
-                ...graph.edges.map((edge) => ({
-                    data: { source: edge.source, target: edge.target, kind: edge.kind ?? "related", memberStatus: edge.memberStatus, coCount: edge.coCount, themeEdge: palette.edge, themeFocus: palette.focus },
-                })),
-            ],
-            // 同步完成布局，避免筛选/切页销毁画布后动画帧继续访问 renderer。
-            // 大规模节点（>150）下自适应适度收缩迭代步数与斥力半径，实现秒级收敛并杜绝卡顿。
-            // 无连线图改用确定性网格均布：cose 缺少边约束时 fit 后标签相互压叠（2026-11-17 走查）。
-            layout: graph.edges.length === 0 && activeLayout === "cose"
-                ? { name: "grid", animate: false, padding: 40, spacingFactor: 1.5, avoidOverlap: true, nodeDimensionsIncludeLabels: true }
-                : activeLayout === "concentric"
-                ? { name: "concentric", animate: false, padding: 40, concentric: (n: any) => n.degree(), levelWidth: () => 2 }
-                : activeLayout === "breadthfirst"
-                ? { name: "breadthfirst", animate: false, padding: 40, directed: false, circle: false, spacingFactor: 1.3 }
-                : activeLayout === "circle"
-                ? { name: "circle", animate: false, padding: 40 }
-                : {
-                    name: "cose",
-                    animate: false,
-                    padding: 30,
-                    nodeDimensionsIncludeLabels: true,
-                    numIter: nodeCount > 200 ? 500 : 1000,
-                    nodeRepulsion: nodeCount > 200 ? 2500 : 4096,
-                    idealEdgeLength: nodeCount > 200 ? 60 : 80,
-                },
+            elements: [],
             style: [
                 {
                     selector: "node",
@@ -1316,6 +1288,7 @@
                         "line-color": "data(themeEdge)",
                     },
                 },
+                { selector: ".lvct-graph-hidden", style: { display: "none" } },
                 { selector: ".lvct-graph-muted", style: { opacity: 0.18 } },
                 { selector: ".lvct-graph-dimmed", style: { opacity: 0.15 } },
                 { selector: ".lvct-graph-focus", style: { "border-color": "data(themeFocus)", "border-width": 4 } },
@@ -1336,10 +1309,10 @@
                 { selector: 'edge[kind = "introducer"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 3], width: 2.2, "target-arrow-shape": "triangle", "target-arrow-color": "data(themeEdge)", "curve-style": "bezier" } },
             ],
         });
+        lastAppliedLayout = null;
+        lastSearchNeedle = "";
         graphInstance = instance;
-        if (searchNeedle && instance.nodes().length > 0) {
-            instance.fit(instance.nodes(), 72);
-        }
+
         // 宿主分栏、折叠控件和展开画布都可能改变容器尺寸；保留用户的缩放和图心。
         let lastWidth = instance.width();
         let lastHeight = instance.height();
@@ -1474,8 +1447,136 @@
             cancelAnimationFrame(resizeFrame);
             clearHover();
             instance.destroy();
+            lastAppliedLayout = null;
             if (graphInstance === instance) graphInstance = null;
         };
+    });
+
+    // 2. 拓扑增删与布局协调：仅在基础图拓扑或布局算法变化时增量增删元素并重排布局
+    $effect(() => {
+        const instance = graphInstance;
+        const graph = snapshot.graph;
+        const layoutName = activeLayout;
+        if (!instance || instance.destroyed()) return;
+
+        const palette = themeColors();
+        const existingNodeIds = new Set<string>();
+        instance.nodes().forEach((n) => { existingNodeIds.add(n.id()); });
+        const existingEdgeIds = new Set<string>();
+        instance.edges().forEach((e) => { existingEdgeIds.add(e.id()); });
+
+        const diff = computeGraphTopologyDiff(existingNodeIds, existingEdgeIds, graph);
+        const nodeDataById = new Map(graph.nodes.map((node) => [node.id, node]));
+        const edgeDataById = new Map(graph.edges.map((edge) => [graphEdgeElementId(edge), edge]));
+
+        instance.batch(() => {
+            for (const edgeId of diff.removedEdgeIds) {
+                instance.getElementById(edgeId).remove();
+            }
+            for (const nodeId of diff.removedNodeIds) {
+                instance.getElementById(nodeId).remove();
+            }
+
+            instance.nodes().forEach((el) => {
+                const node = nodeDataById.get(el.id());
+                if (!node) return;
+                el.data({
+                    label: node.label,
+                    degree: node.degree,
+                    group: node.group,
+                    kind: node.kind ?? "person",
+                    color: groupColorValue(node.group, palette),
+                    themeText: palette.text,
+                    themeSurface: palette.surface,
+                    themeFocus: palette.focus,
+                });
+            });
+
+            instance.edges().forEach((el) => {
+                const edge = edgeDataById.get(el.id());
+                if (!edge) return;
+                el.data({
+                    kind: edge.kind ?? "related",
+                    memberStatus: edge.memberStatus,
+                    coCount: edge.coCount,
+                    themeEdge: palette.edge,
+                    themeFocus: palette.focus,
+                });
+            });
+
+            if (diff.addedNodes.length > 0 || diff.addedEdges.length > 0) {
+                instance.add([
+                    ...diff.addedNodes.map((node) => ({
+                        data: {
+                            id: node.id,
+                            label: node.label,
+                            degree: node.degree,
+                            group: node.group,
+                            kind: node.kind ?? "person",
+                            color: groupColorValue(node.group, palette),
+                            themeText: palette.text,
+                            themeSurface: palette.surface,
+                            themeFocus: palette.focus,
+                        },
+                    })),
+                    ...diff.addedEdges.map((edge) => ({
+                        data: {
+                            id: graphEdgeElementId(edge),
+                            source: edge.source,
+                            target: edge.target,
+                            kind: edge.kind ?? "related",
+                            memberStatus: edge.memberStatus,
+                            coCount: edge.coCount,
+                            themeEdge: palette.edge,
+                            themeFocus: palette.focus,
+                        },
+                    })),
+                ]);
+            }
+        });
+
+        if (diff.topologyChanged || lastAppliedLayout !== layoutName) {
+            lastAppliedLayout = layoutName;
+            runGraphLayout(instance, layoutName, graph.nodes.length, graph.edges.length);
+        }
+    });
+
+    // 3. 时间轴/筛选显隐与搜索命中增量更新：纯 cy.batch() 切换 class，零销毁、零重排
+    $effect(() => {
+        const instance = graphInstance;
+        const graph = displayGraph;
+        const needle = searchNeedle;
+        if (!instance || instance.destroyed()) return;
+
+        const { visibleNodeIds, visibleEdgeIds } = computeGraphVisibilityState(graph);
+        instance.batch(() => {
+            instance.nodes().forEach((node) => {
+                const visible = visibleNodeIds.has(node.id());
+                if (visible) {
+                    node.removeClass("lvct-graph-hidden");
+                    if (needle) node.addClass("lvct-graph-hit");
+                    else node.removeClass("lvct-graph-hit");
+                } else {
+                    node.addClass("lvct-graph-hidden");
+                    node.removeClass("lvct-graph-hit");
+                }
+            });
+            instance.edges().forEach((edge) => {
+                if (visibleEdgeIds.has(edge.id())) {
+                    edge.removeClass("lvct-graph-hidden");
+                } else {
+                    edge.addClass("lvct-graph-hidden");
+                }
+            });
+        });
+
+        if (needle && needle !== lastSearchNeedle) {
+            const visibleNodes = instance.nodes().not(".lvct-graph-hidden");
+            if (visibleNodes.length > 0) {
+                instance.fit(visibleNodes, 72);
+            }
+        }
+        lastSearchNeedle = needle;
     });
 
     $effect(() => {
@@ -2150,7 +2251,7 @@
             {/if}
             <button class="b3-button b3-button--text" onclick={() => onOpenPeople()}>{text("graphGoContacts", "前往联系人")}</button>
         </ViewState>
-    {:else if displayGraph.nodes.length === 0}
+    {:else if displayGraph.nodes.length === 0 && !timelineEnabled}
         <ViewState
             title={text("graphFilteredZeroTitle", "当前视图下节点已归零")}
             description={timelineEnabled

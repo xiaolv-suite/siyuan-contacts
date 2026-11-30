@@ -7,16 +7,29 @@ import type { ContactSummary } from "./person.ts";
 import type { PersonOrigin } from "./person-origin.ts";
 import type { PersonSocialPreferenceItem } from "./social-preferences.ts";
 import type { PersonFactItem } from "./doc-section.ts";
-import type { TimelineItem } from "./interactions.ts";
+import { INTERACTION_TYPE_LABELS, type TimelineItem } from "./interactions.ts";
 import type { PersonPromiseItem } from "./promises.ts";
 import type { PersonTopicItem } from "./topics.ts";
 import type { ExchangeRecord } from "./exchanges.ts";
 import { computeRelationshipHealth } from "./cadence.ts";
 
+export interface RecentInteractionBriefItem {
+    id: string;
+    localDate: string;
+    daysDesc: string;
+    typeLabel: string;
+    summary: string;
+    groupSize: number;
+}
+
 export interface PreMeetingBrief {
     personName: string;
     /** 上次聊了什么（最近互动记录的日期、类型、备注摘要） */
     lastMetText: string;
+    /** 最近 3 条互动摘要（会前 3 分钟破冰速览） */
+    recentInteractions: RecentInteractionBriefItem[];
+    /** 称谓与关系圈（分组 / 与我的关系称谓 / 组织） */
+    relationshipCircle: string;
     /** 关系状态与近期近况（健康度分级、过去 30 天互动频次） */
     statusSummary: string;
     /** 初识溯源与引荐人（如何认识、谁引荐的） */
@@ -33,6 +46,10 @@ export interface PreMeetingBrief {
     topics: string[];
     /** 未结人情往来 */
     openExchanges: string[];
+    /** 近期纪念日或生日提示 */
+    upcomingMilestoneText?: string;
+    /** 个性化开场白（可直接一键复制发送） */
+    icebreakerOpener: string;
 }
 
 export interface BuildPreMeetingBriefOptions {
@@ -46,8 +63,53 @@ export interface BuildPreMeetingBriefOptions {
     topics?: readonly PersonTopicItem[];
     exchanges?: readonly ExchangeRecord[];
     introducerName?: string;
+    relationshipLabel?: string;
+    orgText?: string;
+    upcomingMilestoneText?: string;
     cadenceDays?: number;
     nowTime?: number;
+}
+
+function formatRelativeDaysDesc(occurredAt: number | undefined, localDate: string | undefined, nowTime: number): string {
+    const t = occurredAt ?? (localDate ? new Date(localDate.replace(/-/g, "/")).getTime() : undefined);
+    if (t === undefined || Number.isNaN(t)) return "";
+    const daysAgo = Math.floor(Math.max(0, nowTime - t) / (86400 * 1000));
+    return daysAgo === 0 ? "今天" : daysAgo === 1 ? "昨天" : `${daysAgo}天前`;
+}
+
+export function buildPersonalizedIcebreaker(params: {
+    personName: string;
+    relationshipLabel?: string;
+    recentInteractions: readonly RecentInteractionBriefItem[];
+    topics: readonly string[];
+    dietAndPreferences: readonly string[];
+    upcomingMilestoneText?: string;
+    introducerName?: string;
+}): string {
+    const salutation = params.relationshipLabel?.trim()
+        ? `${params.personName}（${params.relationshipLabel.trim()}）`
+        : params.personName;
+    if (params.upcomingMilestoneText) {
+        return `${salutation}，最近正值${params.upcomingMilestoneText}，提前祝您顺心如意！这阵子忙得怎样，方便抽空聚聚吗？`;
+    }
+    if (params.topics.length > 0) {
+        return `${salutation}您好！一直惦记着跟您聊聊「${params.topics[0]}」，最近方便的话一起约个时间交流下？`;
+    }
+    const latest = params.recentInteractions[0];
+    if (latest && latest.summary && latest.summary !== "已记录互动") {
+        const cleanSummary = latest.summary.replace(/^“|”$/g, "");
+        return `${salutation}，上次${latest.daysDesc ? `（${latest.daysDesc}）` : ""}聊到「${cleanSummary}」，最近进展如何？有空再续续～`;
+    }
+    if (params.dietAndPreferences.length > 0) {
+        const prefClean = params.dietAndPreferences[0].replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, "").trim();
+        if (prefClean) {
+            return `${salutation}，好久没见了！记得您平时偏爱${prefClean}，这周有空的话我请您小聚聊聊近况？`;
+        }
+    }
+    if (params.introducerName) {
+        return `${salutation}您好！前阵子多亏 ${params.introducerName} 牵线认识，最近近况如何？期待有机会深入交流～`;
+    }
+    return `${salutation}，最近工作生活一切顺利吗？好久没碰面了，方便的时候一起喝杯茶叙叙旧！`;
 }
 
 export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreMeetingBrief {
@@ -62,17 +124,34 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
         topics = [],
         exchanges = [],
         introducerName,
+        relationshipLabel,
+        orgText,
+        upcomingMilestoneText,
         cadenceDays = 30,
         nowTime = Date.now(),
     } = options;
 
-    // 1. 上次聊了什么
+    // 1. 最近 3 条互动摘要 + 上次聊了什么
+    const recentInteractions: RecentInteractionBriefItem[] = timeline.slice(0, 3).map((item) => {
+        const daysDesc = formatRelativeDaysDesc(item.occurredAt, item.localDate, nowTime);
+        const typeMeta = item.type ? INTERACTION_TYPE_LABELS[item.type] : undefined;
+        const typeLabel = typeMeta?.label ?? "互动";
+        const summary = item.note?.trim() ? item.note.trim() : "已记录互动";
+        return {
+            id: item.eventId,
+            localDate: item.localDate,
+            daysDesc,
+            typeLabel,
+            summary,
+            groupSize: item.groupSize ?? 1,
+        };
+    });
+
     let lastMetText = "暂无往期互动记录";
     const latest = timeline[0];
     const latestTime = latest?.occurredAt ?? (latest?.localDate ? new Date(latest.localDate.replace(/-/g, "/")).getTime() : undefined);
     if (latest && latestTime !== undefined) {
-        const daysAgo = Math.floor(Math.max(0, nowTime - latestTime) / (86400 * 1000));
-        const daysDesc = daysAgo === 0 ? "今天" : daysAgo === 1 ? "昨天" : `${daysAgo}天前`;
+        const daysDesc = formatRelativeDaysDesc(latest.occurredAt, latest.localDate, nowTime) || "近期";
         const note = latest.note ? `“${latest.note.trim()}”` : "已记录互动";
         const groupDesc = latest.groupSize > 1 ? ` (${latest.groupSize}人同场)` : "";
         lastMetText = `${latest.localDate} (${daysDesc})${groupDesc} · ${note}`;
@@ -177,9 +256,27 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
             return `${dir}：${e.description}${amt}`;
         });
 
+    const relationshipCircle = [
+        relationshipLabel?.trim(),
+        person.group?.trim(),
+        orgText?.trim(),
+    ].filter(Boolean).join(" · ") || "常规人脉";
+
+    const icebreakerOpener = buildPersonalizedIcebreaker({
+        personName: person.name,
+        relationshipLabel,
+        recentInteractions,
+        topics: topicLines,
+        dietAndPreferences,
+        upcomingMilestoneText,
+        introducerName,
+    });
+
     return {
         personName: person.name,
         lastMetText,
+        recentInteractions,
+        relationshipCircle,
         statusSummary,
         originText,
         dietAndPreferences,
@@ -188,6 +285,8 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
         pendingPromises,
         topics: topicLines,
         openExchanges,
+        ...(upcomingMilestoneText ? { upcomingMilestoneText } : {}),
+        icebreakerOpener,
     };
 }
 
