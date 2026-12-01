@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import ts from "typescript";
 import type { Plugin } from "siyuan";
 
@@ -621,15 +622,57 @@ test("P2-9: 全部 P2 细节修复回归验证", async () => {
     assert.ok(uiCoordSrc.includes("disposeActiveCloseGuards()"));
 
     // 7. diary.ts 绝不无参调用 createDailyNote({})
+    const prevChunks = (globalThis as any).__LV_KIT_CHUNKS__;
+    const compassSrc = fs.readFileSync(path.join(ROOT, "public", "lv-kit-compass.js"), "utf8");
+    const compassCtx: any = {
+        console,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        Promise,
+        Error,
+        TypeError,
+        Object,
+        Array,
+        Map,
+        Set,
+        JSON,
+        Math,
+        Date,
+        RegExp,
+        Number,
+        String,
+        Boolean,
+        Symbol,
+        URL,
+        CustomEvent: class { type: string; detail: any; constructor(type: string, init?: any) { this.type = type; this.detail = init?.detail; } },
+        Event: class { type: string; constructor(type: string) { this.type = type; } },
+    };
+    compassCtx.globalThis = compassCtx;
+    compassCtx.window = compassCtx;
+    vm.createContext(compassCtx);
+    vm.runInContext(compassSrc, compassCtx);
+    (globalThis as any).__LV_KIT_CHUNKS__ = { ...(prevChunks || {}), "lv-kit-compass": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass"] };
+
+    const today = new Date();
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const todayCompact = todayKey.replace(/-/g, "");
     const dailyCalls: unknown[] = [];
     transportHandler = async (route, body) => {
         if (route === "/api/notebook/lsNotebooks") {
             return { code: 0, msg: "", data: { notebooks: [{ id: "20261125000000-open001", name: "工作本", closed: false }] } };
         }
+        if (route === "/api/notebook/getNotebookConf") {
+            return { code: 0, msg: "", data: { conf: { dailyNoteSavePath: '/daily/{{now | date "2006/01/02"}}' } } };
+        }
+        if (route === "/api/filetree/getIDsByHPath") {
+            return { code: 0, msg: "", data: [] };
+        }
         if (route === "/api/filetree/createDailyNote") {
             dailyCalls.push(body);
             if (!body.notebook) return { code: -1, msg: "Field [notebook] is required", data: null };
-            return { code: 0, msg: "", data: "20261125000000-daily01" };
+            return { code: 0, msg: "", data: `${todayCompact}000000-daily01` };
         }
         if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
         if (route === "/api/block/appendBlock" || route === "/api/block/insertBlock") {
@@ -637,14 +680,17 @@ test("P2-9: 全部 P2 细节修复回归验证", async () => {
         }
         return { code: 0, msg: "", data: null };
     };
-    const today = new Date();
-    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const diaryRes = await appendInteractionToDailyNote("20261125000000-nb00001", {
-        personDocId: "20261125000000-per0001",
-        personName: "张三",
-        localDate: todayKey,
-        note: "测试日记对齐",
-    });
-    assert.ok(diaryRes?.dailyDocId);
-    assert.ok(dailyCalls.every((c: any) => typeof c.notebook === "string" && c.notebook.length > 0), "绝不能发出无 notebook 的 createDailyNote 请求");
+    try {
+        const diaryRes = await appendInteractionToDailyNote("20261125000000-nb00001", {
+            personDocId: "20261125000000-per0001",
+            personName: "张三",
+            localDate: todayKey,
+            note: "测试日记对齐",
+        });
+        assert.ok(diaryRes?.dailyDocId);
+        assert.ok(dailyCalls.every((c: any) => typeof c.notebook === "string" && c.notebook.length > 0), "绝不能发出无 notebook 的 createDailyNote 请求");
+    } finally {
+        if (prevChunks === undefined) delete (globalThis as any).__LV_KIT_CHUNKS__;
+        else (globalThis as any).__LV_KIT_CHUNKS__ = prevChunks;
+    }
 });

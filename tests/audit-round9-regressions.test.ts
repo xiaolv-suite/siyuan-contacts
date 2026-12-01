@@ -207,38 +207,100 @@ test("P0-R9-CONTACTS-2: dumpData 返回标准对象并经 lvBackup.exportFull �
     assert.equal(dumped.schemaVersion, 1);
     assert.equal(dumped.storageKey, "lvct-migration-bundle");
 
-    // 经 lvBackup.exportFull -> restoreFull 全链路闭环
-    const offSrc = lvBackup.register("siyuan-contacts", () => srcFacade.dumpData(), (d) => srcFacade.restoreData(d));
-    let fullBundle;
+    // 灾备公共 API 现在要求罗盘私有短期授权；通过批准的 compass chunk
+    // 测试 bridge 走公开 open* API，不放宽生产 issuer，也不接受 userGesture。
+    const originalWindow = (globalThis as any).window;
+    const originalDocument = (globalThis as any).document;
+    const originalEvent = (globalThis as any).Event;
+    const testWindow: any = { __LV_KIT_CHUNKS__: {} };
+    class TestEvent { readonly isTrusted = true; }
     try {
-        fullBundle = await lvBackup.exportFull();
-    } finally {
-        offSrc();
-    }
-    assert.equal(fullBundle.failed.length, 0);
-    assert.equal(typeof fullBundle.plugins["siyuan-contacts"].data, "object");
+        (globalThis as any).Event = TestEvent;
+        (globalThis as any).window = testWindow;
+        (globalThis as any).document = {};
+        let exportSubmission: any = null;
+        let restoreSubmission: any = null;
+        let exportAuthorization: any = null;
+        let restoreAuthorization: any = null;
+        testWindow.__LV_KIT_CHUNKS__["lv-kit-compass"] = {
+            protocol: 210,
+            init: () => ({
+                exportBackupFull: async (registry: Map<string, any>) => {
+                    const plugins: Record<string, any> = {};
+                    for (const [id, entry] of registry.entries()) plugins[id] = { data: await entry.backup() };
+                    return { v: 1, ecosystem: "xiaolv", generatedAt: new Date().toISOString(), plugins, partial: false, failed: [] };
+                },
+                restoreBackupFull: async (registry: Map<string, any>, bundle: any) => {
+                    const success: string[] = [], failed: string[] = [];
+                    for (const [id, entry] of registry.entries()) {
+                        try { (await entry.restore(bundle.plugins?.[id]?.data)) ? success.push(id) : failed.push(id); }
+                        catch { failed.push(id); }
+                    }
+                    return { success, failed };
+                },
+                openEcosystemBackupExportDialog: async (issue: (event: Event) => any, submit: (auth: any) => Promise<any>) => {
+                    exportAuthorization = issue(new TestEvent() as unknown as Event);
+                    exportSubmission = await submit(exportAuthorization);
+                },
+                openEcosystemRestoreDialog: async (_issue: (event: Event) => any, submit: (bundle: any, auth: any) => Promise<any>) => {
+                    restoreAuthorization = _issue(new TestEvent() as unknown as Event);
+                    restoreSubmission = await submit(exportSubmission, restoreAuthorization);
+                },
+            }),
+        };
 
-    const offDst = lvBackup.register("siyuan-contacts", () => dstFacade.dumpData(), (d) => dstFacade.restoreData(d));
-    try {
-        const restoreRes = await lvBackup.restoreFull(fullBundle);
+        // 无授权与伪造 token / userGesture 必须被拒绝
+        await assert.rejects(() => lvBackup.exportFull(), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.exportFull({ authorization: { token: "forged-token" } }), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.exportFull({ authorization: { userGesture: true } } as any), /需要来自罗盘用户手势/);
+
+        // 经 lvBackup.openExportDialog/openRestoreDialog 公开链路完成闭环
+        const offSrc = lvBackup.register("siyuan-contacts", () => srcFacade.dumpData(), (d) => srcFacade.restoreData(d));
+        try {
+            await lvBackup.openExportDialog();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        } finally {
+            offSrc();
+        }
+        const fullBundle = exportSubmission;
+        assert.ok(fullBundle);
+        assert.equal(fullBundle.failed.length, 0);
+        assert.equal(typeof fullBundle.plugins["siyuan-contacts"].data, "object");
+        // 一次性消费：导出授权不可重复使用，也不可跨操作用于 restoreFull
+        await assert.rejects(() => lvBackup.exportFull({ authorization: exportAuthorization }), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle, { authorization: exportAuthorization }), /需要来自罗盘用户手势/);
+
+        const offDst = lvBackup.register("siyuan-contacts", () => dstFacade.dumpData(), (d) => dstFacade.restoreData(d));
+        try {
+            await lvBackup.openRestoreDialog();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        } finally {
+            offDst();
+        }
+        const restoreRes = restoreSubmission;
+        assert.ok(restoreRes);
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle, { authorization: restoreAuthorization }), /需要来自罗盘用户手势/);
         assert.deepEqual(restoreRes.failed, []);
         assert.deepEqual(restoreRes.success, ["siyuan-contacts"]);
+
+        const restoredTopics = normalizeTopicStoreForWrite(dstMemory.get(TOPICS_STORAGE_KEY));
+        assert.equal(restoredTopics.topics[docId]?.[0]?.text, "共同爱好：摄影");
+        const restoredItns = normalizeItineraryStoreForWrite(dstMemory.get(ITINERARIES_STORAGE_KEY));
+        assert.equal(restoredItns.itineraries[docId]?.[0]?.title, "年度拜访");
+
+        // restoreData 兼容字符串输入，并在坏包/失败时返回 false
+        const dstMemoryStr = new Map<string, unknown>();
+        const dstStrFacade = Object.assign(makeMemoryPlugin(dstMemoryStr), contactFacadeMethods);
+        assert.equal(await dstStrFacade.restoreData(JSON.stringify(dumped)), true);
+        assert.equal(await dstStrFacade.restoreData(""), false);
+        assert.equal(await dstStrFacade.restoreData("{bad json"), false);
+        assert.equal(await dstStrFacade.restoreData({ bad: true }), false);
     } finally {
-        offDst();
+        (globalThis as any).window = originalWindow;
+        (globalThis as any).document = originalDocument;
+        (globalThis as any).Event = originalEvent;
     }
-
-    const restoredTopics = normalizeTopicStoreForWrite(dstMemory.get(TOPICS_STORAGE_KEY));
-    assert.equal(restoredTopics.topics[docId]?.[0]?.text, "共同爱好：摄影");
-    const restoredItns = normalizeItineraryStoreForWrite(dstMemory.get(ITINERARIES_STORAGE_KEY));
-    assert.equal(restoredItns.itineraries[docId]?.[0]?.title, "年度拜访");
-
-    // restoreData 兼容字符串输入，并在坏包/失败时返回 false
-    const dstMemoryStr = new Map<string, unknown>();
-    const dstStrFacade = Object.assign(makeMemoryPlugin(dstMemoryStr), contactFacadeMethods);
-    assert.equal(await dstStrFacade.restoreData(JSON.stringify(dumped)), true);
-    assert.equal(await dstStrFacade.restoreData(""), false);
-    assert.equal(await dstStrFacade.restoreData("{bad json"), false);
-    assert.equal(await dstStrFacade.restoreData({ bad: true }), false);
 });
 
 test("P1-R9-CONTACTS-1a: 农历二月廿九/三十写 AV 计划不被公历校验抹空", () => {

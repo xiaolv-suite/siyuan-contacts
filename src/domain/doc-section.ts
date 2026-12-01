@@ -8,7 +8,7 @@ import { profileText } from "./people-profiles.ts";
 import type { FollowUpItem } from "./followups.ts";
 import type { ExchangeRecord } from "./exchanges.ts";
 import type { AnniversaryItem } from "./anniversaries.ts";
-import { escapeLinkLabel } from "./format.ts";
+import { escapeLinkLabel, escapeMarkdown } from "./format.ts";
 import { CHANNEL_TYPE_MAP, type ChannelType, type ContactChannel } from "./person-channels.ts";
 import { getCategoryMeta, newSocialPreferenceId, type PersonSocialPreferenceItem, type SocialPreferenceCategory } from "./social-preferences.ts";
 import { newPromiseId, type PersonPromiseItem, type PromiseDirection } from "./promises.ts";
@@ -64,6 +64,7 @@ export interface ProfileSectionDetails {
         relation?: string;
         name: string;
         linkedDocId?: string;
+        note?: string;
     }[];
     locations?: ContactLocations | null;
 }
@@ -117,10 +118,11 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
         };
         const kinItems = details.kinships.map((k) => {
             const rel = k.relation || k.relationLabel || (k.role && roleLabels[k.role]) || "亲属";
-            if (k.linkedDocId) {
-                return `${rel} ((${k.linkedDocId} '${escapeLinkLabel(k.name)}'))`;
-            }
-            return `${rel} ${escapeLinkLabel(k.name)}`;
+            const note = typeof k.note === "string" ? k.note.replace(/[\r\n]+/g, " ").trim() : "";
+            const target = k.linkedDocId
+                ? `((${k.linkedDocId} '${escapeLinkLabel(k.name)}'))`
+                : escapeLinkLabel(k.name);
+            return `${rel} ${target}${note ? `：${escapeMarkdown(note)}` : ""}`;
         });
         lines.push(`- **家庭亲属**：${kinItems.join(" · ")}`);
     }

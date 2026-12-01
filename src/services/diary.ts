@@ -14,43 +14,154 @@ import {
     setBlockAttrs,
     updateBlockMd,
 } from "../api/blocks";
-import { createDailyNote, listNotebooks, querySql } from "../api/client";
+import { createDailyNote, KernelPermissionError, KernelResponseError, listNotebooks, querySql } from "../api/client";
 import { buildDailyNoteInteractionMarkdown, buildDailyNoteOccasionMarkdown, buildDailyNoteFollowUpTaskMarkdown, type DiaryFollowUpTaskInput } from "../domain/diary-sync.ts";
 import type { InteractionType } from "../domain/interactions.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
-import { buildXiaolvLifeLogAttrs, ensureXiaolvDiaryZone, findTodayDailyNoteDocId, resolveDailyNotebookId } from "../libs/lv-notice-kit";
+import {
+    buildXiaolvLifeLogAttrs,
+    ensureXiaolvDiaryZone,
+    findOrCreateTodayDailyNoteDocId,
+    findTodayDailyNoteProbe,
+    resolveDailyNotebookId,
+    withDailyNoteLock,
+} from "../libs/lv-notice-kit";
 
-async function resolveSafeDailyNotebookId(fallbackNb?: string): Promise<string> {
-    try {
-        const resolved = await resolveDailyNotebookId();
-        if (resolved) return resolved;
-    } catch { /* ignore */ }
-    if (fallbackNb?.trim()) return fallbackNb.trim();
-    try {
-        const notebooks = await listNotebooks();
-        const openNb = notebooks.find((nb) => !nb.closed && nb.id?.trim());
-        if (openNb?.id) return openNb.id.trim();
-    } catch { /* ignore */ }
-    return "";
+const ECOSYSTEM_EXACT_NAMES = new Set([
+    "管家", "人脉", "题库", "闪卡", "拾遗", "打卡", "常用", "雷切",
+    "小驴", "小驴管家", "小驴人脉", "小驴题库", "小驴闪卡", "小驴拾遗", "小驴打卡", "小驴常用", "小驴雷切", "小驴生态", "小驴空间", "小驴笔记本",
+    "siyuan-home", "siyuan-contacts", "siyuan-glean", "siyuan-exam", "siyuan-checkin", "siyuan-cards", "siyuan-lv-cards", "siyuan-speed-switch",
+    "xiaolv-common", "lv-cards", "lvcommon", "lv-common", "speed-switch", "xiaolv",
+]);
+const ECOSYSTEM_BRAND_EXACT_RE = /^小驴(?:管家|人脉|题库|闪卡|拾遗|打卡|常用|雷切|生态|空间|笔记本)(?:专属本|专用本|笔记本|空间)?$/;
+const ECOSYSTEM_ID_TOKEN_RE = /(?:^|[\s._/-])(?:xiaolv|lv-cards|lvcommon|lv-common|speed-switch|siyuan-home|siyuan-contacts|siyuan-glean|siyuan-exam|siyuan-checkin|siyuan-cards|siyuan-lv-cards|siyuan-speed-switch)(?:$|[\s._/-])/i;
+
+export function isEcosystemNotebookName(name?: string): boolean {
+    const raw = String(name || "").trim();
+    if (!raw) return false;
+    const stripped = raw
+        .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s·•\-_:：]+|[\p{Extended_Pictographic}\uFE0F\u200D\s·•\-_:：]+$/gu, "")
+        .trim();
+    if (!stripped) return false;
+    const lower = stripped.toLowerCase();
+    if (ECOSYSTEM_EXACT_NAMES.has(lower)) return true;
+    if (ECOSYSTEM_BRAND_EXACT_RE.test(stripped)) return true;
+    if (ECOSYSTEM_ID_TOKEN_RE.test(stripped)) return true;
+    return false;
 }
 
-async function createDailyNoteWithValidNotebook(primaryNb: string, fallbackNb?: string): Promise<string> {
-    const candidates: string[] = [];
-    if (primaryNb.trim()) candidates.push(primaryNb.trim());
-    if (fallbackNb?.trim() && !candidates.includes(fallbackNb.trim())) candidates.push(fallbackNb.trim());
+/**
+ * 解析并校验合法的非生态日记本 ID：
+ * 彻底委托共享 lv-kit resolveDailyNotebookId，严禁回落人脉专属本（settings.notebookId）或任意 openNb[0]；
+ * 若未命中或命中已关闭/生态专属笔记本，严格 fail-closed 返回空串。
+ */
+async function resolveSafeDailyNotebookId(_contactsNotebookId?: string): Promise<string> {
+    let resolved = "";
+    try {
+        resolved = (await resolveDailyNotebookId(diaryZoneKernelPost))?.trim() || "";
+    } catch {
+        return "";
+    }
+    if (!resolved) return "";
     try {
         const notebooks = await listNotebooks();
-        for (const nb of notebooks) {
-            if (!nb.closed && nb.id?.trim() && !candidates.includes(nb.id.trim())) {
-                candidates.push(nb.id.trim());
-            }
+        const matched = notebooks.find((nb) => nb.id?.trim() === resolved);
+        if (!matched || matched.closed || isEcosystemNotebookName(matched.name)) {
+            return "";
         }
-    } catch { /* ignore */ }
-    for (const nbId of candidates) {
-        const created = await createDailyNote(nbId).catch(() => "");
-        if (created) return created;
+        return matched.id.trim();
+    } catch {
+        return "";
     }
-    return "";
+}
+
+export class DailyNoteCreateUnknownError extends Error {
+    constructor(readonly notebookId: string, readonly date: string, options?: ErrorOptions) {
+        super(`日记创建结果未知（${date}）；已停止写入，请先检查目标笔记本后再重试`, options);
+        this.name = "DailyNoteCreateUnknownError";
+    }
+}
+
+/**
+ * 明确的内核拒绝可以返回失败；transport、timeout、abort、protocol/decode 等未知结果
+ * 须交由共享 lv-kit 同本只读回查恢复，若仍未确认则抛出 DailyNoteCreateUnknownError。
+ */
+function isDefiniteDailyNoteCreateRejection(error: unknown): boolean {
+    if (error instanceof KernelPermissionError) return true;
+    if (!(error instanceof KernelResponseError)) return false;
+    const message = error.responseMessage ?? error.message;
+    // 只有明确的鉴权/参数/目标状态拒绝才可在未读回前直接失败；
+    // 数据库、内部错误和未知 code 仍可能发生在提交之后，必须同本回查。
+    return /field|parameter|argument|required|invalid|malformed|notebook.*(?:closed|not found|does not exist)|参数|必填|无效|非法|不存在|已关闭/i.test(message);
+}
+
+async function resolveOrCreateDailyNoteDocId(targetNb: string, dateStr: string): Promise<string | null> {
+    const todayStr = toLocalDateKey(new Date());
+    if (dateStr !== todayStr) {
+        const historicalDoc = await findDailyNoteDocument(targetNb, dateStr);
+        return historicalDoc?.docId || null;
+    }
+
+    return withDailyNoteLock(`siyuan-contacts:daily:${targetNb}:${dateStr}`, async () => {
+        let unknownCreateError: unknown = null;
+        const postFn = async (
+            endpoint: string,
+            payload: Record<string, unknown>,
+        ): Promise<{ code: number; msg?: string; data?: any }> => {
+            if (endpoint === "/api/filetree/createDailyNote") {
+                const requestedNb = typeof payload?.notebook === "string" ? payload.notebook.trim() : "";
+                if (!requestedNb || requestedNb !== targetNb) {
+                    return { code: -1, msg: "目标日记本未核实，拒绝创建" };
+                }
+                try {
+                    const createdId = await createDailyNote(targetNb);
+                    return { code: 0, data: { id: createdId } };
+                } catch (error) {
+                    if (!isDefiniteDailyNoteCreateRejection(error)) {
+                        unknownCreateError = error;
+                    }
+                    return {
+                        code: error instanceof KernelResponseError || error instanceof KernelPermissionError
+                            ? (error.code ?? -1)
+                            : -1,
+                        msg: error instanceof Error ? error.message : String(error),
+                    };
+                }
+            }
+            return diaryZoneKernelPost(endpoint, payload);
+        };
+
+        const probe = await findTodayDailyNoteProbe(targetNb, {
+            postFn,
+            strictNotebook: true,
+            strictSprig: true,
+        });
+        if (probe.status === "found") {
+            return probe.docId || null;
+        }
+        if (probe.status === "unknown") {
+            return null;
+        }
+        if (probe.notebookId !== targetNb || probe.ymd !== dateStr) {
+            return null;
+        }
+
+        const createdDocId = await findOrCreateTodayDailyNoteDocId(probe.notebookId, {
+            postFn,
+            expectedNotebookId: probe.notebookId,
+            expectedYmd: probe.ymd,
+            strictNotebook: true,
+            strictSprig: true,
+            skipPreLockProbe: true,
+        });
+        if (createdDocId) {
+            return createdDocId;
+        }
+        if (unknownCreateError) {
+            throw new DailyNoteCreateUnknownError(probe.notebookId, dateStr, { cause: unknownCreateError });
+        }
+        return null;
+    });
 }
 
 export interface AppendInteractionToDailyNoteInput {
@@ -69,30 +180,10 @@ export async function appendInteractionToDailyNote(
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.personDocId || !input.localDate) return null;
-    
-    try {
-        let dailyDoc = await findDailyNoteDocument(targetNb, input.localDate);
-        const todayStr = toLocalDateKey(new Date());
-        
-        // 若当天日记尚未生成且属于今天的互动，优先多级查找全库日记正身，最后才兜底创建
-        if (!dailyDoc && input.localDate === todayStr) {
-            try {
-                const foundToday = await findTodayDailyNoteDocId(targetNb);
-                if (foundToday) {
-                    dailyDoc = { docId: foundToday, hpath: "" };
-                } else {
-                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
-                    if (createdDocId) {
-                        await flushBlockIndex();
-                        dailyDoc = (await findDailyNoteDocument(targetNb, input.localDate)) ?? { docId: createdDocId, hpath: "" };
-                    }
-                }
-            } catch {
-                // 部分旧版本或特定只读模式可能不支持 createDailyNote，静默容错
-            }
-        }
 
-        if (!dailyDoc?.docId) return null;
+    try {
+        const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.localDate);
+        if (!dailyDocId) return null;
 
         // 提取时分秒用于更精准的日记流水展示
         let occurredTimeStr: string | undefined;
@@ -114,10 +205,10 @@ export async function appendInteractionToDailyNote(
 
         let blockId = "";
         try {
-            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
-            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+            const zone = await ensureXiaolvDiaryZone(dailyDocId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDocId, markdown);
         } catch {
-            blockId = await appendBlockMd(dailyDoc.docId, markdown);
+            blockId = await appendBlockMd(dailyDocId, markdown);
         }
         const unifiedAttrs = buildXiaolvLifeLogAttrs({
             date: input.localDate,
@@ -136,8 +227,9 @@ export async function appendInteractionToDailyNote(
             ...(input.eventId ? { "custom-lvct-event-id": input.eventId } : {}),
         }).catch(() => {});
         await flushBlockIndex();
-        return { dailyDocId: dailyDoc.docId, blockId };
+        return { dailyDocId, blockId };
     } catch (err) {
+        if (err instanceof DailyNoteCreateUnknownError) throw err;
         console.warn("[LvContacts] 追加互动到思源日记未完成（非阻塞）：", err);
         return null;
     }
@@ -159,27 +251,8 @@ export async function appendOccasionToDailyNote(
     if (!targetNb || !input.title || !input.date) return null;
 
     try {
-        let dailyDoc = await findDailyNoteDocument(targetNb, input.date);
-        const todayStr = toLocalDateKey(new Date());
-
-        if (!dailyDoc && input.date === todayStr) {
-            try {
-                const foundToday = await findTodayDailyNoteDocId(targetNb);
-                if (foundToday) {
-                    dailyDoc = { docId: foundToday, hpath: "" };
-                } else {
-                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
-                    if (createdDocId) {
-                        await flushBlockIndex();
-                        dailyDoc = (await findDailyNoteDocument(targetNb, input.date)) ?? { docId: createdDocId, hpath: "" };
-                    }
-                }
-            } catch {
-                // 忽略非阻塞错误
-            }
-        }
-
-        if (!dailyDoc?.docId) return null;
+        const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.date);
+        if (!dailyDocId) return null;
 
         const markdown = buildDailyNoteOccasionMarkdown({
             title: input.title,
@@ -191,10 +264,10 @@ export async function appendOccasionToDailyNote(
 
         let blockId = "";
         try {
-            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
-            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+            const zone = await ensureXiaolvDiaryZone(dailyDocId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDocId, markdown);
         } catch {
-            blockId = await appendBlockMd(dailyDoc.docId, markdown);
+            blockId = await appendBlockMd(dailyDocId, markdown);
         }
         const unifiedAttrs = buildXiaolvLifeLogAttrs({
             date: input.date,
@@ -205,8 +278,9 @@ export async function appendOccasionToDailyNote(
         });
         await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
         await flushBlockIndex();
-        return { dailyDocId: dailyDoc.docId, blockId };
+        return { dailyDocId, blockId };
     } catch (err) {
+        if (err instanceof DailyNoteCreateUnknownError) throw err;
         console.warn("[LvContacts] 追加多人活动到思源日记未完成（非阻塞）：", err);
         return null;
     }
@@ -224,35 +298,16 @@ export async function appendFollowUpToDailyNote(
     if (!targetNb || !input.personDocId || !input.dueDate) return null;
 
     try {
-        let dailyDoc = await findDailyNoteDocument(targetNb, input.dueDate);
-        const todayStr = toLocalDateKey(new Date());
-
-        if (!dailyDoc && input.dueDate === todayStr) {
-            try {
-                const foundToday = await findTodayDailyNoteDocId(targetNb);
-                if (foundToday) {
-                    dailyDoc = { docId: foundToday, hpath: "" };
-                } else {
-                    const createdDocId = await createDailyNoteWithValidNotebook(targetNb, notebookId);
-                    if (createdDocId) {
-                        await flushBlockIndex();
-                        dailyDoc = (await findDailyNoteDocument(targetNb, input.dueDate)) ?? { docId: createdDocId, hpath: "" };
-                    }
-                }
-            } catch (error) {
-                console.warn("[LvContacts] 创建今日日记文档失败：", error);
-            }
-        }
-
-        if (!dailyDoc?.docId) return null;
+        const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.dueDate);
+        if (!dailyDocId) return null;
 
         const markdown = buildDailyNoteFollowUpTaskMarkdown(input);
         let blockId = "";
         try {
-            const zone = await ensureXiaolvDiaryZone(dailyDoc.docId, { postFn: diaryZoneKernelPost });
-            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDoc.docId, markdown);
+            const zone = await ensureXiaolvDiaryZone(dailyDocId, { postFn: diaryZoneKernelPost });
+            blockId = await insertBlockAfterMd(zone.anchorBlockId, dailyDocId, markdown);
         } catch {
-            blockId = await appendBlockMd(dailyDoc.docId, markdown);
+            blockId = await appendBlockMd(dailyDocId, markdown);
         }
         const unifiedAttrs = buildXiaolvLifeLogAttrs({
             date: input.dueDate,
@@ -266,8 +321,9 @@ export async function appendFollowUpToDailyNote(
         });
         await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
         await flushBlockIndex();
-        return { dailyDocId: dailyDoc.docId, blockId };
+        return { dailyDocId, blockId };
     } catch (err) {
+        if (err instanceof DailyNoteCreateUnknownError) throw err;
         console.warn("[LvContacts] 追加跟进待办到思源日记未完成（非阻塞）：", err);
         return null;
     }

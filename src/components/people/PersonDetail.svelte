@@ -292,7 +292,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             personDocId: string,
             note?: string,
             type?: import("../../domain/interactions").InteractionType,
-            options?: { occurredAt?: number; source?: import("../../domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean },
+            options?: { occurredAt?: number; source?: import("../../domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
         ) => Promise<void>;
         onDeleteInteraction?: (personDocId: string, eventId: string) => Promise<void>;
         onAmendInteraction?: (personDocId: string, eventId: string, amendment: import("../../domain/interactions").InteractionAmendment) => Promise<void>;
@@ -2636,6 +2636,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 occurredAt,
                 source: "diary",
                 externalRef: `block:${item.blockId}`,
+                skipDailyNoteSync: true,
             });
             convertedBlockIds = [...convertedBlockIds, item.blockId];
             editingBacklink = null;
@@ -2667,6 +2668,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     source: "diary",
                     externalRef: `block:${item.blockId}`,
                     skipDocSync: true,
+                    skipDailyNoteSync: true,
                 });
                 newlyConverted.push(item.blockId);
             }
@@ -2694,6 +2696,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 occurredAt: timeInfo.occurredAt,
                 source: "diary",
                 externalRef: `block:${item.blockId}`,
+                skipDailyNoteSync: true,
             });
             convertedBlockIds = [...convertedBlockIds, item.blockId];
             await loadInsights();

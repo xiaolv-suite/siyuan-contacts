@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.11.1** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.11.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.0** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.0) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,16 +19,15 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.11.1 (2026-11-30 Ecosystem v4.1 CalVer Milestone)
+## 🚀 What's New in v2026.12.0 (2026-12-01 Safety Hemostasis & Kit Consistency Release)
 
-> All 8 Xiaolv ecosystem plugins adopt unified `YYYY.M.N` calendar versioning starting from this release.
-
-- **Frequent Region Pinning & Dual Resident/Hometown Filters**: Pins top 5 frequent provinces/cities/districts in `RegionPicker` and adds side-by-side "Same City" & "Hometown" quick filters in `PersonDetail` and `PeopleView`;
-- **P1 Safety Closure + Incremental Graph & Mobile Icebreaker Card**: Cleared P1 write/boundary safety gaps, added incremental relation graph updates, and shipped mobile 30-second pre-meeting icebreaker cards;
-- **v4.1 Shared `lv-kit` Upgrade**: Synced `openExternalUrl` `http/https` allowlist & global unmount, AI router relative-path gate, and v4.1 kit hardening while keeping `disabledInPublish: false` and zero `:has(`.
+- **P1 Block, Selection, Diary & UI Safety Hardening**: Hardened write concurrency, selection resolution, and boundary guards across `api/blocks.ts`, `doc-section.ts`, `selection-resolver.ts`, `contact-facade-methods.ts`, `diary.ts`, `ui-coordinator.ts`, and `PersonDetail`/`QuickRecordDialog`;
+- **Shared `lv-kit` Alignment**: Synced `lv-kit-compass.js` (`listOpenNotebooksStrict` fail-closed notebook probe), `lv-kit-reconcile.js`, `lv-notice-kit.ts`, and `lv-ai-router.ts` while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v0.7.21 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v2026.11.1 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v2026.11.1**: Ecosystem v4.1 CalVer milestone — frequent region pinning, resident/hometown quick filters, P1 safety closure, incremental relation graph, and mobile icebreaker cards.
 
 - **v0.7.21**: v4.0.1 shared `lv-kit` disk persistence, `make-superblock-card` catalog entry, and People/Map top toolbar UI polish.
 

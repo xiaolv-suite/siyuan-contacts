@@ -322,3 +322,21 @@ test("buildFactsSectionMarkdown & parseFactsSectionMarkdown：谈资与事实画
     assert.equal(parsedTaboo[0].isTaboo, true);
     assert.equal(parsedTaboo[0].text, "花生严重过敏");
 });
+
+
+test("profileSectionMarkdown projects kinship notes as plain text without breaking the controlled block", () => {
+    const person: ContactSummary = {
+        docId: "20261023000000-doc001", itemId: "item-001", name: "张三",
+        phone: "", wechat: "", email: "", website: "", birthday: "", isLunar: false,
+        group: "", tags: [], relatedItemIds: [],
+    };
+    const details = {
+        kinships: [
+            { role: "spouse", name: "王小红", linkedDocId: "20261002000000-wife001", note: "饮食偏好 [素食]\\保持\n重要：不要展开" },
+        ],
+    };
+    const md = profileSectionMarkdown(person, details);
+    assert.ok(md.includes("饮食偏好 \\[素食\\]\\\\保持 重要：不要展开"));
+    assert.ok(!md.includes("\n重要：不要展开"), "newlines in user notes must stay within the controlled list item");
+    assert.equal(profileSectionMarkdown(person, { kinships: [] }), "");
+});

@@ -107,3 +107,17 @@ test("kinship domain：防御自身自引用 linkedDocId", () => {
     assert.equal(norm.kinships["doc-self"][0].linkedDocId, undefined, "指向自身的 linkedDocId 必须被自动剥离，防止成环与自引用");
     assert.equal(norm.kinships["doc-self"][1].linkedDocId, "doc-other", "指向第三方的 linkedDocId 正常保留");
 });
+
+
+test("kinship notes survive normalization round-trip and can be deleted", async () => {
+    const raw = {
+        schemaVersion: 1,
+        kinships: { "20261023000000-doc001": [{
+            id: "kin-note-1", personDocId: "20261023000000-doc001", role: "relative",
+            name: "王阿姨", note: "手术后忌辛辣\\并需复诊\n带检查单", createdAt: 1000,
+        }] },
+    };
+    const normalized = normalizeKinshipStoreForWrite(normalizeKinshipStore(raw));
+    assert.equal(normalized.kinships["20261023000000-doc001"]?.[0]?.note, raw.kinships["20261023000000-doc001"][0].note);
+    assert.deepEqual(removeKinshipFromStore(normalized, "20261023000000-doc001", "kin-note-1").kinships, {});
+});

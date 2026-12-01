@@ -23,7 +23,8 @@ import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
 import { matchesContactQuery, findMatchedKinshipMembers } from "../domain/contact-search";
 import type { WorkbenchView } from "../types";
-import { buildSelectionInteractionPayload, restoreFocusToEditor } from "../domain/selection-resolver";
+import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
+import { inspectSelectionSourceContext } from "../api/blocks";
 import CaptureDialog from "../components/capture/CaptureDialog.svelte";
 import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
 import QuickFillDialog from "../components/people/QuickFillDialog.svelte";
@@ -335,6 +336,18 @@ export const uiCoordinatorMethods = {
                             blockId: payload.blockId,
                             occurredAt,
                         });
+                        const sourceCtx = await inspectSelectionSourceContext(
+                            payloadData.blockId,
+                            payloadData.personDocId,
+                            args.rootId,
+                            payload.person.name,
+                        ).catch(() => ({ isDailyNoteDoc: false, isBacklinkBlock: false }));
+                        const skipDailyNoteSync = shouldSkipDailyNoteSyncForSelection({
+                            isDailyNoteDoc: sourceCtx.isDailyNoteDoc,
+                            isBacklinkBlock: sourceCtx.isBacklinkBlock,
+                            sourceText: args.rawText,
+                            personDocId: payloadData.personDocId,
+                        });
 
                         await this.recordInteraction(
                             payloadData.personDocId,
@@ -344,6 +357,7 @@ export const uiCoordinatorMethods = {
                                 occurredAt: payloadData.occurredAt,
                                 externalRef: payloadData.externalRef,
                                 source: "manual",
+                                ...(skipDailyNoteSync ? { skipDailyNoteSync: true } : {}),
                             },
                         );
 

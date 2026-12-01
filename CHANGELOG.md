@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## v2026.12.0 - 2026-12-01
+
+### 生态 2026.12.0 安全止血与底座一致性升级 · P1 写盘/选区/归档止血加固与严格闭库拦截
+> 承接 `v2026.11.1` 统一日历版本序列，全生态 8 款插件同步晋级 `2026.12.0`。
+
+- **P1 块/选区/日记与界面止血加固**：加固 `api/blocks.ts`、`doc-section.ts`、`selection-resolver.ts`、`contact-facade-methods.ts`、`diary.ts`、`ui-coordinator.ts` 与 `PersonDetail.svelte`/`QuickRecordDialog.svelte` 并发写盘、选区解析与边界容错；
+- **全生态 `lv-kit` 底座同步**：同步 `lv-kit-compass.js`（`listOpenNotebooksStrict` 严格 Fail-Closed 闭库拦截）、`lv-kit-reconcile.js`、`lv-notice-kit.ts` 与 `lv-ai-router.ts`，保持 `disabledInPublish: false` 与 0 `:has(`。
+
 ## v2026.11.1 - 2026-11-30
 
 ### 生态 v4.1 统一日历版本里程碑 · 高频地区置顶与同城/同乡双入口、P1 安全补齐、增量图谱与移动端破冰卡

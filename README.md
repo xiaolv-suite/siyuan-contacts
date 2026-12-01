@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.11.1** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.0** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,16 +25,15 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.11.1 · 2026-11-30 生态 v4.1 统一日历版）
+## 🚀 本次更新要点（v2026.12.0 · 2026-12-01 安全止血与底座一致性版）
 
-> 全生态 8 款插件自本版起统一启用 `YYYY.M.N` 日历版本号。
-
-- **高频地区置顶与「同城 / 同乡」双入口**：支持按常住地与老家实时频次置顶 Top 5 省/市/区县，详情页并排提供「同城人脉 / 同乡人脉」一键筛选；
-- **P1 安全清零 + 增量图谱与移动端破冰卡**：补齐写盘并发与边界安全防护，关系图谱支持增量更新，移动端新增会前 30 秒破冰快览卡；
-- **全生态 `lv-kit` v4.1 底座同步**：同步 `openExternalUrl` `http/https` 白名单与去全局挂载、AI 路由路径闸门及底座防重入加固，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **P1 块/选区/日记与界面止血加固**：加固 `api/blocks.ts`、`doc-section.ts`、`selection-resolver.ts`、`contact-facade-methods.ts`、`diary.ts`、`ui-coordinator.ts` 与 `PersonDetail`/`QuickRecordDialog` 并发写盘、选区解析与边界容错；
+- **全生态 `lv-kit` 底座同步**：同步 `lv-kit-compass.js`（`listOpenNotebooksStrict` 严格 Fail-Closed 闭库拦截）、`lv-kit-reconcile.js`、`lv-notice-kit.ts` 与 `lv-ai-router.ts`，保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v0.7.21 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v2026.11.1 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v2026.11.1**：生态 v4.1 统一日历版本里程碑 · 高频地区置顶与「同城 / 同乡」双入口、P1 安全补齐、增量关系图谱与移动端会前破冰卡。
 
 - **v0.7.21**：v4.0.1 底座开关思源磁盘持久化、块助手上架「超级块制卡」与联系人/地图顶部工具栏 UI 精修。
 

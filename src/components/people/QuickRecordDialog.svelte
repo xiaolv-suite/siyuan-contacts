@@ -13,7 +13,7 @@
     import { recordInteractionWithResult, deleteInteraction } from "../../data/interactions";
     import { syncInteractionDocSection, loadPersonFactsFromDoc, savePersonFactsToDoc } from "../../services/doc-section";
     import type { FactCategory, PersonFactItem } from "../../domain/doc-section";
-    import { appendInteractionToDailyNote, removeDailyNoteInteractionByEventId } from "../../services/diary";
+    import { appendInteractionToDailyNote, DailyNoteCreateUnknownError, removeDailyNoteInteractionByEventId } from "../../services/diary";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
@@ -113,7 +113,11 @@
                         note: note.trim() || undefined,
                         occurredAt,
                     });
-                    appendDiaryPromise.catch(() => {});
+                    appendDiaryPromise.catch((error) => {
+                        if (error instanceof DailyNoteCreateUnknownError) {
+                            lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录", level: "warn" });
+                        }
+                    });
                 }
 
                 // 标准库 v1.6.0：capsule 不承载动作按钮，撤销确认改由紧凑卡片承载

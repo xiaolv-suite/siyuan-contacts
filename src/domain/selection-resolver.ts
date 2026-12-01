@@ -111,7 +111,25 @@ export function buildSelectionInteractionPayload(params: {
 }
 
 /**
- * 5. 焦点交还编辑器（原元素若在 DOM 则聚焦，若不在则回落至 protyle）
+ * 5. 判定划词转互动是否应默认跳过写回当日日记（避免把已有日记或已有反链笔记块重复抄写进日记）
+ */
+export function shouldSkipDailyNoteSyncForSelection(params: {
+    isDailyNoteDoc?: boolean;
+    isBacklinkBlock?: boolean;
+    sourceText?: string;
+    personDocId?: string;
+}): boolean {
+    if (params.isDailyNoteDoc || params.isBacklinkBlock) return true;
+    const text = params.sourceText ?? "";
+    const docId = params.personDocId?.trim();
+    if (docId && (text.includes(`((${docId}`) || text.includes(`siyuan://blocks/${docId}`))) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * 6. 焦点交还编辑器（原元素若在 DOM 则聚焦，若不在则回落至 protyle）
  */
 export function restoreFocusToEditor(
     previousActive: HTMLElement | null,

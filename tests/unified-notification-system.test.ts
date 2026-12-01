@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 if (typeof (globalThis as any).require !== "function") {
     (globalThis as any).require = createRequire(import.meta.url);
 }
-import { lvNotify, lvTicker, withDocLock, lvAi, lvActivity, lvBackup, lvEcosystem, lvLaunchpad, lvOmnisearch, showMessage } from "../src/libs/lv-notice-kit.ts";
+import { lvNotify, lvTicker, withDocLock, lvAi, lvActivity, lvBackup, lvEcosystem, lvLaunchpad, lvOmnisearch, showMessage, loadLvKitChunk } from "../src/libs/lv-notice-kit.ts";
 import { recordInteractionWithResult } from "../src/data/interactions.ts";
 
 function createMockDom() {
@@ -391,18 +395,21 @@ test("后台主时钟：lvTicker 支持按周期与每小时整点巡检订阅�
 });
 
 test("统一 AI 网关：lvAi 配置共享与结构化提炼对话调用", async () => {
-    lvAi.setConfig({
-        endpoint: "https://api.example.com/v1",
-        apiKey: "sk-test-token",
-        model: "deepseek-chat",
-    });
-    const cfg = lvAi.getConfig();
-    assert.equal(cfg?.apiKey, "sk-test-token");
-    assert.equal(cfg?.model, "deepseek-chat");
-
+    const { win, doc, storage } = createMockDom();
+    const originalWindow = globalThis.window;
+    const originalDoc = globalThis.document;
+    const originalStorage = globalThis.localStorage;
     const originalFetch = globalThis.fetch;
+    (globalThis as any).window = win;
+    (globalThis as any).document = undefined;
+    (globalThis as any).localStorage = storage;
+    (win as any).saveTier2SecretToHost = async () => ({ ok: true });
+    let fetchCalls = 0;
     try {
         (globalThis as any).fetch = async (url: string, opts: any) => {
+            fetchCalls++;
+            assert.equal(url, "https://api.example.com/v1/chat/completions");
+            assert.equal(opts.headers?.Authorization ?? opts.headers?.authorization, "Bearer sk-test-token");
             const body = JSON.parse(opts.body);
             assert.equal(body.model, "deepseek-chat");
             assert.equal(body.messages[0].role, "user");
@@ -416,14 +423,73 @@ test("统一 AI 网关：lvAi 配置共享与结构化提炼对话调用", async
             };
         };
 
+        lvAi.setConfig({
+            endpoint: "https://api.example.com/v1",
+            apiKey: "sk-test-token",
+            model: "deepseek-chat",
+        });
+        await lvAi.waitForLegacyMigration();
+        const cfg = lvAi.getConfig();
+        assert.equal(cfg?.apiKey, undefined, "shared API keys must not be exposed back through config");
+        assert.equal(cfg?.hasSecret, true);
+        assert.equal(cfg?.model, "deepseek-chat");
+
+        // 缺 chunk 与未批准 chunk 名必须严格 fail-closed，不发请求
+        await assert.rejects(
+            () => lvAi.chat({ source: "人脉", messages: [{ role: "user", content: "missing chunk" }] }),
+            /\[LvKitChunk\] Unable to load chunk "lv-kit-ai-hub"/
+        );
+        await assert.rejects(
+            () => loadLvKitChunk("../evil-chunk"),
+            /\[LvKitChunk\] rejected chunk source/
+        );
+        assert.equal(fetchCalls, 0);
+
+        // DOM 模式下若脚本加载失败，也必须 fail-closed（不缓存失败 Promise，也不发请求）
+        let scriptLoadMode: "fail" | "approved" = "fail";
+        let loadedScriptSrc = "";
+        const testDir = path.dirname(fileURLToPath(import.meta.url));
+        const approvedAiHubPath = path.resolve(testDir, "../public/lv-kit-ai-hub.js");
+        doc.head = {
+            appendChild(el: any) {
+                if (el?.tagName === "SCRIPT" && el.id === "lv-kit-chunk-lv-kit-ai-hub") {
+                    loadedScriptSrc = String(el.src || "");
+                    if (scriptLoadMode === "fail") {
+                        queueMicrotask(() => el.onerror?.());
+                    } else {
+                        const chunkSource = fs.readFileSync(approvedAiHubPath, "utf8");
+                        vm.runInNewContext(chunkSource, { window: win, globalThis: win }, { filename: approvedAiHubPath });
+                        queueMicrotask(() => el.onload?.());
+                    }
+                }
+                return el;
+            },
+        };
+        (globalThis as any).document = doc;
+
+        await assert.rejects(
+            () => lvAi.chat({ source: "人脉", messages: [{ role: "user", content: "script load failed" }] }),
+            /Failed script: \.\/lv-kit-ai-hub\.js/
+        );
+        assert.equal(loadedScriptSrc, "./lv-kit-ai-hub.js");
+        assert.equal(fetchCalls, 0);
+
+        // Approved chunk fixture: load the real public/lv-kit-ai-hub.js asset through
+        // the production script loader & chunk source gate without weakening either.
+        scriptLoadMode = "approved";
         const res = await lvAi.chat({
             source: "人脉",
             messages: [{ role: "user", content: "请分析这条名片文本" }],
         });
         assert.equal(res.content, "提炼联系人：李总 13800000000");
+        assert.equal(res.model, "deepseek-chat");
         assert.equal(res.totalTokens, 35);
+        assert.equal(fetchCalls, 1);
     } finally {
         (globalThis as any).fetch = originalFetch;
+        (globalThis as any).window = originalWindow;
+        (globalThis as any).document = originalDoc;
+        (globalThis as any).localStorage = originalStorage;
     }
 });
 
@@ -458,8 +524,53 @@ test("全生态灾备切面：lvBackup 支持注册、导出全生态联合备�
     const { win } = createMockDom();
     const originalWindow = globalThis.window;
     const originalDoc = globalThis.document;
+    const originalEvent = (globalThis as any).Event;
     (globalThis as any).document = { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), body: { appendChild() {} }, head: { appendChild() {} }, getElementById: () => null, querySelector: () => null };
     (globalThis as any).window = win;
+
+    // 生产授权只接受由罗盘 UI 私有 bridge 注入的短期 token。
+    // 这里通过批准的 compass chunk 注册测试桩走同一公开 open* API；
+    // TestEvent 的 isTrusted 仅是 Node 桩，不能代表真实浏览器 trusted click。
+    class TestEvent { readonly isTrusted = true; }
+    (globalThis as any).Event = TestEvent;
+    let exportSubmission: any = null;
+    let restoreSubmission: any = null;
+    let exportAuthorization: any = null;
+    let restoreAuthorization: any = null;
+    let chunkInitCalled = false;
+    let openExportCalled = false;
+    (win as any).__LV_KIT_CHUNKS__ = {
+        "lv-kit-compass": {
+            protocol: 210,
+            init: () => {
+                chunkInitCalled = true;
+                return {
+                exportBackupFull: async (registry: Map<string, any>) => {
+                    const plugins: Record<string, any> = {};
+                    for (const [id, entry] of registry.entries()) plugins[id] = { data: await entry.backup() };
+                    return { v: 1, ecosystem: "xiaolv", generatedAt: new Date().toISOString(), plugins };
+                },
+                restoreBackupFull: async (registry: Map<string, any>, bundle: any) => {
+                    const success: string[] = [], failed: string[] = [];
+                    for (const [id, entry] of registry.entries()) {
+                        try { (await entry.restore(bundle.plugins?.[id]?.data)) ? success.push(id) : failed.push(id); }
+                        catch { failed.push(id); }
+                    }
+                    return { success, failed };
+                },
+                openEcosystemBackupExportDialog: async (issue: (event: Event) => any, submit: (auth: any) => Promise<any>) => {
+                    openExportCalled = true;
+                    exportAuthorization = issue(new TestEvent() as unknown as Event);
+                    exportSubmission = await submit(exportAuthorization);
+                },
+                openEcosystemRestoreDialog: async (_issue: (event: Event) => any, submit: (bundle: any, auth: any) => Promise<any>) => {
+                    restoreAuthorization = _issue(new TestEvent() as unknown as Event);
+                    restoreSubmission = await submit(exportSubmission, restoreAuthorization);
+                },
+                };
+            },
+        },
+    };
 
     // 模拟人脉插件与打卡插件注册灾备切面
     const unregisterContacts = lvBackup.register(
@@ -488,16 +599,36 @@ test("全生态灾备切面：lvBackup 支持注册、导出全生态联合备�
     );
 
     try {
-        // 导出全量包
-        const fullBundle = await lvBackup.exportFull();
+        // 未经罗盘私有授权，直接导出与伪造 token 都必须拒绝。
+        await assert.rejects(() => lvBackup.exportFull(), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.exportFull({ authorization: { token: "forged-token" } }), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.exportFull({ authorization: { userGesture: true } } as any), /需要来自罗盘用户手势/);
+
+        // 通过公开 openExportDialog 走 compass 私有 issuer → 一次性授权 → exportFull。
+        await lvBackup.openExportDialog();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assert.equal(chunkInitCalled, true);
+        assert.equal(openExportCalled, true);
+        const fullBundle = exportSubmission;
+        assert.ok(fullBundle);
         assert.equal(fullBundle.v, 1);
         assert.equal(fullBundle.ecosystem, "xiaolv");
+        await assert.rejects(() => lvBackup.exportFull({ authorization: exportAuthorization }), /需要来自罗盘用户手势/,
+            "authorization must be single-use after successful export");
         assert.ok(fullBundle.plugins["siyuan-contacts"]);
         assert.ok(fullBundle.plugins["siyuan-daily-checkin"]);
         assert.equal((fullBundle.plugins["siyuan-contacts"].data as any).peopleCount, 42);
 
-        // 恢复全量包
-        const restoreResult = await lvBackup.restoreFull(fullBundle);
+        // 恢复全量包同样只允许从公开 openRestoreDialog 的私有授权链进入。
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle), /需要来自罗盘用户手势/);
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle, { authorization: exportAuthorization }), /需要来自罗盘用户手势/,
+            "export authorization must not authorize restore");
+        await lvBackup.openRestoreDialog();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const restoreResult = restoreSubmission;
+        assert.ok(restoreResult);
+        await assert.rejects(() => lvBackup.restoreFull(fullBundle, { authorization: restoreAuthorization }), /需要来自罗盘用户手势/,
+            "restore authorization must be single-use");
         assert.deepEqual(restoreResult.success.sort(), ["siyuan-contacts", "siyuan-daily-checkin"].sort());
         assert.equal(restoreResult.failed.length, 0);
         assert.equal(contactsRestoredData?.peopleCount, 42);
@@ -507,6 +638,7 @@ test("全生态灾备切面：lvBackup 支持注册、导出全生态联合备�
         unregisterHabits();
         (globalThis as any).window = originalWindow;
         (globalThis as any).document = originalDoc;
+        (globalThis as any).Event = originalEvent;
     }
 });
 
@@ -784,6 +916,3 @@ test("通知防打扰：重复通知到达时刷新自动关闭计时器并继�
         (globalThis as any).localStorage = originalStorage;
     }
 });
-
-
-

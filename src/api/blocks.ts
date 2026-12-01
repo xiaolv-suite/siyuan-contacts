@@ -712,29 +712,295 @@ export async function findFollowUpTaskBlocks(
     return result;
 }
 
-/** 查询指定日期的日记文档（优先从指定笔记本按 hpath 查找；支持 YYYY-MM-DD 或 YYYYMMDD） */
+function hasTrailingSlashOrEmptySegment(rawPath: string): boolean {
+    const trimmed = String(rawPath || "").trim().replace(/\\+/g, "/");
+    if (!trimmed) return true;
+    if (trimmed.endsWith("/")) return true;
+    const collapsed = trimmed.replace(/\/+/g, "/");
+    if (collapsed === "/" || collapsed.endsWith("/")) return true;
+    const parts = collapsed.split("/").slice(collapsed.startsWith("/") ? 1 : 0);
+    if (parts.length === 0) return true;
+    const lastSeg = parts[parts.length - 1];
+    return !lastSeg || !lastSeg.trim();
+}
+
+function renderGoDateLayout(layout: string, yyyy: string, mm: string, dd: string): string | null {
+    if (!layout) return null;
+    let out = "";
+    let hasDateToken = false;
+    let i = 0;
+    while (i < layout.length) {
+        if (layout.startsWith("2006", i)) {
+            out += yyyy;
+            hasDateToken = true;
+            i += 4;
+            continue;
+        }
+        if (layout.startsWith("06", i)) {
+            out += yyyy.slice(-2);
+            hasDateToken = true;
+            i += 2;
+            continue;
+        }
+        if (layout.startsWith("01", i)) {
+            out += mm;
+            hasDateToken = true;
+            i += 2;
+            continue;
+        }
+        if (layout.startsWith("02", i)) {
+            out += dd;
+            hasDateToken = true;
+            i += 2;
+            continue;
+        }
+        if (layout[i] === "_" && layout[i + 1] === "2") {
+            return null;
+        }
+        if (layout[i] === "1" && !/\d/.test(layout[i + 1] || "")) {
+            out += String(Number(mm));
+            hasDateToken = true;
+            i += 1;
+            continue;
+        }
+        if (layout[i] === "2" && !/\d/.test(layout[i + 1] || "")) {
+            out += String(Number(dd));
+            hasDateToken = true;
+            i += 1;
+            continue;
+        }
+        const ch = layout[i]!;
+        if (/[-_./ \u4e00-\u9fff]/.test(ch)) {
+            out += ch;
+            i += 1;
+            continue;
+        }
+        return null;
+    }
+    return hasDateToken ? out : null;
+}
+
+/**
+ * 查询指定笔记本中指定日期的日记文档。
+ * SQL 负责候选筛选，最终必须核验精确 marker 或标准化路径；任何查询/解码异常都会
+ * 直接向上抛出，让写入调用方 fail-closed，而不是退化为全库或普通文档命中。
+ */
 export async function findDailyNoteDocument(notebookId: string | undefined, dateStr: string): Promise<{ docId: string; hpath: string } | null> {
-    const safeDate = escapeSqlString(dateStr);
-    const compact = escapeSqlString(dateStr.replace(/-/g, ""));
+    if (!notebookId || !BLOCK_ID_REGEX.test(notebookId)) return null;
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (!dateMatch) return null;
+    const [, yyyy, mm, dd] = dateMatch;
+    const compact = `${yyyy}${mm}${dd}`;
+    const safeCompact = escapeSqlString(compact);
     const notConflict = "AND content NOT LIKE '%(冲突%' AND content NOT LIKE '%conflict%' AND content NOT LIKE '%(Conflicted%' AND hpath NOT LIKE '%(冲突%' AND hpath NOT LIKE '%conflict%' AND hpath NOT LIKE '%(Conflicted%'";
-    const dateFilter = `(ial LIKE '%custom-dailynote-${compact}%' OR hpath LIKE '%${safeDate}%' OR hpath LIKE '%${compact}%')`;
-    // 1. 若指定了合法的笔记本，优先在指定笔记本中查找
-    if (notebookId && BLOCK_ID_REGEX.test(notebookId)) {
-        const rows = await querySql<unknown>(
-            `SELECT id, hpath FROM blocks WHERE type='d' AND box='${notebookId}' AND ${dateFilter} ${notConflict} ORDER BY created ASC LIMIT 1`,
-        );
-        if (rows.length) {
-            const row = assertKernelRecord("/api/query/sql", rows[0]);
-            return { docId: String(row.id), hpath: String(row.hpath) };
+    const markerRows = await querySql<unknown>(
+        `SELECT id, hpath, ial, box FROM blocks WHERE type='d' AND box='${notebookId}' AND (ial LIKE '%custom-dailynote-${safeCompact}%' OR ial LIKE '%custom-dailynote="${safeCompact}"%') ${notConflict} ORDER BY created ASC LIMIT 50`,
+    );
+    const markerKey = `custom-dailynote-${compact}`;
+    const hasExactMarker = (ial: unknown): boolean => {
+        if (ial && typeof ial === "object" && !Array.isArray(ial)) {
+            const attrs = ial as Record<string, unknown>;
+            return Object.prototype.hasOwnProperty.call(attrs, markerKey)
+                || attrs["custom-dailynote"] === compact
+                || attrs["custom-dailynote"] === `${yyyy}-${mm}-${dd}`;
+        }
+        if (typeof ial !== "string") return false;
+        const text = ial.replace(/\s+/g, " ");
+        return new RegExp(`(?:^|[\\s{])${markerKey}(?:=|\\s|})`).test(text)
+            || new RegExp(`(?:^|[\\s{])custom-dailynote=["']?${compact}["']?(?:[\\s}]|$)`).test(text);
+    };
+    const pick = (rows: unknown[], exactPath?: string): { docId: string; hpath: string } | null => {
+        for (const raw of rows) {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.id !== "string" || !BLOCK_ID_REGEX.test(row.id) || row.box !== notebookId || typeof row.hpath !== "string") {
+                throw new KernelProtocolError("/api/query/sql", "日记候选返回异常身份或路径");
+            }
+            const normalizedPath = row.hpath.replace(/\\/g, "/").replace(/\/+$/, "");
+            if (hasExactMarker(row.ial) || (exactPath && normalizedPath === exactPath)) {
+                return { docId: row.id, hpath: row.hpath };
+            }
+        }
+        return null;
+    };
+    const marked = pick(markerRows);
+    if (marked) return marked;
+
+    // 只用当前笔记本配置中的 dailyNoteSavePath 生成完整路径后做相等比较。
+    // 未知/不支持的模板或尾斜杠模板不能退化为 LIKE、contains 或任意普通页。
+    let confResponse: unknown;
+    try {
+        confResponse = await kernelPost<unknown>("/api/notebook/getNotebookConf", { notebook: notebookId });
+    } catch (error) {
+        if (error instanceof KernelProtocolError) return null;
+        throw error;
+    }
+    if (!confResponse || typeof confResponse !== "object" || Array.isArray(confResponse)) return null;
+    const conf = confResponse as Record<string, unknown>;
+    const confValue = conf.conf && typeof conf.conf === "object" && !Array.isArray(conf.conf) ? conf.conf as Record<string, unknown> : conf;
+    const template = typeof confValue.dailyNoteSavePath === "string" ? confValue.dailyNoteSavePath.trim() : "";
+    if (!template) return null;
+    if (hasTrailingSlashOrEmptySegment(template)) {
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const tryRenderSprig = async (tpl: string): Promise<string | null> => {
+        let sprigData: unknown;
+        try {
+            sprigData = await kernelPost<unknown>("/api/template/renderSprig", { template: tpl });
+        } catch {
+            return null;
+        }
+        if (typeof sprigData !== "string") return null;
+        const candidate = sprigData.trim();
+        if (!candidate || /\{\{|\}\}/.test(candidate)) return null;
+        if (hasTrailingSlashOrEmptySegment(candidate)) {
+            throw new KernelProtocolError("/api/template/renderSprig", "日记保存路径存在尾斜杠或空段");
+        }
+        return candidate;
+    };
+
+    let rendered = "";
+    if (dateStr.trim() === todayStr) {
+        const sprigToday = await tryRenderSprig(template);
+        if (sprigToday) rendered = sprigToday;
+    }
+    if (!rendered) {
+        let unsupported = false;
+        const localRendered = template.replace(/\{\{([\s\S]*?)\}\}/g, (_all, expr: string) => {
+            const parts = expr.trim().match(/^now\s*\|\s*date\s*(?:"([^"]*)"|'([^']*)')$/);
+            const layout = parts?.[1] ?? parts?.[2] ?? "";
+            const formatted = renderGoDateLayout(layout, yyyy, mm, dd);
+            if (formatted === null) {
+                unsupported = true;
+                return "";
+            }
+            return formatted;
+        });
+        if (!unsupported && !/\{\{|\}\}/.test(localRendered)) {
+            if (hasTrailingSlashOrEmptySegment(localRendered)) {
+                throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+            }
+            rendered = localRendered;
+        } else if (dateStr.trim() !== todayStr && /\bnow\b/.test(template)) {
+            const datedTemplate = template.replace(/\{\{([\s\S]*?)\}\}/g, (_all, expr: string) => {
+                const boundExpr = expr.replace(/\bnow\b/g, `(toDate "2006-01-02" "${yyyy}-${mm}-${dd}")`);
+                return `{{${boundExpr}}}`;
+            });
+            const sprigDated = await tryRenderSprig(datedTemplate);
+            if (sprigDated) {
+                rendered = sprigDated;
+            }
         }
     }
-    // 2. 若指定笔记本无该日记或未传有效笔记本，全库兜底查找既有日记正身，绝对杜绝跨笔记本重复创建分立日记
-    const rows = await querySql<unknown>(
-        `SELECT id, hpath FROM blocks WHERE type='d' AND ${dateFilter} ${notConflict} ORDER BY created ASC LIMIT 1`,
+    if (!rendered || /\{\{|\}\}/.test(rendered)) {
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板无法安全解析");
+    }
+    if (hasTrailingSlashOrEmptySegment(rendered)) {
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+    }
+    const collapsed = rendered.trim().replace(/\\+/g, "/").replace(/\/+/g, "/");
+    const exactPath = collapsed.startsWith("/") ? collapsed : `/${collapsed}`;
+    if (exactPath === "/") throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径为空");
+    const pathRows = await querySql<unknown>(
+        `SELECT id, hpath, ial, box FROM blocks WHERE type='d' AND box='${notebookId}' AND hpath='${escapeSqlString(exactPath)}' ${notConflict} ORDER BY created ASC LIMIT 2`,
     );
-    if (!rows.length) return null;
-    const row = assertKernelRecord("/api/query/sql", rows[0]);
-    return { docId: String(row.id), hpath: String(row.hpath) };
+    const bySql = pick(pathRows, exactPath);
+    if (bySql) return bySql;
+    try {
+        const idsData = await kernelPost<unknown>("/api/filetree/getIDsByHPath", { notebook: notebookId, path: exactPath });
+        if (Array.isArray(idsData)) {
+            const validIds = idsData
+                .filter((id): id is string => typeof id === "string" && BLOCK_ID_REGEX.test(id))
+                .sort();
+            if (validIds.length > 0) {
+                return { docId: validIds[0]!, hpath: exactPath };
+            }
+        }
+    } catch { /* ignore filetree fallback errors */ }
+    return null;
+}
+
+/** 划词转互动来源上下文判定：识别来源块是否位于已有日记文档或已有反链笔记块 */
+export async function inspectSelectionSourceContext(
+    sourceBlockId: string | undefined,
+    personDocId: string,
+    rootDocId?: string,
+    personName?: string,
+): Promise<{ isDailyNoteDoc: boolean; isBacklinkBlock: boolean }> {
+    const validBlockId = sourceBlockId && BLOCK_ID_REGEX.test(sourceBlockId.trim()) ? sourceBlockId.trim() : "";
+    const validRootId = rootDocId && BLOCK_ID_REGEX.test(rootDocId.trim()) ? rootDocId.trim() : "";
+    const validPersonId = BLOCK_ID_REGEX.test(personDocId.trim()) ? personDocId.trim() : "";
+    let isDailyNoteDoc = false;
+    let isBacklinkBlock = false;
+
+    const isDailyDocMeta = (ial: unknown, hpath: unknown): boolean => {
+        const ialStr = typeof ial === "string" ? ial : "";
+        const hpathStr = typeof hpath === "string" ? hpath.replace(/\\/g, "/") : "";
+        if (/custom-dailynote(?:-|\s*=)/i.test(ialStr)) return true;
+        if (/(?:^|\/)(?:daily\s*note|日记|journal)(?:\/|$)/i.test(hpathStr)) return true;
+        if (/(?:^|\/)20\d{2}[-/年](?:0?[1-9]|1[0-2])[-/月](?:0?[1-9]|[12]\d|3[01])(?:日)?$/i.test(hpathStr)) return true;
+        return false;
+    };
+
+    let effectiveRootId = validRootId;
+    let docChecked = false;
+    if (validBlockId) {
+        const blockRows = await querySql<unknown>(
+            `SELECT b.id, b.root_id, b.content, b.markdown, b.ial, d.hpath AS doc_hpath, d.ial AS doc_ial ` +
+            `FROM blocks b LEFT JOIN blocks d ON d.id = b.root_id AND d.type = 'd' ` +
+            `WHERE b.id = '${validBlockId}' LIMIT 1`,
+        );
+        if (blockRows.length === 1) {
+            const row = assertKernelRecord("/api/query/sql", blockRows[0]);
+            if (typeof row.root_id === "string" && BLOCK_ID_REGEX.test(row.root_id)) {
+                effectiveRootId = row.root_id;
+            }
+            if (row.doc_ial || row.doc_hpath) {
+                docChecked = true;
+                if (isDailyDocMeta(row.doc_ial, row.doc_hpath)) {
+                    isDailyNoteDoc = true;
+                }
+            } else if (isDailyDocMeta(row.ial, undefined)) {
+                isDailyNoteDoc = true;
+            }
+            const contentText = typeof row.content === "string" ? row.content : "";
+            const markdownText = typeof row.markdown === "string" ? row.markdown : "";
+            if (validPersonId && (markdownText.includes(validPersonId) || contentText.includes(validPersonId))) {
+                isBacklinkBlock = true;
+            }
+            const cleanName = personName?.trim();
+            if (!isBacklinkBlock && cleanName && cleanName.length >= 2 && effectiveRootId !== validPersonId) {
+                if (contentText.includes(cleanName) || markdownText.includes(cleanName)) {
+                    isBacklinkBlock = true;
+                }
+            }
+        }
+    }
+
+    if (!docChecked && !isDailyNoteDoc && effectiveRootId) {
+        const docRows = await querySql<unknown>(
+            `SELECT hpath, ial FROM blocks WHERE id = '${effectiveRootId}' AND type = 'd' LIMIT 1`,
+        );
+        if (docRows.length === 1) {
+            const docRow = assertKernelRecord("/api/query/sql", docRows[0]);
+            if (isDailyDocMeta(docRow.ial, docRow.hpath)) {
+                isDailyNoteDoc = true;
+            }
+        }
+    }
+
+    if (!isBacklinkBlock && validPersonId && validBlockId) {
+        const refRows = await querySql<unknown>(
+            `SELECT block_id FROM refs WHERE block_id = '${validBlockId}' AND (def_block_root_id = '${validPersonId}' OR def_block_id = '${validPersonId}') LIMIT 1`,
+        );
+        if (refRows.length > 0) {
+            isBacklinkBlock = true;
+        }
+    }
+
+    return { isDailyNoteDoc, isBacklinkBlock };
 }
 
 /** 查询指定城市的专题文档（按 custom-lvct-city 属性反查） */

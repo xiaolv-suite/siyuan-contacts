@@ -73,6 +73,7 @@ import { exportInteractionJson } from "./interaction-export";
 import {
     appendInteractionToDailyNote,
     appendFollowUpToDailyNote,
+    DailyNoteCreateUnknownError,
     removeDailyNoteInteractionByEventId,
     updateDailyNoteInteractionByEventId,
 } from "./diary";
@@ -278,7 +279,8 @@ export const contactFacadeMethods = {
                 lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但人物文档正文同步未完成", level: "warn" });
             });
         }
-        if (!options?.skipDailyNoteSync && this.settings?.notebookId) {
+        const skipDailyNoteSync = options?.skipDailyNoteSync ?? (options?.source === "diary");
+        if (!skipDailyNoteSync && this.settings?.notebookId) {
             const notebookId = this.settings.notebookId;
             const date = toLocalDateKey(options?.occurredAt ? new Date(options.occurredAt) : new Date());
             await this.listContacts().then((roster: ContactSummary[]) => {
@@ -294,6 +296,9 @@ export const contactFacadeMethods = {
                 });
             }).catch((err: unknown) => {
                 console.warn("[LvContacts] 互动记录写入日记未完成:", err);
+                if (err instanceof DailyNoteCreateUnknownError) {
+                    lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录", level: "warn" });
+                }
             });
         }
         if (this.settings?.checkinItemId) {
