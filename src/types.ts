@@ -168,7 +168,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     removeContactToTrash?(person: import("./domain/person").ContactSummary): Promise<void>;
     removeContactsToTrash?(people: readonly import("./domain/person").ContactSummary[]): Promise<number>;
     listTrash?(): Promise<import("./domain/trash").TrashContactEntry[]>;
-    restoreContactFromTrash?(entryId: string): Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
+    findTrashRestoreDuplicates?(entry: import("./domain/trash").TrashContactEntry): Promise<import("./domain/person").ContactSummary[]>;
+    restoreContactFromTrash?(entryId: string, options?: import("./services/trash").RestoreTrashOptions): Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
     emptyTrash?(): Promise<void>;
     /** E-31 重复联系人字段级安全合并并迁移关联自管数据 */
     executeContactMerge?(plan: import("./domain/duplicate-merge").ContactMergePlan): Promise<import("./services/duplicate-merge").ExecuteMergeResult>;

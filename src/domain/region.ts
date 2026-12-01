@@ -988,6 +988,49 @@ export function filterContactsByRegion<T extends Person>(contacts: readonly T[],
 }
 
 /**
+ * 严格按籍贯/老家过滤联系人（匹配 locations.hometown、籍贯通道或老家前缀，绝不与常住地混用）
+ */
+export function filterPeopleByHometownRegion<T extends Person>(people: readonly T[], regionQuery: string): T[] {
+    if (!regionQuery || !regionQuery.trim()) return [...people];
+    const q = regionQuery.trim().toLowerCase();
+    const resolvedTarget = resolveChinaCity(regionQuery);
+    const matchedProvince = CHINA_REGIONS.find(
+        (prov) => prov.name.toLowerCase() === q || prov.shortName.toLowerCase() === q,
+    );
+
+    return people.filter((p) => {
+        const hometown = extractLocationsFromPerson(p).hometown;
+        const hk = getHometownCityMatchKey(p);
+        if (hk) {
+            if (resolvedTarget && hk.cityCode && hk.cityCode === resolvedTarget.cityCode) return true;
+            if (resolvedTarget && hk.city === resolvedTarget.canonicalCity) return true;
+            if (hk.city.toLowerCase().includes(q)) return true;
+        }
+        if (hometown) {
+            if (matchedProvince && (
+                hometown.provinceCode === matchedProvince.code
+                || hometown.provinceName?.toLowerCase() === matchedProvince.name.toLowerCase()
+            )) return true;
+            if (hometown.provinceName && hometown.provinceName.toLowerCase().includes(q)) return true;
+            if (hometown.cityName && hometown.cityName.toLowerCase().includes(q)) return true;
+            if (hometown.districtName && hometown.districtName.toLowerCase().includes(q)) return true;
+            if (hometown.rawText && hometown.rawText.toLowerCase().includes(q)) return true;
+        }
+        if (p.address && HOMETOWN_VALUE_PREFIX_RE.test(p.address.trim()) && p.address.toLowerCase().includes(q)) {
+            return true;
+        }
+        const channels = extractChannelsFromPerson(p);
+        for (const ch of channels) {
+            const isHome = isHometownLabel(ch.label) || (typeof ch.value === "string" && HOMETOWN_VALUE_PREFIX_RE.test(ch.value.trim()));
+            if (isHome && typeof ch.value === "string" && ch.value.toLowerCase().includes(q)) {
+                return true;
+            }
+        }
+        return false;
+    });
+}
+
+/**
  * 供名册过滤器使用的多维地域筛选（支持城市名、省份全称/简称、区县名、编码或“未填写”，排除籍贯误命中常住同城）
  */
 export function filterPeopleByRegion<T extends Person>(people: readonly T[], regionQuery: string): T[] {

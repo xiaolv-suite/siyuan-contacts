@@ -956,7 +956,7 @@
                     onListTrash={facade.listTrash ? () => facade.listTrash!() : undefined}
                     onRemoveContactToTrash={facade.removeContactToTrash ? (person) => facade.removeContactToTrash!(person) : undefined}
                     onRemoveContactsToTrash={facade.removeContactsToTrash ? (people) => facade.removeContactsToTrash!(people) : undefined}
-                    onRestoreContactFromTrash={facade.restoreContactFromTrash ? (id) => facade.restoreContactFromTrash!(id) : undefined}
+                    onRestoreContactFromTrash={facade.restoreContactFromTrash ? (id, options) => facade.restoreContactFromTrash!(id, options) : undefined}
                     onEmptyTrash={facade.emptyTrash ? () => facade.emptyTrash!() : undefined}
                     onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
                     onDeleteOccasion={facade.deleteOccasion ? (id) => facade.deleteOccasion!(id) : undefined}

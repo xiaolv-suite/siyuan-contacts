@@ -92,7 +92,7 @@ export async function amendInteraction(
     eventId: string,
     expectedPersonDocId: string,
     amendment: InteractionAmendment,
-): Promise<{ store: InteractionStore; event: InteractionEvent }> {
+): Promise<{ store: InteractionStore; event: InteractionEvent; previousLocalDate?: string }> {
     assertPersonDocId(expectedPersonDocId);
     return withStoreLock(INTERACTION_STORAGE_KEY, async () => {
         const store = normalizeInteractionStoreForWrite(await loadJsonStrict(plugin, INTERACTION_STORAGE_KEY));
@@ -102,7 +102,7 @@ export async function amendInteraction(
         }
         const result = amendEvent(store, eventId, amendment, newNodeId());
         await saveJsonVerified(plugin, INTERACTION_STORAGE_KEY, result.store);
-        return result;
+        return { ...result, previousLocalDate: original?.localDate };
     });
 }
 

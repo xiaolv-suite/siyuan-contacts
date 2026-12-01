@@ -16,6 +16,7 @@ import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
 import { emitDataChanged } from "../libs/data-events";
 import { loadInteractionStore } from "../data/interactions";
+import { pruneExpiredTrashAndPersist } from "../data/trash";
 import { INTERACTION_TYPE_LABELS } from "../domain/interactions";
 import { lvActivity, lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem } from "../libs/lv-notice-kit";
 import { requestErrorMessage } from "../shared/error-presenter";
@@ -593,21 +594,25 @@ export const uiCoordinatorMethods = {
         onSaved?: () => void;
     } = {}): void {
         const lifecycleToken = this.lifecycleToken;
-        if (!this.isLifecycleActive(lifecycleToken) || !this.settings) return;
-        this.openOwnedDialog({
+        if (!this.isLifecycleActive(lifecycleToken) || !this.settings || !options.currentPerson) return;
+        let closeOwned = () => {};
+        const { close } = this.openOwnedDialog({
             title: "记一笔互动",
             width: "540px",
             component: QuickRecordDialog,
             props: {
-                facade: this,
-                currentPerson: options.currentPerson,
+                plugin: this,
+                person: options.currentPerson,
+                i18n: this.i18n,
                 defaultType: options.defaultType,
                 defaultNote: options.defaultNote,
                 onSaved: () => {
                     options.onSaved?.();
                 },
+                onClose: () => closeOwned(),
             },
         });
+        closeOwned = close;
     },
 
     openOrgManagerDialog(this: any, initialOrgDocId?: string, onCreated?: (docId: string) => void, onDone?: () => void): void {
@@ -1194,7 +1199,10 @@ export const uiCoordinatorMethods = {
             if (this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") void this.checkFollowups();
         }));
         lifecycleToken.onDispose(lvTicker.onDateCross("siyuan-contacts", () => {
-            if (this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") void this.checkFollowups(true);
+            if (this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") {
+                void this.checkFollowups(true);
+                void pruneExpiredTrashAndPersist(this).catch(() => {});
+            }
         }));
 
         lifecycleToken.onDispose(lvLaunchpad.ensureUnifiedEntry(this));

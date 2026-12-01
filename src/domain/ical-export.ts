@@ -9,6 +9,7 @@ import type { ContactSummary } from "./person.ts";
 import { ANNIVERSARY_CATEGORY_LABELS, type AnniversaryItem } from "./anniversaries.ts";
 import { sanitizeFileName } from "./format.ts";
 import { toLocalDateKey } from "./date-key.ts";
+import { lunarToSolar } from "./lunar.ts";
 
 export interface IcsEventItem {
     uid: string;
@@ -24,6 +25,10 @@ export interface IcsExportOptions {
     includeBirthday?: boolean;
     includeAnniversaries?: boolean;
     alarmDaysBefore?: number;
+    /** 农历事件展开起始公历年（默认当年） */
+    baseYear?: number;
+    /** 农历事件向后展开年数（默认 8 年，范围 1–20） */
+    expandYears?: number;
 }
 
 /** 规范转义 RFC 5545 文本字符：反斜杠、分号、逗号和换行 */
@@ -125,6 +130,36 @@ export function serializeIcsCalendar(
     return rawLines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
 
+function formatDateAsYmd(d: Date): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+}
+
+function expandLunarOccurrencesToSolarYmd(
+    dateStr: string,
+    lunarLeap: boolean,
+    baseYear: number,
+    expandYears: number,
+): Array<{ year: number; ymd: string }> {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (!match) return [];
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 30) return [];
+
+    const out: Array<{ year: number; ymd: string }> = [];
+    for (let offset = 0; offset < expandYears; offset += 1) {
+        const y = baseYear + offset;
+        const solar = lunarToSolar(y, month, day, lunarLeap)
+            ?? (lunarLeap ? lunarToSolar(y, month, day, false) : undefined)
+            ?? (day === 30 ? (lunarToSolar(y, month, 29, lunarLeap) ?? (lunarLeap ? lunarToSolar(y, month, 29, false) : undefined)) : undefined);
+        if (solar) {
+            out.push({ year: y, ymd: formatDateAsYmd(solar) });
+        }
+    }
+    return out;
+}
+
 export function buildContactEventsForIcs(
     person: ContactSummary,
     anniversaries: readonly AnniversaryItem[] = [],
@@ -134,21 +169,40 @@ export function buildContactEventsForIcs(
     const includeBirthday = options.includeBirthday !== false;
     const includeAnnivs = options.includeAnniversaries !== false;
     const personName = person.name.trim() || "联系人";
+    const baseYear = Number.isFinite(options.baseYear) ? Math.floor(options.baseYear!) : new Date().getFullYear();
+    const expandYears = Number.isFinite(options.expandYears)
+        ? Math.max(1, Math.min(20, Math.floor(options.expandYears!)))
+        : 8;
 
     // 1. 生日
     if (includeBirthday && person.birthday) {
-        const ymd = normalizeDateToYmd(person.birthday);
-        if (ymd) {
-            const lunarTag = person.isLunar ? " (农历)" : "";
-            events.push({
-                uid: `bday-${person.docId || person.itemId}@lv-contacts`,
-                summary: `🎂 ${personName} 的生日${lunarTag}`,
-                description: `小驴人脉记录 · ${personName} 的生日${lunarTag}（原始登记：${person.birthday}）`,
-                startDateStr: ymd,
-                isAllDay: true,
-                isYearly: true,
-                categories: ["生日", "人脉"],
-            });
+        if (person.isLunar) {
+            const leapTag = person.lunarLeap ? " · 闰月" : "";
+            const occurrences = expandLunarOccurrencesToSolarYmd(person.birthday, Boolean(person.lunarLeap), baseYear, expandYears);
+            for (const occ of occurrences) {
+                events.push({
+                    uid: `bday-${person.docId || person.itemId}-${occ.year}@lv-contacts`,
+                    summary: `🎂 ${personName} 的生日 (农历${leapTag})`,
+                    description: `小驴人脉记录 · ${personName} 的生日 (农历${leapTag}，原始登记：${person.birthday})`,
+                    startDateStr: occ.ymd,
+                    isAllDay: true,
+                    isYearly: false,
+                    categories: ["生日", "人脉"],
+                });
+            }
+        } else {
+            const ymd = normalizeDateToYmd(person.birthday);
+            if (ymd) {
+                events.push({
+                    uid: `bday-${person.docId || person.itemId}@lv-contacts`,
+                    summary: `🎂 ${personName} 的生日`,
+                    description: `小驴人脉记录 · ${personName} 的生日（原始登记：${person.birthday}）`,
+                    startDateStr: ymd,
+                    isAllDay: true,
+                    isYearly: true,
+                    categories: ["生日", "人脉"],
+                });
+            }
         }
     }
 
@@ -156,22 +210,35 @@ export function buildContactEventsForIcs(
     if (includeAnnivs && anniversaries.length > 0) {
         for (const anniv of anniversaries) {
             if (anniv.remindDisabled) continue;
-            const ymd = normalizeDateToYmd(anniv.date);
-            if (!ymd) continue;
-
             const catMeta = ANNIVERSARY_CATEGORY_LABELS[anniv.category] ?? { label: "纪念日", icon: "🌟" };
-            const lunarTag = anniv.isLunar ? " (农历)" : "";
             const desc = anniv.note ? `${anniv.note}\n` : "";
 
-            events.push({
-                uid: `anniv-${anniv.id}@lv-contacts`,
-                summary: `${catMeta.icon} ${personName} · ${anniv.title}${lunarTag}`,
-                description: `${desc}小驴人脉记录 · 类别：${catMeta.label}（原始登记：${anniv.date}）`,
-                startDateStr: ymd,
-                isAllDay: true,
-                isYearly: true,
-                categories: ["纪念日", catMeta.label, "人脉"],
-            });
+            if (anniv.isLunar) {
+                const occurrences = expandLunarOccurrencesToSolarYmd(anniv.date, false, baseYear, expandYears);
+                for (const occ of occurrences) {
+                    events.push({
+                        uid: `anniv-${anniv.id}-${occ.year}@lv-contacts`,
+                        summary: `${catMeta.icon} ${personName} · ${anniv.title} (农历)`,
+                        description: `${desc}小驴人脉记录 · 类别：${catMeta.label} (农历，原始登记：${anniv.date})`,
+                        startDateStr: occ.ymd,
+                        isAllDay: true,
+                        isYearly: false,
+                        categories: ["纪念日", catMeta.label, "人脉"],
+                    });
+                }
+            } else {
+                const ymd = normalizeDateToYmd(anniv.date);
+                if (!ymd) continue;
+                events.push({
+                    uid: `anniv-${anniv.id}@lv-contacts`,
+                    summary: `${catMeta.icon} ${personName} · ${anniv.title}`,
+                    description: `${desc}小驴人脉记录 · 类别：${catMeta.label}（原始登记：${anniv.date}）`,
+                    startDateStr: ymd,
+                    isAllDay: true,
+                    isYearly: true,
+                    categories: ["纪念日", catMeta.label, "人脉"],
+                });
+            }
         }
     }
 

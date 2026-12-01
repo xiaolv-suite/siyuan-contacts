@@ -38,6 +38,9 @@
     let factCategory = $state<FactCategory>("preference");
     let isTaboo = $state(false);
     let busy = $state(false);
+    let interactionRecorded = $state(false);
+    let pendingPersonDocId = $state("");
+    let pendingExternalRef = $state("");
     let errorMessage = $state("");
     let textareaEl = $state<HTMLTextAreaElement | undefined>(undefined);
 
@@ -79,7 +82,21 @@
             const occurredAt = targetDate === todayStr
                 ? Date.now()
                 : new Date(`${targetDate}T12:00:00`).getTime();
-            await facade.recordInteraction(selectedPerson.docId, note.trim() || undefined, type, { occurredAt });
+            if (pendingPersonDocId !== selectedPerson.docId) {
+                pendingPersonDocId = selectedPerson.docId;
+                interactionRecorded = false;
+                pendingExternalRef = `mqr:${selectedPerson.docId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+            }
+            if (!pendingExternalRef) {
+                pendingExternalRef = `mqr:${selectedPerson.docId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+            }
+            if (!interactionRecorded) {
+                await facade.recordInteraction(selectedPerson.docId, note.trim() || undefined, type, {
+                    occurredAt,
+                    externalRef: pendingExternalRef,
+                });
+                interactionRecorded = true;
+            }
             if (saveAsFact && note.trim() && facade.loadPersonFacts && facade.savePersonFacts) {
                 const existing = await facade.loadPersonFacts(selectedPerson.docId);
                 const newFact: PersonFactItem = {

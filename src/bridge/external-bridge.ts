@@ -12,6 +12,7 @@ import { toLocalDateKey } from "../domain/interactions.ts";
 import { normalizeExchangeStoreForWrite } from "../domain/exchanges.ts";
 import { defaultBridgeRef } from "../domain/interactions.ts";
 import { logCheckinEventSafely } from "../libs/ecosystem-bridge-kit";
+import { getContactsBridgeCallerProof } from "../services/bridge-caller-proof";
 import {
     BRIDGE_STORAGE_KEY, BridgeError, BridgePersonAmbiguityError, bridgeEventEvidence, bridgePerson, normalizeBridgeRequestStore,
     resolveBridgePerson,
@@ -129,6 +130,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                     value: 1,
                     externalRef: `contacts:${personDocId}:${occurredAt}:${Date.now()}`,
                     note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
+                    callerProof: getContactsBridgeCallerProof(),
                 }).catch(() => {});
             }
             return res;

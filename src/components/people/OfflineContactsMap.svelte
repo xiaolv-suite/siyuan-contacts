@@ -44,6 +44,7 @@
         groups = [],
         lastDaysAgoByDocId,
         notebookId = "",
+        settings = null,
         initialCity = "",
         isMobile = false,
         onOpenDetail,
@@ -54,11 +55,12 @@
         groups?: readonly string[];
         lastDaysAgoByDocId?: ReadonlyMap<string, number>;
         notebookId?: string;
+        settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
         isMobile?: boolean;
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
-        onFilterCity?: (city: string) => void;
+        onFilterCity?: (city: string, perspective?: MapPerspective) => void;
     } = $props();
 
     let alive = true;
@@ -243,6 +245,11 @@
         try {
             (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
         } catch {}
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(() => { dragMoved = false; });
+        } else {
+            dragMoved = false;
+        }
     }
 
     async function handleCopyVisitPlan() {
@@ -272,7 +279,7 @@
                 context: "business",
                 contacts: activeCluster.entries.map((e) => e.person),
                 date: toLocalDateKey(),
-            });
+            }, settings);
             if (!alive) return;
             if (res?.docId) lastTripDocId = res.docId;
         } catch (err) {
@@ -284,15 +291,24 @@
 
     async function handleSyncCityTopic() {
         if (!notebookId || !activeCluster || activeCluster.entries.length === 0 || syncingCityDoc) return;
+        if (perspective === "hometown") {
+            actionError = "「籍贯与老家」视角仅展示籍贯分布，不会将外地老乡写入《城市》常驻专题；请切回工作/常住或智能视角后再同步。";
+            return;
+        }
+        const people = activeCluster.entries.filter((e) => !e.isHometownOnly).map((e) => e.person);
+        if (people.length === 0) {
+            actionError = "当前城市暂无常驻联系人，未写入《城市》常驻专题。";
+            return;
+        }
         syncingCityDoc = true;
         actionError = "";
         try {
-            const people = activeCluster.entries.map((e) => e.person);
             const res = await syncCityTopicDocument({
                 notebookId,
                 city: activeCluster.city,
                 contacts: people,
                 organizations: extractCityOrganizations(people),
+                settings,
             });
             if (!alive) return;
             if (res?.docId) {
@@ -588,8 +604,8 @@
                         </p>
                     </div>
                     {#if onFilterCity}
-                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onFilterCity?.(activeCluster.city)}>
-                            仅看此城 ›
+                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onFilterCity?.(activeCluster.city, perspective)}>
+                            {perspective === "hometown" ? "仅看同乡 ›" : "仅看此城 ›"}
                         </button>
                     {/if}
                 </div>
@@ -692,7 +708,8 @@
                         <button
                             type="button"
                             class="b3-button b3-button--outline b3-button--small"
-                            disabled={syncingCityDoc}
+                            disabled={syncingCityDoc || perspective === "hometown"}
+                            title={perspective === "hometown" ? "籍贯与老家视角不同步常驻城市专题" : undefined}
                             onclick={handleSyncCityTopic}
                         >
                             <Compass size={13} strokeWidth={1.6} /> {syncingCityDoc ? "同步中…" : "同步城市专题"}

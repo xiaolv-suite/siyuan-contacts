@@ -360,6 +360,12 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        min-width: 0;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .occ-metrics-bar {
@@ -458,6 +464,7 @@
 
     .filter-controls {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
 

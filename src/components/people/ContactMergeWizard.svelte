@@ -142,11 +142,16 @@
     }
 
     $effect(() => {
-        // 焦点管理：进入弹窗时自动聚焦主标题，便于读屏
+        // 焦点管理：进入弹窗时自动聚焦可见头部按钮或切换容器，避免聚焦 display:none 元素
         tick().then(() => {
-            const heading = document.querySelector(".lvct-merge__title");
-            heading?.setAttribute("tabindex", "-1");
-            (heading as HTMLElement | null)?.focus();
+            const heading = document.querySelector<HTMLElement>(".lvct-merge__title");
+            if (heading && heading.offsetParent !== null) {
+                heading.setAttribute("tabindex", "-1");
+                heading.focus();
+            } else {
+                const switchBtn = document.querySelector<HTMLElement>(".lvct-merge__switch button");
+                switchBtn?.focus();
+            }
         });
     });
 </script>
@@ -208,7 +213,7 @@
                     />
                     <span>自定义</span>
                 </label>
-                {#if primaryValue(field as keyof ContactMergePlan["fields"]) && secondaryValue(field as keyof ContactMergePlan["fields"]) && primaryValue(field as keyof ContactMergePlan["fields"]) !== secondaryValue(field as keyof ContactMergePlan["fields"])}
+                {#if field !== "birthday" && primaryValue(field as keyof ContactMergePlan["fields"]) && secondaryValue(field as keyof ContactMergePlan["fields"]) && primaryValue(field as keyof ContactMergePlan["fields"]) !== secondaryValue(field as keyof ContactMergePlan["fields"])}
                     <button
                         type="button"
                         class="b3-chip font-size-10"

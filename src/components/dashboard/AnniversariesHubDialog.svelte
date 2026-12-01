@@ -463,6 +463,12 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        min-width: 0;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .anniv-metrics-bar {
@@ -542,8 +548,8 @@
 
     .search-input-box {
         position: relative;
-        flex: 1;
-        min-width: 200px;
+        flex: 1 1 160px;
+        min-width: 0;
     }
 
     .search-input-box input {
@@ -565,11 +571,13 @@
     .filter-controls {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 8px;
     }
 
     .filter-pills {
         display: flex;
+        flex-wrap: wrap;
         gap: 4px;
         background: var(--lvct-bg-app, var(--lvct-bg-surface));
         padding: 3px;
@@ -763,6 +771,7 @@
 
     .anniv-card-actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
         align-items: center;
         gap: 6px;

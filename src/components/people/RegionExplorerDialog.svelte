@@ -23,6 +23,7 @@
     let {
         contacts = [],
         notebookId,
+        settings = null,
         initialCity = "",
         onApplyRegionFilter,
         onClose,
@@ -30,6 +31,7 @@
     }: {
         contacts: readonly ContactSummary[];
         notebookId?: string;
+        settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
         i18n?: Readonly<Record<string, string>>;
         onApplyRegionFilter: (region: string) => void;
@@ -62,6 +64,10 @@
     function selectCity(city: string) {
         selectedCity = city;
         actionError = "";
+        lastSyncedDocId = "";
+        syncDocSuccess = false;
+        lastTripDocId = "";
+        lastTripDocPath = "";
     }
 
     function handleKeydown(event: KeyboardEvent) {
@@ -88,7 +94,7 @@
                 context: tripContext,
                 contacts: currentContacts,
                 date: toLocalDateKey(),
-            });
+            }, settings);
             if (!alive) return;
             if (res?.docId) {
                 lastTripDocId = res.docId;
@@ -121,6 +127,7 @@
                 city: selectedCity,
                 contacts: currentContacts,
                 organizations,
+                settings,
             });
             if (!alive) return;
             if (res?.docId) {

@@ -16,6 +16,8 @@ import { writeDraftCells } from "./contacts.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { addRelation } from "./relations.ts";
 import { removeContactToTrash } from "./trash.ts";
+import { loadTrashStoreStrict } from "../data/trash.ts";
+import { addTrashEntries, createTrashEntry } from "../domain/trash.ts";
 import { emitDataChanged } from "../libs/data-events.ts";
 import { saveJsonVerified, withStoreLock } from "../data/storage.ts";
 import { withDocLock } from "../libs/lv-notice-kit.ts";
@@ -54,8 +56,10 @@ import {
     serializeContactLocationsAttr,
     type ContactLocations,
 } from "../domain/china-regions.ts";
-import { loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection } from "./doc-section.ts";
+import { loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
 import { loadPersonFields, savePersonFields } from "./person-fields.ts";
+import { syncOrganizationDocSection } from "./org-dossier.ts";
+import { syncPersonOrgLinksSection } from "./org.ts";
 
 export interface ExecuteMergeResult {
     primaryDocId: string;
@@ -113,6 +117,12 @@ export async function executeContactMerge(
     const { draft, auditSnapshot } = resolveMergePlan(plan);
     const primary = plan.primary;
     const secondary = plan.secondary;
+
+    // 0. 前置校验回收站容量（防止先迁空次人物 20 个存储后在最后移入回收站时抛 TrashCapacityError 造成半合并脏态）
+    if (typeof (plugin as any).loadData === "function") {
+        const trashStore = await loadTrashStoreStrict(plugin);
+        addTrashEntries(trashStore, [createTrashEntry(secondary)], Date.now());
+    }
 
     // 1. 写回主人物属性视图；未完全收敛前严禁迁移数据或解绑删除次人物
     const writeReport = await writeDraftCells(settings, primary.itemId, draft, {
@@ -258,6 +268,7 @@ export async function executeContactMerge(
     });
 
     // 7. 迁移组织成员归属（org-membership.json）：若主人物在同组织已存在 active 身份，避免产生重复活跃身份
+    const affectedOrgDocIds = new Set<string>();
     await withStoreLock(ORG_MEMBERSHIP_STORAGE_KEY, async () => {
         const store = await loadOrgMembershipStore(plugin);
         const primaryActiveOrgs = new Set(
@@ -272,6 +283,7 @@ export async function executeContactMerge(
                 nextMemberships.push(membership);
                 continue;
             }
+            if (membership.orgDocId) affectedOrgDocIds.add(membership.orgDocId);
             if (membership.status === "active" && primaryActiveOrgs.has(membership.orgDocId)) {
                 const duplicateExact = store.memberships.some(
                     (m) => m.personDocId === primary.docId
@@ -808,6 +820,8 @@ export async function executeContactMerge(
         }
         if (draft.isLunar && draft.birthday) {
             attrsToWrite[LUNAR_BIRTHDAY_ATTR] = formatLunarBirthdayAttr(draft.birthday, true, Boolean(draft.lunarLeap));
+        } else if (priAttrs[LUNAR_BIRTHDAY_ATTR]) {
+            attrsToWrite[LUNAR_BIRTHDAY_ATTR] = "";
         }
 
         if (Object.keys(attrsToWrite).length > 0) {
@@ -897,11 +911,24 @@ export async function executeContactMerge(
     // 21. 将次人物移入回收站缓冲 30 天，并从主库解绑
     await removeContactToTrash(plugin, settings, secondary);
 
+    // 22. 刷新受影响组织文档与主人物文档投影（组织成员双链 + 主人物档案/归属）
+    for (const orgDocId of affectedOrgDocIds) {
+        await syncOrganizationDocSection(plugin, orgDocId).catch(() => {});
+    }
+    if (migrated.memberships > 0 || affectedOrgDocIds.size > 0) {
+        await syncPersonOrgLinksSection(plugin, primary.docId).catch(() => {});
+    }
+    await syncFullPersonDocument(plugin, {
+        ...primary,
+        ...draft,
+        relatedItemIds: primary.relatedItemIds,
+    }).catch(() => {});
+
     // 9. 失效名册缓存并广播变更
     invalidateRoster();
     emitDataChanged({
         topics: ["people", "memberships"],
-        docIds: [primary.docId, secondary.docId],
+        docIds: [primary.docId, secondary.docId, ...affectedOrgDocIds],
     });
 
     return {

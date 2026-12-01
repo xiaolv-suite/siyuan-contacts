@@ -80,7 +80,7 @@ export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[
                 const checkYear = year === 0 ? 2000 : year;
                 if (leap && year > 0 && lunarLeapMonth(year) !== month) {
                     errors.push("该农历年份没有对应的闰月");
-                } else if (day > 30 || month < 1 || month > 12 || (year > 0 && !lunarToSolar(checkYear, month, day, leap) && !(day === 30 && lunarToSolar(checkYear, month, 29, leap)))) {
+                } else if (day < 1 || day > 30 || month < 1 || month > 12 || (!lunarToSolar(checkYear, month, day, leap) && !(day === 30 && lunarToSolar(checkYear, month, 29, leap)))) {
                     errors.push("农历生日不是有效日期");
                 }
             } else if (birthdayToMs(birthday) === null) {
@@ -91,13 +91,15 @@ export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[
     return errors;
 }
 
-/** "YYYY-MM-DD" → 当地时区当日零点的毫秒时间戳；无效返回 null */
+/** "YYYY-MM-DD" → 当地时区当日零点的毫秒时间戳；未知年份（0000）农历按基准年 2000 换算；无效返回 null */
 export function birthdayToMs(birthday: string, isLunar = false, lunarLeap = false): number | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
     const [year, month, day] = birthday.split("-").map(Number);
     if (isLunar) {
-        if (day > 30) return null;
-        const solar = lunarToSolar(year, month, day, lunarLeap) ?? (day === 30 ? lunarToSolar(year, month, 29, lunarLeap) : null);
+        if (day < 1 || day > 30) return null;
+        const effectiveYear = year === 0 ? 2000 : year;
+        const solar = lunarToSolar(effectiveYear, month, day, lunarLeap)
+            ?? (day === 30 ? lunarToSolar(effectiveYear, month, 29, lunarLeap) : null);
         return solar ? solar.getTime() : null;
     }
     if (!isValidDateKey(birthday)) return null;

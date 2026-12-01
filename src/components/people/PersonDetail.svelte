@@ -76,6 +76,7 @@
     import { formatContactLocation, type ContactLocation, type ContactLocations } from "../../domain/china-regions.ts";
     import RegionPicker from "./RegionPicker.svelte";
     import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
+    import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
     import { lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
     import { FACT_CATEGORY_META, type FactCategory, type PersonFactItem } from "../../domain/doc-section";
     import type { DetailSectionKey, DetailCollapsedSections } from "../../domain/preferences";
@@ -1593,6 +1594,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 deckName: "人脉常识",
                 tags: ["人脉常识", current.name],
                 sourceDocId: current.docId,
+                callerProof: getContactsBridgeCallerProof(),
             });
             if (!pushed) {
                 await copyPlainText(`Q: ${front}\nA: ${back}`);
@@ -2903,12 +2905,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     function confirmDelete() {
         if (deleting || busy) return;
+        if (current.isSelf) {
+            errorText = "本人档案不可删除或移入回收站。";
+            return;
+        }
         errorText = "";
         deleteModalOpen = true;
     }
 
     async function executeDeleteContact() {
         if (deleting || busy) return;
+        if (current.isSelf) {
+            errorText = "本人档案不可删除或移入回收站。";
+            deleteModalOpen = false;
+            return;
+        }
         deleting = true;
         errorText = "";
         try {
@@ -4250,12 +4261,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             onclick={() => { moreToolsOpen = false; void handleClearAvatar(); }}
                         ><X size={13} strokeWidth={1.6} /> 移除头像</button>
                     {/if}
+                    {#if !current.isSelf}
                     <button
                         type="button"
                         class="b3-button b3-button--cancel b3-button--small lvct-detail__delete"
                         onclick={() => { moreToolsOpen = false; confirmDelete(); }}
                         disabled={busy || deleting}
                     ><Trash2 size={13} strokeWidth={1.6} /> {deleting ? text("detailRemoving", "移除中…") : text("detailRemove", "从人脉移除")}</button>
+                    {/if}
                 </div>
             </details>
         </div>

@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.0** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.1** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,13 +25,15 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.0 · 2026-12-01 安全止血与底座一致性版）
+## 🚀 本次更新要点（v2026.12.1 · 2026-12-02 Wave 1A 生态安全与底座升级版）
 
-- **P1 块/选区/日记与界面止血加固**：加固 `api/blocks.ts`、`doc-section.ts`、`selection-resolver.ts`、`contact-facade-methods.ts`、`diary.ts`、`ui-coordinator.ts` 与 `PersonDetail`/`QuickRecordDialog` 并发写盘、选区解析与边界容错；
-- **全生态 `lv-kit` 底座同步**：同步 `lv-kit-compass.js`（`listOpenNotebooksStrict` 严格 Fail-Closed 闭库拦截）、`lv-kit-reconcile.js`、`lv-notice-kit.ts` 与 `lv-ai-router.ts`，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **不可伪造生态桥凭据与全生态 P0/P1 收口**：新增静态 `bridge-caller-proof.ts` 接线，接入 `lv-kit` `WeakMap` `callerProof` 与宿主注册表双重鉴权，对齐全生态 8 P0 + 75 P1 安全止血与思源 v3.8.12 兼容；
+- **全生态 `lv-kit` 底座升级**：同步可重入跨窗互斥锁与局域网 HTTP 降级策略、目录唯一源与 `12-01` 空日记安全清理向导，保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v2026.11.1 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v2026.12.0 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v2026.12.0**：生态 2026.12.0 安全止血与底座一致性升级 · P1 块/选区/日记与界面止血加固及 `listOpenNotebooksStrict` 严格闭库拦截。
 
 - **v2026.11.1**：生态 v4.1 统一日历版本里程碑 · 高频地区置顶与「同城 / 同乡」双入口、P1 安全补齐、增量关系图谱与移动端会前破冰卡。
 

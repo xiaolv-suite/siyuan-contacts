@@ -58,6 +58,7 @@ import {
     callBridge,
     type HomeBridgeApi,
 } from "../libs/ecosystem-bridge-kit";
+import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "./migration-bundle";
 import {
     getContactsVaultStatus,
@@ -108,7 +109,7 @@ import {
     type ExchangePatch,
 } from "./exchanges";
 import { listPersonAliases, addPersonAlias, removePersonAlias, resolveAlias } from "./person-aliases";
-import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash } from "./trash";
+import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash, findTrashRestoreDuplicates, type RestoreTrashOptions } from "./trash";
 import { executeContactMerge } from "./duplicate-merge";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
@@ -314,6 +315,7 @@ export const contactFacadeMethods = {
                 value: 1,
                 externalRef,
                 note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
+                callerProof: getContactsBridgeCallerProof(),
             }).catch((err) => {
                 console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
             });
@@ -387,17 +389,34 @@ export const contactFacadeMethods = {
         await syncInteractionDocSection(this, personDocId).catch((err) => {
             console.warn("[LvContacts] 修订互动后同步人物文档未完成:", err);
         });
-        await this.listContacts().then((roster: ContactSummary[]) => {
+        await this.listContacts().then(async (roster: ContactSummary[]) => {
             const person = roster.find((p) => p.docId === personDocId);
-            return updateDailyNoteInteractionByEventId({
-                oldEventId: eventId,
-                newEventId: res.event.id,
-                personDocId,
-                personName: person?.name || "联系人",
-                type: res.event.type,
-                note: res.event.note,
-                occurredAt: res.event.occurredAt,
-            });
+            const personName = person?.name || "联系人";
+            const crossDay = Boolean(res.previousLocalDate && res.event.localDate !== res.previousLocalDate);
+            if (crossDay) {
+                await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
+                if (this.settings?.notebookId) {
+                    await appendInteractionToDailyNote(this.settings.notebookId, {
+                        eventId: res.event.id,
+                        personDocId,
+                        personName,
+                        localDate: res.event.localDate,
+                        type: res.event.type,
+                        note: res.event.note,
+                        occurredAt: res.event.occurredAt,
+                    });
+                }
+            } else {
+                await updateDailyNoteInteractionByEventId({
+                    oldEventId: eventId,
+                    newEventId: res.event.id,
+                    personDocId,
+                    personName,
+                    type: res.event.type,
+                    note: res.event.note,
+                    occurredAt: res.event.occurredAt,
+                });
+            }
         }).catch((err: unknown) => {
             console.warn("[LvContacts] 修订互动后更新日记记录未完成:", err);
         });
@@ -976,6 +995,7 @@ export const contactFacadeMethods = {
                 value: 1,
                 externalRef: `contacts:${item.personDocId}:${date}:${Date.now()}`,
                 note: item.title ? `完成人脉跟进：${item.title}` : "完成人脉跟进任务",
+                callerProof: getContactsBridgeCallerProof(),
             }).catch(() => {});
         }
     },
@@ -1069,11 +1089,18 @@ export const contactFacadeMethods = {
         return listTrash(this);
     },
 
-    async restoreContactFromTrash(this: any, entryId: string) {
+    async findTrashRestoreDuplicates(this: any, entry: any) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        return findTrashRestoreDuplicates(this.settings, entry);
+    },
+
+    async restoreContactFromTrash(this: any, entryId: string, options?: RestoreTrashOptions) {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.lifecycleToken;
-        const result = await restoreContactFromTrash(this, this.settings, entryId);
-        emitDataChanged({ topics: ["people"], docIds: [result.docId] }, token);
+        const result = await restoreContactFromTrash(this, this.settings, entryId, options);
+        if (!result.cancelled) {
+            emitDataChanged({ topics: ["people"], docIds: [result.docId] }, token);
+        }
         return result;
     },
 
@@ -1441,6 +1468,8 @@ export const contactFacadeMethods = {
                 return true;
             },
             () => false,
+            2500,
+            { callerProof: getContactsBridgeCallerProof() },
         );
     },
 
@@ -1453,6 +1482,8 @@ export const contactFacadeMethods = {
                 return true;
             },
             () => false,
+            2500,
+            { callerProof: getContactsBridgeCallerProof() },
         );
     },
 

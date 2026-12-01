@@ -94,7 +94,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         revision?: number;
         isMobile?: boolean;
         onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
-        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent" }) => void;
+        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent" }) => Promise<void> | void;
         onOpenGraph: () => void;
         onCreate?: () => void;
         onImportVCard?: () => void;
@@ -2043,11 +2043,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     <ActivityHeatmap
                         data={data.activityHeatmap}
                         {i18n}
-                        onSelectDate={(dateKey) => {
+                        onSelectDate={async (dateKey) => {
                             const day = data?.activityHeatmap?.weeks.flat().find((d) => d.dateKey === dateKey);
                             const docIds = day?.personDocIds ?? [];
                             if (docIds.length === 0) return;
-                            onOpenPeople({ memberDocIds: docIds, label: `${dateKey} 互动联系人` });
+                            await onOpenPeople({ memberDocIds: docIds, label: `${dateKey} 互动联系人` });
                             if (docIds.length === 1) {
                                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docIds[0]);
                                 if (matched) onOpenDetail(matched, "activity");
@@ -2213,10 +2213,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             {facade}
             {i18n}
             onClose={() => (exchangesHubOpen = false)}
-            onOpenPerson={(docId) => {
+            onOpenPerson={async (docId) => {
                 exchangesHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人" });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人" });
                 if (matched) onOpenDetail(matched);
             }}
         />
@@ -2229,10 +2229,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             {facade}
             {i18n}
             onClose={() => (preMeetingOpen = false)}
-            onOpenPerson={(docId) => {
+            onOpenPerson={async (docId) => {
                 preMeetingOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人" });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人" });
                 if (matched) onOpenDetail(matched);
             }}
         />
@@ -2245,10 +2245,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             {facade}
             {i18n}
             onClose={() => (coolingRadarOpen = false)}
-            onOpenPerson={(docId) => {
+            onOpenPerson={async (docId) => {
                 coolingRadarOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人" });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人" });
                 if (matched) onOpenDetail(matched);
             }}
         />
@@ -2262,10 +2262,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             people={data?.allPeople ?? []}
             {i18n}
             onClose={() => (anniversariesHubOpen = false)}
-            onOpenPerson={(docId) => {
+            onOpenPerson={async (docId) => {
                 anniversariesHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人" });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人" });
                 if (matched) onOpenDetail(matched);
             }}
             onLogInteraction={async (person, defaultNote) => {
@@ -2316,10 +2316,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 if (onCreateOccasion) onCreateOccasion();
                 else onOpenPeople();
             }}
-            onOpenPerson={(docId) => {
+            onOpenPerson={async (docId) => {
                 occasionsHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定参会人" });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定参会人" });
                 if (matched) onOpenDetail(matched);
             }}
             onOpenPeople={(filter) => {

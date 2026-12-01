@@ -76,3 +76,16 @@ export async function clearTrashBin(plugin: Plugin): Promise<void> {
         await saveJsonVerified(plugin, TRASH_STORAGE_KEY, { schemaVersion: 1 as const, entries: [] });
     });
 }
+
+/** 清理已超期 30 天条目并落盘（启动与跨日巡检调用，防仅读内存剔除未落盘） */
+export async function pruneExpiredTrashAndPersist(plugin: Plugin, nowTime: number = Date.now()): Promise<number> {
+    return withStoreLock(TRASH_STORAGE_KEY, async () => {
+        const store = normalizeTrashStoreForWrite(await loadJsonStrict(plugin, TRASH_STORAGE_KEY));
+        const pruned = pruneExpiredTrash(store, nowTime);
+        const removedCount = store.entries.length - pruned.entries.length;
+        if (removedCount > 0) {
+            await saveJsonVerified(plugin, TRASH_STORAGE_KEY, pruned);
+        }
+        return removedCount;
+    });
+}

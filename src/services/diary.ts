@@ -185,6 +185,17 @@ export async function appendInteractionToDailyNote(
         const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.localDate);
         if (!dailyDocId) return null;
 
+        // 幂等校验：同 eventId 在目标日记已存在时直接复用，绝不重复追加
+        if (input.eventId) {
+            const safeEventId = input.eventId.replace(/'/g, "''");
+            const existingRows = await querySql<{ id: string }>(
+                `SELECT id FROM blocks WHERE root_id = '${dailyDocId}' AND (ial LIKE '%custom-lvct-event-id="${safeEventId}"%' OR ial LIKE '%custom-lv-event-id="${safeEventId}"%') LIMIT 1`,
+            ).catch(() => [] as Array<{ id: string }>);
+            if (existingRows.length > 0 && existingRows[0]?.id) {
+                return { dailyDocId, blockId: existingRows[0].id };
+            }
+        }
+
         // 提取时分秒用于更精准的日记流水展示
         let occurredTimeStr: string | undefined;
         if (input.occurredAt) {

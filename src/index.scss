@@ -8468,7 +8468,10 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         overflow: visible;
     }
 
-    /* Match the prototype's restrained bottom nav: active state is carried by the label/icon. */
+    /* Match the prototype's restrained bottom nav: active state is carried by the label/icon (override desktop dark-mode pill). */
+    html[data-theme-mode="dark"] .lvct-workbench__nav-item--active,
+    body[data-theme-mode="dark"] .lvct-workbench__nav-item--active,
+    .theme--dark .lvct-workbench__nav-item--active,
     .lvct-workbench__nav-item--active {
         background: transparent;
         color: var(--lvct-accent-fill);

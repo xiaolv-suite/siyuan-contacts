@@ -4,7 +4,9 @@
  * 并以 siyuan://blocks/ 双向链接汇聚常驻好友与关联机构，形成星系聚类。
  */
 import { findCityTopicDocument, flushBlockIndex, setBlockAttrs, upsertMarkedBlock } from "../api/blocks";
-import { createDocWithMd } from "../api/client";
+import { createDocWithMd, listNotebooks } from "../api/client";
+import { qualifyContactsSubHPath } from "../domain/format.ts";
+import { registerRelatedDocId } from "./roster.ts";
 import {
     buildCityTopicSectionMarkdown,
     CITY_TOPIC_ATTR,
@@ -23,6 +25,27 @@ export interface SyncCityTopicInput {
     city: string;
     contacts: readonly ContactSummary[];
     organizations?: readonly { name: string; docId: string }[];
+    settings?: { notebookName?: string; rootPath?: string } | null;
+}
+
+async function resolveCitySubHPath(
+    notebookId: string,
+    subPath: string,
+    settings?: { notebookName?: string; rootPath?: string } | null,
+): Promise<string> {
+    if (settings) {
+        return qualifyContactsSubHPath(settings, subPath);
+    }
+    try {
+        const notebooks = await listNotebooks();
+        const matched = notebooks.find((nb) => nb.id === notebookId);
+        if (matched?.name) {
+            return qualifyContactsSubHPath({ notebookName: matched.name }, subPath);
+        }
+    } catch {
+        /* 旁路容错：未查询到笔记本信息时保留兼容相对路径 */
+    }
+    return subPath;
 }
 
 export async function syncCityTopicDocument(
@@ -54,9 +77,10 @@ export async function syncCityTopicDocument(
 
         // 不存在则新建文档：以正式城市名命名文档标题（清洗 Windows 9 大非法字符），下方挂载人脉受控区块
         const safeCityName = cityName.replace(/[/\\:<>|?*"~\p{Cc}\p{Cf}\r\n]+/gu, " ").trim().slice(0, 50) || "城市";
-        const hPath = `/城市/${safeCityName}`;
+        const hPath = await resolveCitySubHPath(input.notebookId, `/城市/${safeCityName}`, input.settings);
         const newDocId = await createDocWithMd(input.notebookId, hPath, `# ${cityName}`);
         if (newDocId) {
+            registerRelatedDocId(newDocId);
             await setBlockAttrs(newDocId, {
                 [CITY_TOPIC_ATTR]: cityName,
                 "custom-lvct-created": String(Date.now()),
@@ -136,17 +160,19 @@ export async function autoRebaseCityTopics(
 export async function createTripItineraryDoc(
     notebookId: string,
     input: TripItineraryInput,
+    settings?: { notebookName?: string; rootPath?: string } | null,
 ): Promise<{ docId: string; hpath: string } | null> {
     if (!notebookId || !input.city.trim() || input.city.trim() === "未知") return null;
     const cityName = input.city.trim();
     const targetDate = input.date || toLocalDateKey(new Date());
     const ctx = TRIP_CONTEXT_METAS.find((c) => c.id === input.context) ?? TRIP_CONTEXT_METAS[0];
     const safeCityName = cityName.replace(/[/\\:<>|?*"~\p{Cc}\p{Cf}\r\n]+/gu, " ").trim().slice(0, 50) || "城市";
-    const hpath = `/出差行程/${ctx.titlePrefix} · ${safeCityName} · ${targetDate}`;
+    const hpath = await resolveCitySubHPath(notebookId, `/出差行程/${ctx.titlePrefix} · ${safeCityName} · ${targetDate}`, settings);
     const md = buildTripItineraryMarkdown({ ...input, city: cityName, date: targetDate });
 
     const docId = await createDocWithMd(notebookId, hpath, md);
     if (!docId) return null;
+    registerRelatedDocId(docId);
 
     try {
         await setBlockAttrs(docId, {

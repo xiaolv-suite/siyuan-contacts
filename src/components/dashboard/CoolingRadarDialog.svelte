@@ -265,6 +265,12 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        min-width: 0;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .cooling-metrics-bar {
@@ -339,8 +345,8 @@
     }
 
     .search-input-box {
-        flex: 1;
-        min-width: 240px;
+        flex: 1 1 160px;
+        min-width: 0;
         position: relative;
     }
 

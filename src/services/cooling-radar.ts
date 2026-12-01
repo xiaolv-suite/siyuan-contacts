@@ -6,7 +6,7 @@
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
 import { getRoster } from "./roster.ts";
-import { loadInteractionStoreStrict, emptyStore } from "../data/interactions.ts";
+import { loadInteractionStoreStrict } from "../data/interactions.ts";
 import { loadCadenceMapStrict } from "../data/cadences.ts";
 import { loadViewPreferences } from "./preferences.ts";
 import { loadSelfIdentity } from "../data/self-identity.ts";
@@ -33,7 +33,7 @@ export async function loadCoolingRadarSummary(
 ): Promise<CoolingRadarSummaryData> {
     const [rosterAll, interactionStore, cadences, viewPrefs, identity] = await Promise.all([
         getRoster(settings),
-        loadInteractionStoreStrict(plugin).catch(() => emptyStore()),
+        loadInteractionStoreStrict(plugin),
         loadCadenceMapStrict(plugin).catch(() => ({})),
         loadViewPreferences(plugin).catch(() => null),
         loadSelfIdentity(plugin).catch(() => null),

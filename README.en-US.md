@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.0** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.0) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.1** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,13 +19,15 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.0 (2026-12-01 Safety Hemostasis & Kit Consistency Release)
+## 🚀 What's New in v2026.12.1 (2026-12-02 Wave 1A Ecosystem Hardening & Kit Release)
 
-- **P1 Block, Selection, Diary & UI Safety Hardening**: Hardened write concurrency, selection resolution, and boundary guards across `api/blocks.ts`, `doc-section.ts`, `selection-resolver.ts`, `contact-facade-methods.ts`, `diary.ts`, `ui-coordinator.ts`, and `PersonDetail`/`QuickRecordDialog`;
-- **Shared `lv-kit` Alignment**: Synced `lv-kit-compass.js` (`listOpenNotebooksStrict` fail-closed notebook probe), `lv-kit-reconcile.js`, `lv-notice-kit.ts`, and `lv-ai-router.ts` while keeping `disabledInPublish: false` and zero `:has(`.
+- **Unforgeable Ecosystem Bridge Credentials & Wave 1A Hardening**: Added static `bridge-caller-proof.ts` wiring for `WeakMap`-backed `callerProof` + live host-registry verification alongside ecosystem-wide 8 P0 + 75 P1 fixes and SiYuan v3.8.12 alignment;
+- **Shared `lv-kit` Upgrade**: Synced re-entrant cross-window mutexes, LAN HTTP fallback policy, single-source directory registry, and the `12-01` empty-diary cleanup wizard while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v2026.11.1 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v2026.12.0 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v2026.12.0**: Ecosystem 2026.12.0 safety hemostasis & kit consistency release — P1 block/selection/diary/UI safety hardening and `listOpenNotebooksStrict` fail-closed notebook probe.
 
 - **v2026.11.1**: Ecosystem v4.1 CalVer milestone — frequent region pinning, resident/hometown quick filters, P1 safety closure, incremental relation graph, and mobile icebreaker cards.
 

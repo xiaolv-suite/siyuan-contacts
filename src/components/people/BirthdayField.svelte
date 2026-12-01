@@ -38,6 +38,7 @@
     let lunarYear = $state(0);
     let lunarMonth = $state(0);
     let lunarDay = $state(0);
+    let lunarUnknownYear = $state(false);
     let modeError = $state("");
     let lastSynced = "";
 
@@ -66,9 +67,11 @@
             lunarYear = 0;
             lunarMonth = 0;
             lunarDay = 0;
+            lunarUnknownYear = false;
             return;
         }
         lunarYear = parts[0];
+        lunarUnknownYear = parts[0] === 0;
         lunarMonth = parts[1];
         lunarDay = parts[2];
     }
@@ -79,16 +82,17 @@
         syncLunarParts();
     });
 
+    const calcLunarYear = $derived(lunarYear > 0 ? lunarYear : 2000);
     const canBeLeapMonth = $derived(
-        Boolean(lunarYear && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth),
+        Boolean(lunarYear > 0 && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth),
     );
     const effectiveLeap = $derived(Boolean(lunarLeap && canBeLeapMonth));
 
     const validLunarDays = $derived.by(() => {
-        if (!lunarYear || !lunarMonth) return [] as number[];
+        if ((!lunarYear && !lunarUnknownYear) || !lunarMonth) return [] as number[];
         return Array.from({ length: 30 }, (_, index) => index + 1)
             .filter((day) => {
-                const solarOk = Boolean(lunarToSolar(lunarYear, lunarMonth, day, effectiveLeap));
+                const solarOk = Boolean(lunarToSolar(calcLunarYear, lunarMonth, day, effectiveLeap));
                 if (!effectiveLeap) {
                     return solarOk && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true) !== null;
                 }
@@ -140,20 +144,30 @@
 
     function updateLunarPart(part: "year" | "month" | "day", raw: string): void {
         const parsed = Number(raw);
-        if (part === "year") lunarYear = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        if (part === "year") {
+            if (raw === "0") {
+                lunarYear = 0;
+                lunarUnknownYear = true;
+            } else {
+                lunarYear = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+                lunarUnknownYear = false;
+            }
+        }
         if (part === "month") lunarMonth = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
         if (part === "day") lunarDay = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-        const nextCanLeap = Boolean(lunarYear && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth);
+        const nextCalcYear = lunarYear > 0 ? lunarYear : 2000;
+        const nextCanLeap = Boolean(lunarYear > 0 && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth);
         const nextLeap = Boolean(lunarLeap && nextCanLeap);
         if (lunarLeap && !nextCanLeap) {
             onLeapChange?.(false);
         }
         const allowedDays = Array.from({ length: 30 }, (_, index) => index + 1)
-            .filter((d) => Boolean(lunarToSolar(lunarYear, lunarMonth, d, nextLeap)));
-        if (lunarDay && lunarMonth && lunarYear && !allowedDays.includes(lunarDay)) {
+            .filter((d) => Boolean(lunarToSolar(nextCalcYear, lunarMonth, d, nextLeap)));
+        if (lunarDay && lunarMonth && (lunarYear > 0 || lunarUnknownYear) && !allowedDays.includes(lunarDay)) {
             lunarDay = allowedDays[allowedDays.length - 1] ?? 0;
         }
-        const nextValue = lunarYear && lunarMonth && lunarDay && lunarToSolar(lunarYear, lunarMonth, lunarDay, nextLeap)
+        const hasYearSelected = lunarYear > 0 || lunarUnknownYear;
+        const nextValue = hasYearSelected && lunarMonth && lunarDay && lunarToSolar(nextCalcYear, lunarMonth, lunarDay, nextLeap)
             ? formatDateKey(lunarYear, lunarMonth, lunarDay)
             : "";
         lastSynced = nextValue;
@@ -185,8 +199,9 @@
     {#if modeError}<small class="ft__error" role="alert">{modeError}</small>{/if}
     {#if isLunar}
         <div class="lvct-birthday-field__lunar" aria-label={`${label}（农历）`}>
-            <select class="b3-select" aria-label="农历年份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarYear || ""} onchange={(event) => updateLunarPart("year", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
+            <select class="b3-select" aria-label="农历年份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarUnknownYear ? "0" : (lunarYear || "")} onchange={(event) => updateLunarPart("year", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
                 <option value="">年</option>
+                <option value="0">未知年份</option>
                 {#each years as year}<option value={year}>{year}年</option>{/each}
             </select>
             <select class="b3-select" aria-label="农历月份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarMonth || ""} onchange={(event) => updateLunarPart("month", (event.currentTarget as HTMLSelectElement).value)} {disabled}>

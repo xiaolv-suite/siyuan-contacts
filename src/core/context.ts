@@ -207,7 +207,7 @@ export interface IWorkspaceManagementContext {
     createBriefingDoc?(input: any, dateStr?: string): Promise<any>;
     createMilestonesDoc?(person: any, milestones: readonly any[]): Promise<any>;
     listTrash?(): Promise<any>;
-    restoreContactFromTrash?(entryId: string): Promise<any>;
+    restoreContactFromTrash?(entryId: string, options?: any): Promise<any>;
     emptyTrash?(): Promise<void>;
     loadDashboard(options?: any): Promise<any>;
     exportRosterVcf(): Promise<string>;

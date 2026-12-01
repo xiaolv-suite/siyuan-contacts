@@ -18,6 +18,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
     import { logCheckinEventSafely } from "../../libs/ecosystem-bridge-kit";
+    import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
     import { lvNotify, lvActivity, lvLaunchpad } from "../../libs/lv-notice-kit";
     import type { ContactsSettings } from "../../domain/model";
     import { onMount } from "svelte";
@@ -27,24 +28,30 @@
         plugin,
         person,
         i18n,
+        defaultType = "meeting",
+        defaultNote = "",
         onSaved,
         onClose,
     }: {
         plugin: Plugin;
         person: ContactSummary;
         i18n?: Readonly<Record<string, string>>;
+        defaultType?: InteractionType;
+        defaultNote?: string;
         onSaved?: () => void;
         onClose: () => void;
     } = $props();
 
     const text = $derived.by(() => (key: string, fallback: string) => translateText(i18n, key, fallback));
 
-    let type = $state<InteractionType>("meeting");
+    // svelte-ignore state_referenced_locally
+    let type = $state<InteractionType>(defaultType || "meeting");
     let date = $state(toLocalDateKey(new Date()));
     const todayStr = toLocalDateKey(new Date());
     const yesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000));
     const dayBeforeYesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000 * 2));
-    let note = $state("");
+    // svelte-ignore state_referenced_locally
+    let note = $state(defaultNote || "");
     let syncToDailyNote = $state(true);
     let saveAsFact = $state(false);
     let factCategory = $state<FactCategory>("quote");
@@ -171,6 +178,7 @@
                         value: 1,
                         externalRef: `contacts:${person.docId}:${targetDate}:${occurredAt}`,
                         note: note.trim() ? `与联系人互动：${note.trim()}` : "与联系人互动跟进",
+                        callerProof: getContactsBridgeCallerProof(),
                     }).catch(() => {});
                 }
                 emitDataChanged({ topics: ["people"], docIds: [person.docId] });

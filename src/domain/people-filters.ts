@@ -7,7 +7,7 @@
 import type { ContactSummary } from "./person";
 import { matchesProfileFilters } from "./people-profiles.ts";
 import { isValidDateKey } from "./followups.ts";
-import { filterPeopleByRegion } from "./region.ts";
+import { filterPeopleByRegion, filterPeopleByHometownRegion } from "./region.ts";
 
 import type { RelationshipStageKey } from "./lifecycle-stage.ts";
 import type { RelationshipHeatLevel, PersonCadence } from "./cadence.ts";
@@ -39,6 +39,8 @@ export interface PeopleFilterState {
     educationQuery?: string;
     relationshipLabel?: string;
     region?: string;
+    /** 地域筛选口径：resident=常住/默认，hometown=仅籍贯与老家 */
+    regionMode?: "resident" | "hometown";
     /** E-41 交往生命周期阶段 */
     lifecycleStage?: RelationshipStageKey | "";
     /** E-59 关系温度分级过滤，支持具体等级或宏观 "cooling"(渐冷) / "overdue"(待问候/逾期) 聚合筛选 */
@@ -118,7 +120,11 @@ export function applyPeopleFilters(
     const from = isDateKey(filter.recentFrom) ? filter.recentFrom : "";
     const to = isDateKey(filter.recentTo) ? filter.recentTo : "";
     const rangeActive = !!(from || to);
-    const regionFiltered = filter.region ? filterPeopleByRegion(people, filter.region) : people;
+    const regionFiltered = filter.region
+        ? (filter.regionMode === "hometown"
+            ? filterPeopleByHometownRegion(people, filter.region)
+            : filterPeopleByRegion(people, filter.region))
+        : people;
     return regionFiltered.filter((person) => {
         if (!matchesProfileFilters(person.profile, filter)) return false;
         if (filter.profileGap && !hasProfileGap(person, filter.profileGap)) return false;

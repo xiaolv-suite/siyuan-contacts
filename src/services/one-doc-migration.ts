@@ -3,6 +3,7 @@
  */
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
+import { clearManagedSectionHash } from "../data/section-hashes.ts";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage.ts";
 import {
     deleteBlock,
@@ -214,6 +215,7 @@ export async function executeOneDocMigration(
         // 1. PREFLIGHT_LOCK_CHECK：穿透读取 manifest（loadJsonStrict 已自动清 plugin.data[key]）
         const rawManifest = await loadJsonStrict(plugin, MIGRATION_MANIFEST_KEY);
         const manifest: OneDocMigrationManifest = normalizeMigrationManifestForWrite(rawManifest);
+        const previousState = manifest.state;
         manifest.state = "PREFLIGHT_LOCK_CHECK";
         manifest.updatedAt = Date.now();
 
@@ -228,12 +230,14 @@ export async function executeOneDocMigration(
         const docIds = people.map((p) => p.docId).filter(Boolean);
         const existingAttrsByDoc = await inspectExistingSectionAttrs(docIds);
 
-        // 2. BACKUP_CREATED：若无未完成的续做备份，则生成 SHA-256 30 天冷备
+        // 2. BACKUP_CREATED：只要尚未回滚（排除 IDLE / ROLLBACK_RESTORED），均复用已有 SHA-256 冷备，防止重跑覆写迁前快照
+        const keepExistingBackup =
+            previousState !== "IDLE" && previousState !== "ROLLBACK_RESTORED";
         let backupEnvelope: OneDocMigrationBackupEnvelope | null = null;
-        if (manifest.state === "PREFLIGHT_LOCK_CHECK" && manifest.lastBackupKey === MIGRATION_BACKUP_KEY) {
+        if (keepExistingBackup && manifest.lastBackupKey === MIGRATION_BACKUP_KEY) {
             try {
                 const existingBak = await loadJsonStrict(plugin, MIGRATION_BACKUP_KEY);
-                if (existingBak && manifest.pendingCursor.processedDocIds.length > 0) {
+                if (existingBak) {
                     backupEnvelope = verifyMigrationBackupEnvelope(existingBak);
                 }
             } catch {
@@ -613,10 +617,12 @@ export async function rollbackOneDocMigration(
                         const expectedHash = migratedRec.expectedBlockHashes?.[attr];
                         if ((verifiedHash && currentHash === verifiedHash) || (expectedHash && currentHash === expectedHash)) {
                             await deleteBlock(blocks[0].id);
+                            await clearManagedSectionHash(plugin, snapshot.docId, attr).catch(() => {});
                             removedBlocksCount += 1;
                         } else if (migratedRec.writtenSectionAttrs?.includes(attr)) {
                             // 已核实属本插件写入，后被用户手工编辑：保留正文，仅剥离迁移属性标记并列入冲突清单
                             await setBlockAttrs(blocks[0].id, { [attr]: "" });
+                            await clearManagedSectionHash(plugin, snapshot.docId, attr).catch(() => {});
                             userModifiedPreserved.push({
                                 docId: snapshot.docId,
                                 name: snapshot.name,

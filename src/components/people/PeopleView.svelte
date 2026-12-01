@@ -180,7 +180,7 @@
         onListTrash?: () => Promise<import("../../domain/trash").TrashContactEntry[]>;
         onRemoveContactToTrash?: (person: ContactSummary) => Promise<void>;
         onRemoveContactsToTrash?: (people: readonly ContactSummary[]) => Promise<number>;
-        onRestoreContactFromTrash?: (entryId: string) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
+        onRestoreContactFromTrash?: (entryId: string, options?: import("../../services/trash").RestoreTrashOptions) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
         onEmptyTrash?: () => Promise<void>;
         onListOccasions?: () => Promise<import("../../domain/occasion-cluster").OccasionEntity[]>;
         onDeleteOccasion?: (occasionId: string) => Promise<void>;
@@ -1103,7 +1103,7 @@
         if (extraFilter.workQuery?.trim()) chips.push({ key: "workQuery", label: `工作单位：${extraFilter.workQuery.trim()}` });
         if (extraFilter.educationQuery?.trim()) chips.push({ key: "educationQuery", label: `学校：${extraFilter.educationQuery.trim()}` });
         if (extraFilter.relationshipLabel?.trim()) chips.push({ key: "relationshipLabel", label: `与我的关系：${extraFilter.relationshipLabel.trim()}` });
-        if (extraFilter.region?.trim()) chips.push({ key: "region", label: `地区/城市：${extraFilter.region.trim()}` });
+        if (extraFilter.region?.trim()) chips.push({ key: "region", label: `${extraFilter.regionMode === "hometown" ? "籍贯/老家" : "地区/城市"}：${extraFilter.region.trim()}` });
         if (extraFilter.lifecycleStage) {
             const sMeta = LIFECYCLE_STAGES.find((s) => s.key === extraFilter.lifecycleStage);
             chips.push({ key: "lifecycleStage", label: `阶段：${sMeta ? `${sMeta.icon} ${sMeta.shortLabel}` : extraFilter.lifecycleStage}` });
@@ -1146,7 +1146,8 @@
         else if (key === "recentRange") extraFilter = { ...extraFilter, recentFrom: "", recentTo: "" };
         else if (key === "neverContacted") extraFilter = { ...extraFilter, neverContacted: false };
         else if (key === "profileGap") extraFilter = { ...extraFilter, profileGap: "" };
-        else if (["workQuery", "educationQuery", "relationshipLabel", "region", "lifecycleStage", "heatLevel"].includes(key)) extraFilter = { ...extraFilter, [key]: "" };
+        else if (key === "region") extraFilter = { ...extraFilter, region: "", regionMode: undefined };
+        else if (["workQuery", "educationQuery", "relationshipLabel", "lifecycleStage", "heatLevel"].includes(key)) extraFilter = { ...extraFilter, [key]: "" };
         visibleCount = PAGE_SIZE;
     }
 
@@ -1970,6 +1971,10 @@
             return;
         }
         const targets = resolution.targets;
+        if (targets.some((p) => p.isSelf)) {
+            batchError = "本人档案不可删除或移入回收站，请先取消勾选本人档案。";
+            return;
+        }
         const names = targets.map((person) => person.name).slice(0, 5).join("、");
         const suffix = targets.length > 5 ? ` 等 ${targets.length} 人` : "";
         const trashSupported = Boolean(onRemoveContactsToTrash || onRemoveContactToTrash);
@@ -2901,11 +2906,16 @@
             {groups}
             {lastDaysAgoByDocId}
             notebookId={settings.notebookId}
+            {settings}
             {isMobile}
             onOpenDetail={(person) => onOpenDetail(person)}
             onOpenDoc={onOpenPersonDoc}
-            onFilterCity={(city) => {
-                extraFilter = { ...extraFilter, region: city };
+            onFilterCity={(city, perspective) => {
+                extraFilter = {
+                    ...extraFilter,
+                    region: city,
+                    regionMode: perspective === "hometown" ? "hometown" : "resident",
+                };
                 setViewMode("cards");
             }}
         />
@@ -3243,10 +3253,11 @@
             <RegionExplorerDialog
                 contacts={people}
                 notebookId={settings.notebookId}
+                {settings}
                 initialCity={regionExplorerInitialCity}
                 {i18n}
                 onApplyRegionFilter={(region) => {
-                    extraFilter = { ...extraFilter, region };
+                    extraFilter = { ...extraFilter, region, regionMode: "resident" };
                     visibleCount = PAGE_SIZE;
                 }}
                 onOpenDoc={(docId) => {
@@ -3326,6 +3337,8 @@
             <TrashDrawer
                 {onListTrash}
                 onRestoreContact={onRestoreContactFromTrash}
+                existingPeople={people}
+                {isMobile}
                 {onEmptyTrash}
                 onClose={() => (trashDrawerOpen = false)}
                 onRestored={() => {

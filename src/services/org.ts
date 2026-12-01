@@ -369,6 +369,7 @@ export async function createOrganization(
     if (titleError) throw new Error(titleError);
     const result = await startOrganizationCreate(plugin ?? plugin0(), settings, name);
     if (result.status !== "complete") throw new Error(`${result.message}（请求 ${result.operation.requestId}）`);
+    registerRelatedDocId(result.docId);
     invalidateOrganizationScan();
     if (!profile) return { docId: result.docId };
     try {

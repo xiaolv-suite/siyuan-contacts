@@ -9,6 +9,7 @@ import { loadContactAliasIndex } from "../../services/contact-aliases";
 import { emitDataChanged } from "../../libs/data-events";
 import { lvNotify, pushDiagError } from "../../libs/lv-notice-kit";
 import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
+import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
 
 export interface RelationGraphHostBridge {
     loadGraphSources: typeof loadGraphSources;
@@ -25,6 +26,7 @@ export interface RelationGraphHostBridge {
     }) => void;
     pushDiagError: typeof pushDiagError;
     pushFlashcardSafely: typeof pushFlashcardSafely;
+    getBridgeCallerProof: typeof getContactsBridgeCallerProof;
 }
 
 export function createRelationGraphHostBridge(): RelationGraphHostBridge {
@@ -36,6 +38,7 @@ export function createRelationGraphHostBridge(): RelationGraphHostBridge {
         loadAliasIndex: loadContactAliasIndex,
         notifyCapsule: (options) => lvNotify.capsule(options),
         pushDiagError,
-        pushFlashcardSafely,
+        pushFlashcardSafely: (options) => pushFlashcardSafely({ ...options, callerProof: options.callerProof ?? getContactsBridgeCallerProof() }),
+        getBridgeCallerProof: getContactsBridgeCallerProof,
     };
 }

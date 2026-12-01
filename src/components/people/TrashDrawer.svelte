@@ -1,5 +1,8 @@
 <script lang="ts">
     import type { TrashContactEntry } from "../../domain/trash.ts";
+    import type { ContactSummary } from "../../domain/person.ts";
+    import { findDuplicatePairs } from "../../domain/duplicate-check.ts";
+    import type { RestoreTrashOptions } from "../../services/trash.ts";
     import { daysUntilTrashExpiration, filterTrashEntries } from "../../domain/trash.ts";
     import { translateText } from "../../domain/translation.ts";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
@@ -18,13 +21,17 @@
     let {
         onListTrash,
         onRestoreContact,
+        existingPeople = [],
+        isMobile = false,
         onEmptyTrash,
         onClose,
         onRestored,
         i18n,
     }: {
         onListTrash?: () => Promise<TrashContactEntry[]>;
-        onRestoreContact?: (entryId: string) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[] }>;
+        onRestoreContact?: (entryId: string, options?: RestoreTrashOptions) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
+        existingPeople?: readonly ContactSummary[];
+        isMobile?: boolean;
         onEmptyTrash?: () => Promise<void>;
         onClose: () => void;
         onRestored?: () => void;
@@ -41,6 +48,7 @@
     let restoringId = $state<string | null>(null);
     let emptying = $state(false);
     let errorText = $state("");
+    let pendingDuplicateRestore = $state<{ entry: TrashContactEntry; duplicates: ContactSummary[] } | null>(null);
 
     async function loadData() {
         if (!onListTrash) {
@@ -68,12 +76,43 @@
 
     const filteredEntries = $derived(filterTrashEntries(entries, searchQuery));
 
-    async function handleRestore(entry: TrashContactEntry) {
+    function findDuplicatesForTrashEntry(entry: TrashContactEntry): ContactSummary[] {
+        const others = existingPeople.filter((p) => p.docId !== entry.docId);
+        if (others.length === 0) return [];
+        const synthetic: ContactSummary = {
+            docId: entry.docId,
+            itemId: entry.itemId || entry.id,
+            name: entry.name,
+            phone: entry.snapshot.phone ?? "",
+            email: entry.snapshot.email ?? "",
+            wechat: entry.snapshot.wechat ?? "",
+            website: entry.snapshot.website ?? "",
+            birthday: entry.snapshot.birthday ?? "",
+            isLunar: Boolean(entry.snapshot.isLunar),
+            lunarLeap: Boolean(entry.snapshot.lunarLeap),
+            group: entry.snapshot.group ?? "",
+            tags: entry.snapshot.tags ?? [],
+            relatedItemIds: entry.snapshot.relatedItemIds ?? [],
+        };
+        const pairs = findDuplicatePairs([synthetic, ...others]);
+        const matched = new Map<string, ContactSummary>();
+        for (const pair of pairs) {
+            if (pair.a.docId === synthetic.docId) matched.set(pair.b.docId, pair.b);
+            else if (pair.b.docId === synthetic.docId) matched.set(pair.a.docId, pair.a);
+        }
+        return [...matched.values()];
+    }
+
+    async function executeRestoreWithResolution(entry: TrashContactEntry, options?: RestoreTrashOptions) {
         if (!onRestoreContact || restoringId || emptying) return;
         restoringId = entry.id;
         errorText = "";
+        pendingDuplicateRestore = null;
         try {
-            const res = await onRestoreContact(entry.id);
+            const res = await onRestoreContact(entry.id, options);
+            if (res?.cancelled) {
+                return;
+            }
             if (res?.warnings?.length) {
                 errorText = `已恢复「${entry.name}」主体资料，但部分关联关系未完成（快照已保留）：${res.warnings.join("；")}`;
                 await loadData();
@@ -86,6 +125,16 @@
         } finally {
             restoringId = null;
         }
+    }
+
+    async function handleRestore(entry: TrashContactEntry) {
+        if (!onRestoreContact || restoringId || emptying) return;
+        const duplicates = findDuplicatesForTrashEntry(entry);
+        if (duplicates.length > 0) {
+            pendingDuplicateRestore = { entry, duplicates };
+            return;
+        }
+        await executeRestoreWithResolution(entry, { duplicateResolution: "restore_separate" });
     }
 
     async function handleEmpty() {
@@ -116,7 +165,7 @@
     }
 </script>
 
-<div class="lvct-trash-drawer" use:swipeDismiss={{ onDismiss: onClose, threshold: 90 }}>
+<div class="lvct-trash-drawer" use:swipeDismiss={{ onDismiss: onClose, threshold: 90, enabled: isMobile }}>
     <!-- 顶部状态栏 -->
     <div class="trash-header-bar">
         <div class="header-info">
@@ -163,6 +212,27 @@
     {#if errorText}
         <div class="b3-snackbar--error" style="padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 8px;">
             {errorText}
+        </div>
+    {/if}
+
+    {#if pendingDuplicateRestore}
+        {@const dupCtx = pendingDuplicateRestore}
+        {@const primaryDup = dupCtx.duplicates[0]}
+        <div class="lvct-trash-dup-prompt" role="alertdialog" aria-label="恢复查重确认">
+            <div class="ft__smaller">
+                名册中已存在疑似相同联系人 <b>{primaryDup.name}</b>{primaryDup.phone ? ` (${primaryDup.phone})` : ""}，请选择恢复方式：
+            </div>
+            <div class="lvct-trash-dup-actions">
+                <button type="button" class="b3-button b3-button--cancel b3-button--small" onclick={() => (pendingDuplicateRestore = null)}>
+                    取消恢复
+                </button>
+                <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void executeRestoreWithResolution(dupCtx.entry, { duplicateResolution: "merge", mergeTargetDocId: primaryDup.docId })}>
+                    并入已有联系人
+                </button>
+                <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={() => void executeRestoreWithResolution(dupCtx.entry, { duplicateResolution: "restore_separate" })}>
+                    仍独立恢复
+                </button>
+            </div>
         </div>
     {/if}
 
@@ -257,6 +327,29 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        min-width: 0;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
+    }
+
+    .lvct-trash-dup-prompt {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--lvct-r-md, 12px);
+        background: var(--lvct-bg-app);
+        border: 1px solid var(--lvct-accent-line, var(--lvct-color-border-200));
+    }
+
+    .lvct-trash-dup-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
     }
 
     .trash-header-bar {
@@ -293,7 +386,8 @@
 
     .search-input-box {
         position: relative;
-        flex: 1 1 240px;
+        flex: 1 1 180px;
+        min-width: 0;
         max-width: 320px;
         @media (max-width: 640px) {
             max-width: 100%;

@@ -155,8 +155,19 @@ export function resolveMergePlan(plan: ContactMergePlan, nowTime: number = Date.
     const birthday = resolveFieldValue(fields.birthday, primary.birthday, secondary.birthday).trim();
     const group = resolveFieldValue(fields.group, primary.group, secondary.group).trim();
 
-    // 生日农历历法：若选择了次人物生日，历法跟随次人物；否则跟随主人物
-    const isLunar = fields.birthday.choice === "secondary" ? Boolean(secondary.isLunar) : Boolean(primary.isLunar);
+    // 生日农历历法：若选择了次人物生日，历法与闰月跟随次人物；若选择了主人物，跟随主人物；自定义则不沿用旧农历标记
+    const isLunar = fields.birthday.choice === "secondary"
+        ? Boolean(secondary.isLunar)
+        : fields.birthday.choice === "primary"
+            ? Boolean(primary.isLunar)
+            : false;
+    const lunarLeap = isLunar
+        ? (fields.birthday.choice === "secondary"
+            ? Boolean(secondary.lunarLeap)
+            : fields.birthday.choice === "primary"
+                ? Boolean(primary.lunarLeap)
+                : false)
+        : false;
 
     // 标签决议
     let tags: string[] = [];
@@ -176,6 +187,7 @@ export function resolveMergePlan(plan: ContactMergePlan, nowTime: number = Date.
         website,
         birthday,
         isLunar,
+        lunarLeap,
         group,
         tags,
     };

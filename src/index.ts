@@ -14,6 +14,7 @@ import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./ser
 import { LV_CONTACTS_ICONS } from "./libs/plugin-icons";
 import { registerRaikiriWidget } from "./panels/raikiri-widget";
 import { bindSelfIdentityStorage } from "./data/self-identity";
+import { pruneExpiredTrashAndPersist } from "./data/trash";
 import { bindOrgMembershipStorage } from "./data/org-membership";
 import { bindPeopleProfileStorage } from "./services/people-profiles";
 import { bindContactAliasStorage } from "./services/contact-aliases";
@@ -42,6 +43,7 @@ import { invalidateRoster } from "./services/roster";
 import { dismissReminder } from "./data/reminder-dismissals";
 import { toLocalDateKey } from "./domain/interactions";
 import { ECOSYSTEM_EVENTS, subscribeEcosystemEvent } from "./libs/ecosystem-bridge-kit";
+import { clearContactsBridgeCallerProof, initContactsBridgeCallerProof } from "./services/bridge-caller-proof";
 import { contactFacadeMethods } from "./services/contact-facade-methods";
 import { uiCoordinatorMethods } from "./panels/ui-coordinator";
 
@@ -132,6 +134,7 @@ export default class LvContactsPlugin extends Plugin {
     async onload() {
         safePerfMark("lvct-onload-start");
         this.disposeLifecycle();
+        initContactsBridgeCallerProof(this);
         this.disposer = new DisposerRegistry();
         this.stripController = new StripController(
             () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
@@ -294,6 +297,7 @@ export default class LvContactsPlugin extends Plugin {
         this.registerLayoutHooks(lifecycleToken);
 
         if (this.settings && this.workspaceState.kind === "ready") {
+            void pruneExpiredTrashAndPersist(this).catch(() => {});
             void this.refreshFollowupDueCount();
             if (this.viewPreferences.syncOccasionsToCheckin !== false) {
                 void (this as any).syncOccasionsToCheckin?.().catch((err: unknown) => {
@@ -334,6 +338,7 @@ export default class LvContactsPlugin extends Plugin {
             this.viewRequestTimer = 0;
             this.dataChangeTimer = 0;
             disposeExternalBridge();
+            clearContactsBridgeCallerProof(this);
             this.eventCleanup?.();
             this.eventCleanup = null;
             this.lifecycleToken.invalidate();
@@ -354,7 +359,7 @@ export default class LvContactsPlugin extends Plugin {
         d.dispose();
     }
 
-    onDataChanged(_reason?: "sync" | "overwrite") {
+    onDataChanged(reason?: "sync" | "overwrite") {
         const lifecycleToken = this.lifecycleToken;
         if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
         const epoch = this.preferencesEpoch;
@@ -368,7 +373,7 @@ export default class LvContactsPlugin extends Plugin {
             try {
                 await this.reloadWorkspaceState();
                 await this.loadViewPreferences();
-                if (this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") {
+                if (reason !== "overwrite" && this.isLifecycleActive(lifecycleToken) && this.workspaceState.kind === "ready") {
                     void this.triggerCityTopicsAutoRebase().catch(() => {});
                 }
                 if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive && epoch === this.preferencesEpoch && request === this.dataChangeRequest) {

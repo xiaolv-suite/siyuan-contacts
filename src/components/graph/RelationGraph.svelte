@@ -248,6 +248,7 @@
                     deckName: "人脉常识",
                     tags: ["人脉常识", drawerPerson.name],
                     sourceDocId: drawerPerson.docId,
+                    callerProof: hostBridge.getBridgeCallerProof?.(),
                 })
                 : false;
             if (!pushed) {

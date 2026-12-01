@@ -54,6 +54,14 @@ export function resolveBatchTrashTargets(
     const missingIds: string[] = [];
     for (const itemId of uniqueIds) {
         const person = lookup(itemId);
+        if (person?.isSelf) {
+            return {
+                ok: false,
+                targets: [],
+                missingIds: [],
+                error: "本人档案不可删除或移入回收站，已拒绝本次批量移除（未解绑任何联系人）。",
+            };
+        }
         if (person && person.itemId === itemId && typeof person.docId === "string" && person.docId.trim().length > 0) {
             targets.push(person);
         } else {
@@ -80,6 +88,7 @@ export interface TrashContactSnapshot {
     website?: string;
     birthday?: string;
     isLunar?: boolean;
+    lunarLeap?: boolean;
     group?: string;
     tags: string[];
     avatar?: string;
@@ -140,6 +149,7 @@ export function createTrashEntry(
             website: person.website || undefined,
             birthday: person.birthday || undefined,
             isLunar: Boolean(person.isLunar),
+            ...(person.isLunar && person.lunarLeap ? { lunarLeap: true } : {}),
             group: person.group || undefined,
             tags: [...person.tags],
             avatar: person.avatar || undefined,
@@ -262,6 +272,7 @@ export function normalizeTrashStore(raw: unknown): TrashStore {
             website: typeof snapRaw?.website === "string" ? snapRaw.website : undefined,
             birthday: typeof snapRaw?.birthday === "string" ? snapRaw.birthday : undefined,
             isLunar: Boolean(snapRaw?.isLunar),
+            ...(snapRaw?.isLunar && snapRaw?.lunarLeap ? { lunarLeap: true } : {}),
             group: typeof snapRaw?.group === "string" ? snapRaw.group : undefined,
             tags: Array.isArray(snapRaw?.tags) ? snapRaw!.tags.filter((t): t is string => typeof t === "string") : [],
             ...(typeof snapRaw?.avatar === "string" && snapRaw.avatar ? { avatar: snapRaw.avatar } : {}),
