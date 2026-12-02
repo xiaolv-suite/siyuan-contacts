@@ -16,6 +16,8 @@
         Baby,
         House,
         X,
+        Pencil,
+        Check,
     } from "@lucide/svelte";
 
     let {
@@ -51,6 +53,9 @@
     let newNote = $state("");
     let saving = $state(false);
     let removingId: string | null = $state(null);
+    let editingNoteId: string | null = $state(null);
+    let editNoteDraft = $state("");
+    let savingNote = $state(false);
     let errorText = $state("");
 
     const grouped = $derived(groupKinshipByRole(items));
@@ -138,6 +143,44 @@
         }
     }
 
+    function startEditNote(m: KinshipMemberItem) {
+        if (saving || savingNote || removingId) return;
+        editingNoteId = m.id;
+        editNoteDraft = m.note ?? "";
+        errorText = "";
+    }
+
+    function cancelEditNote() {
+        editingNoteId = null;
+        editNoteDraft = "";
+    }
+
+    async function saveEditNote(m: KinshipMemberItem) {
+        if (saving || savingNote || removingId) return;
+        savingNote = true;
+        errorText = "";
+        try {
+            const nextNote = editNoteDraft.trim();
+            const updated: KinshipMemberItem = {
+                id: m.id,
+                personDocId: m.personDocId,
+                role: m.role,
+                name: m.name,
+                ...(m.relationLabel ? { relationLabel: m.relationLabel } : {}),
+                ...(m.linkedDocId ? { linkedDocId: m.linkedDocId } : {}),
+                ...(m.birthYearOrDate ? { birthYearOrDate: m.birthYearOrDate } : {}),
+                ...(nextNote ? { note: nextNote } : {}),
+                createdAt: m.createdAt,
+            };
+            await onAddMember(updated);
+            cancelEditNote();
+        } catch (err: unknown) {
+            errorText = err instanceof Error ? err.message : String(err);
+        } finally {
+            savingNote = false;
+        }
+    }
+
     const ROLE_LABELS: Record<KinshipRole, { title: string; defaultLabel: string }> = {
         parent: { title: "长辈 / 父母", defaultLabel: "父亲" },
         spouse: { title: "伴侣 / 配偶", defaultLabel: "妻子" },
@@ -181,7 +224,55 @@
                 <b class="lvct-kinship-tree__name">{m.name}</b>
             {/if}
             {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
-            {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
+            {#if editingNoteId === m.id}
+                <span class="lvct-kinship-tree__note-editor" style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                    <input
+                        type="text"
+                        class="b3-text-field"
+                        placeholder="输入备忘/忌口"
+                        bind:value={editNoteDraft}
+                        disabled={savingNote}
+                        style="min-width: 120px; max-width: 220px; height: 24px; font-size: 12px;"
+                        onkeydown={(e) => {
+                            if (e.key === "Enter") { e.preventDefault(); void saveEditNote(m); }
+                            else if (e.key === "Escape") { e.preventDefault(); cancelEditNote(); }
+                        }}
+                    />
+                    <button
+                        type="button"
+                        class="b3-button b3-button--text b3-button--small"
+                        disabled={savingNote}
+                        onclick={() => void saveEditNote(m)}
+                        title="保存备忘"
+                        aria-label={`保存 ${m.name} 备忘`}
+                    >
+                        <Check size={12} strokeWidth={1.8} />
+                    </button>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--text b3-button--small"
+                        disabled={savingNote}
+                        onclick={cancelEditNote}
+                        title="取消编辑"
+                        aria-label="取消编辑备忘"
+                    >
+                        <X size={12} strokeWidth={1.6} />
+                    </button>
+                </span>
+            {:else}
+                {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
+                <button
+                    type="button"
+                    class="lvct-kinship-tree__edit b3-button b3-button--text b3-button--small"
+                    disabled={saving || savingNote || removingId === m.id}
+                    onclick={() => startEditNote(m)}
+                    title={m.note ? "编辑亲属备忘" : "添加亲属备忘"}
+                    aria-label={`编辑 ${m.name} 备忘`}
+                    style="padding: 0 3px; min-height: 20px;"
+                >
+                    <Pencil size={11} strokeWidth={1.6} />
+                </button>
+            {/if}
             <button
                 type="button"
                 class="lvct-kinship-tree__remove"

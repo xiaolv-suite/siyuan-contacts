@@ -4,9 +4,8 @@
         LUNAR_MONTH_NAMES,
         lunarLeapMonth,
         lunarToSolar,
-        solarToLunar,
     } from "../../domain/lunar";
-    import { birthdayToMs } from "../../domain/person";
+    import { BirthDateCodec } from "../../domain/birth-date-codec.ts";
 
     let {
         value = "",
@@ -52,13 +51,6 @@
         return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
 
-    function dateToParts(input: string): [number, number, number] | undefined {
-        const parts = parseDateKey(input);
-        if (!parts) return undefined;
-        const date = new Date(parts[0], parts[1] - 1, parts[2]);
-        return date.getFullYear() === parts[0] && date.getMonth() === parts[1] - 1 && date.getDate() === parts[2] ? parts : undefined;
-    }
-
     function syncLunarParts(): void {
         if (!isLunar || value === lastSynced) return;
         lastSynced = value;
@@ -82,9 +74,9 @@
         syncLunarParts();
     });
 
-    const calcLunarYear = $derived(lunarYear > 0 ? lunarYear : 2000);
+    const calcLunarYear = $derived(lunarYear > 0 ? lunarYear : BirthDateCodec.UNKNOWN_YEAR_BASE);
     const canBeLeapMonth = $derived(
-        Boolean(lunarYear > 0 && lunarMonth && lunarLeapMonth(lunarYear) === lunarMonth),
+        Boolean(lunarMonth && (lunarYear > 0 ? lunarLeapMonth(lunarYear) === lunarMonth : false)),
     );
     const effectiveLeap = $derived(Boolean(lunarLeap && canBeLeapMonth));
 
@@ -92,11 +84,9 @@
         if ((!lunarYear && !lunarUnknownYear) || !lunarMonth) return [] as number[];
         return Array.from({ length: 30 }, (_, index) => index + 1)
             .filter((day) => {
-                const solarOk = Boolean(lunarToSolar(calcLunarYear, lunarMonth, day, effectiveLeap));
-                if (!effectiveLeap) {
-                    return solarOk && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true) !== null;
-                }
-                return solarOk && birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true, true) !== null;
+                const candidate = formatDateKey(lunarYear, lunarMonth, day);
+                return Boolean(lunarToSolar(calcLunarYear, lunarMonth, day, effectiveLeap))
+                    && BirthDateCodec.toAvTimestampMs({ birthday: candidate, isLunar: true, lunarLeap: effectiveLeap }) !== null;
             });
     });
 
@@ -108,32 +98,35 @@
         const parts = parseDateKey(value);
         if (parts) {
             if (nextIsLunar) {
-                const solarParts = dateToParts(value);
-                if (!solarParts) {
-                    modeError = "当前公历日期无效，请先重新选择日期。";
-                    return;
-                }
-                const lunar = solarToLunar(new Date(solarParts[0], solarParts[1] - 1, solarParts[2]));
-                if (!lunar) {
+                const converted = BirthDateCodec.convertSolarToLunar(value);
+                if (!converted) {
                     modeError = "该日期超出农历换算范围（1900-2100），暂不能切换为农历。";
                     return;
                 }
-                nextValue = formatDateKey(lunar.year, lunar.month, lunar.day);
-                nextLeap = Boolean(lunar.leap);
-                if (birthdayToMs(nextValue, true) === null && birthdayToMs(nextValue, true, nextLeap) === null) {
+                if (BirthDateCodec.toAvTimestampMs(converted) === null) {
                     modeError = "该日期对应的农历月日暂不能编码，请改选相邻日期。";
                     return;
                 }
-                lunarYear = lunar.year;
-                lunarMonth = lunar.month;
-                lunarDay = lunar.day;
+                nextValue = converted.birthday;
+                nextLeap = Boolean(converted.lunarLeap);
+                const convertedParts = parseDateKey(nextValue);
+                if (convertedParts) {
+                    lunarYear = convertedParts[0];
+                    lunarUnknownYear = convertedParts[0] === 0;
+                    lunarMonth = convertedParts[1];
+                    lunarDay = convertedParts[2];
+                }
             } else {
-                const solar = lunarToSolar(parts[0], parts[1], parts[2], Boolean(lunarLeap));
-                if (!solar) {
+                const solarKey = BirthDateCodec.convertLunarToSolar({
+                    birthday: value,
+                    isLunar: true,
+                    lunarLeap: Boolean(lunarLeap),
+                }, parts[0] === 0);
+                if (!solarKey) {
                     modeError = "该农历日期超出换算范围（1900-2100），请先调整农历年份。";
                     return;
                 }
-                nextValue = formatDateKey(solar.getFullYear(), solar.getMonth() + 1, solar.getDate());
+                nextValue = solarKey;
             }
         }
         lastSynced = nextIsLunar ? nextValue : "";

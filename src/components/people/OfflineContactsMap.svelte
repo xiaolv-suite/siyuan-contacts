@@ -43,6 +43,7 @@
         contacts = [],
         groups = [],
         lastDaysAgoByDocId,
+        redlinesByDocId = {},
         notebookId = "",
         settings = null,
         initialCity = "",
@@ -54,6 +55,7 @@
         contacts: readonly ContactSummary[];
         groups?: readonly string[];
         lastDaysAgoByDocId?: ReadonlyMap<string, number>;
+        redlinesByDocId?: Record<string, string>;
         notebookId?: string;
         settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
@@ -259,6 +261,8 @@
             city: activeCluster.city,
             people: [...people],
             planDate: toLocalDateKey(),
+            redlinesByDocId,
+            lastDaysAgoByDocId,
         });
         await copyPlainText(md);
         if (!alive) return;
@@ -279,6 +283,7 @@
                 context: "business",
                 contacts: activeCluster.entries.map((e) => e.person),
                 date: toLocalDateKey(),
+                redlinesByDocId,
             }, settings);
             if (!alive) return;
             if (res?.docId) lastTripDocId = res.docId;
@@ -658,6 +663,11 @@
                             <div class="lvct-offline-map__person-sub">
                                 {[entry.person.group, work && work !== "未填写" ? work : "", entry.primary.sourceText !== activeCluster.city ? entry.primary.sourceText : ""].filter(Boolean).join(" · ") || "已定位"}
                             </div>
+                            {#if redlinesByDocId[entry.person.docId]}
+                                <div class="lvct-offline-map__person-redline" title={redlinesByDocId[entry.person.docId]} style="font-size: 11px; color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    {redlinesByDocId[entry.person.docId]}
+                                </div>
+                            {/if}
                             <div class="lvct-offline-map__person-actions">
                                 {#if hasMultiCity}
                                     <button

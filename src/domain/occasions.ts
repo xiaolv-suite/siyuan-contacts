@@ -4,6 +4,7 @@
  * （WOLB/时光序同语义），年龄按农历年份粗算。
  */
 import { lunarLeapMonth, lunarToSolar, solarToLunar, formatLunar } from "./lunar.ts";
+import { BirthDateCodec } from "./birth-date-codec.ts";
 import type { ContactSummary } from "./person";
 
 export interface BirthdayProjection {
@@ -25,31 +26,7 @@ export interface BirthdayProjection {
  * 和导入预览统一使用此函数，明确显示农历月日和出生年份。
  */
 export function formatBirthdayDisplay(birthday: string, isLunar: boolean, lunarLeap = false): string {
-    const parts = birthday.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!parts) return birthday;
-    const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
-
-    if (!isLunar) {
-        const parsed = parseLocalDate(birthday);
-        if (!parsed) return `${birthday}（公历，日期待核实）`;
-        return `${birthday}（公历）`;
-    }
-    const checkYear = year === 0 ? 2000 : year;
-    const valid = month >= 1 && month <= 12 && day >= 1 && day <= 30 && (
-        year === 0
-            ? (lunarToSolar(checkYear, month, day) || (day === 30 && lunarToSolar(checkYear, month, 29)))
-            : (lunarToSolar(year, month, day, lunarLeap) || (day === 30 && lunarToSolar(year, month, 29, lunarLeap)))
-    );
-    if (!valid) {
-        return `${birthday}（农历，日期待核实）`;
-    }
-    const label = formatLunar({
-        year: checkYear,
-        month,
-        day,
-        leap: lunarLeap,
-    });
-    return year > 0 ? `${label}（农历，出生年 ${year}）` : `${label}（农历）`;
+    return BirthDateCodec.formatDisplay({ birthday, isLunar, lunarLeap });
 }
 
 /** YYYY-MM-DD → 本地零点 Date；年份为 0000 时以 2000 润年校验月日；非法返回 undefined */

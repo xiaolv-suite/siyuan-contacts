@@ -93,6 +93,17 @@ export interface OneDocMigrationBackupPayload {
     topicsStore?: unknown;
     giftIdeasStore?: unknown;
     scratchpadStore?: unknown;
+    cadencesStore?: unknown;
+    itinerariesStore?: unknown;
+    lifecycleStore?: unknown;
+    aliasesStore?: unknown;
+    relationshipLabelsStore?: unknown;
+    dismissalsStore?: unknown;
+    registryStore?: unknown;
+    exchangesStore?: unknown;
+    anniversariesStore?: unknown;
+    socialPreferencesStore?: unknown;
+    promisesStore?: unknown;
 }
 
 export interface OneDocMigrationBackupEnvelope {
@@ -102,6 +113,29 @@ export interface OneDocMigrationBackupEnvelope {
     expiresAt: number;
     sha256: string;
     payload: OneDocMigrationBackupPayload;
+}
+
+export interface MigrationReconciliationModuleRow {
+    module: string;
+    label: string;
+    sectionAttr: string;
+    jsonRecordCount: number;
+    personCountWithJson: number;
+    alreadyInDocCount: number;
+    pendingToDocCount: number;
+    migratedNowCount?: number;
+    failedNowCount?: number;
+}
+
+export interface MigrationReconciliationSummary {
+    totalPeople: number;
+    totalJsonRecords: number;
+    totalAlreadyInDoc: number;
+    totalPendingToDoc: number;
+    totalMigratedNow: number;
+    totalSkippedNow: number;
+    totalFailedNow: number;
+    modules: MigrationReconciliationModuleRow[];
 }
 
 export interface OneDocMigrationPlanItem {
@@ -115,6 +149,7 @@ export interface OneDocMigrationPlanItem {
     topicsCount: number;
     giftIdeasCount: number;
     scratchpadsCount: number;
+    extendedModulesCount?: number;
     alreadySynced: boolean;
     reason?: string;
 }
@@ -127,6 +162,7 @@ export interface OneDocMigrationDryRun {
     hasValidBackup: boolean;
     backupExpiresAt?: number;
     items: OneDocMigrationPlanItem[];
+    reconciliationSummary?: MigrationReconciliationSummary;
 }
 
 export interface OneDocMigrationResult {
@@ -139,6 +175,7 @@ export interface OneDocMigrationResult {
     backupKey: string;
     backupSha256: string;
     backupExpiresAt: number;
+    reconciliationSummary?: MigrationReconciliationSummary;
 }
 
 export interface OneDocMigrationRollbackResult {
@@ -272,6 +309,17 @@ export interface PersonMigrationInput {
     topics: readonly PersonTopicItem[];
     giftIdeas: readonly GiftIdeaItem[];
     scratchpads: readonly PersonScratchpadItem[];
+    cadence?: { days: number; paused: boolean } | null;
+    itinerariesCount?: number;
+    lifecycleStage?: string | null;
+    aliasesCount?: number;
+    relationshipLabelsCount?: number;
+    dismissalsCount?: number;
+    registeredAt?: string | null;
+    exchangesCount?: number;
+    anniversariesCount?: number;
+    socialPreferencesCount?: number;
+    promisesCount?: number;
 }
 
 export function computePersonMigrationFingerprint(input: PersonMigrationInput): string {
@@ -296,6 +344,17 @@ export function computePersonMigrationFingerprint(input: PersonMigrationInput): 
         topics: input.topics.map((t) => ({ id: t.id, text: t.text })),
         giftIdeas: input.giftIdeas.map((g) => ({ id: g.id, title: g.title, type: g.type, status: g.status })),
         scratchpads: input.scratchpads.map((s) => ({ id: s.id, content: s.content, pinned: Boolean(s.pinned) })),
+        ...(input.cadence ? { cadence: input.cadence } : {}),
+        ...(input.itinerariesCount ? { itinerariesCount: input.itinerariesCount } : {}),
+        ...(input.lifecycleStage ? { lifecycleStage: input.lifecycleStage } : {}),
+        ...(input.aliasesCount ? { aliasesCount: input.aliasesCount } : {}),
+        ...(input.relationshipLabelsCount ? { relationshipLabelsCount: input.relationshipLabelsCount } : {}),
+        ...(input.dismissalsCount ? { dismissalsCount: input.dismissalsCount } : {}),
+        ...(input.registeredAt ? { registeredAt: input.registeredAt } : {}),
+        ...(input.exchangesCount ? { exchangesCount: input.exchangesCount } : {}),
+        ...(input.anniversariesCount ? { anniversariesCount: input.anniversariesCount } : {}),
+        ...(input.socialPreferencesCount ? { socialPreferencesCount: input.socialPreferencesCount } : {}),
+        ...(input.promisesCount ? { promisesCount: input.promisesCount } : {}),
     });
     return sha256Hex(canonical);
 }

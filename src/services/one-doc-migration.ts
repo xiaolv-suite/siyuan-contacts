@@ -20,17 +20,51 @@ import { loadPersonProjectsStore } from "../data/projects.ts";
 import { loadTopicsStore } from "../data/topics.ts";
 import { loadGiftIdeaStore } from "../data/gift-ideas.ts";
 import { loadScratchpadStore } from "../data/person-scratchpad.ts";
+import { loadCadenceMap } from "../data/cadences.ts";
+import { loadItinerariesStore } from "../data/itineraries.ts";
+import { loadLifecycleStore } from "../data/lifecycle-stage.ts";
+import { loadPersonAliasStore } from "../data/person-aliases.ts";
+import { loadRelationshipLabelStore } from "../data/person-relationship-labels.ts";
+import { loadReminderDismissals } from "../data/reminder-dismissals.ts";
+import { loadRegistry } from "../data/registry.ts";
+import { loadSelfIdentity } from "../data/self-identity.ts";
+import { loadExchangeStore } from "../data/exchanges.ts";
+import { loadAnniversaryStore } from "../data/anniversaries.ts";
+import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
+import { loadPromisesStore } from "../data/promises.ts";
 import {
     PROFILE_SECTION_ATTR,
     PROJECTS_SECTION_ATTR,
     TOPICS_SECTION_ATTR,
     GIFT_IDEAS_SECTION_ATTR,
     SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
+    EXCHANGES_SECTION_ATTR,
+    ANNIVERSARIES_SECTION_ATTR,
+    SOCIAL_PREFERENCES_SECTION_ATTR,
+    PROMISES_SECTION_ATTR,
     syncPersonProfileDocSection,
     syncProjectsDocSection,
     syncTopicsDocSection,
     syncGiftIdeasDocSection,
     syncScratchpadDocSection,
+    syncCadenceDocSection,
+    syncItinerariesDocSection,
+    syncLifecycleStageDocSection,
+    syncAliasesDocSection,
+    syncRelationshipLabelsDocSection,
+    syncReminderDismissalsDocSection,
+    syncRegistryDocSection,
+    syncExchangesDocSection,
+    syncAnniversariesDocSection,
+    syncSocialPreferencesDocSection,
+    syncPromisesDocSection,
 } from "./doc-section.ts";
 import {
     formatContactLocation,
@@ -49,6 +83,8 @@ import {
     normalizeMigrationManifest,
     normalizeMigrationManifestForWrite,
     verifyMigrationBackupEnvelope,
+    type MigrationReconciliationModuleRow,
+    type MigrationReconciliationSummary,
     type OneDocMigrationBackupEnvelope,
     type OneDocMigrationDryRun,
     type OneDocMigrationManifest,
@@ -64,7 +100,135 @@ const MIGRATED_SECTION_ATTRS = [
     TOPICS_SECTION_ATTR,
     GIFT_IDEAS_SECTION_ATTR,
     SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
+    EXCHANGES_SECTION_ATTR,
+    ANNIVERSARIES_SECTION_ATTR,
+    SOCIAL_PREFERENCES_SECTION_ATTR,
+    PROMISES_SECTION_ATTR,
 ] as const;
+
+const RECONCILE_MODULE_DEFS = [
+    { module: "projects", label: "协作项目", sectionAttr: PROJECTS_SECTION_ATTR },
+    { module: "topics", label: "会面谈资", sectionAttr: TOPICS_SECTION_ATTR },
+    { module: "giftIdeas", label: "礼物偏好", sectionAttr: GIFT_IDEAS_SECTION_ATTR },
+    { module: "scratchpads", label: "闪念便签", sectionAttr: SCRATCHPAD_SECTION_ATTR },
+    { module: "cadences", label: "联系节奏", sectionAttr: CADENCE_SECTION_ATTR },
+    { module: "itineraries", label: "会客行程", sectionAttr: ITINERARIES_SECTION_ATTR },
+    { module: "lifecycleStage", label: "生命周期阶段", sectionAttr: LIFECYCLE_STAGE_SECTION_ATTR },
+    { module: "aliases", label: "常用称呼别名", sectionAttr: ALIASES_SECTION_ATTR },
+    { module: "relationshipLabels", label: "与我的关系称谓", sectionAttr: RELATIONSHIP_LABELS_SECTION_ATTR },
+    { module: "reminderDismissals", label: "提醒暂缓", sectionAttr: REMINDER_DISMISSALS_SECTION_ATTR },
+    { module: "registry", label: "收编时间索引", sectionAttr: REGISTRY_SECTION_ATTR },
+    { module: "exchanges", label: "人情往来", sectionAttr: EXCHANGES_SECTION_ATTR },
+    { module: "anniversaries", label: "重要纪念日", sectionAttr: ANNIVERSARIES_SECTION_ATTR },
+    { module: "socialPreferences", label: "社交偏好忌口", sectionAttr: SOCIAL_PREFERENCES_SECTION_ATTR },
+    { module: "promises", label: "信诺约定", sectionAttr: PROMISES_SECTION_ATTR },
+] as const;
+
+async function loadMigrationModuleStores(plugin: Plugin) {
+    const [
+        projectsStore,
+        topicsStore,
+        giftIdeasStore,
+        scratchpadStore,
+        cadencesMap,
+        itinerariesStore,
+        lifecycleStore,
+        aliasesStore,
+        relationshipLabelStore,
+        dismissalsList,
+        registryStore,
+        selfIdentity,
+        exchangesStore,
+        anniversariesStore,
+        socialPreferencesStore,
+        promisesStore,
+    ] = await Promise.all([
+        loadPersonProjectsStore(plugin),
+        loadTopicsStore(plugin),
+        loadGiftIdeaStore(plugin),
+        loadScratchpadStore(plugin),
+        loadCadenceMap(plugin).catch(() => ({} as Record<string, { days: number; paused: boolean }>)),
+        loadItinerariesStore(plugin).catch(() => ({ schemaVersion: 1 as const, itineraries: {} as Record<string, any[]> })),
+        loadLifecycleStore(plugin).catch(() => ({ schemaVersion: 1 as const, records: {} as Record<string, any> })),
+        loadPersonAliasStore(plugin).catch(() => ({ schemaVersion: 1 as const, aliases: [] as any[], tombstones: [] as string[] })),
+        loadRelationshipLabelStore(plugin).catch(() => ({ schemaVersion: 1 as const, labels: [] as any[] })),
+        loadReminderDismissals(plugin).catch(() => [] as any[]),
+        loadRegistry(plugin).catch(() => ({ schemaVersion: 1 as const, registeredAt: {} as Record<string, string> })),
+        loadSelfIdentity(plugin).catch(() => null),
+        loadExchangeStore(plugin).catch(() => ({ schemaVersion: 1 as const, records: [] as any[] })),
+        loadAnniversaryStore(plugin).catch(() => ({ schemaVersion: 1 as const, anniversaries: {} as Record<string, any[]> })),
+        loadSocialPreferencesStore(plugin).catch(() => ({ schemaVersion: 1 as const, preferences: {} as Record<string, any[]> })),
+        loadPromisesStore(plugin).catch(() => ({ schemaVersion: 1 as const, promises: {} as Record<string, any[]> })),
+    ]);
+
+    return {
+        projectsStore,
+        topicsStore,
+        giftIdeasStore,
+        scratchpadStore,
+        cadencesMap,
+        itinerariesStore,
+        lifecycleStore,
+        aliasesStore,
+        relationshipLabelStore,
+        dismissalsList,
+        registryStore,
+        selfIdentity,
+        exchangesStore,
+        anniversariesStore,
+        socialPreferencesStore,
+        promisesStore,
+    };
+}
+
+function getPersonModuleCounts(
+    docId: string,
+    stores: Awaited<ReturnType<typeof loadMigrationModuleStores>>,
+) {
+    const projects = stores.projectsStore.projects[docId] ?? [];
+    const topics = stores.topicsStore.topics[docId] ?? [];
+    const giftIdeas = stores.giftIdeasStore.ideas[docId] ?? [];
+    const scratchpads = stores.scratchpadStore.notes[docId] ?? [];
+    const cadence = stores.cadencesMap[docId] ?? null;
+    const itineraries = stores.itinerariesStore.itineraries[docId] ?? [];
+    const lifecycle = stores.lifecycleStore.records[docId] ?? null;
+    const aliases = stores.aliasesStore.aliases.filter((a: any) => a.personDocId === docId);
+    const selfDocId = stores.selfIdentity?.selfDocId;
+    const relLabel = selfDocId
+        ? stores.relationshipLabelStore.labels.find((l: any) => l.personDocId === docId && l.selfDocId === selfDocId && Array.isArray(l.labels) && l.labels.length > 0)
+        : stores.relationshipLabelStore.labels.find((l: any) => l.personDocId === docId && Array.isArray(l.labels) && l.labels.length > 0);
+    const dismissals = stores.dismissalsList.filter((d: any) => d.personDocId === docId);
+    const registeredAt = stores.registryStore.registeredAt[docId] ?? null;
+    const exchanges = stores.exchangesStore.records.filter((r: any) => r.personDocId === docId && r.status !== "cancelled");
+    const anniversaries = stores.anniversariesStore.anniversaries[docId] ?? [];
+    const socialPreferences = stores.socialPreferencesStore.preferences[docId] ?? [];
+    const promises = stores.promisesStore.promises[docId] ?? [];
+
+    return {
+        projects,
+        topics,
+        giftIdeas,
+        scratchpads,
+        cadence,
+        itineraries,
+        lifecycle,
+        aliases,
+        relLabel: relLabel ?? null,
+        dismissals,
+        registeredAt,
+        exchanges,
+        anniversaries,
+        socialPreferences,
+        promises,
+    };
+}
 
 function extractLocationAttrFromIal(ial: string | null | undefined): string {
     if (!ial) return "";
@@ -86,6 +250,73 @@ async function inspectExistingSectionAttrs(docIds: readonly string[]): Promise<R
     return map;
 }
 
+function buildModuleCountsMap(
+    people: readonly { docId: string }[],
+    stores: Awaited<ReturnType<typeof loadMigrationModuleStores>>,
+    existingAttrsByDoc: Record<string, Set<string>>,
+    migratedNowByModule?: Record<string, number>,
+    failedNowByModule?: Record<string, number>,
+): MigrationReconciliationSummary {
+    const stats = new Map<string, MigrationReconciliationModuleRow>();
+    for (const def of RECONCILE_MODULE_DEFS) {
+        stats.set(def.module, {
+            module: def.module,
+            label: def.label,
+            sectionAttr: def.sectionAttr,
+            jsonRecordCount: 0,
+            personCountWithJson: 0,
+            alreadyInDocCount: 0,
+            pendingToDocCount: 0,
+            ...(migratedNowByModule ? { migratedNowCount: migratedNowByModule[def.module] ?? 0 } : {}),
+            ...(failedNowByModule ? { failedNowCount: failedNowByModule[def.module] ?? 0 } : {}),
+        });
+    }
+
+    for (const person of people) {
+        if (!person.docId) continue;
+        const m = getPersonModuleCounts(person.docId, stores);
+        const existing = existingAttrsByDoc[person.docId] ?? new Set<string>();
+        const countsByMod: Record<string, number> = {
+            projects: m.projects.length,
+            topics: m.topics.length,
+            giftIdeas: m.giftIdeas.length,
+            scratchpads: m.scratchpads.length,
+            cadences: m.cadence ? 1 : 0,
+            itineraries: m.itineraries.length,
+            lifecycleStage: m.lifecycle ? 1 : 0,
+            aliases: m.aliases.length,
+            relationshipLabels: m.relLabel ? 1 : 0,
+            reminderDismissals: m.dismissals.length,
+            registry: m.registeredAt ? 1 : 0,
+            exchanges: m.exchanges.length,
+            anniversaries: m.anniversaries.length,
+            socialPreferences: m.socialPreferences.length,
+            promises: m.promises.length,
+        };
+        for (const def of RECONCILE_MODULE_DEFS) {
+            const cnt = countsByMod[def.module] ?? 0;
+            if (cnt <= 0) continue;
+            const row = stats.get(def.module)!;
+            row.jsonRecordCount += cnt;
+            row.personCountWithJson += 1;
+            if (existing.has(def.sectionAttr)) row.alreadyInDocCount += 1;
+            else row.pendingToDocCount += 1;
+        }
+    }
+
+    const modules = Array.from(stats.values()).filter((r) => r.jsonRecordCount > 0 || (r.migratedNowCount ?? 0) > 0);
+    return {
+        totalPeople: people.filter((p) => Boolean(p.docId)).length,
+        totalJsonRecords: modules.reduce((s, r) => s + r.jsonRecordCount, 0),
+        totalAlreadyInDoc: modules.reduce((s, r) => s + r.alreadyInDocCount, 0),
+        totalPendingToDoc: modules.reduce((s, r) => s + r.pendingToDocCount, 0),
+        totalMigratedNow: modules.reduce((s, r) => s + (r.migratedNowCount ?? 0), 0),
+        totalSkippedNow: 0,
+        totalFailedNow: modules.reduce((s, r) => s + (r.failedNowCount ?? 0), 0),
+        modules,
+    };
+}
+
 /**
  * Dry-Run 只读预检：扫描存量联系人与旧数据，计算待迁入清单（严格零写入）
  */
@@ -93,14 +324,11 @@ export async function previewOneDocMigration(
     plugin: Plugin,
     settings: ContactsSettings,
 ): Promise<OneDocMigrationDryRun> {
-    const [rawManifest, rawBackup, people, projectsStore, topicsStore, giftIdeasStore, scratchpadStore] = await Promise.all([
+    const [rawManifest, rawBackup, people, stores] = await Promise.all([
         loadJsonStrict(plugin, MIGRATION_MANIFEST_KEY).catch(() => null),
         loadJsonStrict(plugin, MIGRATION_BACKUP_KEY).catch(() => null),
         getRoster(settings),
-        loadPersonProjectsStore(plugin),
-        loadTopicsStore(plugin),
-        loadGiftIdeaStore(plugin),
-        loadScratchpadStore(plugin),
+        loadMigrationModuleStores(plugin),
     ]);
 
     const manifest = normalizeMigrationManifest(rawManifest);
@@ -126,18 +354,26 @@ export async function previewOneDocMigration(
     for (const person of people) {
         if (!person.docId) continue;
         const locations = extractLegacyLocationsForMigration(person);
-        const projects = projectsStore.projects[person.docId] ?? [];
-        const topics = topicsStore.topics[person.docId] ?? [];
-        const giftIdeas = giftIdeasStore.ideas[person.docId] ?? [];
-        const scratchpads = scratchpadStore.notes[person.docId] ?? [];
+        const m = getPersonModuleCounts(person.docId, stores);
 
         const fingerprint = computePersonMigrationFingerprint({
             person,
             locations,
-            projects,
-            topics,
-            giftIdeas,
-            scratchpads,
+            projects: m.projects,
+            topics: m.topics,
+            giftIdeas: m.giftIdeas,
+            scratchpads: m.scratchpads,
+            cadence: m.cadence,
+            itinerariesCount: m.itineraries.length,
+            lifecycleStage: m.lifecycle?.currentStage ?? null,
+            aliasesCount: m.aliases.length,
+            relationshipLabelsCount: m.relLabel ? m.relLabel.labels.length : 0,
+            dismissalsCount: m.dismissals.length,
+            registeredAt: m.registeredAt,
+            exchangesCount: m.exchanges.length,
+            anniversariesCount: m.anniversaries.length,
+            socialPreferencesCount: m.socialPreferences.length,
+            promisesCount: m.promises.length,
         });
 
         const existingAttrs = existingAttrsByDoc[person.docId] ?? new Set<string>();
@@ -151,10 +387,21 @@ export async function previewOneDocMigration(
             || locations.resident || locations.hometown,
         );
         const missingProfileBlock = hasProfileData && !existingAttrs.has(PROFILE_SECTION_ATTR);
-        const missingProjectsBlock = projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
-        const missingTopicsBlock = topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
-        const missingGiftsBlock = giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
-        const missingScratchpadBlock = scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR);
+        const missingProjectsBlock = m.projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
+        const missingTopicsBlock = m.topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
+        const missingGiftsBlock = m.giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
+        const missingScratchpadBlock = m.scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR);
+        const missingCadenceBlock = Boolean(m.cadence) && !existingAttrs.has(CADENCE_SECTION_ATTR);
+        const missingItinerariesBlock = m.itineraries.length > 0 && !existingAttrs.has(ITINERARIES_SECTION_ATTR);
+        const missingLifecycleBlock = Boolean(m.lifecycle) && !existingAttrs.has(LIFECYCLE_STAGE_SECTION_ATTR);
+        const missingAliasesBlock = m.aliases.length > 0 && !existingAttrs.has(ALIASES_SECTION_ATTR);
+        const missingRelLabelsBlock = Boolean(m.relLabel) && !existingAttrs.has(RELATIONSHIP_LABELS_SECTION_ATTR);
+        const missingDismissalsBlock = m.dismissals.length > 0 && !existingAttrs.has(REMINDER_DISMISSALS_SECTION_ATTR);
+        const missingRegistryBlock = Boolean(m.registeredAt) && !existingAttrs.has(REGISTRY_SECTION_ATTR);
+        const missingExchangesBlock = m.exchanges.length > 0 && !existingAttrs.has(EXCHANGES_SECTION_ATTR);
+        const missingAnniversariesBlock = m.anniversaries.length > 0 && !existingAttrs.has(ANNIVERSARIES_SECTION_ATTR);
+        const missingSocialPrefsBlock = m.socialPreferences.length > 0 && !existingAttrs.has(SOCIAL_PREFERENCES_SECTION_ATTR);
+        const missingPromisesBlock = m.promises.length > 0 && !existingAttrs.has(PROMISES_SECTION_ATTR);
 
         const prevRecord = manifest.completedDocIds[person.docId];
         const alreadySynced = Boolean(
@@ -165,11 +412,26 @@ export async function previewOneDocMigration(
             && !missingProjectsBlock
             && !missingTopicsBlock
             && !missingGiftsBlock
-            && !missingScratchpadBlock,
+            && !missingScratchpadBlock
+            && !missingCadenceBlock
+            && !missingItinerariesBlock
+            && !missingLifecycleBlock
+            && !missingAliasesBlock
+            && !missingRelLabelsBlock
+            && !missingDismissalsBlock
+            && !missingRegistryBlock
+            && !missingExchangesBlock
+            && !missingAnniversariesBlock
+            && !missingSocialPrefsBlock
+            && !missingPromisesBlock,
         );
 
         if (alreadySynced) alreadySyncedCount += 1;
         else pendingCount += 1;
+
+        const extendedModulesCount =
+            (m.cadence ? 1 : 0) + m.itineraries.length + (m.lifecycle ? 1 : 0)
+            + m.aliases.length + (m.relLabel ? 1 : 0) + m.dismissals.length + (m.registeredAt ? 1 : 0);
 
         items.push({
             docId: person.docId,
@@ -178,13 +440,16 @@ export async function previewOneDocMigration(
             needsLocationMigration,
             ...(locations.resident ? { residentPreview: formatContactLocation(locations.resident) } : {}),
             ...(locations.hometown ? { hometownPreview: formatContactLocation(locations.hometown) } : {}),
-            projectsCount: projects.length,
-            topicsCount: topics.length,
-            giftIdeasCount: giftIdeas.length,
-            scratchpadsCount: scratchpads.length,
+            projectsCount: m.projects.length,
+            topicsCount: m.topics.length,
+            giftIdeasCount: m.giftIdeas.length,
+            scratchpadsCount: m.scratchpads.length,
+            ...(extendedModulesCount > 0 ? { extendedModulesCount } : {}),
             alreadySynced,
         });
     }
+
+    const reconciliationSummary = buildModuleCountsMap(people, stores, existingAttrsByDoc);
 
     return {
         state: manifest.state,
@@ -194,6 +459,7 @@ export async function previewOneDocMigration(
         hasValidBackup,
         ...(backupExpiresAt !== undefined ? { backupExpiresAt } : {}),
         items,
+        reconciliationSummary,
     };
 }
 
@@ -219,13 +485,27 @@ export async function executeOneDocMigration(
         manifest.state = "PREFLIGHT_LOCK_CHECK";
         manifest.updatedAt = Date.now();
 
-        const [people, projectsStore, topicsStore, giftIdeasStore, scratchpadStore] = await Promise.all([
+        const [people, stores] = await Promise.all([
             getRoster(settings),
-            loadPersonProjectsStore(plugin),
-            loadTopicsStore(plugin),
-            loadGiftIdeaStore(plugin),
-            loadScratchpadStore(plugin),
+            loadMigrationModuleStores(plugin),
         ]);
+        const {
+            projectsStore,
+            topicsStore,
+            giftIdeasStore,
+            scratchpadStore,
+            cadencesMap,
+            itinerariesStore,
+            lifecycleStore,
+            aliasesStore,
+            relationshipLabelStore,
+            dismissalsList,
+            registryStore,
+            exchangesStore,
+            anniversariesStore,
+            socialPreferencesStore,
+            promisesStore,
+        } = stores;
 
         const docIds = people.map((p) => p.docId).filter(Boolean);
         const existingAttrsByDoc = await inspectExistingSectionAttrs(docIds);
@@ -263,6 +543,17 @@ export async function executeOneDocMigration(
                 topicsStore,
                 giftIdeasStore,
                 scratchpadStore,
+                cadencesStore: cadencesMap,
+                itinerariesStore,
+                lifecycleStore,
+                aliasesStore,
+                relationshipLabelsStore: relationshipLabelStore,
+                dismissalsStore: dismissalsList,
+                registryStore,
+                exchangesStore,
+                anniversariesStore,
+                socialPreferencesStore,
+                promisesStore,
             });
             await saveJsonVerified(plugin, MIGRATION_BACKUP_KEY, backupEnvelope);
         }
@@ -279,6 +570,8 @@ export async function executeOneDocMigration(
         let migrated = 0;
         let skipped = 0;
         const failedDetails: Array<{ docId: string; name: string; error: string }> = [];
+        const migratedNowByModule: Record<string, number> = {};
+        const failedNowByModule: Record<string, number> = {};
         const total = people.length;
 
         for (let start = 0; start < total; start += chunkSize) {
@@ -293,18 +586,26 @@ export async function executeOneDocMigration(
                 options?.onProgress?.(globalIndex + 1, total, person.docId);
 
                 const locations = extractLegacyLocationsForMigration(person);
-                const projects = projectsStore.projects[person.docId] ?? [];
-                const topics = topicsStore.topics[person.docId] ?? [];
-                const giftIdeas = giftIdeasStore.ideas[person.docId] ?? [];
-                const scratchpads = scratchpadStore.notes[person.docId] ?? [];
+                const m = getPersonModuleCounts(person.docId, stores);
 
                 const fingerprint = computePersonMigrationFingerprint({
                     person,
                     locations,
-                    projects,
-                    topics,
-                    giftIdeas,
-                    scratchpads,
+                    projects: m.projects,
+                    topics: m.topics,
+                    giftIdeas: m.giftIdeas,
+                    scratchpads: m.scratchpads,
+                    cadence: m.cadence,
+                    itinerariesCount: m.itineraries.length,
+                    lifecycleStage: m.lifecycle?.currentStage ?? null,
+                    aliasesCount: m.aliases.length,
+                    relationshipLabelsCount: m.relLabel ? m.relLabel.labels.length : 0,
+                    dismissalsCount: m.dismissals.length,
+                    registeredAt: m.registeredAt,
+                    exchangesCount: m.exchanges.length,
+                    anniversariesCount: m.anniversaries.length,
+                    socialPreferencesCount: m.socialPreferences.length,
+                    promisesCount: m.promises.length,
                 });
 
                 const existingAttrs = existingAttrsByDoc[person.docId] ?? new Set<string>();
@@ -320,16 +621,38 @@ export async function executeOneDocMigration(
                     || locations.resident || locations.hometown,
                 );
                 const missingProfileBlock = hasProfileData && !existingAttrs.has(PROFILE_SECTION_ATTR);
-                const missingProjectsBlock = projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
-                const missingTopicsBlock = topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
-                const missingGiftsBlock = giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
-                const missingScratchpadBlock = scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR);
+                const missingProjectsBlock = m.projects.length > 0 && !existingAttrs.has(PROJECTS_SECTION_ATTR);
+                const missingTopicsBlock = m.topics.length > 0 && !existingAttrs.has(TOPICS_SECTION_ATTR);
+                const missingGiftsBlock = m.giftIdeas.length > 0 && !existingAttrs.has(GIFT_IDEAS_SECTION_ATTR);
+                const missingScratchpadBlock = m.scratchpads.length > 0 && !existingAttrs.has(SCRATCHPAD_SECTION_ATTR);
+                const missingCadenceBlock = Boolean(m.cadence) && !existingAttrs.has(CADENCE_SECTION_ATTR);
+                const missingItinerariesBlock = m.itineraries.length > 0 && !existingAttrs.has(ITINERARIES_SECTION_ATTR);
+                const missingLifecycleBlock = Boolean(m.lifecycle) && !existingAttrs.has(LIFECYCLE_STAGE_SECTION_ATTR);
+                const missingAliasesBlock = m.aliases.length > 0 && !existingAttrs.has(ALIASES_SECTION_ATTR);
+                const missingRelLabelsBlock = Boolean(m.relLabel) && !existingAttrs.has(RELATIONSHIP_LABELS_SECTION_ATTR);
+                const missingDismissalsBlock = m.dismissals.length > 0 && !existingAttrs.has(REMINDER_DISMISSALS_SECTION_ATTR);
+                const missingRegistryBlock = Boolean(m.registeredAt) && !existingAttrs.has(REGISTRY_SECTION_ATTR);
+                const missingExchangesBlock = m.exchanges.length > 0 && !existingAttrs.has(EXCHANGES_SECTION_ATTR);
+                const missingAnniversariesBlock = m.anniversaries.length > 0 && !existingAttrs.has(ANNIVERSARIES_SECTION_ATTR);
+                const missingSocialPrefsBlock = m.socialPreferences.length > 0 && !existingAttrs.has(SOCIAL_PREFERENCES_SECTION_ATTR);
+                const missingPromisesBlock = m.promises.length > 0 && !existingAttrs.has(PROMISES_SECTION_ATTR);
                 const missingDocSections =
                     missingProfileBlock
                     || missingProjectsBlock
                     || missingTopicsBlock
                     || missingGiftsBlock
-                    || missingScratchpadBlock;
+                    || missingScratchpadBlock
+                    || missingCadenceBlock
+                    || missingItinerariesBlock
+                    || missingLifecycleBlock
+                    || missingAliasesBlock
+                    || missingRelLabelsBlock
+                    || missingDismissalsBlock
+                    || missingRegistryBlock
+                    || missingExchangesBlock
+                    || missingAnniversariesBlock
+                    || missingSocialPrefsBlock
+                    || missingPromisesBlock;
 
                 if (prevRecord && prevRecord.fingerprint === fingerprint && !needsLocationWrite && !missingDocSections) {
                     skipped += 1;
@@ -446,30 +769,96 @@ export async function executeOneDocMigration(
                         }
                     };
 
-                    // 严格仅迁入缺失的目标区块，写前记录拟写意图与预期哈希，写后核实（不覆盖既有正文，也不触碰 5 项清单外的旧块）
+                    // 严格仅迁入缺失的目标区块，写前记录拟写意图与预期哈希，写后核实（不覆盖既有正文，也不触碰清单外旧块）
+                    const trackMod = async (modKey: string, attr: string, fn: (onIntent: (md: string) => Promise<void>) => Promise<void>) => {
+                        try {
+                            await writeMissingSection(attr, fn);
+                            migratedNowByModule[modKey] = (migratedNowByModule[modKey] ?? 0) + 1;
+                            existingAttrs.add(attr);
+                        } catch (e) {
+                            failedNowByModule[modKey] = (failedNowByModule[modKey] ?? 0) + 1;
+                            throw e;
+                        }
+                    };
                     if (missingProfileBlock) {
                         await writeMissingSection(PROFILE_SECTION_ATTR, (onIntent) =>
                             syncPersonProfileDocSection(enrichedPerson, { strict: true, plugin, onIntent }),
                         );
+                        existingAttrs.add(PROFILE_SECTION_ATTR);
                     }
                     if (missingProjectsBlock) {
-                        await writeMissingSection(PROJECTS_SECTION_ATTR, async (onIntent) => {
-                            await syncProjectsDocSection(plugin, person.docId, { strict: true, items: projects, onIntent });
+                        await trackMod("projects", PROJECTS_SECTION_ATTR, async (onIntent) => {
+                            await syncProjectsDocSection(plugin, person.docId, { strict: true, items: m.projects, onIntent });
                         });
                     }
                     if (missingTopicsBlock) {
-                        await writeMissingSection(TOPICS_SECTION_ATTR, (onIntent) =>
+                        await trackMod("topics", TOPICS_SECTION_ATTR, (onIntent) =>
                             syncTopicsDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
                     }
                     if (missingGiftsBlock) {
-                        await writeMissingSection(GIFT_IDEAS_SECTION_ATTR, (onIntent) =>
+                        await trackMod("giftIdeas", GIFT_IDEAS_SECTION_ATTR, (onIntent) =>
                             syncGiftIdeasDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
                     }
                     if (missingScratchpadBlock) {
-                        await writeMissingSection(SCRATCHPAD_SECTION_ATTR, (onIntent) =>
+                        await trackMod("scratchpads", SCRATCHPAD_SECTION_ATTR, (onIntent) =>
                             syncScratchpadDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingCadenceBlock) {
+                        await trackMod("cadences", CADENCE_SECTION_ATTR, (onIntent) =>
+                            syncCadenceDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingItinerariesBlock) {
+                        await trackMod("itineraries", ITINERARIES_SECTION_ATTR, (onIntent) =>
+                            syncItinerariesDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingLifecycleBlock) {
+                        await trackMod("lifecycleStage", LIFECYCLE_STAGE_SECTION_ATTR, (onIntent) =>
+                            syncLifecycleStageDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingAliasesBlock) {
+                        await trackMod("aliases", ALIASES_SECTION_ATTR, (onIntent) =>
+                            syncAliasesDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingRelLabelsBlock) {
+                        await trackMod("relationshipLabels", RELATIONSHIP_LABELS_SECTION_ATTR, (onIntent) =>
+                            syncRelationshipLabelsDocSection(plugin, person.docId, { strict: true, selfDocId: stores.selfIdentity?.selfDocId, onIntent }),
+                        );
+                    }
+                    if (missingDismissalsBlock) {
+                        await trackMod("reminderDismissals", REMINDER_DISMISSALS_SECTION_ATTR, (onIntent) =>
+                            syncReminderDismissalsDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingRegistryBlock) {
+                        await trackMod("registry", REGISTRY_SECTION_ATTR, (onIntent) =>
+                            syncRegistryDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingExchangesBlock) {
+                        await trackMod("exchanges", EXCHANGES_SECTION_ATTR, (onIntent) =>
+                            syncExchangesDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingAnniversariesBlock) {
+                        await trackMod("anniversaries", ANNIVERSARIES_SECTION_ATTR, (onIntent) =>
+                            syncAnniversariesDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingSocialPrefsBlock) {
+                        await trackMod("socialPreferences", SOCIAL_PREFERENCES_SECTION_ATTR, (onIntent) =>
+                            syncSocialPreferencesDocSection(plugin, person.docId, { strict: true, onIntent }),
+                        );
+                    }
+                    if (missingPromisesBlock) {
+                        await trackMod("promises", PROMISES_SECTION_ATTR, (onIntent) =>
+                            syncPromisesDocSection(plugin, person.docId, { strict: true, onIntent }),
                         );
                     }
 
@@ -516,6 +905,15 @@ export async function executeOneDocMigration(
         await flushBlockIndex().catch(() => {});
         invalidateRoster();
 
+        const reconciliationSummary = buildModuleCountsMap(
+            people,
+            stores,
+            existingAttrsByDoc,
+            migratedNowByModule,
+            failedNowByModule,
+        );
+        reconciliationSummary.totalSkippedNow = skipped;
+
         return {
             state: manifest.state,
             total,
@@ -526,6 +924,7 @@ export async function executeOneDocMigration(
             backupKey: MIGRATION_BACKUP_KEY,
             backupSha256: backupEnvelope.sha256,
             backupExpiresAt: backupEnvelope.expiresAt,
+            reconciliationSummary,
         };
     });
 }

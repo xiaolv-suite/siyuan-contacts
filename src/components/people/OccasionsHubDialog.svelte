@@ -485,6 +485,11 @@
         padding-right: 4px;
         min-height: 240px;
         max-height: 58vh;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .occ-cards-grid {

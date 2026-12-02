@@ -10,18 +10,22 @@
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
-import { readMarkedBlocksByRoots, setBlockAttrs } from "../api/blocks.ts";
-import { syncFullPersonDocument, syncChannelsDocSection, CHANNELS_SECTION_ATTR, PROJECTS_SECTION_ATTR } from "./doc-section.ts";
+import { readMarkedBlocks, readMarkedBlocksByRoots, setBlockAttrs } from "../api/blocks.ts";
+import { syncFullPersonDocument, syncChannelsDocSection, syncPersonProfileDocSection, profileSectionMarkdown, computeManagedSectionHash, ManagedSectionUserEditError, CHANNELS_SECTION_ATTR, PROJECTS_SECTION_ATTR, PROFILE_SECTION_ATTR } from "./doc-section.ts";
 import { querySql, assertKernelRecord } from "../api/client.ts";
 import { normalizeChannels } from "../domain/person-channels.ts";
 import { LOCATIONS_ATTR, serializeContactLocationsAttr } from "../domain/china-regions.ts";
 import { extractLegacyLocationsForMigration } from "../domain/one-doc-migration.ts";
 import { loadPersonProjectsStore } from "../data/projects.ts";
+import { loadKinshipStore } from "../data/kinship.ts";
+import { loadPersonOrigin } from "../data/person-origins.ts";
+import { getManagedSectionHash } from "../data/section-hashes.ts";
 
 export interface DataSovereigntyReport {
     totalPeople: number;
     syncedChannelsCount: number;
     pendingChannelsCount: number;
+    pendingKinshipNotesCount?: number;
     pendingDocIds: string[];
 }
 
@@ -34,40 +38,140 @@ export async function checkDataSovereigntyStatus(
 ): Promise<DataSovereigntyReport> {
     const people = await getRoster(settings);
     if (!people || people.length === 0) {
-        return { totalPeople: 0, syncedChannelsCount: 0, pendingChannelsCount: 0, pendingDocIds: [] };
+        return { totalPeople: 0, syncedChannelsCount: 0, pendingChannelsCount: 0, pendingKinshipNotesCount: 0, pendingDocIds: [] };
     }
 
     const docIds = people.map((p) => p.docId).filter(Boolean);
     if (docIds.length === 0) {
-        return { totalPeople: people.length, syncedChannelsCount: 0, pendingChannelsCount: 0, pendingDocIds: [] };
+        return { totalPeople: people.length, syncedChannelsCount: 0, pendingChannelsCount: 0, pendingKinshipNotesCount: 0, pendingDocIds: [] };
     }
 
-    // 批量探测已经落盘了 ## 📞 通讯与联系方式 与 ## 📁 协作项目与主题 的文档块
-    const [markedByRoots, markedProjectsByRoots, projectsStore] = await Promise.all([
+    // 批量探测已经落盘了 ## 📞 通讯与联系方式、## 📁 协作项目与主题 与 ## 人脉基本档案 的文档块
+    const [markedByRoots, markedProjectsByRoots, markedProfileByRoots, projectsStore, kinshipStore] = await Promise.all([
         readMarkedBlocksByRoots(docIds, CHANNELS_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
         readMarkedBlocksByRoots(docIds, PROJECTS_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
+        readMarkedBlocksByRoots(docIds, PROFILE_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
         loadPersonProjectsStore(plugin).catch(() => ({ schemaVersion: 1 as const, projects: {} as Record<string, unknown[]> })),
+        loadKinshipStore(plugin).catch(() => ({ schemaVersion: 1 as const, kinships: {} as Record<string, Array<{ note?: string }>> })),
     ]);
     const syncedDocIds = new Set(Object.keys(markedByRoots));
     const syncedProjectDocIds = new Set(Object.keys(markedProjectsByRoots));
+    const syncedProfileDocIds = new Set(Object.keys(markedProfileByRoots));
 
-    const pendingDocIds: string[] = [];
+    const pendingDocIdSet = new Set<string>();
+    let pendingKinshipNotesCount = 0;
+
     for (const person of people) {
         if (!person.docId) continue;
         const hasProjects = (projectsStore.projects[person.docId]?.length ?? 0) > 0;
         const missingProjects = hasProjects && !syncedProjectDocIds.has(person.docId);
-        // 如果未落盘通讯区块或未落盘协作项目区块，加入待自愈队列
         if (!syncedDocIds.has(person.docId) || missingProjects) {
-            pendingDocIds.push(person.docId);
+            pendingDocIdSet.add(person.docId);
+        }
+
+        const kinList = kinshipStore.kinships[person.docId] ?? [];
+        const notes = kinList.map((k) => (typeof k.note === "string" ? k.note.replace(/[\r\n]+/g, " ").trim() : "")).filter(Boolean);
+        if (notes.length > 0) {
+            if (!syncedProfileDocIds.has(person.docId)) {
+                pendingDocIdSet.add(person.docId);
+                pendingKinshipNotesCount += 1;
+            } else {
+                const profileBlocks = await readMarkedBlocks(person.docId, PROFILE_SECTION_ATTR).catch(() => []);
+                const md = profileBlocks[0]?.markdown ?? "";
+                if (profileBlocks.length === 1 && notes.some((n) => !md.includes(n))) {
+                    pendingDocIdSet.add(person.docId);
+                    pendingKinshipNotesCount += 1;
+                }
+            }
         }
     }
 
+    const pendingDocIds = [...pendingDocIdSet];
     return {
         totalPeople: people.length,
         syncedChannelsCount: syncedDocIds.size,
         pendingChannelsCount: pendingDocIds.length,
+        pendingKinshipNotesCount,
         pendingDocIds,
     };
+}
+
+/**
+ * 老人物文档一键回填 kinship.note（检测旧 PROFILE_SECTION_ATTR 缺 note 时安全补投影，绝不覆写手写区）
+ */
+export async function backfillKinshipNotes(
+    plugin: Plugin,
+    settings: ContactsSettings,
+    options?: { docIds?: string[]; shouldAbort?: () => boolean },
+): Promise<{ total: number; updated: number; skippedProtected: number; skippedAlreadySynced: number; failed: number }> {
+    const [people, kinshipStore] = await Promise.all([
+        getRoster(settings),
+        loadKinshipStore(plugin),
+    ]);
+    const filterSet = options?.docIds?.length ? new Set(options.docIds) : null;
+    const targets = people.filter((p) => {
+        if (!p.docId) return false;
+        if (filterSet && !filterSet.has(p.docId)) return false;
+        const list = kinshipStore.kinships[p.docId] ?? [];
+        return list.some((k) => typeof k.note === "string" && k.note.trim().length > 0);
+    });
+
+    let updated = 0;
+    let skippedProtected = 0;
+    let skippedAlreadySynced = 0;
+    let failed = 0;
+
+    for (const person of targets) {
+        if (options?.shouldAbort?.()) break;
+        try {
+            const kinships = kinshipStore.kinships[person.docId] ?? [];
+            const existing = await readMarkedBlocks(person.docId, PROFILE_SECTION_ATTR);
+            if (existing.length > 1) {
+                skippedProtected += 1;
+                continue;
+            }
+            const origin = await loadPersonOrigin(plugin, person.docId).catch(() => null);
+            const expectedWithNotes = profileSectionMarkdown(person, {
+                origin: origin ? { metAt: origin.metAt, introducedByDocId: origin.introducedByDocId } : null,
+                kinships,
+            });
+            if (existing.length === 1) {
+                const actualHash = computeManagedSectionHash(existing[0].markdown);
+                const targetHash = computeManagedSectionHash(expectedWithNotes);
+                if (actualHash === targetHash) {
+                    skippedAlreadySynced += 1;
+                    continue;
+                }
+                const recordedHash = await getManagedSectionHash(plugin, person.docId, PROFILE_SECTION_ATTR).catch(() => null);
+                if (recordedHash && recordedHash !== actualHash) {
+                    skippedProtected += 1;
+                    continue;
+                }
+                if (!recordedHash) {
+                    // 无记录哈希的旧块：仅当与“无 note 旧版档案格式”一致时才安全升级，防止覆写手写正文
+                    const legacyWithoutNotes = profileSectionMarkdown(person, {
+                        origin: origin ? { metAt: origin.metAt, introducedByDocId: origin.introducedByDocId } : null,
+                        kinships: kinships.map((k) => ({ ...k, note: undefined })),
+                    });
+                    if (actualHash !== computeManagedSectionHash(legacyWithoutNotes)) {
+                        skippedProtected += 1;
+                        continue;
+                    }
+                }
+            }
+            await syncPersonProfileDocSection(person, { strict: true, plugin });
+            updated += 1;
+        } catch (err) {
+            if (err instanceof ManagedSectionUserEditError) {
+                skippedProtected += 1;
+            } else {
+                failed += 1;
+            }
+        }
+    }
+
+    if (updated > 0) invalidateRoster();
+    return { total: targets.length, updated, skippedProtected, skippedAlreadySynced, failed };
 }
 
 /**
@@ -146,6 +250,13 @@ export async function backfillAllPersonDocuments(
         if (i < total - 1) {
             await new Promise((r) => setTimeout(r, 25));
         }
+    }
+
+    if (!options?.shouldAbort?.()) {
+        await backfillKinshipNotes(plugin, settings, {
+            docIds: options?.docIds,
+            shouldAbort: options?.shouldAbort,
+        }).catch(() => undefined);
     }
 
     if (success > 0) {

@@ -356,6 +356,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 12px;
         padding-bottom: 8px;
         border-bottom: 1px solid var(--lvct-color-border-200, rgba(44, 28, 16, 0.05));
@@ -416,6 +417,11 @@
         padding-right: 4px;
         min-height: 220px;
         max-height: 54vh;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .trash-items-grid {

@@ -19,6 +19,14 @@ import { loadPersonProjectsStore, markPersonProjectsDocSyncPending } from "../da
 import { loadTopicsStore } from "../data/topics.ts";
 import { loadGiftIdeaStore } from "../data/gift-ideas.ts";
 import { loadScratchpadStore } from "../data/person-scratchpad.ts";
+import { loadCadenceMap } from "../data/cadences.ts";
+import { loadItinerariesStore } from "../data/itineraries.ts";
+import { loadLifecycleStore } from "../data/lifecycle-stage.ts";
+import { loadPersonAliasStore } from "../data/person-aliases.ts";
+import { loadRelationshipLabelStore } from "../data/person-relationship-labels.ts";
+import { loadReminderDismissals } from "../data/reminder-dismissals.ts";
+import { loadRegistry } from "../data/registry.ts";
+import { loadSelfIdentity } from "../data/self-identity.ts";
 import { syncFollowUpTasksToDoc } from "./followup-sync";
 import { loadPersonFields } from "./person-fields";
 import type { Plugin } from "siyuan";
@@ -37,8 +45,16 @@ import {
     TOPICS_SECTION_ATTR,
     GIFT_IDEAS_SECTION_ATTR,
     SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
     profileSectionMarkdown,
     interactionSectionMarkdown,
+    interactionSqlEmbedSectionMarkdown,
     followupsSectionMarkdown,
     exchangesSectionMarkdown,
     anniversariesSectionMarkdown,
@@ -56,6 +72,20 @@ import {
     topicsSectionMarkdown,
     giftIdeasSectionMarkdown,
     scratchpadSectionMarkdown,
+    cadenceSectionMarkdown,
+    parseCadenceSectionMarkdown,
+    itinerariesSectionMarkdown,
+    parseItinerariesSectionMarkdown,
+    lifecycleStageSectionMarkdown,
+    parseLifecycleStageSectionMarkdown,
+    aliasesSectionMarkdown,
+    parseAliasesSectionMarkdown,
+    relationshipLabelsSectionMarkdown,
+    parseRelationshipLabelsSectionMarkdown,
+    reminderDismissalsSectionMarkdown,
+    parseReminderDismissalsSectionMarkdown,
+    registrySectionMarkdown,
+    parseRegistrySectionMarkdown,
     type PersonFactItem,
     type ProfileSectionDetails,
 } from "../domain/doc-section.ts";
@@ -63,6 +93,12 @@ import type { ContactChannel } from "../domain/person-channels.ts";
 import type { PersonSocialPreferenceItem } from "../domain/social-preferences.ts";
 import type { PersonPromiseItem } from "../domain/promises.ts";
 import type { PersonProjectItem } from "../domain/projects.ts";
+import type { PersonCadence } from "../domain/cadence.ts";
+import type { PersonItineraryItem } from "../domain/itineraries.ts";
+import type { PersonLifecycleRecord } from "../domain/lifecycle-stage.ts";
+import type { PersonAlias } from "../domain/alias-core.ts";
+import type { PersonRelationshipLabels } from "../domain/person-relationship-labels.ts";
+import type { ReminderDismissal } from "../domain/reminder-dismissals.ts";
 
 export {
     RELATED_SECTION_ATTR,
@@ -79,8 +115,16 @@ export {
     TOPICS_SECTION_ATTR,
     GIFT_IDEAS_SECTION_ATTR,
     SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
     profileSectionMarkdown,
     interactionSectionMarkdown,
+    interactionSqlEmbedSectionMarkdown,
     followupsSectionMarkdown,
     exchangesSectionMarkdown,
     anniversariesSectionMarkdown,
@@ -98,6 +142,20 @@ export {
     topicsSectionMarkdown,
     giftIdeasSectionMarkdown,
     scratchpadSectionMarkdown,
+    cadenceSectionMarkdown,
+    parseCadenceSectionMarkdown,
+    itinerariesSectionMarkdown,
+    parseItinerariesSectionMarkdown,
+    lifecycleStageSectionMarkdown,
+    parseLifecycleStageSectionMarkdown,
+    aliasesSectionMarkdown,
+    parseAliasesSectionMarkdown,
+    relationshipLabelsSectionMarkdown,
+    parseRelationshipLabelsSectionMarkdown,
+    reminderDismissalsSectionMarkdown,
+    parseReminderDismissalsSectionMarkdown,
+    registrySectionMarkdown,
+    parseRegistrySectionMarkdown,
     type PersonFactItem,
 };
 
@@ -301,14 +359,27 @@ export async function loadPromisesFromDoc(personDocId: string): Promise<PersonPr
     }
 }
 
-export async function syncInteractionDocSectionUnlocked(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
-    const store = await loadInteractionStore(plugin);
-    const tombstones = new Set(store.tombstones);
-    const events = store.events
-        .filter((e) => e.personDocId === personDocId && !tombstones.has(e.id))
-        .sort((a, b) => b.occurredAt - a.occurredAt);
+export async function syncInteractionDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; ensureEmbed?: boolean } = {},
+): Promise<void> {
+    if (!personDocId) return;
     const existing = await readMarkedBlocks(personDocId, INTERACTIONS_SECTION_ATTR);
-    const markdown = interactionSectionMarkdown(events);
+    let hasEvents = Boolean(options.ensureEmbed);
+    if (!hasEvents && existing.length === 0) {
+        try {
+            const store = await loadInteractionStore(plugin);
+            const tombstones = new Set(store.tombstones);
+            hasEvents = store.events.some((e) => e.personDocId === personDocId && !tombstones.has(e.id));
+        } catch {
+            hasEvents = false;
+        }
+    }
+    // SSOT 零双写：人物文档受控区仅挂 {{SELECT ... ORDER BY created DESC}} SQL 嵌入块，不再抄写静态正文
+    const markdown = (hasEvents || existing.length > 0)
+        ? interactionSqlEmbedSectionMarkdown(personDocId)
+        : "";
     if (existing.length === 0 && !markdown) return;
     if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
     try {
@@ -319,8 +390,12 @@ export async function syncInteractionDocSectionUnlocked(plugin: Plugin, personDo
     }
 }
 
-/** 同步某人物文档的正文往来记录区块（真实落盘到思源笔记正文，受 withDocLock 互斥排队保护） */
-export async function syncInteractionDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+/** 同步某人物文档的正文往来记录 SQL 嵌入区块（真实落盘到思源笔记正文，受 withDocLock 互斥排队保护） */
+export async function syncInteractionDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; ensureEmbed?: boolean } = {},
+): Promise<void> {
     return withDocLock(personDocId, () => syncInteractionDocSectionUnlocked(plugin, personDocId, options));
 }
 
@@ -350,7 +425,11 @@ export async function syncFollowUpsDocSection(plugin: Plugin, personDocId: strin
     return withDocLock(personDocId, () => syncFollowUpsDocSectionUnlocked(plugin, personDocId, personName, options));
 }
 
-export async function syncExchangesDocSectionUnlocked(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncExchangesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     try {
         const store = await loadExchangeStore(plugin);
@@ -359,6 +438,7 @@ export async function syncExchangesDocSectionUnlocked(plugin: Plugin, personDocI
         const markdown = exchangesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, EXCHANGES_SECTION_ATTR, "人情往来", markdown, existing);
     } catch (err) {
         if (options.strict) throw err;
@@ -366,12 +446,20 @@ export async function syncExchangesDocSectionUnlocked(plugin: Plugin, personDocI
     }
 }
 
-export async function syncExchangesDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncExchangesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncExchangesDocSectionUnlocked(plugin, personDocId, options));
 }
 
-export async function syncAnniversariesDocSectionUnlocked(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncAnniversariesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     try {
         const store = await loadAnniversaryStore(plugin);
@@ -380,6 +468,7 @@ export async function syncAnniversariesDocSectionUnlocked(plugin: Plugin, person
         const markdown = anniversariesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, ANNIVERSARIES_SECTION_ATTR, "重要纪念日", markdown, existing);
     } catch (err) {
         if (options.strict) throw err;
@@ -387,12 +476,20 @@ export async function syncAnniversariesDocSectionUnlocked(plugin: Plugin, person
     }
 }
 
-export async function syncAnniversariesDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncAnniversariesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncAnniversariesDocSectionUnlocked(plugin, personDocId, options));
 }
 
-export async function syncSocialPreferencesDocSectionUnlocked(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncSocialPreferencesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     try {
         const store = await loadSocialPreferencesStore(plugin);
@@ -401,6 +498,7 @@ export async function syncSocialPreferencesDocSectionUnlocked(plugin: Plugin, pe
         const markdown = socialPreferencesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, SOCIAL_PREFERENCES_SECTION_ATTR, "社交偏好与忌口", markdown, existing);
     } catch (err) {
         if (options.strict) throw err;
@@ -408,12 +506,20 @@ export async function syncSocialPreferencesDocSectionUnlocked(plugin: Plugin, pe
     }
 }
 
-export async function syncSocialPreferencesDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncSocialPreferencesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncSocialPreferencesDocSectionUnlocked(plugin, personDocId, options));
 }
 
-export async function syncPromisesDocSectionUnlocked(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncPromisesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     try {
         const store = await loadPromisesStore(plugin);
@@ -422,6 +528,7 @@ export async function syncPromisesDocSectionUnlocked(plugin: Plugin, personDocId
         const markdown = promisesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, PROMISES_SECTION_ATTR, "信诺约定", markdown, existing);
     } catch (err) {
         if (options.strict) throw err;
@@ -429,7 +536,11 @@ export async function syncPromisesDocSectionUnlocked(plugin: Plugin, personDocId
     }
 }
 
-export async function syncPromisesDocSection(plugin: Plugin, personDocId: string, options: { strict?: boolean } = {}): Promise<void> {
+export async function syncPromisesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncPromisesDocSectionUnlocked(plugin, personDocId, options));
 }
@@ -591,6 +702,361 @@ export async function syncScratchpadDocSection(
     return withDocLock(personDocId, () => syncScratchpadDocSectionUnlocked(plugin, personDocId, options));
 }
 
+// ── 7 项纯 JSON 业务模块迁入人物 .sy 受控区块 + 双读兼容 ──
+
+export async function syncCadenceDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const map = await loadCadenceMap(plugin);
+        const cadence = map[personDocId];
+        const existing = await readMarkedBlocks(personDocId, CADENCE_SECTION_ATTR);
+        const markdown = cadenceSectionMarkdown(cadence);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, CADENCE_SECTION_ATTR, "联系节奏设置", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 联系节奏同步到正文未完成", err);
+    }
+}
+
+export async function syncCadenceDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncCadenceDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadCadenceFromDoc(personDocId: string): Promise<PersonCadence | null> {
+    if (!personDocId) return null;
+    try {
+        const blocks = await readMarkedBlocks(personDocId, CADENCE_SECTION_ATTR);
+        if (blocks.length === 0) return null;
+        return parseCadenceSectionMarkdown(contentWithoutIal(blocks[0].markdown));
+    } catch {
+        return null;
+    }
+}
+
+export async function loadPersonCadenceDualRead(plugin: Plugin, personDocId: string): Promise<PersonCadence | null> {
+    const map = await loadCadenceMap(plugin).catch(() => ({} as Record<string, PersonCadence>));
+    if (map[personDocId]) return map[personDocId];
+    return loadCadenceFromDoc(personDocId);
+}
+
+export async function syncItinerariesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const store = await loadItinerariesStore(plugin);
+        const items = store.itineraries[personDocId] ?? [];
+        const existing = await readMarkedBlocks(personDocId, ITINERARIES_SECTION_ATTR);
+        const markdown = itinerariesSectionMarkdown(items);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, ITINERARIES_SECTION_ATTR, "会客拜访行程", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 会客行程同步到正文未完成", err);
+    }
+}
+
+export async function syncItinerariesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncItinerariesDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadItinerariesFromDoc(personDocId: string): Promise<PersonItineraryItem[]> {
+    if (!personDocId) return [];
+    try {
+        const blocks = await readMarkedBlocks(personDocId, ITINERARIES_SECTION_ATTR);
+        if (blocks.length === 0) return [];
+        return parseItinerariesSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
+    } catch {
+        return [];
+    }
+}
+
+export async function loadPersonItinerariesDualRead(plugin: Plugin, personDocId: string): Promise<PersonItineraryItem[]> {
+    const store = await loadItinerariesStore(plugin).catch(() => ({ schemaVersion: 1 as const, itineraries: {} as Record<string, PersonItineraryItem[]> }));
+    const jsonItems = store.itineraries[personDocId] ?? [];
+    const docItems = await loadItinerariesFromDoc(personDocId);
+    if (docItems.length === 0) return jsonItems;
+    const seen = new Set(jsonItems.map((i) => i.id));
+    return [...jsonItems, ...docItems.filter((i) => !seen.has(i.id))];
+}
+
+export async function syncLifecycleStageDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const store = await loadLifecycleStore(plugin);
+        const rec = store.records[personDocId];
+        const existing = await readMarkedBlocks(personDocId, LIFECYCLE_STAGE_SECTION_ATTR);
+        const markdown = lifecycleStageSectionMarkdown(rec);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, LIFECYCLE_STAGE_SECTION_ATTR, "交往生命周期阶段", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 生命周期阶段同步到正文未完成", err);
+    }
+}
+
+export async function syncLifecycleStageDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncLifecycleStageDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadLifecycleStageFromDoc(personDocId: string): Promise<PersonLifecycleRecord | null> {
+    if (!personDocId) return null;
+    try {
+        const blocks = await readMarkedBlocks(personDocId, LIFECYCLE_STAGE_SECTION_ATTR);
+        if (blocks.length === 0) return null;
+        return parseLifecycleStageSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
+    } catch {
+        return null;
+    }
+}
+
+export async function loadPersonLifecycleStageDualRead(plugin: Plugin, personDocId: string): Promise<PersonLifecycleRecord | null> {
+    const store = await loadLifecycleStore(plugin).catch(() => ({ schemaVersion: 1 as const, records: {} as Record<string, PersonLifecycleRecord> }));
+    if (store.records[personDocId]) return store.records[personDocId];
+    return loadLifecycleStageFromDoc(personDocId);
+}
+
+export async function syncAliasesDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const store = await loadPersonAliasStore(plugin);
+        const items = store.aliases.filter((a) => a.personDocId === personDocId);
+        const existing = await readMarkedBlocks(personDocId, ALIASES_SECTION_ATTR);
+        const markdown = aliasesSectionMarkdown(items);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, ALIASES_SECTION_ATTR, "常用称呼与别名", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 常用称呼别名同步到正文未完成", err);
+    }
+}
+
+export async function syncAliasesDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncAliasesDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadAliasesFromDoc(personDocId: string): Promise<PersonAlias[]> {
+    if (!personDocId) return [];
+    try {
+        const blocks = await readMarkedBlocks(personDocId, ALIASES_SECTION_ATTR);
+        if (blocks.length === 0) return [];
+        return parseAliasesSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
+    } catch {
+        return [];
+    }
+}
+
+export async function loadPersonAliasesDualRead(plugin: Plugin, personDocId: string): Promise<PersonAlias[]> {
+    const store = await loadPersonAliasStore(plugin).catch(() => ({ schemaVersion: 1 as const, aliases: [] as PersonAlias[], tombstones: [] as string[] }));
+    const jsonItems = store.aliases.filter((a) => a.personDocId === personDocId);
+    const docItems = await loadAliasesFromDoc(personDocId);
+    if (docItems.length === 0) return jsonItems;
+    const seen = new Set(jsonItems.map((a) => a.alias.trim().toLowerCase()));
+    return [...jsonItems, ...docItems.filter((a) => !seen.has(a.alias.trim().toLowerCase()))];
+}
+
+export async function syncRelationshipLabelsDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; selfDocId?: string; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const [store, self] = await Promise.all([
+            loadRelationshipLabelStore(plugin),
+            options.selfDocId ? Promise.resolve({ selfDocId: options.selfDocId }) : loadSelfIdentity(plugin).catch(() => null),
+        ]);
+        const selfDocId = self?.selfDocId;
+        const rec = selfDocId
+            ? store.labels.find((l) => l.personDocId === personDocId && l.selfDocId === selfDocId)
+            : store.labels.find((l) => l.personDocId === personDocId);
+        const existing = await readMarkedBlocks(personDocId, RELATIONSHIP_LABELS_SECTION_ATTR);
+        const markdown = relationshipLabelsSectionMarkdown(rec);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, RELATIONSHIP_LABELS_SECTION_ATTR, "与我的关系称谓", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 关系称谓同步到正文未完成", err);
+    }
+}
+
+export async function syncRelationshipLabelsDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; selfDocId?: string; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncRelationshipLabelsDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadRelationshipLabelsFromDoc(personDocId: string): Promise<PersonRelationshipLabels | null> {
+    if (!personDocId) return null;
+    try {
+        const blocks = await readMarkedBlocks(personDocId, RELATIONSHIP_LABELS_SECTION_ATTR);
+        if (blocks.length === 0) return null;
+        return parseRelationshipLabelsSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
+    } catch {
+        return null;
+    }
+}
+
+export async function loadPersonRelationshipLabelsDualRead(
+    plugin: Plugin,
+    personDocId: string,
+    selfDocId?: string,
+): Promise<PersonRelationshipLabels | null> {
+    const store = await loadRelationshipLabelStore(plugin).catch(() => ({ schemaVersion: 1 as const, labels: [] as PersonRelationshipLabels[] }));
+    const hit = selfDocId
+        ? store.labels.find((l) => l.personDocId === personDocId && l.selfDocId === selfDocId)
+        : store.labels.find((l) => l.personDocId === personDocId);
+    if (hit) return hit;
+    const fromDoc = await loadRelationshipLabelsFromDoc(personDocId);
+    if (fromDoc && selfDocId && fromDoc.selfDocId !== selfDocId) return null;
+    return fromDoc;
+}
+
+export async function syncReminderDismissalsDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const all = await loadReminderDismissals(plugin);
+        const items = all.filter((d) => d.personDocId === personDocId);
+        const existing = await readMarkedBlocks(personDocId, REMINDER_DISMISSALS_SECTION_ATTR);
+        const markdown = reminderDismissalsSectionMarkdown(items);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, REMINDER_DISMISSALS_SECTION_ATTR, "提醒暂缓设置", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 提醒暂缓同步到正文未完成", err);
+    }
+}
+
+export async function syncReminderDismissalsDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncReminderDismissalsDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadReminderDismissalsFromDoc(personDocId: string): Promise<ReminderDismissal[]> {
+    if (!personDocId) return [];
+    try {
+        const blocks = await readMarkedBlocks(personDocId, REMINDER_DISMISSALS_SECTION_ATTR);
+        if (blocks.length === 0) return [];
+        return parseReminderDismissalsSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
+    } catch {
+        return [];
+    }
+}
+
+export async function loadPersonReminderDismissalsDualRead(plugin: Plugin, personDocId: string): Promise<ReminderDismissal[]> {
+    const all = await loadReminderDismissals(plugin).catch(() => [] as ReminderDismissal[]);
+    const jsonItems = all.filter((d) => d.personDocId === personDocId);
+    const docItems = await loadReminderDismissalsFromDoc(personDocId);
+    if (docItems.length === 0) return jsonItems;
+    const seen = new Set(jsonItems.map((d) => d.kind));
+    return [...jsonItems, ...docItems.filter((d) => !seen.has(d.kind))];
+}
+
+export async function syncRegistryDocSectionUnlocked(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const store = await loadRegistry(plugin);
+        const registeredAt = store.registeredAt[personDocId];
+        const existing = await readMarkedBlocks(personDocId, REGISTRY_SECTION_ATTR);
+        const markdown = registrySectionMarkdown(registeredAt);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(plugin, personDocId, REGISTRY_SECTION_ATTR, "档案收编信息", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 收编时间同步到正文未完成", err);
+    }
+}
+
+export async function syncRegistryDocSection(
+    plugin: Plugin,
+    personDocId: string,
+    options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncRegistryDocSectionUnlocked(plugin, personDocId, options));
+}
+
+export async function loadRegistryFromDoc(personDocId: string): Promise<string | null> {
+    if (!personDocId) return null;
+    try {
+        const blocks = await readMarkedBlocks(personDocId, REGISTRY_SECTION_ATTR);
+        if (blocks.length === 0) return null;
+        return parseRegistrySectionMarkdown(contentWithoutIal(blocks[0].markdown));
+    } catch {
+        return null;
+    }
+}
+
+export async function loadPersonRegistryDualRead(plugin: Plugin, personDocId: string): Promise<string | null> {
+    const store = await loadRegistry(plugin).catch(() => ({ schemaVersion: 1 as const, registeredAt: {} as Record<string, string> }));
+    if (store.registeredAt[personDocId]) return store.registeredAt[personDocId];
+    return loadRegistryFromDoc(personDocId);
+}
+
 /** 读取人物文档中的谈资与关键事实（读取异常或存在多个受控块时显式抛错，禁止静默返回空数组导致后续写入覆盖） */
 export async function loadPersonFactsFromDoc(personDocId: string): Promise<PersonFactItem[]> {
     if (!personDocId) return [];
@@ -666,6 +1132,13 @@ export async function syncFullPersonDocument(plugin: Plugin, person: ContactSumm
             safeRun(() => syncTopicsDocSectionUnlocked(plugin, person.docId, { strict: true })),
             safeRun(() => syncGiftIdeasDocSectionUnlocked(plugin, person.docId, { strict: true })),
             safeRun(() => syncScratchpadDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncCadenceDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncItinerariesDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncLifecycleStageDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncAliasesDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncRelationshipLabelsDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncReminderDismissalsDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncRegistryDocSectionUnlocked(plugin, person.docId, { strict: true })),
         ]);
     });
 }

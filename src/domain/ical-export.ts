@@ -9,7 +9,7 @@ import type { ContactSummary } from "./person.ts";
 import { ANNIVERSARY_CATEGORY_LABELS, type AnniversaryItem } from "./anniversaries.ts";
 import { sanitizeFileName } from "./format.ts";
 import { toLocalDateKey } from "./date-key.ts";
-import { lunarToSolar } from "./lunar.ts";
+import { BirthDateCodec } from "./birth-date-codec.ts";
 
 export interface IcsEventItem {
     uid: string;
@@ -130,34 +130,14 @@ export function serializeIcsCalendar(
     return rawLines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
 
-function formatDateAsYmd(d: Date): string {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
-}
-
 function expandLunarOccurrencesToSolarYmd(
     dateStr: string,
     lunarLeap: boolean,
     baseYear: number,
     expandYears: number,
 ): Array<{ year: number; ymd: string }> {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-    if (!match) return [];
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 30) return [];
-
-    const out: Array<{ year: number; ymd: string }> = [];
-    for (let offset = 0; offset < expandYears; offset += 1) {
-        const y = baseYear + offset;
-        const solar = lunarToSolar(y, month, day, lunarLeap)
-            ?? (lunarLeap ? lunarToSolar(y, month, day, false) : undefined)
-            ?? (day === 30 ? (lunarToSolar(y, month, 29, lunarLeap) ?? (lunarLeap ? lunarToSolar(y, month, 29, false) : undefined)) : undefined);
-        if (solar) {
-            out.push({ year: y, ymd: formatDateAsYmd(solar) });
-        }
-    }
-    return out;
+    return BirthDateCodec.expandSolarOccurrences(dateStr, lunarLeap, baseYear, expandYears)
+        .map((item) => ({ year: item.year, ymd: item.ymd }));
 }
 
 export function buildContactEventsForIcs(

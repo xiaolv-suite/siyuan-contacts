@@ -1969,6 +1969,33 @@ import { attachDialogRootClass } from "../shared/modal-host";
                                     · 备份保留至 {new Date(oneDocPreview.backupExpiresAt).toLocaleDateString("zh-CN")}
                                 {/if}
                             </p>
+                            {#if oneDocPreview.reconciliationSummary && oneDocPreview.reconciliationSummary.modules.length > 0}
+                                <details open>
+                                    <summary>迁移前后对账摘要（共 {oneDocPreview.reconciliationSummary.totalJsonRecords} 条记录 · 已落盘 {oneDocPreview.reconciliationSummary.totalAlreadyInDoc} · 待迁 {oneDocPreview.reconciliationSummary.totalPendingToDoc}）</summary>
+                                    <div style="overflow-x: auto; margin-top: 6px;">
+                                        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                                            <thead>
+                                                <tr>
+                                                    <th style="text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">模块</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">JSON 总条数</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">已落 .sy</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">待迁 .sy</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {#each oneDocPreview.reconciliationSummary.modules as mod (mod.module)}
+                                                    <tr>
+                                                        <td style="padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{mod.label}</td>
+                                                        <td style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{mod.jsonRecordCount}</td>
+                                                        <td style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{mod.alreadyInDocCount}</td>
+                                                        <td style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{mod.pendingToDocCount}</td>
+                                                    </tr>
+                                                {/each}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            {/if}
                             {#if oneDocPreview.items.filter((i) => !i.alreadySynced).length > 0}
                                 <details>
                                     <summary>查看待迁入明细（前 {Math.min(20, oneDocPreview.items.filter((i) => !i.alreadySynced).length)} 项）</summary>
@@ -1985,6 +2012,13 @@ import { attachDialogRootClass } from "../shared/modal-host";
                                     </ul>
                                 </details>
                             {/if}
+                        </div>
+                    {/if}
+                    {#if oneDocResult?.reconciliationSummary}
+                        <div class="lvct-settings__migration-result" style="font-size: 12px; margin-bottom: 10px;" data-testid="one-doc-reconciliation-result">
+                            <p style="margin: 4px 0;">
+                                对账核验：迁前 JSON {oneDocResult.reconciliationSummary.totalJsonRecords} 条 · 已落盘 {oneDocResult.reconciliationSummary.totalAlreadyInDoc} 项 · 本次新迁 {oneDocResult.reconciliationSummary.totalMigratedNow} 项 · 30 天备份 SHA-256：<code>{oneDocResult.backupSha256.slice(0, 12)}…</code>
+                            </p>
                         </div>
                     {/if}
                     {#if oneDocResult && oneDocResult.failedDetails.length > 0}

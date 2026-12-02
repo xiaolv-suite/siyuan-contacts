@@ -5,7 +5,7 @@
  * 协助 src/index.ts 彻底微内核化。
  */
 
-import { getActiveEditor, openTab, Dialog } from "siyuan";
+import { getActiveEditor, openMobileFileById, openTab, Dialog } from "siyuan";
 import { mount, unmount } from "svelte";
 import { svelteDialog } from "../libs/dialog";
 import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from "../libs/open-document";
@@ -18,7 +18,7 @@ import { emitDataChanged } from "../libs/data-events";
 import { loadInteractionStore } from "../data/interactions";
 import { pruneExpiredTrashAndPersist } from "../data/trash";
 import { INTERACTION_TYPE_LABELS } from "../domain/interactions";
-import { lvActivity, lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem } from "../libs/lv-notice-kit";
+import { lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem } from "../libs/lv-notice-kit";
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
@@ -50,6 +50,7 @@ export interface QuickFillPatch {
     website?: string;
     birthday?: string;
     isLunar?: boolean;
+    lunarLeap?: boolean;
     group?: string;
     tagsAppend: string[];
 }
@@ -350,7 +351,7 @@ export const uiCoordinatorMethods = {
                             personDocId: payloadData.personDocId,
                         });
 
-                        await this.recordInteraction(
+                        const outcome = await this.recordInteraction(
                             payloadData.personDocId,
                             payloadData.note,
                             payloadData.type,
@@ -362,21 +363,17 @@ export const uiCoordinatorMethods = {
                             },
                         );
 
+                        if (outcome && outcome.recorded === false) {
+                            lvNotify.capsule({
+                                source: "小驴人脉",
+                                message: `该代码块/选区已记录过与「${payload.person.name}」的互动，未重复写入`,
+                                level: "info",
+                            });
+                            close();
+                            return;
+                        }
+
                         lvLaunchpad.haptic(10);
-                        lvNotify.capsule({
-                            source: "小驴人脉",
-                            message: `已记录与「${payload.person.name}」的互动`,
-                            level: "success",
-                        });
-
-                        lvActivity.record({
-                            source: "人脉",
-                            category: "contact",
-                            title: `互动记录: ${payload.person.name}`,
-                            detail: payloadData.note,
-                            linkBlockId: payload.person.docId,
-                        });
-
                         close();
                     } catch (err) {
                         const msg = requestErrorMessage(err);
@@ -1206,7 +1203,7 @@ export const uiCoordinatorMethods = {
         }));
 
         lifecycleToken.onDispose(lvLaunchpad.ensureUnifiedEntry(this));
-        lvLaunchpad.registerHostApi({ openTab, app: this.app });
+        lvLaunchpad.registerHostApi({ openTab, openMobileFileById, app: this.app });
 
         lifecycleToken.onDispose(lvAutomation.registerRule({
             id: "contacts-followup-due",

@@ -193,7 +193,7 @@
             {#if missingBirthday}
                 <div class="lvct-form__item">
                     <span>{text("formBirthday", "生日")}</span>
-                    <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} disabled={running || paused || submittedRequest !== null} onValueChange={(value) => (draft.birthday = value)} onModeChange={(isLunar) => (draft.isLunar = isLunar)} />
+                    <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} disabled={running || paused || submittedRequest !== null} onValueChange={(value) => (draft.birthday = value)} onModeChange={(isLunar) => (draft.isLunar = isLunar)} onLeapChange={(leap) => (draft.lunarLeap = leap)} />
                 </div>
             {/if}
             {#if missingGroup}

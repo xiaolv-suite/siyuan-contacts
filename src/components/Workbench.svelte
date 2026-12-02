@@ -535,7 +535,15 @@
 
     let openPeopleSeq = 0;
 
-    async function openPeople(focus?: { itemIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent"; workQuery?: string; memberDocIds?: readonly string[] }) {
+    async function openPeople(focus?: {
+        itemIds?: readonly string[];
+        label?: string;
+        sort?: "name" | "group" | "birthday" | "recent";
+        workQuery?: string;
+        memberDocIds?: readonly string[];
+        openDetailPerson?: ContactSummary;
+        openDetailInitialTab?: "overview" | "activity" | "relations";
+    }) {
         if (!lifecycleToken.isAlive()) return;
         if ((current !== "people" || detailPerson || organizationOpen) && !(await canLeave.requestClose())) return;
         if (!lifecycleToken.isAlive()) return;
@@ -566,6 +574,11 @@
         peopleFocusIds = targetItemIds;
         peopleFocusLabel = focus?.label ?? "";
         peopleFocusSort = focus?.sort;
+
+        if (focus?.openDetailPerson) {
+            detailInitialTab = focus.openDetailInitialTab ?? "overview";
+            showDetail(focus.openDetailPerson);
+        }
     }
 
     async function openGraphPerson(docId: string) {
@@ -960,6 +973,7 @@
                     onEmptyTrash={facade.emptyTrash ? () => facade.emptyTrash!() : undefined}
                     onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
                     onDeleteOccasion={facade.deleteOccasion ? (id) => facade.deleteOccasion!(id) : undefined}
+                    onLoadPreMeetingDossiers={facade.loadAllPreMeetingDossiers ? () => facade.loadAllPreMeetingDossiers!() : undefined}
                     onPreviewSelfIdentityChange={(personItemId) => facade.previewSelfIdentityChange(personItemId)}
                     onApplySelfIdentityChange={(preview) => facade.applySelfIdentityChange(preview)}
                     onValidateExtended={async (details) => {
@@ -1039,6 +1053,14 @@
                     onOpenPeople={(focus) => void openPeople(focus)}
                     onOpenCreatePerson={() => void requestPeopleAction("create")}
                     onOpenOrgs={(docId) => docId ? void openOrganization(docId) : selectView("orgs")}
+                    onExploreCity={(city) => {
+                        void selectView("people").then((ok) => {
+                            if (ok) {
+                                regionExplorerInitialCity = city;
+                                regionExplorerRequested += 1;
+                            }
+                        });
+                    }}
                     initialCenterDocId={graphInitialCenterDocId}
                     initialOrgDocId={graphInitialOrgDocId}
                 />
@@ -1110,7 +1132,7 @@
                     detailCollapsedSections: nextSections,
                 });
             }}
-            onRecord={(personDocId, note, type, options) => facade.recordInteraction(personDocId, note, type, options)}
+            onRecord={async (personDocId, note, type, options) => { await facade.recordInteraction(personDocId, note, type, options); }}
             onDeleteInteraction={(personDocId, eventId) => facade.deleteInteraction(personDocId, eventId)}
             onAmendInteraction={(personDocId, eventId, amendment) => facade.amendInteraction(personDocId, eventId, amendment)}
             onLoadInsights={(docId) => facade.loadPersonInsights(docId)}

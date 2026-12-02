@@ -19,6 +19,7 @@
         onOpenPeople,
         onOpenCreatePerson,
         onOpenOrgs,
+        onExploreCity,
         initialCenterDocId = "",
         initialOrgDocId = "",
     }: {
@@ -31,6 +32,7 @@
         onOpenPeople: (focus?: { itemIds: readonly string[]; label: string; sort?: "name" | "group" | "birthday" | "recent" }) => void;
         onOpenCreatePerson?: () => void;
         onOpenOrgs: (orgDocId?: string) => void;
+        onExploreCity?: (city: string) => void;
         initialCenterDocId?: string;
         initialOrgDocId?: string;
     } = $props();
@@ -55,6 +57,7 @@
             onOpenPeople,
             onOpenCreatePerson,
             onOpenOrgs,
+            onExploreCity,
             initialCenterDocId,
             initialOrgDocId,
             hostBridge,

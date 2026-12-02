@@ -82,11 +82,6 @@
             draft = record.labels.join("、");
             message = "称谓已保存并核实";
             lvNotify.inline(saveButtonElement, "称谓已保存并核实", true);
-            lvNotify.capsule({
-                source: "小驴人脉",
-                message: "关系称谓已保存并核实",
-                level: "success",
-            });
             onChanged();
         } catch (error) {
             if (!alive || generation !== request || docId !== personDocId) return;

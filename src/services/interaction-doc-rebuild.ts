@@ -5,12 +5,15 @@
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model";
 import { fetchDocMarkdown } from "../api/blocks";
+import { querySql } from "../api/client";
 import { INTERACTION_STORAGE_KEY } from "../data/interactions";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import { normalizeInteractionStoreForWrite } from "../domain/interactions";
 import {
+    parseDailyNoteInteractionBlocks,
     parseInteractionsFromDocMarkdown,
     planInteractionDocRebuild,
+    type DailyNoteInteractionBlockRow,
     type RebuiltInteractionCandidate,
 } from "../domain/interaction-doc-rebuild";
 import { getRoster, invalidateRoster } from "./roster";
@@ -35,6 +38,31 @@ export interface InteractionDocRebuildResult {
 }
 
 const READ_CONCURRENCY = 8;
+const DAILY_SQL_PAGE_SIZE = 200;
+
+async function scanDailyNoteInteractionsReadOnly(
+    knownPeopleByDocId: ReadonlyMap<string, string>,
+): Promise<RebuiltInteractionCandidate[]> {
+    if (knownPeopleByDocId.size === 0) return [];
+    const rows: DailyNoteInteractionBlockRow[] = [];
+    let lastId = "";
+    try {
+        while (true) {
+            const escLast = lastId.replace(/'/g, "''");
+            const page = await querySql<DailyNoteInteractionBlockRow>(
+                `SELECT id, root_id, content, markdown, ial, created FROM blocks WHERE (ial LIKE '%custom-lv-module="interactions"%' OR ial LIKE '%custom-lvct-event-id="%') AND id > '${escLast}' ORDER BY id ASC LIMIT ${DAILY_SQL_PAGE_SIZE}`,
+            );
+            if (!Array.isArray(page) || page.length === 0) break;
+            rows.push(...page);
+            const nextId = String(page[page.length - 1]?.id || "");
+            if (!nextId || nextId === lastId || page.length < DAILY_SQL_PAGE_SIZE) break;
+            lastId = nextId;
+        }
+    } catch {
+        return [];
+    }
+    return parseDailyNoteInteractionBlocks(rows, knownPeopleByDocId);
+}
 
 async function scanContactDocsReadOnly(settings: ContactsSettings): Promise<{
     scannedDocsCount: number;
@@ -43,6 +71,7 @@ async function scanContactDocsReadOnly(settings: ContactsSettings): Promise<{
 }> {
     const roster = await getRoster(settings);
     const bound = roster.filter((person) => /^\d{14}-[0-9a-z]{7}$/.test(person.docId));
+    const knownPeopleByDocId = new Map(bound.map((p) => [p.docId, p.name]));
     const candidates: RebuiltInteractionCandidate[] = [];
     let scannedDocsCount = 0;
     let failedDocsCount = 0;
@@ -69,6 +98,17 @@ async function scanContactDocsReadOnly(settings: ContactsSettings): Promise<{
             } else {
                 failedDocsCount += 1;
             }
+        }
+    }
+
+    // SSOT 兼容：除扫描人物 .sy 历史静态区块外，聚合思源日记中的互动记录块
+    const dailyCandidates = await scanDailyNoteInteractionsReadOnly(knownPeopleByDocId);
+    const existingFp = new Set(candidates.map((c) => `${c.personDocId}::${c.localDate}::${c.fingerprint}`));
+    for (const dc of dailyCandidates) {
+        const fpKey = `${dc.personDocId}::${dc.localDate}::${dc.fingerprint}`;
+        if (!existingFp.has(fpKey)) {
+            existingFp.add(fpKey);
+            candidates.push(dc);
         }
     }
 

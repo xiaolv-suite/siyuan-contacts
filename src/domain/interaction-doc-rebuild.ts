@@ -313,6 +313,7 @@ export function parseInteractionsFromDocMarkdown(
         }
 
         if (activeSectionLevel === 0) continue;
+        if (/^\{\{SELECT\b/i.test(line.trim())) continue;
 
         const listMatch = line.match(LIST_ITEM_RE);
         if (listMatch) {
@@ -338,6 +339,96 @@ export function parseInteractionsFromDocMarkdown(
         } else if (!line.trim()) {
             lastCandidate = null;
         }
+    }
+
+    return results;
+}
+
+export interface DailyNoteInteractionBlockRow {
+    id: string;
+    root_id?: string;
+    content?: string;
+    markdown?: string;
+    ial?: string;
+    created?: string;
+}
+
+function extractIalValue(ial: string | undefined, attrName: string): string {
+    if (!ial) return "";
+    const rx = new RegExp(`${attrName}="([^"]*)"`, "i");
+    const m = ial.match(rx);
+    return m ? m[1] : "";
+}
+
+/**
+ * 纯函数：从思源日记（Daily Note）`#### 🐴 小驴记录` 的互动块 SQL 行反向还原互动候选，
+ * 兼容 [补记 YYYY-MM-DD]、custom-lv-biz-date、custom-lv-target 与 ((docId 'name')) 块引。
+ */
+export function parseDailyNoteInteractionBlocks(
+    rows: readonly DailyNoteInteractionBlockRow[],
+    knownPeopleByDocId: ReadonlyMap<string, string>,
+): RebuiltInteractionCandidate[] {
+    const results: RebuiltInteractionCandidate[] = [];
+    const seenBlockIds = new Set<string>();
+
+    for (const row of rows) {
+        const blockId = String(row.id || "").trim();
+        if (!blockId || seenBlockIds.has(blockId)) continue;
+        seenBlockIds.add(blockId);
+
+        const ial = String(row.ial || "");
+        const rootId = String(row.root_id || "").trim();
+        const rawLine = String(row.markdown || row.content || "").trim();
+        if (!rawLine || /^\{\{SELECT\b/i.test(rawLine)) continue;
+
+        let personDocId = extractIalValue(ial, "custom-lv-target").trim();
+        if (!/^\d{14}-[0-9a-z]{7}$/.test(personDocId)) {
+            const refMatch = rawLine.match(/\(\(\s*(\d{14}-[0-9a-z]{7})/) || rawLine.match(/siyuan:\/\/blocks\/(\d{14}-[0-9a-z]{7})/);
+            personDocId = refMatch ? refMatch[1] : "";
+        }
+        if (!personDocId || !knownPeopleByDocId.has(personDocId)) continue;
+        if (rootId && rootId === personDocId) continue;
+
+        const cleanLines = stripIalAndSuperblockMarkers(rawLine);
+        const firstBodyLine = cleanLines.map((l) => l.trim()).find(Boolean) ?? "";
+        const listMatch = firstBodyLine.match(LIST_ITEM_RE);
+        let work = listMatch ? listMatch[1].trim() : firstBodyLine;
+
+        let localDate = extractIalValue(ial, "custom-lv-biz-date").trim();
+        if (!isValidDateKey(localDate)) {
+            const backdateMatch = work.match(/\[补记\s+(\d{4}-\d{2}-\d{2})\]/);
+            if (backdateMatch && isValidDateKey(backdateMatch[1])) {
+                localDate = backdateMatch[1];
+            }
+        }
+        work = work.replace(/\[补记\s+\d{4}-\d{2}-\d{2}\]\s*/g, "").trim();
+
+        if (!isValidDateKey(localDate)) {
+            const dateAttr = extractIalValue(ial, "custom-lv-date").trim();
+            if (isValidDateKey(dateAttr)) localDate = dateAttr;
+        }
+        if (!isValidDateKey(localDate) && row.created && /^\d{8}/.test(row.created)) {
+            const c = row.created;
+            const candidate = `${c.slice(0, 4)}-${c.slice(4, 6)}-${c.slice(6, 8)}`;
+            if (isValidDateKey(candidate)) localDate = candidate;
+        }
+        if (!isValidDateKey(localDate)) continue;
+
+        const parsed = parseSingleInteractionLine(
+            work,
+            personDocId,
+            "#### 🐴 小驴记录",
+            knownPeopleByDocId.get(personDocId),
+            localDate,
+        );
+        if (!parsed) continue;
+        const eventIdAttr = extractIalValue(ial, "custom-lvct-event-id").trim() || extractIalValue(ial, "custom-lv-event-id").trim();
+        results.push({
+            ...parsed,
+            source: "diary",
+            linkedBlockId: blockId,
+            externalRef: eventIdAttr ? `diary-event:${eventIdAttr}` : `diary-block:${blockId}`,
+        });
     }
 
     return results;

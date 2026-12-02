@@ -1,4 +1,5 @@
 import type { ContactChannel } from "./person-channels.ts";
+import { profileText } from "./people-profiles.ts";
 import {
     CHINA_REGIONS,
     LOCATIONS_ATTR,
@@ -370,13 +371,15 @@ export interface TripPlanMarkdownOptions {
     people: Person[];
     planDate?: string;
     note?: string;
+    redlinesByDocId?: Record<string, string>;
+    lastDaysAgoByDocId?: ReadonlyMap<string, number> | Record<string, number>;
 }
 
 /**
  * 生成出差/拜访联络清单的 Markdown 文本，方便快速复制分享到备忘录或思源文档中
  */
 export function generateTripPlanMarkdown(options: TripPlanMarkdownOptions): string {
-    const { city, people, planDate, note } = options;
+    const { city, people, planDate, note, redlinesByDocId, lastDaysAgoByDocId } = options;
     const lines: string[] = [];
 
     lines.push(`# 📍 出差拜访清单 - ${city}`);
@@ -394,17 +397,30 @@ export function generateTripPlanMarkdown(options: TripPlanMarkdownOptions): stri
         return lines.join("\n");
     }
 
-    lines.push("| 姓名 | 组织/职务 | 电话 | 微信 | 最近互动 | 拜访重点/标签 |");
+    lines.push("| 姓名 | 组织/职务 | 电话 | 微信 | 最近互动 | 会前红线/标签 |");
     lines.push("| :--- | :--- | :--- | :--- | :--- | :--- |");
 
     for (const p of people) {
-        const orgRole = [p.organization, p.role].filter(Boolean).join(" · ") || "-";
+        const workStr = p.profile ? profileText(p.profile, "work") : "";
+        const validWork = workStr && workStr !== "未填写" && workStr !== "尚未核实" ? workStr : "";
+        const orgRole = [p.organization || validWork, p.role].filter(Boolean).join(" · ") || "-";
         const phone = p.phone || "-";
         const wechat = p.wechat || "-";
-        const lastContact = p.lastContact ? p.lastContact.slice(0, 10) : "未记录";
-        const tags = (p.tags && p.tags.length > 0) ? p.tags.join("、") : "-";
+        const daysAgo = p.docId && lastDaysAgoByDocId
+            ? (lastDaysAgoByDocId instanceof Map
+                ? lastDaysAgoByDocId.get(p.docId)
+                : (lastDaysAgoByDocId as Record<string, number>)[p.docId])
+            : undefined;
+        const lastContact = p.lastContact
+            ? p.lastContact.slice(0, 10)
+            : typeof daysAgo === "number"
+                ? (daysAgo === 0 ? "今天" : `${daysAgo} 天前`)
+                : "未记录";
+        const redline = p.docId && redlinesByDocId ? redlinesByDocId[p.docId] : "";
+        const tags = (p.tags && p.tags.length > 0) ? p.tags.join("、") : "";
+        const focusCell = [redline, tags].filter(Boolean).join(" | ") || "-";
 
-        lines.push(`| **${p.name}** | ${orgRole} | ${phone} | ${wechat} | ${lastContact} | ${tags} |`);
+        lines.push(`| **${p.name}** | ${orgRole} | ${phone} | ${wechat} | ${lastContact} | ${focusCell} |`);
     }
 
     lines.push("");

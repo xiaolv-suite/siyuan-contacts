@@ -285,14 +285,14 @@ export function buildBriefingMarkdown(input: BriefingExportInput): string {
 
     // 重要日期与周年纪念日
     if (!isExcluded("anniversaries")) {
-        const birthday = nextBirthday(person.birthday, person.isLunar);
+        const birthday = nextBirthday(person.birthday, person.isLunar, new Date(), Boolean(person.lunarLeap));
         const validAnnivs = (anniversaries ?? []).filter((a) => Boolean(a.title?.trim()));
         if (birthday || validAnnivs.length > 0) {
             lines.push("");
             lines.push("## 重要日期与纪念日");
             if (birthday) {
-                const lunar = person.isLunar ? " · 农历" : "";
-                lines.push(`- 🎂 生日：${formatBirthdayDisplay(person.birthday, person.isLunar)}${lunar}；下次为 ${birthday.date.toLocaleDateString("zh-CN")}（${birthday.daysUntil === 0 ? "今天" : `${birthday.daysUntil} 天后`}）`);
+                const lunar = person.isLunar ? (person.lunarLeap ? " · 农历闰月" : " · 农历") : "";
+                lines.push(`- 🎂 生日：${formatBirthdayDisplay(person.birthday, person.isLunar, Boolean(person.lunarLeap))}${lunar}；下次为 ${birthday.date.toLocaleDateString("zh-CN")}（${birthday.daysUntil === 0 ? "今天" : `${birthday.daysUntil} 天后`}）`);
             }
             for (const a of validAnnivs) {
                 const lunarTag = a.isLunar ? "（农历）" : "";

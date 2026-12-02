@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.1** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.2** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.2) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,13 +19,15 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.1 (2026-12-02 Wave 1A Ecosystem Hardening & Kit Release)
+## 🚀 What's New in v2026.12.2 (2026-12-02 Wave 1B Sharding & Kit UX Release)
 
-- **Unforgeable Ecosystem Bridge Credentials & Wave 1A Hardening**: Added static `bridge-caller-proof.ts` wiring for `WeakMap`-backed `callerProof` + live host-registry verification alongside ecosystem-wide 8 P0 + 75 P1 fixes and SiYuan v3.8.12 alignment;
-- **Shared `lv-kit` Upgrade**: Synced re-entrant cross-window mutexes, LAN HTTP fallback policy, single-source directory registry, and the `12-01` empty-diary cleanup wizard while keeping `disabledInPublish: false` and zero `:has(`.
+- **Data Sovereignty Backfill & Section Rebuild**: Added `birth-date-codec.ts`, hardened `data-sovereignty-backfill.ts` and `doc-section.ts`/`interaction-doc-rebuild.ts`, and refined graph/dialog UX;
+- **Shared `lv-kit` Wave 1B Upgrade**: Synced `doc#59` minimalist notifications (1-line card, disabled default `autoSnooze`), 7 Compass fixes, and default-expanded `🐴 小驴记录` diary toggle while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v2026.12.0 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v2026.12.1 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v2026.12.1**: Ecosystem Wave 1A (2026.12.1) hardening & kit closure — static `bridge-caller-proof.ts` wiring, re-entrant cross-window mutexes, and `12-01` empty-diary cleanup wizard.
 
 - **v2026.12.0**: Ecosystem 2026.12.0 safety hemostasis & kit consistency release — P1 block/selection/diary/UI safety hardening and `listOpenNotebooksStrict` fail-closed notebook probe.
 

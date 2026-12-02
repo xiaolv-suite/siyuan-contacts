@@ -39,6 +39,7 @@ export interface TripItineraryInput {
     context: TripContextType;
     contacts: readonly ContactSummary[];
     date?: string;
+    redlinesByDocId?: Record<string, string>;
 }
 
 /**
@@ -68,7 +69,9 @@ export function buildTripItineraryMarkdown(input: TripItineraryInput): string {
             const phoneStr = person.phone ? ` | 电话: ${person.phone}` : "";
             const wechatStr = person.wechat ? ` | 微信: ${person.wechat}` : "";
             const groupStr = person.group ? ` [${person.group}]` : "";
-            lines.push(`- [ ] ${linkStr}${groupStr}${orgStr}${phoneStr}${wechatStr}`);
+            const redline = input.redlinesByDocId?.[person.docId];
+            const redlineStr = redline ? ` · ${redline}` : "";
+            lines.push(`- [ ] ${linkStr}${groupStr}${orgStr}${phoneStr}${wechatStr}${redlineStr}`);
         }
     }
     lines.push("");

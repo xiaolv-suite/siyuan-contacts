@@ -285,6 +285,12 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        min-width: 0;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .premeeting-metrics-bar {
@@ -360,7 +366,7 @@
 
     .search-input-box {
         flex: 1;
-        min-width: 240px;
+        min-width: min(240px, 100%);
         position: relative;
     }
 
@@ -380,6 +386,7 @@
 
     .filter-pills {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
     }
 
@@ -407,6 +414,11 @@
         overflow-y: auto;
         padding-right: 4px;
         max-height: 58vh;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
     }
 
     .dossiers-grid {

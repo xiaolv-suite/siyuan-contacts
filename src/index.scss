@@ -14298,6 +14298,19 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             padding: 4px 0 !important;
             gap: 2px !important;
         }
+
+        html[data-theme-mode="dark"] .lvct-workbench__nav-item--active,
+        body[data-theme-mode="dark"] .lvct-workbench__nav-item--active,
+        .theme--dark .lvct-workbench__nav-item--active,
+        .lvct-workbench__nav-item--active {
+            background: transparent !important;
+            box-shadow: none !important;
+            color: var(--lvct-accent-fill);
+
+            .lvct-workbench__nav-icon {
+                color: var(--lvct-accent-fill);
+            }
+        }
     }
 
     .lvct-workbench__body {

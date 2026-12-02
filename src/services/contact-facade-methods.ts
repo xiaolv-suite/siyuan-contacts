@@ -26,6 +26,17 @@ import {
     loadSocialPreferencesFromDoc,
     syncProjectsDocSection,
     loadProjectsFromDoc,
+    syncCadenceDocSection,
+    loadPersonCadenceDualRead,
+    syncItinerariesDocSection,
+    loadPersonItinerariesDualRead,
+    syncLifecycleStageDocSection,
+    loadPersonLifecycleStageDualRead,
+    syncAliasesDocSection,
+    syncRelationshipLabelsDocSection,
+    syncReminderDismissalsDocSection,
+    syncPromisesDocSection,
+    syncScratchpadDocSection,
 } from "./doc-section";
 import { detachLegacyPersonNote, inspectLegacyPersonNote, loadPersonNote, savePersonNote } from "./person-note";
 import type { LegacyPersonNoteSnapshot } from "../domain/person-note";
@@ -73,7 +84,6 @@ import type { RebuiltInteractionCandidate } from "../domain/interaction-doc-rebu
 import { exportInteractionJson } from "./interaction-export";
 import {
     appendInteractionToDailyNote,
-    appendFollowUpToDailyNote,
     DailyNoteCreateUnknownError,
     removeDailyNoteInteractionByEventId,
     updateDailyNoteInteractionByEventId,
@@ -91,7 +101,7 @@ import {
     snoozeFollowUp,
 } from "./followups";
 import type { SnoozeOption } from "../domain/followups";
-import { loadPersonCadence, savePersonCadence, loadCadenceMapStrict } from "../data/cadences";
+import { savePersonCadence, loadCadenceMapStrict } from "../data/cadences";
 import { dismissReminder, resumeReminder, loadReminderDismissalsStrict } from "../data/reminder-dismissals";
 import type { ReminderKind } from "../data/reminder-dismissals";
 import type { PersonCadence } from "../domain/cadence";
@@ -130,7 +140,6 @@ import {
     findCollaboratorsByProject,
 } from "../data/projects.ts";
 import {
-    loadPersonItineraries,
     savePersonItinerary,
     removePersonItinerary,
     togglePersonItineraryChecklist,
@@ -142,7 +151,6 @@ import {
     removePersonPromise,
 } from "../data/promises.ts";
 import {
-    loadPersonLifecycleStage,
     updatePersonLifecycleStage,
     loadAllLifecycleStages,
     batchUpdatePersonLifecycleStages,
@@ -268,18 +276,13 @@ export const contactFacadeMethods = {
         note?: string,
         type?: InteractionType,
         options?: { occurredAt?: number; source?: InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
-    ): Promise<void> {
+    ): Promise<{ recorded: boolean; eventId?: string }> {
         const recordResult = await recordInteractionWithResult(this, { personDocId, note, type, ...options });
         if (!recordResult.recorded) {
-            return;
+            return { recorded: false };
         }
         const eventId = recordResult.event?.id;
-        if (!options?.skipDocSync) {
-            await syncInteractionDocSection(this, personDocId).catch((err) => {
-                console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
-                lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但人物文档正文同步未完成", level: "warn" });
-            });
-        }
+        // SSOT：唯一将互动正文写入当日日记 `#### 🐴 小驴记录`（含历史日期兜底），人物文档仅挂 {{SELECT ...}} 嵌入块
         const skipDailyNoteSync = options?.skipDailyNoteSync ?? (options?.source === "diary");
         if (!skipDailyNoteSync && this.settings?.notebookId) {
             const notebookId = this.settings.notebookId;
@@ -300,6 +303,12 @@ export const contactFacadeMethods = {
                 if (err instanceof DailyNoteCreateUnknownError) {
                     lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录", level: "warn" });
                 }
+            });
+        }
+        if (!options?.skipDocSync) {
+            await syncInteractionDocSection(this, personDocId, { ensureEmbed: true }).catch((err) => {
+                console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
+                lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但人物文档 SQL 嵌入块同步未完成", level: "warn" });
             });
         }
         if (this.settings?.checkinItemId) {
@@ -363,6 +372,7 @@ export const contactFacadeMethods = {
             console.warn("[LvContacts] 互动记录后续通知与活动流更新未完成:", err);
         });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
+        return { recorded: true, ...(eventId ? { eventId } : {}) };
     },
 
     async deleteInteraction(this: any, personDocId: string, eventId: string): Promise<void> {
@@ -460,6 +470,7 @@ export const contactFacadeMethods = {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.lifecycleToken;
         const result = await addPersonAlias(this, personDocId, alias, this.settings);
+        void syncAliasesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return result;
     },
@@ -740,6 +751,7 @@ export const contactFacadeMethods = {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.lifecycleToken;
         const result = await savePersonRelationshipLabels(this, this.settings, personDocId, selfDocId, labels, expected);
+        void syncRelationshipLabelsDocSection(this, personDocId, { selfDocId }).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return result;
     },
@@ -962,18 +974,6 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         const item = await createFollowUp(this, { requestId, personDocId, title, dueDate });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
-        if (this.settings?.notebookId) {
-            const notebookId = this.settings.notebookId;
-            void this.listContacts().then((roster: ContactSummary[]) => {
-                const person = roster.find((p) => p.docId === personDocId);
-                return appendFollowUpToDailyNote(notebookId, {
-                    personDocId,
-                    personName: person?.name || "联系人",
-                    title,
-                    dueDate,
-                });
-            }).catch(() => {});
-        }
         return item;
     },
 
@@ -1019,24 +1019,27 @@ export const contactFacadeMethods = {
     },
 
     async getPersonCadence(this: any, personDocId: string) {
-        return loadPersonCadence(this, personDocId);
+        return loadPersonCadenceDualRead(this, personDocId);
     },
 
     async savePersonCadence(this: any, personDocId: string, cadence: PersonCadence | null) {
         const token = this.lifecycleToken;
         await savePersonCadence(this, personDocId, cadence);
+        void syncCadenceDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async dismissReminder(this: any, personDocId: string, kind: ReminderKind, until: string) {
         const token = this.lifecycleToken;
         await dismissReminder(this, personDocId, kind, until);
+        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async resumeReminder(this: any, personDocId: string, kind: ReminderKind) {
         const token = this.lifecycleToken;
         await resumeReminder(this, personDocId, kind);
+        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
@@ -1275,12 +1278,13 @@ export const contactFacadeMethods = {
     },
 
     async loadPersonItineraries(this: any, personDocId: string) {
-        return loadPersonItineraries(this, personDocId);
+        return loadPersonItinerariesDualRead(this, personDocId);
     },
 
     async savePersonItinerary(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await savePersonItinerary(this, item);
+        void syncItinerariesDocSection(this, item.personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1288,6 +1292,7 @@ export const contactFacadeMethods = {
     async removePersonItinerary(this: any, personDocId: string, itineraryId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonItinerary(this, personDocId, itineraryId);
+        void syncItinerariesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1295,6 +1300,7 @@ export const contactFacadeMethods = {
     async togglePersonItineraryChecklist(this: any, personDocId: string, itineraryId: string, checklistId: string) {
         const token = this.lifecycleToken;
         const res = await togglePersonItineraryChecklist(this, personDocId, itineraryId, checklistId);
+        void syncItinerariesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1306,6 +1312,7 @@ export const contactFacadeMethods = {
     async addPersonPromise(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonPromise(this, item);
+        void syncPromisesDocSection(this, item.personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1313,6 +1320,7 @@ export const contactFacadeMethods = {
     async updatePersonPromise(this: any, personDocId: string, promiseId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonPromise(this, personDocId, promiseId, patch);
+        void syncPromisesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1320,17 +1328,19 @@ export const contactFacadeMethods = {
     async removePersonPromise(this: any, personDocId: string, promiseId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonPromise(this, personDocId, promiseId);
+        void syncPromisesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
 
     async loadPersonLifecycleStage(this: any, personDocId: string) {
-        return loadPersonLifecycleStage(this, personDocId);
+        return loadPersonLifecycleStageDualRead(this, personDocId);
     },
 
     async updatePersonLifecycleStage(this: any, personDocId: string, stage: any, dateStr?: string, note?: string) {
         const token = this.lifecycleToken;
         const res = await updatePersonLifecycleStage(this, personDocId, stage, dateStr, note);
+        void syncLifecycleStageDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1348,6 +1358,9 @@ export const contactFacadeMethods = {
     ) {
         const token = this.lifecycleToken;
         const res = await batchUpdatePersonLifecycleStages(this, personDocIds, stage, dateStr, note);
+        for (const docId of personDocIds) {
+            void syncLifecycleStageDocSection(this, docId).catch(() => {});
+        }
         emitDataChanged({ topics: ["people"], docIds: [...personDocIds] }, token);
         return res;
     },
@@ -1363,6 +1376,7 @@ export const contactFacadeMethods = {
     async savePersonScratchpad(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await savePersonScratchpad(this, item);
+        void syncScratchpadDocSection(this, item.personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1370,6 +1384,7 @@ export const contactFacadeMethods = {
     async updatePersonScratchpad(this: any, personDocId: string, noteId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonScratchpad(this, personDocId, noteId, patch);
+        void syncScratchpadDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1377,6 +1392,7 @@ export const contactFacadeMethods = {
     async removePersonScratchpad(this: any, personDocId: string, noteId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonScratchpad(this, personDocId, noteId);
+        void syncScratchpadDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1675,6 +1691,7 @@ export const contactFacadeMethods = {
                 message,
                 level: "warn",
                 duration: 10000,
+                allowMute: true,
                 actions: [
                     {
                         label: "去记录",
@@ -1690,21 +1707,8 @@ export const contactFacadeMethods = {
                             }
                         },
                     },
-                    {
-                        label: "查看工作台",
-                        onClick: () => {
-                            this.openWorkbench();
-                        },
-                    },
                 ],
-                snooze: {
-                    options: [
-                        { label: "15分钟后再提醒", durationMs: 15 * 60 * 1000 },
-                        { label: "1小时后再提醒", durationMs: 60 * 60 * 1000 },
-                        { label: "今日免打扰", muteToday: true },
-                    ],
-                },
-            });
+            } as Parameters<typeof lvNotify.card>[0] & { allowMute?: boolean });
 
             return { delivered: true, count: totalCount, cardId };
         } catch {
@@ -1818,9 +1822,23 @@ export const contactFacadeMethods = {
         return this.kinshipService.loadPersonKinships(personDocId);
     },
     async addPersonKinship(this: any, item: any) {
-        return this.kinshipService.addPersonKinship(item);
+        const res = await this.kinshipService.addPersonKinship(item);
+        if (this.settings && item?.personDocId) {
+            await this.listContacts().then((roster: ContactSummary[]) => {
+                const p = roster.find((x) => x.docId === item.personDocId);
+                if (p) return syncPersonProfileDocSection(p, { plugin: this });
+            }).catch(() => {});
+        }
+        return res;
     },
     async removePersonKinship(this: any, personDocId: string, memberId: string) {
-        return this.kinshipService.removePersonKinship(personDocId, memberId);
+        const res = await this.kinshipService.removePersonKinship(personDocId, memberId);
+        if (this.settings && personDocId) {
+            await this.listContacts().then((roster: ContactSummary[]) => {
+                const p = roster.find((x) => x.docId === personDocId);
+                if (p) return syncPersonProfileDocSection(p, { plugin: this });
+            }).catch(() => {});
+        }
+        return res;
     },
 };

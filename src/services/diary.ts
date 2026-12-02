@@ -95,6 +95,24 @@ function isDefiniteDailyNoteCreateRejection(error: unknown): boolean {
     return /field|parameter|argument|required|invalid|malformed|notebook.*(?:closed|not found|does not exist)|参数|必填|无效|非法|不存在|已关闭/i.test(message);
 }
 
+async function resolveOrCreateDailyNoteDocTarget(
+    targetNb: string,
+    dateStr: string,
+): Promise<{ docId: string; isBackdateToToday: boolean } | null> {
+    const todayStr = toLocalDateKey(new Date());
+    if (dateStr !== todayStr) {
+        const historicalDoc = await findDailyNoteDocument(targetNb, dateStr);
+        if (historicalDoc?.docId) {
+            return { docId: historicalDoc.docId, isBackdateToToday: false };
+        }
+        // 安全兜底：历史日期尚无日记文档时，写入今日日记并显式标注 [补记 YYYY-MM-DD]
+        const todayFallback = await resolveOrCreateDailyNoteDocId(targetNb, todayStr);
+        return todayFallback ? { docId: todayFallback, isBackdateToToday: true } : null;
+    }
+    const todayDocId = await resolveOrCreateDailyNoteDocId(targetNb, dateStr);
+    return todayDocId ? { docId: todayDocId, isBackdateToToday: false } : null;
+}
+
 async function resolveOrCreateDailyNoteDocId(targetNb: string, dateStr: string): Promise<string | null> {
     const todayStr = toLocalDateKey(new Date());
     if (dateStr !== todayStr) {
@@ -182,8 +200,9 @@ export async function appendInteractionToDailyNote(
     if (!targetNb || !input.personDocId || !input.localDate) return null;
 
     try {
-        const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.localDate);
-        if (!dailyDocId) return null;
+        const resolved = await resolveOrCreateDailyNoteDocTarget(targetNb, input.localDate);
+        if (!resolved) return null;
+        const { docId: dailyDocId, isBackdateToToday } = resolved;
 
         // 幂等校验：同 eventId 在目标日记已存在时直接复用，绝不重复追加
         if (input.eventId) {
@@ -212,6 +231,7 @@ export async function appendInteractionToDailyNote(
             type: input.type,
             note: input.note,
             occurredTimeStr,
+            ...(isBackdateToToday ? { backdateLabel: input.localDate } : {}),
         });
 
         let blockId = "";
@@ -235,6 +255,7 @@ export async function appendInteractionToDailyNote(
         });
         await setBlockAttrs(blockId, {
             ...unifiedAttrs,
+            "custom-lv-biz-date": input.localDate,
             ...(input.eventId ? { "custom-lvct-event-id": input.eventId } : {}),
         }).catch(() => {});
         await flushBlockIndex();

@@ -182,7 +182,7 @@
                     }).catch(() => {});
                 }
                 emitDataChanged({ topics: ["people"], docIds: [person.docId] });
-                void syncInteractionDocSection(plugin, person.docId).catch(() => {});
+                void syncInteractionDocSection(plugin, person.docId, { ensureEmbed: true }).catch(() => {});
             }
 
             if (saveAsFact && !factRecorded && note.trim() && person?.docId) {

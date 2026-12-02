@@ -629,7 +629,7 @@
     let quickFillOpen = $state(false);
     function applyQuickFill(patch: {
         name?: string; phone?: string; email?: string; wechat?: string;
-        website?: string; birthday?: string; isLunar?: boolean; group?: string;
+        website?: string; birthday?: string; isLunar?: boolean; lunarLeap?: boolean; group?: string;
         tagsAppend: string[];
     }) {
         if (patch.name !== undefined) draft.name = patch.name;
@@ -639,6 +639,7 @@
         if (patch.website !== undefined) draft.website = patch.website;
         if (patch.birthday !== undefined) draft.birthday = patch.birthday;
         if (patch.isLunar !== undefined) draft.isLunar = patch.isLunar;
+        if (patch.lunarLeap !== undefined) draft.lunarLeap = patch.lunarLeap;
         if (patch.group !== undefined) draft.group = patch.group;
         if (patch.tagsAppend.length) {
             const tags = tagsText.split(/[，,、\s]+/).map((tag) => tag.trim()).filter(Boolean);

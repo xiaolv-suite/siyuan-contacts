@@ -59,6 +59,30 @@ export function buildContactPreMeetingDossier(
     };
 }
 
+/**
+ * 提炼一行精简「会前破冰禁忌/待履约红线」摘要（供出差清单与地图城市抽屉直透，无内容返回空串）
+ */
+export function formatPreMeetingRedlineSummary(
+    dossier: Pick<ContactPreMeetingDossier, "taboos" | "pendingPromises" | "openExchanges"> | null | undefined,
+): string {
+    if (!dossier) return "";
+    const parts: string[] = [];
+    const topTaboo = dossier.taboos?.[0]?.content?.trim();
+    if (topTaboo) {
+        const extra = dossier.taboos.length > 1 ? ` 等${dossier.taboos.length}项` : "";
+        parts.push(`🚫 禁忌: ${topTaboo.slice(0, 26)}${topTaboo.length > 26 ? "…" : ""}${extra}`);
+    }
+    const topPromise = dossier.pendingPromises?.[0]?.title?.trim();
+    if (topPromise) {
+        const extra = dossier.pendingPromises.length > 1 ? ` 等${dossier.pendingPromises.length}项` : "";
+        parts.push(`🤝 待履约: ${topPromise.slice(0, 24)}${topPromise.length > 24 ? "…" : ""}${extra}`);
+    }
+    if (parts.length === 0 && (dossier.openExchanges?.length ?? 0) > 0) {
+        parts.push(`💰 未结往来 ${dossier.openExchanges!.length} 笔`);
+    }
+    return parts.join(" · ");
+}
+
 export function filterPreMeetingDossiers(
     dossiers: readonly ContactPreMeetingDossier[],
     query = "",

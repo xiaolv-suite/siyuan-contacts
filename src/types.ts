@@ -51,7 +51,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
         note?: string,
         type?: import("./domain/interactions").InteractionType,
         options?: { occurredAt?: number; source?: import("./domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
-    ): Promise<void>;
+    ): Promise<void | { recorded: boolean; eventId?: string }>;
     deleteInteraction(personDocId: string, eventId: string): Promise<void>;
     /** 修改一条互动（墓碑旧事件 + 追加修正事件），同步人物文档互动区块 */
     amendInteraction(personDocId: string, eventId: string, amendment: import("./domain/interactions").InteractionAmendment): Promise<void>;

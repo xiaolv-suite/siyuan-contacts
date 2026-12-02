@@ -600,7 +600,7 @@
                     <span class="lvct-import__name">{index + 1} · <b>{plan.contact.name}</b></span>
                     </label>
                     <span class="ft__smaller ft__on-surface lvct-import__path">
-                        {primaryValue(plan, index, "phone") || "—"}{plan.contact.birthday ? ` · ${formatBirthdayDisplay(plan.contact.birthday, plan.contact.isLunar)}` : ""}
+                        {primaryValue(plan, index, "phone") || "—"}{plan.contact.birthday ? ` · ${formatBirthdayDisplay(plan.contact.birthday, plan.contact.isLunar, Boolean(plan.contact.lunarLeap))}` : ""}
                     </span>
                     {#each multiFields as spec}
                         {@const candidates = multiCandidates(plan, spec.field)}

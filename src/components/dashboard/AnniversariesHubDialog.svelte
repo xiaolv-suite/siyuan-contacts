@@ -607,6 +607,10 @@
     .anniv-content {
         overflow-y: auto;
         padding-right: 4px;
+        @media (max-width: 640px) {
+            flex: 1;
+            min-height: 0;
+        }
     }
 
     .anniv-grid {

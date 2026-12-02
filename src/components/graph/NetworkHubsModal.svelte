@@ -12,6 +12,7 @@
         ArrowRightLeft,
         Users,
         Compass,
+        MapPin,
     } from "@lucide/svelte";
 
     let {
@@ -20,6 +21,7 @@
         onClose,
         onLocatePerson,
         onOpenPerson,
+        onExploreCity,
         i18n,
     }: {
         people: readonly ContactSummary[];
@@ -27,6 +29,7 @@
         onClose: () => void;
         onLocatePerson: (docId: string) => void;
         onOpenPerson?: (docId: string) => void;
+        onExploreCity?: (city: string) => void;
         i18n?: Readonly<Record<string, string>>;
     } = $props();
 
@@ -47,7 +50,8 @@
         return raw.filter((item) =>
             item.person.name.toLowerCase().includes(q) ||
             item.person.group.toLowerCase().includes(q) ||
-            item.bridgedGroups.some((g) => g.toLowerCase().includes(q))
+            item.bridgedGroups.some((g) => g.toLowerCase().includes(q)) ||
+            item.bridgedCities.some((c) => c.toLowerCase().includes(q))
         );
     });
 </script>
@@ -157,6 +161,35 @@
                                             <span class="arrow-sep">↔</span>
                                         {/if}
                                         <span class="circle-chip">{grp}</span>
+                                    {/each}
+                                </div>
+                            </div>
+                        {/if}
+
+                        <!-- 跨越城市标签条（支持一键跳城市探索） -->
+                        {#if item.bridgedCities.length > 0}
+                            <div class="bridged-groups-section">
+                                <span class="section-label ft__smaller ft__on-surface">
+                                    <MapPin size={11} class="lvct-icon-inline" />
+                                    {text("bridgedCitiesLabel", "关联城市：")}
+                                </span>
+                                <div class="circles-row">
+                                    {#each item.bridgedCities as city}
+                                        {#if onExploreCity}
+                                            <button
+                                                type="button"
+                                                class="circle-chip circle-chip--btn"
+                                                title={`点击打开「${city}」城市探索`}
+                                                onclick={() => {
+                                                    onExploreCity(city);
+                                                    onClose();
+                                                }}
+                                            >
+                                                {city} ↗
+                                            </button>
+                                        {:else}
+                                            <span class="circle-chip">{city}</span>
+                                        {/if}
                                     {/each}
                                 </div>
                             </div>
@@ -436,6 +469,37 @@
         background: var(--lvct-bg-surface);
         border: 1px solid var(--lvct-border-subtle);
         font-weight: 500;
+        color: inherit;
+    }
+
+    .circle-chip--btn {
+        cursor: pointer;
+        border-color: var(--lvct-accent-soft, var(--lvct-border-subtle));
+        color: var(--lvct-accent-text, var(--lv-brand, #ea580c));
+        transition: background var(--lvct-dur-fast) var(--lvct-ease);
+        &:hover {
+            background: var(--lvct-accent-soft, var(--lv-brand-soft));
+        }
+    }
+
+    @media (max-width: 640px) {
+        .lvct-network-hubs {
+            flex: 1;
+            min-height: 0;
+            max-height: none;
+        }
+        .hubs-toolbar,
+        .hubs-tabs {
+            flex-wrap: wrap;
+        }
+        .search-box,
+        .search-box input {
+            width: 100%;
+        }
+        .hubs-list-wrap {
+            flex: 1;
+            min-height: 0;
+        }
     }
 
     .arrow-sep {

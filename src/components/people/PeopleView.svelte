@@ -111,6 +111,7 @@
         onEmptyTrash,
         onListOccasions,
         onDeleteOccasion,
+        onLoadPreMeetingDossiers,
         onPreviewSelfIdentityChange,
         onApplySelfIdentityChange,
         onValidateExtended,
@@ -184,6 +185,7 @@
         onEmptyTrash?: () => Promise<void>;
         onListOccasions?: () => Promise<import("../../domain/occasion-cluster").OccasionEntity[]>;
         onDeleteOccasion?: (occasionId: string) => Promise<void>;
+        onLoadPreMeetingDossiers?: () => Promise<import("../../domain/pre-meeting-hub").ContactPreMeetingDossier[]>;
         /** B09-1：移动端工具栏收纳（常驻搜索/视图切换/新建，其余收进底部弹层） */
         isMobile?: boolean;
     } = $props();
@@ -840,7 +842,7 @@
         const effectiveSortMode = recentState !== "ready" && (sortMode === "recent" || sortMode === "frequency") ? "name" : sortMode;
         // G-11：全员下次生日计算惰性化，仅在生日排序模式下按需计算，避免姓名/分组/最近互动排序下的农历计算开销
         const birthdayDays = effectiveSortMode === "birthday"
-            ? new Map(final.map((person) => [person.itemId, nextBirthday(person.birthday, person.isLunar)?.daysUntil ?? Infinity]))
+            ? new Map(final.map((person) => [person.itemId, nextBirthday(person.birthday, person.isLunar, new Date(), Boolean(person.lunarLeap))?.daysUntil ?? Infinity]))
             : null;
         final.sort((a, b) => {
             if (effectiveSortMode === "group") return a.group.localeCompare(b.group, "zh-CN") || a.name.localeCompare(b.name, "zh-CN");
@@ -3254,7 +3256,13 @@
                 contacts={people}
                 notebookId={settings.notebookId}
                 {settings}
+                {isMobile}
                 initialCity={regionExplorerInitialCity}
+                {onLoadPreMeetingDossiers}
+                onOpenDetail={(person) => {
+                    regionExploring = false;
+                    onOpenDetail(person);
+                }}
                 {i18n}
                 onApplyRegionFilter={(region) => {
                     extraFilter = { ...extraFilter, region, regionMode: "resident" };

@@ -34,27 +34,32 @@ export function computeNetworkHubsSummary(
     people: readonly ContactSummary[],
     graph: PersonGraph,
 ): NetworkHubsSummary {
-    const peopleByDocId = new Map(people.map((p) => [p.docId, p]));
-    const itemToDoc = new Map(people.map((p) => [p.itemId, p.docId]));
+    const graphNodeIds = graph.nodes.length > 0 ? new Set(graph.nodes.map((n) => n.id)) : null;
+    const scopedPeople = graphNodeIds
+        ? people.filter((p) => graphNodeIds.has(p.docId))
+        : people;
+    const peopleByDocId = new Map(scopedPeople.map((p) => [p.docId, p]));
+    const itemToDoc = new Map(scopedPeople.map((p) => [p.itemId, p.docId]));
 
-    // 构建显式人际关系邻接表
+    // 构建显式人际关系邻接表（严格对齐当前筛选后 graph 边界）
     const neighbors = new Map<string, Set<string>>();
-    for (const p of people) {
+    for (const p of scopedPeople) {
         neighbors.set(p.docId, new Set<string>());
     }
 
-    // 从 graph.edges 或直接从 people.relatedItemIds 提取
-    for (const p of people) {
-        for (const relItemId of p.relatedItemIds) {
-            const targetDocId = itemToDoc.get(relItemId);
-            if (targetDocId && targetDocId !== p.docId && peopleByDocId.has(targetDocId)) {
-                neighbors.get(p.docId)?.add(targetDocId);
-                neighbors.get(targetDocId)?.add(p.docId);
+    const useExplicitGraph = graph.nodes.length > 0 || graph.edges.length > 0;
+    if (!useExplicitGraph) {
+        for (const p of scopedPeople) {
+            for (const relItemId of p.relatedItemIds) {
+                const targetDocId = itemToDoc.get(relItemId);
+                if (targetDocId && targetDocId !== p.docId && peopleByDocId.has(targetDocId)) {
+                    neighbors.get(p.docId)?.add(targetDocId);
+                    neighbors.get(targetDocId)?.add(p.docId);
+                }
             }
         }
     }
 
-    // 辅助纳入图上的已解析 related 边（防遗漏）
     for (const edge of graph.edges) {
         if (edge.kind && edge.kind !== "related") continue;
         if (edge.source !== edge.target && peopleByDocId.has(edge.source) && peopleByDocId.has(edge.target)) {
@@ -66,7 +71,7 @@ export function computeNetworkHubsSummary(
     const hubItems: NetworkHubItem[] = [];
     let isolatedCount = 0;
 
-    for (const person of people) {
+    for (const person of scopedPeople) {
         const neighborIds = Array.from(neighbors.get(person.docId) ?? []);
         const degree = neighborIds.length;
 
@@ -132,7 +137,7 @@ export function computeNetworkHubsSummary(
         });
 
     // 3. 图密度计算
-    const totalNodes = people.length;
+    const totalNodes = scopedPeople.length;
     let actualEdges = 0;
     for (const set of neighbors.values()) {
         actualEdges += set.size;

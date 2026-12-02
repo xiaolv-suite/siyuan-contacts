@@ -7,6 +7,7 @@
     } from "../../domain/cooling-radar.ts";
     import { heatLevelColorClass } from "../../domain/cadence.ts";
     import { translateText } from "../../domain/translation";
+    import { requestErrorMessage } from "../../shared/error-presenter";
     import ViewState from "../ViewState.svelte";
     import { onDestroy } from "svelte";
     import {
@@ -35,22 +36,32 @@
 
     let alive = true;
     let loading = $state(true);
+    let loadError = $state("");
     let items = $state<CoolingContactItem[]>([]);
     let searchQuery = $state("");
     let filterType: CoolingRadarFilterType = $state("all");
 
-    $effect(() => {
+    function reloadCoolingRadar() {
         if (!facade.loadCoolingRadarSummary) {
             loading = false;
             return;
         }
+        loading = true;
+        loadError = "";
         void facade.loadCoolingRadarSummary().then((res) => {
             if (alive) items = res.items;
-        }).catch(() => {
-            if (alive) items = [];
+        }).catch((err) => {
+            if (alive) {
+                items = [];
+                loadError = requestErrorMessage(err);
+            }
         }).finally(() => {
             if (alive) loading = false;
         });
+    }
+
+    $effect(() => {
+        reloadCoolingRadar();
     });
 
     onDestroy(() => {
@@ -171,6 +182,17 @@
     <div class="cooling-content">
         {#if loading}
             <ViewState compact loading title={text("coolingLoading", "正在读取全库联系人交往节奏与温度分布…")} />
+        {:else if loadError}
+            <ViewState
+                compact
+                error
+                title={text("coolingLoadErrorTitle", "读取降温雷达失败")}
+                description={loadError}
+            >
+                <button type="button" class="b3-button b3-button--outline" onclick={reloadCoolingRadar}>
+                    {text("retry", "重试")}
+                </button>
+            </ViewState>
         {:else if filteredItems.length === 0}
             <ViewState
                 compact
@@ -395,6 +417,9 @@
         overflow-y: auto;
         min-height: 240px;
         padding-right: 4px;
+        @media (max-width: 640px) {
+            min-height: 0;
+        }
     }
 
     .cooling-cards-grid {

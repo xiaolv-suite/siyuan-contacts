@@ -50,11 +50,14 @@ export async function loadAllPreMeetingDossiers(
         openExchangesByDoc.set(ex.personDocId, list);
     }
 
-    const factBlocksByDoc = await readMarkedBlocksByRoots(roster.map((p) => p.docId), FACTS_SECTION_ATTR).catch(() => ({} as Record<string, string>));
+    const nonSelfRoster = roster.filter((person) => !person.isSelf);
+    const factBlocksByDoc = nonSelfRoster.length > 0
+        ? await readMarkedBlocksByRoots(nonSelfRoster.map((p) => p.docId), FACTS_SECTION_ATTR).catch(() => ({} as Record<string, string>))
+        : ({} as Record<string, string>);
     const todayStr = toLocalDateKey(new Date());
     const dossiers: ContactPreMeetingDossier[] = [];
 
-    for (const person of roster) {
+    for (const person of nonSelfRoster) {
         const legacyPrefs = prefsStore.preferences[person.docId] ?? [];
         const promises = promisesStore.promises[person.docId] ?? [];
         const legacyTopics = topicsStore.topics[person.docId] ?? [];

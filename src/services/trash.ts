@@ -39,7 +39,7 @@ export async function findTrashRestoreDuplicates(
     entry: TrashContactEntry,
 ): Promise<ContactSummary[]> {
     const roster = await getRoster(settings).catch(() => [] as ContactSummary[]);
-    const others = roster.filter((p) => p.docId !== entry.docId);
+    const others = roster.filter((p) => p.docId !== entry.docId && !p.isSelf);
     if (others.length === 0) return [];
     const synthetic: ContactSummary = {
         docId: entry.docId,

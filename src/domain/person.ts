@@ -6,11 +6,10 @@ import type { AvRow, AvValue } from "../api/av";
 import type { FieldKey } from "./fields";
 import { validatePersonName } from "./format.ts";
 import type { PersonProfile } from "./people-profiles.ts";
-import { lunarLeapMonth, lunarToSolar } from "./lunar.ts";
-import { isValidDateKey } from "./date-key.ts";
+import { BirthDateCodec, LUNAR_BIRTHDAY_ATTR } from "./birth-date-codec.ts";
 import type { ContactLocations } from "./china-regions.ts";
 
-export const LUNAR_BIRTHDAY_ATTR = "custom-lvct-lunar-birthday";
+export { LUNAR_BIRTHDAY_ATTR };
 
 /** 新建联系人表单草稿 */
 export interface ContactDraft {
@@ -36,26 +35,11 @@ export function emptyDraft(): ContactDraft {
 }
 
 export function formatLunarBirthdayAttr(birthday: string, isLunar: boolean, lunarLeap = false): string {
-    const clean = (birthday ?? "").trim();
-    if (!isLunar || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) return "";
-    return `${clean}${lunarLeap ? "L" : ""}`;
+    return BirthDateCodec.encodeAttr({ birthday, isLunar, lunarLeap });
 }
 
 export function parseLunarBirthdayAttr(raw: string | undefined): { birthday: string; lunarLeap: boolean } | null {
-    if (!raw) return null;
-    const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})(L)?$/i);
-    if (!m) return null;
-    const birthday = m[1];
-    const lunarLeap = Boolean(m[2]);
-    const [year, month, day] = birthday.split("-").map(Number);
-    if (month < 1 || month > 12 || day < 1 || day > 30) return null;
-    if (year > 0) {
-        if (lunarLeap && lunarLeapMonth(year) !== month) return null;
-        if (!lunarToSolar(year, month, day, lunarLeap) && !(day === 30 && lunarToSolar(year, month, 29, lunarLeap))) {
-            return null;
-        }
-    }
-    return { birthday, lunarLeap };
+    return BirthDateCodec.decodeAttr(raw);
 }
 
 export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[]): string[] {
@@ -70,49 +54,23 @@ export function validateDraft(draft: ContactDraft, onlyFields?: readonly string[
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push("邮箱格式不正确");
     }
     if (checkAll || onlyFields.includes("birthday") || onlyFields.includes("isLunar") || onlyFields.includes("lunarBirthday")) {
-        const birthday = (draft.birthday ?? "").trim();
-        if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) {
-            errors.push("生日日期格式不正确");
-        } else if (birthday) {
-            const [year, month, day] = birthday.split("-").map(Number);
-            if (draft.isLunar) {
-                const leap = Boolean(draft.lunarLeap);
-                const checkYear = year === 0 ? 2000 : year;
-                if (leap && year > 0 && lunarLeapMonth(year) !== month) {
-                    errors.push("该农历年份没有对应的闰月");
-                } else if (day < 1 || day > 30 || month < 1 || month > 12 || (!lunarToSolar(checkYear, month, day, leap) && !(day === 30 && lunarToSolar(checkYear, month, 29, leap)))) {
-                    errors.push("农历生日不是有效日期");
-                }
-            } else if (birthdayToMs(birthday) === null) {
-                errors.push("生日不是有效日期");
-            }
-        }
+        const bdayError = BirthDateCodec.validate({
+            birthday: draft.birthday ?? "",
+            isLunar: Boolean(draft.isLunar),
+            lunarLeap: Boolean(draft.lunarLeap),
+        });
+        if (bdayError) errors.push(bdayError);
     }
     return errors;
 }
 
 /** "YYYY-MM-DD" → 当地时区当日零点的毫秒时间戳；未知年份（0000）农历按基准年 2000 换算；无效返回 null */
 export function birthdayToMs(birthday: string, isLunar = false, lunarLeap = false): number | null {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
-    const [year, month, day] = birthday.split("-").map(Number);
-    if (isLunar) {
-        if (day < 1 || day > 30) return null;
-        const effectiveYear = year === 0 ? 2000 : year;
-        const solar = lunarToSolar(effectiveYear, month, day, lunarLeap)
-            ?? (day === 30 ? lunarToSolar(effectiveYear, month, 29, lunarLeap) : null);
-        return solar ? solar.getTime() : null;
-    }
-    if (!isValidDateKey(birthday)) return null;
-    const date = new Date(year, month - 1, day);
-    return date.getTime();
+    return BirthDateCodec.toAvTimestampMs({ birthday, isLunar, lunarLeap });
 }
 
 export function msToBirthday(ms: number | undefined): string {
-    if (typeof ms !== "number" || !Number.isFinite(ms)) return "";
-    const date = new Date(ms);
-    if (Number.isNaN(date.getTime())) return "";
-    const pad = (value: number) => String(value).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    return BirthDateCodec.fromAvTimestampMs(ms);
 }
 
 /** fieldMap(稳定键→keyID) 的逆映射：keyID→稳定键，用于渲染行投影视角 */

@@ -94,7 +94,7 @@ export interface IDataSovereigntyContext {
 
 /** 个人互动事实与资料文档契约 */
 export interface IPersonInteractionContext {
-    recordInteraction(personDocId: string, note?: string, type?: any, options?: any): Promise<void>;
+    recordInteraction(personDocId: string, note?: string, type?: any, options?: any): Promise<void | { recorded: boolean; eventId?: string }>;
     deleteInteraction(personDocId: string, eventId: string): Promise<void>;
     amendInteraction(personDocId: string, eventId: string, amendment: any): Promise<void>;
     loadPersonInsights(docId: string): Promise<any>;

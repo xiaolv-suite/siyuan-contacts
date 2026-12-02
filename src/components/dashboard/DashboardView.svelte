@@ -94,7 +94,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         revision?: number;
         isMobile?: boolean;
         onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
-        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent" }) => Promise<void> | void;
+        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent"; openDetailPerson?: ContactSummary; openDetailInitialTab?: "overview" | "activity" | "relations" }) => Promise<void> | void;
         onOpenGraph: () => void;
         onCreate?: () => void;
         onImportVCard?: () => void;
@@ -728,7 +728,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     kind: "birthday",
                     title: b.projection.daysUntil === 0 ? "今天生日" : `${b.projection.daysUntil}天后生日`,
                     daysUntil: b.projection.daysUntil,
-                    detail: b.projection.daysUntil === 0 ? `今天 ${b.person.name} 过生日 🎂` : `${b.person.name} ${b.projection.daysUntil} 天后过生日（${formatBirthdayDisplay(b.person.birthday, b.person.isLunar)}）`,
+                    detail: b.projection.daysUntil === 0 ? `今天 ${b.person.name} 过生日 🎂` : `${b.person.name} ${b.projection.daysUntil} 天后过生日（${formatBirthdayDisplay(b.person.birthday, b.person.isLunar, Boolean(b.person.lunarLeap))}）`,
                 });
             }
         }
@@ -761,6 +761,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             message: item.detail,
             level: "info",
             duration: 8000,
+            allowMute: true,
             actions: [
                 {
                     label: "去祝贺",
@@ -770,19 +771,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     },
                 },
             ],
-            snooze: {
-                options: [
-                    { label: "1小时后再提醒", durationMs: 60 * 60 * 1000 },
-                    { label: "明天再提醒", durationMs: 24 * 60 * 60 * 1000 },
-                    { label: "今日免打扰", muteToday: true },
-                ],
-            },
-        });
-        lvNotify.capsule({
-            source: "小驴人脉",
-            message: `已为「${item.person.name}」设置稍后提醒卡片`,
-            level: "success",
-        });
+        } as Parameters<typeof lvNotify.card>[0] & { allowMute?: boolean });
     }
 
     // C06：会话内撤销——只保留最近一次操作的反向闭包，跨刷新/重启不保留
@@ -863,7 +852,11 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                         void facade.loadAllPreMeetingDossiers().then((list) => {
                             if (alive && version === refreshVersion && Array.isArray(list)) {
                                 preMeetingDossierCount = list.filter((d) =>
-                                    d.taboos.length > 0 || d.normalPreferences.length > 0 || d.pendingPromises.length > 0 || d.topics.length > 0,
+                                    d.taboos.length > 0
+                                    || d.normalPreferences.length > 0
+                                    || d.pendingPromises.length > 0
+                                    || d.topics.length > 0
+                                    || (d.openExchanges?.length ?? 0) > 0,
                                 ).length;
                             }
                         }).catch(() => {});
@@ -2047,11 +2040,14 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                             const day = data?.activityHeatmap?.weeks.flat().find((d) => d.dateKey === dateKey);
                             const docIds = day?.personDocIds ?? [];
                             if (docIds.length === 0) return;
-                            await onOpenPeople({ memberDocIds: docIds, label: `${dateKey} 互动联系人` });
-                            if (docIds.length === 1) {
-                                const matched = (data?.allPeople ?? []).find((p) => p.docId === docIds[0]);
-                                if (matched) onOpenDetail(matched, "activity");
-                            }
+                            const matched = docIds.length === 1
+                                ? (data?.allPeople ?? []).find((p) => p.docId === docIds[0])
+                                : undefined;
+                            await onOpenPeople({
+                                memberDocIds: docIds,
+                                label: `${dateKey} 互动联系人`,
+                                ...(matched ? { openDetailPerson: matched, openDetailInitialTab: "activity" as const } : {}),
+                            });
                         }}
                     />
                 </div>
@@ -2110,6 +2106,13 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         <RegionExplorerDialog
             contacts={data.allPeople}
             notebookId={facade.settings?.notebookId}
+            settings={facade.settings}
+            {isMobile}
+            onLoadPreMeetingDossiers={facade.loadAllPreMeetingDossiers ? () => facade.loadAllPreMeetingDossiers!() : undefined}
+            onOpenDetail={(person) => {
+                regionExplorerOpen = false;
+                onOpenDetail(person);
+            }}
             {i18n}
             onApplyRegionFilter={(region) => {
                 regionExplorerOpen = false;
@@ -2216,8 +2219,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onOpenPerson={async (docId) => {
                 exchangesHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人" });
-                if (matched) onOpenDetail(matched);
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人", ...(matched ? { openDetailPerson: matched } : {}) });
             }}
         />
     </LvctDialog>
@@ -2232,8 +2234,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onOpenPerson={async (docId) => {
                 preMeetingOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人" });
-                if (matched) onOpenDetail(matched);
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人", ...(matched ? { openDetailPerson: matched } : {}) });
             }}
         />
     </LvctDialog>
@@ -2248,8 +2249,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onOpenPerson={async (docId) => {
                 coolingRadarOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人" });
-                if (matched) onOpenDetail(matched);
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人", ...(matched ? { openDetailPerson: matched } : {}) });
             }}
         />
     </LvctDialog>
@@ -2265,8 +2265,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onOpenPerson={async (docId) => {
                 anniversariesHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人" });
-                if (matched) onOpenDetail(matched);
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人", ...(matched ? { openDetailPerson: matched } : {}) });
             }}
             onLogInteraction={async (person, defaultNote) => {
                 anniversariesHubOpen = false;
@@ -2319,8 +2318,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             onOpenPerson={async (docId) => {
                 occasionsHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定参会人" });
-                if (matched) onOpenDetail(matched);
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定参会人", ...(matched ? { openDetailPerson: matched } : {}) });
             }}
             onOpenPeople={(filter) => {
                 occasionsHubOpen = false;

@@ -82,6 +82,7 @@ export interface KinshipHost {
     isLifecycleActive(token?: LifecycleToken): boolean;
     getWorkspaceStateKind?(): string;
     emitDataChanged(payload: Omit<DataChangeDetail, "revision">): void;
+    syncPersonProfile?: (personDocId: string) => Promise<void>;
 }
 
 export class KinshipService {
@@ -96,16 +97,27 @@ export class KinshipService {
         return loadPersonKinships(this.host.plugin, personDocId);
     }
 
-    /** 为指定人物新增或更新亲属成员并派发数据事件 */
+    private async syncProfileProjectionSafe(personDocId: string): Promise<void> {
+        if (!personDocId || !this.host.syncPersonProfile) return;
+        try {
+            await this.host.syncPersonProfile(personDocId);
+        } catch {
+            /* 人物页投影受 ManagedSectionUserEditError 等安全保护，不阻塞亲属 JSON 写入 */
+        }
+    }
+
+    /** 为指定人物新增或更新亲属成员并派发数据事件，同时安全触发人物页基本档案投影 */
     async addPersonKinship(item: KinshipMemberItem): Promise<KinshipMemberItem[]> {
         const res = await addPersonKinship(this.host.plugin, item);
+        await this.syncProfileProjectionSafe(item.personDocId);
         this.host.emitDataChanged({ topics: ["people"], docIds: [item.personDocId] });
         return res;
     }
 
-    /** 移除指定人物的家庭亲属成员并派发数据事件 */
+    /** 移除指定人物的家庭亲属成员并派发数据事件，同时安全触发人物页基本档案投影 */
     async removePersonKinship(personDocId: string, memberId: string): Promise<KinshipMemberItem[]> {
         const res = await removePersonKinship(this.host.plugin, personDocId, memberId);
+        await this.syncProfileProjectionSafe(personDocId);
         this.host.emitDataChanged({ topics: ["people"], docIds: [personDocId] });
         return res;
     }

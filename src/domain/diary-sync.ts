@@ -13,6 +13,7 @@ export interface DiaryInteractionInput {
     type?: InteractionType;
     note?: string;
     occurredTimeStr?: string;
+    backdateLabel?: string;
 }
 
 export interface DiaryOccasionInput {
@@ -33,13 +34,14 @@ export function buildDailyNoteInteractionMarkdown(input: DiaryInteractionInput):
         : { label: "互动", icon: "📝" };
     
     const timePrefix = input.occurredTimeStr ? `${input.occurredTimeStr} ` : "";
+    const backdatePrefix = input.backdateLabel ? `[补记 ${input.backdateLabel}] ` : "";
     const cleanName = escapeLinkLabel(input.personName.trim() || "联系人");
     const personRef = `(( ${input.personDocId} '${cleanName}' ))`;
     
     const noteText = input.note ? input.note.replace(/\r\n/g, " ").replace(/[\r\n]+/g, " ").trim() : "";
     const notePart = noteText ? `：${noteText}` : "";
 
-    return `- ${timePrefix}${meta.icon} 与 ${personRef} ${meta.label}${notePart}`;
+    return `- ${timePrefix}${backdatePrefix}${meta.icon} 与 ${personRef} ${meta.label}${notePart}`;
 }
 
 /**

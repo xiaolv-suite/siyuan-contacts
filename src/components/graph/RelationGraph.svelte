@@ -42,6 +42,7 @@
         onOpenPeople,
         onOpenCreatePerson,
         onOpenOrgs,
+        onExploreCity,
         initialCenterDocId = "",
         initialOrgDocId = "",
         hostBridge,
@@ -59,6 +60,8 @@
         onOpenCreatePerson?: () => void;
         /** B14 组织入口（可选）：点击组织节点跳转组织视图；未接线时组织节点点击无动作 */
         onOpenOrgs?: (orgDocId?: string) => void;
+        /** 从枢纽分析跨越城市一键跳转城市探索 */
+        onExploreCity?: (city: string) => void;
         /** 外部显式指定聚焦的联系人中心（双向闭环联动） */
         initialCenterDocId?: string;
         /** 外部显式指定聚焦收窄的组织（双向闭环联动） */
@@ -394,6 +397,10 @@
         return base;
     });
     const displayGraph = $derived(timeFilteredGraph);
+    const displayHubPeople = $derived.by(() => {
+        const visibleIds = new Set(displayGraph.nodes.map((n) => n.id));
+        return people.filter((p) => visibleIds.has(p.docId));
+    });
 
     function togglePlayTimeline() {
         if (isPlayingTimeline) {
@@ -592,9 +599,20 @@
         presentation = "canvas";
         canvasFocusId = id;
         await tick();
-        const node = graphInstance?.getElementById(id);
-        if (node?.nonempty()) { graphInstance?.fit(node.closedNeighborhood(), 60); node.addClass("lvct-graph-focus"); }
-        container?.focus();
+        const tryFocus = () => {
+            const node = graphInstance?.getElementById(id);
+            if (node?.nonempty()) {
+                graphInstance?.elements().removeClass("lvct-graph-focus");
+                graphInstance?.fit(node.closedNeighborhood(), 60);
+                node.addClass("lvct-graph-focus");
+                container?.focus();
+                return true;
+            }
+            return false;
+        };
+        if (!tryFocus() && typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(() => { tryFocus(); });
+        }
     }
 
     $effect(() => {
@@ -1540,6 +1558,14 @@
             lastAppliedLayout = layoutName;
             runGraphLayout(instance, layoutName, graph.nodes.length, graph.edges.length);
         }
+        if (canvasFocusId) {
+            const targetNode = instance.getElementById(canvasFocusId);
+            if (targetNode?.nonempty()) {
+                instance.elements().removeClass("lvct-graph-focus");
+                targetNode.addClass("lvct-graph-focus");
+                instance.fit(targetNode.closedNeighborhood(), 60);
+            }
+        }
     });
 
     // 3. 时间轴/筛选显隐与搜索命中增量更新：纯 cy.batch() 切换 class，零销毁、零重排
@@ -2268,9 +2294,9 @@
         </ViewState>
     {:else if presentation === "text"}
         <section class="lvct-graph-text" aria-label={text("graphTextResults", "图谱文本结果")}>
-            <h3>{text("graphTextNodes", "节点")}（{snapshot.graph.nodes.length}）</h3>
+            <h3>{text("graphTextNodes", "节点")}（{displayGraph.nodes.length}）</h3>
             <ul class="lvct-graph-text__nodes">
-                {#each snapshot.graph.nodes.slice(0, textLimit) as node (node.id)}
+                {#each displayGraph.nodes.slice(0, textLimit) as node (node.id)}
                     <li>
                         <button class="b3-button b3-button--text" data-graph-id={node.id} title={node.id} onclick={() => openTextNode(node)} aria-label={`${node.kind === "org" ? "聚焦组织" : "打开人物"} ${node.label} ${node.id}`}>{node.label}</button>
                         <span>{node.kind === "org" ? "组织" : "人物"} · 图内连接 {node.degree}</span>
@@ -2283,8 +2309,8 @@
             <h3>{text("graphTextEdges", "边及来源")}（{displayGraph.edges.length}）</h3>
             <ul>{#each displayGraph.edges.slice(0, textLimit) as edge}<li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>{/each}</ul>
             {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "related 路径链")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{nodeName(id)}</li>{/each}</ol>{/if}
-            <p role="status">文本已列出 {Math.min(textLimit, snapshot.graph.nodes.length)} / {snapshot.graph.nodes.length} 节点，{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} 边；导出包含完整展示快照。</p>
-            {#if textLimit < Math.max(snapshot.graph.nodes.length, snapshot.graph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "继续列出节点与边")}</button>{/if}
+            <p role="status">文本已列出 {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} 节点，{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} 边；导出包含完整展示快照。</p>
+            {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "继续列出节点与边")}</button>{/if}
         </section>
     {:else}
         <div class="lvct-graph-view__canvas-wrap" class:lvct-graph-view__canvas-wrap--expanded={graphExpanded}>
@@ -3004,8 +3030,8 @@
     {#if hubsModalOpen}
         <LvctDialog title={text("graphHubsModalTitle", "🌐 人脉网络核心枢纽与跨界桥梁人分析")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (hubsModalOpen = false)}>
             <NetworkHubsModal
-                {people}
-                graph={snapshot.graph}
+                people={displayHubPeople}
+                graph={displayGraph}
                 onClose={() => (hubsModalOpen = false)}
                 onLocatePerson={(docId) => void locateNode(docId)}
                 onOpenPerson={(docId) => {
@@ -3013,6 +3039,10 @@
                     const p = people.find((x) => x.docId === docId);
                     if (p) onOpenDetail?.(p);
                 }}
+                onExploreCity={onExploreCity ? (city) => {
+                    hubsModalOpen = false;
+                    onExploreCity(city);
+                } : undefined}
                 {i18n}
             />
         </LvctDialog>

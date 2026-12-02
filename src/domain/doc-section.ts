@@ -17,6 +17,12 @@ import { newProjectId, getProjectStatusMeta, type PersonProjectItem, type Projec
 import type { PersonTopicItem } from "./topics.ts";
 import type { GiftIdeaItem } from "./gift-ideas.ts";
 import type { PersonScratchpadItem } from "./person-scratchpad.ts";
+import type { PersonCadence } from "./cadence.ts";
+import type { ItineraryChecklistItem, ItineraryStatus, PersonItineraryItem } from "./itineraries.ts";
+import { getStageMeta, type PersonLifecycleRecord, type RelationshipStageKey, type StageTransitionRecord } from "./lifecycle-stage.ts";
+import type { PersonAlias } from "./alias-core.ts";
+import type { PersonRelationshipLabels } from "./person-relationship-labels.ts";
+import type { ReminderDismissal, ReminderKind } from "./reminder-dismissals.ts";
 
 export const RELATED_SECTION_ATTR = "custom-lvct-related";
 export const INTERACTIONS_SECTION_ATTR = "custom-lvct-interactions";
@@ -32,6 +38,13 @@ export const PROJECTS_SECTION_ATTR = "custom-lv-projects-section";
 export const TOPICS_SECTION_ATTR = "custom-lv-topics-section";
 export const GIFT_IDEAS_SECTION_ATTR = "custom-lv-gift-ideas-section";
 export const SCRATCHPAD_SECTION_ATTR = "custom-lv-scratchpad-section";
+export const CADENCE_SECTION_ATTR = "custom-lv-cadence-section";
+export const ITINERARIES_SECTION_ATTR = "custom-lv-itineraries-section";
+export const LIFECYCLE_STAGE_SECTION_ATTR = "custom-lv-lifecycle-section";
+export const ALIASES_SECTION_ATTR = "custom-lv-aliases-section";
+export const RELATIONSHIP_LABELS_SECTION_ATTR = "custom-lv-rel-labels-section";
+export const REMINDER_DISMISSALS_SECTION_ATTR = "custom-lv-dismissals-section";
+export const REGISTRY_SECTION_ATTR = "custom-lv-registry-section";
 
 export type FactCategory = "quote" | "preference" | "background" | "fact";
 
@@ -75,7 +88,9 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
     if (person.wechat) lines.push(`- **微信**：${person.wechat}`);
     if (person.email) lines.push(`- **邮箱**：${person.email}`);
     if (person.birthday) {
-        const bdayStr = person.isLunar ? `${person.birthday}（农历）` : person.birthday;
+        const bdayStr = person.isLunar
+            ? `${person.birthday}（农历${person.lunarLeap ? "·闰月" : ""}）`
+            : person.birthday;
         lines.push(`- **生日**：${bdayStr}`);
     }
     const locations = details?.locations ?? person.locations;
@@ -164,6 +179,20 @@ export function interactionSectionMarkdown(events: readonly InteractionEvent[]):
         lines.push(`- ${event.localDate} ${typeStr}${noteStr}`);
     }
     return lines.join("\n");
+}
+
+/**
+ * SSOT 人物页动态 SQL 嵌入查询块（零双写抄录正文，实时汇聚各日日记中的互动流水）
+ */
+export function interactionSqlEmbedSectionMarkdown(personDocId: string): string {
+    const id = String(personDocId || "").trim();
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(id)) return "";
+    const sqlStmt = `SELECT * FROM blocks WHERE root_id != '${id}' AND (instr(ial, 'custom-lv-target="${id}"') > 0 OR instr(markdown, '${id}') > 0) AND (instr(ial, 'custom-lv-module="interactions"') > 0 OR instr(ial, 'custom-lvct-event-id=') > 0) AND type IN ('p', 'i', 'l') ORDER BY created DESC LIMIT 64`;
+    return [
+        "## 往来记录",
+        "",
+        `{{${sqlStmt}}}`,
+    ].join("\n");
 }
 
 export function followupsSectionMarkdown(items: readonly FollowUpItem[], personDocId?: string, personName?: string): string {
@@ -723,5 +752,298 @@ export function scratchpadSectionMarkdown(items: readonly PersonScratchpadItem[]
         lines.push(`- ${pinTag}${cleanMarkdownLine(item.content)}${idComment}`);
     }
     return lines.length > 2 ? lines.join("\n") : "";
+}
+
+/** 1. 联系节奏（custom-lv-cadence-section） */
+export function cadenceSectionMarkdown(cadence: PersonCadence | null | undefined): string {
+    if (!cadence) return "";
+    const days = Math.max(1, Math.min(365, Math.round(Number(cadence.days) || 30)));
+    const statusText = cadence.paused ? "已暂停提醒" : "正常提醒";
+    return [
+        "## ⏱️ 联系节奏设置",
+        "",
+        `- **联系周期**：${days} 天`,
+        `- **提醒状态**：${statusText}`,
+    ].join("\n");
+}
+
+export function parseCadenceSectionMarkdown(markdown: string): PersonCadence | null {
+    if (!markdown) return null;
+    const daysMatch = markdown.match(/\*\*联系周期\*\*[：:]\s*(\d{1,3})\s*天/);
+    if (!daysMatch) return null;
+    const days = Math.max(1, Math.min(365, Number(daysMatch[1])));
+    const paused = /已暂停提醒/.test(markdown);
+    return { days, paused };
+}
+
+const ITINERARY_STATUS_LABELS: Record<ItineraryStatus, string> = {
+    planned: "计划中",
+    completed: "已完成",
+    cancelled: "已取消",
+};
+
+/** 2. 会客拜访行程（custom-lv-itineraries-section） */
+export function itinerariesSectionMarkdown(items: readonly PersonItineraryItem[]): string {
+    if (!items || items.length === 0) return "";
+    const lines = ["## 🗓️ 会客拜访行程", ""];
+    for (const item of items) {
+        if (!item || !item.title?.trim()) continue;
+        const statusLabel = ITINERARY_STATUS_LABELS[item.status] || "计划中";
+        const timePart = item.targetTime ? ` ${item.targetTime}` : "";
+        const locPart = item.location ? ` @ ${cleanMarkdownLine(item.location)}` : "";
+        const attPart = item.attendees ? ` · 同行：${cleanMarkdownLine(item.attendees)}` : "";
+        const notePart = item.note ? ` —— ${cleanMarkdownLine(item.note)}` : "";
+        const idComment = item.id ? ` <!-- id:${item.id} -->` : "";
+        lines.push(`- [${statusLabel}] ${item.targetDate}${timePart} **${cleanMarkdownLine(item.title)}**${locPart}${attPart}${notePart}${idComment}`);
+        for (const chk of item.checklists ?? []) {
+            if (!chk?.text?.trim()) continue;
+            const mark = chk.done ? "[x]" : "[ ]";
+            lines.push(`  - ${mark} ${cleanMarkdownLine(chk.text)} <!-- chk:${chk.id} -->`);
+        }
+    }
+    return lines.length > 2 ? lines.join("\n") : "";
+}
+
+export function parseItinerariesSectionMarkdown(markdown: string, personDocId: string): PersonItineraryItem[] {
+    if (!markdown) return [];
+    const items: PersonItineraryItem[] = [];
+    const lines = markdown.split(/\r?\n/);
+    let current: PersonItineraryItem | null = null;
+
+    for (const rawLine of lines) {
+        const chkMatch = rawLine.match(/^\s{2,}-\s+\[(x|X|\s)\]\s+(.*?)(?:\s*<!--\s*chk:([a-zA-Z0-9_-]+)\s*-->)?$/);
+        if (chkMatch && current) {
+            const done = chkMatch[1].toLowerCase() === "x";
+            const text = chkMatch[2].trim();
+            const chkId = chkMatch[3] || `chk-${current.checklists.length + 1}`;
+            if (text) {
+                (current.checklists as ItineraryChecklistItem[]).push({ id: chkId, text, done });
+            }
+            continue;
+        }
+        const trimmed = rawLine.trim();
+        if (!trimmed.startsWith("- ")) continue;
+        const idMatch = trimmed.match(/<!--\s*id:([a-zA-Z0-9_-]+)\s*-->/);
+        const id = idMatch ? idMatch[1] : `itin-${items.length + 1}`;
+        let body = trimmed.replace(/<!--\s*id:[a-zA-Z0-9_-]+\s*-->/, "").slice(2).trim();
+
+        let status: ItineraryStatus = "planned";
+        const statusMatch = body.match(/^\[(计划中|已完成|已取消)\]\s*/);
+        if (statusMatch) {
+            if (statusMatch[1] === "已完成") status = "completed";
+            else if (statusMatch[1] === "已取消") status = "cancelled";
+            body = body.slice(statusMatch[0].length).trim();
+        }
+        const dateMatch = body.match(/^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\s+(.*)$/);
+        if (!dateMatch) continue;
+        const targetDate = dateMatch[1];
+        const targetTime = dateMatch[2] || undefined;
+        let rest = dateMatch[3].trim();
+
+        let note: string | undefined;
+        const noteIdx = rest.lastIndexOf(" —— ");
+        if (noteIdx > 0) {
+            note = rest.slice(noteIdx + 4).trim() || undefined;
+            rest = rest.slice(0, noteIdx).trim();
+        }
+        let attendees: string | undefined;
+        const attIdx = rest.lastIndexOf(" · 同行：");
+        if (attIdx > 0) {
+            attendees = rest.slice(attIdx + 6).trim() || undefined;
+            rest = rest.slice(0, attIdx).trim();
+        }
+        let location: string | undefined;
+        const locIdx = rest.lastIndexOf(" @ ");
+        if (locIdx > 0) {
+            location = rest.slice(locIdx + 3).trim() || undefined;
+            rest = rest.slice(0, locIdx).trim();
+        }
+        const title = rest.replace(/^\*\*(.*)\*\*$/, "$1").trim();
+        if (!title) continue;
+
+        current = {
+            id,
+            personDocId,
+            title,
+            targetDate,
+            ...(targetTime ? { targetTime } : {}),
+            ...(location ? { location } : {}),
+            ...(attendees ? { attendees } : {}),
+            ...(note ? { note } : {}),
+            checklists: [],
+            status,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+        };
+        items.push(current);
+    }
+    return items;
+}
+
+const VALID_STAGE_KEYS = new Set<RelationshipStageKey>([
+    "acquaintance",
+    "connection",
+    "collaboration",
+    "close_ally",
+    "dormant",
+]);
+
+/** 3. 交往生命周期阶段（custom-lv-lifecycle-section） */
+export function lifecycleStageSectionMarkdown(record: PersonLifecycleRecord | null | undefined): string {
+    if (!record || !VALID_STAGE_KEYS.has(record.currentStage)) return "";
+    const meta = getStageMeta(record.currentStage);
+    const lines = [
+        "## 🌱 交往生命周期阶段",
+        "",
+        `- **当前阶段**：${meta.label} <!-- stage:${record.currentStage} -->`,
+    ];
+    for (const h of record.history ?? []) {
+        if (!h || !VALID_STAGE_KEYS.has(h.stage)) continue;
+        const hMeta = getStageMeta(h.stage);
+        const notePart = h.note ? ` —— ${cleanMarkdownLine(h.note)}` : "";
+        lines.push(`- ${h.changedAt} · ${hMeta.shortLabel}${notePart} <!-- stage:${h.stage} ts:${h.timestamp} -->`);
+    }
+    return lines.join("\n");
+}
+
+export function parseLifecycleStageSectionMarkdown(markdown: string, personDocId: string): PersonLifecycleRecord | null {
+    if (!markdown) return null;
+    const lines = markdown.split(/\r?\n/);
+    let currentStage: RelationshipStageKey | null = null;
+    const history: StageTransitionRecord[] = [];
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed.startsWith("- ")) continue;
+        const curMatch = trimmed.match(/^\-\s+\*\*当前阶段\*\*[：:].*?<!--\s*stage:([a-z_]+)\s*-->/);
+        if (curMatch && VALID_STAGE_KEYS.has(curMatch[1] as RelationshipStageKey)) {
+            currentStage = curMatch[1] as RelationshipStageKey;
+            continue;
+        }
+        const histMatch = trimmed.match(/^\-\s+(\d{4}-\d{2}-\d{2})\s+·\s+.*?(?:\s+——\s+(.*?))?\s*<!--\s*stage:([a-z_]+)\s+ts:(\d+)\s*-->$/);
+        if (histMatch && VALID_STAGE_KEYS.has(histMatch[3] as RelationshipStageKey)) {
+            history.push({
+                changedAt: histMatch[1],
+                stage: histMatch[3] as RelationshipStageKey,
+                ...(histMatch[2]?.trim() ? { note: histMatch[2].trim() } : {}),
+                timestamp: Number(histMatch[4]) || Date.now(),
+            });
+        }
+    }
+    if (!currentStage) return null;
+    return {
+        personDocId,
+        currentStage,
+        history,
+        updatedAt: history[history.length - 1]?.timestamp ?? Date.now(),
+    };
+}
+
+/** 4. 常用称呼与别名（custom-lv-aliases-section） */
+export function aliasesSectionMarkdown(items: readonly PersonAlias[]): string {
+    if (!items || items.length === 0) return "";
+    const lines = ["## 🏷️ 常用称呼与别名", ""];
+    for (const item of items) {
+        if (!item?.alias?.trim()) continue;
+        const idComment = item.id ? ` <!-- id:${item.id} -->` : "";
+        lines.push(`- ${cleanMarkdownLine(item.alias)}${idComment}`);
+    }
+    return lines.length > 2 ? lines.join("\n") : "";
+}
+
+export function parseAliasesSectionMarkdown(markdown: string, personDocId: string): PersonAlias[] {
+    if (!markdown) return [];
+    const out: PersonAlias[] = [];
+    const now = Date.now();
+    for (const rawLine of markdown.split(/\r?\n/)) {
+        const trimmed = rawLine.trim();
+        if (!trimmed.startsWith("- ")) continue;
+        const idMatch = trimmed.match(/<!--\s*id:([0-9a-z-]+)\s*-->/i);
+        const alias = trimmed.replace(/<!--\s*id:[0-9a-z-]+\s*-->/i, "").slice(2).trim();
+        if (!alias || !idMatch) continue;
+        out.push({
+            id: idMatch[1],
+            personDocId,
+            alias,
+            createdAt: now,
+            updatedAt: now,
+        });
+    }
+    return out;
+}
+
+/** 5. 与我的关系称谓（custom-lv-rel-labels-section） */
+export function relationshipLabelsSectionMarkdown(record: PersonRelationshipLabels | null | undefined): string {
+    if (!record || !Array.isArray(record.labels) || record.labels.length === 0) return "";
+    const labelsText = record.labels.map((l) => cleanMarkdownLine(l)).filter(Boolean).join("、");
+    if (!labelsText) return "";
+    return [
+        "## 🧭 与我的关系称谓",
+        "",
+        `- **称谓标签**：${labelsText} <!-- id:${record.id} self:${record.selfDocId} -->`,
+    ].join("\n");
+}
+
+export function parseRelationshipLabelsSectionMarkdown(markdown: string, personDocId: string): PersonRelationshipLabels | null {
+    if (!markdown) return null;
+    const m = markdown.match(/\*\*称谓标签\*\*[：:]\s*(.*?)\s*<!--\s*id:([0-9a-z-]+)\s+self:([0-9a-z-]+)\s*-->/i);
+    if (!m) return null;
+    const labels = m[1].split("、").map((s) => s.trim()).filter(Boolean);
+    if (labels.length === 0) return null;
+    const now = Date.now();
+    return {
+        id: m[2],
+        selfDocId: m[3],
+        personDocId,
+        labels,
+        createdAt: now,
+        updatedAt: now,
+    };
+}
+
+/** 6. 提醒暂缓设置（custom-lv-dismissals-section） */
+export function reminderDismissalsSectionMarkdown(items: readonly ReminderDismissal[]): string {
+    if (!items || items.length === 0) return "";
+    const lines = ["## 🔕 提醒暂缓设置", ""];
+    for (const d of items) {
+        if (!d || (d.kind !== "birthday" && d.kind !== "stale")) continue;
+        const kindLabel = d.kind === "birthday" ? "生日提醒" : "久未联系";
+        const untilText = d.until ? `暂缓至 ${d.until}` : "长期暂缓";
+        lines.push(`- [${kindLabel}] ${untilText} <!-- kind:${d.kind} until:${d.until} -->`);
+    }
+    return lines.length > 2 ? lines.join("\n") : "";
+}
+
+export function parseReminderDismissalsSectionMarkdown(markdown: string, personDocId: string): ReminderDismissal[] {
+    if (!markdown) return [];
+    const out: ReminderDismissal[] = [];
+    for (const rawLine of markdown.split(/\r?\n/)) {
+        const trimmed = rawLine.trim();
+        if (!trimmed.startsWith("- ")) continue;
+        const meta = trimmed.match(/<!--\s*kind:(birthday|stale)\s+until:([^>\s]*)\s*-->/);
+        if (!meta) continue;
+        out.push({
+            personDocId,
+            kind: meta[1] as ReminderKind,
+            until: meta[2] || "",
+        });
+    }
+    return out;
+}
+
+/** 7. 收编登记时间（custom-lv-registry-section） */
+export function registrySectionMarkdown(registeredAt: string | null | undefined): string {
+    const clean = String(registeredAt || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return "";
+    return [
+        "## 📌 档案收编信息",
+        "",
+        `- **收编日期**：${clean}`,
+    ].join("\n");
+}
+
+export function parseRegistrySectionMarkdown(markdown: string): string | null {
+    if (!markdown) return null;
+    const m = markdown.match(/\*\*收编日期\*\*[：:]\s*(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : null;
 }
 

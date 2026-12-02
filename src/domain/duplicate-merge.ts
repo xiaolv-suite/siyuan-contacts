@@ -5,6 +5,7 @@
  */
 
 import type { ContactDraft, ContactSummary } from "./person.ts";
+import { BirthDateCodec } from "./birth-date-codec.ts";
 
 export type MergeFieldChoice = "primary" | "secondary" | "custom";
 
@@ -65,6 +66,27 @@ export function validateMergePlan(plan: ContactMergePlan): string[] {
     if (!resolvedName) {
         errors.push("合并后的姓名不能为空");
     }
+
+    const bSel = plan.fields.birthday;
+    const resolvedBirthday = resolveFieldValue(bSel, plan.primary.birthday, plan.secondary.birthday).trim();
+    const resolvedIsLunar = bSel.choice === "secondary"
+        ? Boolean(plan.secondary.isLunar)
+        : bSel.choice === "primary"
+            ? Boolean(plan.primary.isLunar)
+            : false;
+    const resolvedLunarLeap = resolvedIsLunar
+        ? (bSel.choice === "secondary"
+            ? Boolean(plan.secondary.lunarLeap)
+            : bSel.choice === "primary"
+                ? Boolean(plan.primary.lunarLeap)
+                : false)
+        : false;
+    const bdayError = BirthDateCodec.validate({
+        birthday: resolvedBirthday,
+        isLunar: resolvedIsLunar,
+        lunarLeap: bSel.choice === "custom" ? resolvedLunarLeap : false,
+    });
+    if (bdayError) errors.push(bdayError);
 
     return errors;
 }

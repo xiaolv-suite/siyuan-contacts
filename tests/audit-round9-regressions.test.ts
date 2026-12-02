@@ -325,8 +325,8 @@ test("P1-R9-CONTACTS-1a: 农历二月廿九/三十写 AV 计划不被公历校�
     assert.notEqual(bday29.value, null);
 
     const bfieldSrc = fs.readFileSync(path.join(SRC, "components", "people", "BirthdayField.svelte"), "utf8");
-    assert.ok(bfieldSrc.includes("birthdayToMs(formatDateKey(lunarYear, lunarMonth, day), true)"));
-    assert.ok(bfieldSrc.includes("birthdayToMs(nextValue, true)"));
+    assert.ok(bfieldSrc.includes("BirthDateCodec.toAvTimestampMs({ birthday: candidate, isLunar: true, lunarLeap: effectiveLeap }) !== null"));
+    assert.ok(bfieldSrc.includes("BirthDateCodec.toAvTimestampMs(converted) === null"));
 });
 
 test("P1-R9-CONTACTS-1b: 行程合并取消 20 条硬截断，且 executeContactMerge 在写 AV 未完成时严禁删除次人物", async () => {

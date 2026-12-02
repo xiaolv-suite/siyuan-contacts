@@ -144,7 +144,7 @@ export async function updateStrip(
         ]);
         if (!isCurrent()) return;
         const lastInteraction = lastInteractionByPerson(interactionStore, [person]).get(person.docId);
-        const birthday = person.birthday ? nextBirthday(person.birthday, person.isLunar) : undefined;
+        const birthday = person.birthday ? nextBirthday(person.birthday, person.isLunar, new Date(), Boolean(person.lunarLeap)) : undefined;
         /* B12：简报追加「单位」组织归属行（失败降级为无该行） */
         const orgLine = await getOrgDisplayForDoc(person.docId).catch(() => "");
         if (!isCurrent()) return;
@@ -461,9 +461,10 @@ function buildStrip(
         });
     }
     if (person.birthday) {
+        const bdayText = formatBirthdayDisplay(person.birthday, person.isLunar, Boolean(person.lunarLeap));
         chipItems.push({
-            text: `🎂 ${formatBirthdayDisplay(person.birthday, person.isLunar)}`,
-            title: formatBirthdayDisplay(person.birthday, person.isLunar),
+            text: `🎂 ${bdayText}`,
+            title: bdayText,
         });
     }
     for (const tag of person.tags) chipItems.push({ text: `#${tag}`, title: `#${tag}` });

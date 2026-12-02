@@ -36,12 +36,13 @@
         onClose: () => void;
     } = $props();
 
+    const selectablePeople = $derived.by(() => people.filter((p) => !p.isSelf));
     // svelte-ignore state_referenced_locally
     let note = $state(initialText.trim());
     // svelte-ignore state_referenced_locally
     let type = $state<InteractionType>(inferInteractionTypeFromText(initialText));
     // svelte-ignore state_referenced_locally
-    let selectedPerson = $state<ContactSummary | null>(resolvePreselectedPerson(people, initialText));
+    let selectedPerson = $state<ContactSummary | null>(resolvePreselectedPerson(people.filter((p) => !p.isSelf), initialText));
     let searchQuery = $state("");
     // svelte-ignore state_referenced_locally
     let isChangingPerson = $state(!selectedPerson);
@@ -55,7 +56,7 @@
 
     const filteredCandidates = $derived.by(() => {
         if (!isChangingPerson) return [];
-        return searchPeopleForSelection(people, searchQuery).slice(0, 8);
+        return searchPeopleForSelection(selectablePeople, searchQuery).slice(0, 8);
     });
 
     const isSubmittable = $derived(
@@ -76,13 +77,14 @@
             width: fallbackWidth,
             height: 0,
         };
-        const anchorRect = rect ?? fallbackRect;
+        const hasValidRect = Boolean(rect && (rect.width > 0 || rect.height > 0 || rect.left > 0 || rect.top > 0));
+        const anchorRect = hasValidRect ? rect! : fallbackRect;
         const virtualAnchor = {
             getBoundingClientRect: () => anchorRect as DOMRect,
         } as HTMLElement;
         return attachPopover(popoverPanel, popoverPanel, onClose, {
             anchor: virtualAnchor,
-            closeOnScroll: true,
+            closeOnScroll: false,
             closeOnResize: false,
             disableOutsideClick: true,
         });

@@ -13,7 +13,8 @@
     import { copyPlainText } from "../../shared/clipboard.ts";
     import { toLocalDateKey } from "../../domain/interactions.ts";
     import { extractCityOrganizations } from "../../domain/city-topic.ts";
-    import { onDestroy, untrack } from "svelte";
+    import { formatPreMeetingRedlineSummary, type ContactPreMeetingDossier } from "../../domain/pre-meeting-hub.ts";
+    import { onDestroy, onMount, untrack } from "svelte";
     import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Phone, FileText, ExternalLink, Sparkles, Map as MapIcon, List } from "@lucide/svelte";
     import OfflineContactsMap from "./OfflineContactsMap.svelte";
     import { syncCityTopicDocument, createTripItineraryDoc } from "../../services/city-topic";
@@ -25,6 +26,10 @@
         notebookId,
         settings = null,
         initialCity = "",
+        isMobile = false,
+        redlinesByDocId: initialRedlinesByDocId = {},
+        onLoadPreMeetingDossiers,
+        onOpenDetail,
         onApplyRegionFilter,
         onClose,
         onOpenDoc,
@@ -33,6 +38,10 @@
         notebookId?: string;
         settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
+        isMobile?: boolean;
+        redlinesByDocId?: Record<string, string>;
+        onLoadPreMeetingDossiers?: () => Promise<ContactPreMeetingDossier[]>;
+        onOpenDetail?: (person: ContactSummary) => void;
         i18n?: Readonly<Record<string, string>>;
         onApplyRegionFilter: (region: string) => void;
         onClose: () => void;
@@ -40,6 +49,21 @@
     } = $props();
 
     let alive = true;
+    // svelte-ignore state_referenced_locally
+    let redlinesByDocId = $state<Record<string, string>>({ ...initialRedlinesByDocId });
+
+    onMount(() => {
+        if (!onLoadPreMeetingDossiers) return;
+        void onLoadPreMeetingDossiers().then((dossiers) => {
+            if (!alive || !Array.isArray(dossiers)) return;
+            const next: Record<string, string> = {};
+            for (const d of dossiers) {
+                const summary = formatPreMeetingRedlineSummary(d);
+                if (summary && d.person?.docId) next[d.person.docId] = summary;
+            }
+            redlinesByDocId = next;
+        }).catch(() => {});
+    });
 
     let explorerMode = $state<"map" | "list">("map");
     // 搜索关键词
@@ -94,6 +118,7 @@
                 context: tripContext,
                 contacts: currentContacts,
                 date: toLocalDateKey(),
+                redlinesByDocId,
             }, settings);
             if (!alive) return;
             if (res?.docId) {
@@ -237,8 +262,10 @@
 
                 const rel = profileText(person.profile, "relationship");
                 const relStr = rel && rel !== "未填写" && rel !== "尚未核实" ? ` [${rel}]` : "";
+                const redline = redlinesByDocId[person.docId];
+                const redlineStr = redline ? ` | ${redline}` : "";
 
-                lines.push(`- **${person.name}**${relStr}${orgStr}${contactStr}`);
+                lines.push(`- **${person.name}**${relStr}${orgStr}${contactStr}${redlineStr}`);
             }
 
             const textContent = lines.join("\n");
@@ -323,8 +350,12 @@
     {#if explorerMode === "map"}
         <OfflineContactsMap
             {contacts}
+            {settings}
+            {isMobile}
+            {redlinesByDocId}
             notebookId={notebookId ?? ""}
             initialCity={selectedCity && selectedCity !== "未知" ? selectedCity : initialCity}
+            {onOpenDetail}
             onOpenDoc={onOpenDoc}
             onFilterCity={(city) => handleApplyAndClose(city)}
         />
@@ -542,6 +573,11 @@
                                                 <div class="lvct-region-dialog__person-job" title={workText}>
                                                     <Briefcase size={12} strokeWidth={1.6} class="lvct-text-muted" />
                                                     <span>{workText}</span>
+                                                </div>
+                                            {/if}
+                                            {#if redlinesByDocId[person.docId]}
+                                                <div class="ft__smaller" style="color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={redlinesByDocId[person.docId]}>
+                                                    {redlinesByDocId[person.docId]}
                                                 </div>
                                             {/if}
                                         </div>

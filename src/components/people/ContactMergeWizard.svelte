@@ -14,6 +14,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { tick } from "svelte";
     import type { ContactSummary } from "../../domain/person";
+    import { BirthDateCodec } from "../../domain/birth-date-codec.ts";
     import { ChevronLeft, ChevronRight, ShieldAlert } from "@lucide/svelte";
 
     let {
@@ -141,22 +142,26 @@
         }
     }
 
+    let wizardEl: HTMLElement | undefined = $state();
+
     $effect(() => {
-        // 焦点管理：进入弹窗时自动聚焦可见头部按钮或切换容器，避免聚焦 display:none 元素
+        // 焦点管理：进入弹窗时自动聚焦可见头部标题或切换按钮，避免聚焦 display:none 元素
+        void primary.docId;
+        void secondary.docId;
         tick().then(() => {
-            const heading = document.querySelector<HTMLElement>(".lvct-merge__title");
+            const heading = wizardEl?.querySelector<HTMLElement>(".lvct-merge__title");
             if (heading && heading.offsetParent !== null) {
                 heading.setAttribute("tabindex", "-1");
                 heading.focus();
             } else {
-                const switchBtn = document.querySelector<HTMLElement>(".lvct-merge__switch button");
+                const switchBtn = wizardEl?.querySelector<HTMLElement>(".lvct-merge__switch button");
                 switchBtn?.focus();
             }
         });
     });
 </script>
 
-<div class="lvct-merge">
+<div class="lvct-merge" bind:this={wizardEl}>
     <header class="lvct-merge__head">
         <h3 id="lvct-merge-title" class="lvct-merge__title">{translateText(i18n, "mergeTitle", "合并重复联系人")}</h3>
         <p class="ft__smaller ft__on-surface" style="margin-top: 0;">
@@ -272,7 +277,7 @@
                 <div><dt>邮箱</dt><dd>{resolved.draft.email || "—"}</dd></div>
                 <div><dt>微信</dt><dd>{resolved.draft.wechat || "—"}</dd></div>
                 <div><dt>网站</dt><dd>{resolved.draft.website || "—"}</dd></div>
-                <div><dt>生日</dt><dd>{resolved.draft.birthday || "—"}{resolved.draft.isLunar ? "（农历）" : ""}</dd></div>
+                <div><dt>生日</dt><dd>{resolved.draft.birthday ? BirthDateCodec.formatDisplay({ birthday: resolved.draft.birthday, isLunar: Boolean(resolved.draft.isLunar), lunarLeap: Boolean(resolved.draft.lunarLeap) }) : "—"}</dd></div>
                 <div><dt>分组</dt><dd>{resolved.draft.group || "—"}</dd></div>
                 <div><dt>标签</dt><dd>{resolved.draft.tags.join("、") || "—"}</dd></div>
             </dl>
