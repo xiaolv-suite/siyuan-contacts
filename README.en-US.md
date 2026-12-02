@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.3** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.3) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.4** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.4) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,12 +19,16 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.3 (2026-12-02 Ecosystem Hotfix & Style Isolation Release)
+## 🚀 What's New in v2026.12.4 (2026-12-02 Ecosystem Wave 2 Release)
 
-- **Cross-Version `lv-kit` Style Isolation & Compass Self-Healing**: Synced `lv-notice-kit.ts` and `lv-kit-compass.js` hotfix introducing dedicated `<style id="lv-chunk-style-...">` tags, monotonic version guard against downgrades, legacy `data-lv-chunks` migration, and automatic CSS re-injection on desktop/mobile open while keeping `disabledInPublish: false` and zero `:has(`.
+- **`doc#60` Detail View & Content-First Ordering**: Added shared `PersonNoteCard` (12-line fade expand & in-place auto-grow) with automatic prioritization of populated modules and bottom-folding of empty sections;
+- **Dual-Track Lightweight Org `OrgComboBox` & UI P0 Fixes**: Added lightweight org/title entry with one-click promotion to formal org docs, home cleanup, dark contrast polish, and `OrgComboBox` Esc handling;
+- **Shared `lv-kit` Wave 2 Upgrade**: Synced AV `isDetached` primary-key routing & `batchReplaceAttributeViewBlocks`, diagnostic notice/error separation, SiYuan 3.9 native flashcard icon avoidance, desktop Block Assistant debounce optimization, port-change toggle guard, and 390px overflow fixes while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v2026.12.2 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v2026.12.3 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v2026.12.3**: Ecosystem 2026.12.3 hotfix — cross-version `lv-kit` style isolation and Compass self-healing.
 
 - **v2026.12.2**: Ecosystem Wave 1B (2026.12.2) birth-date codec, data sovereignty backfill, doc-section rebuild, and `doc#59` minimalist notifications.
 

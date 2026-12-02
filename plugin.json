@@ -2,7 +2,7 @@
   "name": "siyuan-contacts",
   "author": "xiaolv-suite",
   "url": "https://github.com/xiaolv-suite/siyuan-contacts",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "minAppVersion": "3.8.5",
   "settingsWindow": true,
   "disabledInPublish": false,
@@ -10,6 +10,7 @@
     "resources": [
       "chunks/relation-graph.js",
       "chunks/relation-graph.css",
+      "chunks/offline-map.js",
       "lvct-china-regions.json",
       "lvct-china-map-data.json",
       "lv-kit-ai-hub.js",

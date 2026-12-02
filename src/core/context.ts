@@ -115,6 +115,9 @@ export interface IPersonInteractionContext {
     savePersonAvatar?(personDocId: string, avatarDataUrl: string): Promise<void>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
     savePersonBusinessCard?(personDocId: string, cardDataUrl: string): Promise<void>;
+    loadPersonLightweightOrgs?(personDocId: string): Promise<import("../domain/lightweight-org").LightweightAffiliation[]>;
+    savePersonLightweightOrgs?(personDocId: string, items: readonly import("../domain/lightweight-org").LightweightAffiliation[]): Promise<import("../domain/lightweight-org").LightweightAffiliation[]>;
+    upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("../services/lightweight-org").UpgradeLightweightOrgResult>;
     syncPersonDocument?(person: ContactSummary): Promise<void>;
     updatePersonFields(personItemId: string, draft: ContactDraft): Promise<any>;
     updatePersonCandidateFields(personItemId: string, patches: readonly any[]): Promise<any>;

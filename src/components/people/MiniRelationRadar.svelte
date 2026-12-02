@@ -122,7 +122,7 @@
                 x={centerX}
                 y={centerY + 5}
                 text-anchor="middle"
-                fill="#ffffff"
+                fill="var(--lvct-on-accent)"
                 font-size="13"
                 font-weight="700"
                 pointer-events="none"

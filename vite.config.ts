@@ -12,7 +12,7 @@ const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
-const chunkTarget = env.VITE_CHUNK === "relation-graph" ? "relation-graph" : "";
+const chunkTarget = env.VITE_CHUNK === "relation-graph" || env.VITE_CHUNK === "offline-map" ? env.VITE_CHUNK : "";
 
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
 const packageImageTargets = [
@@ -48,7 +48,7 @@ export default defineConfig(chunkTarget ? {
         sourcemap: isSrcmap ? "inline" : false,
         lib: {
             entry: resolve(import.meta.dirname, `src/chunks/${chunkTarget}.ts`),
-            name: "lvChunk_relationGraph",
+            name: chunkTarget === "offline-map" ? "lvChunk_offlineMap" : "lvChunk_relationGraph",
             fileName: () => `chunks/${chunkTarget}.js`,
             formats: ["iife"],
             cssFileName: chunkTarget,

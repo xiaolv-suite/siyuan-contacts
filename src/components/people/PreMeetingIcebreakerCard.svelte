@@ -33,6 +33,7 @@
     let openerCopied = $state(false);
     let briefCopied = $state(false);
     let calloutCopied = $state(false);
+    let mobileExpanded = $state(false);
     let copyError = $state("");
     let openerTimer: ReturnType<typeof setTimeout> | null = null;
     let briefTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,6 +102,7 @@
 <section
     class="lvct-icebreaker-card"
     class:lvct-icebreaker-card--compact={compact}
+    class:lvct-icebreaker-card--mobile-expanded={mobileExpanded}
     aria-label="会前 3 分钟破冰速览"
 >
     {#if showIdentity}
@@ -143,6 +145,14 @@
             {#if onOpenRecords}
                 <button type="button" class="lvct-detail__link-action" onclick={onOpenRecords}>管理 →</button>
             {/if}
+            {#if compact}
+                <button
+                    type="button"
+                    class="lvct-detail__link-action lvct-icebreaker-card__mobile-toggle"
+                    aria-expanded={mobileExpanded}
+                    onclick={() => (mobileExpanded = !mobileExpanded)}
+                >{mobileExpanded ? "收起" : "展开"}</button>
+            {/if}
         </div>
     </div>
 
@@ -166,6 +176,7 @@
         </div>
     {/if}
 
+    <div class="lvct-icebreaker-card__body-collapsible">
     <div class="lvct-icebreaker-card__section">
         <div class="lvct-icebreaker-card__section-title">
             <Clock size={12} strokeWidth={1.6} /> 最近互动摘要（近 3 条）
@@ -218,6 +229,7 @@
             </button>
         </div>
         <p class="lvct-icebreaker-card__opener-text">{brief.icebreakerOpener}</p>
+    </div>
     </div>
 
     {#if copyError}

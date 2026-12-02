@@ -9,6 +9,9 @@
     import type { OrgAffiliationKind, OrgMembership, OrgMembershipPatch, OrgMembershipStatus } from "../../domain/org-membership";
     import type { OrgMembershipWriteReport } from "../../services/org-member-writes";
     import OrgMultiSelect from "../org/OrgMultiSelect.svelte";
+    import OrgComboBox from "../org/OrgComboBox.svelte";
+    import LightweightOrgMetaFields from "../org/LightweightOrgMetaFields.svelte";
+    import { newLightweightAffiliationId, type LightweightAffiliation } from "../../domain/lightweight-org";
     import OrgMembershipResult from "../org/OrgMembershipResult.svelte";
     import type { RelationshipLabelEditorState } from "../../services/people-profiles";
     import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
@@ -42,6 +45,8 @@
         onRemoveOrgMembership,
         onLoadLocations,
         onSaveLocations,
+        onLoadLightweightOrgs,
+        onSaveLightweightOrgs,
         onLoadPeople,
         hostCloseChannel,
         onSaved,
@@ -67,6 +72,8 @@
         onRemoveOrgMembership?: (membershipId: string, expected?: OrgMembership) => Promise<unknown>;
         onLoadLocations?: (personDocId: string) => Promise<ContactLocations>;
         onSaveLocations?: (personDocId: string, locations: ContactLocations) => Promise<void>;
+        onLoadLightweightOrgs?: (personDocId: string) => Promise<LightweightAffiliation[]>;
+        onSaveLightweightOrgs?: (personDocId: string, items: readonly LightweightAffiliation[]) => Promise<LightweightAffiliation[]>;
         onLoadPeople?: () => Promise<readonly Person[]>;
         /** D-40：libs/dialog 注入的宿主关闭通道（X/Esc/遮罩经守卫路由）；缺省保持宿主原行为 */
         hostCloseChannel?: { request?: (close: () => void) => void; check?: () => Promise<boolean> };
@@ -154,6 +161,22 @@
     let relationshipDraft = $state("");
     let orgCandidates = $state<ReadonlyArray<{ docId: string; name: string; archived?: boolean }>>([]);
     let orgMemberships = $state<import("../../services/org").PersonOrgMembershipView[]>([]);
+    const initialLw = untrack(() => person.lightweightOrgs ?? []);
+    let baseLightweightOrgs = $state<LightweightAffiliation[]>(initialLw);
+    let quickUnitCompany = $state(initialLw[0]?.company ?? "");
+    let quickUnitFormalDocId = $state("");
+    let quickUnitDept = $state(initialLw[0]?.department ?? "");
+    let quickUnitTitle = $state(initialLw[0]?.title ?? "");
+    let quickUnitKind = $state<OrgAffiliationKind>(initialLw[0]?.kind ?? "work");
+    const lightweightSupported = $derived.by(() => Boolean(onSaveLightweightOrgs || (onLoadOrgCandidates && onAddOrgMembership)));
+    const lightweightDirty = $derived.by(() => {
+        if (quickUnitFormalDocId) return true;
+        const orig = baseLightweightOrgs[0];
+        return quickUnitCompany.trim() !== (orig?.company ?? "")
+            || quickUnitDept.trim() !== (orig?.department ?? "")
+            || quickUnitTitle.trim() !== (orig?.title ?? "")
+            || (Boolean(quickUnitCompany.trim()) && quickUnitKind !== (orig?.kind ?? "work"));
+    });
     type OrgDraftInput = Pick<OrgMembership, "department" | "title" | "joinedOn" | "leftOn" | "status"> & {
         statusLabel: string; affiliationKind: OrgAffiliationKind; note: string;
     };
@@ -333,13 +356,22 @@
         try {
             // 本人档案没有“与我的关系”这一条关系事实；跳过该读取，避免
             // verifiedReferences 将 selfDocId === personDocId 判定为非法并阻断组织资料。
-            const [memberships, candidates] = await Promise.all([
+            const [memberships, candidates, lwList] = await Promise.all([
                 onLoadOrgMemberships ? onLoadOrgMemberships(person.docId) : Promise.resolve([]),
                 onLoadOrgCandidates ? onLoadOrgCandidates() : Promise.resolve([]),
+                onLoadLightweightOrgs ? onLoadLightweightOrgs(person.docId).catch(() => baseLightweightOrgs) : Promise.resolve(baseLightweightOrgs),
             ]);
             if (!alive) return;
             orgMemberships = memberships;
             orgCandidates = candidates;
+            if (!preserveDraft && !lightweightDirty) {
+                baseLightweightOrgs = lwList;
+                quickUnitCompany = lwList[0]?.company ?? "";
+                quickUnitFormalDocId = "";
+                quickUnitDept = lwList[0]?.department ?? "";
+                quickUnitTitle = lwList[0]?.title ?? "";
+                quickUnitKind = lwList[0]?.kind ?? "work";
+            }
             if (!person.isSelf && onLoadRelationshipLabels) {
                 const relationship = await onLoadRelationshipLabels(person.docId);
                 if (!alive) return;
@@ -741,12 +773,74 @@
             await saveProfileEditor();
             if (profileError) throw new Error(profileError);
         }
+        if (lightweightDirty) {
+            const trimmedCompany = quickUnitCompany.trim();
+            if (quickUnitFormalDocId && trimmedCompany && onAddOrgMembership) {
+                if (orgMemberships.some((m) => m.orgDocId === quickUnitFormalDocId && m.status === "active")) {
+                    throw new Error(`「${trimmedCompany}」已有当前正式归属，请在下方已有经历中编辑`);
+                }
+                await onAddOrgMembership(target.docId, quickUnitFormalDocId, {
+                    department: quickUnitDept.trim(),
+                    title: quickUnitTitle.trim(),
+                    affiliationKind: quickUnitKind,
+                    status: "active",
+                });
+                if (onSaveLightweightOrgs && baseLightweightOrgs.length > 0 && baseLightweightOrgs[0].company.trim().toLowerCase() === trimmedCompany.toLowerCase()) {
+                    const remaining = baseLightweightOrgs.slice(1);
+                    const savedLw = await onSaveLightweightOrgs(target.docId, remaining);
+                    if (alive) baseLightweightOrgs = savedLw;
+                }
+                if (alive) {
+                    quickUnitCompany = "";
+                    quickUnitFormalDocId = "";
+                    quickUnitDept = "";
+                    quickUnitTitle = "";
+                    onSaved();
+                }
+            } else if (onSaveLightweightOrgs) {
+                let nextList: LightweightAffiliation[];
+                if (!trimmedCompany) {
+                    nextList = baseLightweightOrgs.slice(1);
+                } else if (baseLightweightOrgs.length > 0) {
+                    nextList = [
+                        {
+                            ...baseLightweightOrgs[0],
+                            company: trimmedCompany,
+                            ...(quickUnitDept.trim() ? { department: quickUnitDept.trim() } : { department: undefined }),
+                            ...(quickUnitTitle.trim() ? { title: quickUnitTitle.trim() } : { title: undefined }),
+                            kind: quickUnitKind,
+                            updatedAt: Date.now(),
+                        },
+                        ...baseLightweightOrgs.slice(1),
+                    ];
+                } else {
+                    nextList = [{
+                        id: newLightweightAffiliationId(),
+                        company: trimmedCompany,
+                        ...(quickUnitDept.trim() ? { department: quickUnitDept.trim() } : {}),
+                        ...(quickUnitTitle.trim() ? { title: quickUnitTitle.trim() } : {}),
+                        kind: quickUnitKind,
+                        updatedAt: Date.now(),
+                    }];
+                }
+                const savedLw = await onSaveLightweightOrgs(target.docId, nextList);
+                if (alive) {
+                    baseLightweightOrgs = savedLw;
+                    quickUnitCompany = savedLw[0]?.company ?? "";
+                    quickUnitFormalDocId = "";
+                    quickUnitDept = savedLw[0]?.department ?? "";
+                    quickUnitTitle = savedLw[0]?.title ?? "";
+                    quickUnitKind = savedLw[0]?.kind ?? "work";
+                    onSaved();
+                }
+            }
+        }
     }
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || profileBusy || profileLoading || creatingOrganization,
-        dirty: () => baseDraftDirty() || profileDirty || locationsDirty,
-        changes: () => [...draftChanges(), ...(locationsDirty ? ["常住地/籍贯地区有未保存修改"] : []), ...profileChanges()],
+        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || lightweightDirty,
+        changes: () => [...draftChanges(), ...(locationsDirty ? ["常住地/籍贯地区有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
         save: persistAll,
     };
     const guardedClose = useCloseGuard(closeGuardItem);
@@ -870,6 +964,36 @@
             {/if}
         </label>
     </div>
+
+    {#if lightweightSupported}
+        <div class="lvct-person-edit__quick-org">
+            <label class="lvct-form__item">
+                <span>单位 / 机构（选填，选已有机构或直接输入轻量单位）</span>
+                <OrgComboBox
+                    formalOrgs={orgCandidates}
+                    people={regionUsagePeople as any}
+                    value={quickUnitCompany}
+                    selectedFormalDocId={quickUnitFormalDocId}
+                    disabled={running || profileBusy}
+                    onCreateFormal={onCreateOrganization ? async (name) => {
+                        const created = await onCreateOrganization(name);
+                        if (created && alive) {
+                            orgCandidates = [...orgCandidates.filter((e) => e.docId !== created.docId), created];
+                            quickUnitCompany = created.name;
+                            quickUnitFormalDocId = created.docId;
+                        }
+                    } : undefined}
+                    onChange={(sel) => {
+                        quickUnitCompany = sel.company;
+                        quickUnitFormalDocId = sel.formalOrgDocId;
+                    }}
+                />
+            </label>
+            {#if quickUnitCompany.trim()}
+                <LightweightOrgMetaFields bind:kind={quickUnitKind} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running || profileBusy} />
+            {/if}
+        </div>
+    {/if}
 
     <!-- 第 2 组：地区与个人网站（默认折叠，有脏改或按需点开） -->
     <details class="lvct-person-edit__accordion" open={locationsDirty || Boolean(draft.website.trim())}>

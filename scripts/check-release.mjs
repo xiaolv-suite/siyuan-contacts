@@ -36,6 +36,7 @@ for (const file of [
     "i18n/en.json",
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
+    "chunks/offline-map.js",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
 ]) {
@@ -47,6 +48,7 @@ const publishResources = Array.isArray(plugin.publish?.resources) ? plugin.publi
 for (const requiredResource of [
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
+    "chunks/offline-map.js",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
     "lv-kit-ai-hub.js",
@@ -85,17 +87,19 @@ const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$
 check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
 const chunksDir = path.join(dist, "chunks");
 const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
-const unexpectedChunkFiles = chunkFiles.filter((name) => name !== "relation-graph.js" && name !== "relation-graph.css");
+const unexpectedChunkFiles = chunkFiles.filter((name) => name !== "relation-graph.js" && name !== "relation-graph.css" && name !== "offline-map.js");
 check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
 const foreignRequires = [...new Set(requiredIds.filter((id) => id !== "siyuan"))];
 check("index.js require 仅限 siyuan", foreignRequires.length === 0, foreignRequires.join(",") || `共 ${requiredIds.length} 处均为 siyuan`);
-const graphChunkPath = path.join(chunksDir, "relation-graph.js");
-if (fs.existsSync(graphChunkPath)) {
-    const graphChunkJs = fs.readFileSync(graphChunkPath, "utf8");
-    const chunkRequires = [...graphChunkJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
-    check("chunks/relation-graph.js 为纯 IIFE（0 require）", chunkRequires.length === 0, chunkRequires.join(",") || "0 require");
+for (const chunkJsName of ["relation-graph.js", "offline-map.js"]) {
+    const chunkJsPath = path.join(chunksDir, chunkJsName);
+    if (fs.existsSync(chunkJsPath)) {
+        const chunkJs = fs.readFileSync(chunkJsPath, "utf8");
+        const chunkRequires = [...chunkJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
+        check(`chunks/${chunkJsName} 为纯 IIFE（0 require）`, chunkRequires.length === 0, chunkRequires.join(",") || "0 require");
+    }
 }
 const graphChunkCssPath = path.join(chunksDir, "relation-graph.css");
 if (fs.existsSync(graphChunkCssPath)) {

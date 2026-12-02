@@ -386,6 +386,8 @@ export function filterContacts(people: readonly ContactSummary[], query: string,
             person.tags.some((tag) => tag.toLowerCase().includes(keyword)) ||
             Boolean(person.kinshipMembers?.some((k) =>
                 k.name.toLowerCase().includes(keyword) || (k.relationLabel ?? "").toLowerCase().includes(keyword))) ||
+            Boolean(person.lightweightOrgs?.some((org) =>
+                [org.company, org.department, org.title].filter(Boolean).some((v) => v!.toLowerCase().includes(keyword)))) ||
             (person.profile ? ["family", "work", "education", "relationship"].some((field) =>
                 (field === "relationship" ? person.profile?.relationship.state === "known" && person.profile.relationship.labels.length > 0
                     : person.profile?.affiliations.state === "known" && person.profile.affiliations.value[field as "family" | "work" | "education"].length > 0)

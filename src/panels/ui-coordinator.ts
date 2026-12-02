@@ -452,6 +452,10 @@ export const uiCoordinatorMethods = {
                     this.updateOrganizationMember(membershipId, patch, expected),
                 onRemoveOrgMembership: (membershipId: string, expected?: any) =>
                     this.removeOrganizationMember(membershipId, expected),
+                onLoadLocations: this.loadPersonLocations ? (docId: string) => this.loadPersonLocations(docId) : undefined,
+                onSaveLocations: this.savePersonLocations ? (docId: string, locations: any) => this.savePersonLocations(docId, locations) : undefined,
+                onLoadLightweightOrgs: this.loadPersonLightweightOrgs ? (docId: string) => this.loadPersonLightweightOrgs(docId) : undefined,
+                onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
                 onSaved: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {
                         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, lifecycleToken);
@@ -566,6 +570,9 @@ export const uiCoordinatorMethods = {
                     }
                     if (details.locations && (details.locations.resident || details.locations.hometown) && this.savePersonLocations) {
                         await this.savePersonLocations(person.docId, details.locations);
+                    }
+                    if (details.lightweightOrgs?.length && this.savePersonLightweightOrgs) {
+                        await this.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);
                     }
                     if (details.note?.trim()) {
                         const currentNote = await this.loadPersonNote(person.docId);

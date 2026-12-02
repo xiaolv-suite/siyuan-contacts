@@ -9,6 +9,10 @@
 
 2026-11-09 RM-001补充：人情总账读取失败、损坏及未知schema必须向上抛出；仅文件确实不存在可视作空库。统计/原生账簿导出不得catch失败并伪造零笔。此更正不改变存储形状。
 
+2026-12-02 Wave 2：
+- **人物轻量单位与职务（`custom-lvct-lightweight-orgs` + `custom-lv-lightweight-orgs-section`）**：支持在人物自身档案记录无需建立独立机构文档的轻量单位/部门/职务（`{id, company, department?, title?, kind?, updatedAt?}`），存储于人物文档 IAL（`custom-lvct-lightweight-orgs`，URI 编码 JSON）与人物 `.sy` 受控区块（`custom-lv-lightweight-orgs-section`），不新增插件自管 JSON 存储、不污染既有 `orgMemberships` 与历史文档；支持一键原子且幂等升级为正式机构（创建或匹配同名活跃正式机构、建立正式成员、清理对应轻量项）。
+- **详情页偏好持久化拓展（`view-preferences.json` schemaVersion 1）**：新增 `autoSortPopulatedSections`（布尔，默认 `true`，控制完整档案 Tab 除置顶个人备注外其余 4 组按有内容靠前/空模块沉底收纳排序）；`DetailSectionKey` 新增 `"identity" | "memory" | "social" | "assets"` 以持久化新分组折叠状态（兼容保留既有 `"advanced"` 等键）。
+
 2026-12-02 Wave 1B：
 - **SSOT 互动单写日记 + 人物页 SQL 嵌入投影（0 三路双写）**：新建互动唯一落盘当日日记 `#### 🐴 小驴记录`（历史日期无对应日记文档时安全兜底写入今日日记并显式标注 `[补记 YYYY-MM-DD]` + `custom-lv-biz-date`）；人物文档受控区 `custom-lvct-interactions` 改为挂 `{{SELECT ... ORDER BY created DESC}}` 动态 SQL 嵌入块聚合，不再抄写静态正文副本（`interaction-doc-rebuild.ts` 同时兼容人物 `.sy` 历史静态块与日记 SQL 反向重建）。`createFollowUp` 停止往到期日日记插入脱节副本，仅以人物文档原生任务块与跟进索引为真源。
 - **7 项纯 JSON 业务模块迁入人物 `.sy` 受控区**：`cadences`（`custom-lv-cadence-section`）、`itineraries`（`custom-lv-itineraries-section`）、`lifecycleStage`（`custom-lv-lifecycle-section`）、`aliases`（`custom-lv-aliases-section`）、`relationshipLabels`（`custom-lv-rel-labels-section`）、`reminderDismissals`（`custom-lv-dismissals-section`）、`registry`（`custom-lv-registry-section`）支持一键迁入人物 `.sy` 受控区块，保留 30 天 `.migrated.bak` SHA-256 快照、旧 JSON 与 `.sy` 双读兼容、受控区手改哈希熔断保护，并输出迁移前后模块级对账摘要。

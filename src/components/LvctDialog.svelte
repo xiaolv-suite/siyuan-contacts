@@ -5,6 +5,7 @@
     import { createCloseScope } from "./close-guard";
     import { getFocusableElements } from "../shared/focusable-elements";
     import { acquireModalBodyClass } from "../shared/modal-host";
+    import { dialogEscapeScope } from "../libs/dialog-escape-scope";
     import {
         applyResizeDelta,
         clampDialogSize,
@@ -205,6 +206,14 @@
         if (activePanel && activePanel !== panel) return;
         if (hasHigherBlockingOverlay()) return;
         if (event.key === "Escape") {
+            const targetEl = event.target instanceof HTMLElement ? event.target : null;
+            const closeScope = targetEl ? dialogEscapeScope(targetEl) : undefined;
+            if (closeScope) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeScope();
+                return;
+            }
             event.preventDefault();
             event.stopPropagation();
             if (maximized && detectDesktop()) {

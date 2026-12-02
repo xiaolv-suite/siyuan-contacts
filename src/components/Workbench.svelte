@@ -20,7 +20,7 @@
     import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
     import { subscribeDataChangedDebounced, subscribePersonNavigation, subscribeWorkbenchNavigation } from "../libs/data-events";
-    import { lvLaunchpad } from "../libs/lv-notice-kit";
+    import { lvLaunchpad, lvTicker } from "../libs/lv-notice-kit";
     import { isNavigationDocId, personReturnContext, resolveNavigationPerson } from "../domain/navigation";
     import type { PersonReturnContext } from "../domain/navigation";
     import StatusNotice from "./StatusNotice.svelte";
@@ -113,15 +113,19 @@
             ],
     );
 
+    let homeDateTick = $state(0);
+
     const viewMeta: Record<ViewId, { title: string; subtitle: string }> = $derived.by(() => {
         // Read `messages` in this derived computation so a supplied locale is
         // reflected in the page heading as well as in the sidebar labels.
+        homeDateTick;
         const localized = messages;
         const t = (key: string, fallback: string) => translateText(localized, key, fallback);
+        const today = new Date().toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
         return {
             // The page heading names the workspace section; the dashboard keeps
             // its more conversational greeting inside the content area.
-            home: { title: t("navHome", "首页"), subtitle: t("dashHomeSubtitle", "把记忆变成下一步；每条提醒都说明出现原因") },
+            home: { title: t("navHome", "首页"), subtitle: `${today} · ${t("dashHomeSubtitle", "把记忆变成下一步；每条提醒都说明出现原因")}` },
             people: { title: t("navPeople", "联系人"), subtitle: t("peopleSubtitle", "管理你的联系人与资料") },
             graph: { title: t("navGraph", "关系图谱"), subtitle: t("graphPageSubtitle", "只呈现当前范围内有来源的连接；没有连线不能证明两人没有关系") },
             orgs: { title: t("navOrganizations", "组织"), subtitle: t("orgsSubtitle", "公司与学校等归属维度") },
@@ -770,6 +774,10 @@
                 ro?.disconnect();
             };
         }
+        const syncHomeDate = () => { homeDateTick += 1; };
+        const offDateCross = lvTicker.onDateCross("lvct-wb-date", syncHomeDate);
+        const onVisDate = () => { if (!document.hidden) syncHomeDate(); };
+        document.addEventListener("visibilitychange", onVisDate);
         void preferenceRequests.load().catch(() => {});
         const unsubscribe = subscribeDataChangedDebounced((change) => {
             if (!lifecycleToken.isAlive()) return;
@@ -795,6 +803,8 @@
             }
         }, { invalidate: () => { invalidateRoster(); preferenceRequests.invalidate(); }, token: lifecycleToken });
         return () => {
+            offDateCross();
+            document.removeEventListener("visibilitychange", onVisDate);
             if (suppressTimer && typeof window !== "undefined") window.clearTimeout(suppressTimer);
             hostDialog?.classList.remove("lvct-dialog-host--workbench");
             hostContainer?.classList.remove("lvct-dialog--workbench");
@@ -1036,6 +1046,9 @@
                         if (details.locations && (details.locations.resident || details.locations.hometown) && facade.savePersonLocations) {
                             await facade.savePersonLocations(person.docId, details.locations);
                         }
+                        if (details.lightweightOrgs && details.lightweightOrgs.length > 0 && facade.savePersonLightweightOrgs) {
+                            await facade.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);
+                        }
                         if (details.note.trim()) {
                             const currentNote = await facade.loadPersonNote(person.docId);
                             if (currentNote !== details.note.trim()) await facade.savePersonNote(person.docId, details.note.trim(), currentNote);
@@ -1163,6 +1176,9 @@
             onSaveRelationshipLabels={facade.savePersonRelationshipLabels ? (docId, selfDocId, labels, expected) => facade.savePersonRelationshipLabels(docId, selfDocId, labels, expected) : undefined}
             onLoadOrgMemberships={(docId) => facade.listPersonOrgMemberships(docId)}
             onLoadCommonOrgs={(docId) => facade.listCommonOrgBackground(docId)}
+            onLoadLightweightOrgs={facade.loadPersonLightweightOrgs ? (docId) => facade.loadPersonLightweightOrgs!(docId) : undefined}
+            onSaveLightweightOrgs={facade.savePersonLightweightOrgs ? (docId, items) => facade.savePersonLightweightOrgs!(docId, items) : undefined}
+            onUpgradeLightweightOrg={facade.upgradeLightweightOrgToFormal ? (docId, id) => facade.upgradeLightweightOrgToFormal!(docId, id) : undefined}
             onOpenOrgManager={() => void openOrganization()}
             onCreateOrganization={openCreateOrganizationForContact}
             onOpenOrganization={(docId) => void openOrganization(docId)}

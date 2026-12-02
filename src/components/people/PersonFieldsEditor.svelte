@@ -15,12 +15,13 @@
     import { copyPlainText } from "../../shared/clipboard";
     import { useCloseGuard } from "../close-guard";
 
-    let { personDocId, revision = 0, onLoad, onSave, onOpenDocument }: {
+    let { personDocId, revision = 0, onLoad, onSave, onOpenDocument, onCountChange }: {
         personDocId: string;
         revision?: number;
         onLoad: (docId: string) => Promise<PersonFieldsState>;
         onSave: (docId: string, snapshot: PersonFieldsSnapshot, expected: PersonFieldsState) => Promise<PersonFieldsState>;
         onOpenDocument?: () => void;
+        onCountChange?: (count: number) => void;
     } = $props();
 
     let baseline: PersonFieldsState | null = $state(null);
@@ -157,6 +158,7 @@
             draft = copyItems(loaded.snapshot.items);
             editing = false;
             externalChanged = false;
+            onCountChange?.(loaded.snapshot.items.filter((i) => i.kind === "entry").length);
         } catch (error) {
             if (!current(docId, request, edit)) return;
             // 读取失败时保留上次确认值，但不允许以它继续编辑或保存。
@@ -371,6 +373,7 @@
             pendingDeleteId = "";
             statusText = "补充资料已保存";
             externalChanged = false;
+            onCountChange?.(saved.snapshot.items.filter((i) => i.kind === "entry").length);
         } catch (error) {
             if (current(docId, request, edit)) errorText = requestErrorMessage(error);
             if (rethrow) throw error;

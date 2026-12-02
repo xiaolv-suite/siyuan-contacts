@@ -47,6 +47,7 @@
 {:else}
 <svg
     class="lvct-icon {className}"
+    fill="currentColor"
     aria-hidden={title ? undefined : "true"}
     aria-label={title || undefined}
     style="width: {size}px; height: {size}px; min-width: {size}px; min-height: {size}px; {style}"

@@ -109,6 +109,8 @@ export interface ContactSummary {
     address?: string;
     /** 结构化常住地与籍贯（由文档 IAL custom-lv-locations 批量投影） */
     locations?: ContactLocations;
+    /** 轻量单位与职务（无需新建独立机构文档，由文档 IAL custom-lvct-lightweight-orgs 批量投影） */
+    lightweightOrgs?: import("./lightweight-org.ts").LightweightAffiliation[];
     /** 家庭与亲属成员投影（用于全要素搜索与亲属关联命中提示） */
     kinshipMembers?: Array<{
         name: string;

@@ -17,6 +17,7 @@ import { loadSelfIdentityBound } from "../data/self-identity";
 import { normalizeChannels, type ContactChannel } from "../domain/person-channels";
 import { parseContactLocationsAttr, type ContactLocations } from "../domain/china-regions";
 import { LUNAR_BIRTHDAY_ATTR, parseLunarBirthdayAttr } from "../domain/person";
+import { LIGHTWEIGHT_ORGS_ATTR, parseLightweightOrgsAttr, type LightweightAffiliation } from "../domain/lightweight-org";
 
 let cache: RosterEntry | null = null;
 let cacheKey: string | null = null;
@@ -33,6 +34,7 @@ interface DocIalProjection {
     channels?: ContactChannel[];
     locations?: ContactLocations;
     lunarBirthday?: { birthday: string; lunarLeap: boolean };
+    lightweightOrgs?: LightweightAffiliation[];
 }
 
 function extractLocationsIalValue(ial: string): string | undefined {
@@ -79,12 +81,19 @@ function parseLocationsAndChannelsFromRows(
                 entry.lunarBirthday = parsedLunar;
             }
         }
+        const lwMatch = ial.match(new RegExp(`(?:^|[\\s{:])${LIGHTWEIGHT_ORGS_ATTR}="([^"]*)"`));
+        if (lwMatch?.[1]) {
+            const parsedLw = parseLightweightOrgsAttr(lwMatch[1]);
+            if (parsedLw.length > 0) {
+                entry.lightweightOrgs = parsedLw;
+            }
+        }
         targetMap.set(r.id, entry);
     }
 }
 
 function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection | undefined): ContactSummary {
-    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday)) return person;
+    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday && !extra.lightweightOrgs)) return person;
     const lunarOverride = extra.lunarBirthday && (person.isLunar || !person.birthday)
         ? {
             birthday: extra.lunarBirthday.birthday,
@@ -96,6 +105,7 @@ function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection |
         ...person,
         ...(extra.channels ? { channels: extra.channels } : {}),
         ...(extra.locations ? { locations: extra.locations } : {}),
+        ...(extra.lightweightOrgs ? { lightweightOrgs: extra.lightweightOrgs } : {}),
         ...lunarOverride,
     };
 }
@@ -112,7 +122,7 @@ export async function enrichContactLocationsAndChannels(
             const batch = docIds.slice(i, i + 500);
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%')`,
+                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%')`,
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);
         }
@@ -130,7 +140,7 @@ export function createContactLocationsAndChannelsProjection(): (people: ContactS
         const map = new Map<string, DocIalProjection>();
         try {
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%') LIMIT 5000`,
+                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%') LIMIT 5000`,
             );
             parseLocationsAndChannelsFromRows(rows, map);
         } catch {

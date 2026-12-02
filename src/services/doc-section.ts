@@ -52,6 +52,7 @@ import {
     RELATIONSHIP_LABELS_SECTION_ATTR,
     REMINDER_DISMISSALS_SECTION_ATTR,
     REGISTRY_SECTION_ATTR,
+    LIGHTWEIGHT_ORGS_SECTION_ATTR,
     profileSectionMarkdown,
     interactionSectionMarkdown,
     interactionSqlEmbedSectionMarkdown,
@@ -86,9 +87,12 @@ import {
     parseReminderDismissalsSectionMarkdown,
     registrySectionMarkdown,
     parseRegistrySectionMarkdown,
+    lightweightOrgsSectionMarkdown,
+    parseLightweightOrgsSectionMarkdown,
     type PersonFactItem,
     type ProfileSectionDetails,
 } from "../domain/doc-section.ts";
+import type { LightweightAffiliation } from "../domain/lightweight-org.ts";
 import type { ContactChannel } from "../domain/person-channels.ts";
 import type { PersonSocialPreferenceItem } from "../domain/social-preferences.ts";
 import type { PersonPromiseItem } from "../domain/promises.ts";
@@ -122,6 +126,7 @@ export {
     RELATIONSHIP_LABELS_SECTION_ATTR,
     REMINDER_DISMISSALS_SECTION_ATTR,
     REGISTRY_SECTION_ATTR,
+    LIGHTWEIGHT_ORGS_SECTION_ATTR,
     profileSectionMarkdown,
     interactionSectionMarkdown,
     interactionSqlEmbedSectionMarkdown,
@@ -156,6 +161,8 @@ export {
     parseReminderDismissalsSectionMarkdown,
     registrySectionMarkdown,
     parseRegistrySectionMarkdown,
+    lightweightOrgsSectionMarkdown,
+    parseLightweightOrgsSectionMarkdown,
     type PersonFactItem,
 };
 
@@ -1057,6 +1064,45 @@ export async function loadPersonRegistryDualRead(plugin: Plugin, personDocId: st
     return loadRegistryFromDoc(personDocId);
 }
 
+export async function syncLightweightOrgsDocSectionUnlocked(
+    personDocId: string,
+    items: readonly LightweightAffiliation[],
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    try {
+        const existing = await readMarkedBlocks(personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR);
+        const markdown = lightweightOrgsSectionMarkdown(items);
+        if (existing.length === 0 && !markdown) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        await options.onIntent?.(markdown);
+        await writeManagedSectionGuarded(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, "轻量单位与职务", markdown, existing);
+    } catch (err) {
+        if (options.strict) throw err;
+        console.warn("[LvContacts] 轻量单位与职务同步到正文未完成", err);
+    }
+}
+
+export async function syncLightweightOrgsDocSection(
+    personDocId: string,
+    items: readonly LightweightAffiliation[],
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+): Promise<void> {
+    if (!personDocId) return;
+    return withDocLock(personDocId, () => syncLightweightOrgsDocSectionUnlocked(personDocId, items, options));
+}
+
+export async function loadLightweightOrgsFromDoc(personDocId: string): Promise<LightweightAffiliation[]> {
+    if (!personDocId) return [];
+    try {
+        const blocks = await readMarkedBlocks(personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR);
+        if (blocks.length === 0) return [];
+        return parseLightweightOrgsSectionMarkdown(contentWithoutIal(blocks[0].markdown));
+    } catch {
+        return [];
+    }
+}
+
 /** 读取人物文档中的谈资与关键事实（读取异常或存在多个受控块时显式抛错，禁止静默返回空数组导致后续写入覆盖） */
 export async function loadPersonFactsFromDoc(personDocId: string): Promise<PersonFactItem[]> {
     if (!personDocId) return [];
@@ -1139,6 +1185,7 @@ export async function syncFullPersonDocument(plugin: Plugin, person: ContactSumm
             safeRun(() => syncRelationshipLabelsDocSectionUnlocked(plugin, person.docId, { strict: true })),
             safeRun(() => syncReminderDismissalsDocSectionUnlocked(plugin, person.docId, { strict: true })),
             safeRun(() => syncRegistryDocSectionUnlocked(plugin, person.docId, { strict: true })),
+            safeRun(() => syncLightweightOrgsDocSectionUnlocked(person.docId, person.lightweightOrgs || [], { strict: true, plugin })),
         ]);
     });
 }

@@ -16,7 +16,7 @@
     import { formatPreMeetingRedlineSummary, type ContactPreMeetingDossier } from "../../domain/pre-meeting-hub.ts";
     import { onDestroy, onMount, untrack } from "svelte";
     import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Phone, FileText, ExternalLink, Sparkles, Map as MapIcon, List } from "@lucide/svelte";
-    import OfflineContactsMap from "./OfflineContactsMap.svelte";
+    import OfflineContactsMapLoader from "./OfflineContactsMapLoader.svelte";
     import { syncCityTopicDocument, createTripItineraryDoc } from "../../services/city-topic";
     import { safeDocTitleFromHPath } from "../../libs/lv-notice-kit";
     import { requestErrorMessage } from "../../shared/error-presenter";
@@ -348,7 +348,7 @@
     </div>
 
     {#if explorerMode === "map"}
-        <OfflineContactsMap
+        <OfflineContactsMapLoader
             {contacts}
             {settings}
             {isMobile}

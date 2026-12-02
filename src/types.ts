@@ -74,6 +74,10 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 联系人实体名片照片：保存至思源文档属性 custom-lvct-business-card */
     savePersonBusinessCard?(personDocId: string, cardDataUrl: string): Promise<void>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
+    /** 人物轻量单位与职务：无需新建独立机构文档，存人物文档 IAL 与受控区 */
+    loadPersonLightweightOrgs?(personDocId: string): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
+    savePersonLightweightOrgs?(personDocId: string, items: readonly import("./domain/lightweight-org").LightweightAffiliation[]): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
+    upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("./services/lightweight-org").UpgradeLightweightOrgResult>;
     syncPersonDocument?(person: ContactSummary): Promise<void>;
     backfillDataSovereignty?(options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }>;
     /** 老数据一键迁入「一人一档」思源文档（Dry-Run 预检 / 分批幂等执行 / 30 天备份回滚） */

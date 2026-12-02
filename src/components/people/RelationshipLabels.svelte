@@ -7,11 +7,12 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { lvNotify } from "../../libs/lv-notice-kit";
 
-    let { personDocId, revision = 0, onLoad, onSave, onChanged }: {
+    let { personDocId, revision = 0, onLoad, onSave, onChanged, onCountChange }: {
         personDocId: string; revision?: number;
         onLoad: (personDocId: string) => Promise<RelationshipLabelEditorState>;
         onSave: (personDocId: string, selfDocId: string, labels: string[], expected: PersonRelationshipLabels | null) => Promise<PersonRelationshipLabels>;
         onChanged: () => void;
+        onCountChange?: (count: number) => void;
     } = $props();
     let snapshot: RelationshipLabelEditorState | null = $state(null);
     let draft = $state("");
@@ -39,9 +40,10 @@
             if (preserve) {
                 const desired = draft.split(/[、,，\n]/).map((label) => label.trim()).filter(Boolean);
                 if (next.selfDocId === snapshot?.selfDocId && JSON.stringify(next.record?.labels ?? []) === JSON.stringify(desired)) {
-                    unknown = false;
                     snapshot = next;
                     draft = (next.record?.labels ?? []).join("、");
+                    unknown = false;
+                    onCountChange?.(next.record?.labels?.length ?? 0);
                     message = "称谓保存已通过重新读取核实";
                     onChanged();
                 } else message = "当前值未匹配原请求，未自动重发；请核对本人参照和当前值，取消草稿后可重新编辑。";
@@ -49,6 +51,7 @@
                 snapshot = next;
                 draft = (next.record?.labels ?? []).join("、");
                 unknown = false;
+                onCountChange?.(next.record?.labels?.length ?? 0);
             }
         } catch (error) {
             if (alive && generation === request) readError = requestErrorMessage(error);
@@ -80,6 +83,7 @@
             if (!alive || generation !== request || docId !== personDocId) return;
             snapshot = { selfDocId: record.selfDocId, record };
             draft = record.labels.join("、");
+            onCountChange?.(record.labels.length);
             message = "称谓已保存并核实";
             lvNotify.inline(saveButtonElement, "称谓已保存并核实", true);
             onChanged();

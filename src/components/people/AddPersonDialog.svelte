@@ -16,6 +16,10 @@
     import type { ContactLocation } from "../../domain/china-regions";
     import type { Person } from "../../domain/region";
     import OrgMultiSelect from "../org/OrgMultiSelect.svelte";
+    import OrgComboBox from "../org/OrgComboBox.svelte";
+    import LightweightOrgMetaFields from "../org/LightweightOrgMetaFields.svelte";
+    import { newLightweightAffiliationId, type LightweightAffiliation } from "../../domain/lightweight-org";
+    import type { OrgAffiliationKind } from "../../domain/org-membership";
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
     import { ClipboardPaste } from "@lucide/svelte";
     import type { ContactExtendedDraft, ContactOrgAffiliationDraft } from "../../domain/contact-create";
@@ -108,12 +112,22 @@
     let note = $state("");
     let residentLocation = $state<ContactLocation | undefined>(undefined);
     let hometownLocation = $state<ContactLocation | undefined>(undefined);
+    let quickUnitCompany = $state("");
+    let quickUnitFormalDocId = $state("");
+    let quickUnitDept = $state("");
+    let quickUnitTitle = $state("");
+    let quickUnitKind = $state<OrgAffiliationKind>("work");
     let loadedPeople = $state<readonly Person[]>([]);
     const regionUsagePeople = $derived(people.length > 0 ? people : loadedPeople);
     onMount(() => {
         if (people.length === 0 && onLoadPeople) {
             void onLoadPeople().then((list) => {
                 if (alive && Array.isArray(list)) loadedPeople = list;
+            }).catch(() => {});
+        }
+        if (onLoadOrgCandidates && orgCandidates.length === 0) {
+            void onLoadOrgCandidates().then((candidates) => {
+                if (alive) orgCandidates = candidates;
             }).catch(() => {});
         }
     });
@@ -249,14 +263,45 @@
         const tags = tagsText.split(/[，,、\s]+/).map((tag) => tag.trim()).filter((tag) => tag.length > 0);
         running = true;
         try {
-            const firstOrg = orgAffiliations.find((entry) => entry.orgDocId) ?? emptyOrgAffiliation();
+            const mergedMemberships = orgAffiliations.filter((entry) => entry.orgDocId).map((entry) => ({ ...entry }));
+            const trimmedUnit = quickUnitCompany.trim();
+            let lightweightOrgs: LightweightAffiliation[] | undefined;
+            if (trimmedUnit) {
+                if (quickUnitFormalDocId) {
+                    if (!mergedMemberships.some((entry) => entry.orgDocId === quickUnitFormalDocId && entry.orgStatus === "active")) {
+                        const matchedOrg = orgCandidates.find((org) => org.docId === quickUnitFormalDocId);
+                        mergedMemberships.unshift({
+                            orgDocId: quickUnitFormalDocId,
+                            orgDepartment: quickUnitDept.trim(),
+                            orgTitle: quickUnitTitle.trim(),
+                            orgJoinedOn: "",
+                            orgLeftOn: "",
+                            orgStatus: matchedOrg?.archived ? "former" : "active",
+                            orgStatusLabel: "",
+                            orgAffiliationKind: matchedOrg?.name.trim() === "家庭" ? "family" : quickUnitKind,
+                            orgNote: "",
+                        });
+                    }
+                } else {
+                    lightweightOrgs = [{
+                        id: newLightweightAffiliationId(),
+                        company: trimmedUnit,
+                        ...(quickUnitDept.trim() ? { department: quickUnitDept.trim() } : {}),
+                        ...(quickUnitTitle.trim() ? { title: quickUnitTitle.trim() } : {}),
+                        kind: quickUnitKind,
+                        updatedAt: Date.now(),
+                    }];
+                }
+            }
+            const firstOrg = mergedMemberships.find((entry) => entry.orgDocId) ?? emptyOrgAffiliation();
             const locations = (residentLocation || hometownLocation)
                 ? { ...(residentLocation ? { resident: residentLocation } : {}), ...(hometownLocation ? { hometown: hometownLocation } : {}) }
                 : undefined;
-            const extendedDetails = { orgMemberships: orgAffiliations.filter((entry) => entry.orgDocId).map((entry) => ({ ...entry })),
+            const extendedDetails: ContactExtendedDraft = { orgMemberships: mergedMemberships,
                 orgDocId: firstOrg.orgDocId, orgDepartment: firstOrg.orgDepartment, orgTitle: firstOrg.orgTitle,
                 orgJoinedOn: firstOrg.orgJoinedOn, orgAffiliationKind: firstOrg.orgAffiliationKind, aliases, relationshipLabels, note,
-                ...(locations ? { locations } : {}) };
+                ...(locations ? { locations } : {}),
+                ...(lightweightOrgs ? { lightweightOrgs } : {}) };
             const affiliationErrors = validateContactExtendedDraft(extendedDetails);
             if (affiliationErrors.length) {
                 expandedOrgDetails = Object.fromEntries(orgAffiliationKeys.map((key) => [key, true]));
@@ -404,13 +449,14 @@
         if (relationshipLabels.trim()) changes.push("与我的关系称谓已填写");
         if (aliases.trim()) changes.push("别名/称呼已填写");
         if (residentLocation || hometownLocation) changes.push("常住地/籍贯已填写");
+        if (quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim()) changes.push("单位与职务已填写");
         if (note.trim()) changes.push("人物备注已填写");
         return changes;
     }
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
-        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation)),
+        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: persist,
     };
@@ -511,6 +557,34 @@
             <input class="b3-text-field fn__block" type="text" bind:value={tagsText} placeholder={text("formTagsPlaceholder", "球友 重点")} />
         </label>
     </div>
+    {#if extendedSupported}
+        <div class="lvct-add-person__quick-org">
+            <label class="lvct-form__item">
+                <span>单位 / 机构（选填，选已有机构或直接输入）</span>
+                <OrgComboBox
+                    formalOrgs={orgCandidates}
+                    people={regionUsagePeople as any}
+                    value={quickUnitCompany}
+                    selectedFormalDocId={quickUnitFormalDocId}
+                    disabled={running || creatingOrganization}
+                    onCreateFormal={onCreateOrganization ? (name) => void createOrganizationFromContact(name).then(() => {
+                        const created = orgCandidates.find((c) => c.name.trim() === name.trim());
+                        if (created) {
+                            quickUnitCompany = created.name;
+                            quickUnitFormalDocId = created.docId;
+                        }
+                    }) : undefined}
+                    onChange={(sel) => {
+                        quickUnitCompany = sel.company;
+                        quickUnitFormalDocId = sel.formalOrgDocId;
+                    }}
+                />
+            </label>
+            {#if quickUnitCompany.trim()}
+                <LightweightOrgMetaFields showKind={false} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running} />
+            {/if}
+        </div>
+    {/if}
     </fieldset>
     {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
 

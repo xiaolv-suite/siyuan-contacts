@@ -5,7 +5,7 @@
  * 非法日期串视为该侧不限制。「从未联系」与日期范围同时启用时按 AND 语义为空集（互相矛盾的条件）。
  */
 import type { ContactSummary } from "./person";
-import { matchesProfileFilters } from "./people-profiles.ts";
+import { matchesContactProfileFilters } from "./people-profiles.ts";
 import { isValidDateKey } from "./followups.ts";
 import { filterPeopleByRegion, filterPeopleByHometownRegion } from "./region.ts";
 
@@ -126,7 +126,7 @@ export function applyPeopleFilters(
             : filterPeopleByRegion(people, filter.region))
         : people;
     return regionFiltered.filter((person) => {
-        if (!matchesProfileFilters(person.profile, filter)) return false;
+        if (!matchesContactProfileFilters(person, filter)) return false;
         if (filter.profileGap && !hasProfileGap(person, filter.profileGap)) return false;
         if (filter.lifecycleStage) {
             const stage = lifecycleStages?.[person.docId] || "acquaintance";

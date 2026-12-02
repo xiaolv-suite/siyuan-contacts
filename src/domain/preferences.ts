@@ -71,7 +71,7 @@ export const THEME_SCHEMES: readonly ThemeSchemeMeta[] = [
     },
 ] as const;
 
-/** 人物详情可选折叠区块键值（E-14） */
+/** 人物详情可选折叠区块键值（E-14 & Wave 2 完整档案 4 分组） */
 export type DetailSectionKey =
     | "topics"
     | "projects"
@@ -82,7 +82,11 @@ export type DetailSectionKey =
     | "followUps"
     | "exchanges"
     | "facts"
-    | "advanced";
+    | "advanced"
+    | "identity"
+    | "memory"
+    | "social"
+    | "assets";
 
 export const DETAIL_SECTION_KEYS: readonly DetailSectionKey[] = [
     "topics",
@@ -95,6 +99,10 @@ export const DETAIL_SECTION_KEYS: readonly DetailSectionKey[] = [
     "exchanges",
     "facts",
     "advanced",
+    "identity",
+    "memory",
+    "social",
+    "assets",
 ] as const;
 
 export type DetailCollapsedSections = Partial<Record<DetailSectionKey, boolean>>;
@@ -166,12 +174,16 @@ export interface ViewPreferences {
     readonly reminderGraceDays: number;
     /** 新用户首页快速开始引导是否已关闭。 */
     readonly onboardingDismissed: boolean;
+    /** 首页「统计、生日和待联系提醒已排除本人」提示条是否已关闭。 */
+    readonly selfExcludedNoticeDismissed: boolean;
     /** 工作台左上角品牌头像文字；仅影响品牌标记，不改变联系人头像。 */
     readonly brandAvatar: string;
     /** 工作台左上角品牌头像图片；仅接受受限 data URL，空串表示使用文字头像。 */
     readonly brandAvatarImage: string;
     /** 人物详情各区块的折叠偏好（E-14）：true 表示折叠，缺省或 false 表示展开 */
     readonly detailCollapsedSections: DetailCollapsedSections;
+    /** 人物详情「完整档案」页签：是否自动将有内容模块排前、0 内容空模块沉底收纳（默认 true） */
+    readonly autoSortPopulatedSections: boolean;
     /** 星标常用联系人文档 ID 列表（收藏置顶） */
     readonly starredDocIds: readonly string[];
     /** 主题色彩风格偏好 */
@@ -203,9 +215,11 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     summaryDismissedOn: "",
     reminderGraceDays: 14,
     onboardingDismissed: false,
+    selfExcludedNoticeDismissed: false,
     brandAvatar: "驴",
     brandAvatarImage: "",
     detailCollapsedSections: {},
+    autoSortPopulatedSections: true,
     starredDocIds: [],
     themeScheme: "cognac",
     privacyShieldEnabled: false,
@@ -303,11 +317,17 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
         onboardingDismissed: typeof record.onboardingDismissed === "boolean"
             ? record.onboardingDismissed
             : DEFAULT_VIEW_PREFERENCES.onboardingDismissed,
+        selfExcludedNoticeDismissed: typeof record.selfExcludedNoticeDismissed === "boolean"
+            ? record.selfExcludedNoticeDismissed
+            : DEFAULT_VIEW_PREFERENCES.selfExcludedNoticeDismissed,
         brandAvatar: normalizeBrandAvatarText(record.brandAvatar),
         brandAvatarImage: isValidBrandAvatarImage(record.brandAvatarImage) ? record.brandAvatarImage as string : "",
         detailCollapsedSections: record.detailCollapsedSections === undefined
             ? DEFAULT_VIEW_PREFERENCES.detailCollapsedSections
             : normalizeDetailCollapsedSections(record.detailCollapsedSections),
+        autoSortPopulatedSections: typeof record.autoSortPopulatedSections === "boolean"
+            ? record.autoSortPopulatedSections
+            : DEFAULT_VIEW_PREFERENCES.autoSortPopulatedSections,
         starredDocIds: normalizeStarredDocIds(record.starredDocIds),
         themeScheme: isThemeScheme(record.themeScheme) ? record.themeScheme : DEFAULT_VIEW_PREFERENCES.themeScheme,
         privacyShieldEnabled: typeof record.privacyShieldEnabled === "boolean" ? record.privacyShieldEnabled : DEFAULT_VIEW_PREFERENCES.privacyShieldEnabled,

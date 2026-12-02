@@ -23,6 +23,13 @@ import { getStageMeta, type PersonLifecycleRecord, type RelationshipStageKey, ty
 import type { PersonAlias } from "./alias-core.ts";
 import type { PersonRelationshipLabels } from "./person-relationship-labels.ts";
 import type { ReminderDismissal, ReminderKind } from "./reminder-dismissals.ts";
+import {
+    LIGHTWEIGHT_ORGS_SECTION_ATTR,
+    formatLightweightAffiliation,
+    normalizeLightweightAffiliations,
+    type LightweightAffiliation,
+} from "./lightweight-org.ts";
+import { isOrgAffiliationKind, type OrgAffiliationKind } from "./org-membership.ts";
 
 export const RELATED_SECTION_ATTR = "custom-lvct-related";
 export const INTERACTIONS_SECTION_ATTR = "custom-lvct-interactions";
@@ -45,6 +52,7 @@ export const ALIASES_SECTION_ATTR = "custom-lv-aliases-section";
 export const RELATIONSHIP_LABELS_SECTION_ATTR = "custom-lv-rel-labels-section";
 export const REMINDER_DISMISSALS_SECTION_ATTR = "custom-lv-dismissals-section";
 export const REGISTRY_SECTION_ATTR = "custom-lv-registry-section";
+export { LIGHTWEIGHT_ORGS_SECTION_ATTR };
 
 export type FactCategory = "quote" | "preference" | "background" | "fact";
 
@@ -105,10 +113,35 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
         const edu = profileText(person.profile, "education");
         const fam = profileText(person.profile, "family");
         const rel = profileText(person.profile, "relationship");
-        if (work && work !== "—") lines.push(`- **工作单位**：${work}`);
-        if (edu && edu !== "—") lines.push(`- **学校**：${edu}`);
+        const lwWork = (person.lightweightOrgs ?? [])
+            .filter((item) => !item.kind || item.kind === "work" || item.kind === "unspecified")
+            .map((item) => formatLightweightAffiliation(item))
+            .filter(Boolean)
+            .join("；");
+        const lwEdu = (person.lightweightOrgs ?? [])
+            .filter((item) => item.kind === "education")
+            .map((item) => formatLightweightAffiliation(item))
+            .filter(Boolean)
+            .join("；");
+        const workCombined = [work && work !== "—" && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实" ? work : "", lwWork].filter(Boolean).join("；");
+        const eduCombined = [edu && edu !== "—" && edu !== "未填写" && edu !== "尚未核实" && edu !== "组织归属尚未核实" ? edu : "", lwEdu].filter(Boolean).join("；");
+        if (workCombined) lines.push(`- **工作单位**：${workCombined}`);
+        if (eduCombined) lines.push(`- **学校**：${eduCombined}`);
         if (fam && fam !== "—") lines.push(`- **家庭**：${fam}`);
         if (rel && rel !== "—") lines.push(`- **与我的关系**：${rel}`);
+    } else if (person.lightweightOrgs && person.lightweightOrgs.length > 0) {
+        const lwWork = person.lightweightOrgs
+            .filter((item) => !item.kind || item.kind === "work" || item.kind === "unspecified")
+            .map((item) => formatLightweightAffiliation(item))
+            .filter(Boolean)
+            .join("；");
+        const lwEdu = person.lightweightOrgs
+            .filter((item) => item.kind === "education")
+            .map((item) => formatLightweightAffiliation(item))
+            .filter(Boolean)
+            .join("；");
+        if (lwWork) lines.push(`- **工作单位**：${lwWork}`);
+        if (lwEdu) lines.push(`- **学校**：${lwEdu}`);
     }
     if (details?.origin) {
         const parts: string[] = [];
@@ -1045,5 +1078,80 @@ export function parseRegistrySectionMarkdown(markdown: string): string | null {
     if (!markdown) return null;
     const m = markdown.match(/\*\*收编日期\*\*[：:]\s*(\d{4}-\d{2}-\d{2})/);
     return m ? m[1] : null;
+}
+
+const LIGHTWEIGHT_KIND_LABELS: Record<OrgAffiliationKind, string> = {
+    work: "工作单位",
+    education: "学校",
+    family: "家庭",
+    unspecified: "其他单位",
+};
+
+const LIGHTWEIGHT_LABEL_TO_KIND: Record<string, OrgAffiliationKind> = {
+    工作单位: "work",
+    学校: "education",
+    家庭: "family",
+    其他单位: "unspecified",
+};
+
+/** 8. 轻量单位与职务（custom-lv-lightweight-orgs-section） */
+export function lightweightOrgsSectionMarkdown(items: readonly LightweightAffiliation[]): string {
+    const normalized = normalizeLightweightAffiliations(items);
+    if (normalized.length === 0) return "";
+    const lines = ["## 🏢 单位与职务（轻量记录）", ""];
+    for (const item of normalized) {
+        const kind: OrgAffiliationKind = item.kind ?? "work";
+        const kindLabel = LIGHTWEIGHT_KIND_LABELS[kind];
+        let suffix = "";
+        if (item.department && item.title) suffix = `（${cleanMarkdownLine(item.department)} · ${cleanMarkdownLine(item.title)}）`;
+        else if (item.department) suffix = `（部门：${cleanMarkdownLine(item.department)}）`;
+        else if (item.title) suffix = `（${cleanMarkdownLine(item.title)}）`;
+        lines.push(`- **${kindLabel}**：${cleanMarkdownLine(item.company)}${suffix} <!-- id:${item.id} kind:${kind} -->`);
+    }
+    return lines.join("\n");
+}
+
+export function parseLightweightOrgsSectionMarkdown(markdown: string): LightweightAffiliation[] {
+    if (!markdown) return [];
+    const out: LightweightAffiliation[] = [];
+    for (const rawLine of markdown.split(/\r?\n/)) {
+        const trimmed = rawLine.trim();
+        if (!trimmed.startsWith("- ")) continue;
+        const metaMatch = trimmed.match(/<!--\s*id:([a-zA-Z0-9_-]+)(?:\s+kind:([a-z]+))?\s*-->/);
+        const clean = trimmed.replace(/<!--\s*id:[^>]*-->/, "").slice(2).trim();
+        const match = clean.match(/^\*\*(.*?)\*\*[：:]\s*(.*?)$/);
+        if (!match) continue;
+        const label = match[1].trim();
+        let body = match[2].trim();
+        let department = "";
+        let title = "";
+        const parenMatch = body.match(/^(.*?)（([^（）]+)）$/);
+        if (parenMatch) {
+            body = parenMatch[1].trim();
+            const inner = parenMatch[2].trim();
+            if (inner.startsWith("部门：") || inner.startsWith("部门:")) {
+                department = inner.slice(3).trim();
+            } else {
+                const parts = inner.split(" · ").map((s) => s.trim()).filter(Boolean);
+                if (parts.length >= 2) {
+                    department = parts[0];
+                    title = parts.slice(1).join(" · ");
+                } else if (parts.length === 1) {
+                    title = parts[0];
+                }
+            }
+        }
+        const kindRaw = metaMatch?.[2] || LIGHTWEIGHT_LABEL_TO_KIND[label] || "work";
+        const kind: OrgAffiliationKind = isOrgAffiliationKind(kindRaw) ? kindRaw : "work";
+        if (!body) continue;
+        out.push({
+            id: metaMatch?.[1] || `lworg-${out.length + 1}`,
+            company: body,
+            ...(department ? { department } : {}),
+            ...(title ? { title } : {}),
+            kind,
+        });
+    }
+    return normalizeLightweightAffiliations(out);
 }
 

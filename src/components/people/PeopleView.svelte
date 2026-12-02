@@ -6,7 +6,7 @@
     import type { ContactPage } from "../../services/contacts";
     import { filterContactSearch, findMatchedKinshipMembers } from "../../domain/contact-search";
     import { GROUP_CLEAR_OPTION, GROUP_KEEP_OPTION } from "../../domain/contact-group";
-    import { profileText } from "../../domain/people-profiles";
+    import { profileText, allContactOrgDisplay } from "../../domain/people-profiles";
     import { onDestroy, tick, untrack } from "svelte";
     // DL2 阶段3：空态吉祥物（mascot 偏好门控，关闭回退线性图标）
     import { lvMascot } from "../../libs/ui/mascots";
@@ -42,7 +42,7 @@
     import { useCloseGuard } from "../close-guard";
     import { emitDataChanged } from "../../libs/data-events";
     import { LayoutGrid, List, FolderInput, ContactRound, UserPlus, ExternalLink, Columns3, SlidersHorizontal, Bookmark, Pencil, Trash2, Calendar, Compass, Network, Star, Zap, Layers, FileSpreadsheet, Copy, Check, Sparkles, Clock, Map as MapIcon, Building2 } from "@lucide/svelte";
-    import OfflineContactsMap from "./OfflineContactsMap.svelte";
+    import OfflineContactsMapLoader from "./OfflineContactsMapLoader.svelte";
     import { computeRelationshipHealth } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/date-key.ts";
     import { resolveBatchTrashTargets } from "../../domain/trash.ts";
@@ -813,6 +813,8 @@
                 if (!focusLabel) return true;
                 if (focus.has(person.itemId)) return true;
                 if (isOrgFocus && orgFocusName) {
+                    const lwMatch = Boolean(person.lightweightOrgs?.some((o) => o.company.toLowerCase().includes(orgFocusName)));
+                    if (lwMatch) return true;
                     if (!person.profile || person.profile.affiliations.state !== "known") return false;
                     const affs = person.profile.affiliations.value;
                     const allAffs = [...(affs.family ?? []), ...(affs.work ?? []), ...(affs.education ?? []), ...(affs.unspecified ?? [])];
@@ -2903,7 +2905,7 @@
             {/if}
         </div>
     {:else if viewMode === "map"}
-        <OfflineContactsMap
+        <OfflineContactsMapLoader
             contacts={filtered}
             {groups}
             {lastDaysAgoByDocId}
@@ -3001,8 +3003,8 @@
                                     {:else if column === "wechat"}{person.wechat || "—"}
                                     {:else if column === "birthday"}{person.birthday ? formatBirthdayDisplay(person.birthday, person.isLunar, Boolean(person.lunarLeap)) : "—"}
                                     {:else if column === "recent"}{recentState !== "ready" ? "待核实" : recent[person.docId]?.localDate ?? "—"}
-                                    {:else if column === "org"}{profileText(person.profile, "work")}
-                                    {:else if column === "school"}{profileText(person.profile, "education")}
+                                    {:else if column === "org"}{allContactOrgDisplay(person, "work") || profileText(person.profile, "work")}
+                                    {:else if column === "school"}{allContactOrgDisplay(person, "education") || profileText(person.profile, "education")}
                                     {:else if column === "relationship"}{profileText(person.profile, "relationship")}
                                     {:else}{person.tags.join(" · ") || "—"}{/if}
                                 </td>

@@ -7,7 +7,9 @@
  */
 import { resolveLvAssetBase } from "./lv-notice-kit";
 
-export type ContactsChunkName = "relation-graph";
+export type ContactsChunkName = "relation-graph" | "offline-map";
+
+const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph"]);
 
 export interface ContactsChunkMount {
     mount(
@@ -21,6 +23,7 @@ export interface ContactsChunkMount {
 
 export interface ContactsChunkModuleMap {
     "relation-graph": ContactsChunkMount;
+    "offline-map": ContactsChunkMount;
 }
 
 declare global {
@@ -57,6 +60,7 @@ export function invalidateContactsChunk(name: ContactsChunkName): void {
 }
 
 function injectChunkCss(name: ContactsChunkName, baseUrl: string, version: string): void {
+    if (!CHUNKS_WITH_CSS.has(name)) return;
     if (typeof document === "undefined") return;
     const id = `lv-chunk-css-${name}`;
     const href = `${baseUrl}chunks/${name}.css?v=${encodeURIComponent(version)}`;

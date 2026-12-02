@@ -89,6 +89,14 @@ function collectContactSearchFields(
         }
     }
 
+    if (person.lightweightOrgs?.length) {
+        for (const item of person.lightweightOrgs) {
+            pushText(item.company);
+            pushText(item.department);
+            pushText(item.title);
+        }
+    }
+
     if (person.profile?.relationship.state === "known") {
         for (const label of person.profile.relationship.labels) pushText(label);
     } else if (person.profile?.relationship.state === "self") {

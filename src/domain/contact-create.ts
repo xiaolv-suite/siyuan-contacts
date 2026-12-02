@@ -1,6 +1,7 @@
 import type { OrgAffiliationKind, OrgMembershipStatus } from "./org-membership.ts";
 import { isOrgAffiliationKind, isValidMembershipPeriod, isValidOrgMembershipNote, isValidOrgStatusLabel } from "./org-membership.ts";
 import type { ContactLocations } from "./china-regions.ts";
+import type { LightweightAffiliation } from "./lightweight-org.ts";
 
 export interface ContactOrgAffiliationDraft {
     orgDocId: string;
@@ -28,6 +29,7 @@ export interface ContactExtendedDraft {
     relationshipLabels: string;
     note: string;
     locations?: ContactLocations;
+    lightweightOrgs?: LightweightAffiliation[];
 }
 
 export function validateContactExtendedDraft(details: ContactExtendedDraft): string[] {

@@ -39,7 +39,10 @@ import type { WorkspaceState } from "./domain/workspace-state";
 import { OrganizationService } from "./services/org-service";
 import { KinshipService, bindContactKinshipStorage } from "./services/kinship-service";
 import { loadViewPreferences as loadViewPreferencesService, saveViewPreferences as saveViewPreferencesService, createPreferenceRequests } from "./services/preferences";
-import { invalidateRoster } from "./services/roster";
+import { invalidateRoster, registerRelatedDocId } from "./services/roster";
+if (typeof globalThis !== "undefined") {
+    (globalThis as any).__lvCtRegisterRelatedDoc = registerRelatedDocId;
+}
 import { dismissReminder } from "./data/reminder-dismissals";
 import { toLocalDateKey } from "./domain/interactions";
 import { ECOSYSTEM_EVENTS, subscribeEcosystemEvent } from "./libs/ecosystem-bridge-kit";

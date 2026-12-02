@@ -618,8 +618,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     function addDaysToToday(days: number): string {
         const date = new Date();
         date.setDate(date.getDate() + days);
-        const pad = (value: number) => String(value).padStart(2, "0");
-        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+        return toLocalDateKey(date);
     }
     async function runRowAction(action: () => Promise<void>): Promise<void> {
         if (alBusy || !alive) return;
@@ -639,9 +638,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let clockTick = $state(0);
     const localTodayKey = $derived.by(() => {
         clockTick;
-        const now = new Date();
-        const pad = (value: number) => String(value).padStart(2, "0");
-        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        return toLocalDateKey(new Date());
     });
     let lastRefreshedDate = $state(toLocalToday());
     let lastRefreshedTime = $state(Date.now());
@@ -691,17 +688,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             void refresh();
         }
     });
-    const greetingKey = $derived.by(() => {
-        clockTick;
-        const hour = new Date().getHours();
-        if (hour < 6) return "dashGreetingNight";
-        if (hour < 12) return "dashGreetingMorning";
-        if (hour < 18) return "dashGreetingAfternoon";
-        return "dashGreetingEvening";
-    });
     const todayLabel = $derived.by(() => {
         clockTick;
-        return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" }).format(new Date());
+        return new Date().toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
     });
     const todayBirthdays = $derived.by(() => data?.birthdays?.filter((item) => item.bucket === "today") ?? []);
     const isMobileScreen = $derived(isMobile || lvLaunchpad.isMobileFrontend());
@@ -1186,6 +1175,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let onboardingHiddenThisSession = $state(false);
     let onboardingSaving = $state(false);
     let onboardingError = $state("");
+    let selfExcludedHidden = $state(false);
 
     async function dismissOnboarding(): Promise<void> {
         if (onboardingSaving) return;
@@ -1233,8 +1223,8 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     {/if}
     {#if data?.ordinaryScopeUnknown}
         <StatusNotice error message={text("dashSelfUnknown", "本人身份尚未核实，普通联系人统计与提醒暂停。请在设置中核实身份后重新加载。")} />
-    {:else if data?.excludedSelfDocId && !isMobileScreen}
-        <StatusNotice message={text("dashSelfExcluded", "统计、生日和待联系提醒已排除本人；本人档案及跟进记录仍保留在联系人详情。")} />
+    {:else if data?.excludedSelfDocId && !isMobileScreen && !preferences.selfExcludedNoticeDismissed && !selfExcludedHidden}
+        <StatusNotice {i18n} autoHide={false} message={text("dashSelfExcluded", "统计、生日和待联系提醒已排除本人；本人档案及跟进记录仍保留在联系人详情。")} onDismiss={() => { selfExcludedHidden = true; void onPreferencesChange?.({ ...preferences, selfExcludedNoticeDismissed: true }).catch(() => {}); }} />
     {/if}
     {#if !data && !errorText}
         <div class="lvct-dash__skeleton" aria-busy="true" aria-label={text("dashSkeletonLabel", "仪表盘加载中")}>
@@ -1277,16 +1267,16 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             </div>
         {/if}
 
+        {#if isMobileScreen || todayBirthdays.length > 0}
         <div class="lvct-dash__welcome">
-            <div>
-                <p class="lvct-dash__greeting">{text(greetingKey, "早上好")}，{text("dashGreetingLine", "今天先联系谁？")}</p>
+            {#if isMobileScreen}
                 <span class="ft__smaller ft__on-surface">
                     {todayLabel}
-                    {#if isMobileScreen && !data.ordinaryScopeUnknown}
+                    {#if !data.ordinaryScopeUnknown}
                         · 共 {data.people} 人 · 本周 {data.birthdaysThisWeek} 生日 · {pendingTodoCount} 待处理
                     {/if}
                 </span>
-            </div>
+            {/if}
             {#if todayBirthdays.length > 0}
                 <button class="lvct-dash__birthday-banner" onclick={openBirthdayPeople} aria-label="查看今天过生日的联系人">
                     <Cake size={16} strokeWidth={1.6} aria-hidden="true" />
@@ -1295,6 +1285,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 </button>
             {/if}
         </div>
+        {/if}
         {#if data.people === 0 && !data.ordinaryScopeUnknown && !(data.readFailures?.length) && !preferences.onboardingDismissed && !onboardingHiddenThisSession}
             <QuickStartPanel
                 i18n={i18n}

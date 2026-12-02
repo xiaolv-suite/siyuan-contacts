@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.3** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.4** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,12 +25,16 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.3 · 2026-12-02 全生态紧急热修与样式隔离版）
+## 🚀 本次更新要点（v2026.12.4 · 2026-12-02 生态 Wave 2 详情重构与轻量机构版）
 
-- **跨版本混载 `lv-kit` 样式隔离与罗盘自愈**：同步 `lv-notice-kit.ts` 与 `lv-kit-compass.js` 热修，采用独立 `<style id="lv-chunk-style-...">` 标签、单调版本防降级比较与打开入口自愈重注，彻底根治跨版本插件共载抹除罗盘 CSS 故障，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **`doc#60` 详情页显示逻辑重构**：共用 `PersonNoteCard` 支持 12 行渐隐展开与原位 auto-grow，实现「有内容自动靠前、空模块沉底收纳」；
+- **双轨轻量单位职务 `OrgComboBox` 与 UI 专项修复**：支持轻量单位/职务与一键转正式机构，清理首页、提升深色对比度并完善 `OrgComboBox` Esc 关闭；
+- **全生态 `lv-kit` Wave 2 底座升级**：同步 AV 主键分流与同加密边界/孤儿清理、诊断分离、3.9 原生闪卡图标避让、桌面块助手去延迟、端口防复位与 390px 防溢出，保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v2026.12.2 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v2026.12.3 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v2026.12.3**：生态 2026.12.3 紧急热修 · 跨版本混载 `lv-kit` 样式隔离与罗盘自愈。
 
 - **v2026.12.2**：生态 Wave 1B（2026.12.2）生日编码、数据主权回填、段落重建与 `doc#59` 通知极简改造。
 

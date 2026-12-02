@@ -3,10 +3,11 @@
     import { CheckCircle2, CircleAlert, X } from "@lucide/svelte";
     import { translateText } from "../domain/translation";
 
-    let { message, error = false, onDismiss, actionLabel, onAction, actionDisabled = false, i18n }: {
+    let { message, error = false, onDismiss, autoHide = true, actionLabel, onAction, actionDisabled = false, i18n }: {
         message: string;
         error?: boolean;
         onDismiss?: () => void;
+        autoHide?: boolean;
         actionLabel?: string;
         onAction?: () => void;
         actionDisabled?: boolean;
@@ -22,7 +23,7 @@
 
     $effect(() => {
         clearTimeout(timer);
-        if (message && !error && onDismiss && !isHovered) {
+        if (message && !error && onDismiss && autoHide && !isHovered) {
             timer = setTimeout(onDismiss, 4000);
         }
     });

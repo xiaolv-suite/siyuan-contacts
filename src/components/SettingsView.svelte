@@ -1643,6 +1643,11 @@ import { attachDialogRootClass } from "../shared/modal-host";
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.privacyShieldEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
+                    <label class="lvct-settings__switch-row">
+                        <div><b>详情页「有内容模块自动靠前，空模块沉底收纳」</b><small>开启后，人物「完整档案」页签除置顶个人备注外，已填内容的模块自动排在前面，0 内容空模块自动沉底收进按需托盘；关闭则保持固定顺位。</small></div>
+                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.autoSortPopulatedSections} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
+                    </label>
+
                     <div class="lvct-settings__row">
                         <div><b>{text("onboardingSettingsTitle", "首页快速开始")}</b><small>{text("onboardingSettingsDesc", "联系人为空时，在首页显示新建、导入和组织整理入口")}</small></div>
                         <button class="b3-button b3-button--outline" onclick={() => void reopenOnboarding()} disabled={savingPreferences || !draft.onboardingDismissed}>

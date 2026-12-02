@@ -291,7 +291,7 @@ test("需求2：人物详情 4 页签严格分流（概览 65/35 + 互动与跟�
         "概览页签必须包含 65/35 主次分栏");
     assert.ok(activityPanel.includes("followUpSupported") && activityPanel.includes("cadenceSupported"),
         "互动与时间轴页签必须包含互动时间线、跟进计划与联系节奏");
-    assert.ok(recordsPanel.includes("<ExchangeLedger") && recordsPanel.includes("<RegionPicker") && recordsPanel.includes("lvct-origin-section") && recordsPanel.includes("lvct-detail__person-note") && recordsPanel.includes("lvct-detail__projects") && recordsPanel.includes('open={!isSectionCollapsed("advanced")}'),
+    assert.ok(recordsPanel.includes("<ExchangeLedger") && recordsPanel.includes("<RegionPicker") && recordsPanel.includes("lvct-origin-section") && recordsPanel.includes("lvct-detail__person-note") && recordsPanel.includes("lvct-detail__projects") && recordsPanel.includes("lvct-detail__advanced") && recordsPanel.includes("isRecordGroupOpen("),
         "完整档案页签必须包含人情账本、常住地/籍贯、初识溯源、个人备注、协作项目与受控展开的深度资料");
     assert.ok(recordsPanel.includes("<PersonRelationsTab") && recordsPanel.includes("<PersonAliases") && recordsPanel.includes("<RelationshipLabels") && recordsPanel.includes("orgSectionSupported") && recordsPanel.includes("<FamilyKinshipTree"),
         "完整档案页签第 1 分组必须包含双向关联人物、别名、关系称谓、组织归属与家庭亲属");

@@ -13,6 +13,7 @@
         onAdd,
         onRemove,
         onChanged,
+        onCountChange,
     }: {
         personDocId: string;
         i18n?: Readonly<Record<string, string>>;
@@ -20,6 +21,7 @@
         onAdd: (personDocId: string, alias: string) => Promise<PersonAlias>;
         onRemove: (id: string) => Promise<void>;
         onChanged: () => void;
+        onCountChange?: (count: number) => void;
     } = $props();
 
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
@@ -51,6 +53,7 @@
             if (!alive || generation !== loadGeneration || docId !== personDocId) return;
             if (loaded.some((alias) => alias.personDocId !== docId)) throw new Error("别名读取结果包含其他人物，未自动显示");
             aliases = loaded;
+            onCountChange?.(loaded.length);
         } catch (error) {
             if (!alive || generation !== loadGeneration || docId !== personDocId) return;
             readFailed = true;
@@ -88,6 +91,7 @@
             if (created.personDocId !== docId) throw new Error("新增别名归属不一致，请核对保存结果");
             aliases = [...aliases.filter((item) => item.id !== created.id), created].sort((left, right) => left.alias.localeCompare(right.alias, "zh-CN"));
             aliasDraft = "";
+            onCountChange?.(aliases.length);
             onChanged();
         } catch (error) {
             if (!alive || generation !== personGeneration || docId !== personDocId) return;
@@ -122,6 +126,7 @@
             if (!alive || generation !== personGeneration || docId !== personDocId) return;
             aliases = aliases.filter((item) => item.id !== id);
             pendingRemoveId = "";
+            onCountChange?.(aliases.length);
             onChanged();
         } catch (error) {
             if (!alive || generation !== personGeneration || docId !== personDocId) return;

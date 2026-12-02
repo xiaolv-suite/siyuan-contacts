@@ -208,6 +208,8 @@ import {
     serializeContactLocationsAttr,
     type ContactLocations,
 } from "../domain/china-regions";
+import { loadPersonLightweightOrgs, savePersonLightweightOrgs, upgradeLightweightOrgToFormal } from "./lightweight-org";
+import type { LightweightAffiliation } from "../domain/lightweight-org";
 import { lvActivity, lvEcosystem, lvNotify } from "../libs/lv-notice-kit";
 import { emitDataChanged, emitWorkspaceState, requestPersonNavigation } from "../libs/data-events";
 import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bridge/checkin";
@@ -702,6 +704,25 @@ export const contactFacadeMethods = {
             if (m) attrs["custom-lvct-business-card"] = m[1];
         }
         return attrs["custom-lvct-business-card"] || "";
+    },
+
+    async loadPersonLightweightOrgs(this: any, personDocId: string): Promise<LightweightAffiliation[]> {
+        return loadPersonLightweightOrgs(personDocId);
+    },
+
+    async savePersonLightweightOrgs(this: any, personDocId: string, items: readonly LightweightAffiliation[]): Promise<LightweightAffiliation[]> {
+        const token = this.lifecycleToken;
+        const saved = await savePersonLightweightOrgs(this, this.settings, personDocId, items);
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+        return saved;
+    },
+
+    async upgradeLightweightOrgToFormal(this: any, personDocId: string, lightweightOrgId: string) {
+        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        const token = this.lifecycleToken;
+        const res = await upgradeLightweightOrgToFormal(this, this.settings, personDocId, lightweightOrgId);
+        emitDataChanged({ topics: ["people"], docIds: res.orgDocId ? [personDocId, res.orgDocId] : [personDocId] }, token);
+        return res;
     },
 
     async loadSelfIdentity(this: any) {

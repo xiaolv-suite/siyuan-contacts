@@ -7,6 +7,11 @@ import { findCityTopicDocument, flushBlockIndex, setBlockAttrs, upsertMarkedBloc
 import { createDocWithMd, listNotebooks } from "../api/client";
 import { qualifyContactsSubHPath } from "../domain/format.ts";
 import { registerRelatedDocId } from "./roster.ts";
+function registerRelatedDocCrossChunk(docId: string): void {
+    const fn = (globalThis as { __lvCtRegisterRelatedDoc?: (id: string) => void }).__lvCtRegisterRelatedDoc;
+    if (typeof fn === "function") fn(docId);
+    else registerRelatedDocId(docId);
+}
 import {
     buildCityTopicSectionMarkdown,
     CITY_TOPIC_ATTR,
@@ -80,7 +85,7 @@ export async function syncCityTopicDocument(
         const hPath = await resolveCitySubHPath(input.notebookId, `/城市/${safeCityName}`, input.settings);
         const newDocId = await createDocWithMd(input.notebookId, hPath, `# ${cityName}`);
         if (newDocId) {
-            registerRelatedDocId(newDocId);
+            registerRelatedDocCrossChunk(newDocId);
             await setBlockAttrs(newDocId, {
                 [CITY_TOPIC_ATTR]: cityName,
                 "custom-lvct-created": String(Date.now()),
@@ -172,7 +177,7 @@ export async function createTripItineraryDoc(
 
     const docId = await createDocWithMd(notebookId, hpath, md);
     if (!docId) return null;
-    registerRelatedDocId(docId);
+    registerRelatedDocCrossChunk(docId);
 
     try {
         await setBlockAttrs(docId, {

@@ -505,7 +505,7 @@
                                     >
                                         <circle
                                             r={r}
-                                            fill={isSelected ? "var(--lvct-accent)" : "var(--lvct-color-ink-700, #344054)"}
+                                            fill={isSelected ? "var(--lvct-accent)" : "var(--lvct-text-2)"}
                                             stroke={cluster.overdueCount > 0 ? "var(--lvct-warn, #d97706)" : "var(--lvct-bg-surface)"}
                                             stroke-width={(isSelected || cluster.overdueCount > 0 ? 2.4 : 1.5) / Math.pow(zoom, 0.45)}
                                             opacity={isSelected ? 1 : 0.86}
@@ -513,7 +513,7 @@
                                         <text
                                             y={3.5 / Math.pow(zoom, 0.45)}
                                             text-anchor="middle"
-                                            fill="#ffffff"
+                                            fill={isSelected ? "var(--lvct-on-accent)" : "var(--lvct-bg-surface)"}
                                             font-size={10.5 / Math.pow(zoom, 0.45)}
                                             font-weight="700"
                                         >{cluster.totalCount}</text>

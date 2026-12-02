@@ -5,7 +5,7 @@
     import { formatRelativeInteraction } from "../../domain/format";
     import { computeRelationshipHealth } from "../../domain/cadence";
     import { ExternalLink, Phone, MessageCircle, Mail, Network, Star, MessageSquarePlus, Copy } from "@lucide/svelte";
-    import { profileText } from "../../domain/people-profiles";
+    import { profileText, primaryContactOrgDisplay } from "../../domain/people-profiles";
     import { copyPlainText } from "../../shared/clipboard";
     import { extractNormalizedRegion } from "../../domain/region";
     import type { PersonCardField } from "../../domain/preferences";
@@ -72,6 +72,8 @@
     const regionText = $derived(regionInfo.city && regionInfo.city !== "未知" ? regionInfo.city : "");
     const workText = $derived.by(() => {
         if (orgLine) return orgLine;
+        const primary = primaryContactOrgDisplay(person, "work");
+        if (primary) return primary;
         const w = profileText(person.profile, "work");
         return w && w !== "—" && w !== "未填写" && w !== "尚未核实" && w !== "组织归属尚未核实" ? w : "";
     });
