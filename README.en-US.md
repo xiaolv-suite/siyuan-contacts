@@ -9,7 +9,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.2** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.2) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.3** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.3) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -19,13 +19,14 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.2 (2026-12-02 Wave 1B Sharding & Kit UX Release)
+## 🚀 What's New in v2026.12.3 (2026-12-02 Ecosystem Hotfix & Style Isolation Release)
 
-- **Data Sovereignty Backfill & Section Rebuild**: Added `birth-date-codec.ts`, hardened `data-sovereignty-backfill.ts` and `doc-section.ts`/`interaction-doc-rebuild.ts`, and refined graph/dialog UX;
-- **Shared `lv-kit` Wave 1B Upgrade**: Synced `doc#59` minimalist notifications (1-line card, disabled default `autoSnooze`), 7 Compass fixes, and default-expanded `🐴 小驴记录` diary toggle while keeping `disabledInPublish: false` and zero `:has(`.
+- **Cross-Version `lv-kit` Style Isolation & Compass Self-Healing**: Synced `lv-notice-kit.ts` and `lv-kit-compass.js` hotfix introducing dedicated `<style id="lv-chunk-style-...">` tags, monotonic version guard against downgrades, legacy `data-lv-chunks` migration, and automatic CSS re-injection on desktop/mobile open while keeping `disabledInPublish: false` and zero `:has(`.
 
 <details>
-<summary>View Historical Release Highlights (v2026.12.1 and earlier · Full history in CHANGELOG.md)</summary>
+<summary>View Historical Release Highlights (v2026.12.2 and earlier · Full history in CHANGELOG.md)</summary>
+
+- **v2026.12.2**: Ecosystem Wave 1B (2026.12.2) birth-date codec, data sovereignty backfill, doc-section rebuild, and `doc#59` minimalist notifications.
 
 - **v2026.12.1**: Ecosystem Wave 1A (2026.12.1) hardening & kit closure — static `bridge-caller-proof.ts` wiring, re-entrant cross-window mutexes, and `12-01` empty-diary cleanup wizard.
 

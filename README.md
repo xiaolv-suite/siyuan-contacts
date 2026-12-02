@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.2** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.3** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -25,13 +25,14 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.2 · 2026-12-02 Wave 1B 写月分片与底座体验升级版）
+## 🚀 本次更新要点（v2026.12.3 · 2026-12-02 全生态紧急热修与样式隔离版）
 
-- **数据主权回填与段落重建深化**：新增 `birth-date-codec.ts` 生日日期编解码，加固数据主权回填与文档段落重建链路，优化图谱与人脉弹窗交互；
-- **全生态 `lv-kit` Wave 1B 底座升级**：同步 `doc#59` 通知极简改造（单卡 1 行、禁用默认 `autoSnooze`）、7 项罗盘失效修复与日记「🐴 小驴记录」默认展开开关，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **跨版本混载 `lv-kit` 样式隔离与罗盘自愈**：同步 `lv-notice-kit.ts` 与 `lv-kit-compass.js` 热修，采用独立 `<style id="lv-chunk-style-...">` 标签、单调版本防降级比较与打开入口自愈重注，彻底根治跨版本插件共载抹除罗盘 CSS 故障，保持 `disabledInPublish: false` 与 0 `:has(`。
 
 <details>
-<summary>展开查看历史版本更新记录（v2026.12.1 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+<summary>展开查看历史版本更新记录（v2026.12.2 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
+
+- **v2026.12.2**：生态 Wave 1B（2026.12.2）生日编码、数据主权回填、段落重建与 `doc#59` 通知极简改造。
 
 - **v2026.12.1**：生态 Wave 1A（2026.12.1）安全加固与底座全链路收口 · 不可伪造生态桥凭据、可重入跨窗互斥锁与 `12-01` 空日记安全清理向导。
 
