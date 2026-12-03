@@ -19,12 +19,20 @@ const ANCHOR_GAP = 4;
 export interface PopoverOptions {
     /** 定位锚点可以小于外部点击边界，例如带已选标签的选择器。 */
     anchor?: HTMLElement;
+    /** 水平对齐方向：start 紧贴锚点左侧（下拉选择器首选），end 贴右侧。 */
+    align?: "start" | "end";
+    /** 是否将浮层最小宽度匹配为锚点宽度。 */
+    matchAnchorWidth?: boolean;
+    /** 优先向下展开并按下方剩余高度钳制 maxHeight，仅在下方空间极小时才向上翻转。 */
+    preferBelow?: boolean;
     /** 默认滚动时关闭；输入法引起的 viewport 变化可改为重新定位。 */
     closeOnScroll?: boolean;
     /** 默认窗口尺寸变化时关闭；移动端软键盘打开会触发 resize。 */
     closeOnResize?: boolean;
     /** 仅复用定位与 ResizeObserver 钳制，由外层遮罩自行处理关闭时设为 true。 */
     disableOutsideClick?: boolean;
+    /** 挂载期间将面板临时移入 document.body，逃离祖先 transform/filter 包含块。 */
+    portalToBody?: boolean;
 }
 
 export function attachPopover(
@@ -33,22 +41,63 @@ export function attachPopover(
     onClose: () => void,
     options: PopoverOptions = {},
 ): () => void {
+    let placeholder: Comment | null = null;
+    let prevTheme: string | null = null;
+    let prevZIndex = "";
+    let themeCopied = false;
+    if (options.portalToBody && typeof document !== "undefined" && document.body && panel.parentNode && panel.parentNode !== document.body) {
+        placeholder = document.createComment("lvct-popover");
+        panel.parentNode.insertBefore(placeholder, panel);
+        const themed = (wrap as Element & { closest?: (s: string) => Element | null }).closest?.("[data-lvct-theme]");
+        const themeVal = themed?.getAttribute("data-lvct-theme");
+        if (themeVal) {
+            prevTheme = panel.getAttribute("data-lvct-theme");
+            panel.setAttribute("data-lvct-theme", themeVal);
+            themeCopied = true;
+        }
+        prevZIndex = panel.style.zIndex;
+        const hostZ = Number((window as unknown as { siyuan?: { zIndex?: number } })?.siyuan?.zIndex) || 0;
+        panel.style.zIndex = String(Math.max(2500, hostZ + 50));
+        document.body.appendChild(panel);
+    }
     const place = () => {
         const anchorRect = (options.anchor ?? wrap).getBoundingClientRect();
         // 先定到左上角测量自然尺寸，避免旧位置影响测量
-        const previous = { left: panel.style.left, top: panel.style.top, visibility: panel.style.visibility };
+        const previous = { visibility: panel.style.visibility };
         panel.style.visibility = "hidden";
         panel.style.left = "0px";
         panel.style.top = "0px";
+        if (options.matchAnchorWidth && anchorRect.width > 0) {
+            panel.style.minWidth = `${Math.round(anchorRect.width)}px`;
+        }
+        if (options.preferBelow) {
+            panel.style.maxHeight = "";
+        }
         const rect = panel.getBoundingClientRect();
         // Saved-view menu has a short empty state and reads best from the
         // anchor outward; right-aligning it can push the panel over the
         // sidebar when the anchor is near the content's left edge.
-        const alignFromStart = panel.classList.contains("lvct-people__viewsmenu");
+        const alignFromStart = options.align
+            ? options.align === "start"
+            : panel.classList.contains("lvct-people__viewsmenu");
         let left = alignFromStart ? anchorRect.left : anchorRect.right - rect.width;
         left = Math.max(VIEWPORT_MARGIN, Math.min(left, window.innerWidth - VIEWPORT_MARGIN - rect.width));
+        const spaceBelow = Math.max(0, window.innerHeight - VIEWPORT_MARGIN - (anchorRect.bottom + ANCHOR_GAP));
+        const spaceAbove = Math.max(0, anchorRect.top - ANCHOR_GAP - VIEWPORT_MARGIN);
         let top = anchorRect.bottom + ANCHOR_GAP;
-        if (top + rect.height > window.innerHeight - VIEWPORT_MARGIN) {
+        if (options.preferBelow) {
+            if (spaceBelow >= 150 || spaceBelow >= spaceAbove) {
+                if (rect.height > spaceBelow) {
+                    panel.style.maxHeight = `${Math.max(120, Math.floor(spaceBelow))}px`;
+                }
+            } else {
+                const effectiveH = Math.min(rect.height, spaceAbove);
+                if (rect.height > spaceAbove) {
+                    panel.style.maxHeight = `${Math.max(120, Math.floor(spaceAbove))}px`;
+                }
+                top = Math.max(VIEWPORT_MARGIN, anchorRect.top - effectiveH - ANCHOR_GAP);
+            }
+        } else if (top + rect.height > window.innerHeight - VIEWPORT_MARGIN) {
             const above = anchorRect.top - rect.height - ANCHOR_GAP;
             top = above >= VIEWPORT_MARGIN ? above : Math.max(VIEWPORT_MARGIN, window.innerHeight - VIEWPORT_MARGIN - rect.height);
         }
@@ -74,13 +123,24 @@ export function attachPopover(
             onClose();
         }
     };
+    let pointerStartedInside = false;
     const outside = (event: Event) => {
         const target = event.target as Node;
         if (!panel.contains(target) && !wrap.contains(target)) onClose();
     };
-    const onPointerDown = (event: PointerEvent) => outside(event);
+    const onPointerDown = (event: PointerEvent) => {
+        const target = event.target as Node;
+        pointerStartedInside = panel.contains(target) || wrap.contains(target);
+        if (!pointerStartedInside) onClose();
+    };
     // click 与 pointerdown 并听：键盘激活与测试合成 click 只派发 click
-    const onClick = (event: MouseEvent) => outside(event);
+    const onClick = (event: MouseEvent) => {
+        if (pointerStartedInside) {
+            pointerStartedInside = false;
+            return;
+        }
+        outside(event);
+    };
 
     place();
     // Content can settle after the popover is first mounted (for example when
@@ -102,9 +162,11 @@ export function attachPopover(
             });
         });
     resizeObserver?.observe(panel);
+    const onDismissEvent = () => onClose();
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("lvct:dismiss-popovers", onDismissEvent);
 
     let active = true;
     const bindTimer = options.disableOutsideClick
@@ -123,7 +185,17 @@ export function attachPopover(
         window.removeEventListener("scroll", onScroll, true);
         window.removeEventListener("resize", onResize);
         window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("lvct:dismiss-popovers", onDismissEvent);
         window.removeEventListener("pointerdown", onPointerDown, true);
         window.removeEventListener("click", onClick);
+        if (placeholder) {
+            if (themeCopied) {
+                if (prevTheme === null) panel.removeAttribute("data-lvct-theme");
+                else panel.setAttribute("data-lvct-theme", prevTheme);
+            }
+            panel.style.zIndex = prevZIndex;
+            if (placeholder.parentNode) placeholder.parentNode.replaceChild(panel, placeholder);
+            else panel.remove();
+        }
     };
 }

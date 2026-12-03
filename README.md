@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.5** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.6** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,7 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.5 · 2026-12-03 生态罗盘动作坞与排序记忆升级版）
+## 🚀 本次更新要点（v2026.12.6 · 2026-12-03 竖排防挤压与生态罗盘 Phase 3 版）
 
 - **全国 3,237 区县离线人脉地图 & 联系人排序自动记忆**：离线人脉地图完整覆盖全国 3,237 区县（支持同城/同乡筛选），名册支持 8 档排序（含最近编辑、久未联系等）自动记忆、星标联系人置顶与新建联系人「保存并完善档案」直达；
 - **`doc#60` 详情页宽幅个人备注与内容优先重排**：共用 `PersonNoteCard` 支持 12 行渐隐展开与原位 auto-grow，实现「有内容自动靠前、空模块沉底收纳」；
@@ -151,15 +151,20 @@
 
 ## ⚙️ 设置项参考说明
 
+> 工作空间锚点保存在 `contacts-settings.json`（初始化后固化），界面与交互偏好保存在 `view-preferences.json`（插件设置页实时调整）。
+
 | 分类 | 设置项名称 | 配置键 | 默认值 | 推荐与影响说明 |
 | :--- | :--- | :--- | :---: | :--- |
-| **文档与归属** | 联系人存放笔记本 | `settings.notebookId` | `默认工作笔记本` | 决定新建联系人思源文档时的默认存放笔记本 |
-| **文档与归属** | 联系人文档前缀路径 | `settings.storagePath` | `/人脉/` | 联系人笔记的目录层级，便于在思源左侧树状大纲中保持整洁 |
-| **联络周期** | 核心圈联络周期 | `settings.cadenceCore` | `14 天` | 关系最紧密的亲友/合伙人，超过 14 天未互动时标记为待问候 |
-| **联络周期** | 熟人圈联络周期 | `settings.cadenceClose` | `30 天` | 经常往来的朋友或重要业务伙伴，默认月度联络 |
-| **联络周期** | 合作圈联络周期 | `settings.cadencePartner` | `90 天` | 季度保持触达的合作方与行业人脉 |
-| **联络周期** | 常青圈联络周期 | `settings.cadenceEvergreen` | `180 天` | 半年触达一次的长线人际连接 |
-| **界面与交互** | 默认展示视图 | `settings.defaultViewMode` | `grid` | `grid`（名片网格）或 `table`（密集表格），大屏幕推荐表格 |
+| **工作空间锚点** | 联系人存放笔记本 | `notebookId` / `rootPath` | `初始化向导指定` | 绑定联系人文档及属性视图数据库所在的思源笔记本与根路径 |
+| **界面与导航** | 默认打开页面 | `defaultView` | `home` | `home`（首页）、`people`（联系人名册）、`graph`（关系图谱）或 `orgs`（组织） |
+| **界面与导航** | 启动时打开工作台 | `openOnStartup` | `false` | 开启后在思源笔记启动时自动展开人脉首页 |
+| **名册展示** | 联系人默认形态 | `peopleView` | `card` | `card`（名片网格）或 `table`（密集表格） |
+| **名册展示** | 联系人默认排序 | `peopleSort` | `name` | 支持 `name`、`group`、`birthday`、`recent`、`frequency`、`created`、`updated`、`stale` 8 档 |
+| **名册展示** | 星标联系人置顶 | `pinStarredFirst` | `false` | 开启后已标星的常用联系人将在任意排序方式下优先置顶 |
+| **详情页排版** | 有内容模块自动靠前 | `autoSortPopulatedSections` | `true` | 人物「完整档案」中已填内容模块靠前展示，空模块沉底收纳 |
+| **隐私与安全** | 离席隐私保护盾 | `privacyShieldEnabled` | `false` | 开启后名片中的手机、微信、邮箱默认脱敏遮挡（可点击临时显形 5 秒） |
+| **关系与提醒** | 生日提醒 / 久未联系 / 宽限天数 | `birthdayWindowDays` / `staleThresholdDays` / `reminderGraceDays` | `30` / `30` / `14` | 分别控制生日预告窗口、默认久未联系阈值与提醒宽限期（0–365 天） |
+| **图谱与 AI** | 图谱默认模式与 AI 开关 | `graphMode` / `aiEnabled` | `relations` / `true` | 设置关系图谱默认数据源（`relations` / `native`）与 AI 辅助分析总开关 |
 
 ---
 
@@ -169,10 +174,10 @@
 | :--- | :--- | :--- |
 | `openWorkbench`（可在思源快捷键自定义） | 快速唤出 / 切换至小驴人脉工作台 | 思源全局任意界面 |
 | `captureFromNote`（可在思源快捷键自定义） | 从当前笔记捕获联系人与互动记录 | 思源编辑器内 |
-| `/` 或 `Ctrl + F` | 快速聚焦名册搜索框 | 人脉工作台内 |
-| `↑` / `↓` | 在联系人列表中移动选中项 | 人脉工作台列表 |
-| `Enter` | 打开当前选中联系人的详情或思源文档 | 人脉工作台列表 |
-| `Esc` | 关闭当前弹窗、抽屉或退出搜索聚焦 | 全局浮层 |
+| `/` 或 `Ctrl + F`（Mac: `⌘ + F`） | 快速聚焦名册搜索框 | 人脉名册页内 |
+| `↑` / `↓` | 在联系人名册（卡片/表格）中移动键盘选中项 | 人脉名册页内 |
+| `Enter` | 打开当前键盘选中联系人的详情抽屉 | 人脉名册页内 |
+| `Esc` | 清空搜索框或关闭当前弹窗 / 抽屉 | 搜索框 / 全局浮层 |
 
 ---
 

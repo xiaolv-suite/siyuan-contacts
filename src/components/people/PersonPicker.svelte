@@ -108,6 +108,10 @@
         if (!open || !wrap || !panel) return;
         // 聚焦搜索框或视口轻微变动时不应误关选人器，而是跟随重新计算定位。
         return attachPopover(panel, wrap, closeAndFocus, {
+            anchor: triggerEl,
+            align: "start",
+            matchAnchorWidth: true,
+            preferBelow: true,
             closeOnScroll: false,
             closeOnResize: false,
         });

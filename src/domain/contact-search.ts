@@ -223,3 +223,63 @@ export function filterContactSearch(
         ));
 }
 
+export interface RelatedSearchNeighbor {
+    person: ContactSummary;
+    viaNames: string[];
+}
+
+export function matchesContactName(person: ContactSummary, query: string): boolean {
+    const tokens = tokenizeSearchQuery(query);
+    return tokens.length > 0 && tokens.every((token) => matchesTextToken([person.name], token));
+}
+
+export function splitContactSearchResults(
+    people: readonly ContactSummary[],
+    query: string,
+    group = "",
+): { direct: ContactSummary[]; relatedOnly: RelatedSearchNeighbor[] } {
+    const tokens = tokenizeSearchQuery(query);
+    const inGroup = (person: ContactSummary) => !group || person.group === group;
+    if (tokens.length === 0) return { direct: people.filter(inGroup), relatedOnly: [] };
+
+    const direct = people.filter((person) => inGroup(person) && matchesContactQuery(person, query));
+    if (direct.length === 0) return { direct: [], relatedOnly: [] };
+    const directIds = new Set(direct.map((person) => person.itemId));
+    const relatedOnly: RelatedSearchNeighbor[] = [];
+    for (const person of people) {
+        if (!inGroup(person) || directIds.has(person.itemId)) continue;
+        const via = new Set<string>();
+        for (const hit of direct) {
+            if (hit.relatedItemIds.includes(person.itemId) || person.relatedItemIds.includes(hit.itemId)) {
+                via.add(hit.name);
+            }
+        }
+        if (via.size > 0) relatedOnly.push({ person, viaNames: [...via] });
+    }
+    return { direct, relatedOnly };
+}
+
+export function scoreOmniResult(
+    query: string,
+    title: string,
+    snippet = "",
+    categoryOrder = 0,
+): number {
+    const q = query.trim().toLowerCase();
+    if (!q) return 0;
+    const t = title.trim().toLowerCase();
+    const s = snippet.trim().toLowerCase();
+    let score = 0;
+    if (t === q) score = 400;
+    else if (t.startsWith(q)) score = 300;
+    else if (t.includes(q)) score = 200;
+    else if (s === q) score = 120;
+    else if (s.includes(q)) score = 100;
+    else {
+        const toks = tokenizeSearchQuery(q);
+        if (toks.length > 0 && toks.every((tok) => t.includes(tok))) score = 150;
+        else if (toks.length > 0 && toks.some((tok) => t.includes(tok) || s.includes(tok))) score = 50;
+    }
+    return score * 10 + (3 - Math.min(2, Math.max(0, categoryOrder)));
+}
+

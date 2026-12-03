@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.5** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.5) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.6** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.6) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,7 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.5 (2026-12-03 Ecosystem Release)
+## 🚀 What's New in v2026.12.6 (2026-12-03 Ecosystem Release)
 
 - **3,237-District Offline China Map & Persistent Roster Sort Memory**: Offline China map covers all 3,237 GB/T 2260 districts/counties (with same-city / hometown quick filters); roster automatically remembers 8 sort modes (including recently edited and longest-uncontacted), pins starred VIPs, and redirects new contacts directly to "Save & Complete Profile";
 - **`doc#60` Detail View & Content-First Ordering**: Added shared `PersonNoteCard` (12-line fade expand & in-place auto-grow) with automatic prioritization of populated modules and bottom-folding of empty sections;
@@ -263,22 +263,29 @@ Requires **SiYuan 3.8.5 or later**.
 | :--- | :--- | :--- |
 | **Open Workbench** | Command `openWorkbench` / Topbar Icon | Opens the main PRM window, automatically restoring your last active view. |
 | **Capture from Note** | Command `captureFromNote` / Context Menu | Extracts attendees and insights from the current document. |
-| **Close / Back** | `Esc` key | Closes current dialog or drawer with unsaved draft protection. |
-| **Quick Search** | Click search box or press `Tab` | Supports full Pinyin, initials (e.g. `zs` for "张三"), phone, and tags. |
+| **Focus Roster Search** | `/` or `Ctrl + F` (Mac: `⌘ + F`) | Focuses and selects the contact roster search input in People view. |
+| **Navigate Roster Selection** | `↑` / `↓` | Moves keyboard selection across visible contacts (cards or table rows) in People view. |
+| **Open Selected Contact** | `Enter` | Opens the detail drawer for the currently keyboard-selected contact. |
+| **Close / Back** | `Esc` key | Clears search or closes the active dialog or drawer with unsaved draft protection. |
 | **Graph Navigation** | `+` / `-` / `0` / `F` / `R` | `+`/`-` zoom, `0` fit canvas, `F` expand fullscreen, `R` re-layout. |
 | **Mobile Drawer Gesture** | Swipe down (Swipe-to-Dismiss) | Pull down from top of scroll container with damped physics to dismiss drawer. |
 
 ### ⚙️ Core Settings & Defaults
 
-| Setting | Section | Default | Impact & Purpose |
-| :--- | :--- | :--- | :--- |
-| **Open on Startup** | General | `Disabled (false)` | Automatically opens the contacts dashboard when SiYuan launches. |
-| **Privacy Shield** | General | `Disabled (false)` | Blurs phone, WeChat, and email by default; click to reveal for 5 seconds. |
-| **Birthday Window (days)** | Reminders | `30 days` | Lookahead window for upcoming Gregorian and Lunar birthdays (0–365). |
-| **Stale Threshold (days)** | Reminders | `30 days` | Threshold after which contacts with no interaction cool down into the radar. |
-| **Reminder Grace (days)** | Reminders | `14 days` | Grace period for newly adopted contacts before flagging as overdue. |
-| **Default Graph Mode** | General | `Relations (relations)` | Chooses between explicit relations graph or native document reference graph. |
-| **Reset Thresholds** | Reminders | `1-click reset` | Restores birthday window, stale threshold, and grace period to 30/30/14. |
+> Workspace anchors live in `contacts-settings.json` (set during setup); view and interaction preferences live in `view-preferences.json` (updated live in Plugin Settings).
+
+| Category | Setting | Key | Default | Impact & Purpose |
+| :--- | :--- | :--- | :---: | :--- |
+| **Workspace Anchor** | Contacts Notebook & Root | `notebookId` / `rootPath` | `Set on setup` | Binds the target SiYuan notebook and root folder storing contact documents and the Attribute View database. |
+| **Navigation** | Default Opening View | `defaultView` | `home` | Opens `home`, `people`, `graph`, or `orgs` when launching the workbench. |
+| **Navigation** | Open on Startup | `openOnStartup` | `false` | Automatically opens the contacts workbench when SiYuan launches. |
+| **Roster Display** | Default Roster View | `peopleView` | `card` | Displays contacts as `card` (card grid) or `table` (compact table). |
+| **Roster Display** | Default Sort Order | `peopleSort` | `name` | Supports 8 sort modes: `name`, `group`, `birthday`, `recent`, `frequency`, `created`, `updated`, `stale`. |
+| **Roster Display** | Pin Starred First | `pinStarredFirst` | `false` | Pins starred contacts at the top of the roster regardless of active sort order. |
+| **Detail Layout** | Auto-Sort Populated Sections | `autoSortPopulatedSections` | `true` | Places populated profile sections first in the Full Profile tab while tucking empty sections at the bottom. |
+| **Privacy** | Privacy Shield | `privacyShieldEnabled` | `false` | Masks phone, WeChat, and email by default; click to temporarily reveal for 5 seconds. |
+| **Reminders** | Birthday / Stale / Grace Days | `birthdayWindowDays` / `staleThresholdDays` / `reminderGraceDays` | `30` / `30` / `14` | Configures birthday lookahead, cooling threshold, and new-contact grace period (0–365 days). |
+| **Graph & AI** | Default Graph Mode & AI | `graphMode` / `aiEnabled` | `relations` / `true` | Chooses `relations` or `native` document graph mode and toggles AI-assisted features. |
 
 ### ❓ Frequently Asked Questions (FAQ)
 

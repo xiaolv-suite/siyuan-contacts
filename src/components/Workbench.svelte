@@ -153,7 +153,10 @@
         if (dragStartY === null) return;
         const dy = event.clientY - dragStartY;
         if (dy <= 0) return;
-        dragActive = true;
+        if (!dragActive) {
+            dragActive = true;
+            window.dispatchEvent(new CustomEvent("lvct:dismiss-popovers"));
+        }
         if (workbenchElement) workbenchElement.style.transform = `translateY(${Math.round(dy)}px)`;
     }
     function onDragHandleUp(event: PointerEvent) {

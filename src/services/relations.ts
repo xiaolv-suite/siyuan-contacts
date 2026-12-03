@@ -113,7 +113,7 @@ async function refreshSections(settings: ContactsSettings, docIds: readonly stri
                 docId,
                 status: "unknown",
                 retryKey: relationRetryKey(docId, []),
-                message: "人物文档已不在当前名册，无法核实文档投影。",
+                message: "人物文档已不在当前名册，无法同步关联区块。",
             });
             continue;
         }
@@ -230,7 +230,7 @@ export async function removeRelation(
         mutateRelation(settings, "remove", person, other));
 }
 
-/** 只重试文档投影；每次先读取当前名册和事实，不恢复旧快照。 */
+/** 只重试关联区块同步；每次先读取当前名册和事实，不恢复旧快照。 */
 export async function retryRelationProjections(
     settings: ContactsSettings,
     docIds: readonly string[],

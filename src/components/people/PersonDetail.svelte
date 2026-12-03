@@ -3974,44 +3974,69 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }));
 
     let adoptingTags = $state(false);
+    let tagAddOpen = $state(false);
+    let newTagDraft = $state("");
+    const frequentHistoryTags = $derived.by(() => {
+        const counts = new Map<string, number>();
+        for (const p of others) {
+            for (const tag of p.tags ?? []) {
+                const t = tag.trim();
+                if (!t || current.tags.includes(t)) continue;
+                counts.set(t, (counts.get(t) ?? 0) + 1);
+            }
+        }
+        return [...counts.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"))
+            .slice(0, 8)
+            .map(([t]) => t);
+    });
 
-    async function handleAdoptTag(tag: string) {
-        if (adoptingTags || busy) return;
+    async function saveQuickTags(nextTags: string[]): Promise<boolean> {
+        if (adoptingTags || busy) return false;
+        const prevTags = current.tags;
         adoptingTags = true;
         errorText = "";
+        current = { ...current, tags: nextTags };
         try {
-            const nextTags = adoptSuggestedTags(current.tags, [tag]);
             const report = await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
             if (!report.complete) {
                 throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "标签写入未完成");
             }
-            current = { ...current, tags: nextTags };
             emitDataChanged({ topics: ["people"], docIds: [current.docId] });
             onChanged();
+            return true;
         } catch (err: unknown) {
+            current = { ...current, tags: prevTags };
             errorText = requestErrorMessage(err);
+            return false;
         } finally {
             adoptingTags = false;
         }
     }
 
+    async function handleAdoptTag(tag: string) {
+        await saveQuickTags(adoptSuggestedTags(current.tags, [tag]));
+    }
+
     async function handleAdoptAllTags() {
-        if (adoptingTags || busy || detailSuggestedTags.length === 0) return;
-        adoptingTags = true;
-        errorText = "";
-        try {
-            const nextTags = adoptSuggestedTags(current.tags, detailSuggestedTags);
-            const report = await updateContactFields(settings, current.itemId, { ...current, tags: nextTags }, { onlyFields: ["tags"] });
-            if (!report.complete) {
-                throw new Error(report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "标签批量写入未完成");
-            }
-            current = { ...current, tags: nextTags };
-            emitDataChanged({ topics: ["people"], docIds: [current.docId] });
-            onChanged();
-        } catch (err: unknown) {
-            errorText = requestErrorMessage(err);
-        } finally {
-            adoptingTags = false;
+        if (detailSuggestedTags.length === 0) return;
+        await saveQuickTags(adoptSuggestedTags(current.tags, detailSuggestedTags));
+    }
+
+    async function handleRemoveTag(tag: string) {
+        await saveQuickTags(current.tags.filter((t) => t !== tag));
+    }
+
+    async function handleAddCustomTag() {
+        const clean = newTagDraft.trim();
+        if (!clean) return;
+        const nextTags = adoptSuggestedTags(current.tags, [clean]);
+        if (nextTags.length === current.tags.length) {
+            newTagDraft = "";
+            return;
+        }
+        if (await saveQuickTags(nextTags)) {
+            newTagDraft = "";
         }
     }
 
@@ -4538,6 +4563,66 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 {/if}
                 {#if avatarError}
                     <span class="ft__smaller ft__error" role="alert">{avatarError}</span>
+                {/if}
+                <div class="lvct-detail__hero-tags" aria-label="联系人标签">
+                    {#each current.tags as tag (tag)}
+                        <span class="lvct-detail__tag-chip">
+                            <span>#{tag}</span>
+                            <button
+                                type="button"
+                                class="lvct-detail__tag-remove"
+                                aria-label={`移除标签 ${tag}`}
+                                title={`移除标签 ${tag}`}
+                                disabled={adoptingTags || busy}
+                                onclick={() => void handleRemoveTag(tag)}
+                            >×</button>
+                        </span>
+                    {/each}
+                    <button
+                        type="button"
+                        class="lvct-detail__tag-add-btn"
+                        aria-expanded={tagAddOpen}
+                        disabled={adoptingTags || busy}
+                        onclick={() => { tagAddOpen = !tagAddOpen; }}
+                    >+ 标签</button>
+                </div>
+                {#if tagAddOpen}
+                    <div class="lvct-detail__tag-editor" role="group" aria-label="添加标签">
+                        <div class="lvct-detail__tag-input-row">
+                            <input
+                                type="text"
+                                class="b3-text-field b3-text-field--small"
+                                placeholder="输入标签按 Enter 添加…"
+                                aria-label="输入新标签"
+                                maxlength="40"
+                                disabled={adoptingTags || busy}
+                                bind:value={newTagDraft}
+                                onkeydown={(e) => {
+                                    if (e.isComposing || e.keyCode === 229) return;
+                                    if (e.key === "Enter") { e.preventDefault(); void handleAddCustomTag(); }
+                                    else if (e.key === "Escape") { e.stopPropagation(); tagAddOpen = false; }
+                                }}
+                            />
+                            <button
+                                type="button"
+                                class="b3-button b3-button--primary b3-button--small"
+                                disabled={adoptingTags || busy || !newTagDraft.trim()}
+                                onclick={() => void handleAddCustomTag()}
+                            >添加</button>
+                        </div>
+                        {#if frequentHistoryTags.length > 0}
+                            <div class="lvct-detail__tag-presets">
+                                {#each frequentHistoryTags as htag (htag)}
+                                    <button
+                                        type="button"
+                                        class="b3-chip font-size-11"
+                                        disabled={adoptingTags || busy}
+                                        onclick={() => void handleAdoptTag(htag)}
+                                    >+ {htag}</button>
+                                {/each}
+                            </div>
+                        {/if}
+                    </div>
                 {/if}
             </div>
         </div>

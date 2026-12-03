@@ -214,9 +214,10 @@ test("UI 接线契约 4：RegionPicker 高频置顶 optgroup、3 处组件透传
     const peopleViewSrc = readSrc("components/people/PeopleView.svelte");
     const workbenchSrc = readSrc("components/Workbench.svelte");
 
-    // 1. RegionPicker optgroup 置顶 + 本地累加 + people 透传
-    assert.match(pickerSrc, /<optgroup label="常用地区">/);
-    assert.match(pickerSrc, /<optgroup label="全部地区">/);
+    // 1. RegionPicker 常用/全部地区分组置顶（定高优先向下自绘浮层） + 本地累加 + people 透传
+    assert.match(pickerSrc, /<div class="lvct-region-picker__group">常用地区<\/div>/);
+    assert.match(pickerSrc, /<div class="lvct-region-picker__group">全部地区<\/div>/);
+    assert.match(pickerSrc, /preferBelow:\s*true/);
     assert.match(pickerSrc, /incrementPersistedRegionSelection/);
     assert.match(pickerSrc, /people\s*\?:/);
     assert.equal((pickerSrc.match(/:has\(/g) ?? []).length, 0);

@@ -803,7 +803,7 @@
   "orgMemberStatusFilter": "成员状态",
   "orgMemberStatusAll": "全部",
   "orgMemberCount": "{n} 条记录",
-  "relationProjectionPending": "关系事实已保存，但部分文档投影尚未核实。",
+  "relationProjectionPending": "关系已保存，但部分联系人文档尚未同步确认。",
   "relationProjectionRetry": "只重试未完成文档",
   "orgMembersError": "成员读取失败，结果尚未核实",
   "orgMembersNoMatch": "当前筛选没有匹配成员。",

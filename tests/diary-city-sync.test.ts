@@ -27,6 +27,7 @@ test("buildDailyNoteInteractionMarkdown: 生成带思源块引的日记互动记
     assert.ok(md.includes("(( 20261026000000-doc001 '张三' ))"));
     assert.ok(md.includes("见面"));
     assert.ok(md.includes("讨论大模型合作方案"));
+    assert.ok(!md.startsWith("- "), "日记互动记录不得带列表块前缀 '- '");
 });
 
 test("buildDailyNoteInteractionMarkdown: 缺省类型与时间正常兜底", () => {
@@ -38,6 +39,7 @@ test("buildDailyNoteInteractionMarkdown: 缺省类型与时间正常兜底", () 
     assert.ok(md.includes("📝"));
     assert.ok(md.includes("(( 20261026000000-doc002 '李四' ))"));
     assert.ok(md.includes("互动"));
+    assert.ok(!md.startsWith("- "), "日记互动记录不得带列表块前缀 '- '");
 });
 
 test("buildDailyNoteOccasionMarkdown: 生成带全部参与人块引的多人活动记录", () => {
@@ -57,6 +59,7 @@ test("buildDailyNoteOccasionMarkdown: 生成带全部参与人块引的多人活
     assert.ok(md.includes("@ 深圳湾万象城"));
     assert.ok(md.includes("(( 20261026000000-doc001 '张三' ))"));
     assert.ok(md.includes("(( 20261026000000-doc002 '李四' ))"));
+    assert.ok(!md.startsWith("- "), "日记多人活动记录不得带列表块前缀 '- '");
 });
 
 test("buildDailyNoteFollowUpTaskMarkdown: 生成兼容 Task Horizon (任务视界) 的标准任务块", () => {
@@ -234,5 +237,6 @@ test("思源文档深度联动 P3：Daily Note 互动行支持 custom-lvct-event
 
     const updatedMd = buildDailyNoteInteractionMarkdown(input);
     assert.ok(updatedMd.includes("🤝 与 (( 20261026000000-doc001 '张三' )) 见面：修改后的深度会面讨论"));
-    assert.ok(updatedMd.startsWith("- 15:00 🤝"));
+    assert.ok(updatedMd.startsWith("15:00 🤝"));
+    assert.ok(!updatedMd.startsWith("- "));
 });

@@ -7,7 +7,7 @@
     import { lvNotify } from "../../libs/lv-notice-kit";
     import { batchUpdateContacts, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
     import type { ContactPage } from "../../services/contacts";
-    import { filterContactSearch, findMatchedKinshipMembers } from "../../domain/contact-search";
+    import { findMatchedKinshipMembers, matchesContactName, splitContactSearchResults } from "../../domain/contact-search";
     import { GROUP_CLEAR_OPTION, GROUP_KEEP_OPTION } from "../../domain/contact-group";
     import { profileText, allContactOrgDisplay } from "../../domain/people-profiles";
     import { onDestroy, tick, untrack } from "svelte";
@@ -215,6 +215,11 @@
     let errorText: string = $state("");
     let searchText: string = $state("");
     let searchInput: string = $state("");
+    let relatedExpanded: boolean = $state(false);
+    $effect(() => {
+        void searchText;
+        relatedExpanded = false;
+    });
     const searchDebouncer = createDebouncer<string>({
         waitMs: 200,
         onCommit: (val) => {
@@ -368,6 +373,7 @@
         }
     }
     let searchInputElement: HTMLInputElement | undefined = $state();
+    let keyboardSelectedId: string = $state("");
 
     function openAddWithName(name: string) {
         const text = name.trim();
@@ -819,6 +825,8 @@
         return groupsList;
     });
 
+    const searchSplit = $derived(splitContactSearchResults(people, searchText, groupFilter));
+    const relatedOnlyNeighbors = $derived(searchSplit.relatedOnly);
     const filtered = $derived.by(() => {
         const focus = new Set(focusIds);
         const isOrgFocus = focusLabel.startsWith("组织 · ");
@@ -827,7 +835,7 @@
         const targetCity = isCityFocus ? focusLabel.slice(5).trim().toLowerCase() : "";
         const isNameFocus = focusLabel.startsWith("最常联系 · ") || focusLabel.startsWith("图谱定位 · ");
         const targetName = isNameFocus ? focusLabel.slice(focusLabel.indexOf(" · ") + 3).trim().toLowerCase() : "";
-        const result = filterContactSearch(people, searchText, groupFilter)
+        const result = searchSplit.direct
             .filter((person) => {
                 if (!focusLabel) return true;
                 if (focus.has(person.itemId)) return true;
@@ -860,7 +868,7 @@
             ? { ...extraFilter, recentFrom: "", recentTo: "", neverContacted: false }
             : extraFilter;
         const final = applyPeopleFilters(result, recentState !== "ready" ? {} : recent, recentSafeFilter, lifecycleStages, cadences, { defaultCadenceDays: preferences.staleThresholdDays });
-        return sortPeopleList(final, {
+        const sorted = sortPeopleList(final, {
             sortMode,
             recent,
             recentReady: recentState === "ready",
@@ -869,6 +877,11 @@
             starredDocIds: preferences.starredDocIds,
             pinStarredFirst,
         });
+        if (!searchText.trim()) return sorted;
+        const nameHits: ContactSummary[] = [];
+        const otherHits: ContactSummary[] = [];
+        for (const p of sorted) (matchesContactName(p, searchText) ? nameHits : otherHits).push(p);
+        return [...nameHits, ...otherHits];
     });
     const alphabetData = $derived(groupPeopleByAlphabet(people));
     const letterFiltered = $derived(activeLetterFilter ? filtered.filter((person) => getPersonNameInitial(person.name) === activeLetterFilter) : filtered);
@@ -1593,7 +1606,11 @@
     });
 
     function toggleTag(tag: string) {
-        tagFilter = tagFilter.includes(tag) ? tagFilter.filter((item) => item !== tag) : [...tagFilter, tag];
+        const next = tagFilter.includes(tag) ? tagFilter.filter((item) => item !== tag) : [...tagFilter, tag];
+        tagFilter = next;
+        if (next.length < 2 && extraFilter.tagMatch !== "all") {
+            extraFilter = { ...extraFilter, tagMatch: "all" };
+        }
         visibleCount = PAGE_SIZE;
     }
 
@@ -2027,17 +2044,55 @@
     }
 
     function handleGlobalKeydown(event: KeyboardEvent) {
+        if (typeof document !== "undefined" && document.querySelector(".lvct-dialog-mask, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal, [role=dialog][aria-modal=true], .lvct-sheet--open")) {
+            return;
+        }
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+            event.preventDefault();
+            const input = searchInputElement ?? peopleElement?.querySelector<HTMLInputElement>(".lvct-people__mobile-search");
+            input?.focus();
+            input?.select();
+            return;
+        }
         const active = document.activeElement;
         if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement || (active as HTMLElement | null)?.isContentEditable) {
             return;
         }
-        if (typeof document !== "undefined" && document.querySelector(".lvct-dialog-mask, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal, [role=dialog][aria-modal=true], .lvct-sheet--open")) {
-            return;
-        }
         if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
             event.preventDefault();
-            searchInputElement?.focus();
-            searchInputElement?.select();
+            const input = searchInputElement ?? peopleElement?.querySelector<HTMLInputElement>(".lvct-people__mobile-search");
+            input?.focus();
+            input?.select();
+            return;
+        }
+        if (viewMode !== "map" && visible.length > 0) {
+            const currentId = (keyboardSelectedId && visible.some((p) => p.itemId === keyboardSelectedId))
+                ? keyboardSelectedId
+                : activePersonId;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                const idx = currentId ? visible.findIndex((p) => p.itemId === currentId) : -1;
+                const nextIdx = event.key === "ArrowDown"
+                    ? (idx < 0 ? 0 : Math.min(visible.length - 1, idx + 1))
+                    : (idx < 0 ? visible.length - 1 : Math.max(0, idx - 1));
+                const target = visible[nextIdx];
+                if (target) {
+                    keyboardSelectedId = target.itemId;
+                    const rowEl = peopleListElement?.querySelector<HTMLElement>(`[data-person-item-id="${target.itemId}"]`);
+                    rowEl?.scrollIntoView?.({ block: "nearest" });
+                }
+                return;
+            }
+            if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+                if (active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement) {
+                    return;
+                }
+                const target = currentId ? visible.find((p) => p.itemId === currentId) : undefined;
+                if (target) {
+                    event.preventDefault();
+                    onOpenDetail(target);
+                }
+            }
         }
     }
 
@@ -2162,97 +2217,127 @@
                 aria-controls={moreOpen ? "lvct-people-moremenu-panel" : undefined}
                 onclick={() => (moreOpen = !moreOpen)}
             >
-                <SlidersHorizontal size={16} strokeWidth={1.6} />{text("peopleMoreFilters", "更多筛选")}{isExtraFilterActive(extraFilter) ? " ·" : ""}
+                <SlidersHorizontal size={16} strokeWidth={1.6} />{text("peopleMoreFilters", "更多筛选")}{isExtraFilterActive(extraFilter) || tagFilter.length > 0 ? " ·" : ""}
             </button>
             {#if moreOpen}
-                <div id="lvct-people-moremenu-panel" class="lvct-people__moremenu" bind:this={moreMenuPanel} role="group" aria-label="组合筛选">
-                    <p class="lvct-people__menu-title">高级筛选</p>
-                    <p class="lvct-people__menu-hint">只显示已核实资料；条件会保留在当前视图中。</p>
-                    <label class="lvct-form__item">
-                        <span>标签匹配（选中多个标签时）</span>
-                        <select class="b3-select fn__block" bind:value={extraFilter.tagMatch}>
-                            <option value="all">同时拥有全部所选标签</option>
-                            <option value="any">拥有任一所选标签</option>
-                        </select>
-                    </label>
+                {@const advCount = (extraFilter.recentFrom || extraFilter.recentTo ? 1 : 0) + (extraFilter.workQuery?.trim() ? 1 : 0) + (extraFilter.educationQuery?.trim() ? 1 : 0) + (extraFilter.relationshipLabel?.trim() ? 1 : 0) + (extraFilter.lifecycleStage ? 1 : 0) + (extraFilter.profileGap ? 1 : 0) + (extraFilter.heatLevel && !["overdue", "hot", "cooling"].includes(extraFilter.heatLevel) ? 1 : 0)}
+                <div id="lvct-people-moremenu-panel" class="lvct-people__moremenu lvct-people__moremenu--wide" bind:this={moreMenuPanel} role="group" aria-label="筛选条件">
+                    <p class="lvct-people__menu-title">筛选条件</p>
                     <div class="lvct-form__item">
-                        <span>最近互动日期</span>
-                        <div style="display:flex; gap:6px; align-items:center">
-                            <input type="date" class="b3-text-field fn__block" bind:value={extraFilter.recentFrom} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动尚未核实，读取成功后才能按日期筛选" : undefined} aria-label="最近互动起始日期" />
-                            <span>~</span>
-                            <input type="date" class="b3-text-field fn__block" bind:value={extraFilter.recentTo} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动尚未核实，读取成功后才能按日期筛选" : undefined} aria-label="最近互动截止日期" />
+                        <div class="lvct-people__moremenu-sec-head">
+                            <span>按标签筛选</span>
+                            {#if tagFilter.length > 0}
+                                <button type="button" class="lvct-people__filter-clear" onclick={() => { tagFilter = []; if (extraFilter.tagMatch !== "all") extraFilter = { ...extraFilter, tagMatch: "all" }; visibleCount = PAGE_SIZE; }}>清空 ({tagFilter.length})</button>
+                            {/if}
+                        </div>
+                        {#if tags.length > 0}
+                            <div class="lvct-people__moremenu-tags" role="group" aria-label="按标签筛选">
+                                {#each tags as tag (tag)}
+                                    <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={tagFilter.includes(tag)} aria-pressed={tagFilter.includes(tag)} onclick={() => toggleTag(tag)}>{tag}</button>
+                                {/each}
+                            </div>
+                            {#if tagFilter.length >= 2}
+                                <div class="lvct-people__moremenu-match" role="group" aria-label="标签匹配方式">
+                                    <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.tagMatch === "all"} aria-pressed={extraFilter.tagMatch === "all"} onclick={() => { extraFilter = { ...extraFilter, tagMatch: "all" }; visibleCount = PAGE_SIZE; }}>同时满足全部</button>
+                                    <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.tagMatch === "any"} aria-pressed={extraFilter.tagMatch === "any"} onclick={() => { extraFilter = { ...extraFilter, tagMatch: "any" }; visibleCount = PAGE_SIZE; }}>满足任一</button>
+                                </div>
+                            {/if}
+                        {:else}
+                            <p class="lvct-people__menu-hint">还没有给联系人打标签，可在人物详情页随时添加</p>
+                        {/if}
+                    </div>
+                    <div class="lvct-form__item">
+                        <span>按关系状态</span>
+                        <div class="lvct-people__moremenu-tags" role="group" aria-label="按关系状态">
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>全部</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>待联系</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>近期常联</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>渐冷待破冰</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.neverContacted} disabled={recentState !== "ready"} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: !extraFilter.neverContacted }; visibleCount = PAGE_SIZE; }}>从未联系</button>
                         </div>
                     </div>
-                    <label class="lvct-people__moremenu-row">
-                        <input type="checkbox" bind:checked={extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动尚未核实，读取成功后才能筛选从未联系" : undefined} />
-                        <span>只看从未联系的人</span>
-                    </label>
-                    <label class="lvct-form__item">城市/地区关键词<input class="b3-text-field" type="text" maxlength="80" placeholder="如：北京、上海、杭州、未填写" value={extraFilter.region ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, region: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
-                    <label class="lvct-form__item">工作单位关键词<input class="b3-text-field" type="text" maxlength="200" value={extraFilter.workQuery ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, workQuery: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
-                    <label class="lvct-form__item">学校关键词<input class="b3-text-field" type="text" maxlength="200" value={extraFilter.educationQuery ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, educationQuery: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
-                    <label class="lvct-form__item">与我的关系称谓<input class="b3-text-field" type="text" maxlength="80" value={extraFilter.relationshipLabel ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, relationshipLabel: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
-                    <label class="lvct-form__item">
-                        <span>{text("peopleFilterStage", "交往生命周期阶段")}</span>
-                        <select
-                            class="b3-select fn__block"
-                            value={extraFilter.lifecycleStage ?? ""}
-                            onchange={(event) => {
-                                extraFilter = { ...extraFilter, lifecycleStage: (event.currentTarget.value as RelationshipStageKey | "") };
-                                visibleCount = PAGE_SIZE;
-                            }}
-                        >
-                            <option value="">{text("peopleFilterStageAll", "全部阶段（不限）")}</option>
-                            {#each LIFECYCLE_STAGES as s (s.key)}
-                                <option value={s.key}>{s.icon} {s.label}</option>
-                            {/each}
-                        </select>
-                    </label>
-                    <label class="lvct-form__item">
-                        <span>{text("peopleFilterHeat", "关系温度分级")}</span>
-                        <select
-                            class="b3-select fn__block"
-                            value={extraFilter.heatLevel ?? ""}
-                            onchange={(event) => {
-                                extraFilter = { ...extraFilter, heatLevel: (event.currentTarget.value as import("../../domain/cadence").RelationshipHeatLevel | "") };
-                                visibleCount = PAGE_SIZE;
-                            }}
-                        >
-                            <option value="">{text("peopleFilterHeatAll", "全部温度（不限）")}</option>
-                            <option value="overdue">⌛ 待问候（超期未联系）</option>
-                            <option value="cooling">❄️ 渐冷（需破冰重联）</option>
-                            <option value="hot">🔥 温热（近期常联系）</option>
-                            <option value="warm">🍃 常温（状态良好）</option>
-                            <option value="cool">🌬️ 微凉（轻度逾期）</option>
-                            <option value="cold">❄️ 渐冻（深度疏远）</option>
-                            <option value="unknown">⚪ 从未联系</option>
-                            <option value="paused">⏸️ 已暂停提醒</option>
-                        </select>
-                    </label>
-                    <p class="ft__smaller">仅匹配已核实的当前分类与当前本人称谓，未知资料不当作未填写。</p>
-                    <!-- C03 资料完整度：只按现有九字段判定 -->
-                    <div class="lvct-form__item">
-                        <span>资料完整度</span>
-                        {#each PROFILE_GAPS as gap (gap.key)}
-                            <label class="lvct-people__moremenu-row">
-                                <input
-                                    type="radio"
-                                    name="lvct-profile-gap"
-                                    checked={extraFilter.profileGap === gap.key}
-                                    onchange={() => (extraFilter = { ...extraFilter, profileGap: extraFilter.profileGap === gap.key ? "" : gap.key })}
-                                />
-                                <span>{gap.label}</span>
+                    <label class="lvct-form__item">按地区<input class="b3-text-field" type="text" maxlength="80" placeholder="如：上海、北京、杭州" value={extraFilter.region ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, region: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
+                    <details class="lvct-people__moremenu-fold" open={advCount > 0}>
+                        <summary class="lvct-people__moremenu-fold-sum">
+                            <span>更多精确条件{advCount > 0 ? ` (${advCount})` : ""}</span>
+                            <span aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="lvct-people__moremenu-fold-body">
+                            <div class="lvct-form__item">
+                                <span>最近互动日期</span>
+                                <div style="display:flex; gap:6px; align-items:center">
+                                    <input type="date" class="b3-text-field fn__block" bind:value={extraFilter.recentFrom} disabled={recentState !== "ready"} aria-label="最近互动起始日期" />
+                                    <span>~</span>
+                                    <input type="date" class="b3-text-field fn__block" bind:value={extraFilter.recentTo} disabled={recentState !== "ready"} aria-label="最近互动截止日期" />
+                                </div>
+                            </div>
+                            <label class="lvct-form__item">工作单位<input class="b3-text-field" type="text" maxlength="200" value={extraFilter.workQuery ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, workQuery: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
+                            <label class="lvct-form__item">学校<input class="b3-text-field" type="text" maxlength="200" value={extraFilter.educationQuery ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, educationQuery: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
+                            <label class="lvct-form__item">与我的关系称谓<input class="b3-text-field" type="text" maxlength="80" value={extraFilter.relationshipLabel ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, relationshipLabel: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
+                            <label class="lvct-form__item">
+                                <span>{text("peopleFilterStage", "交往生命周期阶段")}</span>
+                                <select
+                                    class="b3-select fn__block"
+                                    value={extraFilter.lifecycleStage ?? ""}
+                                    onchange={(event) => {
+                                        extraFilter = { ...extraFilter, lifecycleStage: (event.currentTarget.value as RelationshipStageKey | "") };
+                                        visibleCount = PAGE_SIZE;
+                                    }}
+                                >
+                                    <option value="">{text("peopleFilterStageAll", "全部阶段（不限）")}</option>
+                                    {#each LIFECYCLE_STAGES as s (s.key)}
+                                        <option value={s.key}>{s.icon} {s.label}</option>
+                                    {/each}
+                                </select>
                             </label>
-                        {/each}
-                        {#if extraFilter.profileGap}
-                            <button
-                                type="button"
-                                class="b3-button b3-button--outline"
-                                style="margin-top:6px"
-                                disabled={!allFilteredScopeReady || filtered.length === 0}
-                                title={!allFilteredScopeReady ? "筛选范围待核实，读取完成后再逐个补录" : filtered.length === 0 ? "当前筛选没有可补录的联系人" : undefined}
-                                onclick={() => { if (!allFilteredScopeReady) return; if (isMobile) closeMobileSheet(false); completionPeople = filtered.map((person) => ({ ...person, tags: [...person.tags] })); completing = true; }}
-                            >逐个补录（{filtered.length}）</button>
-                        {/if}
+                            <label class="lvct-form__item">
+                                <span>{text("peopleFilterHeat", "细分关系温度")}</span>
+                                <select
+                                    class="b3-select fn__block"
+                                    value={extraFilter.heatLevel ?? ""}
+                                    onchange={(event) => {
+                                        extraFilter = { ...extraFilter, heatLevel: (event.currentTarget.value as import("../../domain/cadence").RelationshipHeatLevel | "") };
+                                        visibleCount = PAGE_SIZE;
+                                    }}
+                                >
+                                    <option value="">{text("peopleFilterHeatAll", "全部温度（不限）")}</option>
+                                    <option value="overdue">⌛ 待问候（超期未联系）</option>
+                                    <option value="cooling">❄️ 渐冷（需破冰重联）</option>
+                                    <option value="hot">🔥 温热（近期常联系）</option>
+                                    <option value="warm">🍃 常温（状态良好）</option>
+                                    <option value="cool">🌬️ 微凉（轻度逾期）</option>
+                                    <option value="cold">❄️ 渐冻（深度疏远）</option>
+                                    <option value="unknown">⚪ 从未联系</option>
+                                    <option value="paused">⏸️ 已暂停提醒</option>
+                                </select>
+                            </label>
+                            <div class="lvct-form__item">
+                                <span>资料缺项补全</span>
+                                {#each PROFILE_GAPS as gap (gap.key)}
+                                    <label class="lvct-people__moremenu-row">
+                                        <input
+                                            type="radio"
+                                            name="lvct-profile-gap"
+                                            checked={extraFilter.profileGap === gap.key}
+                                            onchange={() => (extraFilter = { ...extraFilter, profileGap: extraFilter.profileGap === gap.key ? "" : gap.key })}
+                                        />
+                                        <span>{gap.label}</span>
+                                    </label>
+                                {/each}
+                                {#if extraFilter.profileGap}
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--outline"
+                                        style="margin-top:6px"
+                                        disabled={!allFilteredScopeReady || filtered.length === 0}
+                                        onclick={() => { if (!allFilteredScopeReady) return; if (isMobile) closeMobileSheet(false); completionPeople = filtered.map((person) => ({ ...person, tags: [...person.tags] })); completing = true; }}
+                                    >逐个补录（{filtered.length}）</button>
+                                {/if}
+                            </div>
+                        </div>
+                    </details>
+                    <div class="lvct-people__moremenu-footer">
+                        <button type="button" class="b3-button b3-button--text" onclick={() => clearAllConditions()}>重置筛选</button>
                     </div>
                 </div>
             {/if}
@@ -2967,7 +3052,7 @@
                     onToggleStarred={() => void handleToggleStarred(person.docId)}
                     {onOpenGraphPerson}
                     selected={selectedIdSet.has(person.itemId)}
-                    active={activePersonId === person.itemId}
+                    active={activePersonId === person.itemId || keyboardSelectedId === person.itemId}
                     recent={recent[person.docId]}
                     recentUnknown={recentState !== "ready"}
                     {onOpenPersonDoc}
@@ -3004,7 +3089,7 @@
                     {#if virtualized}<tr class="lvct-people__virtual-row" aria-hidden="true"><td colspan={tableColumns.length + 2} style={`height:${virtualTopSpacer}px`}></td></tr>{/if}
                     {#each renderedVisible as person (person.itemId)}
                         {@const tableKinshipHits = searchText.trim() ? findMatchedKinshipMembers(person, searchText) : []}
-                        <tr tabindex="-1" class:lvct-people__row--active={activePersonId === person.itemId} data-person-item-id={person.itemId}
+                        <tr tabindex="-1" class:lvct-people__row--active={activePersonId === person.itemId || keyboardSelectedId === person.itemId} data-person-item-id={person.itemId}
                             onclick={(event) => { event.currentTarget.focus({ preventScroll: true }); onOpenDetail(person); }}>
                             <td class="lvct-people__select-cell">
                                 <input
@@ -3052,6 +3137,24 @@
         <button class="b3-button b3-button--outline lvct-people__more" onclick={() => (visibleCount += defaultPageSize)}>
             加载更多（已显示 {visible.length} / {filtered.length}）
         </button>
+    {/if}
+
+    {#if searchText.trim() && relatedOnlyNeighbors.length > 0 && viewMode !== "map" && !activeLetterFilter}
+        <div class="lvct-people__related-fold">
+            <button type="button" class="b3-button b3-button--text lvct-people__related-toggle" aria-expanded={relatedExpanded} onclick={() => (relatedExpanded = !relatedExpanded)}>
+                {relatedExpanded ? "收起关联联系人" : `另有 ${relatedOnlyNeighbors.length} 位与搜索结果相关联的人（点击展开）`}
+            </button>
+            {#if relatedExpanded}
+                <div class="lvct-people__related-list">
+                    {#each relatedOnlyNeighbors as item (item.person.itemId)}
+                        <button type="button" class="lvct-people__related-chip" onclick={() => onOpenDetail(item.person)}>
+                            <b>{item.person.name}</b>
+                            <span>关联：{item.viaNames.join("、")}</span>
+                        </button>
+                    {/each}
+                </div>
+            {/if}
+        </div>
     {/if}
 
     {#if adding}

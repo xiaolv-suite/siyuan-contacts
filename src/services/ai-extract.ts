@@ -161,7 +161,7 @@ export async function applyAcceptedAiDrafts(
             if (checkpoint.followUpId) {
                 const verified = matches.find((item) => item.id === checkpoint.followUpId);
                 if (verified && !verified.docSyncPending) { candidate.status = "applied"; candidate.error = ""; }
-                else { candidate.status = "unknown"; candidate.error = "原跟进或文档投影未核实，未重建。"; }
+                else { candidate.status = "unknown"; candidate.error = "原跟进或文档同步未确认，未重建。"; }
                 return;
             }
             if (candidate.status === "unknown") {
@@ -180,7 +180,7 @@ export async function applyAcceptedAiDrafts(
             const verified = (await facade.listPersonFollowUps(docId)).find((item) => item.id === created.id && item.personDocId === docId
                 && item.title === checkpoint.title && item.dueDate === checkpoint.dueDate && !item.docSyncPending);
             candidate.status = verified ? "applied" : "unknown";
-            candidate.error = verified ? "" : "跟进写后回读或文档投影未核实；未自动重建。";
+            candidate.error = verified ? "" : "跟进写后回读或文档同步未确认；未自动重建。";
             });
         } catch {
             if (requestStarted) candidate.status = "unknown";

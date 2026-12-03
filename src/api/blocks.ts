@@ -466,7 +466,12 @@ export interface BacklinkMentionItem {
  * 检索某人物文档的外部反向链接（Backlinks，双链引用及正文提及）
  * 严格经过 assertSafeBlockId 正则校验防御注入。
  */
-export async function findPersonBacklinks(personDocId: string, personName?: string, limit = 50): Promise<BacklinkMentionItem[]> {
+export async function findPersonBacklinks(
+    personDocId: string,
+    personName?: string,
+    limit = 50,
+    aliases: readonly string[] = [],
+): Promise<BacklinkMentionItem[]> {
     assertSafeBlockId(personDocId, "人物文档 ID");
     const safeLimit = Math.max(1, Math.min(limit, 200));
     // 1. 显式双链引用 (kind: "link")
@@ -507,23 +512,38 @@ export async function findPersonBacklinks(personDocId: string, personName?: stri
         });
     }
 
-    // 2. 正文提及嗅探 (kind: "mention")：仅在姓名合法且字符数 >= 2 时检索
-    let mentionItems: BacklinkMentionItem[] = [];
-    const name = personName?.trim();
-    if (name && name.length >= 2) {
-        const safeName = escapeSqlLike(name);
+    // 2. 正文提及嗅探 (kind: "mention")：主姓名 + 文档 blocks.alias + 传入人脉别名，过滤 <2 字噪声词
+    let docAliases: string[] = [];
+    try {
+        const docRows = await querySql<unknown>(`SELECT alias FROM blocks WHERE id = '${personDocId}' LIMIT 1`);
+        if (docRows.length > 0) {
+            const docRow = assertKernelRecord("/api/query/sql", docRows[0]);
+            if (typeof docRow.alias === "string" && docRow.alias.trim()) {
+                docAliases = docRow.alias.split(/[,，;；、]+/).map((s) => s.trim()).filter(Boolean);
+            }
+        }
+    } catch {
+        // 别名字段读取失败静默降级
+    }
+    const mentionTerms = [...new Set([personName ?? "", ...docAliases, ...aliases].map((s) => s.trim()).filter((s) => s.length >= 2))].slice(0, 12);
+
+    const mentionItems: BacklinkMentionItem[] = [];
+    if (mentionTerms.length > 0) {
+        const likeClauses = mentionTerms.map((term) => `content LIKE '%${escapeSqlLike(term)}%' ESCAPE '\\'`).join(" OR ");
         try {
             const mentionRows = await querySql<unknown>(
                 `SELECT id AS blockId, root_id AS rootId, content, hpath, created, updated ` +
                 `FROM blocks ` +
                 `WHERE type IN ('p', 'i', 'h') ` +
-                `  AND content LIKE '%${safeName}%' ESCAPE '\\' ` +
+                `  AND (${likeClauses}) ` +
                 `  AND root_id != '${personDocId}' ` +
                 `ORDER BY updated DESC LIMIT ${safeLimit}`,
             );
-            mentionItems = mentionRows.map((raw) => {
+            for (const raw of mentionRows) {
                 const row = assertKernelRecord("/api/query/sql", raw);
                 const blockId = typeof row.blockId === "string" ? row.blockId : "";
+                if (!blockId || seenBlockIds.has(blockId)) continue;
+                seenBlockIds.add(blockId);
                 const hpath = typeof row.hpath === "string" ? row.hpath : "";
                 const docTitle = hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档";
                 const created = typeof row.created === "string" ? row.created : "";
@@ -534,7 +554,7 @@ export async function findPersonBacklinks(personDocId: string, personName?: stri
                     date = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}`;
                 }
                 const rawContent = typeof row.content === "string" ? row.content : "";
-                return {
+                mentionItems.push({
                     blockId,
                     rootId: typeof row.rootId === "string" ? row.rootId : "",
                     content: cleanBlockRefText(rawContent),
@@ -544,8 +564,8 @@ export async function findPersonBacklinks(personDocId: string, personName?: stri
                     updated,
                     date,
                     kind: "mention" as const,
-                };
-            }).filter((item) => !seenBlockIds.has(item.blockId));
+                });
+            }
         } catch {
             // 提及查询失败静默降级，不阻断双链反链
         }

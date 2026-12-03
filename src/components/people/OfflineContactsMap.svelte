@@ -640,13 +640,13 @@
                                     type="button"
                                     class="lvct-offline-map__person-name"
                                     onclick={() => {
-                                        if (hasMultiCity) {
+                                        if (onOpenDetail) {
+                                            onOpenDetail(entry.person);
+                                        } else if (hasMultiCity) {
                                             selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId;
-                                        } else {
-                                            onOpenDetail?.(entry.person);
                                         }
                                     }}
-                                    title={hasMultiCity ? "点击在地图上展示跨城轨迹" : `查看 ${entry.person.name} 详情`}
+                                    title={`查看 ${entry.person.name} 详情`}
                                 >
                                     <User size={13} strokeWidth={1.6} />
                                     <span>{entry.person.name}</span>

@@ -170,7 +170,7 @@
     <p class="ft__smaller ft__on-surface">关系为双向：添加后对方的「被相关人」列会自动出现你。</p>
     {#if pendingRelationProjections.length > 0}
         <div role="alert" class="lvct-form__error">
-            <p>{text("relationProjectionPending", "关系事实已保存，但部分文档投影尚未核实。")}</p>
+            <p>{text("relationProjectionPending", "关系已保存，但部分联系人文档尚未同步确认。")}</p>
             <ul>{#each pendingRelationProjections as item (item.docId)}<li>{item.docId}：{item.message}</li>{/each}</ul>
             <button type="button" class="b3-button b3-button--outline" disabled={busy} onclick={onRetryProjections}>{text("relationProjectionRetry", "只重试未完成文档")}</button>
         </div>

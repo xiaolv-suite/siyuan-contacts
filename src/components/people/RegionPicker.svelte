@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
+    import { attachPopover } from "../../libs/popover";
     import {
         CHINA_REGIONS,
         getChinaRegionsRevision,
@@ -175,6 +176,142 @@
                 : "",
     );
 
+    type RegionLevel = "province" | "city" | "district";
+    type RegionOpt = { code: string; name: string };
+    let openLevel = $state<RegionLevel | null>(null);
+    let highlightedIdx = $state(0);
+    let wrapEl: HTMLElement | undefined = $state();
+    let panelEl: HTMLElement | undefined = $state();
+    let provBtn: HTMLButtonElement | undefined = $state();
+    let cityBtn: HTMLButtonElement | undefined = $state();
+    let distBtn: HTMLButtonElement | undefined = $state();
+
+    const selectedProvinceName = $derived(CHINA_REGIONS.find((p) => p.code === selectedProvinceCode)?.name ?? "");
+    const selectedCityName = $derived(cityOptions.find((c) => c.code === selectedCityCode)?.name ?? "");
+    const selectedDistrictName = $derived(
+        selectedDistrictCode
+            ? (districtOptions.find((d) => d.code === selectedDistrictCode)?.name ?? savedFallbackDistrict?.name ?? "")
+            : (customDistrictMode || customDistrictName) && selectedCityCode
+                ? "自定义 / 手填区县…"
+                : "",
+    );
+
+    const activeMenu = $derived.by((): {
+        current: string;
+        emptyLabel: string;
+        frequent: readonly RegionOpt[];
+        all: readonly RegionOpt[];
+        tail: readonly RegionOpt[];
+        flat: readonly RegionOpt[];
+    } | null => {
+        if (!openLevel) return null;
+        if (openLevel === "province") {
+            const emptyOpt: RegionOpt = { code: "", name: "选择省/直辖市…" };
+            return {
+                current: selectedProvinceCode,
+                emptyLabel: emptyOpt.name,
+                frequent: frequentProvinces,
+                all: CHINA_REGIONS,
+                tail: [],
+                flat: [emptyOpt, ...frequentProvinces, ...CHINA_REGIONS],
+            };
+        }
+        if (openLevel === "city") {
+            const emptyOpt: RegionOpt = { code: "", name: selectedProvinceCode ? "选择城市…" : "请先选省" };
+            return {
+                current: selectedCityCode,
+                emptyLabel: emptyOpt.name,
+                frequent: frequentCities,
+                all: cityOptions,
+                tail: [],
+                flat: [emptyOpt, ...frequentCities, ...cityOptions],
+            };
+        }
+        const emptyOpt: RegionOpt = {
+            code: "",
+            name: districtsLoading && selectedCityCode ? "正在加载区县…" : districtOptions.length > 0 ? "区/县（可选）" : "不限区县",
+        };
+        const tail: RegionOpt[] = [
+            ...(savedFallbackDistrict ? [savedFallbackDistrict] : []),
+            ...(selectedCityCode ? [{ code: CUSTOM_DISTRICT_VALUE, name: "自定义 / 手填区县…" }] : []),
+        ];
+        return {
+            current: districtSelectValue,
+            emptyLabel: emptyOpt.name,
+            frequent: frequentDistricts,
+            all: districtOptions,
+            tail,
+            flat: [emptyOpt, ...frequentDistricts, ...districtOptions, ...tail],
+        };
+    });
+
+    function closeMenu(restoreFocus = false) {
+        const level = openLevel;
+        openLevel = null;
+        if (restoreFocus && level) {
+            const btn = level === "province" ? provBtn : level === "city" ? cityBtn : distBtn;
+            void tick().then(() => btn?.focus({ preventScroll: true }));
+        }
+    }
+
+    async function toggleLevel(level: RegionLevel) {
+        if (disabled) return;
+        if (level === "city" && !selectedProvinceCode) return;
+        if (level === "district" && !selectedCityCode) return;
+        if (openLevel === level) {
+            openLevel = null;
+            return;
+        }
+        openLevel = level;
+        highlightedIdx = 0;
+        await tick();
+        panelEl?.focus({ preventScroll: true });
+    }
+
+    function pickOption(code: string) {
+        const level = openLevel;
+        openLevel = null;
+        if (level === "province") handleProvinceChange(code);
+        else if (level === "city") handleCityChange(code);
+        else if (level === "district") handleDistrictChange(code);
+        const btn = level === "province" ? provBtn : level === "city" ? cityBtn : distBtn;
+        void tick().then(() => btn?.focus({ preventScroll: true }));
+    }
+
+    function onPanelKeydown(event: KeyboardEvent) {
+        if (!activeMenu || event.isComposing || event.keyCode === 229) return;
+        const total = activeMenu.flat.length;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMenu(true);
+        } else if (event.key === "ArrowDown" && total > 0) {
+            event.preventDefault();
+            highlightedIdx = (highlightedIdx + 1) % total;
+        } else if (event.key === "ArrowUp" && total > 0) {
+            event.preventDefault();
+            highlightedIdx = (highlightedIdx - 1 + total) % total;
+        } else if (event.key === "Enter" && total > 0) {
+            event.preventDefault();
+            const opt = activeMenu.flat[highlightedIdx];
+            if (opt) pickOption(opt.code);
+        }
+    }
+
+    $effect(() => {
+        if (!openLevel || !wrapEl || !panelEl) return;
+        const anchor = openLevel === "province" ? provBtn : openLevel === "city" ? cityBtn : distBtn;
+        return attachPopover(panelEl, wrapEl, () => closeMenu(false), {
+            anchor,
+            align: "start",
+            matchAnchorWidth: true,
+            preferBelow: true,
+            closeOnScroll: false,
+            closeOnResize: false,
+            portalToBody: true,
+        });
+    });
+
     function emitSelection(
         provinceCode: string,
         cityCode: string,
@@ -286,90 +423,112 @@
             </div>
         </div>
     {/if}
-    <div class="lvct-region-picker__selects">
-        <select
-            class="b3-select lvct-region-picker__select"
+    <div class="lvct-region-picker__selects" bind:this={wrapEl}>
+        <button
+            type="button"
+            bind:this={provBtn}
+            class="b3-select lvct-region-picker__select lvct-region-picker__trigger"
             aria-label={`${label} - 省/直辖市`}
-            value={selectedProvinceCode}
+            aria-haspopup="listbox"
+            aria-expanded={openLevel === "province"}
             {disabled}
-            onchange={(e) => handleProvinceChange(e.currentTarget.value)}
+            onclick={() => void toggleLevel("province")}
         >
-            <option value="">选择省/直辖市…</option>
-            {#if frequentProvinces.length > 0}
-                <optgroup label="常用地区">
-                    {#each frequentProvinces as prov (`freq:${prov.code}`)}
-                        <option value={prov.code}>{prov.name}</option>
-                    {/each}
-                </optgroup>
-                <optgroup label="全部地区">
-                    {#each CHINA_REGIONS as prov (`all:${prov.code}`)}
-                        <option value={prov.code}>{prov.name}</option>
-                    {/each}
-                </optgroup>
-            {:else}
-                {#each CHINA_REGIONS as prov (prov.code)}
-                    <option value={prov.code}>{prov.name}</option>
-                {/each}
-            {/if}
-        </select>
+            <span class:is-placeholder={!selectedProvinceName}>{selectedProvinceName || "选择省/直辖市…"}</span>
+            <span class="lvct-region-picker__caret" aria-hidden="true">▾</span>
+        </button>
 
-        <select
-            class="b3-select lvct-region-picker__select"
+        <button
+            type="button"
+            bind:this={cityBtn}
+            class="b3-select lvct-region-picker__select lvct-region-picker__trigger"
             aria-label={`${label} - 城市`}
-            value={selectedCityCode}
+            aria-haspopup="listbox"
+            aria-expanded={openLevel === "city"}
             disabled={disabled || !selectedProvinceCode}
-            onchange={(e) => handleCityChange(e.currentTarget.value)}
+            onclick={() => void toggleLevel("city")}
         >
-            <option value="">{selectedProvinceCode ? "选择城市…" : "请先选省"}</option>
-            {#if frequentCities.length > 0}
-                <optgroup label="常用地区">
-                    {#each frequentCities as city (`freq:${city.code}`)}
-                        <option value={city.code}>{city.name}</option>
-                    {/each}
-                </optgroup>
-                <optgroup label="全部地区">
-                    {#each cityOptions as city (`all:${city.code}`)}
-                        <option value={city.code}>{city.name}</option>
-                    {/each}
-                </optgroup>
-            {:else}
-                {#each cityOptions as city (city.code)}
-                    <option value={city.code}>{city.name}</option>
-                {/each}
-            {/if}
-        </select>
+            <span class:is-placeholder={!selectedCityName}>{selectedCityName || (selectedProvinceCode ? "选择城市…" : "请先选省")}</span>
+            <span class="lvct-region-picker__caret" aria-hidden="true">▾</span>
+        </button>
 
-        <select
-            class="b3-select lvct-region-picker__select"
+        <button
+            type="button"
+            bind:this={distBtn}
+            class="b3-select lvct-region-picker__select lvct-region-picker__trigger"
             aria-label={`${label} - 区/县`}
-            value={districtSelectValue}
+            aria-haspopup="listbox"
+            aria-expanded={openLevel === "district"}
             disabled={disabled || !selectedCityCode}
-            onchange={(e) => handleDistrictChange(e.currentTarget.value)}
+            onclick={() => void toggleLevel("district")}
         >
-            <option value="">{districtsLoading && selectedCityCode ? "正在加载区县…" : districtOptions.length > 0 ? "区/县（可选）" : "不限区县"}</option>
-            {#if savedFallbackDistrict}
-                <option value={savedFallbackDistrict.code}>{savedFallbackDistrict.name}</option>
-            {/if}
-            {#if frequentDistricts.length > 0}
-                <optgroup label="常用地区">
-                    {#each frequentDistricts as dist (`freq:${dist.code}`)}
-                        <option value={dist.code}>{dist.name}</option>
+            <span class:is-placeholder={!selectedDistrictName}>{selectedDistrictName || (districtsLoading && selectedCityCode ? "正在加载区县…" : districtOptions.length > 0 ? "区/县（可选）" : "不限区县")}</span>
+            <span class="lvct-region-picker__caret" aria-hidden="true">▾</span>
+        </button>
+
+        {#if activeMenu}
+            <div
+                class="lvct-region-picker__panel"
+                bind:this={panelEl}
+                role="listbox"
+                tabindex="-1"
+                aria-label={`${label} - ${openLevel === "province" ? "省/直辖市" : openLevel === "city" ? "城市" : "区/县"}`}
+                onkeydown={onPanelKeydown}
+            >
+                <button
+                    type="button"
+                    role="option"
+                    aria-selected={activeMenu.current === ""}
+                    class="lvct-region-picker__opt"
+                    class:is-selected={activeMenu.current === ""}
+                    class:is-active={highlightedIdx === 0}
+                    onclick={() => pickOption("")}
+                >{activeMenu.emptyLabel}</button>
+
+                {#if activeMenu.frequent.length > 0}
+                    <div class="lvct-region-picker__group">常用地区</div>
+                    {#each activeMenu.frequent as opt, idx (`freq:${opt.code}`)}
+                        {@const flatIdx = 1 + idx}
+                        <button
+                            type="button"
+                            role="option"
+                            aria-selected={activeMenu.current === opt.code}
+                            class="lvct-region-picker__opt"
+                            class:is-selected={activeMenu.current === opt.code}
+                            class:is-active={highlightedIdx === flatIdx}
+                            onclick={() => pickOption(opt.code)}
+                        >{opt.name}</button>
                     {/each}
-                </optgroup>
-                <optgroup label="全部地区">
-                    {#each districtOptions as dist (`all:${dist.code}`)}
-                        <option value={dist.code}>{dist.name}</option>
-                    {/each}
-                </optgroup>
-            {:else}
-                {#each districtOptions as dist (dist.code)}
-                    <option value={dist.code}>{dist.name}</option>
+                    <div class="lvct-region-picker__group">全部地区</div>
+                {/if}
+
+                {#each activeMenu.all as opt, idx (`all:${opt.code}`)}
+                    {@const flatIdx = 1 + activeMenu.frequent.length + idx}
+                    <button
+                        type="button"
+                        role="option"
+                        aria-selected={activeMenu.current === opt.code}
+                        class="lvct-region-picker__opt"
+                        class:is-selected={activeMenu.current === opt.code}
+                        class:is-active={highlightedIdx === flatIdx}
+                        onclick={() => pickOption(opt.code)}
+                    >{opt.name}</button>
                 {/each}
-            {/if}
-            {#if selectedCityCode}
-                <option value={CUSTOM_DISTRICT_VALUE}>自定义 / 手填区县…</option>
-            {/if}
-        </select>
+
+                {#each activeMenu.tail as opt, idx (`tail:${opt.code}`)}
+                    {@const flatIdx = 1 + activeMenu.frequent.length + activeMenu.all.length + idx}
+                    <button
+                        type="button"
+                        role="option"
+                        aria-selected={activeMenu.current === opt.code}
+                        class="lvct-region-picker__opt"
+                        class:is-selected={activeMenu.current === opt.code}
+                        class:is-active={highlightedIdx === flatIdx}
+                        onclick={() => pickOption(opt.code)}
+                    >{opt.name}</button>
+                {/each}
+            </div>
+        {/if}
     </div>
     {#if districtsError}
         <div class="lvct-region-picker__error" role="alert">
@@ -445,15 +604,73 @@
         width: 100%;
         min-width: 0;
     }
-    .lvct-region-picker__select optgroup {
-        background-color: var(--lvct-bg-surface, var(--b3-theme-surface));
-        color: var(--lvct-text-2, var(--b3-theme-on-surface));
-        font-weight: 600;
+    .lvct-region-picker__trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        text-align: left;
+        cursor: pointer;
     }
-    .lvct-region-picker__select option {
-        background-color: var(--lvct-bg-surface, var(--b3-theme-surface));
+    .lvct-region-picker__trigger > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .lvct-region-picker__trigger .is-placeholder {
+        color: var(--lvct-text-3, var(--b3-theme-on-surface-light));
+    }
+    .lvct-region-picker__caret {
+        flex-shrink: 0;
+        font-size: 11px;
+        opacity: 0.7;
+    }
+    .lvct-region-picker__panel {
+        position: fixed;
+        z-index: var(--lvct-z-popover, 160);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 260px;
+        max-width: min(320px, calc(100vw - 16px));
+        overflow-y: auto;
+        padding: 6px;
+        box-sizing: border-box;
+        background: var(--lvct-bg-elevated, var(--b3-theme-surface));
+        border: 1px solid var(--lvct-border-subtle, var(--b3-border-color));
+        border-radius: var(--lvct-r-md, 10px);
+        box-shadow: var(--lvct-shadow-3, 0 8px 24px rgba(0, 0, 0, 0.14));
+        outline: none;
+    }
+    .lvct-region-picker__group {
+        padding: 4px 8px 2px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--lvct-text-3, var(--b3-theme-on-surface-light));
+    }
+    .lvct-region-picker__opt {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
         color: var(--lvct-text-1, var(--b3-theme-on-background));
-        font-weight: 400;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+    }
+    .lvct-region-picker__opt:hover,
+    .lvct-region-picker__opt.is-active {
+        background: var(--lvct-bg-hover, var(--b3-list-hover));
+    }
+    .lvct-region-picker__opt.is-selected {
+        color: var(--lvct-accent-text, var(--lv-brand, #ea580c));
+        font-weight: 600;
     }
     .lvct-region-picker__legacy {
         padding: 2px 6px;
@@ -480,6 +697,10 @@
         .lvct-region-picker__select {
             font-size: 16px;
             min-height: 38px;
+        }
+        .lvct-region-picker__opt {
+            min-height: 44px;
+            font-size: 14px;
         }
     }
 </style>

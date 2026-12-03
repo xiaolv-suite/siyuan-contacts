@@ -23,7 +23,7 @@ import { lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem 
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
-import { matchesContactQuery, findMatchedKinshipMembers } from "../domain/contact-search";
+import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../domain/contact-search";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
 import { inspectSelectionSourceContext } from "../api/blocks";
@@ -814,50 +814,56 @@ export const uiCoordinatorMethods = {
             if (!mobileFrontend) this.openWorkbench("people");
             this.openPersonDoc(docId);
         };
+        const scored: Array<{ score: number; item: LvSearchResultItem }> = [];
         try {
             const roster = await this.listContacts();
-            const matchedPeople = roster
-                .filter((p: any) => matchesContactQuery(p, keyword))
-                .slice(0, 15);
+            const matchedPeople = roster.filter((p: any) => matchesContactQuery(p, keyword));
             for (const person of matchedPeople) {
                 const kinshipHits = findMatchedKinshipMembers(person, keyword);
                 const kinshipNote = kinshipHits.length > 0
                     ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
                     : "";
-                results.push({
-                    id: `contact_${person.docId}`,
-                    source: "人脉",
-                    category: "联系人",
-                    title: person.name,
-                    snippet: [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
-                    badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
-                    linkBlockId: person.docId,
-                    onClick: () => {
-                        openResultDoc(person.docId);
-                        emitDataChanged({ topics: ["people"], docIds: [person.docId] }, this.lifecycleToken);
+                const snippet = [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · ");
+                scored.push({
+                    score: scoreOmniResult(keyword, person.name, snippet, 0),
+                    item: {
+                        id: `contact_${person.docId}`,
+                        source: "人脉",
+                        category: "联系人",
+                        title: person.name,
+                        snippet,
+                        badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
+                        linkBlockId: person.docId,
+                        onClick: () => {
+                            openResultDoc(person.docId);
+                            emitDataChanged({ topics: ["people"], docIds: [person.docId] }, this.lifecycleToken);
+                        },
                     },
                 });
             }
             const interactionStore = await loadInteractionStore(this);
             const tombstones = new Set(interactionStore.tombstones);
             const matchedEvents = interactionStore.events
-                .filter((e: any) => !tombstones.has(e.id) && e.note && e.note.toLowerCase().includes(kw))
-                .slice(0, 10);
+                .filter((e: any) => !tombstones.has(e.id) && e.note && e.note.toLowerCase().includes(kw));
             for (const event of matchedEvents) {
                 const person = roster.find((p: any) => p.docId === event.personDocId);
                 const personName = person?.name || "联系人";
                 const typeLabel = (event.type && INTERACTION_TYPE_LABELS[event.type]?.label) || "互动";
-                results.push({
-                    id: `interaction_${event.id}`,
-                    source: "人脉",
-                    category: "互动记录",
-                    title: `${personName} · ${event.localDate}`,
-                    snippet: event.note,
-                    badge: typeLabel,
-                    linkBlockId: event.personDocId,
-                    onClick: () => {
-                        openResultDoc(event.personDocId);
-                        emitDataChanged({ topics: ["people"], docIds: [event.personDocId] }, this.lifecycleToken);
+                const title = `${personName} · ${event.localDate}`;
+                scored.push({
+                    score: scoreOmniResult(keyword, title, event.note, 2),
+                    item: {
+                        id: `interaction_${event.id}`,
+                        source: "人脉",
+                        category: "互动记录",
+                        title,
+                        snippet: event.note,
+                        badge: typeLabel,
+                        linkBlockId: event.personDocId,
+                        onClick: () => {
+                            openResultDoc(event.personDocId);
+                            emitDataChanged({ topics: ["people"], docIds: [event.personDocId] }, this.lifecycleToken);
+                        },
                     },
                 });
             }
@@ -866,27 +872,33 @@ export const uiCoordinatorMethods = {
                 org.name.toLowerCase().includes(kw) ||
                 (org.profile?.shortName && org.profile.shortName.toLowerCase().includes(kw)) ||
                 (org.profile?.description && org.profile.description.toLowerCase().includes(kw)),
-            ).slice(0, 10);
+            );
             for (const org of matchedOrgs) {
                 const memberCount = org.memberships?.length ?? 0;
-                results.push({
-                    id: `org_${org.docId}`,
-                    source: "人脉",
-                    category: "组织机构",
-                    title: org.name,
-                    snippet: `${org.profile?.shortName ? `简称: ${org.profile.shortName} · ` : ""}${memberCount > 0 ? `${memberCount} 位成员` : "暂无成员"}${org.profile?.description ? ` · 简介: ${org.profile.description}` : ""}`,
-                    badge: org.archived ? "已归档" : "组织",
-                    linkBlockId: org.docId,
-                    onClick: () => {
-                        if (!this.settings) {
-                            this.openWorkbench();
-                            return;
-                        }
-                        if (!mobileFrontend) this.openWorkbench("orgs");
-                        this.openPersonDoc(org.docId);
+                const snippet = `${org.profile?.shortName ? `简称: ${org.profile.shortName} · ` : ""}${memberCount > 0 ? `${memberCount} 位成员` : "暂无成员"}${org.profile?.description ? ` · 简介: ${org.profile.description}` : ""}`;
+                scored.push({
+                    score: scoreOmniResult(keyword, org.name, [org.profile?.shortName, snippet].filter(Boolean).join(" "), 1),
+                    item: {
+                        id: `org_${org.docId}`,
+                        source: "人脉",
+                        category: "组织机构",
+                        title: org.name,
+                        snippet,
+                        badge: org.archived ? "已归档" : "组织",
+                        linkBlockId: org.docId,
+                        onClick: () => {
+                            if (!this.settings) {
+                                this.openWorkbench();
+                                return;
+                            }
+                            if (!mobileFrontend) this.openWorkbench("orgs");
+                            this.openPersonDoc(org.docId);
+                        },
                     },
                 });
             }
+            scored.sort((a, b) => b.score - a.score);
+            for (const entry of scored.slice(0, 35)) results.push(entry.item);
         } catch (err) {
             console.warn("[LvContacts] 穿透搜索失败", err);
         }

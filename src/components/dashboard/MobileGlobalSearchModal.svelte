@@ -2,7 +2,7 @@
     import type { ContactsPluginFacade } from "../../types";
     import type { ContactSummary } from "../../domain/person";
     import type { LvSearchResultItem } from "../../libs/lv-notice-kit";
-    import { matchesContactQuery, findMatchedKinshipMembers } from "../../domain/contact-search";
+    import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../../domain/contact-search";
     import { Search, User, Building2, MessageSquare } from "@lucide/svelte";
     import { onDestroy, onMount, tick } from "svelte";
 
@@ -46,23 +46,25 @@
         if (!q) return [];
         return people
             .filter((p) => matchesContactQuery(p, q))
-            .slice(0, 15)
             .map((person) => {
                 const kinshipHits = findMatchedKinshipMembers(person, q);
                 const kinshipNote = kinshipHits.length > 0
                     ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
                     : "";
+                const snippet = [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · ");
                 return {
                     id: `contact_${person.docId}`,
                     source: "人脉",
                     category: "联系人",
                     title: person.name,
-                    snippet: [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · "),
+                    snippet,
                     badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
                     linkBlockId: person.docId,
                     onClick: () => onOpenPerson(person),
                 };
-            });
+            })
+            .sort((a, b) => scoreOmniResult(q, b.title, b.snippet, 0) - scoreOmniResult(q, a.title, a.snippet, 0))
+            .slice(0, 15);
     }
 
     async function executeSearch(q: string) {

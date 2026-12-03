@@ -803,7 +803,7 @@
   "orgMemberStatusFilter": "Member status",
   "orgMemberStatusAll": "All",
   "orgMemberCount": "{n} records",
-  "relationProjectionPending": "The relationship is saved, but some document projections remain unverified.",
+  "relationProjectionPending": "The relationship is saved, but some contact documents have not been confirmed yet.",
   "relationProjectionRetry": "Retry unfinished documents only",
   "orgMembersError": "Member data could not be verified",
   "orgMembersNoMatch": "No members match the current filter.",
