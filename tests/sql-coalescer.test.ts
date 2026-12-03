@@ -44,7 +44,7 @@ test("SQLQueryCoalescer: 微任务批合并与真实查询次数计数断言", a
             sqlExecutionCount += 1;
             executedStatements.push(stmt);
             return [
-                { id: "doc-1", ial: 'custom-lvct-avatar="avatar1.png"', content: "Doc 1" },
+                { id: "doc-1", ial: 'custom-lvct-avatar="avatar1.png"', content: "Doc 1", updated: "20261203105500", created: "20261201090000" },
                 { id: "doc-2", ial: 'custom-lvct-avatar="avatar2.png"', content: "Doc 2" },
                 { id: "doc-3", ial: 'custom-lvct-avatar="avatar3.png"', content: "Doc 3" },
             ];
@@ -76,6 +76,13 @@ test("SQLQueryCoalescer: 微任务批合并与真实查询次数计数断言", a
     // 断言 3：TTL 缓存期内后续查询直接命中内存，零 SQL 穿透
     const cachedRes = await coalescer.queryBlockIal("doc-1");
     assert.equal(cachedRes, 'custom-lvct-avatar="avatar1.png"');
+    assert.equal(sqlExecutionCount, 1);
+
+    // 断言 4：queryBlocksMeta 复用缓存并返回 updated / created 元数据
+    const metaMap = await coalescer.queryBlocksMeta(["doc-1", "doc-2"]);
+    assert.equal(metaMap.get("doc-1")?.updated, "20261203105500");
+    assert.equal(metaMap.get("doc-1")?.created, "20261201090000");
+    assert.equal(metaMap.get("doc-2")?.updated, undefined);
     assert.equal(sqlExecutionCount, 1);
 });
 
@@ -209,4 +216,130 @@ test("SQLQueryCoalescer: 有界并发逐项降级（单项失败不拖垮同批�
     if (r2.status === "rejected") {
         assert.match(r2.reason?.message, /Disk read I\/O error on bad-doc-2/);
     }
+});
+
+test("SQLQueryCoalescer: clearCache 隔离进行中旧批次代际，延迟旧响应绝不污染新请求或覆写缓存", async () => {
+    let batchIndex = 0;
+    const deferredBatches: Array<{ resolve: (rows: any[]) => void }> = [];
+
+    const coalescer = new SQLQueryCoalescer({
+        sqlExecutor: () => new Promise<any[]>((resolve) => {
+            batchIndex += 1;
+            deferredBatches.push({ resolve });
+        }),
+        timeoutMs: 1000,
+        cacheTTL: 5000,
+    });
+
+    // 1. 发起旧代际查询并触发微任务 flush
+    const stalePromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(batchIndex, 1);
+
+    // 2. 在旧 SQL 尚未返回时清缓存并重新查询同一 ID
+    coalescer.clearCache("doc-1");
+    const freshPromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(batchIndex, 2);
+
+    // 3. 旧 SQL 响应先到达（旧 updated 时间）
+    deferredBatches[0].resolve([{ id: "doc-1", ial: 'custom-lvct-avatar="old.png"', content: "Old", updated: "20261201000000" }]);
+    const staleResult = await stalePromise;
+    assert.equal(staleResult?.updated, "20261201000000");
+
+    // 4. 新 SQL 响应随后到达（新 updated 时间）——绝不能被旧批次提前消费或覆盖
+    deferredBatches[1].resolve([{ id: "doc-1", ial: 'custom-lvct-avatar="new.png"', content: "New", updated: "20261203120000" }]);
+    const freshResult = await freshPromise;
+    assert.equal(freshResult?.updated, "20261203120000");
+
+    // 5. 缓存中保留的是最新结果，不触发第 3 次 SQL
+    const cached = await coalescer.queryBlockRecord("doc-1");
+    assert.equal(cached?.updated, "20261203120000");
+    assert.equal(batchIndex, 2);
+});
+
+test("SQLQueryCoalescer: 先 clearCache(id) 启动旧查询，再 clearCache() 全清后新查询绝不撞号；同代际在途请求直接复用", async () => {
+    let sqlExecutionCount = 0;
+    const deferredBatches: Array<{ resolve: (rows: any[]) => void }> = [];
+
+    const coalescer = new SQLQueryCoalescer({
+        sqlExecutor: () => new Promise<any[]>((resolve) => {
+            sqlExecutionCount += 1;
+            deferredBatches.push({ resolve });
+        }),
+        timeoutMs: 1000,
+        cacheTTL: 5000,
+    });
+
+    // 1. 先按 ID 清缓存，再启动旧查询（epochKey = "0:1"）
+    coalescer.clearCache("doc-1");
+    const stalePromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(sqlExecutionCount, 1);
+
+    // 2. 同 ID 同代际在首条 SQL 已飞行期间再次查询，必须复用同一在途 Promise，不再发第 2 条 SQL
+    const reusedPromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(sqlExecutionCount, 1, "同 ID 同代际在途请求应直接复用，不发第 2 条 SQL");
+
+    // 3. 再无参 clearCache() 并重新查询（复合键 "2:0" 绝不与 "0:1" 撞号）
+    coalescer.clearCache();
+    const freshPromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(sqlExecutionCount, 2);
+
+    // 4. 旧 SQL 先返回 20260101000000：仅结算 stalePromise 与同代际 reusedPromise，绝不提前解析 freshPromise
+    deferredBatches[0].resolve([{ id: "doc-1", ial: "old-ial", content: "Old", updated: "20260101000000" }]);
+    const [staleVal, reusedVal] = await Promise.all([stalePromise, reusedPromise]);
+    assert.equal(staleVal?.updated, "20260101000000");
+    assert.equal(reusedVal?.updated, "20260101000000");
+
+    // 5. 新 SQL 返回 20261203150000：freshPromise 拿到新版结果，缓存同步为新版
+    deferredBatches[1].resolve([{ id: "doc-1", ial: "new-ial", content: "New", updated: "20261203150000" }]);
+    const freshVal = await freshPromise;
+    assert.equal(freshVal?.updated, "20261203150000");
+    assert.equal((await coalescer.queryBlockRecord("doc-1"))?.updated, "20261203150000");
+    assert.equal(sqlExecutionCount, 2);
+});
+
+test("SQLQueryCoalescer: 批查失败进入单条降级挂起期间，再查同 ID 同代际复用在途 Promise（不发第 3 条 SQL 且不被旧写覆回）", async () => {
+    let sqlExecutionCount = 0;
+    let resolveSingle!: (rows: any[]) => void;
+    let markSingleStarted!: () => void;
+    const singleStarted = new Promise<void>((resolve) => {
+        markSingleStarted = resolve;
+    });
+
+    const coalescer = new SQLQueryCoalescer({
+        sqlExecutor: (stmt: string) => {
+            sqlExecutionCount += 1;
+            if (stmt.includes("WHERE id IN")) {
+                return Promise.reject(new Error("Simulated batch SQL failure"));
+            }
+            markSingleStarted();
+            return new Promise<any[]>((resolve) => {
+                resolveSingle = resolve;
+            });
+        },
+        timeoutMs: 1000,
+        cacheTTL: 5000,
+    });
+
+    // 1. 发起查询 → 批查失败 → 进入单条降级并挂起在 singleStmt await 上
+    const firstPromise = coalescer.queryBlockRecord("doc-1");
+    await singleStarted;
+    assert.equal(sqlExecutionCount, 2, "批查 1 次 + 单条降级 1 次，共 2 条 SQL");
+
+    // 2. 在单条降级挂起期间再查同 ID 同代际：必须复用现有在途 Promise，绝不发第 3 条 SQL
+    const joinedPromise = coalescer.queryBlockRecord("doc-1");
+    await Promise.resolve();
+    assert.equal(sqlExecutionCount, 2, "单条降级期间同 ID 同代际查询不得发起第 3 条 SQL");
+
+    // 3. 放行单条降级响应
+    resolveSingle([{ id: "doc-1", ial: "degraded-ial", content: "Degraded", updated: "20261203160000" }]);
+    const [r1, r2] = await Promise.all([firstPromise, joinedPromise]);
+    assert.equal(r1?.updated, "20261203160000");
+    assert.equal(r2?.updated, "20261203160000");
+    assert.equal((await coalescer.queryBlockRecord("doc-1"))?.updated, "20261203160000");
+    assert.equal(sqlExecutionCount, 2);
 });

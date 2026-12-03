@@ -527,6 +527,6 @@ test("任务三：AI 隐私统一闸门、去向标签与弹窗焦点陷阱/IME 
     assert.match(closeGuardSrc, /if \(event\.isComposing \|\| event\.keyCode === 229\) return;/);
 
     const readmeSrc = readFileSync(path.join(ROOT, "README.md"), "utf8");
-    assert.match(readmeSrc, /xiaolv-vault-siyuan-contacts\.lvsnap\.gz/);
+    assert.match(readmeSrc, /\/data\/storage\/petal\/xiaolv-suite\/vault\/devices\//);
     assert.match(readmeSrc, /仅允许思源本体 AI/);
 });

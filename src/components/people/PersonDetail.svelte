@@ -352,7 +352,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onUpgradeLightweightOrg?: (personDocId: string, lightweightOrgId: string) => Promise<import("../../services/lightweight-org").UpgradeLightweightOrgResult>;
         onOpenPersonDoc: (docId: string) => void;
         onOpenGraphPerson?: (docId: string) => void;
-        onOpenPeople?: (focus?: { itemIds: readonly string[]; label: string; sort?: "name" | "group" | "birthday" | "recent" }) => void;
+        onOpenPeople?: (focus?: { itemIds: readonly string[]; label: string; sort?: import("../../domain/preferences").PeopleSortMode }) => void;
         onNavigate: (person: ContactSummary) => void;
         onNavigateDocId?: (docId: string) => Promise<void>;
         closeLabel?: string;

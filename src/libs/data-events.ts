@@ -1,6 +1,8 @@
 import { createLifecycleToken, type LifecycleToken } from "../domain/lifecycle.ts";
 import { acceptDataChange, isNavigationDocId, mergeDataChanges, normalizeDataChange } from "../domain/navigation.ts";
 import type { VersionedDataChange } from "../domain/navigation.ts";
+import type { PeopleSortMode } from "../domain/sort-modes.ts";
+import type { ContactSummary } from "../domain/person.ts";
 import type { WorkspaceState } from "../domain/workspace-state.ts";
 
 /**
@@ -145,8 +147,10 @@ export interface WorkbenchNavigationRequest {
         itemIds?: readonly string[];
         memberDocIds?: readonly string[];
         label?: string;
-        sort?: "name" | "group" | "birthday" | "recent";
+        sort?: PeopleSortMode;
         workQuery?: string;
+        openDetailPerson?: ContactSummary;
+        openDetailInitialTab?: "overview" | "activity" | "records" | "relations";
     };
     openRegionExplorer?: { city?: string };
     editOrgDocId?: string;

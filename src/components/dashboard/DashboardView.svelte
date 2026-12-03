@@ -94,7 +94,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         revision?: number;
         isMobile?: boolean;
         onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
-        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent"; openDetailPerson?: ContactSummary; openDetailInitialTab?: "overview" | "activity" | "relations" }) => Promise<void> | void;
+        onOpenPeople: (focus?: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label?: string; sort?: import("../../domain/preferences").PeopleSortMode; openDetailPerson?: ContactSummary; openDetailInitialTab?: "overview" | "activity" | "records" | "relations" }) => Promise<void> | void;
         onOpenGraph: () => void;
         onCreate?: () => void;
         onImportVCard?: () => void;

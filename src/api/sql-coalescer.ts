@@ -18,6 +18,8 @@ export interface BlockIalRecord {
     id: string;
     ial: string;
     content: string;
+    updated?: string;
+    created?: string;
 }
 
 export interface SQLQueryCoalescerOptions {
@@ -36,6 +38,12 @@ interface Waiter<T> {
 interface CacheEntry {
     record: BlockIalRecord | null;
     expireAt: number;
+    epochKey: string;
+}
+
+interface PendingEntry {
+    id: string;
+    epochKey: string;
 }
 
 export const MAX_BATCH_SIZE = 100;
@@ -50,8 +58,12 @@ export class SQLQueryCoalescer {
     private readonly maxBatchSize: number;
     private readonly fallbackConcurrency: number;
 
+    private epochSeq = 0;
+    private globalEpoch = 0;
+    private readonly idEpochs = new Map<string, number>();
     private readonly waiters = new Map<string, Array<Waiter<BlockIalRecord | null>>>();
-    private readonly pendingIds = new Set<string>();
+    private readonly inFlight = new Map<string, Promise<BlockIalRecord | null>>();
+    private readonly pendingEntries = new Map<string, PendingEntry>();
     private readonly cache = new Map<string, CacheEntry>();
     private scheduled = false;
 
@@ -63,32 +75,52 @@ export class SQLQueryCoalescer {
         this.fallbackConcurrency = options?.fallbackConcurrency ?? DEFAULT_FALLBACK_CONCURRENCY;
     }
 
-    /** 清空指定 ID 或全部内存缓存 */
+    private epochOf(id: string): string {
+        return `${this.globalEpoch}:${this.idEpochs.get(id) ?? 0}`;
+    }
+
+    private waiterKey(id: string, epochKey: string): string {
+        return `${epochKey}\u0000${id}`;
+    }
+
+    /** 清空指定 ID 或全部内存缓存，并使用单调递增复合代际键隔离进行中批次 */
     clearCache(id?: string): void {
         if (id) {
             this.cache.delete(id);
+            this.idEpochs.set(id, ++this.epochSeq);
         } else {
             this.cache.clear();
+            this.globalEpoch = ++this.epochSeq;
+            this.idEpochs.clear();
         }
     }
 
-    /** 查询单个块的记录（包含 id, ial, content） */
+    /** 查询单个块的记录（包含 id, ial, content, updated, created）；同代际在途请求直接复用 Promise */
     async queryBlockRecord(id: string): Promise<BlockIalRecord | null> {
         if (!id) return null;
 
+        const epochKey = this.epochOf(id);
         const cached = this.cache.get(id);
-        if (cached && cached.expireAt > Date.now()) {
+        if (cached && cached.expireAt > Date.now() && cached.epochKey === epochKey) {
             return cached.record;
         }
 
-        return new Promise<BlockIalRecord | null>((resolve, reject) => {
-            if (!this.waiters.has(id)) {
-                this.waiters.set(id, []);
+        const key = this.waiterKey(id, epochKey);
+        const existingInFlight = this.inFlight.get(key);
+        if (existingInFlight) {
+            return existingInFlight;
+        }
+
+        const promise = new Promise<BlockIalRecord | null>((resolve, reject) => {
+            if (!this.waiters.has(key)) {
+                this.waiters.set(key, []);
             }
-            this.waiters.get(id)!.push({ resolve, reject });
-            this.pendingIds.add(id);
+            this.waiters.get(key)!.push({ resolve, reject });
+            this.pendingEntries.set(key, { id, epochKey });
             this.scheduleFlush();
         });
+        this.inFlight.set(key, promise);
+        return promise;
     }
 
     /** 快捷查询单个块的 IAL 字符串 */
@@ -111,18 +143,32 @@ export class SQLQueryCoalescer {
         return map;
     }
 
+    /** 批量查询多个块的元数据（含 ial / updated / created） */
+    async queryBlocksMeta(ids: readonly string[]): Promise<Map<string, BlockIalRecord>> {
+        const uniqueIds = [...new Set(ids.filter(Boolean))];
+        const records = await Promise.all(uniqueIds.map((id) => this.queryBlockRecord(id)));
+        const map = new Map<string, BlockIalRecord>();
+        for (let i = 0; i < uniqueIds.length; i++) {
+            const rec = records[i];
+            if (rec) {
+                map.set(uniqueIds[i], rec);
+            }
+        }
+        return map;
+    }
+
     private scheduleFlush(): void {
         if (this.scheduled) return;
         this.scheduled = true;
 
         queueMicrotask(async () => {
             this.scheduled = false;
-            const batch = Array.from(this.pendingIds);
-            this.pendingIds.clear();
+            const batch = Array.from(this.pendingEntries.values());
+            this.pendingEntries.clear();
             if (batch.length === 0) return;
 
             // 依据 MAX_BATCH_SIZE 分批切片执行
-            const chunks: string[][] = [];
+            const chunks: PendingEntry[][] = [];
             for (let i = 0; i < batch.length; i += this.maxBatchSize) {
                 chunks.push(batch.slice(i, i + this.maxBatchSize));
             }
@@ -133,14 +179,15 @@ export class SQLQueryCoalescer {
         });
     }
 
-    private async processChunk(chunk: string[]): Promise<void> {
+    private async processChunk(chunk: PendingEntry[]): Promise<void> {
         try {
             // 严格单引号 SQL 转义
-            const inList = chunk.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
-            const stmt = `SELECT id, ial, content FROM blocks WHERE id IN (${inList}) AND type = 'd'`;
+            const uniqueIds = [...new Set(chunk.map((entry) => entry.id))];
+            const inList = uniqueIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
+            const stmt = `SELECT id, ial, content, updated, created FROM blocks WHERE id IN (${inList}) AND type = 'd'`;
 
             const rows = await this.withTimeout(
-                this.sqlExecutor<{ id: string; ial?: string; content?: string }>(stmt),
+                this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(stmt),
                 this.timeoutMs,
                 `[SQLQueryCoalescer] queryBlocks batch timed out after ${this.timeoutMs}ms`,
             );
@@ -153,17 +200,23 @@ export class SQLQueryCoalescer {
                             id: r.id,
                             ial: typeof r.ial === "string" ? r.ial : "",
                             content: typeof r.content === "string" ? r.content : "",
+                            ...(typeof r.updated === "string" ? { updated: r.updated } : {}),
+                            ...(typeof r.created === "string" ? { created: r.created } : {}),
                         });
                     }
                 }
             }
 
             const now = Date.now();
-            for (const id of chunk) {
-                const record = recordMap.get(id) ?? null;
-                this.cache.set(id, { record, expireAt: now + this.cacheTTL });
-                const waiters = this.waiters.get(id);
-                this.waiters.delete(id);
+            for (const entry of chunk) {
+                const record = recordMap.get(entry.id) ?? null;
+                if (this.epochOf(entry.id) === entry.epochKey) {
+                    this.cache.set(entry.id, { record, expireAt: now + this.cacheTTL, epochKey: entry.epochKey });
+                }
+                const key = this.waiterKey(entry.id, entry.epochKey);
+                const waiters = this.waiters.get(key);
+                this.waiters.delete(key);
+                this.inFlight.delete(key);
                 if (waiters) {
                     for (const w of waiters) w.resolve(record);
                 }
@@ -175,24 +228,28 @@ export class SQLQueryCoalescer {
         }
     }
 
-    private async degradeChunk(chunk: string[]): Promise<void> {
+    private async degradeChunk(chunk: PendingEntry[]): Promise<void> {
         let index = 0;
         const workerCount = Math.min(this.fallbackConcurrency, chunk.length);
         const workers = Array.from({ length: workerCount }, async () => {
             while (index < chunk.length) {
                 const currentIdx = index++;
-                const id = chunk[currentIdx];
-                const waiters = this.waiters.get(id);
-                this.waiters.delete(id);
-                if (!waiters || waiters.length === 0) continue;
+                const entry = chunk[currentIdx];
+                const key = this.waiterKey(entry.id, entry.epochKey);
+                const waiters = this.waiters.get(key);
+                this.waiters.delete(key);
+                if (!waiters || waiters.length === 0) {
+                    this.inFlight.delete(key);
+                    continue;
+                }
 
                 try {
-                    const safeId = id.replace(/'/g, "''");
-                    const singleStmt = `SELECT id, ial, content FROM blocks WHERE id = '${safeId}' AND type = 'd' LIMIT 1`;
+                    const safeId = entry.id.replace(/'/g, "''");
+                    const singleStmt = `SELECT id, ial, content, updated, created FROM blocks WHERE id = '${safeId}' AND type = 'd' LIMIT 1`;
                     const singleRows = await this.withTimeout(
-                        this.sqlExecutor<{ id: string; ial?: string; content?: string }>(singleStmt),
+                        this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(singleStmt),
                         this.timeoutMs,
-                        `[SQLQueryCoalescer] individual query timed out for ${id}`,
+                        `[SQLQueryCoalescer] individual query timed out for ${entry.id}`,
                     );
 
                     let record: BlockIalRecord | null = null;
@@ -202,12 +259,18 @@ export class SQLQueryCoalescer {
                             id: r.id,
                             ial: typeof r.ial === "string" ? r.ial : "",
                             content: typeof r.content === "string" ? r.content : "",
+                            ...(typeof r.updated === "string" ? { updated: r.updated } : {}),
+                            ...(typeof r.created === "string" ? { created: r.created } : {}),
                         };
                     }
 
-                    this.cache.set(id, { record, expireAt: Date.now() + this.cacheTTL });
+                    if (this.epochOf(entry.id) === entry.epochKey) {
+                        this.cache.set(entry.id, { record, expireAt: Date.now() + this.cacheTTL, epochKey: entry.epochKey });
+                    }
+                    this.inFlight.delete(key);
                     for (const w of waiters) w.resolve(record);
                 } catch (singleErr) {
+                    this.inFlight.delete(key);
                     for (const w of waiters) w.reject(singleErr);
                 }
             }
@@ -257,4 +320,14 @@ export function queryBlockIal(id: string): Promise<string> {
 /** 快捷方法：批量查询多个文档的 IAL 字典 */
 export function queryBlocksIal(ids: readonly string[]): Promise<Map<string, string>> {
     return sqlCoalescer.queryBlocksIal(ids);
+}
+
+/** 快捷方法：批量查询多个文档的元数据字典（含 ial / updated / created） */
+export function queryBlocksMeta(ids: readonly string[]): Promise<Map<string, BlockIalRecord>> {
+    return sqlCoalescer.queryBlocksMeta(ids);
+}
+
+/** 清空文档块元数据查询缓存 */
+export function clearBlocksMetaCache(id?: string): void {
+    sqlCoalescer.clearCache(id);
 }

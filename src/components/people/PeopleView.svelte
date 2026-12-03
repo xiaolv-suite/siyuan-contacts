@@ -1,7 +1,10 @@
 <script lang="ts">
     /** 联系人视图：未过滤名册渐进读取，搜索与筛选共用本地投影；详情弹窗由 Workbench 统一承载 */
-    import { queryBlocksIal } from "../../api/sql-coalescer";
+    import { queryBlocksMeta } from "../../api/sql-coalescer";
     import { organizationIalAttributes } from "../../domain/organization-operations";
+    import { mergeContactDocMeta, parseContactTimestamp, shouldPersistManualSortChange, sortPeopleList, type ContactDocMetaPatch } from "../../domain/sort-modes";
+    import { PeoplePreferenceSync } from "../../domain/preferences-concurrency";
+    import { lvNotify } from "../../libs/lv-notice-kit";
     import { batchUpdateContacts, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
     import type { ContactPage } from "../../services/contacts";
     import { filterContactSearch, findMatchedKinshipMembers } from "../../domain/contact-search";
@@ -12,12 +15,12 @@
     import { lvMascot } from "../../libs/ui/mascots";
     import { resolveEffectiveMotion } from "../../libs/lv-ui-prefs";
     import { exportVcfText } from "../../services/vcard";
-    import { formatBirthdayDisplay, nextBirthday } from "../../domain/occasions";
+    import { formatBirthdayDisplay } from "../../domain/occasions";
     import GroupField from "./GroupField.svelte";
     import { emptyDraft, type ContactDraft, type ContactSummary } from "../../domain/person";
     import type { WritableContactField } from "../../domain/contact-write.ts";
     import type { ContactsSettings } from "../../domain/model";
-    import { DEFAULT_VIEW_PREFERENCES, normalizeTableColumns, normalizeViewPreferences, PEOPLE_TABLE_COLUMNS, isPersonStarred, togglePersonStarred } from "../../domain/preferences";
+    import { DEFAULT_VIEW_PREFERENCES, normalizeTableColumns, PEOPLE_TABLE_COLUMNS, isPersonStarred, togglePersonStarred } from "../../domain/preferences";
     import type { PeopleSortMode, PeopleTableColumn, ViewPreferences } from "../../domain/preferences";
     import { applyPeopleFilters, EMPTY_PEOPLE_FILTER, isExtraFilterActive, matchTags } from "../../domain/people-filters";
     import type { PeopleFilterState } from "../../domain/people-filters";
@@ -144,7 +147,7 @@
         regionExplorerRequested?: number;
         regionExplorerInitialCity?: string;
         onClearFocus?: () => void;
-        onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
+        onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "records" | "relations") => void;
         activePersonId?: string;
         onOrderChange?: (people: ContactSummary[]) => void;
         /** 完整名册的分组候选；不随当前搜索结果缩小。 */
@@ -405,10 +408,10 @@
     // 连续切换期间父层 props 可能仍是旧 revision；本地意图作为下一次操作的基线，
     // 等持久化响应回来后再由 preferences effect 对齐，避免“切回原值”被旧快照吞掉。
     // svelte-ignore state_referenced_locally
-    let preferenceIntent: ViewPreferences = $state(preferences);
-    // 视图切换会先更新本地界面，再异步保存偏好。保存响应/跨窗口回读到达前，
-    // 父层可能仍携带旧 peopleView；保留这份意图，避免卡片与表格反复卸载重建造成闪烁。
-    let pendingViewMode: "cards" | "table" | null = $state(null);
+    const prefSync = new PeoplePreferenceSync(preferences);
+    // svelte-ignore state_referenced_locally
+    let pinStarredFirst: boolean = $state(Boolean(preferences.pinStarredFirst));
+    let pendingSettledSeq = $state(0);
     let prefError = $state("");
     let colMenuOpen = $state(false);
     const lastDaysAgoByDocId = $derived.by(() => {
@@ -436,15 +439,14 @@
 
     // 外部偏好更新（设置页保存/恢复默认）时同步本地显示
     $effect(() => {
-        const incomingMode = preferences.peopleView === "table" ? "table" : "cards";
-        preferenceIntent = preferences;
-        tableColumns = normalizeTableColumns(preferences.tableColumns);
-        if (pendingViewMode !== null) {
-            if (incomingMode === pendingViewMode) pendingViewMode = null;
-            else return;
+        const { confirmed, pinToApply, viewModeToApply, hasFailedPatch } = prefSync.receiveConfirmed(preferences);
+        tableColumns = normalizeTableColumns(confirmed.tableColumns);
+        if (pinToApply !== null) pinStarredFirst = pinToApply;
+        if (viewModeToApply !== null && viewMode !== "map") {
+            viewMode = viewModeToApply;
         }
-        if (viewMode !== "map") {
-            viewMode = incomingMode;
+        if (!hasFailedPatch && !prefSync.hasPendingSort() && !prefSync.hasPendingPin() && !prefSync.hasPendingViewMode() && prefError) {
+            prefError = "";
         }
     });
 
@@ -453,29 +455,48 @@
     // 设置页修改“联系人默认排序”后，已打开的联系人页也应立即跟随。
     // 已应用的保存视图或首页深链排序拥有更具体的意图，保留它们直到用户清除。
     $effect(() => {
+        void pendingSettledSeq;
         const nextSort = initialSort;
         if (nextSort === appliedInitialSort) return;
+        if (prefSync.hasPendingSort()) return;
         appliedInitialSort = nextSort;
         if (currentViewId || focusLabel) return;
         sortMode = nextSort;
     });
 
-    function nextPreferenceIntent(patch: Partial<ViewPreferences>): { next: ViewPreferences; baseline: ViewPreferences } {
-        const baseline = normalizeViewPreferences(preferenceIntent);
-        preferenceIntent = { ...preferenceIntent, ...patch };
-        return { next: preferenceIntent, baseline };
+    async function persistStagedPreference(staged: { request: number; next: ViewPreferences; baseline: ViewPreferences }): Promise<boolean> {
+        prefError = "";
+        try {
+            const saved = await onPreferencesChange(staged.next, staged.baseline);
+            prefSync.settleSuccess(staged.request, saved);
+            return true;
+        } catch (error) {
+            prefSync.settleFailure(staged.request, staged.next);
+            prefError = prefSync.hasFailedPatch() ? requestErrorMessage(error) : "";
+            return false;
+        } finally {
+            pendingSettledSeq += 1;
+        }
     }
 
-    async function persistPreferences(next: ViewPreferences) {
-        prefError = "";
-        preferenceIntent = next;
-        try {
-            // 始终以父层已确认的偏好作为并发保存基线。preferenceIntent 保留本地完整意图，
-            // 这样某次自动保存失败后，下一次切换仍会把之前的改动一并重试，不会静默丢失。
-            await onPreferencesChange(next, normalizeViewPreferences(preferences));
-        } catch (error) {
-            prefError = requestErrorMessage(error);
+    function handleSortSelectChange(nextSort: PeopleSortMode) {
+        sortMode = nextSort;
+        visibleCount = PAGE_SIZE;
+        if (shouldPersistManualSortChange({
+            nextSort,
+            currentDefaultSort: prefSync.getIntent().peopleSort,
+            hasDeepLinkOverride: Boolean(focusLabel),
+        })) {
+            const staged = prefSync.stagePatch({ peopleSort: nextSort });
+            void persistStagedPreference(staged);
         }
+    }
+
+    function togglePinStarredFirst() {
+        const next = !pinStarredFirst;
+        pinStarredFirst = next;
+        const staged = prefSync.stagePatch({ pinStarredFirst: next });
+        void persistStagedPreference(staged);
     }
 
     function setViewMode(mode: "cards" | "table" | "map") {
@@ -484,9 +505,8 @@
         virtualScrollTop = 0;
         if (peopleListElement) peopleListElement.scrollTop = 0;
         if (mode === "map") return;
-        pendingViewMode = mode;
-        const intent = nextPreferenceIntent({ peopleView: mode === "table" ? "table" : "card" });
-        void persistPreferences(intent.next);
+        const staged = prefSync.stagePatch({ peopleView: mode === "table" ? "table" : "card" });
+        void persistStagedPreference(staged);
     }
 
     function toggleColumn(key: PeopleTableColumn, visible: boolean) {
@@ -494,8 +514,8 @@
             ? [...tableColumns, key]
             : tableColumns.filter((column) => column !== key);
         tableColumns = normalizeTableColumns(next);
-        const intent = nextPreferenceIntent({ tableColumns: [...tableColumns] });
-        void persistPreferences(intent.next);
+        const staged = prefSync.stagePatch({ tableColumns: [...tableColumns] });
+        void persistStagedPreference(staged);
     }
 
     function moveColumn(key: PeopleTableColumn, offset: -1 | 1) {
@@ -506,20 +526,19 @@
         next.splice(index, 1);
         next.splice(target, 0, key);
         tableColumns = next;
-        const intent = nextPreferenceIntent({ tableColumns: [...tableColumns] });
-        void persistPreferences(intent.next);
+        const staged = prefSync.stagePatch({ tableColumns: [...tableColumns] });
+        void persistStagedPreference(staged);
     }
 
     function resetDisplayPreferences() {
         viewMode = "cards";
-        pendingViewMode = "cards";
         tableColumns = [...DEFAULT_VIEW_PREFERENCES.tableColumns];
         colMenuOpen = false;
-        const intent = nextPreferenceIntent({
+        const staged = prefSync.stagePatch({
             peopleView: DEFAULT_VIEW_PREFERENCES.peopleView,
             tableColumns: [...DEFAULT_VIEW_PREFERENCES.tableColumns],
         });
-        void persistPreferences(intent.next);
+        void persistStagedPreference(staged);
     }
 
     // 列设置浮层：fixed 定位原语（B02）——absolute 面板会被滚动祖先裁剪，宿主菜单同样用 fixed
@@ -841,36 +860,15 @@
             ? { ...extraFilter, recentFrom: "", recentTo: "", neverContacted: false }
             : extraFilter;
         const final = applyPeopleFilters(result, recentState !== "ready" ? {} : recent, recentSafeFilter, lifecycleStages, cadences, { defaultCadenceDays: preferences.staleThresholdDays });
-        const effectiveSortMode = recentState !== "ready" && (sortMode === "recent" || sortMode === "frequency") ? "name" : sortMode;
-        // G-11：全员下次生日计算惰性化，仅在生日排序模式下按需计算，避免姓名/分组/最近互动排序下的农历计算开销
-        const birthdayDays = effectiveSortMode === "birthday"
-            ? new Map(final.map((person) => [person.itemId, nextBirthday(person.birthday, person.isLunar, new Date(), Boolean(person.lunarLeap))?.daysUntil ?? Infinity]))
-            : null;
-        final.sort((a, b) => {
-            if (effectiveSortMode === "group") return a.group.localeCompare(b.group, "zh-CN") || a.name.localeCompare(b.name, "zh-CN");
-            if (effectiveSortMode === "birthday" && birthdayDays) {
-                const dayA = birthdayDays.get(a.itemId) ?? Number.MAX_SAFE_INTEGER;
-                const dayB = birthdayDays.get(b.itemId) ?? Number.MAX_SAFE_INTEGER;
-                if (dayA !== dayB) return dayA - dayB;
-                return a.name.localeCompare(b.name, "zh-CN");
-            }
-            if (effectiveSortMode === "recent") {
-                const timeA = recent[a.docId]?.occurredAt ?? 0;
-                const timeB = recent[b.docId]?.occurredAt ?? 0;
-                if (timeB !== timeA) return timeB - timeA;
-                return a.name.localeCompare(b.name, "zh-CN");
-            }
-            if (effectiveSortMode === "frequency") {
-                const countA = recent[a.docId]?.count ?? 0;
-                const countB = recent[b.docId]?.count ?? 0;
-                return countB - countA || a.name.localeCompare(b.name, "zh-CN");
-            }
-            if (effectiveSortMode === "created") {
-                return b.docId.localeCompare(a.docId) || a.name.localeCompare(b.name, "zh-CN");
-            }
-            return a.name.localeCompare(b.name, "zh-CN");
+        return sortPeopleList(final, {
+            sortMode,
+            recent,
+            recentReady: recentState === "ready",
+            cadences,
+            defaultCadenceDays: preferences.staleThresholdDays,
+            starredDocIds: preferences.starredDocIds,
+            pinStarredFirst,
         });
-        return final;
     });
     const alphabetData = $derived(groupPeopleByAlphabet(people));
     const letterFiltered = $derived(activeLetterFilter ? filtered.filter((person) => getPersonNameInitial(person.name) === activeLetterFilter) : filtered);
@@ -1036,7 +1034,7 @@
 
     let previousFilterSignature = "";
     $effect(() => {
-        const signature = JSON.stringify([searchText, groupFilter, tagFilter, extraFilter, focusIds, focusLabel, sortMode, currentViewId]);
+        const signature = JSON.stringify([searchText, groupFilter, tagFilter, extraFilter, focusIds, focusLabel, sortMode, pinStarredFirst, currentViewId]);
         if (previousFilterSignature && signature !== previousFilterSignature) {
             if (peopleListElement) peopleListElement.scrollTop = 0;
             virtualScrollTop = 0;
@@ -1268,16 +1266,8 @@
     }
 
     async function persistViews(next: SavedView[]) {
-        prefError = "";
-        preferenceIntent = { ...preferenceIntent, savedViews: next };
-        try {
-            // savedViews 同样以已确认的父层偏好为基线，避免前一次失败导致旧意图在后续操作中被省略。
-            await onPreferencesChange(preferenceIntent, normalizeViewPreferences(preferences));
-            return true;
-        } catch (error) {
-            prefError = requestErrorMessage(error);
-            return false;
-        }
+        const staged = prefSync.stagePatch({ savedViews: next });
+        return persistStagedPreference(staged);
     }
 
     async function saveCurrentAsView() {
@@ -1415,28 +1405,49 @@
         }
     }
 
-    async function enrichPageAvatars(contacts: readonly ContactSummary[]) {
-        const missing = contacts.filter((c) => !c.avatar && c.docId);
+    let rosterDocMetaMap = new Map<string, ContactDocMetaPatch>();
+
+    async function enrichPageDocMeta(
+        contacts: readonly ContactSummary[],
+        expectedRefreshGen: number,
+        expectedRosterGen: number,
+        roundMetaMap: Map<string, ContactDocMetaPatch>,
+    ) {
+        const missing = contacts.filter((c) => c.docId && (!c.avatar || c.updatedAt === undefined));
         if (missing.length === 0) return;
         const docIds = missing.map((c) => c.docId);
         try {
-            const ialMap = await queryBlocksIal(docIds);
-            const map = new Map<string, string>();
-            for (const [id, ial] of ialMap) {
-                try {
-                    const attrs = organizationIalAttributes(ial);
-                    const av = attrs["custom-lvct-avatar"] || attrs["icon"];
-                    if (av) map.set(id, av);
-                } catch {}
+            const metaMap = await queryBlocksMeta(docIds);
+            if (!peopleAlive || expectedRefreshGen !== refreshGeneration || expectedRosterGen !== rosterLoadGeneration) return;
+            const patchMap = new Map<string, ContactDocMetaPatch>();
+            for (const [id, rec] of metaMap) {
+                const patch: ContactDocMetaPatch = {};
+                if (rec.ial) {
+                    try {
+                        const attrs = organizationIalAttributes(rec.ial);
+                        const av = attrs["custom-lvct-avatar"] || attrs["icon"];
+                        if (av) patch.avatar = av;
+                    } catch {}
+                }
+                const upd = parseContactTimestamp(rec.updated);
+                if (upd !== undefined) patch.updatedAt = upd;
+                const cre = parseContactTimestamp(rec.created);
+                if (cre !== undefined) patch.createdAt = cre;
+                if (patch.avatar !== undefined || patch.updatedAt !== undefined || patch.createdAt !== undefined) {
+                    patchMap.set(id, patch);
+                    roundMetaMap.set(id, patch);
+                }
             }
-            if (map.size > 0 && peopleAlive) {
-                people = people.map((p) => map.has(p.docId) ? { ...p, avatar: map.get(p.docId) } : p);
+            if (patchMap.size > 0 && peopleAlive && expectedRefreshGen === refreshGeneration && expectedRosterGen === rosterLoadGeneration) {
+                people = mergeContactDocMeta(people, patchMap);
             }
         } catch {}
     }
 
     async function refresh() {
         const request = ++refreshGeneration;
+        const roundMetaMap = new Map<string, ContactDocMetaPatch>();
+        rosterDocMetaMap = roundMetaMap;
         rosterAbortController?.abort();
         const abortController = new AbortController();
         rosterAbortController = abortController;
@@ -1460,16 +1471,16 @@
             const next = await listContactPage(settings, 1, PAGE_SIZE, "", { signal: abortController.signal, project });
             if (request !== refreshGeneration || pageGeneration !== rosterLoadGeneration || !peopleAlive || abortController.signal.aborted) return;
             verifyRosterPage(next, 1, PAGE_SIZE, []);
-            people = next.people;
-            void enrichPageAvatars(next.people);
-            selectedPeopleCache = { ...selectedPeopleCache, ...Object.fromEntries(next.people.map((person) => [person.itemId, person])) };
+            people = mergeContactDocMeta(next.people, roundMetaMap);
+            void enrichPageDocMeta(next.people, request, pageGeneration, roundMetaMap);
+            selectedPeopleCache = { ...selectedPeopleCache, ...Object.fromEntries(people.map((person) => [person.itemId, person])) };
             rosterPage = next.page;
             rosterPageSize = next.pageSize;
             rosterTotal = next.total;
             rosterTotalKnown = next.totalKnown;
             rosterHasMore = next.hasMore;
             loading = false;
-            void loadRemainingRosterPages(request, pageGeneration, abortController, project, 1);
+            void loadRemainingRosterPages(request, pageGeneration, abortController, project, 1, roundMetaMap);
         } catch (error) {
             if (request !== refreshGeneration || pageGeneration !== rosterLoadGeneration || !peopleAlive) return;
             if (!isAbortError(error)) errorText = requestErrorMessage(error);
@@ -1486,6 +1497,7 @@
         abortController = rosterAbortController ?? new AbortController(),
         project = rosterProjection ?? createContactListProjection(),
         pagesRead = 0,
+        roundMetaMap = rosterDocMetaMap,
     ) {
         if (expectedGeneration !== rosterLoadGeneration) return;
         rosterLoadingMore = true;
@@ -1497,8 +1509,8 @@
                 const next = await listContactPage(settings, requestedPage, rosterPageSize, "", { signal: abortController.signal, project });
                 if (request !== refreshGeneration || expectedGeneration !== rosterLoadGeneration || !peopleAlive || abortController.signal.aborted) return;
                 verifyRosterPage(next, requestedPage, rosterPageSize, people);
-                people = [...people, ...next.people];
-                void enrichPageAvatars(next.people);
+                people = mergeContactDocMeta([...people, ...next.people], roundMetaMap);
+                void enrichPageDocMeta(next.people, request, expectedGeneration, roundMetaMap);
                 selectedPeopleCache = { ...selectedPeopleCache, ...Object.fromEntries(next.people.map((person) => [person.itemId, person])) };
                 rosterPage = next.page;
                 rosterTotal = Math.max(rosterTotal, next.total);
@@ -1510,7 +1522,7 @@
                 // 同页未包含本人不能说明本人无效；完整唯一名册统一核实参照，复用已读快照而不新增IO。
                 const projected = await project(people);
                 if (request !== refreshGeneration || expectedGeneration !== rosterLoadGeneration || !peopleAlive || abortController.signal.aborted) return;
-                people = projected;
+                people = mergeContactDocMeta(projected, roundMetaMap, people);
                 const completeIds = new Set(people.map((person) => person.itemId));
                 selectedIds = selectedIds.filter((itemId) => completeIds.has(itemId));
                 selectedPeopleCache = Object.fromEntries(people.map((person) => [person.itemId, person]));
@@ -1570,7 +1582,7 @@
             if (request !== recentGeneration) return;
             recentError = requestErrorMessage(error);
             recentState = "error";
-            if (sortMode === "recent" || sortMode === "frequency") sortMode = "name";
+            if (sortMode === "recent" || sortMode === "frequency" || sortMode === "stale") sortMode = "name";
         }
     }
 
@@ -2071,6 +2083,37 @@
         </div>
     {/if}
     <!-- B09-1：工具栏控件 snippet 化——桌面原位渲染；移动端收进「筛选与整理」底部弹层（互斥渲染，popover 单挂载） -->
+    {#snippet sortControls()}
+        <span class="lvct-people__sort-group">
+            <select
+                class="b3-select lvct-people__sort-select"
+                value={sortMode}
+                aria-label={text("peopleSortLabel", "排序方式")}
+                title={text("peopleSortLabel", "排序方式")}
+                onchange={(event) => handleSortSelectChange((event.currentTarget as HTMLSelectElement).value as PeopleSortMode)}
+            >
+                <option value="name">{text("peopleSortName", "按姓名")}</option>
+                <option value="group">{text("peopleSortGroup", "按分组")}</option>
+                <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
+                <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? "按最近互动（读取失败）" : recentState === "loading" ? "按最近互动（读取中）" : text("peopleSortRecent", "按最近互动")}</option>
+                <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? "按交往密度（读取失败）" : recentState === "loading" ? "按交往密度（读取中）" : text("peopleSortFrequency", "按交往密度")}</option>
+                <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
+                <option value="updated">{text("peopleSortUpdated", "按最近编辑")}</option>
+                <option value="stale" disabled={recentState !== "ready"}>{recentState === "error" ? text("peopleSortStaleError", "按久未联系（读取失败）") : recentState === "loading" ? text("peopleSortStaleLoading", "按久未联系（读取中）") : text("peopleSortStale", "按久未联系")}</option>
+            </select>
+            <button
+                type="button"
+                class="b3-button b3-button--outline lvct-people__pin-starred-btn"
+                class:lvct-people__pin-starred-btn--active={pinStarredFirst}
+                aria-pressed={pinStarredFirst}
+                title={text("peoplePinStarredTip", "开启后星标常用联系人始终置顶显示")}
+                onclick={togglePinStarredFirst}
+            >
+                <Star size={14} strokeWidth={1.6} fill={pinStarredFirst ? "currentColor" : "none"} />
+                <span>{text("peoplePinStarred", "星标置顶")}</span>
+            </button>
+        </span>
+    {/snippet}
     {#snippet viewMenuControl()}
         <span id="lvct-people-viewsmenu" bind:this={viewsMenuWrap} style="position:relative; display:inline-flex">
             <button class="b3-button b3-button--outline" aria-label={text("peopleViews", "视图")} aria-expanded={viewsOpen} aria-controls={viewsOpen ? "lvct-people-viewsmenu-panel" : undefined} onclick={() => (viewsOpen = !viewsOpen)}>
@@ -2312,20 +2355,7 @@
                 </button>
             {/if}
 
-            <select
-                class="b3-select lvct-people__sort-select"
-                bind:value={sortMode}
-                aria-label={text("peopleSortLabel", "排序方式")}
-                title={text("peopleSortLabel", "排序方式")}
-                onchange={() => (visibleCount = PAGE_SIZE)}
-            >
-                <option value="name">{text("peopleSortName", "按姓名")}</option>
-                <option value="group">{text("peopleSortGroup", "按分组")}</option>
-                <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
-                <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? "按最近互动（读取失败）" : recentState === "loading" ? "按最近互动（读取中）" : text("peopleSortRecent", "按最近互动")}</option>
-                <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? "按交往密度（读取失败）" : recentState === "loading" ? "按交往密度（读取中）" : text("peopleSortFrequency", "按交往密度")}</option>
-                <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
-            </select>
+            {@render sortControls()}
 
             <span class="lvct-people__viewtoggle">
                 <span class="lvct-seg" role="group" aria-label="切换卡片/表格/地图" title="切换卡片/表格/地图">
@@ -2637,6 +2667,7 @@
                 <button type="button" class="b3-button b3-button--text" bind:this={mobileSheetCloseButton} onclick={() => closeMobileSheet()}>{text("dashCollapse", "收起")}</button>
             </div>
             <div class="lvct-sheet__body">
+                {@render sortControls()}
                 {@render viewMenuControl()}
                 {@render filterControls()}
                 <div class="lvct-people__sheet-viewmode">
@@ -2663,7 +2694,7 @@
         <p role="status" aria-live="polite">正在读取最近互动，尚未核实互动日期和从未联系状态。{recentFiltersPaused ? "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实。" : "互动状态核实后再显示最近互动。"}</p>
     {:else if recentState === "error"}
         <div class="lvct-form__error" role="alert">
-            最近互动读取失败：{recentError}；日期范围、从未联系和按最近互动排序暂时不可用。若此前使用该排序，当前已切回按姓名排序；读取恢复后可重新选择。{recentFiltersPaused ? "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实；不能按此范围全选或提交未确认批次。" : "互动状态尚未核实。"}
+            最近互动读取失败：{recentError}；日期范围、从未联系和按最近互动/久未联系排序暂时不可用。若此前使用该排序，当前已切回按姓名排序；读取恢复后可重新选择。{recentFiltersPaused ? "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实；不能按此范围全选或提交未确认批次。" : "互动状态尚未核实。"}
             <button type="button" class="b3-button b3-button--outline" disabled={loading} title={loading ? "联系人仍在读取中" : undefined} onclick={() => void reloadRecentInteractions()}>重试最近互动</button>
         </div>
     {/if}
@@ -2678,7 +2709,7 @@
     {#if prefError}
         <div class="lvct-form__error" role="alert">
             显示偏好保存失败：{prefError}
-            <button type="button" class="b3-button b3-button--outline" onclick={() => void persistPreferences(preferenceIntent)}>重试保存显示偏好</button>
+            <button type="button" class="b3-button b3-button--outline" onclick={() => void persistStagedPreference(prefSync.stageRetry())}>重试保存显示偏好</button>
         </div>
     {/if}
 
@@ -3032,7 +3063,25 @@
                 initial={addPersonInitial}
                 availableGroups={groups}
                 {people}
-                onCreated={() => { refresh(); addPersonInitial = undefined; }}
+                onCreated={(person, opts) => {
+                    void refresh();
+                    addPersonInitial = undefined;
+                    if (opts?.openDetail) {
+                        adding = false;
+                        onOpenDetail(person, "records");
+                    } else {
+                        lvNotify.capsule({
+                            source: text("tabTitle", "小驴人脉"),
+                            message: text("contactCreatedToast", "已新建联系人「{name}」", { name: person.name }),
+                            level: "success",
+                            duration: 4500,
+                            action: {
+                                label: text("viewDetailAction", "查看详情"),
+                                onClick: () => onOpenDetail(person, "records"),
+                            },
+                        });
+                    }
+                }}
                 {onLoadOrgCandidates}
                 {onCreateOrganization}
                 {onCreateSelfProfile}

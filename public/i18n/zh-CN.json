@@ -1720,5 +1720,17 @@
   "ctx.tempNever": "❄️ 未联系",
   "status.dismissAria": "关闭提示",
   "dialog.close": "关闭",
-  "dash.reviewReportTitle": "交往回顾报表"
+  "dash.reviewReportTitle": "交往回顾报表",
+  "peopleSortUpdated": "按最近编辑",
+  "peopleSortStale": "按久未联系",
+  "peopleSortStaleLoading": "按久未联系（读取中）",
+  "peopleSortStaleError": "按久未联系（读取失败）",
+  "peoplePinStarred": "星标置顶",
+  "peoplePinStarredTip": "开启后星标常用联系人始终置顶显示",
+  "settingsPinStarredTitle": "联系人列表置顶星标联系人",
+  "settingsPinStarredDesc": "开启后，已标星的常用联系人将在任意排序方式下优先置顶展示",
+  "formCreateAndEdit": "保存并完善档案",
+  "formCreateAndEditTip": "保存联系人并立即打开完整档案详情页补充资料与个人备注",
+  "contactCreatedToast": "已新建联系人「{name}」",
+  "viewDetailAction": "查看详情"
 }

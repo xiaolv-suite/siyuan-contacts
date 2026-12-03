@@ -54,6 +54,7 @@ for (const requiredResource of [
     "lv-kit-ai-hub.js",
     "lv-kit-ba-store.js",
     "lv-kit-compass.js",
+    "lv-kit-compass-dock.js",
     "lv-kit-reconcile.js",
     "lv-kit-vault.js",
 ]) {
@@ -82,7 +83,7 @@ check("preview.png ≤ 512KiB（集市限制）", fs.statSync(path.join(root, "p
    确定性 IIFE 懒加载分包（lv-kit-*.js 与 chunks/relation-graph.js），且 index.js 的
    require 仅限 "siyuan"，IIFE chunk 0 require。 */
 const distFiles = fs.readdirSync(dist, { recursive: false });
-const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|ba-store|ai-hub|vault|reconcile)\.js$/;
+const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|compass-dock|ba-store|ai-hub|vault|reconcile)\.js$/;
 const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$/.test(name) && name !== "index.js" && !ALLOWED_LV_KIT_CHUNKS.test(name)));
 check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
 const chunksDir = path.join(dist, "chunks");

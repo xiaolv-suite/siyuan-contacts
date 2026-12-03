@@ -9,7 +9,7 @@ export const VIEW_PREFERENCES_VERSION = 1;
 export const BRAND_AVATAR_IMAGE_MAX_LENGTH = 1_500_000;
 const BRAND_AVATAR_IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-import type { PeopleSortMode } from "./sort-modes.ts";
+import { isPeopleSortMode, type PeopleSortMode } from "./sort-modes.ts";
 export type DefaultView = "home" | "people" | "graph" | "orgs";
 export type { PeopleSortMode };
 /** 联系人默认形态（F02）：卡片 / 表格 */
@@ -186,6 +186,8 @@ export interface ViewPreferences {
     readonly autoSortPopulatedSections: boolean;
     /** 星标常用联系人文档 ID 列表（收藏置顶） */
     readonly starredDocIds: readonly string[];
+    /** 联系人列表是否将星标常用联系人优先置顶 */
+    readonly pinStarredFirst: boolean;
     /** 主题色彩风格偏好 */
     readonly themeScheme: ThemeScheme;
     /** 名片私密信息离席隐私保护盾默认开启偏好（为 false 时不默认遮挡，需要保护的用户可自由开启） */
@@ -221,6 +223,7 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     detailCollapsedSections: {},
     autoSortPopulatedSections: true,
     starredDocIds: [],
+    pinStarredFirst: false,
     themeScheme: "cognac",
     privacyShieldEnabled: false,
     syncOccasionsToCheckin: true,
@@ -233,10 +236,6 @@ export function isValidPreferenceDays(value: unknown): value is number {
 
 function isDefaultView(value: unknown): value is DefaultView {
     return value === "home" || value === "people" || value === "graph" || value === "orgs";
-}
-
-function isPeopleSortMode(value: unknown): value is PeopleSortMode {
-    return value === "name" || value === "group" || value === "birthday" || value === "recent" || value === "frequency" || value === "created";
 }
 
 function isPeopleViewMode(value: unknown): value is PeopleViewMode {
@@ -329,6 +328,9 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
             ? record.autoSortPopulatedSections
             : DEFAULT_VIEW_PREFERENCES.autoSortPopulatedSections,
         starredDocIds: normalizeStarredDocIds(record.starredDocIds),
+        pinStarredFirst: typeof record.pinStarredFirst === "boolean"
+            ? record.pinStarredFirst
+            : DEFAULT_VIEW_PREFERENCES.pinStarredFirst,
         themeScheme: isThemeScheme(record.themeScheme) ? record.themeScheme : DEFAULT_VIEW_PREFERENCES.themeScheme,
         privacyShieldEnabled: typeof record.privacyShieldEnabled === "boolean" ? record.privacyShieldEnabled : DEFAULT_VIEW_PREFERENCES.privacyShieldEnabled,
         syncOccasionsToCheckin: typeof record.syncOccasionsToCheckin === "boolean" ? record.syncOccasionsToCheckin : DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin,

@@ -1,29 +1,39 @@
 <div align="center">
 
+<img src="icon.png" width="88" alt="Lv Contacts Logo" />
+
 # Lv Contacts (小驴人脉)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
+[![Docs](https://img.shields.io/badge/Docs-docs.68298100.xyz-5e59cb)](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![SiYuan](https://img.shields.io/badge/SiYuan-%3E%3D%203.8.5-blue)
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.4** · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.4) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.5** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.5) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
-<img src="preview.png" alt="Lv Contacts preview" width="640" />
+<br/>
+
+<img src="preview.png" alt="Lv Contacts Preview" width="880" />
 
 </div>
 
 ---
 
-## 🚀 What's New in v2026.12.4 (2026-12-02 Ecosystem Wave 2 Release)
+## 🚀 What's New in v2026.12.5 (2026-12-03 Ecosystem Release)
 
+- **3,237-District Offline China Map & Persistent Roster Sort Memory**: Offline China map covers all 3,237 GB/T 2260 districts/counties (with same-city / hometown quick filters); roster automatically remembers 8 sort modes (including recently edited and longest-uncontacted), pins starred VIPs, and redirects new contacts directly to "Save & Complete Profile";
 - **`doc#60` Detail View & Content-First Ordering**: Added shared `PersonNoteCard` (12-line fade expand & in-place auto-grow) with automatic prioritization of populated modules and bottom-folding of empty sections;
-- **Dual-Track Lightweight Org `OrgComboBox` & UI P0 Fixes**: Added lightweight org/title entry with one-click promotion to formal org docs, home cleanup, dark contrast polish, and `OrgComboBox` Esc handling;
-- **Shared `lv-kit` Wave 2 Upgrade**: Synced AV `isDetached` primary-key routing & `batchReplaceAttributeViewBlocks`, diagnostic notice/error separation, SiYuan 3.9 native flashcard icon avoidance, desktop Block Assistant debounce optimization, port-change toggle guard, and 390px overflow fixes while keeping `disabledInPublish: false` and zero `:has(`.
+- **Dual-Track Lightweight Org `OrgComboBox` & 1-Click Promotion**: Added lightweight org/title entry with one-click promotion to formal org docs, home cleanup, dark contrast polish, and Esc close handling;
+- **Shared `lv-kit` Ecosystem Upgrade**: Integrated **Lv Compass & Quick Action Dock** (20 built-in actions / 3 scene presets / short-alias direct trigger / no-code Custom Action Workshop), minimalist `lvNotify` center (with diagnostic separation), `Alt+B` Block Assistant, `lvAiGate` privacy guard, per-device cross-machine Vault (`/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`), and SiYuan 3.9 native flashcard icon avoidance while keeping `disabledInPublish: false` and zero `:has(`.
+
+![Live Demo](assets/demo-siyuan-contacts.webp)
+
+> 📺 Full interactive guides & HD video walkthroughs: [Lv Contacts Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Ecosystem Integration Guide](https://docs.68298100.xyz/40-插件联动指南)
 
 <details>
 <summary>View Historical Release Highlights (v2026.12.3 and earlier · Full history in CHANGELOG.md)</summary>
@@ -81,7 +91,8 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 | **🎪 Group Occasions & Gatherings Hub** | Connecting multi-attendee gatherings to individual dossiers. | • Reverse-chronological timeline of seminars, dinners, weddings, salons, and summits<br>• Metrics on total occasions, cumulative attendees, and linked notes<br>• Attendee avatar ribbons with 1-click "Roster Drilldown" to filter attendee contacts |
 | **🗑️ Roster Soft-Delete Trash Bin** | 30-day safety buffer preventing irreversible accidental deletions. | • Card roster displaying deleted contact name, phone, group, and tags snapshot<br>• Real-time countdown (`N days remaining`, red warning for ≤3 days)<br>• 1-click restoration to database and roster; permanent purge confirmation |
 | **🧹 Advanced Filters, Tidy Drawer & Export** | High-volume contact management and clean local interoperability. | • Multi-dimensional filters (temperature, stage, region, organization, data gaps) with saved views<br>• "Tidy Drawer" recommending groups and inferred tags for unorganized contacts<br>• UTF-8 BOM CSV export and formatted Markdown roster tables<br>• vCard 2.1/3.0/4.0 import & vCard 3.0 export |
-| **🔒 Local-First & Lossless Migration** | True data sovereignty: zero cloud dependency, zero data leaks, full backup. | • 100% stored in local SiYuan workspace, zero telemetry, zero external network requests<br>• Web Lock concurrency protection with double read-after-write verification<br>• Complete 24-module migration bundle (export, preview, current-first merge) |
+| **🗺️ Offline China Map (3,237 Districts)** | Built-in offline China GB/T 2260 map for visual footprint and regional networking. | • 100% offline 3,237 districts/counties geojson<br>• Frequent region pinning & same-city / hometown quick filters<br>• 1-click drilldown from any province/city to matching contacts |
+| **🔒 Local-First, Vault & AI Gate** | True data sovereignty: zero cloud dependency, zero data leaks, full backup. | • 100% stored in local SiYuan workspace, zero telemetry<br>• Per-device cross-machine Vault (`/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`) stripping all tokens/keys<br>• `lvAiGate` privacy guard ("SiYuan Built-in AI Only" toggle & preflight confirmation)<br>• Complete 24-module migration bundle & Web Lock protection |
 
 ---
 
@@ -280,20 +291,24 @@ Requires **SiYuan 3.8.5 or later**.
 
 ## Data and Privacy
 
-Person documents, notes, and the contact database are SiYuan workspace content. Data is stored 100% locally with zero telemetry. AI recognition runs only upon explicit user action and communicates only with the AI service configured in your own SiYuan.
+- **Local-First Storage**: Person documents, notes, and the contact database live inside your SiYuan workspace (`data/storage/petal/siyuan-contacts/`). Zero telemetry or analytics SDKs.
+- **Cross-Device Snapshot Vault (`lvSnapshotVault`)**: Optional per-device disaster recovery shards are written under `/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/` (`manifest.json` + `siyuan-contacts.lvsnap.gz`), automatically stripping secrets and never overwriting non-empty snapshots from an empty store.
+- **Unified AI Privacy Gate (`lvAiGate`)**: AI analysis runs only upon explicit user action after preflight destination confirmation. Enabling "SiYuan Built-in AI Only" (`aiSiyuanOnly`) or revoking shared-key permissions in Lv Compass hard-blocks external AI endpoints.
 
 ## Little Donkey Plugin Series
 
-Each plugin is maintained independently and can be used on its own or alongside the others:
+Each plugin is maintained independently and shares the unified **Lv Compass & Quick Action Dock**, `lvNotify`, Block Assistant (`Alt+B`), and cross-device Vault:
 
-- [**小驴雷切 (Speed Switch)**](https://github.com/xiaolv-suite/siyuan-speed-switch) — Unified workspace navigation and context switcher.
-- [**小驴打卡 (Checkin)**](https://github.com/xiaolv-suite/siyuan-checkin) — Local-first habits, goals, and daily streak review.
-- **小驴人脉 (Lv Contacts)** (this project) — Personal relationship and network management.
-- [**小驴拾遗 (Glean)**](https://github.com/xiaolv-suite/siyuan-glean) — Clippings organizer, reading management, and review.
-- [**小驴考试 (Exam)**](https://github.com/xiaolv-suite/siyuan-exam) — Local question bank and exam practice.
-- [**小驴管家 (Home)**](https://github.com/xiaolv-suite/siyuan-home) — Household ledger and task management.
-- [**小驴闪卡 (Cards)**](https://github.com/xiaolv-suite/siyuan-lv-cards) — Spaced-repetition flashcards learning platform.
-- [**小驴常用 (Common)**](https://github.com/xiaolv-suite/xiaolv-common) — Quick snippets and reusable blocks.
+| Plugin | Core Purpose | Repository |
+| :--- | :--- | :--- |
+| **Lv Check-in (小驴打卡)** | Local-first habit tracking, countdowns, and yearly heatmaps | [`siyuan-checkin`](https://github.com/xiaolv-suite/siyuan-checkin) |
+| **Lv Home (小驴管家)** | 1-to-1 `.sy` household archive, expiry alerts, and LifeLog sync | [`siyuan-home`](https://github.com/xiaolv-suite/siyuan-home) |
+| **Lv Contacts (小驴人脉)** | One-person-one-doc PRM, offline China map, and pre-meeting briefs | [`siyuan-contacts`](https://github.com/xiaolv-suite/siyuan-contacts) |
+| **Lv Glean (小驴拾遗)** | Deep reading library, grounded library Q&A, and 4 academic citations | [`siyuan-glean`](https://github.com/xiaolv-suite/siyuan-glean) |
+| **Lv Cards (小驴闪卡)** | Native FSRS flashcards, SiYuan 3.9 V2 compatibility, and authoring studio | [`siyuan-lv-cards`](https://github.com/xiaolv-suite/siyuan-lv-cards) |
+| **Lv Exam (小驴考试)** | Timed mock exams, targeted wrongbook drills, and A4 dual-column printing | [`siyuan-exam`](https://github.com/xiaolv-suite/siyuan-exam) |
+| **Lv Common (小驴常用)** | Native block snippets, dynamic variable forms, and safe clipboard history | [`xiaolv-common`](https://github.com/xiaolv-suite/xiaolv-common) |
+| **Lv Speed Switch (小驴雷切)** | Instant tab switcher, sequential snippet stack, snippet lab, and FAB | [`siyuan-speed-switch`](https://github.com/xiaolv-suite/siyuan-speed-switch) |
 
 ## Development
 

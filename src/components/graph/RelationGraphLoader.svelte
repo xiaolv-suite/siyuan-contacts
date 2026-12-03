@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onDestroy, onMount, tick } from "svelte";
     import type { ContactsSettings } from "../../domain/model";
-    import type { ViewPreferences } from "../../domain/preferences";
+    import type { PeopleSortMode, ViewPreferences } from "../../domain/preferences";
     import type { ContactSummary } from "../../domain/person";
     import type { ContactsPluginFacade } from "../../types";
     import { loadContactsChunk } from "../../libs/chunk-loader";
@@ -28,8 +28,8 @@
         facade: ContactsPluginFacade;
         preferences: ViewPreferences;
         onPreferencesChange: (next: ViewPreferences) => Promise<ViewPreferences>;
-        onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
-        onOpenPeople: (focus?: { itemIds: readonly string[]; label: string; sort?: "name" | "group" | "birthday" | "recent" }) => void;
+        onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "records" | "relations") => void;
+        onOpenPeople: (focus?: { itemIds: readonly string[]; label: string; sort?: PeopleSortMode }) => void;
         onOpenCreatePerson?: () => void;
         onOpenOrgs: (orgDocId?: string) => void;
         onExploreCity?: (city: string) => void;

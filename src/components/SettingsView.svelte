@@ -1568,12 +1568,14 @@ import { attachDialogRootClass } from "../shared/modal-host";
                         <label class="lvct-form__item">
                             <span>联系人默认排序</span>
                             <select class="b3-select fn__block" bind:value={draft.peopleSort}>
-                                <option value="name">按姓名</option>
-                                <option value="group">按分组</option>
-                                <option value="birthday">按生日临近</option>
-                                <option value="recent">按最近互动</option>
-                                <option value="frequency">按互动频次</option>
-                                <option value="created">按创建时间</option>
+                                <option value="name">{text("peopleSortName", "按姓名")}</option>
+                                <option value="group">{text("peopleSortGroup", "按分组")}</option>
+                                <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
+                                <option value="recent">{text("peopleSortRecent", "按最近互动")}</option>
+                                <option value="frequency">{text("peopleSortFrequency", "按交往密度")}</option>
+                                <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
+                                <option value="updated">{text("peopleSortUpdated", "按最近编辑")}</option>
+                                <option value="stale">{text("peopleSortStale", "按久未联系")}</option>
                             </select>
                         </label>
                         <label class="lvct-form__item">
@@ -1641,6 +1643,11 @@ import { attachDialogRootClass } from "../shared/modal-host";
                     <label class="lvct-settings__switch-row">
                         <div><b>名片私密信息离席隐私保护盾</b><small>开启后，名片中的手机、微信、邮箱默认以马赛克脱敏遮挡（可点击显形 5 秒）。默认关闭，不需遮挡的用户可保持直读。</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.privacyShieldEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
+                    </label>
+
+                    <label class="lvct-settings__switch-row">
+                        <div><b>{text("settingsPinStarredTitle", "联系人列表置顶星标联系人")}</b><small>{text("settingsPinStarredDesc", "开启后，已标星的常用联系人将在任意排序方式下优先置顶展示")}</small></div>
+                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.pinStarredFirst} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
                     <label class="lvct-settings__switch-row">

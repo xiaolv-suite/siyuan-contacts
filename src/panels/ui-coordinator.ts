@@ -14,7 +14,8 @@ import { resolveRecognizeTarget } from "../services/capture";
 import { invalidateRoster } from "../services/roster";
 import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
-import { emitDataChanged } from "../libs/data-events";
+import { emitDataChanged, requestWorkbenchNavigation } from "../libs/data-events";
+import { translateText } from "../domain/translation";
 import { loadInteractionStore } from "../data/interactions";
 import { pruneExpiredTrashAndPersist } from "../data/trash";
 import { INTERACTION_TYPE_LABELS } from "../domain/interactions";
@@ -579,11 +580,33 @@ export const uiCoordinatorMethods = {
                         if (currentNote !== details.note.trim()) await this.savePersonNote(person.docId, details.note.trim(), currentNote);
                     }
                 },
-                onCreated: (person: ContactSummary) => {
+                onCreated: (person: ContactSummary, options?: { openDetail?: boolean }) => {
                     if (this.isLifecycleActive(lifecycleToken)) {
                         invalidateRoster();
                         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, lifecycleToken);
-                        notify(`已新建联系人「${person.name}」`, 3000);
+                        const openDetail = () => {
+                            if (!this.isLifecycleActive(lifecycleToken)) return;
+                            requestWorkbenchNavigation(this, {
+                                view: "people",
+                                focus: { openDetailPerson: person, openDetailInitialTab: "records" },
+                            }, lifecycleToken);
+                            this.openWorkbench();
+                        };
+                        if (options?.openDetail) {
+                            closeDialog();
+                            openDetail();
+                        } else {
+                            lvNotify.capsule({
+                                source: translateText(this.i18n, "tabTitle", "小驴人脉"),
+                                message: translateText(this.i18n, "contactCreatedToast", "已新建联系人「{name}」", { name: person.name }),
+                                level: "success",
+                                duration: 4500,
+                                action: {
+                                    label: translateText(this.i18n, "viewDetailAction", "查看详情"),
+                                    onClick: openDetail,
+                                },
+                            });
+                        }
                     }
                 },
                 onClose: () => closeDialog(),

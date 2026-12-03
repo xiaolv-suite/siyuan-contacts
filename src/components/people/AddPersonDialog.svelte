@@ -69,7 +69,7 @@
         onPreviewSelfIdentityChange?: (personItemId: string) => Promise<SelfIdentityChangePreview>;
         onApplySelfIdentityChange?: (preview: SelfIdentityChangePreview) => Promise<SelfIdentity | null>;
         onSaveExtended?: (person: ContactSummary, details: ContactExtendedDraft) => Promise<void>;
-        onCreated: (person: ContactSummary) => void;
+        onCreated: (person: ContactSummary, options?: { openDetail?: boolean }) => void;
         onClose: () => void;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
@@ -256,8 +256,8 @@
             tagsText = tags.join(" ");
         }
     }
-    // B06：新建草稿给出明细 + 「保存并离开」（persist 抛错则留在原地）
-    async function persist(): Promise<void> {
+    // B06：新建草稿给出明细 + 「保存并离开」（persist 抛错则留在原地；返回已创建联系人并在 finally 释放 running，确保关闭守卫与后续直达导航不被忙碌态拦截）
+    async function persist(): Promise<ContactSummary> {
         if (removingOrganization || removingOrgEntryKey !== null) throw new Error("请先确认是否移除组织经历。");
         if (!groupValid) throw new Error(text("groupCustomEmpty", "请输入分组名称。"));
         const tags = tagsText.split(/[，,、\s]+/).map((tag) => tag.trim()).filter((tag) => tag.length > 0);
@@ -323,7 +323,7 @@
                 }
             }
             saved = true;
-            onCreated($state.snapshot(person));
+            return $state.snapshot(person);
         } catch (error) {
             if (error instanceof ContactNameAmbiguityError) {
                 creationPreview = error.preview;
@@ -458,7 +458,10 @@
         busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
         dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
-        save: persist,
+        save: async () => {
+            const person = await persist();
+            onCreated(person, { openDetail: false });
+        },
     };
     const guardedClose = useCloseGuard(closeGuardItem);
     export function requestClose(): Promise<boolean> {
@@ -475,7 +478,7 @@
         if (errorText && errorEl) errorEl.focus();
     });
 
-    async function submit() {
+    async function submit(openDetail = false) {
         if (running || creatingOrganization || extraLoading || removingOrganization) return;
         nameInvalid = draft.name.trim().length === 0;
         if (nameInvalid) {
@@ -487,7 +490,8 @@
         running = true;
         errorText = "";
         try {
-            await persist();
+            const person = await persist();
+            onCreated(person, { openDetail });
             onClose();
         } catch (error) {
             errorText = requestErrorMessage(error);
@@ -511,7 +515,7 @@
                 return;
             }
             event.preventDefault();
-            void submit();
+            void submit(false);
         }
     }
 </script>
@@ -728,7 +732,16 @@
 
     <div class="lvct-form__actions">
         <button class="b3-button b3-button--cancel" onclick={() => guardedClose(onClose)} disabled={running}>{text("formCancel", "取消")}</button>
-        <button class="b3-button b3-button--primary" onclick={submit} disabled={running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null || !groupValid || !!currentPreview && !creationRequest && !creationChoice}>
+        <button
+            type="button"
+            class="b3-button b3-button--outline lvct-add-person__save-detail-btn"
+            onclick={() => void submit(true)}
+            disabled={running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null || !groupValid || !!currentPreview && !creationRequest && !creationChoice}
+            title={text("formCreateAndEditTip", "保存联系人并立即打开完整档案详情页补充资料与个人备注")}
+        >
+            {running ? text("formCreating", "创建中…") : text("formCreateAndEdit", "保存并完善档案")}
+        </button>
+        <button class="b3-button b3-button--primary" onclick={() => void submit(false)} disabled={running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null || !groupValid || !!currentPreview && !creationRequest && !creationChoice}>
             {running ? text("formCreating", "创建中…") : createdPerson ? "继续保存补充资料" : creationRequest ? text("contactContinueCreation", "核实并继续原请求") : text("formCreate", "创建联系人")}
         </button>
     </div>

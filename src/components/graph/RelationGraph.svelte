@@ -16,7 +16,7 @@
     import { buildGraphQuerySnapshot, graphEdgeLabel } from "../../domain/graph-query";
     import type { GraphSources, GraphQuery, GraphReferenceSource, GraphScope } from "../../domain/graph-query";
     import type { GraphNode } from "../../domain/graph";
-    import { DEFAULT_VIEW_PREFERENCES, type GraphViewMode, type ViewPreferences } from "../../domain/preferences";
+    import { DEFAULT_VIEW_PREFERENCES, type GraphViewMode, type PeopleSortMode, type ViewPreferences } from "../../domain/preferences";
     import { renderGraphSnapshotMarkdown } from "../../domain/graph-export";
     import { exportCytoscapeSvg, exportCytoscapePng } from "../../domain/graph-image-export";
     import { toLocalDateKey } from "../../domain/interactions";
@@ -55,7 +55,7 @@
         preferences?: ViewPreferences;
         onPreferencesChange?: (next: ViewPreferences) => Promise<ViewPreferences>;
         onOpenDetail: (person: ContactSummary, initialTab?: "overview" | "activity" | "relations") => void;
-        onOpenPeople: (focus?: { itemIds: readonly string[]; label: string; sort?: "name" | "group" | "birthday" | "recent" }) => void;
+        onOpenPeople: (focus?: { itemIds: readonly string[]; label: string; sort?: PeopleSortMode }) => void;
         /** 空图谱时直接进入新建联系人流程；未接线时回退到联系人列表。 */
         onOpenCreatePerson?: () => void;
         /** B14 组织入口（可选）：点击组织节点跳转组织视图；未接线时组织节点点击无动作 */

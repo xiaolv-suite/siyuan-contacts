@@ -8,28 +8,34 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.4** ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.5** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
 [![思源笔记](https://img.shields.io/badge/思源笔记-%3E%3D%203.8.5-brightgreen.svg)](https://b3log.org/siyuan)
+[![Docs](https://img.shields.io/badge/官网文档-docs.68298100.xyz-5e59cb)](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇)
 [![许可证：MIT](https://img.shields.io/badge/许可证-MIT-yellow.svg)](LICENSE)
 
-[⬇️ 下载安装](#-安装方式) · [🚀 快速上手](#-三步快速上手) · [🖥️ 面板指南](#-工作台与各主要面板用途) · [⚙️ 设置参考](#-设置项参考说明) · [⌨️ 快捷键](#-快捷键一览) · [🔒 隐私与迁移](#-数据与隐私声明)
+[📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [⬇️ 下载安装](#-安装方式) · [🚀 快速上手](#-三步快速上手) · [🖥️ 面板指南](#-工作台与各主要面板用途) · [⚙️ 设置参考](#-设置项参考说明) · [⌨️ 快捷键](#-快捷键一览) · [🔒 隐私与迁移](#-数据与隐私声明)
 
 <br/>
 
-<img src="preview.png" alt="小驴人脉预览" width="880" />
+<img src="preview.png" alt="小驴人脉实机界面预览" width="880" />
 
 </div>
 
 ---
 
-## 🚀 本次更新要点（v2026.12.4 · 2026-12-02 生态 Wave 2 详情重构与轻量机构版）
+## 🚀 本次更新要点（v2026.12.5 · 2026-12-03 生态罗盘动作坞与排序记忆升级版）
 
-- **`doc#60` 详情页显示逻辑重构**：共用 `PersonNoteCard` 支持 12 行渐隐展开与原位 auto-grow，实现「有内容自动靠前、空模块沉底收纳」；
-- **双轨轻量单位职务 `OrgComboBox` 与 UI 专项修复**：支持轻量单位/职务与一键转正式机构，清理首页、提升深色对比度并完善 `OrgComboBox` Esc 关闭；
-- **全生态 `lv-kit` Wave 2 底座升级**：同步 AV 主键分流与同加密边界/孤儿清理、诊断分离、3.9 原生闪卡图标避让、桌面块助手去延迟、端口防复位与 390px 防溢出，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **全国 3,237 区县离线人脉地图 & 联系人排序自动记忆**：离线人脉地图完整覆盖全国 3,237 区县（支持同城/同乡筛选），名册支持 8 档排序（含最近编辑、久未联系等）自动记忆、星标联系人置顶与新建联系人「保存并完善档案」直达；
+- **`doc#60` 详情页宽幅个人备注与内容优先重排**：共用 `PersonNoteCard` 支持 12 行渐隐展开与原位 auto-grow，实现「有内容自动靠前、空模块沉底收纳」；
+- **单位职务选填一体与一键转正式机构**：`OrgComboBox` 支持轻量单位/职务快速录入，并可随时一键升级为正式机构文档；
+- **全生态 `lv-kit` 共享底座升级**：接入**小驴罗盘与快捷动作坞**（20 项动作 / 3 套场景 / 短别名直触发 / 无代码自定义工坊）、极简统一通知中心、`Alt+B` 块助手、`lvAiGate` 隐私闸门、设备独占分片跨机容灾（`/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`）、SiYuan 3.9 原生闪卡图标避让与 390px 防溢出，保持 `disabledInPublish: false` 与 0 `:has(`。
+
+![实机演示](assets/demo-siyuan-contacts.webp)
+
+> 📺 查看完整交互教程与高清视频演示：[小驴人脉官网文档中心](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [全生态联动指南](https://docs.68298100.xyz/40-插件联动指南)
 
 <details>
 <summary>展开查看历史版本更新记录（v2026.12.3 及更早版本 · 完整记录见 CHANGELOG.md）</summary>
@@ -73,13 +79,13 @@
 | 插件名称 | 核心用途 | 官方集市 / 仓库 |
 | :--- | :--- | :--- |
 | **小驴打卡** | 本地优先习惯打卡、日程提醒与多维人生热力图工作台 | [`siyuan-checkin`](https://github.com/xiaolv-suite/siyuan-checkin) |
-| **小驴管家** | 家庭成员中心视角档案、证照保单到期预警与 LifeLog 流水协同 | [`siyuan-home`](https://github.com/xiaolv-suite/siyuan-home) |
-| **小驴人脉** | 一人一文档人际管理、圈层力导向关系网络与会前破冰速览 | [`siyuan-contacts`](https://github.com/xiaolv-suite/siyuan-contacts) |
-| **小驴拾遗** | 剪藏文章深度消化、视线同焦伴生导读与 4 大学术著录 | [`siyuan-glean`](https://github.com/xiaolv-suite/siyuan-glean) |
-| **小驴闪卡** | 原生 FSRS 算法调度、文档内质感序号流与全场景极速制卡 | [`siyuan-lv-cards`](https://github.com/xiaolv-suite/siyuan-lv-cards) |
-| **小驴考试** | 全真模拟考场环境、错题靶向归因复训与苏格拉底启发式 AI 导师 | [`siyuan-exam`](https://github.com/xiaolv-suite/siyuan-exam) |
-| **小驴常用** | 原生块常用语与模板资产库、交互式变量填充与安全剪贴板历史 | [`xiaolv-common`](https://github.com/xiaolv-suite/xiaolv-common) |
-| **小驴雷切** | 毫秒级多文档穿透切换、全局智能悬浮球与连续切片暂存栈 | [`siyuan-speed-switch`](https://github.com/xiaolv-suite/siyuan-speed-switch) |
+| **小驴管家** | 一物一档家庭档案、证照保单到期预警与 LifeLog 流水协同 | [`siyuan-home`](https://github.com/xiaolv-suite/siyuan-home) |
+| **小驴人脉** | 一人一文档人际管理、离线人脉地图与会前破冰速览 | [`siyuan-contacts`](https://github.com/xiaolv-suite/siyuan-contacts) |
+| **小驴拾遗** | 剪藏文章深度消化、读库正文有据问答与 4 大学术著录 | [`siyuan-glean`](https://github.com/xiaolv-suite/siyuan-glean) |
+| **小驴闪卡** | 原生 FSRS 算法调度、SiYuan 3.9 V2 双轨兼容与全场景极速制卡 | [`siyuan-lv-cards`](https://github.com/xiaolv-suite/siyuan-lv-cards) |
+| **小驴考试** | 全真模拟考场环境、错题靶向归因复训与 A4 双栏印卷 | [`siyuan-exam`](https://github.com/xiaolv-suite/siyuan-exam) |
+| **小驴常用** | 思源原生块常用语与模板资产库、动态变量填充与安全剪贴板历史 | [`xiaolv-common`](https://github.com/xiaolv-suite/xiaolv-common) |
+| **小驴雷切** | 极速页签切换、连续切片暂存栈、片段实验室与智能悬浮球 | [`siyuan-speed-switch`](https://github.com/xiaolv-suite/siyuan-speed-switch) |
 
 💬 **官方交流与需求反馈 QQ 群**：**871707735**（开发者实时在线，欢迎反馈问题、交流使用体验与提交新功能构想）。
 
@@ -100,12 +106,12 @@
 
 ## 🌟 核心功能全景
 
-- **👤 一人一文档（Doc-as-Person）**：无缝打通思源原生属性视图（Attribute View），支持多标签、联系方式分组、公农双历生日提醒与一键打开原生思源文档深度书写。
-- **⏱️ 圈层周期与温度雷达**：按核心圈、熟人圈、合作圈设置联络频次，基于最后互动日志动态计算疏远度，名册支持「⌛ 待问候」胶囊秒级过滤。
+- **👤 一人一文档（Doc-as-Person）与 `doc#60` 详情布局**：无缝打通思源原生属性视图（Attribute View），共用 `PersonNoteCard` 宽幅个人备注（12 行渐隐展开），有内容模块自动排前、空模块沉底收纳；`OrgComboBox` 单位职务选填一体并支持一键转正式机构。
+- **🗺️ 全国 3,237 区县离线人脉地图**：100% 离线内置中国 GB/T 2260 全部 3,237 个区县地理边界，支持省市区三级点亮、高频地区置顶、「同城 / 同乡」双入口快筛与点击钻取名册。
+- **⏱️ 圈层周期、温度雷达与排序记忆**：按核心圈、熟人圈、合作圈设置联络频次，名册支持 8 档排序自动记忆（含最近编辑、久未联系、互动深度等）与星标联系人置顶；新建联系人支持「保存并完善档案」直达。
 - **☕ 会前 30 秒破冰备忘卡**：聚会与会面前一键查看关键备忘——包含初识时间地点、引荐人指针、过敏忌口、个人偏好、未履行的承诺（Promises）与往来账本。
 - **🕸️ 交互式人际与组织图谱**：基于 Cytoscape.js 打造的高性能关系图谱，支持引荐网络、家庭称谓、社团组织层级与思源文档双向引用网多维切换。
-- **📱 移动端与全屏触控优化**：专为手机端优化的 100vw/100dvh 全屏工作台，支持手势下拉退出、输入法键盘智能避让与打开文档后自动收起工作台。Android 软键盘/系统返回与 CardDAV 双向同步仍在真机验收中，详见 `docs/CURRENT-STATUS.md`。
-- **🔄 全要素无损导入导出**：支持标准 vCard 3.0/4.0 通讯录双向互通、CSV 批量导入导出，以及 24 模块全要素数据迁移包（无损往返，现状优先合并）。
+- **🐴 小驴全家桶共享底座与移动端优化**：接入**小驴罗盘与快捷动作坞**（20 项动作 / 3 套场景 / 无代码工坊）、极简统一通知中心、`Alt+B` 块助手与 `lvAiGate` 隐私闸门；手机端 100vw/100dvh 全屏工作台支持手势下拉退出、输入法避让与打开文档后自动收起。
 
 ---
 
@@ -113,8 +119,9 @@
 
 | 面板 / 视图 | 唤起方式 | 核心定位与业务场景 |
 | :--- | :---: | :--- |
-| **名册总览 (Contacts Hub)** | 顶栏小驴罗盘 / 命令 `openWorkbench` | 联系人列表与卡片流：支持快速搜索、圈层与地区过滤、待问候筛选、批量标签与多选操作。 |
-| **人物详情 (Person Detail)** | 点击联系人卡片 | 360° 个人档案：基本信息、联络方式、互动日志、备忘闪念、组织任职与会前 30 秒卡片。 |
+| **名册总览 (Contacts Hub)** | 顶栏小驴罗盘 / 命令 `openWorkbench` | 联系人列表与卡片流：支持 8 档排序记忆、星标置顶、快速搜索、圈层与地区过滤、待问候筛选与批量操作。 |
+| **人物详情 (Person Detail)** | 点击联系人卡片 | 360° 个人档案：宽幅个人备注与有内容模块自动排前、单位职务选填一体转正、互动日志与会前 30 秒卡片。 |
+| **离线人脉地图 (Offline Map)** | 工作台地图入口 | 全国 3,237 区县纯离线地图：可视化分布热力、高频地区置顶与同城/同乡一键筛选。 |
 | **关系图谱 (Network Graph)** | 工作台图谱入口 | 可视化人脉脉络：探索引荐链、社交圈层聚集、共同熟人交集与跨组织桥梁人。 |
 | **跟进日程 (Cadence Hub)** | 筛选「⌛ 待问候」 | 关系温度维护中心：查看各圈层已逾期或即将逾期的联系人，点击一键记录会面或问候。 |
 | **导入导出中心 (Migration)** | 设置面板入口 | 通讯录同步枢纽：vCard 导入导出、CSV 数据清洗导入、24 模块完整数据包备份与合并。 |
@@ -175,7 +182,7 @@
   - 联系人思源笔记文档与原生数据库保存在用户选择的思源笔记本内，享受思源原生端到端加密与同步；
   - 互动、联络节奏、关系称谓、模板等 24 项自管元数据默认保存在本地工作空间目录：`data/storage/petal/siyuan-contacts/`。
 - **可选跨机容灾快照保护（默认开启，可随时关闭）**：
-  - 当启用全生态跨机容灾底座时，24 项业务记录会在后台节流压缩写入 `data/assets/xiaolv-vault-siyuan-contacts.lvsnap.gz`，并由共享索引文档 `/🐴 小驴生态/跨机容灾快照中心` 引用保护（随思源同步/导出带走，不写入搜索正文，绝不包含任何私密 Token/Key，且空库绝不覆盖已有快照）；
+  - 当启用全生态跨机容灾底座（`lvSnapshotVault`）时，24 项业务记录会在后台节流压缩写入设备独占分片 `/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`（`manifest.json` + `siyuan-contacts.lvsnap.gz`，随思源工作空间同步带走，绝不包含任何私密 Token/Key，且空库绝不覆盖已有快照）；
   - 即使更换设备或本地数据目录丢失，也可通过全生态恢复向导或「从联系人文档重建互动记录」（100% 只读文档 `#### 🐴 小驴记录` / `## 往来记录`）安全找回。
 - **可选 AI 隐私闸门与外发预检**：
   - 插件绝不采集通讯录隐私、绝无后台扫描与遥测；

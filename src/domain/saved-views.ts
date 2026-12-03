@@ -3,7 +3,7 @@
  * 应用时对当次名册重新求值；存储契约见 docs/DATA-CONTRACT.md §3 view-preferences.json#savedViews。
  * 纯函数：无 DOM、无 IO，node --test 直接可测。
  */
-import type { PeopleSortMode } from "./sort-modes.ts";
+import { isPeopleSortMode, type PeopleSortMode } from "./sort-modes.ts";
 import type { ProfileGap, TagMatchMode } from "./people-filters";
 import { isValidDateKey } from "./date-key.ts";
 
@@ -45,10 +45,6 @@ export function assertSavedViewsLimit(raw: unknown): void {
 
 function isTagMatchMode(value: unknown): value is TagMatchMode {
     return value === "all" || value === "any";
-}
-
-function isPeopleSortMode(value: unknown): value is PeopleSortMode {
-    return value === "name" || value === "group" || value === "birthday" || value === "recent" || value === "frequency" || value === "created";
 }
 
 function isLifecycleStageFilter(value: unknown): value is NonNullable<SavedViewQuery["lifecycleStage"]> {

@@ -14568,6 +14568,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             }
 
             > #lvct-people-viewsmenu,
+            > .lvct-people__sort-group,
             > select.b3-select,
             > #lvct-people-moremenu,
             > .lvct-people__viewtoggle,
@@ -15252,6 +15253,9 @@ body.lvct-has-modal .lvct-workbench__sidebar {
 
 /* 手机端表单主操作按钮 ≥44px 触控目标（新建/编辑联系人与全部 lvct-form 弹窗统一） */
 @media (max-width: 640px) {
+    .lvct-form__actions {
+        flex-wrap: wrap;
+    }
     .lvct-form__actions .b3-button {
         min-height: 44px;
     }
@@ -17007,6 +17011,15 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         box-shadow: none !important;
     }
 
+    .lvct-people__sort-group {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        max-width: 100%;
+    }
+
     .lvct-people__sort-select {
         min-height: 36px;
         height: 36px;
@@ -17014,6 +17027,26 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         border-radius: 8px;
         font-size: 12.5px;
         flex-shrink: 0;
+    }
+
+    .lvct-people__pin-starred-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 36px;
+        height: 36px;
+        padding: 0 10px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        flex-shrink: 0;
+        white-space: nowrap;
+
+        &--active {
+            border-color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
+            background: var(--lvct-accent-soft);
+            font-weight: 600;
+        }
     }
 
     .lvct-people__toolbar.lvct-people__control-surface > .lvct-people__viewtoggle {

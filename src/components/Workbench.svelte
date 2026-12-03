@@ -25,8 +25,9 @@
     import type { PersonReturnContext } from "../domain/navigation";
     import StatusNotice from "./StatusNotice.svelte";
     import { invalidateRoster } from "../services/roster";
+    import { clearBlocksMetaCache } from "../api/sql-coalescer";
     import type { ContactsSettings } from "../domain/model";
-    import type { ViewPreferences } from "../domain/preferences";
+    import type { PeopleSortMode, ViewPreferences } from "../domain/preferences";
     import { normalizeViewPreferences } from "../domain/preferences";
     import { createPreferenceRequests, savePreferenceChanges } from "../services/preferences";
     import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
@@ -467,12 +468,12 @@
     let dataRevision = $state(0);
     let peopleFocusIds: string[] = $state([]);
     let peopleFocusLabel = $state("");
-    let peopleFocusSort: "name" | "group" | "birthday" | "recent" | undefined = $state(undefined);
+    let peopleFocusSort: PeopleSortMode | undefined = $state(undefined);
     let peopleFocusResetSeq = $state(0);
-    let detailInitialTab: "overview" | "activity" | "relations" = $state("overview");
+    let detailInitialTab: "overview" | "activity" | "records" | "relations" = $state("overview");
     const currentMeta = $derived(viewMeta[current]);
 
-    async function openDetail(person: ContactSummary, initialTab: "overview" | "activity" | "relations" = "overview") {
+    async function openDetail(person: ContactSummary, initialTab: "overview" | "activity" | "records" | "relations" = "overview") {
         if (!lifecycleToken.isAlive()) return;
         if (detailPerson && !(await canLeave.requestClose())) return;
         if (!lifecycleToken.isAlive()) return;
@@ -542,11 +543,11 @@
     async function openPeople(focus?: {
         itemIds?: readonly string[];
         label?: string;
-        sort?: "name" | "group" | "birthday" | "recent";
+        sort?: PeopleSortMode;
         workQuery?: string;
         memberDocIds?: readonly string[];
         openDetailPerson?: ContactSummary;
-        openDetailInitialTab?: "overview" | "activity" | "relations";
+        openDetailInitialTab?: "overview" | "activity" | "records" | "relations";
     }) {
         if (!lifecycleToken.isAlive()) return;
         if ((current !== "people" || detailPerson || organizationOpen) && !(await canLeave.requestClose())) return;
@@ -657,7 +658,7 @@
                 view?: string;
                 facade?: ContactsPluginFacade;
                 token?: LifecycleToken;
-                focus?: { itemIds?: readonly string[]; label?: string; sort?: "name" | "group" | "birthday" | "recent"; workQuery?: string; memberDocIds?: readonly string[] };
+                focus?: { itemIds?: readonly string[]; label?: string; sort?: PeopleSortMode; workQuery?: string; memberDocIds?: readonly string[] };
             }>).detail;
             if (detail?.facade && detail.facade !== facade) return;
             if (detail?.token && !detail.token.isAlive()) return;
@@ -795,6 +796,9 @@
                 // 外部窗口的偏好变更需要应用到当前工作台，但不应触发联系人名册刷新。
                 void preferenceRequests.load().catch(() => {});
                 return;
+            }
+            if (change.docIds?.length) {
+                for (const id of change.docIds) clearBlocksMetaCache(id);
             }
             dataRevision += 1;
             void preferenceRequests.load().catch(() => {});

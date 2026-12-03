@@ -1720,5 +1720,17 @@
   "ctx.tempNever": "❄️ Never contacted",
   "status.dismissAria": "Dismiss notice",
   "dialog.close": "Close",
-  "dash.reviewReportTitle": "Interaction review report"
+  "dash.reviewReportTitle": "Interaction review report",
+  "peopleSortUpdated": "Recently updated",
+  "peopleSortStale": "Longest uncontacted",
+  "peopleSortStaleLoading": "Longest uncontacted (loading)",
+  "peopleSortStaleError": "Longest uncontacted (load failed)",
+  "peoplePinStarred": "Starred first",
+  "peoplePinStarredTip": "Pin starred contacts to the top in all sort modes",
+  "settingsPinStarredTitle": "Pin starred contacts first",
+  "settingsPinStarredDesc": "Always keep starred contacts at the top regardless of sort mode",
+  "formCreateAndEdit": "Save & edit details",
+  "formCreateAndEditTip": "Save contact and open full profile details immediately",
+  "contactCreatedToast": "Created contact \"{name}\"",
+  "viewDetailAction": "View details"
 }

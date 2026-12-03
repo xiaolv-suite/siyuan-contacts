@@ -111,6 +111,11 @@ test("显示偏好：旧偏好缺字段回退默认形态与全列，支持扩�
 
     assert.equal(normalizeViewPreferences({ peopleSort: "frequency" }).peopleSort, "frequency");
     assert.equal(normalizeViewPreferences({ peopleSort: "created" }).peopleSort, "created");
+    assert.equal(normalizeViewPreferences({ peopleSort: "updated" }).peopleSort, "updated");
+    assert.equal(normalizeViewPreferences({ peopleSort: "stale" }).peopleSort, "stale");
+    assert.equal(normalizeViewPreferences({}).pinStarredFirst, false);
+    assert.equal(normalizeViewPreferences({ pinStarredFirst: true }).pinStarredFirst, true);
+    assert.equal(normalizeViewPreferences({ pinStarredFirst: "yes" }).pinStarredFirst, false);
 });
 
 test("显示偏好：非法形态回退卡片，非法键与重复键剔除且保留用户顺序", () => {

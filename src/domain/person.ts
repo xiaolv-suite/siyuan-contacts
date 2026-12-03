@@ -102,6 +102,10 @@ export interface ContactSummary {
     relatedItemIds: string[];
     /** B11：该条目是本人档案（名册投影时按 self-identity 标记） */
     isSelf?: boolean;
+    /** 最近编辑更新时间戳（毫秒，由块表 updated 投影，非必填） */
+    updatedAt?: number;
+    /** 创建时间戳（毫秒，由块表 created 或 docId 投影，非必填） */
+    createdAt?: number;
     profile?: PersonProfile;
     aliasProfile?: { state: "known"; values: string[] } | { state: "unknown"; message: string };
     avatar?: string;
