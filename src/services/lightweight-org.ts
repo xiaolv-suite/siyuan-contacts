@@ -1,0 +1,222 @@
+import type { Plugin } from "siyuan";
+import type { ContactsSettings } from "../domain/model";
+import {
+    LIGHTWEIGHT_ORGS_ATTR,
+    hasExactFormalOrgMatch,
+    newLightweightAffiliationId,
+    normalizeLightweightAffiliations,
+    parseLightweightOrgsAttr,
+    serializeLightweightOrgsAttr,
+    type LightweightAffiliation,
+} from "../domain/lightweight-org";
+import { flushBlockIndex, setBlockAttrs } from "../api/blocks";
+import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer";
+import { withStoreLock } from "../data/storage";
+import { organizationIalAttributes } from "../domain/organization-operations";
+import { getRoster, invalidateRoster } from "./roster";
+import { createOrganization, invalidateOrganizationScan, membershipsByPerson, scanOrganizations } from "./org";
+import { editOrganizationMember, saveOrganizationMember } from "./org-member-writes";
+import { loadLightweightOrgsFromDoc, syncLightweightOrgsDocSection, syncPersonProfileDocSection } from "./doc-section";
+
+const NODE_ID = /^\d{14}-[0-9a-z]{7}$/;
+
+function assertPersonDocId(personDocId: string): void {
+    if (!NODE_ID.test(personDocId)) throw new Error("人物文档 ID 无效");
+}
+
+function extractLightweightOrgsFromIal(ial: string | null | undefined): LightweightAffiliation[] {
+    if (!ial) return [];
+    let attrs: Record<string, string> = {};
+    try {
+        attrs = organizationIalAttributes(ial);
+    } catch {
+        const m = ial.match(new RegExp(`${LIGHTWEIGHT_ORGS_ATTR}="([^"]*)"`));
+        if (m) attrs[LIGHTWEIGHT_ORGS_ATTR] = m[1];
+    }
+    return parseLightweightOrgsAttr(attrs[LIGHTWEIGHT_ORGS_ATTR]);
+}
+
+async function readLightweightOrgsUnlocked(personDocId: string): Promise<LightweightAffiliation[]> {
+    assertPersonDocId(personDocId);
+    await flushBlockIndex();
+    const ial = await queryBlockIal(personDocId);
+    const fromAttrs = extractLightweightOrgsFromIal(ial);
+    if (fromAttrs.length > 0) return fromAttrs;
+
+    const fromDoc = await loadLightweightOrgsFromDoc(personDocId).catch(() => []);
+    if (fromDoc.length > 0) {
+        const encoded = serializeLightweightOrgsAttr(fromDoc);
+        if (encoded) {
+            void setBlockAttrs(personDocId, { [LIGHTWEIGHT_ORGS_ATTR]: encoded }).catch(() => {});
+        }
+        return fromDoc;
+    }
+    return [];
+}
+
+export async function loadPersonLightweightOrgs(personDocId: string): Promise<LightweightAffiliation[]> {
+    assertPersonDocId(personDocId);
+    return withStoreLock(`lightweight-org:${personDocId}`, () => readLightweightOrgsUnlocked(personDocId));
+}
+
+async function writeLightweightOrgsUnlocked(
+    plugin: Plugin | undefined,
+    settings: ContactsSettings | null | undefined,
+    personDocId: string,
+    items: readonly LightweightAffiliation[],
+): Promise<LightweightAffiliation[]> {
+    const now = Date.now();
+    const prepared = normalizeLightweightAffiliations(
+        items.map((item) => ({
+            ...item,
+            id: item.id?.trim() || newLightweightAffiliationId(),
+            updatedAt: item.updatedAt ?? now,
+        })),
+    );
+    const serialized = serializeLightweightOrgsAttr(prepared);
+    await setBlockAttrs(personDocId, {
+        [LIGHTWEIGHT_ORGS_ATTR]: serialized,
+    });
+    sqlCoalescer.clearCache(personDocId);
+    await flushBlockIndex();
+    invalidateRoster();
+
+    const verifiedIal = await queryBlockIal(personDocId);
+    const verified = extractLightweightOrgsFromIal(verifiedIal);
+    const expectedKey = JSON.stringify(prepared.map(({ company, department, title, kind }) => [company, department ?? "", title ?? "", kind ?? "work"]));
+    const verifiedKey = JSON.stringify(verified.map(({ company, department, title, kind }) => [company, department ?? "", title ?? "", kind ?? "work"]));
+    if (verifiedKey !== expectedKey) {
+        throw new Error("轻量单位保存请求已接受，但回读尚未收敛到预期内容");
+    }
+
+    try {
+        await syncLightweightOrgsDocSection(personDocId, prepared, { plugin });
+    } catch (docErr) {
+        console.warn("[LvContacts] 轻量单位同步到正文未完成:", docErr);
+    }
+
+    if (plugin && settings) {
+        try {
+            const roster = await getRoster(settings);
+            const person = roster.find((p) => p.docId === personDocId);
+            if (person) {
+                await syncPersonProfileDocSection({ ...person, lightweightOrgs: prepared }, { plugin });
+            }
+        } catch (profileErr) {
+            console.warn("[LvContacts] 轻量单位同步基本档案未完成:", profileErr);
+        }
+    }
+
+    return prepared;
+}
+
+export async function savePersonLightweightOrgs(
+    plugin: Plugin | undefined,
+    settings: ContactsSettings | null | undefined,
+    personDocId: string,
+    items: readonly LightweightAffiliation[],
+): Promise<LightweightAffiliation[]> {
+    assertPersonDocId(personDocId);
+    return withStoreLock(`lightweight-org:${personDocId}`, () =>
+        writeLightweightOrgsUnlocked(plugin, settings, personDocId, items),
+    );
+}
+
+export interface UpgradeLightweightOrgResult {
+    upgraded: boolean;
+    alreadyUpgraded: boolean;
+    orgDocId?: string;
+    orgName?: string;
+    createdOrg: boolean;
+    remaining: LightweightAffiliation[];
+}
+
+/**
+ * 一键将人物的一条轻量单位原子且幂等升级为正式机构成员：
+ * 1) 若目标轻量项已移除（重复点击/重试），幂等返回 alreadyUpgraded=true；
+ * 2) 匹配现有同名活跃正式机构（已归档则拒绝防混淆，不存在则新建正式机构文档）；
+ * 3) 若该人物在该机构尚无 active 成员，则登记正式成员（带原部门/职务/分类），已有 active 则按需补空字段而不重复报错；
+ * 4) 仅移除已升级的该条轻量单位并回读核验。
+ */
+export async function upgradeLightweightOrgToFormal(
+    plugin: Plugin,
+    settings: ContactsSettings,
+    personDocId: string,
+    lightweightOrgId: string,
+): Promise<UpgradeLightweightOrgResult> {
+    assertPersonDocId(personDocId);
+    if (!lightweightOrgId || !lightweightOrgId.trim()) throw new Error("轻量单位记录 ID 无效");
+
+    return withStoreLock(`lightweight-org:${personDocId}`, async () => {
+        const current = await readLightweightOrgsUnlocked(personDocId);
+        const target = current.find((item) => item.id === lightweightOrgId);
+        if (!target) {
+            return {
+                upgraded: false,
+                alreadyUpgraded: true,
+                createdOrg: false,
+                remaining: current,
+            };
+        }
+
+        invalidateOrganizationScan();
+        const orgs = await scanOrganizations();
+        const matched = hasExactFormalOrgMatch(orgs.filter((org) => !org.removed), target.company);
+        let orgDocId: string;
+        let orgName: string;
+        let createdOrg = false;
+
+        if (matched) {
+            if (matched.archived) {
+                throw new Error(`同名正式机构「${matched.name}」已归档，请先在组织管理中恢复该机构再升级关联`);
+            }
+            orgDocId = matched.docId;
+            orgName = matched.name;
+        } else {
+            const created = await createOrganization(settings, target.company, plugin);
+            orgDocId = created.docId;
+            orgName = target.company;
+            createdOrg = true;
+        }
+
+        const existingByPerson = await membershipsByPerson(plugin);
+        const personMemberships = existingByPerson.get(personDocId) ?? [];
+        const existingActive = personMemberships.find(
+            (m) => m.orgDocId === orgDocId && m.status === "active",
+        );
+
+        if (!existingActive) {
+            await saveOrganizationMember(plugin, settings, {
+                orgDocId,
+                personDocId,
+                department: target.department ?? "",
+                title: target.title ?? "",
+                affiliationKind: target.kind ?? "work",
+                status: "active",
+            });
+        } else {
+            const patch: { department?: string; title?: string } = {};
+            if (!existingActive.department && target.department) patch.department = target.department;
+            if (!existingActive.title && target.title) patch.title = target.title;
+            if (patch.department !== undefined || patch.title !== undefined) {
+                await editOrganizationMember(plugin, settings, existingActive.id, patch, existingActive);
+            }
+        }
+
+        const remaining = await writeLightweightOrgsUnlocked(
+            plugin,
+            settings,
+            personDocId,
+            current.filter((item) => item.id !== lightweightOrgId),
+        );
+
+        return {
+            upgraded: true,
+            alreadyUpgraded: false,
+            orgDocId,
+            orgName,
+            createdOrg,
+            remaining,
+        };
+    });
+}
