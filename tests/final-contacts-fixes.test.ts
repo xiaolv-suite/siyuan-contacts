@@ -62,8 +62,8 @@ test.after(() => {
 const { emptyDraft } = await import("../src/domain/person.ts");
 const { FIELD_SPECS } = await import("../src/domain/fields.ts");
 const { TRASH_STORAGE_KEY } = await import("../src/data/trash.ts");
-const { createTrashEntry, MAX_TRASH_ENTRIES, TrashCapacityError } = await import("../src/domain/trash.ts");
-const { listTrash, removeContactsToTrash, restoreContactFromTrash } = await import("../src/services/trash.ts");
+const { createTrashEntry, MAX_TRASH_ENTRIES, TrashCapacityError, TrashRestoreLocationPersistError } = await import("../src/domain/trash.ts");
+const { listTrash, removeContactToTrash, removeContactsToTrash, restoreContactFromTrash } = await import("../src/services/trash.ts");
 const { invalidateRoster } = await import("../src/services/roster.ts");
 const { contactFacadeMethods } = await import("../src/services/contact-facade-methods.ts");
 
@@ -253,6 +253,483 @@ test("P1-A: removeContactsToTrash 批量移入 30 天回收站并支持一键恢
     assert.equal(remainingTrash[0].docId, docB);
 });
 
+function installArchiveTransport(options: { moveResponseLost?: boolean; rejectPostMoveRead?: boolean; archiveIntoNested?: boolean }) {
+    const settings = { ...baseSettings, notebookName: "小驴人脉", rootPath: "/03-小驴人脉" };
+    const docId = "20261127000000-arc0001";
+    const itemId = "row-arc";
+    const dupDocId = "20261127000000-dup0001";
+    const dupItemId = "row-dup";
+    const parentId = "20261127000000-parent1";
+    const folderId = "20261127000000-folder1";
+    const name = "归档甲";
+    const originalPath = `/${parentId}/${docId}.sy`;
+    let parentPath = `/${parentId}.sy`;
+    let parentHPath = "/03-小驴人脉/人物档案";
+    const folderPath = `/${folderId}.sy`;
+    const folderHPath = "/03-小驴人脉/已删除人脉";
+    const docHPathHome = () => `${parentHPath}/${name}`;
+    let docPath = originalPath;
+    let docHPath = docHPathHome();
+    let bound = true;
+    let readRejectCount = 0;
+    let unbindCalls = 0;
+    let moveCalls = 0;
+    const flags = { restoreToWrongParent: false, restoreRenameOnParentCollision: false, parentMissing: false, failRelation: false, failBoundMapOnce: false, failFolderMoveOnce: false };
+    const relations = new Map<string, string[]>([[dupItemId, []], [itemId, []]]);
+
+    const rowFor = (id: string) => {
+        if (id === docId) return { id: docId, box: settings.notebookId, path: docPath, hpath: docHPath };
+        if (id === parentId) return flags.parentMissing ? null : { id: parentId, box: settings.notebookId, path: parentPath, hpath: parentHPath };
+        if (id === folderId) return { id: folderId, box: settings.notebookId, path: folderPath, hpath: folderHPath };
+        return null;
+    };
+    const applyMove = (toPath: string) => {
+        if (toPath === folderPath) {
+            if (options.archiveIntoNested) {
+                docPath = `/${folderId}/20261127000000-sub0001/${docId}.sy`;
+                docHPath = `${folderHPath}/子层/${name}`;
+            } else {
+                docPath = `/${folderId}/${docId}.sy`;
+                docHPath = `${folderHPath}/${name}`;
+            }
+            return true;
+        }
+        if (toPath === parentPath) {
+            if (flags.restoreToWrongParent) {
+                docPath = `/${docId}.sy`;
+                docHPath = `/${name}`;
+            } else {
+                docPath = `${parentPath.replace(/\.sy$/, "")}/${docId}.sy`;
+                docHPath = flags.restoreRenameOnParentCollision ? `${docHPathHome()} (1)` : docHPathHome();
+            }
+            return true;
+        }
+        if (toPath === "/") {
+            docPath = `/${docId}.sy`;
+            docHPath = `/${name}`;
+            return true;
+        }
+        return false;
+    };
+
+    transportHandler = async (route, body) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") {
+            if (readRejectCount > 0) {
+                readRejectCount -= 1;
+                return { code: -1, msg: "injected post-move read rejection", data: null };
+            }
+            const stmt = String(body.stmt ?? "");
+            const hpathMatch = /hpath='([^']+)'/.exec(stmt);
+            if (hpathMatch) {
+                const row = [parentHPath, folderHPath, docHPathHome()].includes(hpathMatch[1]) ? rowFor(hpathMatch[1] === parentHPath ? parentId : hpathMatch[1] === folderHPath ? folderId : docId) : null;
+                return { code: 0, msg: "", data: row ? [row] : [] };
+            }
+            const idMatch = /id\s*=\s*'([^']+)'/.exec(stmt);
+            const row = idMatch ? rowFor(idMatch[1]) : null;
+            return { code: 0, msg: "", data: row ? [row] : [] };
+        }
+        if (route === "/api/filetree/moveDocs") {
+            moveCalls += 1;
+            const toPath = String(body.toPath ?? "");
+            if (flags.failFolderMoveOnce && toPath === folderPath) {
+                flags.failFolderMoveOnce = false;
+                return { code: -1, msg: "injected folder move failure", data: null };
+            }
+            if (!applyMove(toPath)) return { code: -1, msg: "invalid target", data: null };
+            if (toPath === folderPath && options.rejectPostMoveRead) readRejectCount = 1;
+            if (toPath === folderPath && options.moveResponseLost) return { code: -1, msg: "response lost after move", data: null };
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/av/renderAttributeView") {
+            const rows: any[] = [{
+                id: dupItemId,
+                cells: [
+                    { valueType: "block", value: { keyID: "name", type: "block", block: { id: dupDocId, content: name } } },
+                    { valueType: "phone", value: { keyID: "phone", type: "phone", phone: { content: "13800138009" } } },
+                    { valueType: "relation", value: { keyID: "related", type: "relation", relation: { blockIDs: relations.get(dupItemId) ?? [] } } },
+                ],
+            }];
+            if (bound) rows.push({
+                id: itemId,
+                cells: [
+                    { valueType: "block", value: { keyID: "name", type: "block", block: { id: docId, content: name } } },
+                    { valueType: "phone", value: { keyID: "phone", type: "phone", phone: { content: "13800138009" } } },
+                    { valueType: "relation", value: { keyID: "related", type: "relation", relation: { blockIDs: relations.get(itemId) ?? [] } } },
+                ],
+            });
+            return { code: 0, msg: "", data: { view: { columns: FIELD_SPECS.map((f) => ({ id: f.key, name: f.nameZh, type: f.type })), rows } } };
+        }
+        if (route === "/api/av/removeAttributeViewBlocks") {
+            unbindCalls += 1;
+            bound = false;
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/av/getAttributeViewItemIDsByBoundIDs") {
+            if (flags.failBoundMapOnce) {
+                flags.failBoundMapOnce = false;
+                return { code: -1, msg: "injected bind map failure", data: null };
+            }
+            const ids = (body.blockIDs as string[]) ?? [];
+            const out: Record<string, string> = {};
+            if (ids.includes(dupDocId)) out[dupDocId] = dupItemId;
+            if (bound && ids.includes(docId)) out[docId] = itemId;
+            return { code: 0, msg: "", data: out };
+        }
+        if (route === "/api/av/addAttributeViewBlocks") {
+            const srcs = (body.srcs as Array<{ id: string }>) ?? [];
+            if (srcs.some((src) => src.id === docId)) bound = true;
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/av/setAttributeViewBlockAttr") {
+            if (body.keyID === "related") {
+                if (flags.failRelation) return { code: -1, msg: "injected relation failure", data: null };
+                const val = body.value as Record<string, any>;
+                relations.set(String(body.itemID), [...(val?.relation?.blockIDs ?? [])]);
+            }
+            return { code: 0, msg: "", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+
+    return {
+        settings,
+        person: { ...emptyDraft(), docId, itemId, name, phone: "13800138009", group: "", tags: [], relatedItemIds: [] },
+        flags,
+        state: () => ({ docPath, docHPath, bound, unbindCalls, moveCalls }),
+        originalPath,
+        folderPath,
+        renameParent() {
+            parentHPath = "/03-小驴人脉/改名的人物档案";
+        },
+        moveParent() {
+            parentPath = "/20261127000000-grand01/20261127000000-parent1.sy";
+            parentHPath = "/03-小驴人脉/归档区/人物档案";
+        },
+        removeParent() {
+            flags.parentMissing = true;
+        },
+    };
+}
+
+test("P1-1 注入：move 响应丢失但已落盘时仍写快照并解绑，不把成功误判为失败", async () => {
+    const ctx = installArchiveTransport({ moveResponseLost: true });
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const state = ctx.state();
+    assert.equal(state.docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"), true, "move 已落盘，文档应在归档夹");
+    assert.equal(state.bound, false, "响应丢失但落盘核实成功后必须解绑");
+    assert.equal(state.unbindCalls, 1);
+    const entries = await listTrash(plugin);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].archive?.originalDocPath, ctx.originalPath, "必须保留原路径快照");
+});
+
+test("P1-1 注入：move 后回读失败时回滚原位置，零快照零解绑", async () => {
+    const ctx = installArchiveTransport({ rejectPostMoveRead: true });
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await assert.rejects(
+        () => removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" }),
+        /未核实|回滚|已取消/,
+    );
+    const state = ctx.state();
+    assert.equal(state.docPath, ctx.originalPath, "回读失败必须把文档移回原位置");
+    assert.equal(state.bound, true, "未核实不得解绑");
+    assert.equal(state.unbindCalls, 0);
+    assert.deepEqual(await listTrash(plugin), [], "未完成归档不得写快照");
+});
+
+test("P1-2 注入：恢复查重选择取消必须零移动副作用，文档仍在归档夹、快照保留", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const afterArchive = ctx.state();
+    assert.equal(afterArchive.moveCalls, 1, "归档只移动一次");
+    assert.equal(afterArchive.docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"), true);
+    const entries = await listTrash(plugin);
+    assert.equal(entries.length, 1);
+
+    const result = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id, { duplicateResolution: "cancel" });
+    assert.equal(result.cancelled, true);
+    const afterCancel = ctx.state();
+    assert.equal(afterCancel.moveCalls, afterArchive.moveCalls, "取消不得移动文档");
+    assert.equal(afterCancel.docPath, afterArchive.docPath, "取消后文档仍在归档夹");
+    assert.equal(afterCancel.bound, false, "取消不得重新绑行");
+    assert.equal((await listTrash(plugin)).length, 1, "取消不得删除快照");
+});
+
+test("P2-5 注入：归档落到嵌套子级时判定失败并回滚原位置，不解绑", async () => {
+    const ctx = installArchiveTransport({ archiveIntoNested: true });
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await assert.rejects(
+        () => removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" }),
+        /未核实|已取消/,
+    );
+    const state = ctx.state();
+    assert.equal(state.docPath, ctx.originalPath);
+    assert.equal(state.bound, true);
+    assert.deepEqual(await listTrash(plugin), []);
+});
+
+test("P2-6 注入：恢复被移到非原父级时移回归档夹、中止并保留快照", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    assert.equal(entries.length, 1);
+    ctx.flags.restoreToWrongParent = true;
+    await assert.rejects(
+        () => restoreContactFromTrash(plugin, ctx.settings, entries[0].id),
+        /恢复落点未核实|已中止恢复/,
+    );
+    const state = ctx.state();
+    assert.equal(state.bound, false, "落点异常不得绑行");
+    assert.equal(state.docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"), true, "文档必须移回归档夹");
+    assert.equal((await listTrash(plugin)).length, 1, "恢复失败必须保留快照");
+});
+
+test("P2-6 父文档改名后恢复：按解析后的当前父路径落回，不回滚", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    ctx.renameParent();
+    const restored = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.equal(restored.warnings, undefined);
+    const state = ctx.state();
+    assert.equal(state.docPath, ctx.originalPath, "改名不改变物理父路径");
+    assert.equal(state.docHPath.startsWith("/03-小驴人脉/改名的人物档案/"), true);
+    assert.equal(state.bound, true);
+    assert.equal((await listTrash(plugin)).length, 0, "成功恢复应消费快照");
+});
+
+test("P2-6 父文档移位后恢复：移回父的当前路径，不回滚", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    ctx.moveParent();
+    const restored = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.equal(restored.warnings, undefined);
+    const state = ctx.state();
+    assert.equal(state.docPath, "/20261127000000-grand01/20261127000000-parent1/20261127000000-arc0001.sy");
+    assert.equal(state.docHPath, "/03-小驴人脉/归档区/人物档案/归档甲");
+    assert.equal(state.bound, true);
+    assert.equal((await listTrash(plugin)).length, 0);
+});
+
+test("P1-2 merge 恢复：返回 mergedIntoDocId、快照删除、源文档仍留在归档夹", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    assert.equal(entries.length, 1);
+    const before = ctx.state();
+    const merged = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id, {
+        duplicateResolution: "merge",
+        mergeTargetDocId: "20261127000000-dup0001",
+    });
+    assert.equal(merged.mergedIntoDocId, "20261127000000-dup0001");
+    assert.equal(merged.name, "归档甲");
+    const after = ctx.state();
+    assert.equal(after.moveCalls, before.moveCalls, "merge 不得移动源文档");
+    assert.equal(after.docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"), true, "归档源文档仍在已删除人脉");
+    assert.equal(after.bound, false, "merge 不得重新绑回源文档");
+    assert.deepEqual(await listTrash(plugin), [], "merge 完成后快照应删除");
+});
+
+function markSnapshotRelations(memory: Map<string, unknown>, relatedDocId: string, relatedItemId: string): void {
+    const raw = memory.get(TRASH_STORAGE_KEY) as any;
+    if (!raw?.entries?.[0]?.snapshot) throw new Error("测试快照缺失");
+    raw.entries[0].snapshot.relatedDocIds = [relatedDocId];
+    raw.entries[0].snapshot.relatedItemIds = [relatedItemId];
+    memory.set(TRASH_STORAGE_KEY, raw);
+}
+
+test("P2-6 关系告警保留快照时持久化 restoredHPath/restoredAt，重试成功后消费", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    let entries = await listTrash(plugin);
+    markSnapshotRelations(memory, "20261127000000-dup0001", "row-dup");
+    ctx.flags.failRelation = true;
+    const first = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.ok(first.warnings?.length, "关系写入失败必须保留关系告警");
+    entries = await listTrash(plugin);
+    assert.equal(entries.length, 1, "关系告警必须保留快照");
+    assert.equal(entries[0].archive?.restoredHPath, ctx.state().docHPath, "必须持久化实际移回位置");
+    assert.equal(typeof entries[0].archive?.restoredAt, "number", "必须持久化移回时间");
+    assert.equal(ctx.state().docPath, ctx.originalPath, "文档已移回原父");
+
+    ctx.flags.failRelation = false;
+    const second = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.equal(second.warnings, undefined);
+    assert.deepEqual(await listTrash(plugin), [], "关系成功重试后快照应消费");
+    assert.equal(ctx.state().docPath, ctx.originalPath, "重试不得再把文档移走");
+});
+
+test("P2-6 移回后绑定失败：仍先写入 restoredHPath/restoredAt，重试后消费快照", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    let entries = await listTrash(plugin);
+    const originalDocPath = entries[0].archive?.originalDocPath;
+    ctx.flags.failBoundMapOnce = true;
+    await assert.rejects(() => restoreContactFromTrash(plugin, ctx.settings, entries[0].id));
+    entries = await listTrash(plugin);
+    assert.equal(entries.length, 1, "绑定失败必须保留快照");
+    assert.equal(entries[0].archive?.restoredHPath, ctx.state().docHPath, "移回后应立即持久化实际位置");
+    assert.equal(typeof entries[0].archive?.restoredAt, "number");
+    assert.equal(entries[0].archive?.originalDocPath, originalDocPath, "原路径记录不得丢失");
+    assert.equal(ctx.state().bound, false);
+    assert.equal(ctx.state().docPath, ctx.originalPath, "文档已移回原父");
+
+    const retried = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.equal(retried.warnings, undefined);
+    assert.deepEqual(await listTrash(plugin), [], "重试绑定成功后快照消费");
+    assert.equal(ctx.state().bound, true);
+    assert.equal(ctx.state().docPath, ctx.originalPath);
+});
+
+test("P2-6 位置状态持久化失败：中止在绑定前，重试成功后消费快照", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const base = makeMemoryPlugin(memory);
+    let failTrashSave = false;
+    const plugin = {
+        loadData: (key: string) => base.loadData(key),
+        saveData: async (key: string, value: unknown) => {
+            if (failTrashSave && key === TRASH_STORAGE_KEY) {
+                failTrashSave = false;
+                throw new Error("injected trash save failure");
+            }
+            return base.saveData(key, value);
+        },
+    } as unknown as Plugin;
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    failTrashSave = true;
+    await assert.rejects(
+        () => restoreContactFromTrash(plugin, ctx.settings, entries[0].id),
+        /位置状态未能持久化[\s\S]*已取消恢复/,
+    );
+    assert.equal(ctx.state().bound, false, "持久化失败必须在绑定前中止");
+    assert.equal(
+        ctx.state().docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"),
+        true,
+        "无 restoredAt 时文档必须回滚到归档夹，不能留在原位置虚报已移回",
+    );
+    const kept = await listTrash(plugin);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].archive?.restoredAt, undefined);
+    assert.equal(kept[0].archive?.restoredHPath, undefined);
+
+    const retried = await restoreContactFromTrash(plugin, ctx.settings, kept[0].id);
+    assert.equal(retried.warnings, undefined);
+    assert.equal(ctx.state().bound, true);
+    assert.equal(ctx.state().docPath, ctx.originalPath);
+    assert.deepEqual(await listTrash(plugin), []);
+});
+
+test("P2-6 mark 失败且回滚失败：抛带实际位置的中性错误，重试成功", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const base = makeMemoryPlugin(memory);
+    let failTrashSaveCount = 0;
+    const plugin = {
+        loadData: (key: string) => base.loadData(key),
+        saveData: async (key: string, value: unknown) => {
+            if (failTrashSaveCount > 0 && key === TRASH_STORAGE_KEY) {
+                failTrashSaveCount -= 1;
+                throw new Error("injected trash save failure");
+            }
+            return base.saveData(key, value);
+        },
+    } as unknown as Plugin;
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    failTrashSaveCount = 2; // 首次 mark + 回滚失败后的补写都失败
+    ctx.flags.failFolderMoveOnce = true;
+    let failure: unknown;
+    try {
+        await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    } catch (error) {
+        failure = error;
+    }
+    assert.ok(failure instanceof TrashRestoreLocationPersistError, "回滚失败必须抛可识别的位置状态错误");
+    assert.equal(failure.hpath, ctx.state().docHPath, "错误必须携带实际 hpath");
+    assert.equal(ctx.state().bound, false);
+    assert.equal(ctx.state().docPath, ctx.originalPath, "回滚也失败时文档仍在原位置");
+    const kept = await listTrash(plugin);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].archive?.restoredAt, undefined);
+
+    const retried = await restoreContactFromTrash(plugin, ctx.settings, kept[0].id);
+    assert.equal(retried.warnings, undefined);
+    assert.equal(ctx.state().bound, true);
+    assert.deepEqual(await listTrash(plugin), []);
+});
+
+test("P2-6 父缺失 + 关系告警：restoredHPath 记录根级位置，快照保留", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    markSnapshotRelations(memory, "20261127000000-dup0001", "row-dup");
+    ctx.removeParent();
+    ctx.flags.failRelation = true;
+    const result = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.ok(result.pathWarnings?.length);
+    assert.ok(result.warnings?.length);
+    const after = await listTrash(plugin);
+    assert.equal(after.length, 1);
+    assert.equal(after[0].archive?.restoredHPath, "/归档甲");
+    assert.equal(typeof after[0].archive?.restoredAt, "number");
+    assert.equal(ctx.state().docPath, "/20261127000000-arc0001.sy");
+});
+
+test("P2-6 原父文档不存在：回退根目录并告警，快照正常消费", async () => {
+    const ctx = installArchiveTransport({});
+    const memory = new Map<string, unknown>();
+    const plugin = makeMemoryPlugin(memory);
+    invalidateRoster();
+    await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
+    const entries = await listTrash(plugin);
+    ctx.removeParent();
+    const restored = await restoreContactFromTrash(plugin, ctx.settings, entries[0].id);
+    assert.ok(restored.pathWarnings?.some((warning) => warning.includes("原父文档已不存在")), "父缺失提示必须走 pathWarnings");
+    assert.equal(restored.warnings, undefined, "路径提示不得混入关系告警");
+    const state = ctx.state();
+    assert.equal(state.docPath, "/20261127000000-arc0001.sy");
+    assert.equal(state.docHPath, "/归档甲");
+    assert.equal(state.bound, true);
+    assert.equal((await listTrash(plugin)).length, 0, "父缺失回退根目录属于完成恢复，快照应消费");
+});
+
 test("P1-A 接线守卫：PeopleView.removeSelected、Workbench 与 contactFacadeMethods 全链路接入回收站", () => {
     assert.equal(typeof contactFacadeMethods.removeContactsToTrash, "function");
 
@@ -261,7 +738,7 @@ test("P1-A 接线守卫：PeopleView.removeSelected、Workbench 与 contactFacad
     assert.match(workbench, /onRemoveContactToTrash=\{facade\.removeContactToTrash\s*\?/);
 
     const peopleView = fs.readFileSync(path.join(SRC, "components", "people", "PeopleView.svelte"), "utf8");
-    const removeFnStart = peopleView.indexOf("async function removeSelected()");
+    const removeFnStart = peopleView.indexOf("function removeSelected()");
     const removeFnEnd = peopleView.indexOf("function handleGlobalKeydown", removeFnStart);
     assert.ok(removeFnStart > 0 && removeFnEnd > removeFnStart);
     const removeFnBody = peopleView.slice(removeFnStart, removeFnEnd);

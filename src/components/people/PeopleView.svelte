@@ -182,8 +182,8 @@
         /** E-59：批量获取全量联系人节奏配置表（可选） */
         onLoadCadences?: () => Promise<Record<string, import("../../domain/cadence").PersonCadence>>;
         onListTrash?: () => Promise<import("../../domain/trash").TrashContactEntry[]>;
-        onRemoveContactToTrash?: (person: ContactSummary) => Promise<void>;
-        onRemoveContactsToTrash?: (people: readonly ContactSummary[]) => Promise<number>;
+        onRemoveContactToTrash?: (person: ContactSummary, options?: { mode?: "roster-only" | "archive-document" }) => Promise<void>;
+        onRemoveContactsToTrash?: (people: readonly ContactSummary[], options?: { mode?: "roster-only" | "archive-document" }) => Promise<number>;
         onRestoreContactFromTrash?: (entryId: string, options?: import("../../services/trash").RestoreTrashOptions) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
         onEmptyTrash?: () => Promise<void>;
         onListOccasions?: () => Promise<import("../../domain/occasion-cluster").OccasionEntity[]>;
@@ -1992,7 +1992,12 @@
         }
     }
 
-    async function removeSelected() {
+    let removeDialogOpen: boolean = $state(false);
+    let removeTargets: ContactSummary[] = $state([]);
+    let removeArchiveDocument: boolean = $state(false);
+    let removeDialogError: string = $state("");
+
+    function removeSelected() {
         if (batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
         const resolution = resolveBatchTrashTargets(
@@ -2008,36 +2013,44 @@
             batchError = "本人档案不可删除或移入回收站，请先取消勾选本人档案。";
             return;
         }
-        const names = targets.map((person) => person.name).slice(0, 5).join("、");
-        const suffix = targets.length > 5 ? ` 等 ${targets.length} 人` : "";
-        const trashSupported = Boolean(onRemoveContactsToTrash || onRemoveContactToTrash);
-        const confirmed = await confirmDialog({
-            title: "批量移除联系人",
-            message: trashSupported
-                ? `将从人脉名册移除「${names}${suffix}」，共 ${targets.length} 人（筛选外 ${hiddenSelectionCount} 人）。人物文档和互动记录会保留，并可在回收站保留 30 天内一键撤回恢复，确定继续吗？`
-                : `将从人脉名册移除「${names}${suffix}」，共 ${targets.length} 人（筛选外 ${hiddenSelectionCount} 人）。人物文档和互动记录会保留，确定继续吗？`,
-            confirmLabel: "确认移除",
-            cancelLabel: "取消",
-            danger: true,
-        });
-        if (!confirmed) return;
+        removeTargets = targets;
+        removeArchiveDocument = false;
+        removeDialogError = "";
+        removeDialogOpen = true;
+    }
+
+    function closeRemoveDialog() {
+        if (batchBusy) return;
+        removeDialogOpen = false;
+        removeTargets = [];
+        removeArchiveDocument = false;
+        removeDialogError = "";
+    }
+
+    async function executeRemoveSelected() {
+        if (batchBusy || removeTargets.length === 0) return;
+        const targets = removeTargets;
+        const mode = removeArchiveDocument ? "archive-document" as const : "roster-only" as const;
         batchBusy = true;
         batchError = "";
+        removeDialogError = "";
         try {
             if (onRemoveContactsToTrash) {
-                await onRemoveContactsToTrash(targets);
+                await onRemoveContactsToTrash(targets, { mode });
             } else if (onRemoveContactToTrash) {
                 for (const person of targets) {
-                    await onRemoveContactToTrash(person);
+                    await onRemoveContactToTrash(person, { mode });
                 }
             } else {
                 await removeContacts(settings, targets.map((p) => p.itemId));
             }
             selectedIds = [];
+            removeDialogOpen = false;
+            removeTargets = [];
             await refresh();
             emitDataChanged({ topics: ["people"], docIds: targets.map((p) => p.docId).filter(Boolean) });
         } catch (error) {
-            batchError = requestErrorMessage(error);
+            removeDialogError = requestErrorMessage(error);
         } finally {
             batchBusy = false;
         }
@@ -2356,7 +2369,6 @@
         </button>
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); importing = true; }}><FolderInput size={16} strokeWidth={1.6} />{text("peopleImportDocs", "导入已有文档")}</button>
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); vcarding = true; }}><ContactRound size={16} strokeWidth={1.6} />{text("peopleVcard", "批量导入/导出 (Excel/vCard)")}</button>
-        <button class="b3-button b3-button--outline lvct-people__occasions-btn" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); occasionsHubOpen = true; }} title={text("peopleOccasionsHubTip", "查看群体活动大事记与聚会记录大盘")}><Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "活动大盘")}</button>
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); regionExploring = true; }}><Compass size={16} strokeWidth={1.6} />{text("peopleRegionExplorer", "城市与行程")}</button>
         {#if onListTrash}
             <button class="b3-button b3-button--outline lvct-people__trash-btn" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); trashDrawerOpen = true; }} title={text("peopleTrashBtnTip", "查看回收站与近期软删除联系人，支持一键恢复")}><Trash2 size={16} strokeWidth={1.6} />{text("peopleTrashBtn", "回收站")}</button>
@@ -2395,6 +2407,17 @@
                     <SlidersHorizontal size={15} strokeWidth={1.6} />
                     <span aria-hidden="true">筛选{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""}{isExtraFilterActive(extraFilter) || duplicatePairs.length > 0 ? " ·" : ""} ▾</span>
                     <span class="lvct-sr-only">{text("peopleMobileTools", "筛选与整理")}</span>
+                </button>
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline lvct-people__mobile-occasions-btn"
+                    aria-haspopup="dialog"
+                    aria-label={text("peopleOccasionsHubAria", "群体活动大盘")}
+                    title={text("peopleOccasionsHubTip", "查看群体活动大事记与聚会记录大盘，可记录新活动")}
+                    onclick={() => { closeMobileSheet(false); occasionsHubOpen = true; }}
+                >
+                    <Calendar size={15} strokeWidth={1.6} />
+                    <span aria-hidden="true">{text("peopleOccasionShort", "活动")}</span>
                 </button>
                 <button class="b3-button b3-button--primary lvct-people__create lvct-people__mobile-create-btn" onclick={() => (adding = true)} aria-label={text("peopleCreate", "新建联系人")}><UserPlus size={15} strokeWidth={1.6} />{text("peopleCreate", "新建")}</button>
             </div>
@@ -2518,6 +2541,15 @@
             >
                 <SlidersHorizontal size={15} strokeWidth={1.6} />
                 <span>筛选{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""} ▾</span>
+            </button>
+            <button
+                type="button"
+                class="b3-button b3-button--outline lvct-people__occasions-btn"
+                aria-haspopup="dialog"
+                title={text("peopleOccasionsHubTip", "查看群体活动大事记与聚会记录大盘，可记录新活动")}
+                onclick={() => { toolsOpen = false; occasionsHubOpen = true; }}
+            >
+                <Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "活动大盘")}
             </button>
             <button class="b3-button b3-button--primary lvct-people__create" onclick={() => (adding = true)}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "新建联系人")}</button>
             <details class="lvct-people__tools-fold" bind:open={toolsOpen} bind:this={toolsMenuWrap}>
@@ -3209,6 +3241,43 @@
                 }}
                 onClose={() => (importing = false)}
             />
+        </LvctDialog>
+    {/if}
+
+    {#if removeDialogOpen}
+        <LvctDialog
+            title={`移除联系人 · ${removeTargets.length} 人`}
+            beforeClose={() => Promise.resolve(!batchBusy)}
+            onClose={closeRemoveDialog}
+        >
+            <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 14px;">
+                <p style="margin: 0; line-height: 1.6;">
+                    将从人脉名册移除「{removeTargets.slice(0, 5).map((person) => person.name).join("、")}{removeTargets.length > 5 ? ` 等 ${removeTargets.length} 人` : ""}」，共 {removeTargets.length} 人{hiddenSelectionCount > 0 ? `（含筛选外 ${hiddenSelectionCount} 人）` : ""}。
+                </p>
+                <p class="ft__smaller ft__on-surface" style="margin: 0; line-height: 1.6;">
+                    完整资料与关系快照会保存到插件的人脉回收站，30 天内可一键恢复。默认不会移动或删除原人物文档，文档仍留在原位置；互动记录也会保留。
+                </p>
+                {#if onRemoveContactsToTrash}
+                    <label style="display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--b3-border-color); border-radius: 6px; cursor: pointer;">
+                        <input type="checkbox" bind:checked={removeArchiveDocument} disabled={batchBusy} style="margin-top: 2px;" />
+                        <span>
+                            <span style="font-weight: 600;">同时把人物文档移动到「已删除人脉」</span>
+                            <span class="ft__smaller ft__on-surface" style="display: block; margin-top: 4px; line-height: 1.6;">
+                                仅改变文档文件夹位置，不删除正文与关系；恢复联系人时会自动移回原位置。30 天回收站快照只保存资料与关系，和人物文档本身相互独立。
+                            </span>
+                        </span>
+                    </label>
+                {/if}
+                {#if removeDialogError}
+                    <div class="lvct-form__error" role="alert">{removeDialogError}</div>
+                {/if}
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px;">
+                    <button class="b3-button b3-button--cancel" onclick={closeRemoveDialog} disabled={batchBusy}>取消</button>
+                    <button class="b3-button b3-button--error" onclick={() => void executeRemoveSelected()} disabled={batchBusy}>
+                        {batchBusy ? "移除中…" : removeArchiveDocument ? "移动文档并移除" : "仅从名册移除"}
+                    </button>
+                </div>
+            </div>
         </LvctDialog>
     {/if}
 

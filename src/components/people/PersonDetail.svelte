@@ -384,7 +384,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onAddTopic?: (personDocId: string, text: string) => Promise<import("../../domain/topics").PersonTopicItem[]>;
         onRemoveTopic?: (personDocId: string, topicId: string) => Promise<import("../../domain/topics").PersonTopicItem[]>;
         /** E-33 联系人回收站软删除（可选） */
-        onRemoveContactToTrash?: (person: import("../../domain/person").ContactSummary) => Promise<void>;
+        onRemoveContactToTrash?: (person: import("../../domain/person").ContactSummary, options?: { mode?: "roster-only" | "archive-document" }) => Promise<void>;
         /** E-26 礼物点子与偏好清单（可选） */
         onLoadGiftIdeas?: (personDocId: string) => Promise<import("../../domain/gift-ideas").GiftIdeaItem[]>;
         onAddGiftIdea?: (item: import("../../domain/gift-ideas").GiftIdeaItem) => Promise<import("../../domain/gift-ideas").GiftIdeaItem[]>;
@@ -2998,6 +2998,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     let deleteModalOpen = $state(false);
+    let archiveDocument = $state(false);
 
     function confirmDelete() {
         if (deleting || busy) return;
@@ -3006,6 +3007,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         errorText = "";
+        archiveDocument = false;
         deleteModalOpen = true;
     }
 
@@ -3020,7 +3022,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         errorText = "";
         try {
             if (onRemoveContactToTrash) {
-                await onRemoveContactToTrash(current);
+                await onRemoveContactToTrash(current, { mode: archiveDocument ? "archive-document" : "roster-only" });
             } else {
                 await removeContact(settings, current);
             }
@@ -6870,8 +6872,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             <div style="line-height: 1.6; color: var(--lvct-text-2); font-size: 13.5px;">
                 {text("detailRemoveConfirmPrompt", "确定将「{name}」移入联系人回收站吗？", { name: current.name })}
                 <p style="margin: 8px 0 0; font-size: 12px; color: var(--lvct-text-3);">
-                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中移除，完整元数据与关系快照将保存至联系人回收站（30 天内可随时一键恢复）；原人物笔记文档也会安全保留以便恢复，不会直接删除。")}
+                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中移除；完整资料与关系快照会保存到插件的人脉回收站，30 天内可一键恢复。默认不会移动或删除原人物文档，文档仍留在原位置。")}
                 </p>
+                {#if onRemoveContactToTrash}
+                    <label style="display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--b3-border-color); border-radius: 6px; cursor: pointer;">
+                        <input type="checkbox" bind:checked={archiveDocument} disabled={deleting} style="margin-top: 2px;" />
+                        <span>
+                            <span style="color: var(--lvct-text-1); font-weight: 600;">
+                                {text("detailRemoveArchiveToggle", "同时把人物文档移动到「已删除人脉」")}
+                            </span>
+                            <span style="display: block; margin-top: 4px; font-size: 12px; color: var(--lvct-text-3);">
+                                {text("detailRemoveArchiveHint", "仅改变文档文件夹位置，不删除正文与关系；恢复联系人时会自动移回原位置。30 天回收站快照只保存资料与关系，和人物文档本身相互独立。")}
+                            </span>
+                        </span>
+                    </label>
+                {/if}
             </div>
             {#if errorText}
                 <div class="lvct-form__error" role="alert">{errorText}</div>

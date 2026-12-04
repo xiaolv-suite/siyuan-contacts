@@ -87,6 +87,41 @@ export function orgDocumentHPath(settings: { notebookName?: string; rootPath?: s
     return documentHPath(safeOrg);
 }
 
+/**
+ * 「已删除人脉」可逆归档文件夹（可选删除模式）。
+ * 默认删除不动原文档；用户明确选择归档时才把人物文档移入本文件夹。
+ */
+export const TRASH_ARCHIVE_FOLDER_TITLE = "已删除人脉";
+
+export function trashArchiveFolderHPath(settings: { notebookName?: string; rootPath?: string }): string {
+    const rootSegs = resolveContactsRootSegments(settings);
+    if (rootSegs.length > 0) return documentHPath(...rootSegs, TRASH_ARCHIVE_FOLDER_TITLE);
+    // 独立笔记本沿用 personDocumentHPath 的兼容布局：/<笔记本名>/人物档案 → /<笔记本名>/已删除人脉
+    const notebookName = settings.notebookName?.trim();
+    return notebookName ? documentHPath(notebookName, TRASH_ARCHIVE_FOLDER_TITLE) : documentHPath(TRASH_ARCHIVE_FOLDER_TITLE);
+}
+
+/**
+ * 物理文档路径的父文档路径（moveDocs 的 toPath）：
+ * `/父ID/子ID.sy` → `/父ID.sy`；根级文档 `/子ID.sy` → null（移动到根目录 "/"）。
+ */
+export function parentDocumentPath(docPath: string): string | null {
+    const normalized = String(docPath ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!/^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/.test(normalized)) {
+        throw new Error("文档物理路径非法，未计算父路径");
+    }
+    const segments = normalized.split("/").filter(Boolean);
+    if (segments.length <= 1) return null;
+    return `/${segments.slice(0, -1).join("/")}.sy`;
+}
+
+/** 父文档 ID（根级返回 null）；父文档改名/移位后物理路径会变，但 ID 不变。 */
+export function parentDocId(docPath: string): string | null {
+    const parentPath = parentDocumentPath(docPath);
+    if (!parentPath) return null;
+    return /([0-9]{14}-[0-9a-z]{7})\.sy$/.exec(parentPath)?.[1] ?? null;
+}
+
 /** 统一小驴空间下为次级沉淀文档（简报/闪卡/人情账/周报/回顾/里程碑等）挂载 /03-小驴人脉 前缀 */
 export function qualifyContactsSubHPath(
     settings: { notebookName?: string; rootPath?: string } | null | undefined,

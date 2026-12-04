@@ -179,6 +179,51 @@ export async function documentExists(docId: string): Promise<boolean> {
     return true;
 }
 
+export interface DocumentLocation {
+    docId: string;
+    notebookId: string;
+    path: string;
+    hpath: string;
+}
+
+const DOC_PATH = /^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/;
+
+/** 回读文档物理位置（移动归档/恢复前核实身份与路径，路径滞后时先 flush 索引）。 */
+export async function readDocumentLocation(docId: string): Promise<DocumentLocation | null> {
+    if (!NODE_ID.test(docId)) throw new Error("文档 ID 非法");
+    await flushBlockIndex();
+    const rows = await querySql<unknown>(`SELECT id, box, path, hpath FROM blocks WHERE type='d' AND id='${docId}'`);
+    if (rows.length === 0) return null;
+    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", "文档位置回读出现重复记录");
+    const doc = assertKernelRecord("/api/query/sql", rows[0]);
+    if (doc.id !== docId || typeof doc.box !== "string" || !NODE_ID.test(doc.box)
+        || typeof doc.path !== "string" || !DOC_PATH.test(doc.path) || !doc.path.endsWith(`/${docId}.sy`)
+        || typeof doc.hpath !== "string" || !doc.hpath.startsWith("/")) {
+        throw new KernelProtocolError("/api/query/sql", "文档身份或物理路径未核实");
+    }
+    return { docId, notebookId: doc.box, path: doc.path, hpath: doc.hpath };
+}
+
+/** 按 hpath 精确查找笔记本内文档（归档文件夹复用，避免 createDocWithMd 同路径重复建文档）。 */
+export async function findDocumentByHPath(notebookId: string, hPath: string): Promise<DocumentLocation | null> {
+    if (!NODE_ID.test(notebookId)) throw new Error("笔记本 ID 非法");
+    const normalized = hPath.trim().replace(/\\/g, "/");
+    if (!normalized.startsWith("/") || /[\u0000-\u001f\u007f]/.test(normalized)) throw new Error("文档 hpath 非法");
+    await flushBlockIndex();
+    const rows = await querySql<unknown>(
+        `SELECT id, box, path, hpath FROM blocks WHERE type='d' AND box='${notebookId}' AND hpath='${escapeSqlString(normalized)}' LIMIT 2`,
+    );
+    if (rows.length === 0) return null;
+    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", "同 hpath 文档不唯一，未自动选择");
+    const doc = assertKernelRecord("/api/query/sql", rows[0]);
+    if (typeof doc.id !== "string" || !NODE_ID.test(doc.id) || doc.box !== notebookId
+        || typeof doc.path !== "string" || !DOC_PATH.test(doc.path) || !doc.path.endsWith(`/${doc.id}.sy`)
+        || doc.hpath !== normalized) {
+        throw new KernelProtocolError("/api/query/sql", "按 hpath 找到的文档身份未核实");
+    }
+    return { docId: doc.id, notebookId, path: doc.path, hpath: doc.hpath };
+}
+
 export async function findVcardRequestDoc(notebookId: string, requestId: string): Promise<{ docId: string; name: string } | null> {
     return findCreationRequestDoc(notebookId, requestId, VCARD_REQUEST_ATTR);
 }

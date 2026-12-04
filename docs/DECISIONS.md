@@ -376,3 +376,9 @@ vCard 同时增加兼容主值选择及损失报告：保持默认标量映射�
 2. **协作项目进人物 `.sy` 受控区块 `custom-lv-projects-section`**：与 `person-projects.json` 双向同步，`.sy` 写入失败时自动保留 JSON 不丢数据。
 3. **迁移状态与 30 天冷备**：因需要跨会话断点防重、SHA-256 校验与 30 天回滚，`migration-manifest.json` 与 `legacy-one-doc.migrated.bak` 经 `data/storage.ts`（`Web Lock` + `delete plugin.data[key]` + 写后回读）统一管理，不直接裸调 `loadData/saveData`。
 
+## D-0042（2026-12-04）联系人可选「移动到已删除人脉」可逆归档
+
+默认删除语义不变：只解绑数据库行，人物文档留在原位置；30 天回收站只保存资料/关系快照，与文档本身相互独立。
+
+用户在删除确认中明确勾选时，才追加可逆归档：`/api/filetree/moveDocs` 把人物文档移入 `<人脉根>/已删除人脉`，并在 `trash-bin.json` 的条目上记录 `archive.originalDocPath/originalHPath`；恢复时先移回原父文档（原父文档不存在则退回根目录并告警），再绑行写回快照。文档移回成功后、绑定/字段/关系之前立即写入 `archive.restoredHPath/restoredAt`；后续任一步失败保留快照时，回收站按实际位置显示“已移出归档夹”，重试成功后再消费快照。顺序固定为容量预检 → 移动并回读核实 → 写 30 天快照 → 解绑；移动或写快照失败一律不解绑，已移动文档尽力回滚。`moveDocs` 只接受父文档物理路径（`.sy`）或根 `/`，隔离内核 spike `scripts/spike/move-doc-spike.mjs` 实证 10/10。
+

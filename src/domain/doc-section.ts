@@ -354,8 +354,8 @@ const CHANNEL_ICON_FALLBACK: Record<ChannelType, string> = {
 
 /**
  * 将多维通讯条目渲染为思源原生 Markdown 受控区块。
- * 标题使用 ## 📞 通讯与联系方式，条目包含图标、类型标签、值与主条目标记，
- * 末尾附带 HTML 注释 <!-- id:... --> 用于无损反向解析。
+ * 标题使用 ## 📞 通讯与联系方式，条目包含图标、类型标签、值与主条目标记。
+ * 条目 ID 通过每个列表项后独立的块 IAL 保存，避免内部标识污染用户正文，且兼容旧注释回读。
  */
 export function channelsSectionMarkdown(channels: readonly ContactChannel[]): string {
     if (!channels || channels.length === 0) return "";
@@ -372,8 +372,10 @@ export function channelsSectionMarkdown(channels: readonly ContactChannel[]): st
             || (ch.type === "address" && ch.label === "地址");
         const tag = !isDefaultLabel ? ` [${ch.label.trim()}]` : "";
         const primaryTag = ch.isPrimary ? " *(主)*" : "";
-        const idComment = ch.id ? ` <!-- id:${ch.id} -->` : "";
-        lines.push(`- ${icon} **${typeLabel}**${tag}：${ch.value.trim()}${primaryTag}${idComment}`);
+        // HTML 注释会被思源 Lute 转义并显示出来。每条单独成列表块，使用块 IAL
+        // 隐藏保存条目 ID；正文仍只呈现可读内容，并可在缺少文档属性时稳定回读。
+        const channelIdIal = ch.id ? `\n{: custom-lvct-channel-id="${ch.id}"}\n` : "";
+        lines.push(`- ${icon} **${typeLabel}**${tag}：${ch.value.trim()}${primaryTag}${channelIdIal}`);
     }
     if (lines.length <= 2) return "";
     return lines.join("\n");
@@ -417,12 +419,14 @@ export function parseChannelsSectionMarkdown(markdown: string): ContactChannel[]
         自定义: "custom",
     };
 
-    for (const line of lines) {
-        const trimmed = line.trim();
+    for (let index = 0; index < lines.length; index += 1) {
+        const trimmed = lines[index].trim();
         if (!trimmed.startsWith("- ")) continue;
 
-        const idMatch = trimmed.match(/<!--\s*id:([a-zA-Z0-9_-]+)\s*-->/);
-        const id = idMatch ? idMatch[1] : `chan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        const legacyIdMatch = trimmed.match(/<!--\s*id:([a-zA-Z0-9_-]+)\s*-->/);
+        const ialIdMatch = lines[index + 1]?.match(/^\s*\{:\s*custom-lvct-channel-id="([a-zA-Z0-9_-]+)"\s*\}\s*$/);
+        const id = ialIdMatch?.[1] || legacyIdMatch?.[1]
+            || `chan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         const cleanLine = trimmed.replace(/<!--\s*id:[a-zA-Z0-9_-]+\s*-->/, "").trim();
 
         const match = cleanLine.match(/^- (?:([^\*]+?)\s+)?\*\*(.*?)\*\*(?:\s*\[(.*?)\])?[：:]\s*(.*?)$/);

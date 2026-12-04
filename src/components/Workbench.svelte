@@ -984,8 +984,8 @@
 			                    onBatchUpdateLifecycleStages={facade.batchUpdatePersonLifecycleStages ? (docIds, stage, date, note) => facade.batchUpdatePersonLifecycleStages!(docIds, stage, date, note) : undefined}
                     onLoadCadences={facade.loadAllCadences ? () => facade.loadAllCadences!() : undefined}
                     onListTrash={facade.listTrash ? () => facade.listTrash!() : undefined}
-                    onRemoveContactToTrash={facade.removeContactToTrash ? (person) => facade.removeContactToTrash!(person) : undefined}
-                    onRemoveContactsToTrash={facade.removeContactsToTrash ? (people) => facade.removeContactsToTrash!(people) : undefined}
+                    onRemoveContactToTrash={facade.removeContactToTrash ? (person, options) => facade.removeContactToTrash!(person, options) : undefined}
+                    onRemoveContactsToTrash={facade.removeContactsToTrash ? (people, options) => facade.removeContactsToTrash!(people, options) : undefined}
                     onRestoreContactFromTrash={facade.restoreContactFromTrash ? (id, options) => facade.restoreContactFromTrash!(id, options) : undefined}
                     onEmptyTrash={facade.emptyTrash ? () => facade.emptyTrash!() : undefined}
                     onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
@@ -1205,7 +1205,7 @@
             onLoadTopics={facade.loadPersonTopics ? (docId) => facade.loadPersonTopics!(docId) : undefined}
             onAddTopic={facade.addPersonTopic ? (docId, text) => facade.addPersonTopic!(docId, text) : undefined}
             onRemoveTopic={facade.removePersonTopic ? (docId, topicId) => facade.removePersonTopic!(docId, topicId) : undefined}
-            onRemoveContactToTrash={facade.removeContactToTrash ? (person) => facade.removeContactToTrash!(person) : undefined}
+            onRemoveContactToTrash={facade.removeContactToTrash ? (person, options) => facade.removeContactToTrash!(person, options) : undefined}
             onLoadGiftIdeas={facade.loadPersonGiftIdeas ? (docId) => facade.loadPersonGiftIdeas!(docId) : undefined}
             onAddGiftIdea={facade.addPersonGiftIdea ? (item) => facade.addPersonGiftIdea!(item) : undefined}
             onUpdateGiftIdea={facade.updatePersonGiftIdea ? (docId, ideaId, patch) => facade.updatePersonGiftIdea!(docId, ideaId, patch) : undefined}

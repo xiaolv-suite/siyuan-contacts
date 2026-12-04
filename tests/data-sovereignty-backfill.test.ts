@@ -26,14 +26,14 @@ test("data-sovereignty: 存量隐藏多维通讯条目与正文列表无损双�
     // 1. 序列化为思源笔记原生 Markdown 受控区块
     const markdown = channelsSectionMarkdown(rawChannels);
     assert.ok(markdown.startsWith("## 📞 通讯与联系方式"));
-    assert.ok(markdown.includes("- 📱 **手机号** [工作手机]：13800138000 *(主)* <!-- id:c1 -->"));
-    assert.ok(markdown.includes("- 📱 **手机号** [备用号码]：13900139000 <!-- id:c2 -->"));
-    assert.ok(markdown.includes("- 💬 **微信号** [工作微信]：wx_work_01 <!-- id:c3 -->"));
-    assert.ok(markdown.includes("- ✉️ **电子邮箱** [常用邮箱]：contact@company.com <!-- id:c4 -->"));
-    assert.ok(markdown.includes("- 📍 **地址** [常驻地址]：四川省成都市武侯区高新南区 *(主)* <!-- id:c5 -->"));
-    assert.ok(markdown.includes("- 📍 **地址** [家庭住址]：四川省绵阳市涪城区 <!-- id:c6 -->"));
-    assert.ok(markdown.includes("- 🗨️ **即时通讯** [飞书]：lark_user_123 <!-- id:c7 -->"));
-    assert.ok(markdown.includes("- 🌐 **社交主页** [领英 LinkedIn]：https://linkedin.com/in/test <!-- id:c8 -->"));
+    assert.ok(markdown.includes("- 📱 **手机号** [工作手机]：13800138000 *(主)*\n{: custom-lvct-channel-id=\"c1\"}"));
+    assert.ok(markdown.includes("- 📱 **手机号** [备用号码]：13900139000\n{: custom-lvct-channel-id=\"c2\"}"));
+    assert.ok(markdown.includes("- 💬 **微信号** [工作微信]：wx_work_01\n{: custom-lvct-channel-id=\"c3\"}"));
+    assert.ok(markdown.includes("- ✉️ **电子邮箱** [常用邮箱]：contact@company.com\n{: custom-lvct-channel-id=\"c4\"}"));
+    assert.ok(markdown.includes("- 📍 **地址** [常驻地址]：四川省成都市武侯区高新南区 *(主)*\n{: custom-lvct-channel-id=\"c5\"}"));
+    assert.ok(markdown.includes("- 📍 **地址** [家庭住址]：四川省绵阳市涪城区\n{: custom-lvct-channel-id=\"c6\"}"));
+    assert.ok(markdown.includes("- 🗨️ **即时通讯** [飞书]：lark_user_123\n{: custom-lvct-channel-id=\"c7\"}"));
+    assert.ok(markdown.includes("- 🌐 **社交主页** [领英 LinkedIn]：https://linkedin.com/in/test\n{: custom-lvct-channel-id=\"c8\"}"));
 
     // 2. 自愈读取：模拟从纯正文 Markdown 还原为 ContactChannel 结构化对象
     const restored = parseChannelsSectionMarkdown(markdown);

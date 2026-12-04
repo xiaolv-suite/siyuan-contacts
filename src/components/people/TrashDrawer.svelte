@@ -3,7 +3,7 @@
     import type { ContactSummary } from "../../domain/person.ts";
     import { findDuplicatePairs } from "../../domain/duplicate-check.ts";
     import type { RestoreTrashOptions } from "../../services/trash.ts";
-    import { daysUntilTrashExpiration, filterTrashEntries } from "../../domain/trash.ts";
+    import { daysUntilTrashExpiration, filterTrashEntries, resolveTrashDocumentLocation, TrashRestoreLocationPersistError } from "../../domain/trash.ts";
     import { translateText } from "../../domain/translation.ts";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
     import ViewState from "../ViewState.svelte";
@@ -29,7 +29,7 @@
         i18n,
     }: {
         onListTrash?: () => Promise<TrashContactEntry[]>;
-        onRestoreContact?: (entryId: string, options?: RestoreTrashOptions) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
+        onRestoreContact?: (entryId: string, options?: RestoreTrashOptions) => Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; pathWarnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
         existingPeople?: readonly ContactSummary[];
         isMobile?: boolean;
         onEmptyTrash?: () => Promise<void>;
@@ -48,9 +48,10 @@
     let restoringId = $state<string | null>(null);
     let emptying = $state(false);
     let errorText = $state("");
+    let successText = $state("");
     let pendingDuplicateRestore = $state<{ entry: TrashContactEntry; duplicates: ContactSummary[] } | null>(null);
 
-    async function loadData() {
+    async function loadData(options?: { preserveError?: boolean }) {
         if (!onListTrash) {
             loading = false;
             return;
@@ -60,7 +61,7 @@
             const list = await onListTrash();
             if (alive) entries = list || [];
         } catch (e: unknown) {
-            if (alive) errorText = e instanceof Error ? e.message : String(e);
+            if (alive && !options?.preserveError) errorText = e instanceof Error ? e.message : String(e);
         } finally {
             if (alive) loading = false;
         }
@@ -75,6 +76,48 @@
     });
 
     const filteredEntries = $derived(filterTrashEntries(entries, searchQuery));
+
+    function documentLocationText(entry: TrashContactEntry): string {
+        const loc = resolveTrashDocumentLocation(entry);
+        if (loc.kind === "restored") {
+            return text("trashDocMovedOut", "文档已移出归档夹（{path}）", { path: loc.hpath ?? "" });
+        }
+        if (loc.kind === "archived") return text("trashArchivedDoc", "文档在「已删除人脉」");
+        return text("trashDocKeptInPlace", "文档留在原位置");
+    }
+
+    function documentLocationTip(entry: TrashContactEntry): string {
+        const loc = resolveTrashDocumentLocation(entry);
+        if (loc.kind === "restored") {
+            return text("trashDocRestoredTip", "快照保留；最近记录位置：{path}（位置以当前记录为准）", { path: loc.hpath ?? "" });
+        }
+        if (loc.kind === "archived") {
+            return text("trashArchivedDocTip", "恢复时会自动把人物文档移回原路径：{path}", { path: loc.hpath ?? "" });
+        }
+        return text("trashDocKeptInPlace", "文档留在原位置");
+    }
+
+    function mergeConfirmText(entry: TrashContactEntry): string {
+        const loc = resolveTrashDocumentLocation(entry);
+        if (loc.kind === "restored") {
+            return text("trashMergeConfirmRestored", "并入只合并结构化资料；文档已移出归档夹（{path}）；本次会删除 30 天回收站快照与自动恢复能力。", { path: loc.hpath ?? "" });
+        }
+        if (loc.kind === "archived") {
+            return text("trashMergeConfirmArchived", "并入只合并结构化资料；本次会删除 30 天回收站快照与原路径自动恢复能力，归档源文档仍留在「已删除人脉」。");
+        }
+        return text("trashMergeConfirmInPlace", "并入只合并结构化资料；本次会删除 30 天回收站快照与自动恢复能力，源人物文档不会移动。");
+    }
+
+    function mergeSuccessText(entry: TrashContactEntry, targetName: string): string {
+        const loc = resolveTrashDocumentLocation(entry);
+        if (loc.kind === "restored") {
+            return text("trashMergeSuccessRestored", "已并入「{name}」；文档已移出归档夹（{path}）；本次仅删除快照与自动恢复能力。", { name: targetName, path: loc.hpath ?? "" });
+        }
+        if (loc.kind === "archived") {
+            return text("trashMergeSuccessArchived", "已并入「{name}」；归档原文档仍留在「已删除人脉」（{path}），不再支持自动移回原路径。", { name: targetName, path: entry.archive?.archivedHPath ?? loc.hpath ?? "" });
+        }
+        return text("trashMergeSuccessInPlace", "已并入「{name}」；源人物文档保持原位置。", { name: targetName });
+    }
 
     function findDuplicatesForTrashEntry(entry: TrashContactEntry): ContactSummary[] {
         const others = existingPeople.filter((p) => p.docId !== entry.docId);
@@ -107,13 +150,26 @@
         if (!onRestoreContact || restoringId || emptying) return;
         restoringId = entry.id;
         errorText = "";
+        successText = "";
         pendingDuplicateRestore = null;
         try {
             const res = await onRestoreContact(entry.id, options);
             if (res?.cancelled) {
                 return;
             }
-            if (res?.warnings?.length) {
+            if (res?.mergedIntoDocId) {
+                entries = entries.filter((e) => e.id !== entry.id);
+                successText = mergeSuccessText(entry, res.name);
+            } else if (res?.pathWarnings?.length) {
+                if (res.warnings?.length) {
+                    successText = `已恢复「${entry.name}」，文档已移到笔记本根目录（原父文档不存在）。`;
+                    errorText = `部分关联关系未完成（快照已保留）：${res.warnings.join("；")}`;
+                    await loadData();
+                } else {
+                    entries = entries.filter((e) => e.id !== entry.id);
+                    successText = `已恢复「${entry.name}」，文档已移到笔记本根目录（原父文档不存在）；回收站快照已消费。`;
+                }
+            } else if (res?.warnings?.length) {
                 errorText = `已恢复「${entry.name}」主体资料，但部分关联关系未完成（快照已保留）：${res.warnings.join("；")}`;
                 await loadData();
             } else {
@@ -122,6 +178,15 @@
             if (onRestored) onRestored();
         } catch (e: unknown) {
             errorText = e instanceof Error ? e.message : String(e);
+            // 服务层可能已移回文档并写入 restoredHPath；错误后立即回读，避免同一抽屉继续用 stale 条目误报位置。
+            // 回读失败必须保留上面的原恢复错误，不能被 loadData 内部覆盖。
+            await loadData({ preserveError: true }).catch(() => {});
+            if (e instanceof TrashRestoreLocationPersistError) {
+                // 落盘失败且回滚失败：本次会话给该条目叠加已知实际位置/中性“未记录”，不得继续显示仍在归档夹。
+                entries = entries.map((item) => item.id === entry.id && item.archive
+                    ? { ...item, archive: { ...item.archive, restoredHPath: e.hpath ?? "文档位置未记录", restoredAt: Date.now() } }
+                    : item);
+            }
         } finally {
             restoringId = null;
         }
@@ -209,6 +274,11 @@
         </span>
     </div>
 
+    {#if successText}
+        <div class="b3-snackbar--success" role="status" style="padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 8px; background: var(--b3-theme-primary-lightest); color: var(--b3-theme-on-background);">
+            {successText}
+        </div>
+    {/if}
     {#if errorText}
         <div class="b3-snackbar--error" style="padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 8px;">
             {errorText}
@@ -221,6 +291,9 @@
         <div class="lvct-trash-dup-prompt" role="alertdialog" aria-label="恢复查重确认">
             <div class="ft__smaller">
                 名册中已存在疑似相同联系人 <b>{primaryDup.name}</b>{primaryDup.phone ? ` (${primaryDup.phone})` : ""}，请选择恢复方式：
+            </div>
+            <div class="ft__smaller ft__on-surface" style="margin: 6px 0 8px;">
+                {mergeConfirmText(dupCtx.entry)}
             </div>
             <div class="lvct-trash-dup-actions">
                 <button type="button" class="b3-button b3-button--cancel b3-button--small" onclick={() => (pendingDuplicateRestore = null)}>
@@ -281,6 +354,9 @@
                                     <span class="trash-meta-item">
                                         {text("trashRemovedAt", "删除时间：{date}", { date: formatRemovedDate(entry.removedAt) })}
                                     </span>
+                                    <span class="trash-meta-item" title={documentLocationTip(entry)}>
+                                        {documentLocationText(entry)}
+                                    </span>
                                 </div>
                                 {#if entry.snapshot.tags && entry.snapshot.tags.length > 0}
                                     <div class="trash-item-tags">
@@ -313,7 +389,7 @@
     <!-- 底部操作栏 -->
     <div class="trash-footer">
         <span class="ft__smaller ft__on-surface-light">
-            {text("trashFooterHint", "软删除缓冲期结束后，系统将自动彻底清理超期联系人数据。")}
+            {text("trashFooterHint", "30 天缓冲期结束后，插件会清理超期快照；人物文档不会被删除，已归档到「已删除人脉」的文档会留在该文件夹，可手动移回。")}
         </span>
         <button type="button" class="b3-button b3-button--cancel" onclick={onClose}>
             {text("close", "关闭")}

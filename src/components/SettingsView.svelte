@@ -328,8 +328,16 @@ import { attachDialogRootClass } from "../shared/modal-host";
             const result = facade.listTrash ? await facade.listTrash() : [];
             if (!selfAlive || request !== trashRequest) return;
             trashEntries = result;
-            trashMessage = restored.warnings?.length
-                ? `已恢复「${restored.name}」基础资料，但部分关联恢复存在告警（快照已保留）：${restored.warnings.join("；")}`
+            const pathNote = restored.pathWarnings?.length
+                ? (restored.warnings?.length
+                    ? "文档已移到笔记本根目录（原父文档不存在）。"
+                    : "文档已移到笔记本根目录（原父文档不存在）；回收站快照已消费。")
+                : "";
+            const relationNote = restored.warnings?.length
+                ? `部分关联恢复存在告警（快照已保留）：${restored.warnings.join("；")}`
+                : "";
+            trashMessage = pathNote || relationNote
+                ? `已恢复「${restored.name}」，${[pathNote, relationNote].filter(Boolean).join(" ")}`
                 : `已恢复「${restored.name}」，资料按移除时的快照写回。`;
         } catch (error) {
             if (selfAlive && request === trashRequest) trashError = requestErrorMessage(error);
@@ -341,7 +349,7 @@ import { attachDialogRootClass } from "../shared/modal-host";
         if (!facade.emptyTrash || trashBusy || trashLoading) return;
         const confirmed = await confirmDialog({
             title: "清空回收站",
-            message: "将永久删除回收站中的全部缓冲记录（人物文档与资料不受影响，仅清除撤销能力）。确定继续吗？",
+            message: "将永久删除回收站中的全部缓冲记录（仅清除 30 天撤销能力；人物文档不会被删除，已归档到「已删除人脉」的文档仍留在该文件夹）。确定继续吗？",
             confirmLabel: "清空",
             cancelLabel: "取消",
             danger: true,
@@ -1777,7 +1785,7 @@ import { attachDialogRootClass } from "../shared/modal-host";
                             {trashLoading ? "读取中…" : "刷新列表"}
                         </button>
                     </div>
-                    <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档始终保留，不受影响。</p>
+                    <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。</p>
                     {#if trashError}<div class="lvct-form__error" role="alert">{trashError}</div>{/if}
                     {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} />{/if}
                     {#if !facade.listTrash}
@@ -1785,7 +1793,7 @@ import { attachDialogRootClass } from "../shared/modal-host";
                     {:else if trashEntries === null}
                         <p class="lvct-settings__inline-hint">点击「刷新列表」查看缓冲中的联系人；移除后 30 天内可在此恢复。</p>
                     {:else if trashEntries.length === 0}
-                        <p class="lvct-settings__inline-hint" role="status">回收站是空的。移除联系人后会在这里出现，30 天后自动清理。</p>
+                        <p class="lvct-settings__inline-hint" role="status">回收站是空的。移除联系人后会在这里出现，30 天后自动清理；人物文档默认留在原位置，只有明确选择归档时才会移动到「已删除人脉」。</p>
                     {:else}
                         <ul class="lvct-settings__missing">
                             {#each trashEntries as entry (entry.id)}

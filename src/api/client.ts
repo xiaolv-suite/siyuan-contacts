@@ -407,6 +407,22 @@ export async function renameDoc(notebookId: string, docId: string, title: string
     }
 }
 
+/**
+ * 移动文档到目标笔记本的父文档下（隔离内核 spike 实证，scripts/spike/move-doc-spike.mjs）：
+ * - fromPaths 使用 blocks.path（如 `/父ID/文档ID.sy`）；
+ * - toPath 只接受目标父文档的物理 path（必须以 .sy 结尾），父目录 hpath 会被内核拒绝；
+ * - 根目录用 "/"；移动保留文档 ID、正文、属性与子块，失败时返回 code!=0 且原文档不动。
+ */
+export async function moveDocs(fromPaths: readonly string[], toNotebook: string, toPath: string): Promise<void> {
+    const paths = fromPaths.map((item) => item.trim()).filter(Boolean);
+    if (paths.length === 0) return;
+    const docPathRe = /^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/;
+    if (!paths.every((item) => docPathRe.test(item))) throw new Error("移动来源必须是回读核实的文档物理路径");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(toNotebook)) throw new Error("目标笔记本 ID 非法");
+    if (toPath !== "/" && !docPathRe.test(toPath)) throw new Error("移动目标必须是父文档物理路径（.sy）或根目录 /");
+    await kernelPost("/api/filetree/moveDocs", { fromPaths: paths, toNotebook, toPath });
+}
+
 /* ---------- SQL（仅用于文档/块查询；数据库没有 SQL 表，见 DATA-CONTRACT §1.5） ---------- */
 
 export interface DocRow {

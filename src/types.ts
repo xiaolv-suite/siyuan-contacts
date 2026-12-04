@@ -169,11 +169,11 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     addPersonTopic?(personDocId: string, text: string): Promise<import("./domain/topics").PersonTopicItem[]>;
     removePersonTopic?(personDocId: string, topicId: string): Promise<import("./domain/topics").PersonTopicItem[]>;
     /** E-33：联系人软删除回收站（Trash & Soft Delete Buffer） */
-    removeContactToTrash?(person: import("./domain/person").ContactSummary): Promise<void>;
-    removeContactsToTrash?(people: readonly import("./domain/person").ContactSummary[]): Promise<number>;
+    removeContactToTrash?(person: import("./domain/person").ContactSummary, options?: import("./services/trash").RemoveContactOptions): Promise<void>;
+    removeContactsToTrash?(people: readonly import("./domain/person").ContactSummary[], options?: import("./services/trash").RemoveContactOptions): Promise<number>;
     listTrash?(): Promise<import("./domain/trash").TrashContactEntry[]>;
     findTrashRestoreDuplicates?(entry: import("./domain/trash").TrashContactEntry): Promise<import("./domain/person").ContactSummary[]>;
-    restoreContactFromTrash?(entryId: string, options?: import("./services/trash").RestoreTrashOptions): Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
+    restoreContactFromTrash?(entryId: string, options?: import("./services/trash").RestoreTrashOptions): Promise<{ docId: string; itemId: string; name: string; warnings?: string[]; pathWarnings?: string[]; cancelled?: boolean; mergedIntoDocId?: string }>;
     emptyTrash?(): Promise<void>;
     /** E-31 重复联系人字段级安全合并并迁移关联自管数据 */
     executeContactMerge?(plan: import("./domain/duplicate-merge").ContactMergePlan): Promise<import("./services/duplicate-merge").ExecuteMergeResult>;

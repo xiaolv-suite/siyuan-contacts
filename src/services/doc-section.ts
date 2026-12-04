@@ -311,7 +311,10 @@ export async function syncChannelsDocSectionUnlocked(
     const existing = await readMarkedBlocks(personDocId, CHANNELS_SECTION_ATTR);
     const markdown = channelsSectionMarkdown(channels);
     if (existing.length === 0 && !markdown) return;
-    if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+    // 旧版本曾把条目 ID 写成 HTML 注释；Lute 在正文渲染时会转义注释，导致
+    // 用户看到 `<!-- id:... -->`。即使规范化比较认为正文等价，也必须借同步机会清理旧标记。
+    const hasLegacyVisibleIdComments = existing.some((block) => /<!--\s*id:[a-zA-Z0-9_-]+\s*-->/i.test(block.markdown));
+    if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown) && !hasLegacyVisibleIdComments) return;
     try {
         await writeManagedSectionGuarded(options.plugin, personDocId, CHANNELS_SECTION_ATTR, "多维通讯方式", markdown, existing);
     } catch (err) {

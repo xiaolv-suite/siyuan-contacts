@@ -31,6 +31,17 @@ export class TrashCapacityError extends Error {
     }
 }
 
+/** 位置状态写入失败且无法回滚到归档夹时抛出：携带已知的实际 hpath 供 UI 显示中性位置。 */
+export class TrashRestoreLocationPersistError extends Error {
+    readonly hpath?: string;
+
+    constructor(message: string, hpath?: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = "TrashRestoreLocationPersistError";
+        this.hpath = hpath;
+    }
+}
+
 export interface BatchTrashResolution {
     ok: boolean;
     targets: ContactSummary[];
@@ -96,6 +107,29 @@ export interface TrashContactSnapshot {
     relatedDocIds?: string[];
 }
 
+/**
+ * 可选「移动到已删除人脉」归档记录。
+ * 仅在用户明确选择归档时写入；默认删除不产生本记录，原人物文档留在原位置。
+ */
+export interface TrashArchiveRecord {
+    /** 移动前人物文档的物理路径（/父ID/文档ID.sy） */
+    originalDocPath: string;
+    /** 移动前人物文档的 hpath（供恢复与提示展示） */
+    originalHPath: string;
+    /** 人物文档所在笔记本 ID */
+    notebookId: string;
+    /** 归档目标文件夹 hpath（如 /03-小驴人脉/已删除人脉） */
+    archiveFolderHPath: string;
+    /** 移动后人物文档的 hpath */
+    archivedHPath: string;
+    /** 移动完成时间戳（毫秒） */
+    movedAt: number;
+    /** 恢复时文档已移回后、因关系告警保留快照的当前 hpath */
+    restoredHPath?: string;
+    /** 文档移回完成时间戳（毫秒） */
+    restoredAt?: number;
+}
+
 export interface TrashContactEntry {
     /** 稳定垃圾箱条目 ID */
     id: string;
@@ -111,6 +145,8 @@ export interface TrashContactEntry {
     removedAt: number;
     /** 自动过期时间戳（毫秒，默认 30 天后） */
     expiresAt: number;
+    /** 可选：人物文档已移动到「已删除人脉」，恢复时移回原路径 */
+    archive?: TrashArchiveRecord;
 }
 
 export interface TrashStore {
@@ -128,15 +164,45 @@ export function newTrashId(): string {
     return `${stamp}-${random}`;
 }
 
+const DOC_PATH_RE = /^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/;
+const NOTEBOOK_ID_RE = /^\d{14}-[0-9a-z]{7}$/;
+
+function cleanArchiveRecord(raw: unknown, docId: string): TrashArchiveRecord | undefined {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const candidate = raw as Partial<TrashArchiveRecord>;
+    if (typeof candidate.originalDocPath !== "string" || !DOC_PATH_RE.test(candidate.originalDocPath)
+        || !candidate.originalDocPath.endsWith(`/${docId}.sy`)) return undefined;
+    if (typeof candidate.originalHPath !== "string" || !candidate.originalHPath.trim().startsWith("/")) return undefined;
+    if (typeof candidate.notebookId !== "string" || !NOTEBOOK_ID_RE.test(candidate.notebookId)) return undefined;
+    if (typeof candidate.archiveFolderHPath !== "string" || !candidate.archiveFolderHPath.trim().startsWith("/")) return undefined;
+    if (typeof candidate.archivedHPath !== "string" || !candidate.archivedHPath.trim().startsWith("/")) return undefined;
+    if (typeof candidate.movedAt !== "number" || !Number.isFinite(candidate.movedAt)) return undefined;
+    const restoredHPath = typeof candidate.restoredHPath === "string" && candidate.restoredHPath.trim().startsWith("/")
+        ? candidate.restoredHPath.trim() : undefined;
+    const restoredAt = typeof candidate.restoredAt === "number" && Number.isFinite(candidate.restoredAt)
+        ? candidate.restoredAt : undefined;
+    return {
+        originalDocPath: candidate.originalDocPath,
+        originalHPath: candidate.originalHPath.trim(),
+        notebookId: candidate.notebookId,
+        archiveFolderHPath: candidate.archiveFolderHPath.trim(),
+        archivedHPath: candidate.archivedHPath.trim(),
+        movedAt: candidate.movedAt,
+        ...(restoredHPath && restoredAt !== undefined ? { restoredHPath, restoredAt } : {}),
+    };
+}
+
 /** 创建一条软删除回收站记录 */
 export function createTrashEntry(
     person: ContactSummary,
     nowTime: number = Date.now(),
     relatedDocIds?: readonly string[],
+    archive?: TrashArchiveRecord,
 ): TrashContactEntry {
     const msInDay = 86400 * 1000;
     const cleanRelatedItemIds = [...new Set((person.relatedItemIds ?? []).filter((id) => typeof id === "string" && id.trim().length > 0))];
     const cleanRelatedDocIds = [...new Set((relatedDocIds ?? []).filter((id) => typeof id === "string" && DOC_ID_RE.test(id) && id !== person.docId))];
+    const cleanArchive = archive ? cleanArchiveRecord(archive, person.docId) : undefined;
     return {
         id: newTrashId(),
         docId: person.docId,
@@ -158,6 +224,7 @@ export function createTrashEntry(
         },
         removedAt: nowTime,
         expiresAt: nowTime + TRASH_RETENTION_DAYS * msInDay,
+        ...(cleanArchive ? { archive: cleanArchive } : {}),
     };
 }
 
@@ -190,7 +257,13 @@ export function addTrashEntries(
         latestByDocId.delete(entry.docId);
         latestByDocId.set(entry.docId, entry);
     }
-    const incoming = [...latestByDocId.values()].reverse();
+    const existingByDocId = new Map(unexpired.entries.map((entry) => [entry.docId, entry]));
+    const incoming = [...latestByDocId.values()].reverse().map((entry) => {
+        if (entry.archive) return entry;
+        // 普通重试或 roster-only 重试不得覆盖唯一的原路径记录：同 docId 既有归档元数据优先保留。
+        const previousArchive = existingByDocId.get(entry.docId)?.archive;
+        return previousArchive ? { ...entry, archive: previousArchive } : entry;
+    });
     const incomingDocIds = new Set(incoming.map((item) => item.docId));
     const remainingExisting = unexpired.entries.filter((item) => !incomingDocIds.has(item.docId));
 
@@ -217,6 +290,28 @@ export function removeTrashEntry(store: TrashStore, entryId: string): TrashStore
         schemaVersion: TRASH_STORE_VERSION,
         entries: filtered,
     };
+}
+
+export type TrashDocumentLocationKind = "restored" | "archived" | "in-place";
+
+export interface TrashDocumentLocation {
+    kind: TrashDocumentLocationKind;
+    /** 已移出归档夹时为 restoredHPath；仍在归档夹时为 originalHPath；普通条目为空 */
+    hpath?: string;
+}
+
+/**
+ * 回收站条目的文档位置状态（纯函数）：
+ * - restored：文档已移出归档夹，有最近记录位置（可能为根目录）；快照可能因后续失败保留
+ * - archived：没有 restoredAt，文档仍在「已删除人脉」
+ * - in-place：普通软删除，源文档未移动
+ */
+export function resolveTrashDocumentLocation(entry: TrashContactEntry): TrashDocumentLocation {
+    if (entry.archive?.restoredAt && entry.archive.restoredHPath) {
+        return { kind: "restored", hpath: entry.archive.restoredHPath };
+    }
+    if (entry.archive) return { kind: "archived", hpath: entry.archive.originalHPath };
+    return { kind: "in-place" };
 }
 
 /** 距离过期的剩余天数（钳制在 0–30） */
@@ -280,6 +375,7 @@ export function normalizeTrashStore(raw: unknown): TrashStore {
             ...(relatedDocIds && relatedDocIds.length > 0 ? { relatedDocIds } : {}),
         };
 
+        const archive = cleanArchiveRecord(candidate.archive, candidate.docId);
         seen.add(candidate.id);
         validEntries.push({
             id: candidate.id,
@@ -289,6 +385,7 @@ export function normalizeTrashStore(raw: unknown): TrashStore {
             snapshot,
             removedAt: candidate.removedAt,
             expiresAt: candidate.expiresAt,
+            ...(archive ? { archive } : {}),
         });
 
         if (validEntries.length >= MAX_TRASH_ENTRIES) break;
@@ -339,6 +436,9 @@ export function normalizeTrashStoreForWrite(raw: unknown): TrashStore {
         }
         if (typeof candidate.name !== "string" || !candidate.name.trim()) {
             throw new StoreIntegrityError("回收站", `人物姓名无效（索引 ${i}）`, record.entries.length, i);
+        }
+        if (candidate.archive !== undefined && !cleanArchiveRecord(candidate.archive, candidate.docId)) {
+            throw new StoreIntegrityError("回收站", `归档路径记录无效（索引 ${i}）`, record.entries.length, i);
         }
     }
 

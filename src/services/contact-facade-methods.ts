@@ -119,7 +119,7 @@ import {
     type ExchangePatch,
 } from "./exchanges";
 import { listPersonAliases, addPersonAlias, removePersonAlias, resolveAlias } from "./person-aliases";
-import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash, findTrashRestoreDuplicates, type RestoreTrashOptions } from "./trash";
+import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash, findTrashRestoreDuplicates, type RestoreTrashOptions, type RemoveContactOptions } from "./trash";
 import { executeContactMerge } from "./duplicate-merge";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
@@ -1094,17 +1094,17 @@ export const contactFacadeMethods = {
         return res;
     },
 
-    async removeContactToTrash(this: any, person: ContactSummary) {
+    async removeContactToTrash(this: any, person: ContactSummary, options?: RemoveContactOptions) {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.lifecycleToken;
-        await removeContactToTrash(this, this.settings, person);
+        await removeContactToTrash(this, this.settings, person, options);
         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, token);
     },
 
-    async removeContactsToTrash(this: any, people: readonly ContactSummary[]) {
+    async removeContactsToTrash(this: any, people: readonly ContactSummary[], options?: RemoveContactOptions) {
         if (!this.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.lifecycleToken;
-        const count = await removeContactsToTrash(this, this.settings, people);
+        const count = await removeContactsToTrash(this, this.settings, people, options);
         emitDataChanged({ topics: ["people"], docIds: people.map((p) => p.docId).filter(Boolean) }, token);
         return count;
     },

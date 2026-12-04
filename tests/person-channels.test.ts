@@ -118,11 +118,15 @@ test("person-channels: channelsSectionMarkdown 与 parseChannelsSectionMarkdown 
 
     const md = channelsSectionMarkdown(channels);
     assert.ok(md.includes("## 📞 通讯与联系方式"));
-    assert.ok(md.includes("- 📱 **手机号** [工作手机]：13800008888 *(主)* <!-- id:chan-p1 -->"));
-    assert.ok(md.includes("- 💬 **微信号**：wx_developer <!-- id:chan-w1 -->"));
-    assert.ok(md.includes("- ✉️ **电子邮箱** [工作邮箱]：dev@xiaolv.com <!-- id:chan-e1 -->"));
-    assert.ok(md.includes("- 📍 **地址** [常驻地址]：四川省成都市高新区天府大道100号 *(主)* <!-- id:chan-a1 -->"));
-    assert.ok(md.includes("- 🌐 **社交主页** [GitHub]：https://github.com/xiaolv <!-- id:chan-s1 -->"));
+    assert.ok(md.includes("- 📱 **手机号** [工作手机]：13800008888 *(主)*"));
+    assert.equal(md.includes("<!-- id:"), false, "正文不得暴露内部条目 ID 注释");
+    assert.ok(md.includes("- 💬 **微信号**：wx_developer"));
+    assert.ok(md.includes("- ✉️ **电子邮箱** [工作邮箱]：dev@xiaolv.com"));
+    assert.ok(md.includes("- 📍 **地址** [常驻地址]：四川省成都市高新区天府大道100号 *(主)*"));
+    assert.ok(md.includes("- 🌐 **社交主页** [GitHub]：https://github.com/xiaolv"));
+
+    // 兼容升级：旧版本注释仍可读回，不影响存量数据迁移。
+    assert.equal(parseChannelsSectionMarkdown("- 📱 **手机号**：13800008888 <!-- id:legacy-p -->")[0]?.id, "legacy-p");
 
     // 反向解析
     const parsed = parseChannelsSectionMarkdown(md);

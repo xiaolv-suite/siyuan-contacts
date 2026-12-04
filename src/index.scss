@@ -1064,6 +1064,24 @@ body[data-theme-mode="dark"] .lvct-wizard,
     }
 }
 
+/* 群体活动大盘常驻入口：桌面与手机名册工具栏都必须一眼可见，不折叠进二级菜单 */
+.lvct-people__occasions-btn,
+.lvct-people__mobile-occasions-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.lvct-people__mobile-occasions-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--lvct-sp-1_5);
+    min-height: 38px;
+    height: 38px;
+    padding: 0 var(--lvct-sp-2);
+    border-radius: var(--lvct-r-control, 8px);
+}
+
 .lvct-people__tools-fold {
     position: relative;
     display: inline-flex;
@@ -14653,6 +14671,15 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             color: var(--lvct-accent-text);
             background: var(--lvct-accent-soft);
         }
+    }
+
+    /* 窄窗单行工具栏：群体活动与「筛选」同序，保证视觉顺序 = DOM/Tab 顺序（msg#8614 A 案） */
+    .lvct-people__occasions-btn {
+        order: 1;
+        flex-shrink: 0;
+        min-height: 38px;
+        height: 38px;
+        white-space: nowrap;
     }
 
     .lvct-people:not(.lvct-people--drawer-open) {

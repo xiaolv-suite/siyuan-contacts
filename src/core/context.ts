@@ -259,8 +259,8 @@ export interface IWorkspaceManagementContext {
     loadPersonTopics?(personDocId: string): Promise<any>;
     addPersonTopic?(personDocId: string, text: string): Promise<any>;
     removePersonTopic?(personDocId: string, topicId: string): Promise<any>;
-    removeContactToTrash?(person: any): Promise<void>;
-    removeContactsToTrash?(people: readonly any[]): Promise<number>;
+    removeContactToTrash?(person: any, options?: { mode?: "roster-only" | "archive-document" }): Promise<void>;
+    removeContactsToTrash?(people: readonly any[], options?: { mode?: "roster-only" | "archive-document" }): Promise<number>;
     openDoc(docId: string, options?: any): void | Promise<void>;
     openDocMenu?(docId: string, event: MouseEvent): Promise<boolean>;
     openHostDoc(): void | Promise<void>;

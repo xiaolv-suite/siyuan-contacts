@@ -194,8 +194,16 @@ export function attachPopover(
                 else panel.setAttribute("data-lvct-theme", prevTheme);
             }
             panel.style.zIndex = prevZIndex;
-            if (placeholder.parentNode) placeholder.parentNode.replaceChild(panel, placeholder);
-            else panel.remove();
+            const marker = placeholder;
+            placeholder = null;
+            // 条件块卸载浮层时，Svelte 会先移除面板节点再执行 effect teardown。
+            // 此时面板已不在 body：把脱离文档的节点塞回占位符会留下无法回收的
+            // 幽灵浮层（多个下拉同时展开、点不掉）。仅在面板仍在挂载位置时才归位。
+            if (panel.parentNode === document.body && marker.parentNode) {
+                marker.parentNode.replaceChild(panel, marker);
+            } else {
+                marker.remove();
+            }
         }
     };
 }
