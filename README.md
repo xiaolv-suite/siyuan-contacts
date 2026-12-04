@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.6** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.7** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,12 +26,12 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.6 · 2026-12-03 竖排防挤压与生态罗盘 Phase 3 版）
+## 🚀 本次更新要点（v2026.12.7 · 2026-12-05 归档恢复与活动入口版）
 
-- **全国 3,237 区县离线人脉地图 & 联系人排序自动记忆**：离线人脉地图完整覆盖全国 3,237 区县（支持同城/同乡筛选），名册支持 8 档排序（含最近编辑、久未联系等）自动记忆、星标联系人置顶与新建联系人「保存并完善档案」直达；
-- **`doc#60` 详情页宽幅个人备注与内容优先重排**：共用 `PersonNoteCard` 支持 12 行渐隐展开与原位 auto-grow，实现「有内容自动靠前、空模块沉底收纳」；
-- **单位职务选填一体与一键转正式机构**：`OrgComboBox` 支持轻量单位/职务快速录入，并可随时一键升级为正式机构文档；
-- **全生态 `lv-kit` 共享底座升级**：接入**小驴罗盘与快捷动作坞**（20 项动作 / 3 套场景 / 短别名直触发 / 无代码自定义工坊）、极简统一通知中心、`Alt+B` 块助手、`lvAiGate` 隐私闸门、设备独占分片跨机容灾（`/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`）、SiYuan 3.9 原生闪卡图标避让与 390px 防溢出，保持 `disabledInPublish: false` 与 0 `:has(`。
+- **可选归档与可逆恢复（topic#48）**：回收站抽屉、文档移动归档、失败回滚、重名检测、归档快照与中性位置提示；恢复前先查重，merge 不移动源文档；
+- **地区下拉与 ID 外露收敛（topic#47 / topic#45）**：收起态 popover 监听与资源清理；外部标识改为隐藏 IAL 并兼容旧注释；
+- **集体活动入口（topic#49）**：桌面/移动端常驻活动入口，补齐 ARIA 与窄窗顺序；
+- **全生态 `lv-kit` 通知卡片移动端避让（topic#50）**。
 
 ![实机演示](assets/demo-siyuan-contacts.webp)
 

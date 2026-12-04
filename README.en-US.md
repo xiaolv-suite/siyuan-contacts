@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.6** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.6) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.7** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.7) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,12 +24,12 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.6 (2026-12-03 Ecosystem Release)
+## 🚀 What's New in v2026.12.7 (2026-12-05 Archive, Activity & Maintenance Release)
 
-- **3,237-District Offline China Map & Persistent Roster Sort Memory**: Offline China map covers all 3,237 GB/T 2260 districts/counties (with same-city / hometown quick filters); roster automatically remembers 8 sort modes (including recently edited and longest-uncontacted), pins starred VIPs, and redirects new contacts directly to "Save & Complete Profile";
-- **`doc#60` Detail View & Content-First Ordering**: Added shared `PersonNoteCard` (12-line fade expand & in-place auto-grow) with automatic prioritization of populated modules and bottom-folding of empty sections;
-- **Dual-Track Lightweight Org `OrgComboBox` & 1-Click Promotion**: Added lightweight org/title entry with one-click promotion to formal org docs, home cleanup, dark contrast polish, and Esc close handling;
-- **Shared `lv-kit` Ecosystem Upgrade**: Integrated **Lv Compass & Quick Action Dock** (20 built-in actions / 3 scene presets / short-alias direct trigger / no-code Custom Action Workshop), minimalist `lvNotify` center (with diagnostic separation), `Alt+B` Block Assistant, `lvAiGate` privacy guard, per-device cross-machine Vault (`/data/storage/petal/xiaolv-suite/vault/devices/<deviceId>/`), and SiYuan 3.9 native flashcard icon avoidance while keeping `disabledInPublish: false` and zero `:has(`.
+- **Optional Archive & Reversible Restore (topic#48)**: Trash drawer, doc-move archiving, failure rollback, duplicate-name detection, archive snapshots, and neutral location hints; restore checks duplicates before moving, and merge never moves source docs;
+- **Region Picker & ID Privacy (topic#47 / topic#45)**: Cleaned up popover listeners/resources when collapsed; external IDs now use hidden IAL with legacy comment compatibility;
+- **Collective Activity Entry (topic#49)**: Persistent activity entry on desktop and mobile, with ARIA and narrow-window ordering;
+- **Shared `lv-kit` Notice Mobile Avoidance (topic#50)**.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 
