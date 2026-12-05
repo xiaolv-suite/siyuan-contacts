@@ -30,7 +30,7 @@ const associatedDocIdSet = new Set<string>();
 
 export { ROSTER_TTL_MS };
 
-interface DocIalProjection {
+export interface DocIalProjection {
     channels?: ContactChannel[];
     locations?: ContactLocations;
     lunarBirthday?: { birthday: string; lunarLeap: boolean };
@@ -45,7 +45,8 @@ function extractLocationsIalValue(ial: string): string | undefined {
     return undefined;
 }
 
-function parseLocationsAndChannelsFromRows(
+/** 导出仅供回归测试：验证 IAL → ContactSummary 的地点/渠道投影规则。 */
+export function parseLocationsAndChannelsFromRows(
     rows: unknown,
     targetMap: Map<string, DocIalProjection>,
 ): void {
@@ -70,7 +71,7 @@ function parseLocationsAndChannelsFromRows(
         const locRaw = extractLocationsIalValue(ial);
         if (locRaw) {
             const parsedLocs = parseContactLocationsAttr(locRaw);
-            if (parsedLocs.resident || parsedLocs.hometown) {
+            if (parsedLocs.resident || parsedLocs.hometown || parsedLocs.mapPrimaryRole) {
                 entry.locations = parsedLocs;
             }
         }

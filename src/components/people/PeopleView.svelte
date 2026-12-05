@@ -119,6 +119,7 @@
         onApplySelfIdentityChange,
         onValidateExtended,
         onSaveExtended,
+        onSaveLocations,
         onPreferencesChange,
         isMobile = false,
     }: {
@@ -165,6 +166,8 @@
         onApplySelfIdentityChange?: (preview: import("../../domain/self-identity").SelfIdentityChangePreview) => Promise<import("../../domain/self-identity").SelfIdentity | null>;
         onValidateExtended?: (details: ContactExtendedDraft) => Promise<void>;
         onSaveExtended?: (person: ContactSummary, details: ContactExtendedDraft) => Promise<void>;
+        /** 保存联系人结构化地址/地图主位置星标 */
+        onSaveLocations?: (docId: string, locations: import("../../domain/china-regions").ContactLocations) => Promise<void>;
         onPreferencesChange: (preferences: ViewPreferences, baseline?: ViewPreferences) => Promise<ViewPreferences>;
         onCreateOccasion?: (input: import("../../services/occasions").CreateOccasionInput) => Promise<void>;
         onExecuteMerge?: (plan: import("../../domain/duplicate-merge").ContactMergePlan) => Promise<unknown>;
@@ -266,7 +269,12 @@
     $effect(() => { if (importRequested > 0) importing = true; });
     $effect(() => { if (vcardRequested > 0) vcarding = true; });
     $effect(() => { if (occasionRequested > 0) occasioning = true; });
-    $effect(() => { if (regionExplorerRequested > 0) regionExploring = true; });
+    $effect(() => {
+        if (regionExplorerRequested > 0) {
+            regionInitialMode = "map";
+            regionExploring = true;
+        }
+    });
     let groupFilter: string = $state("");
     let tagFilter: string[] = $state([]);
     // svelte-ignore state_referenced_locally
@@ -293,6 +301,7 @@
     let occasionsHubOpen = $state(false);
     let trashDrawerOpen = $state(false);
     let regionExploring = $state(false);
+    let regionInitialMode = $state<"map" | "list">("map");
     let cardDensity: "comfortable" | "compact" = $state("comfortable");
     let activeLetterFilter = $state("");
     let narrowDrawerOpen = $state(false);
@@ -2369,7 +2378,7 @@
         </button>
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); importing = true; }}><FolderInput size={16} strokeWidth={1.6} />{text("peopleImportDocs", "导入已有文档")}</button>
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); vcarding = true; }}><ContactRound size={16} strokeWidth={1.6} />{text("peopleVcard", "批量导入/导出 (Excel/vCard)")}</button>
-        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); regionExploring = true; }}><Compass size={16} strokeWidth={1.6} />{text("peopleRegionExplorer", "城市与行程")}</button>
+        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); regionInitialMode = "map"; regionExploring = true; }}><Compass size={16} strokeWidth={1.6} />{text("peopleRegionExplorer", "城市与行程")}</button>
         {#if onListTrash}
             <button class="b3-button b3-button--outline lvct-people__trash-btn" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); trashDrawerOpen = true; }} title={text("peopleTrashBtnTip", "查看回收站与近期软删除联系人，支持一键恢复")}><Trash2 size={16} strokeWidth={1.6} />{text("peopleTrashBtn", "回收站")}</button>
         {/if}
@@ -3060,6 +3069,8 @@
             notebookId={settings.notebookId}
             {settings}
             {isMobile}
+            {onSaveLocations}
+            onShowCityList={() => { regionInitialMode = "list"; regionExploring = true; }}
             onOpenDetail={(person) => onOpenDetail(person)}
             onOpenDoc={onOpenPersonDoc}
             onFilterCity={(city, perspective) => {
@@ -3481,6 +3492,8 @@
                 {settings}
                 {isMobile}
                 initialCity={regionExplorerInitialCity}
+                initialMode={regionInitialMode}
+                {onSaveLocations}
                 {onLoadPreMeetingDossiers}
                 onOpenDetail={(person) => {
                     regionExploring = false;

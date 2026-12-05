@@ -2,6 +2,7 @@
     import { onDestroy, onMount, tick } from "svelte";
     import type { ContactSummary } from "../../domain/person";
     import type { MapPerspective } from "../../domain/offline-map";
+    import type { ContactLocations } from "../../domain/china-regions";
     import { loadContactsChunk } from "../../libs/chunk-loader";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import ViewState from "../ViewState.svelte";
@@ -18,6 +19,8 @@
         onOpenDetail,
         onOpenDoc,
         onFilterCity,
+        onSaveLocations,
+        onShowCityList,
     }: {
         contacts: readonly ContactSummary[];
         groups?: readonly string[];
@@ -30,6 +33,8 @@
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
+        onSaveLocations?: (docId: string, locations: ContactLocations) => Promise<void>;
+        onShowCityList?: () => void;
     } = $props();
 
     let mountTarget: HTMLDivElement | undefined = $state();
@@ -52,6 +57,8 @@
             onOpenDetail,
             onOpenDoc,
             onFilterCity,
+            onSaveLocations,
+            onShowCityList,
         };
     }
 

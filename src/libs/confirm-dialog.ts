@@ -27,7 +27,7 @@ function escapeHtml(raw: string): string {
 }
 
 /**
- * 原生非阻塞输入对话框，彻底消除 window.prompt 在 Electron 宿主与触屏端引发的阻塞与失效
+ * 原生非阻塞输入对话框，避免 Electron 宿主与触屏端浏览器原生输入框的阻塞与失效
  */
 export function promptDialog(options: PromptDialogOptions): Promise<string | null> {
     if (typeof Dialog === "function") {
@@ -93,20 +93,64 @@ export function promptDialog(options: PromptDialogOptions): Promise<string | nul
         });
     }
 
-    if (typeof window !== "undefined" && typeof window.prompt === "function") {
-        try {
-            return Promise.resolve(window.prompt(options.message ?? options.title ?? "", options.defaultValue ?? ""));
-        } catch {
-            return Promise.resolve(null);
-        }
-    }
+    // 非思源宿主不降级到浏览器阻塞输入框（无输入控件可达），返回取消由调用方处理
     return Promise.resolve(null);
 }
 
 /**
+ * 自建 DOM 确认框（思源 Dialog）。用于 siyuan.confirm 不可用的宿主/单测环境，
+ * 彻底替代浏览器阻塞确认框，保证 Electron 与移动端表现一致。
+ */
+function confirmWithDialog(options: ConfirmDialogOptions): Promise<boolean> {
+    if (typeof Dialog !== "function") return Promise.resolve(false);
+    return new Promise((resolve) => {
+        let settled = false;
+        const dlg = new Dialog({
+            title: options.title ?? "确认",
+            content: `
+                <div class="b3-dialog__content" style="padding: 16px 24px; line-height: 1.65; font-size: 13px;">
+                    ${escapeHtml(options.message)}
+                </div>
+                <div class="b3-dialog__action">
+                    <button type="button" class="b3-button b3-button--cancel">${escapeHtml(options.cancelLabel ?? "取消")}</button>
+                    <button type="button" class="b3-button ${options.danger ? "b3-button--error" : "b3-button--text"}">${escapeHtml(options.confirmLabel ?? "确认")}</button>
+                </div>
+            `,
+            width: typeof window !== "undefined" && window.innerWidth < 640 ? "90vw" : "420px",
+            destroyCallback: () => {
+                if (!settled) {
+                    settled = true;
+                    resolve(false);
+                }
+            },
+        });
+        const cancelBtn = dlg.element.querySelector<HTMLButtonElement>(".b3-button--cancel");
+        const okBtn = dlg.element.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button:last-child");
+        const finish = (value: boolean) => {
+            if (settled) return;
+            settled = true;
+            dlg.destroy();
+            resolve(value);
+        };
+        cancelBtn?.addEventListener("click", () => finish(false));
+        okBtn?.addEventListener("click", () => finish(true));
+        dlg.element.addEventListener("keydown", (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                finish(false);
+            }
+        });
+        // 默认焦点在取消，防止误确认危险操作
+        setTimeout(() => cancelBtn?.focus(), 80);
+    });
+}
+
+/**
  * K-10：统一确认对话框服务。
- * 优先使用思源原生非阻塞确认弹窗（siyuan.confirm），避免原生 window.confirm 冻结渲染与自动化输入通道；
- * 在非宿主/单元测试环境中优雅降级到 window.confirm。
+ * 优先使用思源原生非阻塞确认弹窗（siyuan.confirm），避免浏览器阻塞确认框冻结渲染与自动化输入通道；
+ * 在非宿主/单元测试环境中改用自建 DOM Dialog 确认框。
  */
 export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
     if (typeof siyuanConfirm === "function") {
@@ -137,26 +181,10 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
                     });
                 }
             } catch {
-                if (typeof window !== "undefined" && typeof window.confirm === "function") {
-                    try {
-                        resolve(Boolean(window.confirm(options.message)));
-                        return;
-                    } catch {
-                        resolve(false);
-                        return;
-                    }
-                }
                 resolve(false);
             }
         });
     }
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-        try {
-            const confirmed = window.confirm(options.message);
-            return Promise.resolve(Boolean(confirmed));
-        } catch {
-            return Promise.resolve(false);
-        }
-    }
-    return Promise.resolve(false);
+    // 不降级到浏览器阻塞确认框（Electron 下会阻塞/丢失自定义按钮语义），改用自建 DOM 确认框
+    return confirmWithDialog(options);
 }

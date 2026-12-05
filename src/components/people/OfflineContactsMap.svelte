@@ -11,11 +11,14 @@
         buildPersonTrajectory,
         provincePolygonPath,
         ROLE_LABELS,
+        toggleMapPrimaryRole,
+        type MapAddressRole,
         type MapCityCluster,
         type MapPersonAnchor,
         type MapPerspective,
         type OfflineMapDataset,
     } from "../../domain/offline-map";
+    import type { ContactLocations } from "../../domain/china-regions";
     import { findNearbyOrSameProvinceCities, generateTripPlanMarkdown } from "../../domain/region";
     import { extractCityOrganizations } from "../../domain/city-topic";
     import { createTripItineraryDoc, syncCityTopicDocument } from "../../services/city-topic";
@@ -51,6 +54,8 @@
         onOpenDetail,
         onOpenDoc,
         onFilterCity,
+        onSaveLocations,
+        onShowCityList,
     }: {
         contacts: readonly ContactSummary[];
         groups?: readonly string[];
@@ -63,6 +68,10 @@
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
+        /** 保存「地图主位置」手动星标（未提供时隐藏该控件，地图保持只读） */
+        onSaveLocations?: (docId: string, locations: ContactLocations) => Promise<void>;
+        /** 地图数据加载失败时的列表兜底入口（未提供时仅保留重试） */
+        onShowCityList?: () => void;
     } = $props();
 
     let alive = true;
@@ -97,6 +106,48 @@
     let lastCityDocId = $state("");
     let actionError = $state("");
     let showUnlocated = $state(false);
+    let savingPrimaryDocId = $state("");
+    // 标星乐观状态：先更新 UI，保存失败回滚；contacts 反射刷新后自动收敛
+    let optimisticLocationsByDocId = $state<Record<string, ContactLocations>>({});
+    let lastContactsRef: readonly ContactSummary[] | null = null;
+
+    $effect(() => {
+        const snapshot = contacts;
+        if (lastContactsRef === snapshot) return;
+        const hadPrevious = lastContactsRef !== null;
+        lastContactsRef = snapshot;
+        if (!hadPrevious || Object.keys(optimisticLocationsByDocId).length === 0) return;
+        // 父级 roster 刷新后，真实投影成为唯一事实源；清掉乐观覆盖
+        optimisticLocationsByDocId = {};
+    });
+
+    function effectiveLocationsFor(entry: MapPersonAnchor): ContactLocations | undefined {
+        return optimisticLocationsByDocId[entry.person.docId] ?? entry.person.locations;
+    }
+
+    /** 设置/清除某人的地图主位置星标（乐观更新，失败回滚；再次点击同一角色恢复智能选点） */
+    async function handleTogglePrimaryRole(entry: MapPersonAnchor, role: MapAddressRole) {
+        if (!onSaveLocations || savingPrimaryDocId) return;
+        const docId = entry.person.docId;
+        const previous = optimisticLocationsByDocId[docId] ?? entry.person.locations;
+        const next = toggleMapPrimaryRole(previous, role);
+        savingPrimaryDocId = docId;
+        actionError = "";
+        optimisticLocationsByDocId = { ...optimisticLocationsByDocId, [docId]: next };
+        try {
+            await onSaveLocations(docId, next);
+        } catch (err) {
+            if (alive) {
+                const rolledBack = { ...optimisticLocationsByDocId };
+                if (previous === undefined) delete rolledBack[docId];
+                else rolledBack[docId] = previous;
+                optimisticLocationsByDocId = rolledBack;
+                actionError = `保存地图主位置失败：${requestErrorMessage(err)}`;
+            }
+        } finally {
+            if (alive) savingPrimaryDocId = "";
+        }
+    }
 
     async function fetchMapData() {
         loading = true;
@@ -197,6 +248,11 @@
         }
     }
 
+    const ROLE_ORDER: readonly MapAddressRole[] = ["work", "home", "school", "hometown"];
+    function orderedLocations(entry: MapPersonAnchor) {
+        return [...entry.allLocations].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+    }
+
     function bubbleRadius(count: number): number {
         return Math.min(24, Math.max(9, Math.round(7.5 + Math.sqrt(count) * 3.4)));
     }
@@ -209,6 +265,49 @@
 
     function adjustZoom(delta: number) {
         zoom = Math.min(3.4, Math.max(0.8, Math.round((zoom + delta) * 100) / 100));
+    }
+
+    function nudgePan(dx: number, dy: number) {
+        panX = Math.max(-360, Math.min(360, panX + dx));
+        panY = Math.max(-280, Math.min(280, panY + dy));
+    }
+
+    /** role=application 键盘可达：方向键平移、+/-/= 缩放、0 重置 */
+    function handleMapCanvasKeydown(event: KeyboardEvent) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("button, a, input, select, textarea, [contenteditable='true']")) return;
+        const step = 40 / zoom;
+        let handled = true;
+        switch (event.key) {
+            case "ArrowLeft":
+                nudgePan(step, 0);
+                break;
+            case "ArrowRight":
+                nudgePan(-step, 0);
+                break;
+            case "ArrowUp":
+                nudgePan(0, step);
+                break;
+            case "ArrowDown":
+                nudgePan(0, -step);
+                break;
+            case "+":
+            case "=":
+                adjustZoom(0.35);
+                break;
+            case "-":
+            case "_":
+                adjustZoom(-0.35);
+                break;
+            case "0":
+                resetViewport();
+                break;
+            default:
+                handled = false;
+        }
+        if (handled) event.preventDefault();
     }
 
     function handleWheel(event: WheelEvent) {
@@ -347,14 +446,13 @@
 <div class="lvct-offline-map" class:lvct-offline-map--mobile={isMobile}>
     <!-- 顶部 4 视角与筛选条 -->
     <div class="lvct-offline-map__bar">
-        <div class="lvct-offline-map__perspectives" role="tablist" aria-label="地图位置视角">
+        <div class="lvct-offline-map__perspectives" role="group" aria-label="地图位置视角（单选）">
             {#each PERSPECTIVES as p (p.id)}
                 <button
                     type="button"
-                    role="tab"
                     class="lvct-offline-map__pill"
                     class:is-active={perspective === p.id}
-                    aria-selected={perspective === p.id}
+                    aria-pressed={perspective === p.id}
                     title={p.hint}
                     onclick={() => { perspective = p.id; selectedPersonDocId = ""; }}
                 >{p.label}</button>
@@ -402,20 +500,29 @@
             {:else if loadError}
                 <div class="lvct-offline-map__state lvct-offline-map__state--error">
                     <p>离线地图加载失败：{loadError}</p>
-                    <button type="button" class="b3-button b3-button--outline" onclick={() => void fetchMapData()}>重新加载</button>
+                    <div class="lvct-offline-map__state-actions">
+                        <button type="button" class="b3-button b3-button--outline" onclick={() => void fetchMapData()}>重新加载</button>
+                        {#if onShowCityList}
+                            <button type="button" class="b3-button b3-button--text" onclick={onShowCityList}>改为城市列表</button>
+                        {/if}
+                    </div>
                 </div>
             {:else if dataset}
                 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -- keyboard users pan/zoom the map canvas -->
                 <div
                     class="lvct-map-canvas"
                     class:is-dragging={dragging}
                     role="application"
-                    aria-label="离线中国省市人脉分布矢量地图"
+                    tabindex="0"
+                    aria-label="离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"
+                    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - = 0"
                     onwheel={handleWheel}
                     onpointerdown={handlePointerDown}
                     onpointermove={handlePointerMove}
                     onpointerup={handlePointerUp}
                     onpointercancel={handlePointerUp}
+                    onkeydown={handleMapCanvasKeydown}
                 >
                     <svg
                         viewBox={`0 0 ${dataset.projection.width} ${dataset.projection.height}`}
@@ -546,7 +653,7 @@
                     </div>
 
                     <div class="lvct-map-hint">
-                        <span>100% 离线零外发 · 滚轮缩放/拖拽平移</span>
+                        <span>底图本地绘制，不自动上传通讯录 · 点击「高德导航」会将所选城市/坐标发送给高德 · 示意底图（不作导航/边界依据），滚轮缩放/拖拽平移</span>
                         {#if activeAnchor && trajectorySegments.length > 0}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (selectedPersonDocId = "")}>
                                 清除「{activeAnchor.person.name}」跨城轨迹 ×
@@ -567,6 +674,12 @@
                             >{oc.city} ({oc.totalCount})</button>
                         {/each}
                     </div>
+                {/if}
+
+                {#if summary.totalPeople === 0}
+                    <p class="lvct-offline-map__empty-note">当前筛选下没有联系人。可关闭「60天+待重联」、切换分组，或改用城市列表查看全部城市。</p>
+                {:else if summary.locatedCount === 0}
+                    <p class="lvct-offline-map__empty-note">当前筛选下的 {summary.totalPeople} 位联系人都还没有可用城市，已在右侧「未定位」列出，可点开补充地址或组织。</p>
                 {/if}
             {/if}
         </div>
@@ -661,8 +774,28 @@
                                 </div>
                             </div>
                             <div class="lvct-offline-map__person-sub">
-                                {[entry.person.group, work && work !== "未填写" ? work : "", entry.primary.sourceText !== activeCluster.city ? entry.primary.sourceText : ""].filter(Boolean).join(" · ") || "已定位"}
+                                {[entry.person.group, work && work !== "未填写" ? work : ""].filter(Boolean).join(" · ") || "已定位"}
                             </div>
+                            {#if onSaveLocations && entry.allLocations.length > 1}
+                                {@const effectiveLocations = effectiveLocationsFor(entry)}
+                                {@const starredRole = effectiveLocations?.mapPrimaryRole}
+                                <div class="lvct-offline-map__primary-row">
+                                    <span class="lvct-offline-map__primary-label" title="智能视角下优先按此角色定位；再次点击已选项恢复智能选点">地图主位置</span>
+                                    {#each orderedLocations(entry) as loc (loc.role)}
+                                        <button
+                                            type="button"
+                                            class="lvct-offline-map__role-chip"
+                                            class:is-active={starredRole === loc.role}
+                                            aria-pressed={starredRole === loc.role}
+                                            disabled={savingPrimaryDocId === entry.person.docId}
+                                            title={`${ROLE_LABELS[loc.role]} · ${loc.city}${starredRole === loc.role ? "（再次点击恢复智能选点）" : "（点击设为地图主位置）"}`}
+                                            onclick={() => void handleTogglePrimaryRole(entry, loc.role)}
+                                        >
+                                            {ROLE_LABELS[loc.role]}
+                                        </button>
+                                    {/each}
+                                </div>
+                            {/if}
                             {#if redlinesByDocId[entry.person.docId]}
                                 <div class="lvct-offline-map__person-redline" title={redlinesByDocId[entry.person.docId]} style="font-size: 11px; color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                     {redlinesByDocId[entry.person.docId]}
@@ -729,7 +862,7 @@
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={openAmapNavigation}
-                        title="通过免 Key 高德 URI 打开地图导航"
+                        title="将在新窗口打开高德；会把所选城市与坐标发送给 uri.amap.com，不包含姓名/电话"
                     >
                         <Navigation size={13} strokeWidth={1.6} /> 高德导航 ↗
                     </button>

@@ -968,6 +968,7 @@
                     onGroupsChange={(groups) => {
                         if (groups.join("|") !== peopleGroups.join("|")) peopleGroups = groups;
                     }}
+                    onSaveLocations={facade.savePersonLocations ? (docId, locations) => facade.savePersonLocations!(docId, locations) : undefined}
                     onPreferencesChange={savePreferences}
                     {onOpenPersonDoc}
                     onOpenGraphPerson={openGraphPerson}

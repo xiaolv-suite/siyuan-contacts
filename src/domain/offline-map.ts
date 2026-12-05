@@ -14,6 +14,7 @@ import {
     normalizeChinaCityName,
     parseChinaRegionFromText,
     resolveChinaCity,
+    type ContactLocations,
     type MapAddressRole,
 } from "./china-regions.ts";
 import { extractCityFromAddress } from "./region.ts";
@@ -562,6 +563,27 @@ export function buildPersonTrajectory(anchor: MapPersonAnchor | null | undefined
     }
     return segments;
 }
+
+/**
+ * 切换某人的「地图主位置」手动星标：
+ * - 传入未星标的角色 → 设为该角色（智能视角最高优先级）；
+ * - 再次传入同一角色 → 清除星标，恢复按身份/分组智能选点。
+ * 仅改动 mapPrimaryRole，保留常住地/籍贯等原有地址，绝不清空用户数据。
+ */
+export function toggleMapPrimaryRole(
+    locations: ContactLocations | undefined,
+    role: MapAddressRole,
+): ContactLocations {
+    const next: ContactLocations = { ...(locations ?? {}) };
+    if (next.mapPrimaryRole === role) {
+        delete next.mapPrimaryRole;
+    } else {
+        next.mapPrimaryRole = role;
+    }
+    return next;
+}
+
+export { buildAmapAddressSearchUri, normalizeAmapAddressKeyword, openConfirmedAmapAddress } from "./amap-uri.ts";
 
 /** 生成免 Key 高德 URI 导航链接（仅由用户主动点击触发跳转） */
 export function buildAmapNavigationUri(cityName: string, lng?: number, lat?: number): string {

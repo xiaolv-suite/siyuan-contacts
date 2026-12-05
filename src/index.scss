@@ -16851,6 +16851,171 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         }
     }
 
+    .lvct-detail__contact-row--address {
+        cursor: default;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        row-gap: 4px;
+
+        &:hover {
+            background: transparent;
+        }
+    }
+
+    .lvct-detail__address-label {
+        color: var(--lvct-text-3);
+        font-size: 12px;
+        flex-shrink: 0;
+    }
+
+    .lvct-detail__address-value {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+    }
+
+    .lvct-detail__address-reveal {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .lvct-detail__address-filled {
+        color: var(--lvct-text-2);
+    }
+
+    .lvct-detail__address-reveal-action {
+        color: var(--lvct-accent-text);
+    }
+
+    .lvct-detail__contact-row-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+    }
+
+    .lvct-detail__address-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        margin: -2px 0 6px;
+        padding: 0 8px;
+    }
+
+    .lvct-detail__address-amap {
+        border: 0;
+        background: transparent;
+        padding: 2px 0;
+        color: var(--lvct-accent-text);
+        font-size: 12px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    .lvct-detail__address-hint {
+        font-size: 11px;
+        color: var(--lvct-text-3);
+    }
+
+    @media (max-width: 640px) {
+        .lvct-detail__address-amap {
+            min-height: 44px;
+            padding: 8px 0;
+        }
+
+        .lvct-detail__address-reveal {
+            min-height: 44px;
+            padding: 8px 4px;
+        }
+
+        .lvct-detail__contact-row-actions .lvct-detail__icon-toggle {
+            min-width: 44px;
+            min-height: 44px;
+        }
+    }
+
+    .lvct-address-confirm {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 4px 2px;
+    }
+
+    .lvct-address-confirm__preview {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 10px 12px;
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: 8px;
+        background: var(--lvct-surface-inset);
+
+        span {
+            font-size: 11.5px;
+            color: var(--lvct-text-3);
+        }
+
+        strong {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--lvct-text-1);
+            overflow-wrap: anywhere;
+            line-height: 1.5;
+        }
+    }
+
+    .lvct-address-confirm__desc {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.65;
+        color: var(--lvct-text-2);
+
+        b {
+            color: var(--lvct-text-1);
+        }
+    }
+
+    .lvct-address-confirm__note {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--lvct-text-3);
+    }
+
+    .lvct-address-confirm__actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 4px;
+
+        .b3-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .lvct-address-confirm__actions {
+            flex-direction: column-reverse;
+
+            .b3-button {
+                width: 100%;
+                min-height: 44px;
+            }
+        }
+    }
+
     .lvct-detail__rhythm-summary {
         display: flex;
         align-items: baseline;
@@ -18125,6 +18290,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     min-height: 440px;
     height: 100%;
     color: var(--lvct-text-1);
+    container-type: inline-size;
+    container-name: lvct-offline-map;
 }
 
 .lvct-offline-map__bar {
@@ -18262,6 +18429,11 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     &.is-dragging {
         cursor: grabbing;
     }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: -2px;
+    }
 }
 
 .lvct-map-svg {
@@ -18318,14 +18490,17 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     position: absolute;
     left: 10px;
     bottom: 8px;
+    max-width: calc(100% - 62px);
     font-size: 11px;
+    line-height: 1.5;
     color: var(--lvct-text-3);
     background: color-mix(in srgb, var(--lvct-bg-surface) 88%, transparent);
     padding: 2px 8px;
     border-radius: 6px;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
 }
 
 .lvct-offline-map__overseas {
@@ -18481,6 +18656,48 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     white-space: nowrap;
 }
 
+.lvct-offline-map__primary-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.lvct-offline-map__primary-label {
+    font-size: 10.5px;
+    color: var(--lvct-text-3);
+    margin-right: 1px;
+}
+
+.lvct-offline-map__role-chip {
+    font-size: 10.5px;
+    line-height: 1.5;
+    padding: 0 6px;
+    border-radius: var(--lv-r-pill, 9999px);
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-2);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent);
+    }
+
+    &.is-active {
+        border-color: var(--lvct-accent);
+        background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
+        color: var(--lvct-accent);
+        font-weight: 600;
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.6;
+    }
+}
+
 .lvct-offline-map__person-actions {
     display: flex;
     align-items: center;
@@ -18517,11 +18734,47 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     color: var(--lvct-text-3);
 }
 
+.lvct-offline-map__state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+
+.lvct-offline-map__empty-note {
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--lvct-text-3);
+    background: var(--lvct-bg-surface);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 8px;
+}
+
 @media (max-width: 900px) {
     .lvct-dash__workspace-split {
         grid-template-columns: minmax(0, 1fr);
     }
+}
 
+/* 地图自身宽度窄于 760px 时改为上图下卡（不再按视口 900px 误判宽 Dialog 内的窄地图） */
+@container lvct-offline-map (max-width: 760px) {
+    .lvct-offline-map__body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lvct-map-canvas {
+        height: 300px;
+    }
+
+    .lvct-offline-map__drawer {
+        max-height: none;
+    }
+}
+
+/* 原生移动前端即使容器较宽也保持单列；无容器查询的旧内核兜底 */
+.lvct-offline-map--mobile {
     .lvct-offline-map__body {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -19420,5 +19673,70 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     .lvct-detail__anchor-pills {
         flex-wrap: nowrap;
+    }
+}
+
+/* 2026-12-05 P1-2（msg#8891）：桌面中等宽度底栏导航竖排回退。
+   工作台宽度进入 641–760px（例如 900px 窗口里 580px 的停靠工作台）时，
+   早先的 @container lvct-workbench (max-width: 760px) 会先声明
+   .lvct-workbench__nav { display:grid; … }，但同一文件中更靠后的基础层
+   .lvct-workbench__nav { display:flex; flex-direction:column } 会把它覆盖掉，
+   导航重新变回纵向列（实测高度 301px）。这里在文件末尾用「容器查询 +
+   data-narrow」双重锚定，恢复与 ≤640 移动端一致的横向 4 等分紧凑底栏。
+   限定视口 ≥641px，390 原生移动端仍由既有移动端样式接管；1440 侧栏因
+   容器宽度 >760px 不命中。 */
+@media (min-width: 641px) {
+    @container lvct-workbench (max-width: 760px) {
+        .lvct-workbench[data-narrow="true"] {
+            /* 后置基础侧栏的 20px/16px 留白会把底栏撑到 ~83px；恢复窄栏紧凑留白。 */
+            .lvct-workbench__sidebar {
+                padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+            }
+
+            .lvct-workbench__nav {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(50px, 1fr));
+                flex: 1;
+                flex-direction: row;
+                min-width: 0;
+                gap: 0;
+                overflow-x: auto;
+                overflow-y: hidden;
+                scrollbar-width: none;
+            }
+
+            .lvct-workbench__nav-item {
+                width: auto;
+                min-width: 0;
+                min-height: 46px;
+                padding: 4px 0;
+                justify-content: center;
+                flex-direction: column;
+                gap: 2px;
+                font-size: 11px;
+                white-space: nowrap;
+            }
+
+            .lvct-workbench__nav-item .lvct-workbench__nav-text {
+                flex: 0 0 auto;
+                min-width: 24px;
+                width: auto;
+                display: inline-block;
+                writing-mode: horizontal-tb;
+                overflow: visible;
+            }
+
+            /* 底栏设置入口与 4 个主导航同处一行：去掉侧栏的顶部留白与分隔线，
+               并给足触控宽度，避免紧凑底栏被撑高或只剩 24px 热区。 */
+            .lvct-workbench__sidebar-footer {
+                margin: 0;
+                padding: 0;
+                border-top: 0;
+            }
+
+            .lvct-workbench__sidebar-footer .lvct-workbench__nav-item {
+                min-width: 44px;
+            }
+        }
     }
 }

@@ -472,7 +472,7 @@ export function parseContactLocationsAttr(raw: unknown): ContactLocations {
 
 export function serializeContactLocationsAttr(locations: ContactLocations): string {
     const clean = normalizeContactLocations(locations);
-    if (!clean.resident && !clean.hometown) return "";
+    if (!clean.resident && !clean.hometown && !clean.mapPrimaryRole) return "";
     return encodeURIComponent(JSON.stringify(clean));
 }
 

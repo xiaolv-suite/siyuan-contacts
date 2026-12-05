@@ -506,11 +506,17 @@ test("[R5] 托管段手改哈希熔断 + 外层单锁防死锁 + 跨日互动迁
         if (route === "/api/template/renderSprig") {
             return { code: 0, msg: "", data: `/daily/${todayStr}` };
         }
+        if (route === "/api/sync/getSyncInfo") {
+            return { code: 0, msg: "", data: { synced: Date.now() } };
+        }
         if (route === "/api/filetree/getIDsByHPath") {
             return { code: 0, msg: "", data: ["20261202000000-day0002"] };
         }
         if (route === "/api/query/sql") {
             const stmt = String(body.stmt ?? "");
+            if (stmt.includes("count(1) as cnt")) {
+                return { code: 0, msg: "", data: [{ cnt: 1 }] };
+            }
             if (stmt.includes("ev-cross-1") && stmt.includes("custom-lv-life-source")) {
                 return { code: 0, msg: "", data: [{ id: "20261201000000-oldrow1", ial: "" }] };
             }

@@ -236,6 +236,9 @@ test("Wave1B-1: SSOT 互动单写日记（含历史日期无 doc 安全兜底）
             }
             return { code: 0, msg: "", data: `/daily/${todayStr.replace(/-/g, "/")}` };
         }
+        if (route === "/api/sync/getSyncInfo") {
+            return { code: 0, msg: "", data: { synced: Date.now() } };
+        }
         if (route === "/api/filetree/getIDsByHPath") {
             const p = String(body.path || "");
             if (p.includes(todayStr.replace(/-/g, "/"))) return { code: 0, msg: "", data: [todayDocId] };
@@ -243,6 +246,9 @@ test("Wave1B-1: SSOT 互动单写日记（含历史日期无 doc 安全兜底）
         }
         if (route === "/api/query/sql") {
             const stmt = String(body.stmt || "");
+            if (stmt.includes("count(1) as cnt")) {
+                return { code: 0, msg: "", data: [{ cnt: 1 }] };
+            }
             if (stmt.includes(`WHERE id = '${todayDocId}'`) || stmt.includes(`WHERE id IN ('${todayDocId}')`)) {
                 return { code: 0, msg: "", data: [{ id: todayDocId, box: "20261202090000-dlynb01", hpath: `/daily/${todayStr}`, ial: `{: id="${todayDocId}" custom-dailynote-${todayCompact}="${todayCompact}"}` }] };
             }

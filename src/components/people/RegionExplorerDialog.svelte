@@ -26,6 +26,7 @@
         notebookId,
         settings = null,
         initialCity = "",
+        initialMode = "map",
         isMobile = false,
         redlinesByDocId: initialRedlinesByDocId = {},
         onLoadPreMeetingDossiers,
@@ -33,11 +34,13 @@
         onApplyRegionFilter,
         onClose,
         onOpenDoc,
+        onSaveLocations,
     }: {
         contacts: readonly ContactSummary[];
         notebookId?: string;
         settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
+        initialMode?: "map" | "list";
         isMobile?: boolean;
         redlinesByDocId?: Record<string, string>;
         onLoadPreMeetingDossiers?: () => Promise<ContactPreMeetingDossier[]>;
@@ -46,6 +49,7 @@
         onApplyRegionFilter: (region: string) => void;
         onClose: () => void;
         onOpenDoc?: (docId: string) => void;
+        onSaveLocations?: (docId: string, locations: import("../../domain/china-regions").ContactLocations) => Promise<void>;
     } = $props();
 
     let alive = true;
@@ -65,7 +69,7 @@
         }).catch(() => {});
     });
 
-    let explorerMode = $state<"map" | "list">("map");
+    let explorerMode = $state<"map" | "list">(untrack(() => initialMode));
     // 搜索关键词
     let citySearch = $state("");
     // 当前选中的城市（默认为传入城市、人数最多的城市或首个城市）
@@ -312,21 +316,19 @@
     <div class="lvct-region-dialog__header">
         <div class="lvct-region-dialog__header-left">
             <Compass size={18} strokeWidth={1.6} class="lvct-region-dialog__header-icon" />
-            <div class="lvct-seg" role="tablist" aria-label="探索模式切换">
+            <div class="lvct-seg" role="group" aria-label="探索模式切换（单选）">
                 <button
                     type="button"
-                    role="tab"
                     class="lvct-seg__item"
                     class:lvct-seg__item--active={explorerMode === "map"}
-                    aria-selected={explorerMode === "map"}
+                    aria-pressed={explorerMode === "map"}
                     onclick={() => (explorerMode = "map")}
                 ><MapIcon size={13} strokeWidth={1.6} /> 地图探索</button>
                 <button
                     type="button"
-                    role="tab"
                     class="lvct-seg__item"
                     class:lvct-seg__item--active={explorerMode === "list"}
-                    aria-selected={explorerMode === "list"}
+                    aria-pressed={explorerMode === "list"}
                     onclick={() => (explorerMode = "list")}
                 ><List size={13} strokeWidth={1.6} /> 城市列表</button>
             </div>
@@ -355,6 +357,8 @@
             {redlinesByDocId}
             notebookId={notebookId ?? ""}
             initialCity={selectedCity && selectedCity !== "未知" ? selectedCity : initialCity}
+            {onSaveLocations}
+            onShowCityList={() => (explorerMode = "list")}
             {onOpenDetail}
             onOpenDoc={onOpenDoc}
             onFilterCity={(city) => handleApplyAndClose(city)}

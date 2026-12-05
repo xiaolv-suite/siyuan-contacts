@@ -240,6 +240,17 @@ async function main() {
             await page.locator('.lvct-dash, .lvct-workbench__body').first().waitFor({ state: "visible", timeout: 20000 });
         }
 
+        // 全新隔离内核可能还显示思源自身的首次启动外观引导；只关闭该已识别的 host overlay，避免其遮挡后续真实点击。
+        const hostAppearanceOnboarding = page.locator('section.onboarding.onboarding--appearance');
+        if (await hostAppearanceOnboarding.count() > 0) {
+            const skipHostOnboarding = hostAppearanceOnboarding.getByText("跳过，开始使用", { exact: true }).first();
+            if (await skipHostOnboarding.isVisible().catch(() => false)) {
+                console.log("  🧭 关闭思源首次启动外观引导，继续隔离插件验收...");
+                await skipHostOnboarding.click();
+                await hostAppearanceOnboarding.waitFor({ state: "detached", timeout: 10000 });
+            }
+        }
+
         // 测试新建联系人流程
         console.log("  👤 测试新建联系人与保存回读...");
         const peopleNav = page.locator('[data-navigation-view="people"]').first();
@@ -416,17 +427,29 @@ async function main() {
 
         // 操作省市区三级联动选择器：常住地选 四川省 -> 成都市 -> 高新区；籍贯选 四川省 -> 泸州市
         const editLocBtn = personDetail.locator('button').filter({ hasText: "编辑地区" }).first();
-        await editLocBtn.waitFor({ state: "visible", timeout: 10000 });
-        await editLocBtn.scrollIntoViewIfNeeded();
-        await editLocBtn.click();
-        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 省/直辖市"]').selectOption("510000");
-        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 城市"] option[value="510100"]').waitFor({ state: "attached", timeout: 5000 });
-        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 城市"]').selectOption("510100");
-        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 区/县"] option[value="510190"]').waitFor({ state: "attached", timeout: 5000 });
-        await personDetail.locator('select[aria-label="常住地（同城匹配依据） - 区/县"]').selectOption("510190");
-        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 省/直辖市"]').selectOption("510000");
-        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 城市"] option[value="510500"]').waitFor({ state: "attached", timeout: 5000 });
-        await personDetail.locator('select[aria-label="籍贯 / 老家（不参与同城匹配） - 城市"]').selectOption("510500");
+        if (await editLocBtn.isVisible().catch(() => false)) {
+            await editLocBtn.scrollIntoViewIfNeeded();
+            await editLocBtn.click();
+        } else {
+            const enableLocations = personDetail.locator('.lvct-detail__enable-bar button.b3-chip').filter({ hasText: "常住地与籍贯" }).first();
+            await enableLocations.waitFor({ state: "visible", timeout: 10000 });
+            await enableLocations.click();
+            await personDetail.locator(".lvct-detail__locations-editor").waitFor({ state: "visible", timeout: 10000 });
+        }
+        const pickRegionOption = async (label, level, optionName) => {
+            const trigger = personDetail.locator(`button[aria-label="${label} - ${level}"]`);
+            await trigger.click();
+            const listbox = page.locator(`[role="listbox"][aria-label="${label} - ${level}"]`);
+            await listbox.waitFor({ state: "visible", timeout: 5000 });
+            await listbox.getByRole("option", { name: optionName, exact: true }).first().click();
+        };
+        const residentLabel = "常住地（同城匹配依据）";
+        const hometownLabel = "籍贯 / 老家（用于同乡人脉）";
+        await pickRegionOption(residentLabel, "省/直辖市", "四川省");
+        await pickRegionOption(residentLabel, "城市", "成都市");
+        await pickRegionOption(residentLabel, "区/县", "高新区");
+        await pickRegionOption(hometownLabel, "省/直辖市", "四川省");
+        await pickRegionOption(hometownLabel, "城市", "泸州市");
         const saveLocBtn = personDetail.locator('.lvct-detail__locations-editor button').filter({ hasText: "保存地区" }).first();
         await saveLocBtn.scrollIntoViewIfNeeded();
         await saveLocBtn.click();
@@ -444,11 +467,74 @@ async function main() {
         const headerText = await personDetail.locator('.lvct-detail__header').innerText();
         assert.ok(headerText.includes("成都") && !headerText.includes("泸州"), `同城城市标签应精确为成都（非籍贯泸州）: ${headerText}`);
 
+        // Phase 2A 真机路径：在完整档案添加虚构地址，验证地址默认折叠、用户确认前不外跳，确认后只外发单条地址。
+        const TEST_ADDRESS = "虚构验收地址·成都市测试路 0 号";
+        const commSection = personDetail.locator(".lvct-detail__comm-section").first();
+        await commSection.waitFor({ state: "visible", timeout: 10000 });
+        const addChannelBtn = commSection.locator("button").filter({ hasText: "添加条目" }).first();
+        await addChannelBtn.scrollIntoViewIfNeeded();
+        await addChannelBtn.click();
+        const channelForm = commSection.locator(".lvct-channel-form-card").first();
+        await channelForm.waitFor({ state: "visible", timeout: 5000 });
+        await channelForm.locator(".lvct-channel-type-btn").filter({ hasText: "地址" }).first().click();
+        const channelInputs = channelForm.locator(".lvct-channel-form__row input[type='text']");
+        await channelInputs.nth(0).fill("工作地址");
+        await channelInputs.nth(1).fill(TEST_ADDRESS);
+        await channelForm.locator("button").filter({ hasText: "确认添加" }).click();
+        await waitUntil(async () => (await commSection.innerText().catch(() => "")).includes(TEST_ADDRESS), "虚构工作地址保存并回显", 15000);
+
+        await personDetail.locator("#lvct-detail-tab-overview").click();
+        const addressRow = personDetail.locator(".lvct-detail__contact-row--address").filter({ hasText: "工作地址" }).first();
+        await addressRow.waitFor({ state: "visible", timeout: 10000 });
+        assert.equal((await addressRow.innerText()).includes(TEST_ADDRESS), false, "地址默认折叠时不应显示原文");
+        const addressReveal = addressRow.locator(".lvct-detail__address-reveal").first();
+        assert.equal(await addressReveal.getAttribute("aria-expanded"), "false");
+        await addressReveal.click();
+        const revealedAddress = addressRow.locator(".lvct-detail__address-value").first();
+        await revealedAddress.waitFor({ state: "visible", timeout: 3000 });
+        assert.equal((await revealedAddress.innerText()).trim(), TEST_ADDRESS);
+
+        // 用本地 window.open spy 截获确认后的目标，断言只含单条地址；绝不真实打开外部站点。
+        await page.evaluate(() => {
+            window.__amapOpenCalls = [];
+            window.open = (url, target, features) => {
+                window.__amapOpenCalls.push({ url: String(url), target: String(target || ""), features: String(features || "") });
+                return null;
+            };
+        });
+        await personDetail.locator(".lvct-detail__address-foot .lvct-detail__address-amap").click();
+        const amapDialog = page.locator(".lvct-address-confirm").first();
+        await amapDialog.waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(await page.evaluate(() => window.__amapOpenCalls.length), 0, "弹出确认框前不得外跳");
+        await amapDialog.locator("button").filter({ hasText: "确认并在高德打开" }).click();
+        await waitUntil(() => page.evaluate(() => window.__amapOpenCalls.length === 1), "用户确认后恰好生成一次高德外跳", 3000);
+        const amapCalls = await page.evaluate(() => window.__amapOpenCalls);
+        const amapUrl = new URL(amapCalls[0].url);
+        assert.equal(amapUrl.origin, "https://uri.amap.com");
+        assert.equal(amapUrl.pathname, "/search");
+        assert.equal(amapUrl.searchParams.get("keyword"), TEST_ADDRESS);
+        assert.equal(amapCalls[0].url.includes("13800138000"), false, "高德关键词不含电话");
+        assert.equal(amapCalls[0].url.includes("王浩然"), false, "高德关键词不含联系人姓名");
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, "03d-address-confirmation.png") });
+
+
+        // 切回「完整档案」页签并展开空的「人情行程」组，按需启用协作项目后验证落盘。
+        await personDetail.locator("#lvct-detail-tab-records").click();
+        const socialGroup = personDetail.locator("#lvct-rec-social");
+        if (!(await socialGroup.locator(".lvct-detail__group-body").isVisible().catch(() => false))) {
+            await socialGroup.locator("summary").click();
+        }
         // 在「往来与档案」新增协作项目并验证落盘至思源 .sy 文档
         const projInput = personDetail.locator('input[aria-label="项目或主题名称"]').first();
+        if (!(await projInput.isVisible().catch(() => false))) {
+            const enableProjects = personDetail.locator('.lvct-detail__enable-bar button.b3-chip').filter({ hasText: "协作项目" }).last();
+            await enableProjects.waitFor({ state: "visible", timeout: 10000 });
+            await enableProjects.click();
+            await projInput.waitFor({ state: "visible", timeout: 10000 });
+        }
         await projInput.scrollIntoViewIfNeeded();
         await projInput.fill("Wave3 协同验证项目");
-        await personDetail.locator('input[aria-label="项目角色分工（可选）"]').fill("核心负责人");
+        await personDetail.locator('input[placeholder="角色分工（可选）"]').fill("核心负责人");
         await personDetail.locator('.lvct-detail__projects button').filter({ hasText: "添加项目" }).click();
         await waitUntil(async () => {
             const sqlRes = await kernelApi("/api/query/sql", {
@@ -493,6 +579,12 @@ async function main() {
             throw new Error(`${closeWaitErr.message}\n[DetailCloseDiag]\n${JSON.stringify(diag, null, 2)}`);
         }
 
+        // 详情已在上方关闭；验证离线地图只暴露城市定位，不渲染完整地址。
+        await page.locator(".lvct-people__viewtoggle .lvct-seg__item").filter({ hasText: "地图" }).click();
+        const offlineMap = page.locator(".lvct-offline-map").first();
+        await offlineMap.waitFor({ state: "visible", timeout: 15000 });
+        assert.equal((await offlineMap.innerText()).includes(TEST_ADDRESS), false, "离线地图视图不得显示详细街道地址");
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, "03e-offline-map-address-redacted.png") });
         // 5. 逐一点击其余顶层页签与设置子页签
         console.log("  🧭 走查其余工作台页签（首页/关系图谱/设置全子页签）...");
         await page.locator('[data-navigation-view="home"]').first().click();
@@ -607,7 +699,8 @@ async function main() {
         // 在移动端打开工作台面板
         await mobilePage.evaluate(() => {
             const p = window.siyuan?.ws?.app?.plugins?.find((x) => x.name === "siyuan-contacts");
-            p?.openWorkbench?.();
+            // 移动端可能记住了上次的「联系人」视图；显式走「首页」路径后再校验 KPI 统计卡
+            p?.openWorkbench?.("home");
         });
 
         const mobilePanel = mobilePage.locator(".lvct-mobile-dialog, .lvct-dialog, .lvct-workbench").first();
@@ -628,19 +721,19 @@ async function main() {
             `390×844 原生移动端不得发生横向溢出 (scrollWidth=${mobileOverflow.docScrollWidth})`,
         );
 
-        // 验证移动端顶栏不物理遮挡 KPI 统计卡 (topbar.bottom <= kpiGrid.top)
+        // 移动端按当前设计不渲染桌面 KPI 统计卡，校验顶部栏不物理遮挡移动端首个快捷内容区
         const topbarLocator = mobilePage.locator(".lvct-workbench__header").first();
         await topbarLocator.waitFor({ state: "visible", timeout: 15000 });
-        const kpiGridLocator = mobilePage.locator(".lvct-dash__stats").first();
-        await kpiGridLocator.waitFor({ state: "visible", timeout: 15000 });
+        const mobileContentLocator = mobilePage.locator(".lvct-dash__mobile-quick-grid").first();
+        await mobileContentLocator.waitFor({ state: "visible", timeout: 15000 });
 
         const topbarBox = await topbarLocator.boundingBox();
-        const kpiGridBox = await kpiGridLocator.boundingBox();
-        assert.ok(topbarBox && kpiGridBox, "移动端 390×844 必须能获取顶栏与 KPI 统计卡的 boundingBox");
+        const contentBox = await mobileContentLocator.boundingBox();
+        assert.ok(topbarBox && contentBox, "移动端 390×844 必须能获取顶栏与首个内容区的 boundingBox");
         const topbarBottom = topbarBox.y + topbarBox.height;
         assert.ok(
-            topbarBottom <= kpiGridBox.y,
-            `移动端 390×844 下顶栏不得物理遮挡 KPI 统计卡 (topbar.bottom=${topbarBottom}, kpiGrid.top=${kpiGridBox.y})`,
+            topbarBottom <= contentBox.y,
+            `移动端 390×844 下顶栏不得物理遮挡首个内容区 (topbar.bottom=${topbarBottom}, content.top=${contentBox.y})`,
         );
         await mobilePage.screenshot({ path: path.join(ARTIFACT_DIR, "04-mobile-workbench.png") });
 

@@ -492,32 +492,37 @@ function extractIalAttr(ial: string, attrName: string): string | undefined {
 
 function extractRawLocationsObject(person: Person): ContactLocations {
     if (!person) return {};
-    if (person.locations && (person.locations.resident || person.locations.hometown)) {
+    if (person.locations && (person.locations.resident || person.locations.hometown || person.locations.mapPrimaryRole)) {
         return normalizeContactLocations(person.locations);
     }
     if (person.residentLocation || person.hometownLocation) {
         return normalizeContactLocations({
             resident: person.residentLocation,
             hometown: person.hometownLocation,
+            ...(person.locations?.mapPrimaryRole ? { mapPrimaryRole: person.locations.mapPrimaryRole } : {}),
         });
     }
     const rawAttr = person[LOCATIONS_ATTR] ?? person[LEGACY_LOCATIONS_ATTR] ?? person.customLvLocations ?? person.customLvctLocations;
     if (rawAttr) {
         const parsed = parseContactLocationsAttr(rawAttr);
-        if (parsed.resident || parsed.hometown) return parsed;
+        if (parsed.resident || parsed.hometown || parsed.mapPrimaryRole) return parsed;
     }
     if (typeof person.ial === "string") {
         const locRaw = extractIalAttr(person.ial, LOCATIONS_ATTR) ?? extractIalAttr(person.ial, LEGACY_LOCATIONS_ATTR);
         if (locRaw) {
             const parsed = parseContactLocationsAttr(locRaw);
-            if (parsed.resident || parsed.hometown) return parsed;
+            if (parsed.resident || parsed.hometown || parsed.mapPrimaryRole) return parsed;
         }
     }
     if (person.resident_city || person.resident_province || person.resident_district || person.hometown) {
         const residentRaw = [person.resident_province, person.resident_city, person.resident_district].filter(Boolean).join(" ").trim();
         const resident = residentRaw ? (parseChinaRegionFromText(residentRaw, "resident") ?? { kind: "resident" as const, rawText: residentRaw }) : undefined;
         const hometown = person.hometown ? (parseChinaRegionFromText(person.hometown, "hometown") ?? { kind: "hometown" as const, rawText: person.hometown.trim() }) : undefined;
-        return normalizeContactLocations({ resident, hometown });
+        return normalizeContactLocations({
+            resident,
+            hometown,
+            ...(person.locations?.mapPrimaryRole ? { mapPrimaryRole: person.locations.mapPrimaryRole } : {}),
+        });
     }
     return {};
 }
@@ -573,6 +578,7 @@ export function extractLocationsFromPerson(person: Person): ContactLocations {
     return {
         ...(resident ? { resident } : {}),
         ...(hometown ? { hometown } : {}),
+        ...(direct.mapPrimaryRole ? { mapPrimaryRole: direct.mapPrimaryRole } : {}),
     };
 }
 

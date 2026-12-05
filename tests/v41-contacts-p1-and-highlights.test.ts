@@ -547,8 +547,15 @@ test("P0 diary create · response-lost after commit recovers the exact same-note
         if (route === "/api/filetree/getIDsByHPath") {
             return { code: 0, msg: "", data: committed ? [dailyDocId] : [] };
         }
+        if (route === "/api/sync/getSyncInfo") {
+            // KIT-02：宿主 synced 已是毫秒；旧秒级桩统一归一，避免 isTodayCloudSyncStale 误判
+            return { code: 0, msg: "", data: { synced: Date.now() } };
+        }
         if (route === "/api/query/sql") {
             const stmt = String(body.stmt || "");
+            if (stmt.includes("count(1) as cnt")) {
+                return { code: 0, msg: "", data: [{ cnt: committed ? 1 : 0 }] };
+            }
             if (stmt.includes(`custom-dailynote-${compact}`) && committed) {
                 return { code: 0, msg: "", data: [{ id: dailyDocId, hpath: `/daily/${date}`, ial: `{: custom-dailynote-${compact}=\\"1\\"}`, box: notebookId }] };
             }

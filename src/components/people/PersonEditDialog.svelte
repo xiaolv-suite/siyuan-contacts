@@ -135,6 +135,7 @@
         const next: ContactLocations = {
             ...(residentDraft ? { resident: residentDraft } : {}),
             ...(hometownDraft ? { hometown: hometownDraft } : {}),
+            ...(baseLocationsSnapshot.mapPrimaryRole ? { mapPrimaryRole: baseLocationsSnapshot.mapPrimaryRole } : {}),
         };
         return JSON.stringify(next) !== JSON.stringify(baseLocationsSnapshot);
     });
@@ -145,6 +146,9 @@
             const merged: ContactLocations = {
                 ...(loaded.resident ?? initialLocs.resident ? { resident: loaded.resident ?? initialLocs.resident } : {}),
                 ...(loaded.hometown ?? initialLocs.hometown ? { hometown: loaded.hometown ?? initialLocs.hometown } : {}),
+                ...((loaded.mapPrimaryRole ?? initialLocs.mapPrimaryRole)
+                    ? { mapPrimaryRole: loaded.mapPrimaryRole ?? initialLocs.mapPrimaryRole }
+                    : {}),
             };
             baseLocationsSnapshot = merged;
             residentDraft = merged.resident;
@@ -762,6 +766,7 @@
             const nextLocs: ContactLocations = {
                 ...(residentDraft ? { resident: residentDraft } : {}),
                 ...(hometownDraft ? { hometown: hometownDraft } : {}),
+                ...(baseLocationsSnapshot.mapPrimaryRole ? { mapPrimaryRole: baseLocationsSnapshot.mapPrimaryRole } : {}),
             };
             await onSaveLocations(target.docId, nextLocs);
             if (alive) {
