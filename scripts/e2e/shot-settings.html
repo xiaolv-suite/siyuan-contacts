@@ -102,6 +102,7 @@
             issues: [],
         }),
         saveViewPreferences: async (v) => v,
+        setInteractionWriteTarget: async (target) => ({ ...settings, interactionWriteTarget: target }),
         exportInteractionJson: async () => "{}",
         openHostDoc() {},
     };

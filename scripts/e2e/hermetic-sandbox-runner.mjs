@@ -347,15 +347,14 @@ export async function runInVerifiedHermeticSandbox({
             await prepareWorkspace(run);
         }
 
-        if (!run.external) {
-            kernel = await shared.startIsolatedKernel({
-                run,
-                timeoutMs,
-                onSpawn: (info) => {
-                    spawned = info;
-                },
-            });
-        }
+        // 编排器只注入 workspace/port/token；内核仍由本仓在靶场内自起（home-dir 落靶场）。
+        kernel = await shared.startIsolatedKernel({
+            run,
+            timeoutMs,
+            onSpawn: (info) => {
+                spawned = info;
+            },
+        });
 
         const markBrowserLaunchStarted = () => {
             browserLaunchStarted = true;
@@ -473,9 +472,7 @@ export async function runInVerifiedHermeticSandbox({
 
         let kernelCleared = false;
         const kernelHandle = kernel || spawned;
-        if (run.external) {
-            kernelCleared = true;
-        } else if (!kernelHandle) {
+        if (!kernelHandle) {
             kernelCleared = true;
         } else {
             let stopInfo = {

@@ -373,6 +373,35 @@ import { attachDialogRootClass } from "../shared/modal-host";
         }
     }
     let savingPreferences = $state(false);
+let interactionWriteBusy = $state(false);
+let interactionWriteMessage = $state("");
+
+const interactionWriteOptions = [
+    {
+        value: "diary" as const,
+        label: "当日日记",
+        behavior: "互动正文写入思源日记本对应日期；联系人档案用 SQL 动态汇总。",
+        scenario: "习惯用日记做时间流（lifelog），希望全文可被思源搜索。",
+        risk: "会跨笔记本写入；需知道日记本位置，日记文档改动面较大。",
+        location: "宿主配置的日记本 · 当日日记",
+    },
+    {
+        value: "profile" as const,
+        label: "仅联系人档案",
+        behavior: "不写日记；正文写入联系人文档的「往来记录」受控静态区。",
+        scenario: "只在联系人库内管理往来，不接受跨笔记本写入。",
+        risk: "人物文档体积增长；同一文档多端改写面变大。",
+        location: "联系人文档 · 「往来记录」受控区",
+    },
+    {
+        value: "off" as const,
+        label: "不自动写思源文档",
+        behavior: "只保存到插件数据；档案页展示插件时间线，不改思源正文。",
+        scenario: "临时试用，或只想先收集、稍后手动整理。",
+        risk: "换设备/重装需备份插件数据；思源全局搜索不到互动正文。",
+        location: "插件数据 interaction-events.json",
+    },
+];
     let preferencesMessage = $state("");
     type PreferenceDayField = "birthdayWindowDays" | "staleThresholdDays" | "reminderGraceDays";
     let preferenceDayErrors: Partial<Record<PreferenceDayField, string>> = $state({});
@@ -663,6 +692,31 @@ import { attachDialogRootClass } from "../shared/modal-host";
             if (selfAlive) errorText = requestErrorMessage(error);
         } finally {
             if (selfAlive) rebuilding = false;
+        }
+    }
+
+    async function changeInteractionWriteTarget(target: "diary" | "profile" | "off") {
+        const current = settings.interactionWriteTarget ?? "diary";
+        if (interactionWriteBusy || current === target) return;
+        const option = interactionWriteOptions.find((item) => item.value === target);
+        if (!option) return;
+        const confirmed = await confirmDialog({
+            title: "切换互动记录写入位置",
+            message: `新记录将改为「${option.label}」，落点：${option.location}。只影响新记录，旧记录不迁移；旧日记与旧档案保持原样。`,
+            confirmLabel: "确认切换",
+        });
+        if (!confirmed) return;
+        interactionWriteBusy = true;
+        interactionWriteMessage = "";
+        try {
+            if (!facade.setInteractionWriteTarget) throw new Error("当前版本不支持切换互动写入位置");
+            const updated = await facade.setInteractionWriteTarget(target);
+            onSettingsUpdated(updated);
+            interactionWriteMessage = `已切换为「${option.label}」；旧记录未迁移。`;
+        } catch (error) {
+            interactionWriteMessage = requestErrorMessage(error);
+        } finally {
+            interactionWriteBusy = false;
         }
     }
 
@@ -1525,6 +1579,49 @@ import { attachDialogRootClass } from "../shared/modal-host";
                         <div><b>联系人总表</b><small>数据库宿主文档</small></div>
                         <button class="b3-button b3-button--text" onclick={() => facade.openHostDoc()}>打开文档</button>
                     </div>
+
+                    <section class="lvct-settings__interaction-write" aria-labelledby="lvct-interaction-write-title">
+                        <div class="lvct-settings__interaction-write-head">
+                            <b id="lvct-interaction-write-title">互动记录写入位置</b>
+                            <small>决定新记录写到哪里。默认「当日日记」保持原有行为；切换只影响新记录，旧记录不迁移。</small>
+                        </div>
+                        <div class="lvct-settings__interaction-options" role="radiogroup" aria-label="互动记录写入位置">
+                            {#each interactionWriteOptions as option (option.value)}
+                                <button
+                                    type="button"
+                                    class="lvct-settings__interaction-option"
+                                    class:lvct-settings__interaction-option--active={(settings.interactionWriteTarget ?? "diary") === option.value}
+                                    role="radio"
+                                    aria-checked={(settings.interactionWriteTarget ?? "diary") === option.value}
+                                    disabled={interactionWriteBusy}
+                                    onclick={() => void changeInteractionWriteTarget(option.value)}
+                                >
+                                    <span class="lvct-settings__interaction-option-title">
+                                        {option.label}
+                                        {#if option.value === "diary"}<em>推荐 / 当前行为</em>{/if}
+                                    </span>
+                                    <span class="lvct-settings__interaction-option-line">{option.behavior}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>适用</b>{option.scenario}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>风险</b>{option.risk}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>落点</b>{option.location}</span>
+                                </button>
+                            {/each}
+                        </div>
+                        {#if interactionWriteMessage}
+                            <p class="lvct-settings__inline-hint" role="status">{interactionWriteMessage}</p>
+                        {/if}
+                        <details class="lvct-settings__interaction-guide">
+                            <summary>迁移指南：升级、切换、回滚与检查</summary>
+                            <ul>
+                                <li><b>升级后</b>：默认仍是「当日日记」，已有日记与档案记录保持不动。</li>
+                                <li><b>切换后</b>：旧日记/旧档案不回填、不迁移；新记录按新落点写入。切回「当日日记」对旧记录同样不补写。</li>
+                                <li><b>如何回滚</b>：在本页重新选择「当日日记」并确认；之后的新记录恢复写当日日记。</li>
+                                <li><b>检查记录分布</b>：日记中看「🐴 小驴记录」事件块 attrs；联系人档案看「往来记录」受控区；插件 store 为 interaction-events.json。</li>
+                                <li><b>删除联系人/日记</b>：删除日记文档不会自动删除插件 store 或档案静态区；删除联系人前先备份互动数据。</li>
+                                <li><b>备份/恢复</b>：切换写入位置不需要迁移数据；换设备或重装前，off 模式务必同时备份插件数据与联系人文档。</li>
+                            </ul>
+                        </details>
+                    </section>
 
                     <!-- B11.3/B11.5：本人档案状态与显式指定入口（改绑需经此确认，不静默） -->
                     <div class="lvct-settings__row">

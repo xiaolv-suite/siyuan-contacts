@@ -850,3 +850,17 @@ recordInteraction 返回 recorded/applied/skipped/failed/unknown/complete 与按
 2. **协作项目与主题落盘（`custom-lv-projects-section`）**：人物协作项目（`person-projects.json` 兼容同步）同时通过 `withDocLock` + `upsertMarkedBlock` 持久化至人物 `.sy` 文档中的 `custom-lv-projects-section` 受控区块，实现双向读写一致；写 `.sy` 失败时保留 JSON 不丢数据，不破坏用户手工编写的正文块。
 3. **老数据「一人一档」幂等迁移流水线**：使用 `migration-manifest.json`（记录状态机 `IDLE → PREFLIGHT_LOCK_CHECK → BACKUP_CREATED → DRY_RUN_PREVIEWED → MIGRATING_CHUNK → VERIFIED → COMMITTED_SCHEMA_V2 / ROLLBACK_RESTORED`、分批游标及每文档指纹）与 `legacy-one-doc.migrated.bak`（30 天保留 + SHA-256 校验）。支持 Dry-Run 只读预检、50 条/批可续做幂等迁移、失败保留 JSON 与 30 天安全回滚（正文已被用户手工修改时保留原文仅剥离标记并列冲突清单）。
 
+
+## 17. 互动记录写入位置（interactionWriteTarget，2026-12-07）
+
+`contacts-settings.json` 新增可选字段 `interactionWriteTarget`，取值仅 `"diary" | "profile" | "off"`，缺失/非法值按 `"diary"` 处理。该字段只决定**新记录**的落点，旧记录不回填、不迁移。
+
+| 值 | 日记 | 联系人档案 | 插件 store | 说明 |
+|---|---|---|---|---|
+| `diary`（默认） | 写当日日记 `🐴 小驴记录` | SQL 动态汇总嵌入块 | 写 | 保持历史行为；`source="diary"` 或 `skipDailyNoteSync` 只跳过日记 |
+| `profile` | 不写 | 「往来记录」受控静态区（由插件 store 生成，按 occurredAt 倒序） | 写 | 不复制日记、不做 SQL 双写；首次写入会把原 SQL 区块替换为静态区 |
+| `off` | 不写 | 不写 | 写 | 仅插件时间线；换设备/重装需备份 `interaction-events.json` |
+
+- 三态共用 `resolveInteractionWritePlan()` 决策；`skipDocSync` 仍可单独取消文档落点。
+- 切换只改 `contacts-settings.json`，保留 `checkinItemId/rootPath` 等可选字段；失败不得写半份设置。
+- 设置页必须展示每项的行为、适用场景、风险、数据落点，默认项标注「推荐 / 当前行为」，切换二次确认并提示「只影响新记录，旧记录不迁移」；页内提供迁移/回滚/检查分布/删除与备份注意事项。

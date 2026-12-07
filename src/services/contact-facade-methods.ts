@@ -6,6 +6,8 @@
  */
 
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
+import { saveInteractionWriteTarget } from "./interaction-write-target";
+import { resolveInteractionWritePlan } from "../domain/interaction-write-target";
 import { toLocalDateKey, type InteractionAmendment, type InteractionSource, type InteractionType } from "../domain/interactions";
 import { captureFromDoc, previewCapture } from "./capture";
 import { extractFromDoc, prepareAiExtraction } from "./ai-extract";
@@ -285,9 +287,10 @@ export const contactFacadeMethods = {
             return { recorded: false };
         }
         const eventId = recordResult.event?.id;
-        // SSOT：唯一将互动正文写入当日日记 `#### 🐴 小驴记录`（含历史日期兜底），人物文档仅挂 {{SELECT ...}} 嵌入块
-        const skipDailyNoteSync = options?.skipDailyNoteSync ?? (options?.source === "diary");
-        if (!skipDailyNoteSync && this.settings?.notebookId) {
+        // 三种落点：diary 写当日日记；profile 只写联系人档案受控静态区；off 只留插件 store。
+        const writeTarget = this.settings?.interactionWriteTarget ?? "diary";
+        const writePlan = resolveInteractionWritePlan(writeTarget, options);
+        if (writePlan.daily && this.settings?.notebookId) {
             const notebookId = this.settings.notebookId;
             const date = toLocalDateKey(options?.occurredAt ? new Date(options.occurredAt) : new Date());
             await this.listContacts().then((roster: ContactSummary[]) => {
@@ -308,10 +311,11 @@ export const contactFacadeMethods = {
                 }
             });
         }
-        if (!options?.skipDocSync) {
-            await syncInteractionDocSection(this, personDocId, { ensureEmbed: true }).catch((err) => {
+        if (writePlan.doc) {
+            const docMode = writePlan.doc;
+            await syncInteractionDocSection(this, personDocId, { ensureEmbed: docMode === "sql", mode: docMode }).catch((err) => {
                 console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
-                lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但人物文档 SQL 嵌入块同步未完成", level: "warn" });
+                lvNotify.capsule({ source: "小驴人脉", message: docMode === "static" ? "互动已保存，但档案往来记录静态区同步未完成" : "互动已保存，但人物文档 SQL 嵌入块同步未完成", level: "warn" });
             });
         }
         if (this.settings?.checkinItemId) {
@@ -378,11 +382,22 @@ export const contactFacadeMethods = {
         return { recorded: true, ...(eventId ? { eventId } : {}) };
     },
 
+    async setInteractionWriteTarget(this: any, target: "diary" | "profile" | "off"): Promise<ContactsSettings> {
+        const token = this.lifecycleToken;
+        const updated = await saveInteractionWriteTarget(this, target);
+        if (this.isLifecycleActive(token)) this.settings = updated;
+        emitDataChanged({ topics: ["all"] }, token);
+        return updated;
+    },
+
     async deleteInteraction(this: any, personDocId: string, eventId: string): Promise<void> {
         await deleteInteraction(this, eventId, personDocId);
-        await syncInteractionDocSection(this, personDocId).catch((err) => {
-            console.warn("[LvContacts] 撤销互动后同步人物文档未完成:", err);
-        });
+        const writeTarget = this.settings?.interactionWriteTarget ?? "diary";
+        if (writeTarget !== "off") {
+            await syncInteractionDocSection(this, personDocId, writeTarget === "profile" ? { mode: "static" } : {}).catch((err) => {
+                console.warn("[LvContacts] 撤销互动后同步人物文档未完成:", err);
+            });
+        }
         await removeDailyNoteInteractionByEventId(eventId).catch((err) => {
             console.warn("[LvContacts] 撤销互动后清理日记记录未完成:", err);
         });

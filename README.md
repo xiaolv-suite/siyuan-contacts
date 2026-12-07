@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.8** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.9** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,12 +26,11 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.8 · 2026-12-07 归档恢复与活动入口版）
+## 🚀 本次更新要点（v2026.12.9 · 2026-12-08 互动写入三态版）
 
-- **反链限高与折叠（topic#81）**：人物详情长反链默认限高 200/260px 并渐隐，支持展开/收起。
-- **地址行内高德跳转**：地址行提供 ≥44px 入口，直接唤起高德地图。
-- **同步期退避**：写入/同步进行中暂停高频刷新，减少抖动与失败。
-- **手机端尺度统一（topic#75）**：390×844 下控件与触控热区统一收敛，触控目标 ≥44px。
+- **互动写入三态（topic#90）**：新增「当日日记 / 仅联系人档案 / 不自动写思源文档」三种策略，快速记录与档案页按同一策略落盘。
+- **设置说明与迁移指南**：设置页补齐三态的行为、适用场景与风险说明，旧配置自动归一。
+- **数据不重复**：关闭自动写文档时只保存插件数据，避免升级后重复写入或丢失互动记录。
 
 ![实机演示](assets/demo-siyuan-contacts.webp)
 

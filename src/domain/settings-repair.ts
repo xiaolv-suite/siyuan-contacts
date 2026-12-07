@@ -47,7 +47,11 @@ export function parseRepairSettings(raw: unknown): ContactsSettings {
     }
     return { schemaVersion: 1, notebookId: source.notebookId as string, notebookName: source.notebookName as string,
         hostDocId: source.hostDocId as string, dbBlockId: source.dbBlockId as string, avId: source.avId as string,
-        initializedAt: source.initializedAt as string, fieldMap: fieldMap as ContactsSettings["fieldMap"] };
+        initializedAt: source.initializedAt as string, fieldMap: fieldMap as ContactsSettings["fieldMap"],
+        ...(typeof source.checkinItemId === "string" && source.checkinItemId.trim() ? { checkinItemId: source.checkinItemId } : {}),
+        ...(typeof source.rootPath === "string" && source.rootPath.trim() ? { rootPath: source.rootPath } : {}),
+        ...(source.interactionWriteTarget === "profile" || source.interactionWriteTarget === "off" ? { interactionWriteTarget: source.interactionWriteTarget } : source.interactionWriteTarget === "diary" ? { interactionWriteTarget: "diary" as const } : {}),
+    };
 }
 
 export function repairSettingsSignature(settings: ContactsSettings): string {

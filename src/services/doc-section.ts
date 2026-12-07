@@ -9,6 +9,8 @@ import { sha256Hex } from "../domain/sha256.ts";
 import { clearManagedSectionHash, getManagedSectionHash, saveManagedSectionHash } from "../data/section-hashes.ts";
 import { lvNotify, withDocLock } from "../libs/lv-notice-kit";
 import { loadInteractionStore } from "../data/interactions";
+import { loadJsonStrict } from "../data/storage";
+import { normalizeSettings, SETTINGS_STORAGE_KEY } from "../domain/model";
 import { loadExchangeStore } from "../data/exchanges";
 import { loadAnniversaryStore } from "../data/anniversaries";
 import { loadPersonOrigin } from "../data/person-origins.ts";
@@ -172,13 +174,17 @@ export class ManagedSectionUserEditError extends Error {
     readonly docId: string;
     readonly attrName: string;
     readonly sectionLabel: string;
+    readonly reason: "user-edit" | "unverifiable";
 
-    constructor(docId: string, attrName: string, sectionLabel: string) {
-        super(`检测到您已手工修改文档「${sectionLabel}」受控区块，已熔断自动覆写以保护您的编辑`);
+    constructor(docId: string, attrName: string, sectionLabel: string, reason: "user-edit" | "unverifiable" = "user-edit") {
+        super(reason === "unverifiable"
+            ? `受控区块「${sectionLabel}」缺少可核验的管理哈希，已保留原文；请人工核对后再清理`
+            : `检测到您已手工修改文档「${sectionLabel}」受控区块，已熔断自动覆写以保护您的编辑`);
         this.name = "ManagedSectionUserEditError";
         this.docId = docId;
         this.attrName = attrName;
         this.sectionLabel = sectionLabel;
+        this.reason = reason;
     }
 }
 
@@ -214,6 +220,18 @@ async function writeManagedSectionGuarded(
     markdown: string,
     existing: Array<{ id: string; markdown: string }>,
 ): Promise<void> {
+    const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
+    const destructive = markdown === "" || existing.length > 1;
+    // 清空或去重前必须逐块核验管理哈希：缺哈希/内容不匹配一律 fail-closed，保留正文并提示人工核对。
+    if (destructive && existing.length > 0) {
+        if (!recordedHash) throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel, "unverifiable"));
+        for (const block of existing) {
+            if (computeManagedSectionHash(block.markdown) !== recordedHash) {
+                throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel));
+            }
+        }
+    }
+
     let targetExisting = existing;
     if (targetExisting.length > 1) {
         const canonical = targetExisting[0];
@@ -230,24 +248,11 @@ async function writeManagedSectionGuarded(
         return;
     }
 
-    if (targetExisting.length === 1) {
-        const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
-        if (recordedHash) {
-            const actualHash = computeManagedSectionHash(targetExisting[0].markdown);
-            const nextHash = computeManagedSectionHash(markdown);
-            if (actualHash !== recordedHash && actualHash !== nextHash) {
-                const err = new ManagedSectionUserEditError(docId, attrName, sectionLabel);
-                try {
-                    lvNotify.card({
-                        source: "小驴人脉",
-                        title: "受控区块手工编辑保护",
-                        message: err.message,
-                        level: "warn",
-                        duration: 6000,
-                    });
-                } catch {}
-                throw err;
-            }
+    if (targetExisting.length === 1 && recordedHash) {
+        const actualHash = computeManagedSectionHash(targetExisting[0].markdown);
+        const nextHash = computeManagedSectionHash(markdown);
+        if (actualHash !== recordedHash && actualHash !== nextHash) {
+            throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel));
         }
     }
 
@@ -257,6 +262,19 @@ async function writeManagedSectionGuarded(
     } else {
         await clearManagedSectionHash(plugin, docId, attrName).catch(() => {});
     }
+}
+
+function notifyManagedSectionBlocked(error: ManagedSectionUserEditError): ManagedSectionUserEditError {
+    try {
+        lvNotify.card({
+            source: "小驴人脉",
+            title: error.reason === "unverifiable" ? "受控区块待人工核对" : "受控区块手工编辑保护",
+            message: error.message,
+            level: "warn",
+            duration: 6000,
+        });
+    } catch {}
+    return error;
 }
 
 export async function syncPersonProfileDocSectionUnlocked(
@@ -369,13 +387,47 @@ export async function loadPromisesFromDoc(personDocId: string): Promise<PersonPr
     }
 }
 
+async function resolveConfiguredInteractionMode(plugin: Plugin): Promise<"sql" | "static" | "off"> {
+    try {
+        const settings = normalizeSettings(await loadJsonStrict(plugin, SETTINGS_STORAGE_KEY));
+        const target = settings?.interactionWriteTarget ?? "diary";
+        return target === "profile" ? "static" : target === "off" ? "off" : "sql";
+    } catch {
+        return "sql";
+    }
+}
+
 export async function syncInteractionDocSectionUnlocked(
     plugin: Plugin,
     personDocId: string,
-    options: { strict?: boolean; ensureEmbed?: boolean } = {},
+    options: { strict?: boolean; ensureEmbed?: boolean; mode?: "sql" | "static" } = {},
 ): Promise<void> {
     if (!personDocId) return;
+    const configuredMode = options.mode ?? await resolveConfiguredInteractionMode(plugin);
+    // off 态：任何自动/整档同步都不触碰人物文档，避免把旧日记汇总再写回。
+    if (configuredMode === "off") return;
     const existing = await readMarkedBlocks(personDocId, INTERACTIONS_SECTION_ATTR);
+    if (configuredMode === "static") {
+        // profile 态：人物文档内渲染受控静态区，数据源仍为插件 store；不写日记、不做 SQL 双写。
+        const store = await loadInteractionStore(plugin).catch(() => null);
+        if (!store) return;
+        const tombstones = new Set(store.tombstones);
+        const events = store.events
+            .filter((event) => event.personDocId === personDocId && !tombstones.has(event.id))
+            .sort((first, second) => second.occurredAt - first.occurredAt);
+        const markdown = interactionSectionMarkdown(events);
+        // store 为空时：仅当文档还没有受控区块才早退；已有旧 SQL/静态块必须继续走空内容删除，
+        // 避免 profile 下删除最后一条互动后仍残留陈旧正文。
+        if (!markdown && existing.length === 0) return;
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
+        try {
+            await writeManagedSectionGuarded(plugin, personDocId, INTERACTIONS_SECTION_ATTR, "往来记录", markdown, existing);
+        } catch (err) {
+            if (options.strict) throw err;
+            console.warn("[LvContacts] 往来记录静态区同步未完成", err);
+        }
+        return;
+    }
     let hasEvents = Boolean(options.ensureEmbed);
     if (!hasEvents && existing.length === 0) {
         try {
@@ -404,7 +456,7 @@ export async function syncInteractionDocSectionUnlocked(
 export async function syncInteractionDocSection(
     plugin: Plugin,
     personDocId: string,
-    options: { strict?: boolean; ensureEmbed?: boolean } = {},
+    options: { strict?: boolean; ensureEmbed?: boolean; mode?: "sql" | "static" } = {},
 ): Promise<void> {
     return withDocLock(personDocId, () => syncInteractionDocSectionUnlocked(plugin, personDocId, options));
 }

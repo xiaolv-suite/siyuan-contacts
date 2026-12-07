@@ -5,9 +5,16 @@
  */
 import type { FieldKey } from "./fields";
 
-export const PLUGIN_VERSION = "2026.12.8";
+export const PLUGIN_VERSION = "2026.12.9";
 export const SETTINGS_STORE_VERSION = 1;
 export const SETTINGS_STORAGE_KEY = "contacts-settings.json";
+
+export const INTERACTION_WRITE_TARGETS = ["diary", "profile", "off"] as const;
+export type InteractionWriteTarget = (typeof INTERACTION_WRITE_TARGETS)[number];
+
+export function normalizeInteractionWriteTarget(value: unknown): InteractionWriteTarget {
+    return value === "profile" || value === "off" ? value : "diary";
+}
 
 /** 人脉工作空间初始化完成后固化的思源侧锚点 */
 export interface ContactsSettings {
@@ -27,6 +34,8 @@ export interface ContactsSettings {
     readonly checkinItemId?: string;
     /** 统一小驴空间下的人脉根路径（如 "/03-小驴人脉"） */
     readonly rootPath?: string;
+    /** 新互动记录写到哪里：日记（默认）/ 联系人档案静态区 / 仅插件 store。旧记录不迁移。 */
+    readonly interactionWriteTarget?: InteractionWriteTarget;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -67,5 +76,8 @@ export function normalizeSettings(raw: unknown): ContactsSettings | null {
         initializedAt: record.initializedAt as string,
         ...(checkinItemId ? { checkinItemId } : {}),
         ...(rootPath ? { rootPath } : {}),
+        ...(typeof record.interactionWriteTarget === "string" && (INTERACTION_WRITE_TARGETS as readonly string[]).includes(record.interactionWriteTarget)
+            ? { interactionWriteTarget: record.interactionWriteTarget as InteractionWriteTarget }
+            : {}),
     };
 }

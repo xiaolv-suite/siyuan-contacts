@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.8** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.8) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.9** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.9) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,12 +24,11 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.8 (2026-12-07 Archive, Activity & Maintenance Release)
+## 🚀 What's New in v2026.12.9 (2026-12-08 Interaction Write Target Release)
 
-- **Backlink height cap and collapse (topic#81)**: long backlinks in the person detail are capped at 200/260px with a fade and expand/collapse controls.
-- **Inline Amap navigation**: address rows provide a ≥44px action that opens Amap directly.
-- **Sync-window backoff**: high-frequency refreshes pause during writes/sync to reduce jitter and failures.
-- **Unified mobile scale (topic#75)**: controls and touch targets normalized at 390×844 with ≥44px touch targets.
+- **Three interaction write targets (topic#90)**: choose “Daily note / Contact profile only / Do not auto-write SiYuan docs”; the quick-record dialog and profile page follow the same target.
+- **Settings guidance & migration**: the settings page explains behavior, best-fit scenarios, and risks for each target, and normalizes legacy values.
+- **No duplicate data**: when auto-writing docs is off, interactions are stored only in plugin data, avoiding duplicate writes or lost records after upgrade.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

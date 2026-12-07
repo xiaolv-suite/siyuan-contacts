@@ -21,6 +21,7 @@
     import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
     import { lvNotify, lvActivity, lvLaunchpad } from "../../libs/lv-notice-kit";
     import type { ContactsSettings } from "../../domain/model";
+    import { resolveInteractionWritePlan } from "../../domain/interaction-write-target";
     import { onMount } from "svelte";
     import { Briefcase, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText } from "@lucide/svelte";
 
@@ -110,7 +111,8 @@
                 let appendDiaryPromise: Promise<unknown> | null = null;
 
                 const pluginSettings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
-                if (syncToDailyNote && pluginSettings?.notebookId) {
+                const writePlan = resolveInteractionWritePlan(pluginSettings?.interactionWriteTarget ?? "diary", { source: "manual" });
+                if (writePlan.daily && syncToDailyNote && pluginSettings?.notebookId) {
                     appendDiaryPromise = appendInteractionToDailyNote(pluginSettings.notebookId, {
                         eventId,
                         personDocId: person.docId,
@@ -182,7 +184,12 @@
                     }).catch(() => {});
                 }
                 emitDataChanged({ topics: ["people"], docIds: [person.docId] });
-                void syncInteractionDocSection(plugin, person.docId, { ensureEmbed: true }).catch(() => {});
+                if (writePlan.doc) {
+                    void syncInteractionDocSection(plugin, person.docId, {
+                        ensureEmbed: writePlan.doc === "sql",
+                        mode: writePlan.doc,
+                    }).catch(() => {});
+                }
             }
 
             if (saveAsFact && !factRecorded && note.trim() && person?.docId) {
