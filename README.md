@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.7** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.8** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,12 +26,12 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.7 · 2026-12-05 归档恢复与活动入口版）
+## 🚀 本次更新要点（v2026.12.8 · 2026-12-07 归档恢复与活动入口版）
 
-- **可选归档与可逆恢复（topic#48）**：回收站抽屉、文档移动归档、失败回滚、重名检测、归档快照与中性位置提示；恢复前先查重，merge 不移动源文档；
-- **地区下拉与 ID 外露收敛（topic#47 / topic#45）**：收起态 popover 监听与资源清理；外部标识改为隐藏 IAL 并兼容旧注释；
-- **集体活动入口（topic#49）**：桌面/移动端常驻活动入口，补齐 ARIA 与窄窗顺序；
-- **全生态 `lv-kit` 通知卡片移动端避让（topic#50）**。
+- **反链限高与折叠（topic#81）**：人物详情长反链默认限高 200/260px 并渐隐，支持展开/收起。
+- **地址行内高德跳转**：地址行提供 ≥44px 入口，直接唤起高德地图。
+- **同步期退避**：写入/同步进行中暂停高频刷新，减少抖动与失败。
+- **手机端尺度统一（topic#75）**：390×844 下控件与触控热区统一收敛，触控目标 ≥44px。
 
 ![实机演示](assets/demo-siyuan-contacts.webp)
 

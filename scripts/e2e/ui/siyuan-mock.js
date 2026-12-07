@@ -19,6 +19,16 @@ export function getFrontend() {
     return new URLSearchParams(window.location.search).get("mobile") === "1" ? "mobile" : "desktop";
 }
 
+// 与思源 platformUtils 对齐的最小桩：UI 回归不真正唤起外部 App。
+export const platformUtils = {
+    isInIOS: () => false,
+    isInAndroid: () => false,
+    isIPhone: () => false,
+    isIPad: () => false,
+    isHuawei: () => false,
+    openByMobile: () => {},
+};
+
 export function openTab(options) {
     documentNavigation.calls.push({ platform: "desktop", app: options.app, docId: options.doc?.id });
     return Promise.resolve().then(() => documentNavigation.desktopHandler(options));

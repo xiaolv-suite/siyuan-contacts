@@ -5,7 +5,7 @@ import { isValidDateKey } from "./date-key.ts";
 import type { VcfDocumentCheckpoint } from "./vcard.ts";
 
 export const BRIDGE_PROTOCOL = 2;
-export const BRIDGE_CAPABILITIES = Object.freeze(["searchPeople", "getPerson", "ensurePerson", "recordInteraction"] as const);
+export const BRIDGE_CAPABILITIES = Object.freeze(["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"] as const);
 export const BRIDGE_STORAGE_KEY = "bridge-requests.json";
 
 export interface BridgeFactInput {
@@ -27,6 +27,7 @@ export interface BridgeExchangeInput {
     settledOn?: string;
     note?: string;
     externalRef: string;
+    anniversaryId?: string;
 }
 
 export interface BridgePerson {
@@ -42,6 +43,21 @@ export interface BridgePerson {
     email?: string;
     organization?: string;
     role?: string;
+}
+
+/** 只读纪念日摘要（供管家/打卡联邦排程，不含电话/地址等隐私字段）。 */
+export interface BridgeUpcomingAnniversary {
+    id: string;
+    personDocId: string;
+    personName: string;
+    title: string;
+    category: string;
+    nextDateKey: string;
+    daysUntil: number;
+    isLunar: boolean;
+    lunarLeap?: boolean;
+    remindOffsets: number[];
+    muted: boolean;
 }
 
 export type BridgeOperation = typeof BRIDGE_CAPABILITIES[number];

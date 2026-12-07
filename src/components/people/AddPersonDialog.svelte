@@ -13,6 +13,8 @@
     import GroupField from "./GroupField.svelte";
     import BirthdayField from "./BirthdayField.svelte";
     import RegionPicker from "./RegionPicker.svelte";
+    import AmapAddressAssist from "./AmapAddressAssist.svelte";
+    import { applyAmapTipToLocation, clearPreciseCoordsOnManualEdit, type AmapTipHit } from "../../domain/amap-search";
     import type { ContactLocation } from "../../domain/china-regions";
     import type { Person } from "../../domain/region";
     import OrgMultiSelect from "../org/OrgMultiSelect.svelte";
@@ -43,6 +45,7 @@
         onPreviewSelfIdentityChange,
         onApplySelfIdentityChange,
         onSaveExtended,
+        amapEnabled = false,
         onCreated,
         onClose,
     }: {
@@ -69,6 +72,8 @@
         onPreviewSelfIdentityChange?: (personItemId: string) => Promise<SelfIdentityChangePreview>;
         onApplySelfIdentityChange?: (preview: SelfIdentityChangePreview) => Promise<SelfIdentity | null>;
         onSaveExtended?: (person: ContactSummary, details: ContactExtendedDraft) => Promise<void>;
+        /** Phase 2B：地址搜索补全开关（默认 false = 零外网请求）；Key 从本机 localStorage 读取 */
+        amapEnabled?: boolean;
         onCreated: (person: ContactSummary, options?: { openDetail?: boolean }) => void;
         onClose: () => void;
     } = $props();
@@ -112,6 +117,25 @@
     let note = $state("");
     let residentLocation = $state<ContactLocation | undefined>(undefined);
     let hometownLocation = $state<ContactLocation | undefined>(undefined);
+    let detailedAddress = $state("");
+    let pickedAddress = $state("");
+
+    function handleAmapAddressPick(hit: AmapTipHit) {
+        const merged = applyAmapTipToLocation(residentLocation, hit, "resident");
+        residentLocation = merged;
+        detailedAddress = merged.rawText ?? "";
+        pickedAddress = detailedAddress;
+    }
+
+    function handleAddressInput(event: Event) {
+        const next = (event.currentTarget as HTMLInputElement).value;
+        const hadPick = Boolean(pickedAddress);
+        detailedAddress = next;
+        if (hadPick && next.trim() !== pickedAddress.trim()) {
+            residentLocation = clearPreciseCoordsOnManualEdit(residentLocation, pickedAddress, next);
+            pickedAddress = "";
+        }
+    }
     let quickUnitCompany = $state("");
     let quickUnitFormalDocId = $state("");
     let quickUnitDept = $state("");
@@ -300,6 +324,7 @@
             const extendedDetails: ContactExtendedDraft = { orgMemberships: mergedMemberships,
                 orgDocId: firstOrg.orgDocId, orgDepartment: firstOrg.orgDepartment, orgTitle: firstOrg.orgTitle,
                 orgJoinedOn: firstOrg.orgJoinedOn, orgAffiliationKind: firstOrg.orgAffiliationKind, aliases, relationshipLabels, note,
+                ...(detailedAddress.trim() ? { address: detailedAddress.trim() } : {}),
                 ...(locations ? { locations } : {}),
                 ...(lightweightOrgs ? { lightweightOrgs } : {}) };
             const affiliationErrors = validateContactExtendedDraft(extendedDetails);
@@ -448,7 +473,7 @@
         if (orgAffiliations.some((entry) => entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) changes.push("组织归属补充资料已填写");
         if (relationshipLabels.trim()) changes.push("与我的关系称谓已填写");
         if (aliases.trim()) changes.push("别名/称呼已填写");
-        if (residentLocation || hometownLocation) changes.push("常住地/籍贯已填写");
+        if (residentLocation || hometownLocation || detailedAddress.trim()) changes.push("常住地/籍贯/详细地址已填写");
         if (quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim()) changes.push("单位与职务已填写");
         if (note.trim()) changes.push("人物备注已填写");
         return changes;
@@ -456,7 +481,7 @@
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
-        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
+        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: async () => {
             const person = await persist();
@@ -654,6 +679,14 @@
                         {#if extraError}<p class="lvct-form__error" role="alert">组织读取失败：{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>重试</button></p>{/if}
                     {/if}
                     <label class="lvct-form__item"><span>别名 / 常用称呼</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder="例如：张老师、英文名；多个称呼用顿号分隔" /></label>
+                    <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /></label>
+                    <AmapAddressAssist
+                        {i18n}
+                        enabled={amapEnabled}
+                        city={residentLocation?.cityName ?? ""}
+                        disabled={running}
+                        onPick={handleAmapAddressPick}
+                    />
                     <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
                     <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
                     <label class="lvct-form__item"><span>与我的关系称谓</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder="例如：同事、朋友、校友；多个称谓用顿号分隔" /><small class="lvct-form__hint">需先在设置中指定“我”的档案；不填写无需设置。{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>设置本人档案</button>{/if}</small></label>

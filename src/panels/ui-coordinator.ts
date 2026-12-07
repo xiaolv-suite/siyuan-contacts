@@ -23,6 +23,8 @@ import { lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem 
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
+import { upsertAddressChannel } from "../domain/person-channels";
+import { channelPreciseCoords } from "../domain/amap-search";
 import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../domain/contact-search";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
@@ -455,6 +457,9 @@ export const uiCoordinatorMethods = {
                     this.removeOrganizationMember(membershipId, expected),
                 onLoadLocations: this.loadPersonLocations ? (docId: string) => this.loadPersonLocations(docId) : undefined,
                 onSaveLocations: this.savePersonLocations ? (docId: string, locations: any) => this.savePersonLocations(docId, locations) : undefined,
+                onLoadChannels: this.loadPersonChannels ? (docId: string) => this.loadPersonChannels(docId) : undefined,
+                onSaveChannels: this.savePersonChannels ? (docId: string, channels: any) => this.savePersonChannels(docId, channels) : undefined,
+                amapEnabled: this.viewPreferences?.amapAddressSearchEnabled ?? false,
                 onLoadLightweightOrgs: this.loadPersonLightweightOrgs ? (docId: string) => this.loadPersonLightweightOrgs(docId) : undefined,
                 onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
                 onSaved: () => {
@@ -503,6 +508,7 @@ export const uiCoordinatorMethods = {
                 settings: this.settings,
                 i18n: this.i18n,
                 initial: draft,
+                amapEnabled: this.viewPreferences?.amapAddressSearchEnabled ?? false,
                 onLoadPeople: () => this.listContacts(),
                 onLoadOrgCandidates: async () => (await this.listOrganizations()).map((org: any) => ({ docId: org.docId, name: org.name, archived: org.archived })),
                 onCreateOrganization: (initialName?: string) => this.openCreateOrganizationForContact(initialName),
@@ -571,6 +577,15 @@ export const uiCoordinatorMethods = {
                     }
                     if (details.locations && (details.locations.resident || details.locations.hometown) && this.savePersonLocations) {
                         await this.savePersonLocations(person.docId, details.locations);
+                    }
+                    if (details.address?.trim() && this.loadPersonChannels && this.savePersonChannels) {
+                        const currentChannels = await this.loadPersonChannels(person.docId);
+                        const resident = details.locations?.resident;
+                        await this.savePersonChannels(person.docId, upsertAddressChannel(
+                            currentChannels,
+                            details.address,
+                            resident ? channelPreciseCoords(resident, details.address) : null,
+                        ));
                     }
                     if (details.lightweightOrgs?.length && this.savePersonLightweightOrgs) {
                         await this.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);

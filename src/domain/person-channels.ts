@@ -3,6 +3,8 @@
  * 支持每人创建/修改多种类型的多个条目（多个手机号、多个微信号、多个邮箱、社交账号、地址、自定义等）
  */
 
+import { normalizePreciseCoords } from "./china-regions.ts";
+
 export type ChannelType =
     | "phone"
     | "wechat"
@@ -19,6 +21,9 @@ export interface ContactChannel {
     label: string;
     value: string;
     isPrimary?: boolean;
+    /** Phase 2B：仅 address 渠道可携带的精确坐标（GCJ-02，本地结构化保存，不进正文） */
+    lng?: number;
+    lat?: number;
     createdAt?: number;
 }
 
@@ -124,17 +129,131 @@ export function normalizeChannels(raw: unknown): ContactChannel[] {
         }
         seenIds.add(id);
 
+        const coords = type === "address" ? normalizePreciseCoords(entry.lng, entry.lat) : null;
+
         result.push({
             id,
             type,
             label: label || CHANNEL_TYPE_MAP[type].label,
             value,
             ...(entry.isPrimary ? { isPrimary: true } : {}),
+            ...(coords ? { lng: coords.lng, lat: coords.lat } : {}),
             createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
         });
     }
 
     return result;
+}
+
+/**
+ * 新建/编辑弹窗直录详细地址：把文本写回同一条地址渠道。
+ * - 已有地址渠道时原地更新（保留 id、label、主条目标记），避免详情页出现重复地址；
+ * - 空文本时移除地址渠道（清空）；
+ * - 永不影响非地址渠道。
+ */
+export function upsertAddressChannel(
+    channels: readonly ContactChannel[],
+    address: string | undefined | null,
+    coords?: { lng?: number; lat?: number } | null,
+): ContactChannel[] {
+    const value = String(address ?? "").replace(/\r\n?/g, " ").replace(VALUE_CONTROLS, "").trim().slice(0, 200);
+    const list = channels.map((channel) => ({ ...channel }));
+    const index = list.findIndex((channel) => channel.type === "address" && channel.isPrimary);
+    const targetIndex = index >= 0 ? index : list.findIndex((channel) => channel.type === "address");
+    if (!value) {
+        return targetIndex >= 0 ? list.filter((_, i) => i !== targetIndex) : list;
+    }
+    const safeCoords = normalizePreciseCoords(coords?.lng, coords?.lat);
+    if (targetIndex >= 0) {
+        const previous = list[targetIndex];
+        // 文本被手改后不沿用旧坐标；只有本次选点携带的坐标或未改文本才保留。
+        const keepOld = previous.value === value;
+        const next = { ...previous, value };
+        if (safeCoords) {
+            next.lng = safeCoords.lng;
+            next.lat = safeCoords.lat;
+        } else if (!keepOld) {
+            delete next.lng;
+            delete next.lat;
+        }
+        list[targetIndex] = next;
+        return list;
+    }
+    list.push({
+        id: newChannelId(),
+        type: "address",
+        label: "地址",
+        value,
+        isPrimary: true,
+        ...(safeCoords ? { lng: safeCoords.lng, lat: safeCoords.lat } : {}),
+        createdAt: Date.now(),
+    });
+    return list;
+}
+
+/** 读取联系人当前的首条地址渠道文本（无则空串）。 */
+export function primaryAddressChannelValue(channels: readonly ContactChannel[] | undefined): string {
+    const entry = channels?.find((channel) => channel.type === "address");
+    return entry?.value?.trim() ?? "";
+}
+
+/**
+ * 按角色/渠道定位写回地址（导航补充地址专用）：
+ * - 优先 channelId，其次 match 标签，最后可选 fallbackPrimary；
+ * - 只更新命中的那条地址渠道，绝不误改其他角色地址；
+ * - 无新坐标且文本变更时删除旧 lng/lat。
+ */
+export function upsertAddressChannelMatching(
+    channels: readonly ContactChannel[],
+    address: string | undefined | null,
+    coords: { lng?: number; lat?: number } | null,
+    options: {
+        channelId?: string;
+        match?: RegExp;
+        fallbackPrimary?: boolean;
+        fallbackPrimaryExclude?: RegExp;
+        createLabel: string;
+        createPrimary?: boolean;
+    },
+): ContactChannel[] {
+    const value = String(address ?? "").replace(/\r\n?/g, " ").replace(VALUE_CONTROLS, "").trim().slice(0, 200);
+    const list = channels.map((channel) => ({ ...channel }));
+    let index = -1;
+    if (options.channelId) index = list.findIndex((channel) => channel.id === options.channelId && channel.type === "address");
+    if (index < 0 && options.match) index = list.findIndex((channel) => channel.type === "address" && options.match!.test(channel.label || ""));
+    if (index < 0 && options.fallbackPrimary) {
+        index = list.findIndex((channel) => channel.type === "address"
+            && channel.isPrimary
+            && !(options.fallbackPrimaryExclude?.test(channel.label || "") ?? false));
+    }
+    const safeCoords = normalizePreciseCoords(coords?.lng, coords?.lat);
+    if (!value) {
+        return index >= 0 ? list.filter((_, i) => i !== index) : list;
+    }
+    if (index >= 0) {
+        const previous = list[index];
+        const keepOld = previous.value === value;
+        const next = { ...previous, value };
+        if (safeCoords) {
+            next.lng = safeCoords.lng;
+            next.lat = safeCoords.lat;
+        } else if (!keepOld) {
+            delete next.lng;
+            delete next.lat;
+        }
+        list[index] = next;
+        return list;
+    }
+    list.push({
+        id: newChannelId(),
+        type: "address",
+        label: options.createLabel,
+        value,
+        ...(options.createPrimary ? { isPrimary: true } : {}),
+        ...(safeCoords ? { lng: safeCoords.lng, lat: safeCoords.lat } : {}),
+        createdAt: Date.now(),
+    });
+    return list;
 }
 
 /**

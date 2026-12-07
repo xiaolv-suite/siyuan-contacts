@@ -110,6 +110,8 @@ export interface AnniversaryHubItem {
     daysUntil: number;
     yearsCount?: number;
     displayDate: string;
+    /** 下一次发生的 ISO 日期（YYYY-MM-DD），供管家/打卡排程 */
+    nextDateKey: string;
     isToday: boolean;
     congratulatoryText: string;
 }

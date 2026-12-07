@@ -38,6 +38,9 @@ export interface ContactLocation {
     districtName?: string;
     /** 兼容旧自由文本或补充街道门牌等细节；选中标准省市区时仍保留原自定义描述以免丢字 */
     rawText?: string;
+    /** 可选精确坐标（GCJ-02，高德选点回填）；仅本地结构化保存，绝不写入正文 */
+    lng?: number;
+    lat?: number;
 }
 
 export type MapAddressRole = "work" | "home" | "school" | "hometown";
@@ -399,8 +402,9 @@ export function normalizeContactLocation(raw: unknown, fallbackKind: ContactLoca
     const districtCode = typeof rec.districtCode === "string" ? rec.districtCode.trim() || undefined : undefined;
     const districtName = typeof rec.districtName === "string" ? rec.districtName.trim() || undefined : undefined;
     const rawText = typeof rec.rawText === "string" ? rec.rawText.trim() || undefined : undefined;
+    const precise = normalizePreciseCoords(rec.lng, rec.lat);
 
-    if (!provinceCode && !provinceName && !cityCode && !cityName && !districtCode && !districtName && !rawText) {
+    if (!provinceCode && !provinceName && !cityCode && !cityName && !districtCode && !districtName && !rawText && !precise) {
         return undefined;
     }
 
@@ -417,7 +421,19 @@ export function normalizeContactLocation(raw: unknown, fallbackKind: ContactLoca
         ...(resolvedCity ? { cityCode: resolvedCity.cityCode, cityName: resolvedCity.cityName } : { ...(cityCode ? { cityCode } : {}), ...(cityName ? { cityName } : {}) }),
         ...(resolvedDist ? { districtCode: resolvedDist.district.code, districtName: resolvedDist.district.name } : { ...(districtCode ? { districtCode } : {}), ...(districtName ? { districtName } : {}) }),
         ...(rawText ? { rawText } : {}),
+        ...(precise ? { lng: precise.lng, lat: precise.lat } : {}),
     };
+}
+
+/** 精确坐标归一：仅接受有限数值且经纬度在合法范围内的成对值，保留 6 位小数。 */
+export function normalizePreciseCoords(
+    lng: unknown,
+    lat: unknown,
+): { lng: number; lat: number } | null {
+    if (typeof lng !== "number" || typeof lat !== "number") return null;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+    return { lng: Math.round(lng * 1e6) / 1e6, lat: Math.round(lat * 1e6) / 1e6 };
 }
 
 export function normalizeContactLocations(raw: unknown): ContactLocations {

@@ -6,6 +6,7 @@ import {
 import type {
     BridgeAnchors, BridgeCreateRequest, BridgeEnsureOptions, BridgeEnsureRequest, BridgeExchangeInput, BridgeInteractionMeta,
     BridgeInteractionRequest, BridgeInteractionResult, BridgeItemResult, BridgeOperation, BridgePerson, BridgeRequestStore,
+    BridgeUpcomingAnniversary,
 } from "../domain/external-bridge.ts";
 import type { ContactsSettings } from "../domain/model.ts";
 import { PLUGIN_VERSION } from "../domain/model.ts";
@@ -31,6 +32,7 @@ export interface BridgeDependencies {
     pickContact?(settings: ContactsSettings, options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
     loadFacts?(docId: string): Promise<import("../domain/doc-section").PersonFactItem[]>;
     saveFacts?(docId: string, items: readonly import("../domain/doc-section").PersonFactItem[]): Promise<void>;
+    upcomingAnniversaries?(windowDays?: number): Promise<BridgeUpcomingAnniversary[]>;
     /** 运行期插件版本（来自 manifest）；缺省时回退到编译期常量 */
     version?(): string;
 }
@@ -73,6 +75,7 @@ export interface LvContactsBridgeApi {
     recordInteraction(personDocIds: readonly string[], meta?: BridgeInteractionMeta): Promise<BridgeInteractionResult>;
     appendFact(personDocId: string, input: import("../domain/external-bridge").BridgeFactInput): Promise<import("../domain/doc-section").PersonFactItem>;
     getFacts(personDocId: string): Promise<import("../domain/doc-section").PersonFactItem[]>;
+    getUpcomingAnniversaries?(windowDays?: number): Promise<BridgeUpcomingAnniversary[]>;
     recordExchange?(input: BridgeExchangeInput): Promise<{ recorded: boolean; record: ExchangeRecord }>;
     openContactPicker?(options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
     executeCommand?(command: string, args?: string[]): Promise<import("../libs/ecosystem-bridge-kit").ActionResult<unknown>>;
@@ -169,6 +172,8 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
                 || capability === "getFacts"
                 || capability === "facts.append"
                 || capability === "facts.read"
+                || capability === "getUpcomingAnniversaries"
+                || capability === "anniversaries.read"
                 || capability === "recordExchange"
                 || capability === "exchanges.write"
                 || capability === "openContactPicker"
@@ -421,6 +426,14 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
             deps.guard();
             if (!deps.loadFacts) return [];
             return deps.loadFacts(personDocId);
+        },
+        getUpcomingAnniversaries: async (windowDays = 90) => {
+            deps.guard();
+            if (!deps.upcomingAnniversaries) return [];
+            const days = typeof windowDays === "number" && Number.isFinite(windowDays)
+                ? Math.max(0, Math.min(365, Math.floor(windowDays)))
+                : 90;
+            return deps.upcomingAnniversaries(days);
         },
         recordExchange: async (input: BridgeExchangeInput) => {
             const settings = settingsFor("recordInteraction");

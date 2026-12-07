@@ -32,6 +32,7 @@
         "settings-read-failed": "设置文件读取失败",
         "anchor-missing": "联系人数据锚点已失效",
         "anchor-unknown": "联系人数据锚点暂时无法核实",
+        syncing: "思源正在应用同步改动",
     };
 
     function mergeCandidates(previous: readonly AnchorCandidate[], incoming: readonly AnchorCandidate[]): AnchorCandidate[] {
@@ -113,12 +114,14 @@
     <div class="lvct-recovery__icon">!</div>
     <h1>{labels[workspace.kind]}</h1>
     <p class="lvct-recovery__message">{workspace.message ?? "插件已暂停读取联系人数据库，原有文档和插件数据不会被删除。"}</p>
-    <p class="lvct-recovery__rule">请先重新核验或扫描原数据库。插件不会把读取失败当成空库，也不会自动创建第二套联系人数据库。</p>
+    <p class="lvct-recovery__rule">{#if workspace.kind === "syncing"}插件会在同步完成后自动重读，无需重建锚点；也可手动重新读取。{:else}请先重新核验或扫描原数据库。插件不会把读取失败当成空库，也不会自动创建第二套联系人数据库。{/if}</p>
     <div class="lvct-recovery__actions">
         <button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void retryWorkspace()}>{retrying ? "核验中…" : "重新读取并核验"}</button>
-        <button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(false)}>{scanning ? "扫描中…" : "扫描全库候选"}</button>
-        {#if scanCursor}<button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(true)}>{scanning ? "扫描中…" : "继续扫描"}</button>{/if}
-        <button class="b3-button" disabled={busy || scanning || retrying} onclick={onStartInit}>进入初始化向导（明确新建或复用）</button>
+        {#if workspace.kind !== "syncing"}
+            <button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(false)}>{scanning ? "扫描中…" : "扫描全库候选"}</button>
+            {#if scanCursor}<button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(true)}>{scanning ? "扫描中…" : "继续扫描"}</button>{/if}
+            <button class="b3-button" disabled={busy || scanning || retrying} onclick={onStartInit}>进入初始化向导（明确新建或复用）</button>
+        {/if}
     </div>
     {#if message}<p class="lvct-recovery__message">{message}</p>{/if}
     {#if candidates.length}

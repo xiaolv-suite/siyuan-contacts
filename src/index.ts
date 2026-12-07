@@ -96,6 +96,8 @@ export default class LvContactsPlugin extends Plugin {
     private layoutReady = false;
     private workspaceStateReloadPromise: Promise<WorkspaceState> | null = null;
     private workspaceStateReloadVersion = 0;
+    private syncRetryTimer = 0;
+    private syncRetryAttempts = 0;
 
     emitDataChanged(payload: Omit<DataChangeDetail, "revision"> = {}) {
         if (this.isLifecycleActive(this.lifecycleToken)) emitDataChanged(payload, this.lifecycleToken);
@@ -337,9 +339,12 @@ export default class LvContactsPlugin extends Plugin {
             clearTimeout(this.startupTimer);
             clearTimeout(this.viewRequestTimer);
             clearTimeout(this.dataChangeTimer);
+            clearTimeout(this.syncRetryTimer);
             this.startupTimer = 0;
             this.viewRequestTimer = 0;
             this.dataChangeTimer = 0;
+            this.syncRetryTimer = 0;
+            this.syncRetryAttempts = 0;
             disposeExternalBridge();
             clearContactsBridgeCallerProof(this);
             this.eventCleanup?.();
@@ -407,9 +412,23 @@ export default class LvContactsPlugin extends Plugin {
                     const anchor = await probeSettingsAnchor(read.settings);
                     if (!this.isLifecycleActive(lifecycleToken)) return this.workspaceState;
                     if (anchor.status === "verified") {
+                        this.resetSyncRetry();
                         nextRecoverySettings = null;
                         nextSettings = read.settings;
                         next = { kind: "ready" };
+                    } else if (anchor.status === "syncing") {
+                        // 同步期不是锚点损坏：保留已就绪工作区，退避自动重读；
+                        // 首次加载就撞上同步时只显示非阻断的同步页，不要求重建锚点。
+                        this.scheduleSyncRetry(lifecycleToken);
+                        if (this.workspaceState.kind === "ready" && this.settings) {
+                            nextRecoverySettings = null;
+                            nextSettings = this.settings;
+                            next = { kind: "ready" };
+                        } else {
+                            nextRecoverySettings = read.settings;
+                            nextSettings = null;
+                            next = { kind: "syncing", message: anchor.message ?? "思源正在应用同步改动，稍后自动重试。" };
+                        }
                     } else {
                         nextRecoverySettings = read.settings;
                         nextSettings = null;
@@ -443,6 +462,25 @@ export default class LvContactsPlugin extends Plugin {
         } finally {
             if (this.workspaceStateReloadPromise === reloadPromise) this.workspaceStateReloadPromise = null;
         }
+    }
+
+    /** 同步期锚点探测的退避重读：最多 6 次，任意一次核验通过后归零。 */
+    private scheduleSyncRetry(lifecycleToken: LifecycleToken): void {
+        if (!this.isLifecycleActive(lifecycleToken) || this.syncRetryTimer) return;
+        if (this.syncRetryAttempts >= 6) return;
+        const delay = Math.min(6000, 1200 + this.syncRetryAttempts * 800);
+        this.syncRetryAttempts += 1;
+        this.syncRetryTimer = window.setTimeout(() => {
+            this.syncRetryTimer = 0;
+            if (!this.isLifecycleActive(lifecycleToken)) return;
+            void this.reloadWorkspaceState().catch((err) => console.warn("[LvContacts] 同步期重读失败", err));
+        }, delay);
+    }
+
+    private resetSyncRetry(): void {
+        if (this.syncRetryTimer) window.clearTimeout(this.syncRetryTimer);
+        this.syncRetryTimer = 0;
+        this.syncRetryAttempts = 0;
     }
 
     openWorkbench(view?: WorkbenchView) {

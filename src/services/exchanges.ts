@@ -52,6 +52,7 @@ export interface CreatePersonExchangeInput {
     settledOn?: string;
     note?: string;
     externalRef?: string;
+    anniversaryId?: string;
 }
 
 export async function listPersonExchanges(plugin: Plugin, personDocId: string): Promise<ExchangeRecord[]> {

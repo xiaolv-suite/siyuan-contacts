@@ -20,7 +20,7 @@ import { isWithinGrace } from "../domain/registry";
 import { buildActionCards } from "../domain/action-list";
 import type { ActionCard, ActionPersonInput } from "../domain/action-list";
 import { loadAnniversaryStore } from "../data/anniversaries.ts";
-import { emptyAnniversaryStore, nextAnniversary } from "../domain/anniversaries.ts";
+import { anniversaryRemindOffsets, emptyAnniversaryStore, nextAnniversary } from "../domain/anniversaries.ts";
 import { upcomingBirthdays } from "../domain/occasions";
 import type { UpcomingBirthday } from "../domain/occasions";
 import type { StalenessInfo } from "../domain/interactions";
@@ -219,7 +219,8 @@ export async function loadDashboard(
         for (const item of list) {
             if (item.remindDisabled === true) continue;
             const proj = nextAnniversary(item, now);
-            const remindDaysBefore = item.remindDaysBefore ?? 7;
+            const offsets = anniversaryRemindOffsets(item);
+            const remindDaysBefore = Math.max(...offsets);
             if (proj && proj.daysUntil >= 0 && proj.daysUntil <= remindDaysBefore) {
                 validProjs.push({
                     id: item.id,

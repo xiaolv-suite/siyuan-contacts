@@ -340,6 +340,34 @@ test("轨道 A：回归测试 3 —— probeSettingsAnchor 并发单飞且底层
     assert.equal(lsNotebooksCalls, 2, "Promise 单飞结束后再次调用会正常发起新探测");
 });
 
+test("同步期 flushTransaction 不再误判为锚点失效：probe 返回 syncing 并提示稍后重试", async () => {
+    const validSettings = {
+        schemaVersion: 1,
+        notebookId: "20261006000000-book001",
+        notebookName: "人脉",
+        hostDocId: "20261006000000-host001",
+        dbBlockId: "20261006000000-table01",
+        avId: "20261006000000-av00001",
+        initializedAt: "2026-10-06",
+        fieldMap: { birthday: "key1" },
+    } as any;
+    (globalThis as any).__lvctTestFetch = (route: string, _body: unknown, cb: (res: any) => void) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            cb({ code: 0, msg: "", data: { notebooks: [{ id: validSettings.notebookId, name: "人脉" }] } });
+            return;
+        }
+        if (route === "/api/sqlite/flushTransaction") {
+            cb({ code: -1, msg: "正在应用同步改动，处理或取消恢复结束后可继续编辑" });
+            return;
+        }
+        cb({ code: 0, msg: "", data: {} });
+    };
+
+    const probe = await probeSettingsAnchor(validSettings);
+    assert.equal(probe.status, "syncing", "同步锁必须归类为 syncing，而不是 unknown");
+    assert.match(probe.message ?? "", /同步/);
+});
+
 test("轨道 A：updateStrip 在名册就绪时普通笔记 O(1) 短路退出，零 SQL 探测", async () => {
     setKnownContactDocIds(["20261006000000-user0001"]);
     assert.equal(isRosterReady(), true);

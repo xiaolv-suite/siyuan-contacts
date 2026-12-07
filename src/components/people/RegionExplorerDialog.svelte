@@ -35,6 +35,9 @@
         onClose,
         onOpenDoc,
         onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
+        amapEnabled = false,
     }: {
         contacts: readonly ContactSummary[];
         notebookId?: string;
@@ -50,6 +53,9 @@
         onClose: () => void;
         onOpenDoc?: (docId: string) => void;
         onSaveLocations?: (docId: string, locations: import("../../domain/china-regions").ContactLocations) => Promise<void>;
+        onLoadChannels?: (docId: string) => Promise<import("../../domain/person-channels").ContactChannel[]>;
+        onSaveChannels?: (docId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
+        amapEnabled?: boolean;
     } = $props();
 
     let alive = true;
@@ -358,6 +364,9 @@
             notebookId={notebookId ?? ""}
             initialCity={selectedCity && selectedCity !== "未知" ? selectedCity : initialCity}
             {onSaveLocations}
+            {onLoadChannels}
+            {onSaveChannels}
+            {amapEnabled}
             onShowCityList={() => (explorerMode = "list")}
             {onOpenDetail}
             onOpenDoc={onOpenDoc}

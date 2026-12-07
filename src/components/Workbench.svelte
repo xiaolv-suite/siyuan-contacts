@@ -32,6 +32,8 @@
     import { createPreferenceRequests, savePreferenceChanges } from "../services/preferences";
     import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
     import type { ContactSummary } from "../domain/person";
+    import { upsertAddressChannel } from "../domain/person-channels";
+    import { channelPreciseCoords } from "../domain/amap-search";
     import type { ContactsPluginFacade, WorkbenchView } from "../types";
     import { OrganizationProfileConflictError } from "../data/organization-profiles";
     import { normalizeOrganizationProfileDraft } from "../domain/organization-profile";
@@ -969,6 +971,8 @@
                         if (groups.join("|") !== peopleGroups.join("|")) peopleGroups = groups;
                     }}
                     onSaveLocations={facade.savePersonLocations ? (docId, locations) => facade.savePersonLocations!(docId, locations) : undefined}
+                    onLoadChannels={facade.loadPersonChannels ? (docId) => facade.loadPersonChannels!(docId) : undefined}
+                    onSaveChannels={facade.savePersonChannels ? (docId, channels) => facade.savePersonChannels!(docId, channels) : undefined}
                     onPreferencesChange={savePreferences}
                     {onOpenPersonDoc}
                     onOpenGraphPerson={openGraphPerson}
@@ -1053,6 +1057,15 @@
                         }
                         if (details.locations && (details.locations.resident || details.locations.hometown) && facade.savePersonLocations) {
                             await facade.savePersonLocations(person.docId, details.locations);
+                        }
+                        if (details.address?.trim() && facade.loadPersonChannels && facade.savePersonChannels) {
+                            const currentChannels = await facade.loadPersonChannels(person.docId);
+                            const resident = details.locations?.resident;
+                            await facade.savePersonChannels(person.docId, upsertAddressChannel(
+                                currentChannels,
+                                details.address,
+                                resident ? channelPreciseCoords(resident, details.address) : null,
+                            ));
                         }
                         if (details.lightweightOrgs && details.lightweightOrgs.length > 0 && facade.savePersonLightweightOrgs) {
                             await facade.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);

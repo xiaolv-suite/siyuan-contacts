@@ -28,6 +28,8 @@ export interface ContactExtendedDraft {
     aliases: string;
     relationshipLabels: string;
     note: string;
+    /** Phase 2B：新建时直录的详细地址，写入同一条 address 渠道（与详情页同源）。 */
+    address?: string;
     locations?: ContactLocations;
     lightweightOrgs?: LightweightAffiliation[];
 }

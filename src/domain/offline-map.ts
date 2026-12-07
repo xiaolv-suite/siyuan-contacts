@@ -12,8 +12,10 @@ import type { ContactSummary } from "./person.ts";
 import {
     formatContactLocation,
     normalizeChinaCityName,
+    normalizePreciseCoords,
     parseChinaRegionFromText,
     resolveChinaCity,
+    type ContactLocation,
     type ContactLocations,
     type MapAddressRole,
 } from "./china-regions.ts";
@@ -79,6 +81,20 @@ export interface MapPersonAnchor {
     isHometownOnly: boolean;
     overdueDays?: number;
     isOverdue: boolean;
+}
+
+/** 单人导航目标：详细地址/精确坐标优先，仅省市区时标记 needsDetail。 */
+export interface PersonNavigationTarget {
+    address: string;
+    lng?: number;
+    lat?: number;
+    hasDetail: boolean;
+    role: MapAddressRole;
+    roleLabel: string;
+    /** 同源地址渠道 id（若有），保存时按该渠道写回 */
+    channelId?: string;
+    /** 目标地址所属城市（用于高德搜索限域；未知则空） */
+    city?: string;
 }
 
 export interface MapCityCluster {
@@ -294,24 +310,40 @@ export function extractPersonRoleLocations(
 ): PersonRoleLocation[] {
     const proj = dataset.projection ?? DEFAULT_CHINA_PROJECTION;
     const byRole = new Map<MapAddressRole, PersonRoleLocation>();
-    const put = (role: MapAddressRole, text: string | undefined, isStarred = false) => {
+    const put = (
+        role: MapAddressRole,
+        text: string | undefined,
+        isStarred = false,
+        precise?: { lng: number; lat: number },
+    ) => {
         if (!text || !text.trim()) return;
         const geo = resolveCityGeo(text, dataset);
         if (!geo) return;
+        const preciseGeo = precise ? { ...geo, lng: precise.lng, lat: precise.lat } : geo;
         const existing = byRole.get(role);
         if (!existing || (isStarred && !existing.isStarred)) {
-            byRole.set(role, makeRoleLocation(role, geo, text.trim(), proj, isStarred));
+            // 默认只落到城市名，避免把街道门牌写入地图数据层；结构化地址随后用更细的安全展示覆盖。
+            byRole.set(role, makeRoleLocation(role, preciseGeo, geo.city || geo.province, proj, isStarred));
         }
+    };
+
+    // 离线地图绝不展示街道门牌：有结构化省市区时只显示到区，仅有自由文本时回退到解析出的城市。
+    const safeDisplay = (loc: ContactLocation, fallbackText: string): string => {
+        const structured = formatContactLocation(loc);
+        if (!structured) return fallbackText;
+        if (!loc.rawText || structured !== loc.rawText) return structured;
+        return "";
     };
 
     const manualPrimaryRole = person.locations?.mapPrimaryRole;
 
-    // 1. 结构化 locations.resident & locations.hometown
+    // 1. 结构化 locations.resident & locations.hometown（有精确坐标时优先投影）
     if (person.locations?.resident) {
         const res = person.locations.resident;
         const resQuery = res.cityCode || res.cityName || res.rawText;
-        const resDisplay = formatContactLocation(res) || res.rawText || "";
-        put("home", resQuery, manualPrimaryRole === "home");
+        const resDisplay = safeDisplay(res, "") || res.cityName || res.provinceName || resolveCityGeo(resQuery ?? "", dataset)?.city || "";
+        const resPrecise = normalizePreciseCoords(res.lng, res.lat) ?? undefined;
+        put("home", resQuery, manualPrimaryRole === "home", resPrecise);
         const homeLoc = byRole.get("home");
         if (homeLoc && resDisplay) {
             homeLoc.sourceText = resDisplay;
@@ -320,8 +352,9 @@ export function extractPersonRoleLocations(
     if (person.locations?.hometown) {
         const ht = person.locations.hometown;
         const htQuery = ht.cityCode || ht.cityName || ht.rawText;
-        const htDisplay = formatContactLocation(ht) || ht.rawText || "";
-        put("hometown", htQuery, manualPrimaryRole === "hometown");
+        const htDisplay = safeDisplay(ht, "") || ht.cityName || ht.provinceName || resolveCityGeo(htQuery ?? "", dataset)?.city || "";
+        const htPrecise = normalizePreciseCoords(ht.lng, ht.lat) ?? undefined;
+        put("hometown", htQuery, manualPrimaryRole === "hometown", htPrecise);
         const htLoc = byRole.get("hometown");
         if (htLoc && htDisplay) {
             htLoc.sourceText = htDisplay;
@@ -592,4 +625,135 @@ export function buildAmapNavigationUri(cityName: string, lng?: number, lat?: num
         return `https://uri.amap.com/marker?position=${lng.toFixed(6)},${lat.toFixed(6)}&name=${encodeURIComponent(cleanName)}`;
     }
     return `https://uri.amap.com/search?keyword=${encodeURIComponent(cleanName)}`;
+}
+
+function normalizeNavText(value: string | undefined | null): string {
+    return String(value ?? "").replace(/\s+/g, "");
+}
+
+/** 判断一段地址是否只是城市/省市区级别（不含街道门牌或地点名）。 */
+function isRegionOnlyAddress(
+    address: string,
+    loc: PersonRoleLocation | undefined,
+    structured: { provinceName?: string; cityName?: string; districtName?: string } | undefined,
+): boolean {
+    const target = normalizeNavText(address);
+    if (!target) return true;
+    const parsed = parseChinaRegionFromText(address);
+    const province = structured?.provinceName ?? parsed?.provinceName ?? loc?.province ?? "";
+    const city = structured?.cityName ?? parsed?.cityName ?? loc?.city ?? "";
+    const district = structured?.districtName ?? parsed?.districtName ?? "";
+    const regionTexts = new Set(
+        [
+            province,
+            city,
+            district,
+            `${province}${city}`,
+            `${province}${city}${district}`,
+            loc?.city,
+            loc?.province,
+            loc?.sourceText,
+            loc ? `${loc.province}${loc.city}` : "",
+        ].map((value) => normalizeNavText(value)).filter(Boolean),
+    );
+    return regionTexts.has(target);
+}
+
+const NAV_ROLE_LABEL: Record<MapAddressRole, string> = {
+    work: "工作",
+    home: "常住",
+    school: "学校",
+    hometown: "籍贯",
+};
+
+export const NAV_ROLE_CHANNEL_LABEL: Record<MapAddressRole, string> = {
+    work: "公司地址",
+    home: "家庭住址",
+    school: "学校地址",
+    hometown: "籍贯地址",
+};
+
+function navRolePattern(role: MapAddressRole): RegExp {
+    if (role === "work") return WORK_LABEL_RE;
+    if (role === "school") return SCHOOL_LABEL_RE;
+    if (role === "hometown") return HOMETOWN_LABEL_RE;
+    return HOME_LABEL_RE;
+}
+
+/** 匹配非 home 角色（工作/学校/籍贯）的地址渠道标签，用于避免 home 误用主地址渠道。 */
+export function nonHomeAddressChannelPattern(): RegExp {
+    return new RegExp(`${WORK_LABEL_RE.source}|${SCHOOL_LABEL_RE.source}|${HOMETOWN_LABEL_RE.source}`, "i");
+}
+
+/** 导出角色 → 地址渠道标签匹配器（导航保存按角色定位渠道）。 */
+export function addressChannelPatternForRole(role: MapAddressRole): RegExp {
+    return navRolePattern(role);
+}
+
+/**
+ * 解析某位联系人在当前视角下的单人导航目标：
+ * - 按 role 建立同源候选集：同角色的 address 渠道优先，其次同角色 structured 原文；
+ * - 地址文本与经纬度必须来自同一来源；角色缺失时绝不用 anchor.primary 的城市/坐标兜底；
+ * - 结构化详细 rawText（即使无坐标）也算 hasDetail；
+ * - 仅省市区/城市中心时 `hasDetail=false`，由 UI 弹窗询问补充详细地址。
+ */
+export function resolvePersonNavigationTarget(
+    anchor: MapPersonAnchor,
+    perspective: MapPerspective,
+): PersonNavigationTarget | null {
+    if (!anchor) return null;
+    const role: MapAddressRole = perspective === "smart" ? anchor.primary.role : perspective;
+    const loc = anchor.allLocations.find((item) => item.role === role);
+    const person = anchor.person;
+    const channels = (person.channels ?? []).filter((channel) => channel.type === "address" && channel.value.trim());
+    const pattern = navRolePattern(role);
+    const roleChannel = channels.find((channel) => pattern.test(channel.label || ""))
+        ?? channels.find((channel) => pattern.test(channel.value))
+        ?? (role === "home" ? channels.find((channel) => channel.isPrimary && !nonHomeAddressChannelPattern().test(channel.label || "")) : undefined);
+    const structured = role === "hometown" ? person.locations?.hometown : role === "home" ? person.locations?.resident : undefined;
+
+    const channelAddress = roleChannel?.value?.trim() ?? "";
+    const structuredAddress = structured?.rawText?.trim() ?? "";
+    const legacyAddress = role === "home" && !channelAddress && !structuredAddress ? (person.address?.trim() ?? "") : "";
+    const channelCoords = normalizePreciseCoords(roleChannel?.lng, roleChannel?.lat);
+    const structuredCoords = normalizePreciseCoords(structured?.lng, structured?.lat);
+
+    // 先分别判定两类来源是否详细，避免城市级渠道遮蔽同角色 structured 的详细地址/坐标。
+    const channelDetailed = Boolean(channelCoords) || (Boolean(channelAddress) && !isRegionOnlyAddress(channelAddress, loc, structured));
+    const structuredDetailed = Boolean(structuredCoords) || (Boolean(structuredAddress) && !isRegionOnlyAddress(structuredAddress, loc, structured));
+    const legacyDetailed = Boolean(legacyAddress) && !isRegionOnlyAddress(legacyAddress, loc, structured);
+
+    let address = "";
+    let precise: { lng: number; lat: number } | null = null;
+    let sourceChannel: typeof roleChannel | undefined;
+    if (channelDetailed) {
+        address = channelAddress;
+        precise = channelCoords;
+        sourceChannel = roleChannel;
+    } else if (structuredDetailed) {
+        address = structuredAddress;
+        precise = structuredCoords;
+    } else if (legacyDetailed) {
+        address = legacyAddress;
+    } else {
+        // 两者都仅区域级（或无来源）：沿用渠道/结构化城市文本，坐标为空，进入补充弹窗。
+        address = channelAddress || structuredAddress || legacyAddress || loc?.sourceText?.trim() || loc?.city || "";
+        sourceChannel = channelAddress ? roleChannel : undefined;
+    }
+
+    const hasDetail = channelDetailed || structuredDetailed || legacyDetailed;
+    const city = loc?.city
+        || resolveChinaCity(address)?.cityName
+        || structured?.cityName
+        || parseChinaRegionFromText(address)?.cityName
+        || "";
+    return {
+        address,
+        ...(precise ? { lng: precise.lng, lat: precise.lat } : {}),
+        hasDetail,
+        role,
+        roleLabel: NAV_ROLE_LABEL[role],
+        ...(sourceChannel ? { channelId: sourceChannel.id } : {}),
+        ...(city ? { city } : {}),
+    };
 }

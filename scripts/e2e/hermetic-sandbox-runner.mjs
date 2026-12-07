@@ -15,28 +15,45 @@ import { createServer } from "node:net";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const ENV_SHARED_SANDBOX = process.env.XIAOLV_E2E_SHARED_SANDBOX;
-const DEFAULT_SHARED_SANDBOX = path.resolve(
-    import.meta.dirname,
-    "..",
-    "..",
-    "..",
-    "..",
-    "scripts",
-    "e2e",
-    "shared",
-    "hermetic-sandbox.mjs",
-);
-const FALLBACK_SHARED_SANDBOX = path.join(process.env.XIAOLV_E2E_ROOT || "D:\\思源插件", "scripts", "e2e", "shared", "hermetic-sandbox.mjs");
-const SHARED_SANDBOX_PATH = ENV_SHARED_SANDBOX
-    ? path.resolve(ENV_SHARED_SANDBOX)
-    : (fs.existsSync(DEFAULT_SHARED_SANDBOX) ? DEFAULT_SHARED_SANDBOX : FALLBACK_SHARED_SANDBOX);
-
+const SHARED_SANDBOX_CANDIDATES = [
+    process.env.XIAOLV_E2E_SHARED_SANDBOX,
+    process.env.XIAOLV_E2E_ROOT
+        ? path.join(process.env.XIAOLV_E2E_ROOT, "scripts", "e2e", "shared", "hermetic-sandbox.mjs")
+        : null,
+    path.join("D:\\思源插件", "scripts", "e2e", "shared", "hermetic-sandbox.mjs"),
+].filter(Boolean).map((candidate) => path.resolve(candidate));
+const SHARED_SANDBOX_PATH = SHARED_SANDBOX_CANDIDATES.find((candidate) => fs.existsSync(candidate))
+    || SHARED_SANDBOX_CANDIDATES[0];
 export async function loadSharedSandbox(sharedPath = SHARED_SANDBOX_PATH) {
     if (!fs.existsSync(sharedPath)) {
         throw new Error(`[SANDBOX-MISSING] Wave 0-B shared hermetic-sandbox.mjs not found: ${sharedPath}`);
     }
     return await import(pathToFileURL(sharedPath).href);
+}
+
+function createExternalSandboxRun({ shared, workspacePath, runId, port }) {
+    if (!workspacePath || !path.isAbsolute(workspacePath) || !fs.existsSync(workspacePath)) {
+        throw new Error("[SANDBOX-INJECTION-FAIL-CLOSED] External workspace must be an existing absolute directory");
+    }
+    const canonical = fs.realpathSync(workspacePath);
+    if (canonical.toLowerCase() !== path.resolve(workspacePath).toLowerCase()) {
+        throw new Error("[SANDBOX-INJECTION-FAIL-CLOSED] External workspace resolves through a reparse point");
+    }
+    const markerPath = path.join(canonical, ".xiaolv-sandbox.json");
+    if (!fs.existsSync(markerPath) || fs.lstatSync(markerPath).isSymbolicLink()) {
+        throw new Error("[SANDBOX-INJECTION-FAIL-CLOSED] Missing shared sandbox marker");
+    }
+    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
+    if (marker.marker !== "xiaolv-wave0-sandbox" || marker.runId !== runId || Number(marker.port) !== Number(port) ||
+        String(marker.canonicalRealpath).toLowerCase() !== canonical.toLowerCase()) {
+        throw new Error("[SANDBOX-INJECTION-FAIL-CLOSED] Shared sandbox marker mismatch");
+    }
+    shared.assertValidPort(Number(port));
+    const homeDir = path.join(canonical, ".xiaolv-e2e-home");
+    const tmpDir = path.join(canonical, ".xiaolv-e2e-tmp");
+    const browserProfileDir = path.join(canonical, ".xiaolv-e2e-browser-profile");
+    for (const dir of [homeDir, tmpDir, browserProfileDir]) fs.mkdirSync(dir, { recursive: true });
+    return { runId, port: Number(port), runDir: canonical, canonicalRealpath: canonical, wsDir: canonical, homeDir, tmpDir, browserProfileDir, baseURL: `http://127.0.0.1:${port}`, external: true };
 }
 
 function isPortBindable(port) {
@@ -213,7 +230,7 @@ export function performEmergencyCleanup({
     );
 
     if (!browserStateUncertain) {
-        return shared.emergencyCleanupSandbox({ run, spawned, browserEntries, releaseWaitMs });
+        return shared.emergencyCleanupSandbox({ run: run.external ? { ...run, runDir: "" } : run, spawned, browserEntries, releaseWaitMs });
     }
 
     const markerFallback = spawned ? (spawned.expectedMarker || readSandboxMarkerSafe(run)) : null;
@@ -239,6 +256,7 @@ export function performEmergencyCleanup({
 
 export async function runInVerifiedHermeticSandbox({
     port,
+    workspacePath = "",
     runId = `lvct-${Date.now()}-${process.pid}`,
     runsRoot,
     timeoutMs = 60000,
@@ -254,11 +272,13 @@ export async function runInVerifiedHermeticSandbox({
     shared.assertValidPort(chosenPort);
 
     const hostBefore = shared.captureHostConfigHashes();
-    const run = shared.createSandboxRun({
-        ...(runsRoot ? { runsRoot } : {}),
-        runId,
-        port: chosenPort,
-    });
+    const run = workspacePath
+        ? createExternalSandboxRun({ shared, workspacePath, runId, port: chosenPort })
+        : shared.createSandboxRun({
+            ...(runsRoot ? { runsRoot } : {}),
+            runId,
+            port: chosenPort,
+        });
 
     let spawned = null;
     let kernel = null;
@@ -327,13 +347,15 @@ export async function runInVerifiedHermeticSandbox({
             await prepareWorkspace(run);
         }
 
-        kernel = await shared.startIsolatedKernel({
-            run,
-            timeoutMs,
-            onSpawn: (info) => {
-                spawned = info;
-            },
-        });
+        if (!run.external) {
+            kernel = await shared.startIsolatedKernel({
+                run,
+                timeoutMs,
+                onSpawn: (info) => {
+                    spawned = info;
+                },
+            });
+        }
 
         const markBrowserLaunchStarted = () => {
             browserLaunchStarted = true;
@@ -451,7 +473,9 @@ export async function runInVerifiedHermeticSandbox({
 
         let kernelCleared = false;
         const kernelHandle = kernel || spawned;
-        if (!kernelHandle) {
+        if (run.external) {
+            kernelCleared = true;
+        } else if (!kernelHandle) {
             kernelCleared = true;
         } else {
             let stopInfo = {
@@ -528,7 +552,7 @@ export async function runInVerifiedHermeticSandbox({
 
         if (browsersCleared && kernelCleared) {
             try {
-                dirDeleted = shared.safeDeleteSandboxRun(run);
+                dirDeleted = run.external ? true : shared.safeDeleteSandboxRun(run);
             } catch (e) {
                 dirDeleted = false;
                 cleanupErrors.push(e);

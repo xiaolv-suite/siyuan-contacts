@@ -194,6 +194,8 @@ export interface ViewPreferences {
     readonly privacyShieldEnabled: boolean;
     /** 是否将联系人生日与纪念日主动推送到小驴打卡（能力探测 + 幂等） */
     readonly syncOccasionsToCheckin: boolean;
+    /** Phase 2B：是否启用高德地址搜索补全与精准选点（默认彻底关闭，关闭时零外网请求） */
+    readonly amapAddressSearchEnabled: boolean;
 }
 
 export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
@@ -227,6 +229,7 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     themeScheme: "cognac",
     privacyShieldEnabled: false,
     syncOccasionsToCheckin: true,
+    amapAddressSearchEnabled: false,
 };
 
 /** 设置页数字输入的保存前校验：必须是 0–365 的整数。 */
@@ -334,6 +337,8 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
         themeScheme: isThemeScheme(record.themeScheme) ? record.themeScheme : DEFAULT_VIEW_PREFERENCES.themeScheme,
         privacyShieldEnabled: typeof record.privacyShieldEnabled === "boolean" ? record.privacyShieldEnabled : DEFAULT_VIEW_PREFERENCES.privacyShieldEnabled,
         syncOccasionsToCheckin: typeof record.syncOccasionsToCheckin === "boolean" ? record.syncOccasionsToCheckin : DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin,
+        // Phase 2B 安全默认：缺字段/脏值一律视为关闭；Key 存设备本地 localStorage，不进入偏好文件。
+        amapAddressSearchEnabled: record.amapAddressSearchEnabled === true,
     };
 }
 

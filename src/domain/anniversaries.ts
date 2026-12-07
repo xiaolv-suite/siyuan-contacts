@@ -4,12 +4,36 @@
  * 纯函数：无 DOM、无 IO，node --test 直接可测。
  */
 
-import { lunarToSolar, solarToLunar, formatLunar } from "./lunar.ts";
+import { lunarToSolar, solarToLunar, formatLunar, lunarLeapMonth } from "./lunar.ts";
 import { isValidDateKey } from "./date-key.ts";
 import { StoreIntegrityError } from "./store-integrity.ts";
 
 export const ANNIVERSARY_STORE_VERSION = 1;
 export const MAX_ANNIVERSARIES_PER_PERSON = 20;
+/** 新纪念日默认多档提前筹备：30 / 14 / 7 / 1 天。 */
+export const DEFAULT_ANNIVERSARY_REMIND_OFFSETS: readonly number[] = [30, 14, 7, 1];
+export const MAX_ANNIVERSARY_REMIND_OFFSETS = 8;
+
+/** 归一化多档偏移：整数 0~365、去重、降序、最多 8 档。 */
+export function normalizeRemindOffsets(raw: unknown): number[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const set = new Set<number>();
+    for (const value of raw) {
+        if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 365) continue;
+        set.add(value);
+    }
+    return set.size > 0 ? [...set].sort((a, b) => b - a).slice(0, MAX_ANNIVERSARY_REMIND_OFFSETS) : undefined;
+}
+
+/** 读取纪念日的提醒档位：优先 remindOffsets，其次旧 remindDaysBefore，最后默认 [30,14,7,1]。 */
+export function anniversaryRemindOffsets(item: Pick<AnniversaryItem, "remindOffsets" | "remindDaysBefore">): number[] {
+    const offsets = normalizeRemindOffsets(item.remindOffsets);
+    if (offsets && offsets.length > 0) return offsets;
+    if (typeof item.remindDaysBefore === "number" && Number.isInteger(item.remindDaysBefore) && item.remindDaysBefore >= 0) {
+        return [item.remindDaysBefore];
+    }
+    return [...DEFAULT_ANNIVERSARY_REMIND_OFFSETS];
+}
 
 export type AnniversaryCategory = "wedding" | "acquaintance" | "work" | "memorial" | "other";
 
@@ -44,8 +68,12 @@ export interface AnniversaryItem {
     date: string;
     /** 是否按农历计算 */
     isLunar: boolean;
-    /** 提前提醒天数（默认 7 天，0~30 天） */
+    /** 农历纪念日是否为闰月（仅 isLunar=true 时生效） */
+    lunarLeap?: boolean;
+    /** 提前提醒天数（兼容旧字段，默认 7 天，0~30 天） */
     remindDaysBefore?: number;
+    /** 多档提前筹备偏移（如 [30,14,7,1]）；缺省时回退 remindDaysBefore / 7 天 */
+    remindOffsets?: number[];
     /** 是否关闭提醒（不再提醒/免打扰） */
     remindDisabled?: boolean;
     /** 备注说明 */
@@ -107,8 +135,9 @@ export function validateAnniversary(item: Partial<AnniversaryItem>): string[] {
             errors.push("发生日期必须是有效的 YYYY-MM-DD 格式");
         } else if (item.isLunar) {
             const checkYear = year > 0 ? year : 2000;
-            if (day > 30 || (!lunarToSolar(checkYear, month, day) && !lunarToSolar(checkYear, month, Math.min(day, 29)))) {
-                errors.push("农历发生日期不是有效日期");
+            const leap = item.lunarLeap === true;
+            if (day > 30 || (!lunarToSolar(checkYear, month, day, leap) && !lunarToSolar(checkYear, month, Math.min(day, 29), leap))) {
+                errors.push("农历发生日期不是有效日期或该年不存在该闰月");
             }
         } else if (year > 0 && !isValidDateKey(item.date)) {
             errors.push("发生日期必须是有效的 YYYY-MM-DD 格式");
@@ -118,6 +147,15 @@ export function validateAnniversary(item: Partial<AnniversaryItem>): string[] {
     if (item.remindDaysBefore !== undefined) {
         if (!Number.isInteger(item.remindDaysBefore) || item.remindDaysBefore < 0 || item.remindDaysBefore > 30) {
             errors.push("提前提醒天数必须为 0 到 30 天之间的整数");
+        }
+    }
+
+    if (item.remindOffsets !== undefined) {
+        const normalized = normalizeRemindOffsets(item.remindOffsets);
+        if (!Array.isArray(item.remindOffsets) || (item.remindOffsets.length > 0 && normalized?.length !== item.remindOffsets.length)) {
+            errors.push("提前筹备档位必须是 0 到 365 之间的整数且不重复");
+        } else if (item.remindOffsets.length > MAX_ANNIVERSARY_REMIND_OFFSETS) {
+            errors.push(`提前筹备档位最多 ${MAX_ANNIVERSARY_REMIND_OFFSETS} 个`);
         }
     }
 
@@ -145,12 +183,18 @@ function daysBetween(from: Date, to: Date): number {
     return Math.round((to.getTime() - from.getTime()) / 86400000);
 }
 
-function lunarOccurrenceIn(lunarYear: number, month: number, day: number): Date | undefined {
-    const direct = lunarToSolar(lunarYear, month, day);
+function lunarOccurrenceIn(lunarYear: number, month: number, day: number, leap = false): Date | undefined {
+    const effectiveLeap = leap && lunarLeapMonth(lunarYear) === month;
+    const direct = lunarToSolar(lunarYear, month, day, effectiveLeap);
     if (direct) return direct;
     if (day === 30) {
-        const adjusted = lunarToSolar(lunarYear, month, 29);
+        const adjusted = lunarToSolar(lunarYear, month, 29, effectiveLeap);
         if (adjusted) return adjusted;
+    }
+    if (effectiveLeap) {
+        const fallback = lunarToSolar(lunarYear, month, day, false);
+        if (fallback) return fallback;
+        if (day === 30) return lunarToSolar(lunarYear, month, 29, false);
     }
     return undefined;
 }
@@ -183,8 +227,9 @@ export function nextAnniversary(item: AnniversaryItem, now: Date = new Date()): 
         };
     }
 
+    const leap = item.lunarLeap === true;
     const checkYear = rawYear > 0 ? rawYear : 2000;
-    if (!lunarToSolar(checkYear, rawMonth, rawDay) && !lunarToSolar(checkYear, rawMonth, Math.min(rawDay, 29))) {
+    if (!lunarToSolar(checkYear, rawMonth, rawDay, leap) && !lunarToSolar(checkYear, rawMonth, Math.min(rawDay, 29), leap)) {
         return undefined;
     }
 
@@ -192,19 +237,21 @@ export function nextAnniversary(item: AnniversaryItem, now: Date = new Date()): 
     if (!todayLunar) return undefined;
 
     let targetYear = todayLunar.year;
-    let target = lunarOccurrenceIn(targetYear, rawMonth, rawDay);
+    let target = lunarOccurrenceIn(targetYear, rawMonth, rawDay, leap);
     if (!target || daysBetween(today, target) < 0) {
         targetYear += 1;
-        target = lunarOccurrenceIn(targetYear, rawMonth, rawDay);
+        target = lunarOccurrenceIn(targetYear, rawMonth, rawDay, leap);
     }
     if (!target) return undefined;
 
     const diffYears = rawYear > 0 ? targetYear - rawYear : undefined;
+    // 目标农历年没有该闰月时，lunarOccurrenceIn 已按平月回退；展示层必须同步去掉「闰」标记。
+    const targetLeap = leap && lunarLeapMonth(targetYear) === rawMonth;
     const label = formatLunar({
         year: targetYear,
         month: rawMonth,
         day: rawDay,
-        leap: false,
+        leap: targetLeap,
     });
 
     return {
@@ -227,7 +274,8 @@ export function upcomingAnniversaries(
         if (item.remindDisabled) continue;
         const projection = nextAnniversary(item, now);
         if (!projection) continue;
-        const maxDays = item.remindDaysBefore ?? windowDays;
+        const offsets = anniversaryRemindOffsets(item);
+        const maxDays = Math.max(windowDays, ...offsets);
         if (projection.daysUntil >= 0 && projection.daysUntil <= maxDays) {
             results.push(projection);
         }
@@ -337,7 +385,11 @@ export function normalizeAnniversaryStore(raw: unknown): AnniversaryStore {
                 category: candidate.category!,
                 date: candidate.date!,
                 isLunar: Boolean(candidate.isLunar),
+                ...(candidate.isLunar && candidate.lunarLeap === true ? { lunarLeap: true } : {}),
                 remindDaysBefore: candidate.remindDaysBefore ?? 7,
+                ...(normalizeRemindOffsets(candidate.remindOffsets)
+                    ? { remindOffsets: normalizeRemindOffsets(candidate.remindOffsets)! }
+                    : {}),
                 remindDisabled: Boolean(candidate.remindDisabled),
                 note: candidate.note?.trim() || undefined,
                 createdAt: Number.isFinite(candidate.createdAt) ? candidate.createdAt! : Date.now(),

@@ -9,7 +9,11 @@
         buildAmapNavigationUri,
         buildOfflineMapClusters,
         buildPersonTrajectory,
+        addressChannelPatternForRole,
+        nonHomeAddressChannelPattern,
+        NAV_ROLE_CHANNEL_LABEL,
         provincePolygonPath,
+        resolvePersonNavigationTarget,
         ROLE_LABELS,
         toggleMapPrimaryRole,
         type MapAddressRole,
@@ -18,7 +22,12 @@
         type MapPerspective,
         type OfflineMapDataset,
     } from "../../domain/offline-map";
-    import type { ContactLocations } from "../../domain/china-regions";
+    import { buildAmapAddressUri } from "../../domain/amap-uri";
+    import { applyAmapTipToLocation, buildNavigationContactLocation, channelPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
+    import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
+    import { upsertAddressChannelMatching, type ContactChannel } from "../../domain/person-channels";
+    import LvctDialog from "../LvctDialog.svelte";
+    import AmapAddressAssist from "./AmapAddressAssist.svelte";
     import { findNearbyOrSameProvinceCities, generateTripPlanMarkdown } from "../../domain/region";
     import { extractCityOrganizations } from "../../domain/city-topic";
     import { createTripItineraryDoc, syncCityTopicDocument } from "../../services/city-topic";
@@ -55,6 +64,9 @@
         onOpenDoc,
         onFilterCity,
         onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
+        amapEnabled = false,
         onShowCityList,
     }: {
         contacts: readonly ContactSummary[];
@@ -70,6 +82,11 @@
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
         /** 保存「地图主位置」手动星标（未提供时隐藏该控件，地图保持只读） */
         onSaveLocations?: (docId: string, locations: ContactLocations) => Promise<void>;
+        /** Phase 2B：为联系人补充详细地址时读写档案地址渠道 */
+        onLoadChannels?: (docId: string) => Promise<ContactChannel[]>;
+        onSaveChannels?: (docId: string, channels: ContactChannel[]) => Promise<void>;
+        /** 全局是否启用高德地址搜索（Key 仍由 Assist 从本机 localStorage 读取） */
+        amapEnabled?: boolean;
         /** 地图数据加载失败时的列表兜底入口（未提供时仅保留重试） */
         onShowCityList?: () => void;
     } = $props();
@@ -111,14 +128,27 @@
     let optimisticLocationsByDocId = $state<Record<string, ContactLocations>>({});
     let lastContactsRef: readonly ContactSummary[] | null = null;
 
+    // 单人导航：同城多人先选人；无详细地址时弹窗补充并写回
+    let navHint = $state("");
+    let navDialogEntry = $state<MapPersonAnchor | null>(null);
+    let navDialogAddress = $state("");
+    let navDialogPickedLocation = $state<ContactLocation | undefined>(undefined);
+    let navDialogRole = $state<MapAddressRole>("home");
+    let navDialogChannelId = $state("");
+    let navDialogCity = $state("");
+    let navDialogSaving = $state(false);
+    let navDialogError = $state("");
+    let navDialogToken = 0;
+    let optimisticNavigationByDocId = $state<Record<string, { address: string; lng?: number; lat?: number; role: MapAddressRole; city?: string; channelId?: string }>>({});
+
     $effect(() => {
         const snapshot = contacts;
         if (lastContactsRef === snapshot) return;
         const hadPrevious = lastContactsRef !== null;
         lastContactsRef = snapshot;
-        if (!hadPrevious || Object.keys(optimisticLocationsByDocId).length === 0) return;
-        // 父级 roster 刷新后，真实投影成为唯一事实源；清掉乐观覆盖
-        optimisticLocationsByDocId = {};
+        if (!hadPrevious) return;
+        if (Object.keys(optimisticLocationsByDocId).length > 0) optimisticLocationsByDocId = {};
+        if (Object.keys(optimisticNavigationByDocId).length > 0) optimisticNavigationByDocId = {};
     });
 
     function effectiveLocationsFor(entry: MapPersonAnchor): ContactLocations | undefined {
@@ -241,6 +271,8 @@
         selectedCityName = cluster.city;
         showUnlocated = false;
         actionError = "";
+        navHint = "";
+        closeNavigationDialog();
         lastTripDocId = "";
         lastCityDocId = "";
         if (activeAnchor && activeAnchor.primary.cityCode !== cluster.cityCode) {
@@ -427,12 +459,182 @@
         }
     }
 
-    function openAmapNavigation() {
-        if (!activeCluster) return;
-        const uri = buildAmapNavigationUri(activeCluster.city, activeCluster.lng, activeCluster.lat);
-        if (typeof window !== "undefined") {
-            window.open(uri, "_blank", "noopener,noreferrer");
+    function openExternalUri(uri: string): void {
+        if (!uri || typeof window === "undefined") return;
+        window.open(uri, "_blank", "noopener,noreferrer");
+    }
+
+    function navigationTargetFor(entry: MapPersonAnchor) {
+        const override = optimisticNavigationByDocId[entry.person.docId];
+        if (override) {
+            return {
+                address: override.address,
+                lng: override.lng,
+                lat: override.lat,
+                hasDetail: true,
+                role: override.role,
+                roleLabel: ROLE_LABELS[override.role],
+                ...(override.channelId ? { channelId: override.channelId } : {}),
+                ...(override.city ? { city: override.city } : {}),
+            };
         }
+        const person = { ...entry.person, locations: effectiveLocationsFor(entry) };
+        return resolvePersonNavigationTarget({ ...entry, person }, perspective);
+    }
+
+    function isCityOnlyNavigationText(city: string, province: string, text: string): boolean {
+        const target = text.replace(/\s+/g, "");
+        if (!target) return true;
+        const cleanProvince = province.replace(/\s+/g, "");
+        const cleanCity = city.replace(/\s+/g, "");
+        return [cleanCity, cleanProvince, `${cleanProvince}${cleanCity}`]
+            .some((value) => value && target === value);
+    }
+
+    /** 直接导航某位联系人：有详细地址/坐标立即外跳，否则打开补充弹窗。 */
+    function requestPersonNavigation(entry: MapPersonAnchor) {
+        navHint = "";
+        const target = navigationTargetFor(entry);
+        if (target?.hasDetail) {
+            openExternalUri(buildAmapAddressUri(target.address, { lng: target.lng, lat: target.lat }));
+            return;
+        }
+        const city = target?.city || entry.primary.city || "";
+        const province = entry.primary.province || "";
+        navDialogToken += 1;
+        navDialogEntry = entry;
+        navDialogRole = target?.role ?? entry.primary.role;
+        navDialogChannelId = target?.channelId ?? "";
+        navDialogCity = city;
+        navDialogAddress = target && !isCityOnlyNavigationText(city, province, target.address) ? target.address : "";
+        navDialogPickedLocation = undefined;
+        navDialogError = "";
+    }
+
+    /** 底栏高德导航：单人自动对准；多人必须先选人，绝不盲跳城市中心。 */
+    function openAmapNavigation() {
+        if (!activeCluster || activeCluster.entries.length === 0) return;
+        if (activeCluster.entries.length === 1) {
+            requestPersonNavigation(activeCluster.entries[0]);
+            return;
+        }
+        const selected = activeCluster.entries.find((entry) => entry.person.docId === selectedPersonDocId);
+        if (selected) {
+            requestPersonNavigation(selected);
+            return;
+        }
+        navHint = `同城有 ${activeCluster.entries.length} 位联系人，请先在卡片上选择要导航的人，或点卡片里的「高德导航」。`;
+    }
+
+    function selectNavigationPerson(entry: MapPersonAnchor): void {
+        selectedPersonDocId = selectedPersonDocId === entry.person.docId ? "" : entry.person.docId;
+        navHint = "";
+    }
+
+    function closeNavigationDialog(): void {
+        navDialogToken += 1;
+        navDialogEntry = null;
+        navDialogAddress = "";
+        navDialogPickedLocation = undefined;
+        navDialogChannelId = "";
+        navDialogCity = "";
+        navDialogError = "";
+        navDialogSaving = false;
+    }
+
+    function handleNavigationAddressInput(value: string): void {
+        navDialogAddress = value;
+        if (navDialogPickedLocation && value.trim() !== (navDialogPickedLocation.rawText ?? "").trim()) {
+            navDialogPickedLocation = undefined;
+        }
+    }
+
+    function handleNavigationPick(hit: AmapTipHit): void {
+        const kind = navDialogRole === "hometown" ? "hometown" : "resident";
+        const merged = applyAmapTipToLocation(undefined, hit, kind);
+        navDialogAddress = merged.rawText ?? "";
+        navDialogPickedLocation = merged;
+    }
+
+    function navigationSessionAlive(token: number, docId: string): boolean {
+        return alive && token === navDialogToken && navDialogEntry?.person.docId === docId;
+    }
+
+    /** 保存并导航：按 target.role 精准写回对应渠道/结构化位置，然后打开高德。 */
+    async function saveNavigationAddressAndOpen(): Promise<void> {
+        const entry = navDialogEntry;
+        if (!entry || navDialogSaving) return;
+        const address = navDialogAddress.trim();
+        if (!address) {
+            navDialogError = "请先填写详细地址，或选择「进入市区地图」。";
+            return;
+        }
+        if (!onLoadChannels || !onSaveChannels) {
+            navDialogError = "当前入口无法写回地址，请到人物详情页补充后再导航。";
+            return;
+        }
+        const token = navDialogToken;
+        const docId = entry.person.docId;
+        const role = navDialogRole;
+        const channelId = navDialogChannelId;
+        navDialogSaving = true;
+        navDialogError = "";
+        try {
+            const coords = channelPreciseCoords(navDialogPickedLocation, address);
+            const kind = role === "hometown" ? "hometown" : "resident";
+            const base = effectiveLocationsFor(entry) ?? {};
+            const locKey = role === "hometown" ? "hometown" : "resident";
+            let nextLocations: ContactLocations = base;
+            if (role === "home" || role === "hometown") {
+                // 纯手填无新选点时不继承旧坐标/旧区域，避免脏坐标串位。
+                const merged = buildNavigationContactLocation(address, coords, kind);
+                nextLocations = { ...base, ...(merged ? { [locKey]: merged } : {}) };
+                if (onSaveLocations) await onSaveLocations(docId, nextLocations);
+                if (!navigationSessionAlive(token, docId)) return;
+            }
+
+            const channels = await onLoadChannels(docId);
+            const rolePattern = addressChannelPatternForRole(role);
+            const nextChannels = upsertAddressChannelMatching(channels, address, coords, {
+                ...(channelId ? { channelId } : {}),
+                match: rolePattern,
+                fallbackPrimary: role === "home",
+                fallbackPrimaryExclude: nonHomeAddressChannelPattern(),
+                createLabel: NAV_ROLE_CHANNEL_LABEL[role],
+                createPrimary: role === "home" && !channels.some((channel) => channel.type === "address" && channel.isPrimary),
+            });
+            await onSaveChannels(docId, nextChannels);
+            if (!navigationSessionAlive(token, docId)) return;
+            const savedChannel = (channelId ? nextChannels.find((channel) => channel.id === channelId) : undefined)
+                ?? nextChannels.find((channel) => channel.type === "address" && channel.value === address && rolePattern.test(channel.label || ""));
+
+            optimisticLocationsByDocId = { ...optimisticLocationsByDocId, [docId]: nextLocations };
+            optimisticNavigationByDocId = {
+                ...optimisticNavigationByDocId,
+                [docId]: {
+                    address,
+                    ...(coords ? { lng: coords.lng, lat: coords.lat } : {}),
+                    role,
+                    ...(savedChannel?.id ? { channelId: savedChannel.id } : {}),
+                    ...(navDialogCity ? { city: navDialogCity } : {}),
+                },
+            };
+            closeNavigationDialog();
+            openExternalUri(buildAmapAddressUri(address, coords));
+        } catch (err) {
+            if (navigationSessionAlive(token, docId)) navDialogError = `地址保存失败：${requestErrorMessage(err)}`;
+        } finally {
+            if (navigationSessionAlive(token, docId)) navDialogSaving = false;
+        }
+    }
+
+    function openCityMapInstead(): void {
+        if (!activeCluster) return;
+        const city = activeCluster.city;
+        const lng = activeCluster.lng;
+        const lat = activeCluster.lat;
+        closeNavigationDialog();
+        openExternalUri(buildAmapNavigationUri(city, lng, lat));
     }
 
     const PERSPECTIVES: readonly { id: MapPerspective; label: string; hint: string }[] = [
@@ -802,6 +1004,14 @@
                                 </div>
                             {/if}
                             <div class="lvct-offline-map__person-actions">
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--text b3-button--small"
+                                    aria-pressed={isTrajectoryActive}
+                                    onclick={() => selectNavigationPerson(entry)}
+                                >
+                                    {isTrajectoryActive ? "已选导航" : "选中导航"}
+                                </button>
                                 {#if hasMultiCity}
                                     <button
                                         type="button"
@@ -811,6 +1021,14 @@
                                         {isTrajectoryActive ? "收起轨迹" : `跨城轨迹 (${entry.allLocations.length})`}
                                     </button>
                                 {/if}
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline b3-button--small"
+                                    onclick={() => requestPersonNavigation(entry)}
+                                    title="仅为该联系人打开高德；不包含姓名/电话"
+                                >
+                                    <Navigation size={12} strokeWidth={1.6} /> 高德导航
+                                </button>
                                 {#if onOpenDetail}
                                     <button
                                         type="button"
@@ -825,6 +1043,9 @@
 
                 {#if actionError}
                     <div class="lvct-form__error" role="alert">{actionError}</div>
+                {/if}
+                {#if navHint}
+                    <div class="lvct-offline-map__nav-hint" role="status">{navHint}</div>
                 {/if}
 
                 <div class="lvct-offline-map__drawer-actions">
@@ -862,7 +1083,7 @@
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={openAmapNavigation}
-                        title="将在新窗口打开高德；会把所选城市与坐标发送给 uri.amap.com，不包含姓名/电话"
+                        title="同城多人请先选择具体联系人；仅为所选联系人打开高德，不包含姓名/电话"
                     >
                         <Navigation size={13} strokeWidth={1.6} /> 高德导航 ↗
                     </button>
@@ -895,3 +1116,48 @@
         </aside>
     </div>
 </div>
+
+{#if navDialogEntry}
+    <LvctDialog title={`导航到 ${navDialogEntry.person.name}`} beforeClose={async () => !navDialogSaving} onClose={closeNavigationDialog}>
+        <div class="lvct-map-nav-dialog">
+            <p class="ft__smaller ft__on-surface">
+                该联系人当前「{ROLE_LABELS[navDialogRole]}」只有城市/区域信息。补充详细地址后可打开高德精确点位；仅本次发送地址，不包含姓名、电话。
+            </p>
+            <label class="lvct-form__item">
+                <span>详细地址（街道 / 门牌 / 地点名）</span>
+                <input
+                    class="b3-text-field fn__block"
+                    type="text"
+                    maxlength="200"
+                    placeholder={`例如：${navDialogCity || navDialogEntry.primary.city}市 … 路 1 号`}
+                    value={navDialogAddress}
+                    oninput={(event) => handleNavigationAddressInput(event.currentTarget.value)}
+                    disabled={navDialogSaving}
+                />
+            </label>
+            <AmapAddressAssist
+                enabled={amapEnabled}
+                city={navDialogCity}
+                disabled={navDialogSaving}
+                onPick={handleNavigationPick}
+            />
+            {#if navDialogError}
+                <p class="lvct-form__error" role="alert">{navDialogError}</p>
+            {/if}
+            <div class="lvct-map-nav-dialog__actions">
+                <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={navDialogSaving} onclick={() => void saveNavigationAddressAndOpen()}>
+                    {navDialogSaving ? "保存中…" : "保存并导航"}
+                </button>
+                <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={navDialogSaving} onclick={openCityMapInstead}>
+                    暂无详细地址，进入市区地图
+                </button>
+                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={navDialogSaving} onclick={closeNavigationDialog}>
+                    取消
+                </button>
+            </div>
+            <p class="ft__smaller ft__on-surface">
+                保存会按当前视角对应角色写回地址/坐标；取消不写任何数据、不打开外链。
+            </p>
+        </div>
+    </LvctDialog>
+{/if}

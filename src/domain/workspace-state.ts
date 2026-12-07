@@ -5,7 +5,9 @@ export type WorkspaceStateKind =
     | "settings-invalid"
     | "settings-read-failed"
     | "anchor-missing"
-    | "anchor-unknown";
+    | "anchor-unknown"
+    /** 思源正在应用同步改动：非阻断态，插件会退避自动重读。 */
+    | "syncing";
 
 export interface WorkspaceState {
     readonly kind: WorkspaceStateKind;

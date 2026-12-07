@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.7** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.7) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.8** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.8) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,12 +24,12 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.7 (2026-12-05 Archive, Activity & Maintenance Release)
+## 🚀 What's New in v2026.12.8 (2026-12-07 Archive, Activity & Maintenance Release)
 
-- **Optional Archive & Reversible Restore (topic#48)**: Trash drawer, doc-move archiving, failure rollback, duplicate-name detection, archive snapshots, and neutral location hints; restore checks duplicates before moving, and merge never moves source docs;
-- **Region Picker & ID Privacy (topic#47 / topic#45)**: Cleaned up popover listeners/resources when collapsed; external IDs now use hidden IAL with legacy comment compatibility;
-- **Collective Activity Entry (topic#49)**: Persistent activity entry on desktop and mobile, with ARIA and narrow-window ordering;
-- **Shared `lv-kit` Notice Mobile Avoidance (topic#50)**.
+- **Backlink height cap and collapse (topic#81)**: long backlinks in the person detail are capped at 200/260px with a fade and expand/collapse controls.
+- **Inline Amap navigation**: address rows provide a ≥44px action that opens Amap directly.
+- **Sync-window backoff**: high-frequency refreshes pause during writes/sync to reduce jitter and failures.
+- **Unified mobile scale (topic#75)**: controls and touch targets normalized at 390×844 with ≥44px touch targets.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

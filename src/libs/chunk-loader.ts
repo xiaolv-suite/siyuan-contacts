@@ -6,6 +6,7 @@
  * - 加载失败、超时或注册表缺失时清理脏节点并抛出明确错误，绝不静默假装为空，支持用户点击重试重新请求。
  */
 import { resolveLvAssetBase } from "./lv-notice-kit";
+import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
 
 export type ContactsChunkName = "relation-graph" | "offline-map";
 
@@ -34,6 +35,7 @@ declare global {
 }
 
 declare const __LV_VERSION__: string | undefined;
+declare const __LV_BUILD_ID__: string | undefined;
 
 const pending: Partial<Record<ContactsChunkName, Promise<ContactsChunkMount>>> = {};
 
@@ -156,8 +158,11 @@ export function loadContactsChunk<T extends ContactsChunkName>(
         return Promise.resolve(window.__lvChunks[name] as ContactsChunkModuleMap[T]);
     }
     return (pending[name] ??= (async () => {
-        const version = options.version
-            ?? (typeof __LV_VERSION__ !== "undefined" ? __LV_VERSION__ : "0.0.0");
+        const version = resolveContactsChunkVersion(
+            options.version,
+            typeof __LV_BUILD_ID__ !== "undefined" ? __LV_BUILD_ID__ : undefined,
+            typeof __LV_VERSION__ !== "undefined" ? __LV_VERSION__ : undefined,
+        );
         const timeoutMs = options.timeoutMs ?? 15000;
         const bases = options.baseCandidates ? [...options.baseCandidates] : buildContactsChunkBaseCandidates();
         const runScript = options.scriptInjector ?? injectChunkScript;

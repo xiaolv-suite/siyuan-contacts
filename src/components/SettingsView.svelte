@@ -11,7 +11,8 @@ import type { ViewPreferences } from "../domain/preferences";
     import { BRAND_AVATAR_IMAGE_MAX_LENGTH, DEFAULT_VIEW_PREFERENCES, isValidBrandAvatarImage, isValidPreferenceDays, normalizeViewPreferences, THEME_SCHEMES } from "../domain/preferences";
     import { rebasePreferenceDraft } from "../domain/preferences-concurrency";
     import { savePreferenceChanges } from "../services/preferences";
-    import { onDestroy, untrack, tick } from "svelte";
+    import { onDestroy, onMount, untrack, tick } from "svelte";
+    import { clearAmapWebServiceKey, readAmapWebServiceKey, writeAmapWebServiceKey } from "../data/amap-key-storage";
     import pluginManifest from "../../plugin.json";
     import type { FieldMapPatch, FieldRebuildPreview, SettingsRebindPreview, SettingsAnchorPatch, SettingsHealth } from "../services/settings-health";
     import type { AnchorCandidate, AnchorScanResult } from "../services/init";
@@ -465,6 +466,24 @@ import { attachDialogRootClass } from "../shared/modal-host";
     // 统一驱动三个偏好保存入口，避免没有修改时仍触发一次写入请求。
     // 这里比较的是归一化前的草稿，保存成功后会由 savePreferences 重建基线。
     let preferencesDirty = $derived(JSON.stringify(draft) !== JSON.stringify(savedDraft));
+    // Phase 2B：高德 Key 仅存设备 localStorage（不进 view-preferences.json / 云同步 / 迁移包）。
+    let amapKeyDraft = $state("");
+    let amapKeyMessage = $state("");
+    onMount(() => {
+        amapKeyDraft = readAmapWebServiceKey();
+    });
+    function saveAmapKey() {
+        const saved = writeAmapWebServiceKey(amapKeyDraft);
+        amapKeyDraft = saved;
+        amapKeyMessage = saved
+            ? text("settingsAmapKeySaved", "高德 Key 已保存到本机设备（不会随思源云同步）")
+            : text("settingsAmapKeyUnavailable", "高德 Key 已清空或本机存储不可用");
+    }
+    function clearAmapKey() {
+        clearAmapWebServiceKey();
+        amapKeyDraft = "";
+        amapKeyMessage = text("settingsAmapKeyCleared", "高德 Key 已从本机清除");
+    }
     let preferencesAlive = true;
     let preferencesRequest = 0;
     $effect(() => {
@@ -1652,6 +1671,40 @@ import { attachDialogRootClass } from "../shared/modal-host";
                         <div><b>名片私密信息离席隐私保护盾</b><small>开启后，名片中的手机、微信、邮箱默认以马赛克脱敏遮挡（可点击显形 5 秒）。默认关闭，不需遮挡的用户可保持直读。</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.privacyShieldEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
+
+                    <label class="lvct-settings__switch-row">
+                        <div><b>{text("settingsAmapAddressTitle", "启用高德地址搜索补全与精准选点")}</b><small>{text("settingsAmapAddressDesc", "默认彻底关闭。开启并配置 Web 服务 Key 后，编辑弹窗/详情页的详细地址旁提供高德选点搜索：只发送你主动输入的地址关键词与可选城市，绝不携带姓名、电话、公司或备注；选点结果仅回填本地地址与坐标。关闭或未配置 Key 时零外网请求。")}</small></div>
+                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.amapAddressSearchEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
+                    </label>
+
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>{text("settingsAmapKeyTitle", "高德 Web 服务 API Key")}</b>
+                            <small>{text("settingsAmapKeyDesc", "仅保存在本机设备 localStorage（不进入 view-preferences、云同步目录、迁移包、正文或日志）。可随时清空；Key 只用于你主动搜索的地址关键词。")}</small>
+                            {#if draft.amapAddressSearchEnabled && !amapKeyDraft.trim()}
+                                <div class="ft__smaller lvct-settings__amap-warning" role="status">{text("settingsAmapKeyMissing", "尚未配置 Key，地址搜索不会发起任何网络请求。")}</div>
+                            {/if}
+                            {#if amapKeyMessage}
+                                <div class="ft__smaller ft__on-surface" role="status">{amapKeyMessage}</div>
+                            {/if}
+                        </div>
+                        <div class="lvct-settings__amap-key">
+                            <input
+                                type="password"
+                                class="b3-text-field"
+                                autocomplete="off"
+                                spellcheck="false"
+                                maxlength={128}
+                                placeholder={text("settingsAmapKeyPlaceholder", "粘贴高德 Web 服务 Key")}
+                                aria-label={text("settingsAmapKeyTitle", "高德 Web 服务 API Key")}
+                                bind:value={amapKeyDraft}
+                            />
+                            <button type="button" class="b3-button b3-button--outline" onclick={saveAmapKey}>{text("settingsAmapKeySave", "保存 Key")}</button>
+                            {#if amapKeyDraft}
+                                <button type="button" class="b3-button b3-button--outline" onclick={clearAmapKey}>{text("clear", "清空")}</button>
+                            {/if}
+                        </div>
+                    </div>
 
                     <label class="lvct-settings__switch-row">
                         <div><b>{text("settingsPinStarredTitle", "联系人列表置顶星标联系人")}</b><small>{text("settingsPinStarredDesc", "开启后，已标星的常用联系人将在任意排序方式下优先置顶展示")}</small></div>

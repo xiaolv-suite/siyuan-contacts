@@ -131,6 +131,7 @@ import {
     listUpcomingAnniversaries,
     loadAnniversaryStore,
 } from "../data/anniversaries.ts";
+import { upcomingAnniversaries } from "../domain/anniversaries.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
 import {
     loadPersonProjectsState,
@@ -523,13 +524,15 @@ export const contactFacadeMethods = {
     },
 
     async savePersonChannels(this: any, personDocId: string, channels: ContactChannel[]): Promise<void> {
-        const encoded = encodeURIComponent(JSON.stringify(channels));
+        // 落盘前统一归一：地址改手机等类型变更会自动丢弃 lng/lat，非法坐标也不会写库。
+        const normalized = normalizeChannels(channels);
+        const encoded = encodeURIComponent(JSON.stringify(normalized));
         await setBlockAttrs(personDocId, {
             "custom-lvct-channels": encoded,
         });
 
         try {
-            await syncChannelsDocSection(personDocId, channels);
+            await syncChannelsDocSection(personDocId, normalized);
         } catch (docErr) {
             console.warn("[LvContacts] 通讯条目落盘至正文未完成:", docErr);
         }
@@ -537,12 +540,12 @@ export const contactFacadeMethods = {
         let avSyncError: unknown;
         try {
             if (this.settings?.avId) {
-                const primaryPhone = channels.find((c) => c.type === "phone" && c.isPrimary)?.value
-                    || channels.find((c) => c.type === "phone")?.value;
-                const primaryWechat = channels.find((c) => c.type === "wechat" && c.isPrimary)?.value
-                    || channels.find((c) => c.type === "wechat")?.value;
-                const primaryEmail = channels.find((c) => c.type === "email" && c.isPrimary)?.value
-                    || channels.find((c) => c.type === "email")?.value;
+                const primaryPhone = normalized.find((c) => c.type === "phone" && c.isPrimary)?.value
+                    || normalized.find((c) => c.type === "phone")?.value;
+                const primaryWechat = normalized.find((c) => c.type === "wechat" && c.isPrimary)?.value
+                    || normalized.find((c) => c.type === "wechat")?.value;
+                const primaryEmail = normalized.find((c) => c.type === "email" && c.isPrimary)?.value
+                    || normalized.find((c) => c.type === "email")?.value;
 
                 const mapping: Record<string, string> = await mapBoundDocIds(this.settings.avId, [personDocId]);
                 const itemId = mapping[personDocId];
@@ -1522,6 +1525,23 @@ export const contactFacadeMethods = {
             2500,
             { callerProof: getContactsBridgeCallerProof() },
         );
+    },
+
+    async syncUpcomingAnniversariesToHome(this: any, windowDays = 90): Promise<{ synced: number; failed: number }> {
+        const store = await loadAnniversaryStore(this).catch(() => ({ anniversaries: {} as Record<string, any[]> }));
+        const items = Object.values(store.anniversaries ?? {}).flat().filter(Boolean);
+        const projections = upcomingAnniversaries(items, Math.max(0, Math.min(365, Math.floor(windowDays))));
+        let synced = 0;
+        let failed = 0;
+        for (const projection of projections) {
+            const ok = await this.syncAnniversariesToHome(
+                projection.item.title,
+                toLocalDateKey(projection.nextDate),
+            );
+            if (ok) synced += 1;
+            else failed += 1;
+        }
+        return { synced, failed };
     },
 
     async loadPersonFacts(this: any, personDocId: string) {

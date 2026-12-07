@@ -15,6 +15,8 @@ const outputDir = isDev ? "dev" : "dist";
 const chunkTarget = env.VITE_CHUNK === "relation-graph" || env.VITE_CHUNK === "offline-map" ? env.VITE_CHUNK : "";
 
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
+// 构建指纹：同版本热更后分片 URL 仍能失效旧缓存（显式 options.version 仍优先）
+const buildId = `${pluginManifest.version}-${Date.now().toString(36)}`;
 const packageImageTargets = [
     ["icon", "icon.png"],
     ["preview", "preview.png"],
@@ -40,6 +42,7 @@ export default defineConfig(chunkTarget ? {
         "process.env.DEV_MODE": JSON.stringify(isDev),
         "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
         "__LV_VERSION__": JSON.stringify(pluginManifest.version),
+        "__LV_BUILD_ID__": JSON.stringify(buildId),
     },
     build: {
         outDir: outputDir,
@@ -86,6 +89,7 @@ export default defineConfig(chunkTarget ? {
         "process.env.DEV_MODE": JSON.stringify(isDev),
         "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
         "__LV_VERSION__": JSON.stringify(pluginManifest.version),
+        "__LV_BUILD_ID__": JSON.stringify(buildId),
     },
 
     build: {

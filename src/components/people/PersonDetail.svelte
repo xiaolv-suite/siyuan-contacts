@@ -85,8 +85,11 @@
         isSameHometownCity,
         isSameResidentCity,
     } from "../../domain/region.ts";
-    import { formatContactLocation, type ContactLocation, type ContactLocations } from "../../domain/china-regions.ts";
-    import { openConfirmedAmapAddress, normalizeAmapAddressKeyword } from "../../domain/amap-uri.ts";
+    import { formatContactLocation, normalizePreciseCoords, parseChinaRegionFromText, type ContactLocation, type ContactLocations } from "../../domain/china-regions.ts";
+    import { normalizeAmapAddressKeyword } from "../../domain/amap-uri.ts";
+    import { launchAmapAddress } from "../../libs/amap-launch.ts";
+    import { applyAmapTipToLocation, channelPreciseCoords, findPreciseCoordsForAddress, shouldClearResidentCoordsOnAddressMutation, shouldSyncResidentFromAddressChannel, withoutPreciseCoords, type AmapTipHit } from "../../domain/amap-search.ts";
+    import AmapAddressAssist from "./AmapAddressAssist.svelte";
     import RegionPicker from "./RegionPicker.svelte";
     import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
     import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
@@ -159,6 +162,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import {
         ANNIVERSARY_CATEGORIES,
         ANNIVERSARY_CATEGORY_LABELS,
+        anniversaryRemindOffsets,
+        DEFAULT_ANNIVERSARY_REMIND_OFFSETS,
         newAnniversaryId,
         nextAnniversary,
         type AnniversaryCategory,
@@ -178,6 +183,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         inferInteractionType,
         cleanInteractionNote,
     } from "../../domain/backlink-converter";
+    import { isBacklinkOverflow, toggleBacklinkExpanded } from "../../domain/backlink-clamp";
     import { newExchangeRequestId } from "../../services/exchanges";
 
     let {
@@ -1013,18 +1019,23 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let amapConfirmOpen = $state(false);
     let amapConfirmAddress = $state("");
     let amapConfirmLabel = $state("");
+    let amapConfirmCoords = $state<{ lng: number; lat: number } | null>(null);
 
     // 新增条目表单
     let draftType = $state<ChannelType>("phone");
     let draftLabel = $state("工作手机");
     let draftValue = $state("");
     let draftIsPrimary = $state(false);
+    let draftPickedLocation = $state<ContactLocation | undefined>(undefined);
+    let draftPickedAddress = $state("");
 
     // 编辑条目表单
     let editType = $state<ChannelType>("phone");
     let editLabel = $state("");
     let editValue = $state("");
     let editIsPrimary = $state(false);
+    let editPickedLocation = $state<ContactLocation | undefined>(undefined);
+    let editPickedAddress = $state("");
 
     async function loadChannels() {
         if (!onLoadChannels || !current?.docId) {
@@ -1051,6 +1062,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         draftLabel = meta.presetLabels[0] || meta.label;
         draftValue = "";
         draftIsPrimary = false;
+        draftPickedLocation = undefined;
+        draftPickedAddress = "";
         channelsError = "";
         editingChannelId = null;
         addingChannel = true;
@@ -1060,6 +1073,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         draftType = nextType;
         const meta = CHANNEL_TYPE_MAP[nextType];
         draftLabel = meta.presetLabels[0] || meta.label;
+        if (nextType !== "address") {
+            draftPickedLocation = undefined;
+            draftPickedAddress = "";
+        }
     }
 
     async function handleSaveNewChannel() {
@@ -1072,12 +1089,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         channelsSaving = true;
         channelsError = "";
         try {
+            const coords = draftType === "address" ? channelPreciseCoords(draftPickedLocation, val) : null;
             const newEntry: ContactChannel = {
                 id: newChannelId(),
                 type: draftType,
                 label: draftLabel.trim() || CHANNEL_TYPE_MAP[draftType].label,
                 value: val,
                 isPrimary: draftIsPrimary,
+                ...(coords ? { lng: coords.lng, lat: coords.lat } : {}),
                 createdAt: Date.now(),
             };
             const nextList = draftIsPrimary
@@ -1087,6 +1106,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             channels = nextList;
             addingChannel = false;
             draftValue = "";
+
+            if (draftType === "address" && coords && draftPickedLocation
+                && shouldSyncResidentFromAddressChannel(draftIsPrimary, Boolean(locationsState.resident))) {
+                await syncResidentFromPick(draftPickedLocation);
+            }
+            if (draftType === "address" && !coords && draftIsPrimary) {
+                await clearResidentCoordsForAddressMutation(val, true);
+            }
+            draftPickedLocation = undefined;
+            draftPickedAddress = "";
 
             if (draftIsPrimary) {
                 await syncPrimaryChannelToDatabase(draftType, val);
@@ -1106,6 +1135,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         editLabel = channel.label;
         editValue = channel.value;
         editIsPrimary = channel.isPrimary ?? false;
+        editPickedLocation = undefined;
+        editPickedAddress = "";
         channelsError = "";
     }
 
@@ -1119,15 +1150,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         channelsSaving = true;
         channelsError = "";
         try {
+            const previous = channels.find((c) => c.id === id);
+            const coords = editType === "address" ? channelPreciseCoords(editPickedLocation, val) : null;
             const nextList = channels.map((c) => {
                 if (c.id === id) {
-                    return {
+                    const next: ContactChannel = {
                         ...c,
                         type: editType,
                         label: editLabel.trim() || CHANNEL_TYPE_MAP[editType].label,
                         value: val,
                         isPrimary: editIsPrimary,
                     };
+                    if (coords) {
+                        next.lng = coords.lng;
+                        next.lat = coords.lat;
+                    } else if (c.type === "address" && (editType !== "address" || c.value !== val)) {
+                        delete next.lng;
+                        delete next.lat;
+                    }
+                    return next;
                 }
                 if (editIsPrimary && c.type === editType) {
                     return { ...c, isPrimary: false };
@@ -1137,6 +1178,38 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             await onSaveChannels(current.docId, nextList);
             channels = nextList;
             editingChannelId = null;
+
+            const wasPrimary = Boolean(previous?.isPrimary);
+            const promotedToPrimary = editType === "address" && editIsPrimary && Boolean(previous) && !wasPrimary;
+            const textUnchanged = previous?.value.trim() === val.trim();
+            const carriedCoords = coords ?? (textUnchanged ? normalizePreciseCoords(previous?.lng, previous?.lat) : null);
+
+            if (promotedToPrimary) {
+                if (carriedCoords) {
+                    const parsed = parseChinaRegionFromText(val, "resident");
+                    await syncResidentFromPick({
+                        ...(parsed ?? {}),
+                        kind: "resident",
+                        rawText: val,
+                        lng: carriedCoords.lng,
+                        lat: carriedCoords.lat,
+                    });
+                } else if (previous) {
+                    await clearResidentCoordsForAddressMutation(previous.value, true);
+                }
+            } else if (editType === "address" && coords && editPickedLocation
+                && shouldSyncResidentFromAddressChannel(editIsPrimary || wasPrimary, Boolean(locationsState.resident))) {
+                await syncResidentFromPick(editPickedLocation);
+            } else if (editType === "address" && !coords && previous?.type === "address" && previous.value !== val) {
+                await clearResidentCoordsForAddressMutation(previous.value, editIsPrimary || wasPrimary);
+            }
+
+            // 地址渠道改型（address → phone 等）：渠道坐标已丢弃，同步清 resident 旧坐标。
+            if (previous?.type === "address" && editType !== "address") {
+                await clearResidentCoordsForAddressMutation(previous.value, editIsPrimary || wasPrimary);
+            }
+            editPickedLocation = undefined;
+            editPickedAddress = "";
 
             if (editIsPrimary) {
                 await syncPrimaryChannelToDatabase(editType, val);
@@ -1154,10 +1227,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         channelsSaving = true;
         channelsError = "";
         try {
+            const removed = channels.find((c) => c.id === id);
             const nextList = channels.filter((c) => c.id !== id);
             await onSaveChannels(current.docId, nextList);
             channels = nextList;
             if (editingChannelId === id) editingChannelId = null;
+            if (removed?.type === "address") {
+                await clearResidentCoordsForAddressMutation(removed.value, Boolean(removed.isPrimary));
+            }
             onChanged();
         } catch (err) {
             channelsError = `删除条目失败：${requestErrorMessage(err)}`;
@@ -1186,6 +1263,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         // 预览与实际发送保持完全一致（含 200 字上限）。
         amapConfirmAddress = keyword;
         amapConfirmLabel = channel.label || "地址";
+        // 只取本条地址渠道自身绑定的坐标；无则仅在严格整段文本匹配 resident 主地址时兜底。
+        amapConfirmCoords = normalizePreciseCoords(channel.lng, channel.lat)
+            ?? findPreciseCoordsForAddress(locationsState, channel.value);
         amapConfirmOpen = true;
     }
 
@@ -1193,17 +1273,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         amapConfirmOpen = false;
         amapConfirmAddress = "";
         amapConfirmLabel = "";
+        amapConfirmCoords = null;
     }
 
     function confirmAmapAddressOpen() {
         const address = amapConfirmAddress;
+        const coords = amapConfirmCoords;
         closeAmapAddressConfirm();
         if (typeof window === "undefined") return;
-        // 仅此处、仅本次、仅该地址关键词外发；不携带姓名/电话/联系人列表。
-        openConfirmedAmapAddress(address, (uri) => {
-            window.open(uri, "_blank", "noopener,noreferrer");
-        });
+        // 仅此处、仅本次、仅该地址关键词外发；手机优先唤起高德 App，未接管则回退 web。
+        launchAmapAddress(address, coords);
     }
+
 
     /** 让确认弹窗默认焦点落在「取消」，避免误触外发。 */
     function focusCancelOnMount(node: HTMLElement) {
@@ -1213,6 +1294,65 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 clearTimeout(timer);
             },
         };
+    }
+
+    /**
+     * Phase 2B 选点：只写入当前表单草稿，绝不立即落盘；取消时零副作用。
+     */
+    function applyDetailAmapPick(hit: AmapTipHit, target: "draft" | "edit") {
+        const merged = applyAmapTipToLocation(locationsState.resident, hit, "resident");
+        if (target === "draft") {
+            draftValue = merged.rawText ?? "";
+            draftPickedAddress = draftValue;
+            draftPickedLocation = merged;
+        } else {
+            editValue = merged.rawText ?? "";
+            editPickedAddress = editValue;
+            editPickedLocation = merged;
+        }
+    }
+
+    /** 手改/清空地址文本后立即丢弃当前表单的选点坐标。 */
+    function handleAddressTextInput(target: "draft" | "edit", value: string) {
+        if (target === "draft") {
+            draftValue = value;
+            if (draftPickedAddress && value.trim() !== draftPickedAddress.trim()) {
+                draftPickedLocation = undefined;
+                draftPickedAddress = "";
+            }
+        } else {
+            editValue = value;
+            if (editPickedAddress && value.trim() !== editPickedAddress.trim()) {
+                editPickedLocation = undefined;
+                editPickedAddress = "";
+            }
+        }
+    }
+
+    /** 仅主地址（或尚无常住地）随渠道保存同步 resident；第二条地址绝不串位。 */
+    async function syncResidentFromPick(location: ContactLocation) {
+        if (!onSaveLocations) return;
+        const nextLocations: ContactLocations = { ...locationsState, resident: location };
+        await onSaveLocations(current.docId, nextLocations);
+        if (!detailAlive) return;
+        locationsState = nextLocations;
+        current = { ...current, locations: nextLocations };
+        onChanged();
+    }
+
+    /** 手改/删除/替换主地址且无新选点时，清掉 resident 旧坐标，避免地图 pin 停在旧点。 */
+    async function clearResidentCoordsForAddressMutation(previousValue: string, isPrimary: boolean) {
+        if (!onSaveLocations) return;
+        if (!shouldClearResidentCoordsOnAddressMutation(locationsState, previousValue, isPrimary)) return;
+        const cleared = withoutPreciseCoords(locationsState.resident);
+        const nextLocations: ContactLocations = { ...locationsState };
+        if (cleared) nextLocations.resident = cleared;
+        else delete nextLocations.resident;
+        await onSaveLocations(current.docId, nextLocations);
+        if (!detailAlive) return;
+        locationsState = nextLocations;
+        current = { ...current, locations: nextLocations };
+        onChanged();
     }
 
     async function syncPrimaryChannelToDatabase(type: ChannelType, val: string) {
@@ -2420,8 +2560,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let newAnnivCategory = $state<AnniversaryCategory>("wedding");
     let newAnnivDate = $state(toLocalDateKey(new Date()));
     let newAnnivLunar = $state(false);
+    let newAnnivLunarLeap = $state(false);
+    let newAnnivOffsets = $state<number[]>([30, 14, 7, 1]);
     let addingAnniv = $state(false);
     let busyAnnivId = $state("");
+    let editingAnnivId = $state("");
+    let editAnnivTitle = $state("");
+    let editAnnivCategory = $state<AnniversaryCategory>("wedding");
+    let editAnnivDate = $state("");
+    let editAnnivLunar = $state(false);
+    let editAnnivLunarLeap = $state(false);
+    let editAnnivOffsets = $state<number[]>([]);
 
     async function loadAnniversaries() {
         if (!onLoadAnniversaries) return;
@@ -2444,6 +2593,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         addingAnniv = true;
         anniversariesError = "";
         try {
+            const offsets = newAnnivOffsets.length ? [...newAnnivOffsets] : [7];
             const item: AnniversaryItem = {
                 id: newAnniversaryId(),
                 personDocId: current.docId,
@@ -2451,7 +2601,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 category: newAnnivCategory,
                 date: newAnnivDate,
                 isLunar: newAnnivLunar,
-                remindDaysBefore: 7,
+                ...(newAnnivLunar && newAnnivLunarLeap ? { lunarLeap: true } : {}),
+                remindDaysBefore: Math.max(...offsets),
+                remindOffsets: offsets.sort((a, b) => b - a),
                 createdAt: Date.now(),
                 updatedAt: Date.now(),
             };
@@ -2459,6 +2611,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (detailAlive) {
                 anniversaries = list;
                 newAnnivTitle = "";
+                newAnnivLunarLeap = false;
+                newAnnivOffsets = [...DEFAULT_ANNIVERSARY_REMIND_OFFSETS];
                 onChanged();
                 if (onSyncDocProfile) void onSyncDocProfile(current).catch(() => {});
             }
@@ -2466,6 +2620,59 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (detailAlive) anniversariesError = requestErrorMessage(error);
         } finally {
             if (detailAlive) addingAnniv = false;
+        }
+    }
+
+    function toggleAnnivOffset(target: "new" | "edit", offset: number): void {
+        const list = target === "new" ? newAnnivOffsets : editAnnivOffsets;
+        const next = list.includes(offset) ? list.filter((value) => value !== offset) : [...list, offset];
+        const sorted = [...new Set(next)].sort((a, b) => b - a);
+        if (target === "new") newAnnivOffsets = sorted;
+        else editAnnivOffsets = sorted;
+    }
+
+    function startEditAnniversary(anniv: AnniversaryItem): void {
+        editingAnnivId = anniv.id;
+        editAnnivTitle = anniv.title;
+        editAnnivCategory = anniv.category;
+        editAnnivDate = anniv.date;
+        editAnnivLunar = anniv.isLunar;
+        editAnnivLunarLeap = anniv.lunarLeap === true;
+        editAnnivOffsets = anniversaryRemindOffsets(anniv);
+    }
+
+    function cancelEditAnniversary(): void {
+        editingAnnivId = "";
+        editAnnivTitle = "";
+        editAnnivOffsets = [];
+    }
+
+    async function handleSaveAnniversaryEdit(): Promise<void> {
+        if (!onUpdateAnniversary || !editingAnnivId || Boolean(busyAnnivId) || !editAnnivTitle.trim()) return;
+        const id = editingAnnivId;
+        busyAnnivId = id;
+        anniversariesError = "";
+        try {
+            const offsets = editAnnivOffsets.length ? [...editAnnivOffsets].sort((a, b) => b - a) : [7];
+            const list = await onUpdateAnniversary(current.docId, id, {
+                title: editAnnivTitle.trim(),
+                category: editAnnivCategory,
+                date: editAnnivDate,
+                isLunar: editAnnivLunar,
+                ...(editAnnivLunar && editAnnivLunarLeap ? { lunarLeap: true } : { lunarLeap: false }),
+                remindDaysBefore: Math.max(...offsets),
+                remindOffsets: offsets,
+            });
+            if (detailAlive) {
+                anniversaries = list;
+                cancelEditAnniversary();
+                onChanged();
+                if (onSyncDocProfile) void onSyncDocProfile(current).catch(() => {});
+            }
+        } catch (error) {
+            if (detailAlive) anniversariesError = requestErrorMessage(error);
+        } finally {
+            busyAnnivId = "";
         }
     }
 
@@ -2759,6 +2966,41 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let editingBacklink = $state<EditingBacklinkDraft | null>(null);
     let batchConverting = $state(false);
     let backlinksCollapsed = $state(false);
+    let expandedBacklinkIds = $state<string[]>([]);
+    let overflowingBacklinkIds = $state<string[]>([]);
+
+    function isBacklinkExpanded(id: string): boolean {
+        return expandedBacklinkIds.includes(id);
+    }
+
+    function toggleBacklinkCard(id: string): void {
+        expandedBacklinkIds = toggleBacklinkExpanded(expandedBacklinkIds, id);
+    }
+
+    /** 反链正文限高：超过 CSS 阈值才显示展开按钮；ResizeObserver 兜住宽度变化。 */
+    function backlinkClamp(node: HTMLElement, id: string) {
+        const sync = () => {
+            const raw = getComputedStyle(node).getPropertyValue("--lvct-backlink-clamp-h").trim();
+            const limit = Number.parseFloat(raw) || 200;
+            const over = isBacklinkOverflow(node.scrollHeight, limit);
+            const known = overflowingBacklinkIds.includes(id);
+            if (over !== known) {
+                overflowingBacklinkIds = over
+                    ? [...overflowingBacklinkIds, id]
+                    : overflowingBacklinkIds.filter((item) => item !== id);
+            }
+        };
+        const timer = setTimeout(sync, 0);
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+        observer?.observe(node);
+        return {
+            update() { sync(); },
+            destroy() {
+                clearTimeout(timer);
+                observer?.disconnect();
+            },
+        };
+    }
 
     function startEditBacklink(item: import("../../services/insights").BacklinkMentionItem) {
         if (editingBacklink?.blockId === item.blockId) {
@@ -5119,6 +5361,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                                     <span class="lvct-detail__address-reveal-action">点击查看</span>
                                                 {/if}
                                             </button>
+                                            <!-- 手机端把高德入口并入地址行，避免独立 44px 行动作用掉整块留白 -->
+                                            <button
+                                                type="button"
+                                                class="lvct-detail__address-amap lvct-detail__address-amap--inline"
+                                                title={`在高德查看此地址；仅本次发送这条${ch.label || "地址"}`}
+                                                aria-label="在高德查看此地址"
+                                                onclick={() => openAmapAddressConfirm(ch)}
+                                            >
+                                                <ExternalLink size={12} strokeWidth={1.6} />
+                                                <span>高德</span>
+                                            </button>
                                         </div>
                                         <span class="lvct-detail__contact-row-actions">
                                             <button
@@ -5732,9 +5985,23 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="lvct-detail__timeline-note">
+                                    <div
+                                        class="lvct-detail__timeline-note"
+                                        class:is-clamped={overflowingBacklinkIds.includes(bItem.blockId) && !isBacklinkExpanded(bItem.blockId)}
+                                        use:backlinkClamp={bItem.blockId}
+                                    >
                                         {bItem.content}
                                     </div>
+                                    {#if overflowingBacklinkIds.includes(bItem.blockId)}
+                                        <button
+                                            type="button"
+                                            class="lvct-detail__ghost-btn lvct-detail__backlink-expand"
+                                            aria-expanded={isBacklinkExpanded(bItem.blockId)}
+                                            onclick={() => toggleBacklinkCard(bItem.blockId)}
+                                        >
+                                            {isBacklinkExpanded(bItem.blockId) ? "收起 ↑" : "展开全部 ↓"}
+                                        </button>
+                                    {/if}
                                     {#if editingBacklink && editingBacklink.blockId === bItem.blockId}
                                         <div class="lvct-detail__quick-form lvct-detail__backlink-edit-box" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; padding: 8px; background: var(--lvct-bg-surface); border-radius: 6px; border: 1px solid var(--lvct-border-subtle);">
                                             <input
@@ -6671,22 +6938,62 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <input type="checkbox" bind:checked={newAnnivLunar} disabled={addingAnniv || anniversariesLoading} />
                             <span>农历</span>
                         </label>
+                        {#if newAnnivLunar}
+                            <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;">
+                                <input type="checkbox" bind:checked={newAnnivLunarLeap} disabled={addingAnniv || anniversariesLoading} />
+                                <span>闰月</span>
+                            </label>
+                        {/if}
+                        <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="提前筹备档位">
+                            {#each [30, 14, 7, 1] as offset}
+                                <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
+                                    <input type="checkbox" checked={newAnnivOffsets.includes(offset)} disabled={addingAnniv || anniversariesLoading} onchange={() => toggleAnnivOffset("new", offset)} />
+                                    <span>{offset}天前</span>
+                                </label>
+                            {/each}
+                        </div>
                         <button type="button" class="b3-button b3-button--outline" disabled={addingAnniv || anniversariesLoading || !newAnnivTitle.trim()} onclick={handleAddAnniversary}>添加纪念日</button>
                     </div>
                     {#if anniversaries.length > 0}
                         <ul class="lvct-detail__topics-list">
                             {#each anniversaries as anniv (anniv.id)}
                                 <li class="lvct-detail__topic-item">
+                                    {#if editingAnnivId === anniv.id}
+                                        <div class="lvct-detail__anniv-edit" style="display: flex; flex-wrap: wrap; gap: 6px; width: 100%;">
+                                            <input class="b3-text-field fn__flex-1" bind:value={editAnnivTitle} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日名称" />
+                                            <select class="b3-select" bind:value={editAnnivCategory} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日分类">
+                                                {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat]}</option>{/each}
+                                            </select>
+                                            <input class="b3-text-field" type="date" bind:value={editAnnivDate} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日日期" />
+                                            <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunar} disabled={Boolean(busyAnnivId)} /><span>农历</span></label>
+                                            {#if editAnnivLunar}
+                                                <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunarLeap} disabled={Boolean(busyAnnivId)} /><span>闰月</span></label>
+                                            {/if}
+                                            <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="编辑提前筹备档位">
+                                                {#each [30, 14, 7, 1] as offset}
+                                                    <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
+                                                        <input type="checkbox" checked={editAnnivOffsets.includes(offset)} disabled={Boolean(busyAnnivId)} onchange={() => toggleAnnivOffset("edit", offset)} />
+                                                        <span>{offset}天前</span>
+                                                    </label>
+                                                {/each}
+                                            </div>
+                                            <button type="button" class="b3-button b3-button--primary" disabled={Boolean(busyAnnivId) || !editAnnivTitle.trim()} onclick={() => void handleSaveAnniversaryEdit()}>保存</button>
+                                            <button type="button" class="b3-button b3-button--cancel" disabled={Boolean(busyAnnivId)} onclick={cancelEditAnniversary}>取消</button>
+                                        </div>
+                                    {:else}
                                     <span class="lvct-detail__topic-text">
                                         <span class="lvct-chip lvct-chip--neutral">{ANNIVERSARY_CATEGORY_LABELS[anniv.category]}</span>
-                                        <b>{anniv.title}</b> · {anniv.date}{anniv.isLunar ? "（农历）" : ""}
+                                        <b>{anniv.title}</b> · {anniv.date}{anniv.isLunar ? `（农历${anniv.lunarLeap ? "·闰月" : ""}）` : ""}
+                                        <span class="ft__smaller ft__on-surface"> · 提前 {anniversaryRemindOffsets(anniv).join("/")} 天</span>
                                     </span>
                                     <span class="lvct-detail__topic-actions">
+                                        <button type="button" class="b3-button b3-button--text" disabled={Boolean(busyAnnivId)} onclick={() => startEditAnniversary(anniv)}>编辑</button>
                                         <button type="button" class="b3-button b3-button--text" disabled={Boolean(busyAnnivId)} onclick={() => void handleToggleAnnivRemind(anniv)}>
                                             {anniv.remindDisabled ? "已静音" : "提醒中"}
                                         </button>
                                         <button type="button" class="b3-button b3-button--cancel" aria-label="删除纪念日" disabled={Boolean(busyAnnivId)} onclick={() => void handleRemoveAnniversary(anniv.id)}>×</button>
                                     </span>
+                                    {/if}
                                 </li>
                             {/each}
                         </ul>
@@ -6774,16 +7081,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             </div>
                             <div class="lvct-channel-form__row">
                                 <input type="text" class="b3-text-field b3-text-field--small" style="width: 110px;" placeholder="标签名称" bind:value={draftLabel} />
-                                <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
+                                <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
                                 <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 11.5px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>设为主条目</span></label>
                             </div>
                             {#if draftType === "address"}
                                 <div class="ft__smaller lvct-text-muted">地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。</div>
+                                <AmapAddressAssist
+                                    {i18n}
+                                    enabled={preferences?.amapAddressSearchEnabled ?? false}
+                                    city={draftIsPrimary ? (locationsState.resident?.cityName ?? "") : ""}
+                                    onPick={(hit) => applyDetailAmapPick(hit, "draft")}
+                                />
                             {/if}
                             {#if channelsError}<div class="ft__smaller lvct-text-danger">{channelsError}</div>{/if}
                             <div class="lvct-channel-form__actions">
                                 <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={handleSaveNewChannel}>确认添加</button>
-                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { addingChannel = false; channelsError = ""; }}>取消</button>
+                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { addingChannel = false; channelsError = ""; draftPickedLocation = undefined; draftPickedAddress = ""; }}>取消</button>
                             </div>
                         </div>
                     {/if}
@@ -6793,12 +7106,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <div class="lvct-channel-form-card lvct-channel-form-card--edit">
                                 <div class="lvct-channel-form__row">
                                     <input type="text" class="b3-text-field b3-text-field--small" style="width: 100px;" bind:value={editLabel} />
-                                    <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={editType === "address" ? 200 : 500} bind:value={editValue} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
+                                    <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
                                     <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={() => void handleSaveEditedChannel(ch.id)}>保存</button>
-                                    <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; }}>取消</button>
+                                    <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; editPickedLocation = undefined; editPickedAddress = ""; }}>取消</button>
                                 </div>
                                 {#if editType === "address"}
                                     <div class="ft__smaller lvct-text-muted">地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。</div>
+                                    <AmapAddressAssist
+                                        {i18n}
+                                        enabled={preferences?.amapAddressSearchEnabled ?? false}
+                                        city={(editIsPrimary || ch.isPrimary) ? (locationsState.resident?.cityName ?? "") : ""}
+                                        onPick={(hit) => applyDetailAmapPick(hit, "edit")}
+                                    />
                                 {/if}
                             </div>
                         {:else}
@@ -7043,11 +7362,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     <LvctDialog title="在高德查看此地址" beforeClose={() => Promise.resolve(true)} onClose={closeAmapAddressConfirm}>
         <div class="lvct-address-confirm">
             <div class="lvct-address-confirm__preview">
-                <span>{amapConfirmLabel || "地址"} · 将作为关键词发送</span>
+                <span>{amapConfirmLabel || "地址"} · {amapConfirmCoords ? "将按坐标定位" : "将作为关键词发送"}</span>
                 <strong>{amapConfirmAddress}</strong>
             </div>
             <p class="lvct-address-confirm__desc">
-                将把这条地址发送到高德地图（uri.amap.com）作为关键词搜索。<b>仅本次发送</b>，不包含姓名、电话或联系人列表。
+                将把这条地址发送到高德地图（uri.amap.com）{amapConfirmCoords ? "按坐标定位" : "作为关键词搜索"}；手机端优先唤起高德 App，未安装时回退网页。<b>仅本次发送</b>，不包含姓名、电话或联系人列表。
             </p>
             <p class="lvct-address-confirm__note">取消不会产生任何网络请求；只有确认后才会打开高德。</p>
             <div class="lvct-address-confirm__actions">
@@ -7085,6 +7404,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             onRemoveOrgMembership={onRemoveOrgMembership}
             onLoadLocations={onLoadLocations}
             onSaveLocations={onSaveLocations}
+            onLoadChannels={onLoadChannels}
+            onSaveChannels={onSaveChannels}
+            amapEnabled={preferences?.amapAddressSearchEnabled ?? false}
             onLoadLightweightOrgs={onLoadLightweightOrgs}
             onSaveLightweightOrgs={onSaveLightweightOrgs}
             onSaved={() => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); refreshAfterEdit(); }}

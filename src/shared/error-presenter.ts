@@ -20,6 +20,14 @@ export interface RequestErrorPresentation {
 const KERNEL_ROUTE_PREFIX_RE = /^(?:\/api\/[a-zA-Z0-9/_-]+(?:\s+权限失败|\s+传输失败：?)?\s*(?:code=-?\d+\s*)?(?:msg=)?)+/i;
 const SYNC_LOCK_RE = /正在应用同步改动|处理或取消恢复结束后可继续编辑|applying\s*sync|sync\s*(?:lock|in\s*progress)/i;
 
+/** 识别内核同步锁（readonly/同步期一律可重试），供锚点探测与工作区重读降级使用。 */
+export function isSyncLockError(error: unknown): boolean {
+    if (error instanceof KernelResponseError) return SYNC_LOCK_RE.test(error.responseMessage ?? "");
+    if (error instanceof Error) return SYNC_LOCK_RE.test(error.message);
+    if (isCrossRealmError(error)) return SYNC_LOCK_RE.test(error.message);
+    return false;
+}
+
 export function sanitizeErrorMessageText(raw: string): string {
     const trimmed = String(raw ?? "").replace(/\s+/g, " ").trim();
     if (!trimmed) return "";

@@ -111,7 +111,8 @@ export async function runExternalBridgeRegression({ test, assert, kernel, settin
     try {
         kernelConfig.timeoutMs = 80;
         await isolated("AG-P0-010 桥 v2 精确能力，同名稳定 ID 消歧", async (state, bridge) => {
-            assert(bridge.protocol === 2 && bridge.capabilities.length === 4, "协议或能力不准确");
+            assert(bridge.protocol === 2 && bridge.capabilities.length === 5
+                && bridge.capabilities.includes("getUpcomingAnniversaries"), "协议或能力不准确");
             const candidates = await bridge.searchPeople("桥同名");
             assert(candidates.length === 2 && candidates.every((person) => /^\d{14}-[0-9a-z]{7}$/.test(person.itemId)), "候选没有稳定行 ID");
             const error = await failure(() => bridge.ensurePerson("桥同名"));

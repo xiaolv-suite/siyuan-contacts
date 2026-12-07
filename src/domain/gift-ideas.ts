@@ -37,6 +37,10 @@ export interface GiftIdeaItem {
     note?: string;
     /** 目标赠送场合（如：生日、结婚纪念、乔迁） */
     targetOccasion?: string;
+    /** 关联的人脉纪念日 id（可选，筹备视图用） */
+    anniversaryId?: string;
+    /** 对应年份（如 2026 年纪念日） */
+    forYear?: number;
     createdAt: number;
     updatedAt: number;
 }
@@ -224,6 +228,7 @@ export function convertGiftIdeaToExchange(idea: GiftIdeaItem, occurredOn: string
         status: "settled",
         settledOn: occurredOn,
         note: idea.note ?? "",
+        ...(idea.anniversaryId?.trim() ? { anniversaryId: idea.anniversaryId.trim() } : {}),
         createdAt: nowTime,
         updatedAt: nowTime,
     };
@@ -306,6 +311,8 @@ export function normalizeGiftIdeaStore(raw: unknown): GiftIdeaStore {
                 url: typeof candidate.url === "string" ? candidate.url.trim() : undefined,
                 note: typeof candidate.note === "string" ? candidate.note.trim() : undefined,
                 targetOccasion: typeof candidate.targetOccasion === "string" ? candidate.targetOccasion.trim() : undefined,
+                anniversaryId: typeof candidate.anniversaryId === "string" && candidate.anniversaryId.trim() ? candidate.anniversaryId.trim() : undefined,
+                forYear: Number.isInteger(candidate.forYear) && candidate.forYear! > 0 ? candidate.forYear : undefined,
                 createdAt,
                 updatedAt,
             });

@@ -20,6 +20,9 @@
         onOpenDoc,
         onFilterCity,
         onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
+        amapEnabled = false,
         onShowCityList,
     }: {
         contacts: readonly ContactSummary[];
@@ -34,6 +37,9 @@
         onOpenDoc?: (docId: string) => void;
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
         onSaveLocations?: (docId: string, locations: ContactLocations) => Promise<void>;
+        onLoadChannels?: (docId: string) => Promise<import("../../domain/person-channels").ContactChannel[]>;
+        onSaveChannels?: (docId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
+        amapEnabled?: boolean;
         onShowCityList?: () => void;
     } = $props();
 
@@ -58,6 +64,9 @@
             onOpenDoc,
             onFilterCity,
             onSaveLocations,
+            onLoadChannels,
+            onSaveChannels,
+            amapEnabled,
             onShowCityList,
         };
     }

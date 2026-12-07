@@ -43,6 +43,7 @@ export interface CreateExchangeInput {
     settledOn?: string;
     note?: string;
     externalRef?: string;
+    anniversaryId?: string;
 }
 
 export async function createExchangeRecord(plugin: Plugin, input: CreateExchangeInput): Promise<ExchangeRecord> {
@@ -78,6 +79,7 @@ export async function createExchangeRecord(plugin: Plugin, input: CreateExchange
             settledOn,
             note: input.note?.trim() ?? "",
             ...(externalRef ? { externalRef } : {}),
+            ...(input.anniversaryId?.trim() ? { anniversaryId: input.anniversaryId.trim() } : {}),
             createdAt: now,
             updatedAt: now,
         };

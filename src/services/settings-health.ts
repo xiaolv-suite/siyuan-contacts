@@ -9,6 +9,7 @@ import { assertRepairCheckpointColumns, assertRepairCheckpointSettings, assertRe
 import type { SettingsRepairCheckpoint, SettingsRepairStep } from "../domain/settings-repair.ts";
 import { loadRepairSettings, loadSettingsRepairCheckpoint, saveRepairSettings, saveSettingsRepairCheckpoint, SETTINGS_REPAIR_LOCK_KEY } from "../data/settings-repair.ts";
 import { withStoreLock } from "../data/storage";
+import { isSyncLockError } from "../shared/error-presenter";
 import { invalidateRoster } from "./roster";
 import type { Plugin } from "siyuan";
 
@@ -27,7 +28,7 @@ export type SettingsAnchorPatch = Pick<ContactsSettings, "hostDocId" | "dbBlockI
 export type FieldMapPatch = Partial<ContactsSettings["fieldMap"]>;
 export type SettingsRepairAlive = () => boolean;
 
-export type SettingsAnchorProbeStatus = "verified" | "missing" | "unknown";
+export type SettingsAnchorProbeStatus = "verified" | "missing" | "syncing" | "unknown";
 export interface SettingsAnchorProbe {
     readonly status: SettingsAnchorProbeStatus;
     readonly message?: string;
@@ -64,6 +65,9 @@ export function probeSettingsAnchor(settings: ContactsSettings): Promise<Setting
             await renderView(settings.avId, settings.dbBlockId);
             return { status: "verified" };
         } catch (error) {
+            // 同步期 flushTransaction/只读端点返回 code=-1 属预期，不是锚点失效：
+            // 交给工作区保留上一次 ready 状态并自动退避重读，避免整页阻断。
+            if (isSyncLockError(error)) return { status: "syncing", message: "思源正在应用同步改动，稍后自动重试。" };
             if (isCarrierMissing(error)) return { status: "missing", message: "属性视图载体块已被删除或当前不可达" };
             return { status: "unknown", message: error instanceof Error ? error.message : String(error) };
         } finally {
@@ -159,6 +163,7 @@ async function readVerifiedAnchor(settings: ContactsSettings): Promise<{ columns
 export async function checkSettingsHealth(settings: ContactsSettings): Promise<SettingsHealth> {
     const anchor = await probeSettingsAnchor(settings);
     if (anchor.status === "missing") throw new Error(`联系人数据锚点已失效：${anchor.message ?? "数据库载体不存在"}`);
+    if (anchor.status === "syncing") throw new Error("思源正在应用同步改动，请稍候重试。");
     if (anchor.status === "unknown") throw new Error(`联系人数据锚点暂时无法核实：${anchor.message ?? "请稍后重试"}`);
     const rendered = await renderView(settings.avId, settings.dbBlockId);
     assertRepairColumns(rendered.view.columns);

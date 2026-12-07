@@ -21,19 +21,15 @@ import { organizationIalAttributes, sameOrganizationIal, ORGANIZATION_ATTR, ORGA
 import type { OrganizationFact } from "../domain/organization-operations.ts";
 import { buildPersonNoteDom, PERSON_NOTE_ATTR, PERSON_NOTE_DETACHED_ATTR, PERSON_NOTE_FORMAT_ATTR } from "../domain/person-note.ts";
 import type { PersonNoteBlock } from "../domain/person-note.ts";
+import { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
+
+export { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
 
 export class OrganizationWriteNotSentError extends Error {}
 
 const NODE_ID = /^\d{14}-[0-9a-z]{7}$/;
 function assertNodeId(value: string, label = "块 ID"): void {
     if (typeof value !== "string" || !NODE_ID.test(value)) throw new Error(`${label}不是合法的思源 ID`);
-}
-
-function escapeSqlLike(value: string): string {
-    return escapeSqlString(value)
-        .replace(/\\/g, "\\\\")
-        .replace(/%/g, "\\%")
-        .replace(/_/g, "\\_");
 }
 
 export async function readOrganizationFact(docId: string): Promise<OrganizationFact> {
@@ -652,6 +648,31 @@ export async function listNotebookDocs(
         }
         return { id: record.id, content: record.content, hpath: record.hpath };
     });
+}
+
+/** 文档搜索结果（只读）：id 为文档块 ID，content 为标题，hpath 为人类可读路径。 */
+export interface DocumentSearchHit {
+    id: string;
+    content: string;
+    hpath: string;
+}
+
+/**
+ * 只读搜索全库思源文档（标题/路径关键字），供活动弹窗关联文档选择器使用。
+ * 绝不修改正文；空关键字返回空数组，避免无界全库扫描。
+ */
+export async function searchDocuments(keyword: string, limit = 12): Promise<DocumentSearchHit[]> {
+    const built = buildDocumentSearchSql(keyword, limit);
+    if (!built) return [];
+    const rows = await querySql<unknown>(built.sql, { dedupe: false });
+    const hits: DocumentSearchHit[] = [];
+    for (const raw of rows) {
+        const row = assertKernelRecord("/api/query/sql", raw);
+        if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)) continue;
+        if (typeof row.content !== "string" || typeof row.hpath !== "string") continue;
+        hits.push({ id: row.id, content: row.content, hpath: row.hpath });
+    }
+    return hits;
 }
 
 /** 某笔记本下的文档总数（仅用于扫描进度，不参与候选采纳） */

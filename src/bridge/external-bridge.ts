@@ -9,6 +9,8 @@ import { recordInteractionWithResult, INTERACTION_STORAGE_KEY } from "../data/in
 import { createExchangeRecord, EXCHANGE_STORAGE_KEY } from "../data/exchanges";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import { toLocalDateKey } from "../domain/interactions.ts";
+import { anniversaryRemindOffsets, nextAnniversary } from "../domain/anniversaries.ts";
+import { loadAnniversaryStore } from "../data/anniversaries.ts";
 import { normalizeExchangeStoreForWrite } from "../domain/exchanges.ts";
 import { defaultBridgeRef } from "../domain/interactions.ts";
 import { logCheckinEventSafely } from "../libs/ecosystem-bridge-kit";
@@ -26,7 +28,7 @@ import { PLUGIN_VERSION } from "../domain/model.ts";
 
 export { defaultBridgeRef };
 export { BRIDGE_PROTOCOL, BridgeError, BridgePersonAmbiguityError } from "../domain/external-bridge.ts";
-export type { BridgePerson, BridgeInteractionMeta, BridgeEnsureOptions, BridgeInteractionResult } from "../domain/external-bridge.ts";
+export type { BridgePerson, BridgeInteractionMeta, BridgeEnsureOptions, BridgeInteractionResult, BridgeUpcomingAnniversary } from "../domain/external-bridge.ts";
 export {
     LVCONTACTS_BRIDGE_PROTOCOL,
     LVCONTACTS_BRIDGE_VERSION,
@@ -141,6 +143,32 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
         saveFacts: async (docId, items) => {
             await (plugin as unknown as { savePersonFacts?: (id: string, items: readonly import("../domain/doc-section").PersonFactItem[]) => Promise<void> }).savePersonFacts?.(docId, items);
         },
+        upcomingAnniversaries: async (windowDays = 90) => {
+            const [roster, store] = await Promise.all([
+                listContacts(requireSettings()).catch(() => []),
+                loadAnniversaryStore(plugin).catch(() => ({ anniversaries: {} as Record<string, any[]> })),
+            ]);
+            const nameByDoc = new Map(roster.map((person) => [person.docId, person.name]));
+            const items = Object.values(store.anniversaries ?? {}).flat().filter(Boolean);
+            const now = new Date();
+            return items
+                .map((item) => ({ item, projection: nextAnniversary(item, now) }))
+                .filter((entry) => Boolean(entry.projection) && entry.projection!.daysUntil >= 0 && entry.projection!.daysUntil <= windowDays)
+                .sort((a, b) => a.projection!.daysUntil - b.projection!.daysUntil)
+                .map(({ item, projection }) => ({
+                    id: item.id,
+                    personDocId: item.personDocId,
+                    personName: nameByDoc.get(item.personDocId) || "联系人",
+                    title: item.title,
+                    category: item.category,
+                    nextDateKey: toLocalDateKey(projection!.nextDate),
+                    daysUntil: projection!.daysUntil,
+                    isLunar: item.isLunar,
+                    ...(item.lunarLeap ? { lunarLeap: true } : {}),
+                    remindOffsets: anniversaryRemindOffsets(item),
+                    muted: Boolean(item.remindDisabled),
+                }));
+        },
         recordExchange: async (input) => {
             const existingStore = normalizeExchangeStoreForWrite(await loadJsonStrict(plugin, EXCHANGE_STORAGE_KEY));
             const existing = existingStore.records.find((r) => r.externalRef === input.externalRef);
@@ -164,6 +192,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                 settledOn,
                 note: input.note ?? "",
                 externalRef: input.externalRef,
+                ...(input.anniversaryId?.trim() ? { anniversaryId: input.anniversaryId.trim() } : {}),
             });
             return { recorded: true, record: created };
         },

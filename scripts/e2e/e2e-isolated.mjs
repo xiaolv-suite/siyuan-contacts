@@ -24,6 +24,37 @@ const DIST = path.join(ROOT, "dist");
 const ARTIFACT_DIR = path.join(ROOT, "output", "e2e-isolated");
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
+function resolveExternalInjection(expectedPluginId) {
+    const names = ["XIAOLV_E2E_WORKSPACE", "XIAOLV_E2E_PORT", "XIAOLV_E2E_RUN_ID", "XIAOLV_E2E_PLUGIN_ID", "XIAOLV_E2E_TOKEN"];
+    const supplied = names.some((name) => process.env[name]);
+    if (process.env.XIAOLV_E2E_EXTERNAL !== "1") {
+        if (supplied) throw new Error("[E2E-INJECTION-FAIL-CLOSED] Partial shared E2E injection is not allowed");
+        return null;
+    }
+    const workspace = process.env.XIAOLV_E2E_WORKSPACE;
+    const port = Number(process.env.XIAOLV_E2E_PORT);
+    const runId = process.env.XIAOLV_E2E_RUN_ID;
+    const pluginId = process.env.XIAOLV_E2E_PLUGIN_ID;
+    const token = process.env.XIAOLV_E2E_TOKEN || "";
+    if (!workspace || !path.isAbsolute(workspace) || !Number.isInteger(port) || port < 1024 || port > 65535 ||
+        !runId || !/^[A-Za-z0-9._-]+$/.test(runId) || pluginId !== expectedPluginId || !token) {
+        throw new Error("[E2E-INJECTION-FAIL-CLOSED] Invalid shared workspace/port/run identity");
+    }
+    const markerPath = path.join(workspace, ".xiaolv-sandbox.json");
+    if (!fs.existsSync(workspace) || fs.lstatSync(workspace).isSymbolicLink() ||
+        !fs.existsSync(markerPath) || fs.lstatSync(markerPath).isSymbolicLink()) {
+        throw new Error("[E2E-INJECTION-FAIL-CLOSED] Shared workspace or safety marker is missing/redirected");
+    }
+    const canonical = fs.realpathSync(workspace);
+    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
+    if (marker?.marker !== "xiaolv-wave0-sandbox" || marker?.pluginId !== expectedPluginId ||
+        marker?.runId !== runId || Number(marker?.port) !== port ||
+        path.resolve(marker?.canonicalRealpath || "").toLowerCase() !== canonical.toLowerCase()) {
+        throw new Error("[E2E-INJECTION-FAIL-CLOSED] Shared workspace marker identity mismatch");
+    }
+    return { workspace: canonical, port, runId, token, runsRoot: path.join(canonical, ".subruns") };
+}
+
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function waitUntil(predicate, label, timeoutMs = 60000) {
@@ -69,6 +100,8 @@ async function main() {
     console.log("🚀 [E2E Isolated] 启动小驴人脉隔离式全真实浏览器端到端走查 (hermetic-sandbox-runner)...");
 
     const shared = await loadSharedSandbox();
+    const injection = resolveExternalInjection(PLUGIN_NAME);
+    shared.assertValidPort(injection?.port ?? 32000);
     const hostSnapshotBefore = shared.captureHostConfigHashes();
     console.log("🔒 [Isolation] 宿主配置基线 SHA-256:", {
         workspaceSha: hostSnapshotBefore.workspaceJson,
@@ -77,7 +110,8 @@ async function main() {
 
     const { hostAfter } = await runInVerifiedHermeticSandbox(
         {
-            runId: `contacts-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            ...(injection ? { workspacePath: injection.workspace, port: injection.port, runId: injection.runId } : {}),
+            ...(!injection ? { runId: `contacts-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` } : {}),
             timeoutMs: 60000,
             prepareWorkspace: prepareContactsWorkspace,
             shared,
@@ -111,7 +145,7 @@ async function main() {
             }
 
             try {
-                console.log(`📦 [1/4] 沙箱已就绪并独占核验 (pid=${kernel.pid}, port=${run.port}, ws=${workspace})...`);
+                console.log(`📦 [1/4] ${run.external ? "编排器沙箱已附着" : "沙箱已就绪并独占核验"} (pid=${kernel?.pid ?? "external"}, port=${run.port}, ws=${workspace})...`);
 
                 await waitUntil(async () => {
                     const boot = await fetch(`${baseURL}/api/system/bootProgress`, { method: "POST" })
@@ -123,8 +157,8 @@ async function main() {
                 const confPath = path.join(workspace, "conf", "conf.json");
                 await waitUntil(() => fs.existsSync(confPath), "读取 conf.json", 10000);
                 const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
-                token = conf.api?.token || conf.accessAuthCode || "";
-                console.log("🔑 隔离思源内核已就绪，认证配置完成");
+                token = injection?.token || conf.api?.token || conf.accessAuthCode || "";
+                console.log(`🔑 ${run.external ? "编排器思源内核" : "隔离思源内核"}已就绪，认证配置完成`);
 
                 await kernelApi("/api/setting/setBazaar", { trust: true });
                 await kernelApi("/api/petal/setPetalEnabled", { packageName: PLUGIN_NAME, enabled: true, frontend: "desktop" });

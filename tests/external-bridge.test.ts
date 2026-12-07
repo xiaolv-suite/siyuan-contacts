@@ -119,11 +119,11 @@ function fixture() {
     return { state, deps, api: createExternalBridgeApi(deps), restart: () => createExternalBridgeApi(deps) };
 }
 
-test("桥只声明四个既有能力，版本精确匹配且声明不可修改", () => {
+test("桥声明既有能力与只读纪念日能力，版本精确匹配且声明不可修改", () => {
     const { api } = fixture();
     assert.equal(BRIDGE_PROTOCOL, 2);
     assert.equal(BRIDGE_STORAGE_KEY, "bridge-requests.json");
-    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction"]);
+    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"]);
     assert.equal(api.safety.unknownWrites, "verify_first");
     assert.ok(Object.isFrozen(api) && Object.isFrozen(api.capabilities) && Object.isFrozen(api.safety));
 });
@@ -455,7 +455,7 @@ test("Epoch 6: whenReady、hasCapability 和 getOverview 契约自证且不泄�
     assert.equal(overview.protocol, 2);
     assert.equal(overview.apiVersion, 1);
     assert.equal(overview.version, LVCONTACTS_BRIDGE_VERSION);
-    assert.deepEqual(overview.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction"]);
+    assert.deepEqual(overview.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"]);
     assert.equal(overview.safety.stableDocIds, true);
     assert.equal(overview.safety.persistentRequests, true);
     assert.equal(overview.safety.itemResults, true);
@@ -724,3 +724,23 @@ test("IDEA-16 小驴快门指令支持：executeCommand 执行 rm 搜人与 rm+ 
     assert.equal(failRes.message, "请输入联系人姓名");
 });
 
+test("只读纪念日桥：capability 别名、窗口钳制且不扩大 getPerson 隐私面", async () => {
+    const { api, deps } = fixture();
+    let requestedWindow = -1;
+    (deps as any).upcomingAnniversaries = async (windowDays: number) => {
+        requestedWindow = windowDays;
+        return [{
+            id: "anniv-1", personDocId: firstRow, personName: "张三", title: "结婚纪念日",
+            category: "wedding", nextDateKey: "2026-06-18", daysUntil: 12,
+            isLunar: true, lunarLeap: true, remindOffsets: [30, 14, 7, 1], muted: false,
+        }];
+    };
+    assert.equal(api.hasCapability("getUpcomingAnniversaries"), true);
+    assert.equal(api.hasCapability("anniversaries.read"), true);
+    const list = await api.getUpcomingAnniversaries!(3650);
+    assert.equal(requestedWindow, 365);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].title, "结婚纪念日");
+    assert.equal(JSON.stringify(list).includes("13800138000"), false);
+    assert.equal(JSON.stringify(list).includes("地址"), false);
+});

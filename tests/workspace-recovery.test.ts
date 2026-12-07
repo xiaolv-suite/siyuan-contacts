@@ -95,8 +95,7 @@ test("工作区恢复重读：异步核验期间按钮锁定且等待真实 Prom
     assert.ok(root.includes("onRetry={async () => { await facade.reloadWorkspaceState(); }}"), "根组件必须把真实重读 Promise 交给恢复页等待");
 });
 
-test("工作区恢复重读：并发点击只发起一次请求，完成或失败后均释放忙碌态", async () => {
-    const source = readFileSync(fileURLToPath(new URL("../src/components/WorkspaceRecovery.svelte", import.meta.url)), "utf8")
+test("工作区恢复重读：并发点击只发起一次请求，完成或失败后均释放忙碌态", async () => {    const source = readFileSync(fileURLToPath(new URL("../src/components/WorkspaceRecovery.svelte", import.meta.url)), "utf8")
         .replace(/\r\n/g, "\n");
     const functionSource = source.match(/async function retryWorkspace\(\): Promise<void> \{[\s\S]*?\n    \}(?=\n\n    async function scan)/)?.[0];
     assert.ok(functionSource, "找不到工作区重读控制函数");
@@ -128,4 +127,28 @@ test("工作区恢复重读：并发点击只发起一次请求，完成或失�
     const failed = makeController(async () => { throw new Error("核验失败"); });
     await failed.retryWorkspace();
     assert.deepEqual(failed.state(), { retrying: false, message: "核验失败" });
+});
+
+test("同步期锚点：probe 归类 syncing，工作区保留 ready 并退避重读，不整页阻断", async () => {
+    const { isSyncLockError } = await import("../src/shared/error-presenter.ts");
+    assert.equal(isSyncLockError(new KernelResponseError("/api/sqlite/flushTransaction", -1,
+        "正在应用同步改动，处理或取消恢复结束后可继续编辑")), true);
+    assert.equal(isSyncLockError(new KernelResponseError("/api/av/renderAttributeView", -1,
+        "attribute view not found")), false);
+
+    const health = readFileSync(fileURLToPath(new URL("../src/services/settings-health.ts", import.meta.url)), "utf8");
+    const index = readFileSync(fileURLToPath(new URL("../src/index.ts", import.meta.url)), "utf8");
+    const recovery = readFileSync(fileURLToPath(new URL("../src/components/WorkspaceRecovery.svelte", import.meta.url)), "utf8");
+    const state = readFileSync(fileURLToPath(new URL("../src/domain/workspace-state.ts", import.meta.url)), "utf8");
+
+    assert.match(health, /import \{ isSyncLockError \} from "\.\.\/shared\/error-presenter"/);
+    assert.match(health, /if \(isSyncLockError\(error\)\) return \{ status: "syncing"/);
+    assert.match(state, /\| "syncing"/);
+    assert.match(index, /anchor\.status === "syncing"/);
+    assert.match(index, /scheduleSyncRetry\(lifecycleToken\)/);
+    assert.match(index, /private syncRetryAttempts = 0;/);
+    assert.match(index, /this\.syncRetryAttempts >= 6/);
+    assert.match(index, /clearTimeout\(this\.syncRetryTimer\)/);
+    assert.match(recovery, /syncing: "思源正在应用同步改动"/);
+    assert.match(recovery, /workspace\.kind !== "syncing"/);
 });

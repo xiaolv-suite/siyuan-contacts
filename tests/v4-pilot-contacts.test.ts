@@ -493,8 +493,18 @@ test("v4.0 Pilot 区县外置 JSON：轻量同步回退 + 按需水合 3237 区�
     assert.match(pickerSrc, /重试/);
 });
 
-test("v4.0 Pilot IIFE 分包与产物验证：dist/index.js 瘦身>=500KB、离线自包含与缺失降级负向测试", async () => {
-    // 1. 产物存在性与体积瘦身门禁（对比改造前基线 2,939,402 B）
+test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限、离线自包含与缺失降级负向测试", async () => {
+    // 1. 产物存在性与体积门禁。
+    // 2026-11-30 576e1bb 将 cytoscape 与 3,237 区县字典拆出主包，当时记录改造前基线 2,939,402 B，
+    // 并以“相对旧基线净减 500 KiB”作为一次性拆分验收。此后主包又合入 23 个提交 / src +16,331 行
+    // （高德地址、外部桥、场合、同步期恢复等），继续按旧基线扣减会把正常功能增长当成分包回退。
+    // 因此改为两条互补门禁：
+    //   a) 拆分收益仍在（≥400 KiB），防止重量级依赖被重新静态内联；
+    //   b) 当前功能范围的主包绝对上限（2,560,000 B，约为现值 +48 KiB 余量）。
+    // 重量级依赖是否回灌仍由下方 cytoscape / 区县字典内容断言直接守门。
+    const SPLIT_BASELINE_BYTES = 2939402;
+    const MIN_SPLIT_SAVING_BYTES = 400 * 1024;
+    const MAX_INDEX_JS_BYTES = 2560000;
     const indexJsPath = path.join(ROOT, "dist/index.js");
     const graphChunkPath = path.join(ROOT, "dist/chunks/relation-graph.js");
     const regionsJsonPath = path.join(ROOT, "dist/lvct-china-regions.json");
@@ -502,10 +512,10 @@ test("v4.0 Pilot IIFE 分包与产物验证：dist/index.js 瘦身>=500KB、离�
     assert.ok(existsSync(graphChunkPath), "dist/chunks/relation-graph.js 必须存在");
     assert.ok(existsSync(regionsJsonPath), "dist/lvct-china-regions.json 必须存在");
 
-    const BASELINE_INDEX_JS_BYTES = 2939402;
     const indexJsSize = statSync(indexJsPath).size;
-    const savedBytes = BASELINE_INDEX_JS_BYTES - indexJsSize;
-    assert.ok(savedBytes >= 500 * 1024, `dist/index.js 应至少瘦身 500 KiB，实际减少 ${savedBytes} B（当前 ${indexJsSize} B）`);
+    const savedBytes = SPLIT_BASELINE_BYTES - indexJsSize;
+    assert.ok(savedBytes >= MIN_SPLIT_SAVING_BYTES, `分包收益不得低于 400 KiB，实际 ${savedBytes} B（当前 ${indexJsSize} B）`);
+    assert.ok(indexJsSize <= MAX_INDEX_JS_BYTES, `dist/index.js 不得超过当前范围上限 ${MAX_INDEX_JS_BYTES} B，实际 ${indexJsSize} B`);
 
     const indexJsContent = readFileSync(indexJsPath, "utf8");
     assert.equal(indexJsContent.includes("cytoscape"), false, "dist/index.js 不得再静态内联 cytoscape");

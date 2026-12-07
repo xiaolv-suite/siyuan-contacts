@@ -5,7 +5,10 @@
     import { mergeContactDocMeta, parseContactTimestamp, shouldPersistManualSortChange, sortPeopleList, type ContactDocMetaPatch } from "../../domain/sort-modes";
     import { PeoplePreferenceSync } from "../../domain/preferences-concurrency";
     import { lvNotify } from "../../libs/lv-notice-kit";
-    import { batchUpdateContacts, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
+    import { batchUpdateContacts, createContact, createContactListProjection, listContactPage, PAGE_SIZE, removeContacts, updateContactFields } from "../../services/contacts";
+    import { newLightweightAffiliationId } from "../../domain/lightweight-org";
+    import { savePersonLightweightOrgs } from "../../services/lightweight-org";
+    import { searchDocuments } from "../../api/blocks";
     import type { ContactPage } from "../../services/contacts";
     import { findMatchedKinshipMembers, matchesContactName, splitContactSearchResults } from "../../domain/contact-search";
     import { GROUP_CLEAR_OPTION, GROUP_KEEP_OPTION } from "../../domain/contact-group";
@@ -120,6 +123,8 @@
         onValidateExtended,
         onSaveExtended,
         onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
         onPreferencesChange,
         isMobile = false,
     }: {
@@ -168,6 +173,9 @@
         onSaveExtended?: (person: ContactSummary, details: ContactExtendedDraft) => Promise<void>;
         /** 保存联系人结构化地址/地图主位置星标 */
         onSaveLocations?: (docId: string, locations: import("../../domain/china-regions").ContactLocations) => Promise<void>;
+        /** 地图补充详细地址时读写地址渠道 */
+        onLoadChannels?: (docId: string) => Promise<import("../../domain/person-channels").ContactChannel[]>;
+        onSaveChannels?: (docId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
         onPreferencesChange: (preferences: ViewPreferences, baseline?: ViewPreferences) => Promise<ViewPreferences>;
         onCreateOccasion?: (input: import("../../services/occasions").CreateOccasionInput) => Promise<void>;
         onExecuteMerge?: (plan: import("../../domain/duplicate-merge").ContactMergePlan) => Promise<unknown>;
@@ -3070,6 +3078,9 @@
             {settings}
             {isMobile}
             {onSaveLocations}
+            {onLoadChannels}
+            {onSaveChannels}
+            amapEnabled={preferences.amapAddressSearchEnabled}
             onShowCityList={() => { regionInitialMode = "list"; regionExploring = true; }}
             onOpenDetail={(person) => onOpenDetail(person)}
             onOpenDoc={onOpenPersonDoc}
@@ -3236,6 +3247,7 @@
                 {onApplySelfIdentityChange}
                 {onValidateExtended}
                 {onSaveExtended}
+                amapEnabled={preferences.amapAddressSearchEnabled}
                 onClose={() => { adding = false; addPersonInitial = undefined; }}
             />
         </LvctDialog>
@@ -3473,6 +3485,37 @@
             <OccasionDialog
                 {i18n}
                 {people}
+                recentDocIds={Object.keys(recent)}
+                onSearchDocuments={searchDocuments}
+                onListOccasions={onListOccasions}
+                onCreateContact={async (name, options) => {
+                    let created = await createContact(
+                        settings,
+                        {
+                            ...emptyDraft(),
+                            name,
+                            group: options?.group?.trim() ?? "",
+                            phone: options?.phone?.trim() ?? "",
+                        },
+                        { allowSameName: options?.allowSameName === true },
+                    );
+                    const org = options?.org?.trim() ?? "";
+                    if (org) {
+                        try {
+                            const lightweightOrgs = await savePersonLightweightOrgs(undefined, settings, created.docId, [{
+                                id: newLightweightAffiliationId(),
+                                company: org,
+                                kind: "work",
+                            }]);
+                            created = { ...created, lightweightOrgs };
+                        } catch (error) {
+                            // 联系人已经建档；单位写入失败时保留联系人，后续可在资料中补齐，避免重复新建。
+                            console.warn("[LvContacts] 新建联系人的单位/岗位写入未完成", error);
+                        }
+                    }
+                    await refresh();
+                    return created;
+                }}
                 onSave={async (input) => {
                     if (onCreateOccasion) {
                         await onCreateOccasion(input);
@@ -3494,6 +3537,9 @@
                 initialCity={regionExplorerInitialCity}
                 initialMode={regionInitialMode}
                 {onSaveLocations}
+                {onLoadChannels}
+                {onSaveChannels}
+                amapEnabled={preferences.amapAddressSearchEnabled}
                 {onLoadPreMeetingDossiers}
                 onOpenDetail={(person) => {
                     regionExploring = false;

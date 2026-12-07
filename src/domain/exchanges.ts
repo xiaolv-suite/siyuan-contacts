@@ -19,6 +19,8 @@ export interface ExchangeRecord {
     note: string;
     /** 跨插件幂等来源键（如 favor:<itemID>），用于防止管家等外部调用重复记账 */
     externalRef?: string;
+    /** 关联的人脉纪念日 id（可选，礼物筹备与历史用） */
+    anniversaryId?: string;
     createdAt: number;
     updatedAt: number;
 }
@@ -103,6 +105,7 @@ function parseRecord(raw: unknown): ExchangeRecord | null {
         settledOn: record.settledOn ?? "",
         note: record.note.trim(),
         ...(typeof record.externalRef === "string" && record.externalRef.trim() ? { externalRef: record.externalRef.trim() } : {}),
+        ...(typeof record.anniversaryId === "string" && record.anniversaryId.trim() ? { anniversaryId: record.anniversaryId.trim() } : {}),
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
     };

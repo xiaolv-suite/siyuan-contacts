@@ -62,6 +62,8 @@
     let copyErrorTimer: ReturnType<typeof setTimeout> | null = null;
     let syncedItemId = $state<string | null>(null);
     let syncedTimer: ReturnType<typeof setTimeout> | null = null;
+    let syncingAll = $state(false);
+    let syncMessage = $state("");
     let exportingIcs = $state(false);
 
     $effect(() => {
@@ -118,6 +120,7 @@
                 daysUntil: proj.daysUntil,
                 yearsCount: proj.yearsCount,
                 displayDate: proj.displayDate,
+                nextDateKey: toLocalDateKey(proj.nextDate),
                 isToday: proj.daysUntil === 0,
                 congratulatoryText: greeting,
             });
@@ -156,7 +159,7 @@
     async function handleSyncToHome(item: AnniversaryHubItem) {
         if (!facade.syncAnniversariesToHome) return;
         try {
-            const ok = await facade.syncAnniversariesToHome(item.title, item.displayDate);
+            const ok = await facade.syncAnniversariesToHome(item.title, item.nextDateKey);
             if (ok && alive) {
                 syncedItemId = item.id;
                 if (syncedTimer) clearTimeout(syncedTimer);
@@ -166,6 +169,24 @@
             }
         } catch (err) {
             console.warn("[LvContacts] 同步到管家日程失败", err);
+        }
+    }
+
+    async function handleSyncAllToHome() {
+        if (!facade.syncUpcomingAnniversariesToHome || syncingAll) return;
+        syncingAll = true;
+        syncMessage = "";
+        try {
+            const res = await facade.syncUpcomingAnniversariesToHome(90);
+            if (alive) {
+                syncMessage = res.failed > 0
+                    ? `已同步 ${res.synced} 条到管家，${res.failed} 条失败`
+                    : `已同步 ${res.synced} 条近期纪念日到管家`;
+            }
+        } catch (err) {
+            if (alive) syncMessage = `批量同步失败：${err instanceof Error ? err.message : String(err)}`;
+        } finally {
+            if (alive) syncingAll = false;
         }
     }
 
@@ -313,7 +334,22 @@
                 <Download size={13} style="margin-right: 3px;" />
                 {text("annivExportIcs", "导出日历")}
             </button>
+            {#if facade.syncUpcomingAnniversariesToHome}
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline"
+                    onclick={() => void handleSyncAllToHome()}
+                    disabled={syncingAll || allHubItems.length === 0}
+                    title="把近期纪念日按真实下次日期批量同步到小驴管家日程"
+                >
+                    <Bell size={13} style="margin-right: 3px;" />
+                    {syncingAll ? "同步中…" : "批量同步管家"}
+                </button>
+            {/if}
         </div>
+        {#if syncMessage}
+            <p class="ft__smaller ft__on-surface" role="status">{syncMessage}</p>
+        {/if}
     </div>
 
     <!-- 纪念日列表 -->

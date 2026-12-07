@@ -5,7 +5,6 @@
  * - 互动记录及撤销同步（deterministic externalRef + undo/rollback 能力探测 + 事件广播）
  */
 import type { ContactSummary } from "../domain/person.ts";
-import type { AnniversaryItem } from "../domain/anniversaries.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 
 export type CheckinBridgeState =
@@ -201,10 +200,81 @@ function formatMonthDayFromDateStr(dateStr: string): { month: number; day: numbe
 export interface PushOccasionsToCheckinOptions {
     enabled: boolean;
     contacts?: readonly ContactSummary[];
-    anniversaries?: readonly AnniversaryItem[];
+    anniversaries?: readonly CheckinAnniversaryInput[];
     baseDateKey?: string;
     /** 会话级幂等已推送登记集合，防止同一对象在同一会话重复推送 */
     syncedKeys?: Set<string>;
+}
+
+/** 打卡推送用的纪念日输入：兼容现代 store（date/remindOffsets）与旧测试形状（month/day/remindBeforeDays）。 */
+export interface CheckinAnniversaryInput {
+    id: string;
+    personDocId: string;
+    title: string;
+    date?: string;
+    month?: number;
+    day?: number;
+    isLunar?: boolean;
+    lunarLeap?: boolean;
+    remindDaysBefore?: number;
+    /** 旧测试/历史形状别名（兼容） */
+    remindBeforeDays?: number;
+    remindOffsets?: readonly number[];
+    remindDisabled?: boolean;
+    enabled?: boolean;
+}
+
+export interface NormalizedCheckinAnniversary {
+    id: string;
+    personDocId: string;
+    title: string;
+    month: number;
+    day: number;
+    isLunar: boolean;
+    lunarLeap: boolean;
+    remindDays: number;
+    enabled: boolean;
+}
+
+/** 把真实 AnniversaryItem / 旧形状统一成打卡所需 month/day/remindDays。 */
+export function normalizeCheckinAnniversary(item: CheckinAnniversaryInput | null | undefined): NormalizedCheckinAnniversary | null {
+    if (!item || typeof item !== "object") return null;
+    const id = String(item.id ?? "").trim();
+    const personDocId = String(item.personDocId ?? "").trim();
+    const title = String(item.title ?? "").trim();
+    if (!id || !personDocId || !title) return null;
+
+    let month = typeof item.month === "number" ? item.month : 0;
+    let day = typeof item.day === "number" ? item.day : 0;
+    if ((!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) && item.date) {
+        const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(item.date.trim());
+        if (match) {
+            month = Number(match[1]);
+            day = Number(match[2]);
+        }
+    }
+    if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+    const offsets = Array.isArray(item.remindOffsets)
+        ? item.remindOffsets.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 365)
+        : [];
+    const legacyRemindRaw = typeof item.remindDaysBefore === "number" ? item.remindDaysBefore : item.remindBeforeDays;
+    const legacyRemind = typeof legacyRemindRaw === "number" && Number.isFinite(legacyRemindRaw)
+        ? Math.max(0, Math.round(legacyRemindRaw))
+        : 7;
+    const remindDays = offsets.length > 0 ? Math.max(...offsets) : legacyRemind;
+    const enabled = item.enabled !== undefined ? Boolean(item.enabled) : !item.remindDisabled;
+    return {
+        id,
+        personDocId,
+        title,
+        month,
+        day,
+        isLunar: Boolean(item.isLunar),
+        lunarLeap: Boolean(item.lunarLeap),
+        remindDays,
+        enabled,
+    };
 }
 
 export interface PushOccasionsToCheckinResult {
@@ -284,11 +354,14 @@ export async function pushOccasionsToCheckin(
     } else if (status.canWriteOccasions && typeof api.addOccasionQuick === "function" && Array.isArray(options.contacts)) {
         for (const person of options.contacts) {
             if (!person?.docId || !person?.name) continue;
-            if (person.isLunarBirthday && person.lunarBirthday) {
-                const key = `bday:${person.docId}:lunar:${person.lunarBirthday}`;
+            if (person.isLunar && person.birthday) {
+                const md = formatMonthDayFromDateStr(person.birthday);
+                if (!md) continue;
+                const leapTag = person.lunarLeap ? "闰" : "";
+                const key = `bday:${person.docId}:lunar:${md.month}-${md.day}:${person.lunarLeap ? "leap" : "normal"}`;
                 if (registry.has(key) || hasExistingOccasion(person.docId, "生日")) continue;
                 const safeName = escapeBlockRefTitle(person.name);
-                const text = `每年 ${person.lunarBirthday} ((${person.docId} '${safeName}')) ${safeName}的农历生日 提前7天提醒`;
+                const text = `每年 农历${leapTag}${md.month}月${md.day}日 ((${person.docId} '${safeName}')) ${safeName}的农历生日 提前7天提醒`;
                 try {
                     const res = await api.addOccasionQuick(text, baseDate);
                     if (res?.ok) {
@@ -323,18 +396,19 @@ export async function pushOccasionsToCheckin(
     // 3. 纪念日事项推送（需要 occasions.write / addOccasionQuick 能力）
     if (status.canWriteOccasions && typeof api.addOccasionQuick === "function" && Array.isArray(options.anniversaries) && options.anniversaries.length > 0) {
         const contactNameByDoc = new Map((options.contacts ?? []).map((p) => [p.docId, p.name]));
-        for (const item of options.anniversaries) {
-            if (!item?.personDocId || !item?.title || item.enabled === false) continue;
+        for (const rawItem of options.anniversaries) {
+            const item = normalizeCheckinAnniversary(rawItem);
+            if (!item || !item.enabled) continue;
             const mm = String(item.month).padStart(2, "0");
             const dd = String(item.day).padStart(2, "0");
-            const key = `anniv:${item.personDocId}:${item.id}:${mm}-${dd}:${item.title}`;
+            const leapTag = item.isLunar && item.lunarLeap ? "闰" : "";
+            const key = `anniv:${item.personDocId}:${item.id}:${mm}-${dd}:${item.title}${leapTag}`;
             if (registry.has(key) || hasExistingOccasion(item.personDocId, item.title)) continue;
 
             const personName = contactNameByDoc.get(item.personDocId) || "联系人";
             const safeName = escapeBlockRefTitle(personName);
-            const datePart = item.isLunar ? `农历${item.month}月${item.day}日` : `${mm}-${dd}`;
-            const remindDays = Number.isFinite(item.remindBeforeDays) ? Math.max(0, Math.round(item.remindBeforeDays)) : 7;
-            const text = `每年 ${datePart} ((${item.personDocId} '${safeName}')) ${safeName}·${item.title} 提前${remindDays}天提醒`;
+            const datePart = item.isLunar ? `农历${leapTag}${item.month}月${item.day}日` : `${mm}-${dd}`;
+            const text = `每年 ${datePart} ((${item.personDocId} '${safeName}')) ${safeName}·${item.title} 提前${item.remindDays}天提醒`;
             try {
                 const res = await api.addOccasionQuick(text, baseDate);
                 if (res?.ok) {

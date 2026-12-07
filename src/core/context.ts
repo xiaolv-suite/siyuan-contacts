@@ -190,6 +190,7 @@ export interface IPersonRelationContext {
     loadAllPersonOrigins?(): Promise<any>;
     sendGreetingReminderToHome?(personName: string, daysOverdue: number): Promise<boolean>;
     syncAnniversariesToHome?(title: string, dueDate: string): Promise<boolean>;
+    syncUpcomingAnniversariesToHome?(windowDays?: number): Promise<{ synced: number; failed: number }>;
     discoverPotentialConnections?(options?: any): Promise<any>;
     establishPotentialConnection?(firstPersonDocId: string, secondPersonDocId: string): Promise<any>;
 }

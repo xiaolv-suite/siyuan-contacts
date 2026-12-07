@@ -420,8 +420,8 @@ test("Phase2A UI：地址默认折叠，确认后才外发单条地址，地图�
         detail.indexOf("function focusCancelOnMount"),
     );
     assert.ok(confirmFn.length > 0);
-    assert.match(confirmFn, /openConfirmedAmapAddress\(address/);
-    assert.match(confirmFn, /window\.open\(uri, "_blank", "noopener,noreferrer"\)/);
+    assert.match(confirmFn, /launchAmapAddress\(address, coords\)/);
+    assert.match(detail, /import \{ launchAmapAddress \} from "\.\.\/\.\.\/libs\/amap-launch\.ts"/);
     assert.doesNotMatch(confirmFn, /current\.|person\.|\.phone|\.wechat|\.email/, "外链不得拼接姓名/电话/邮箱");
 
     // 确认文案与默认焦点
@@ -498,7 +498,7 @@ test("Phase1 地图：免 Key 高德 URI 仅由用户主动点击打开，源码
     assert.doesNotMatch(all, /webapi\.amap\.com|_AMapSecurityConfig|securityJsCode|AMap\.Loader|jsapi\.amap/i);
     assert.match(read("domain/offline-map.ts"), /https:\/\/uri\.amap\.com\//);
     // 外链触发前必须说清会向高德传什么、不传什么
-    assert.match(mapSrc, /会把所选城市与坐标发送给 uri\.amap\.com/);
+    assert.match(mapSrc, /仅为所选联系人打开高德，不包含姓名\/电话/);
     assert.match(mapSrc, /不包含姓名\/电话/);
 });
 
@@ -530,7 +530,7 @@ test("Phase1 地图：README/图内说明如实标示示意轮廓与隐私边界
     const mapSrc = read("components/people/OfflineContactsMap.svelte");
     assert.match(mapSrc, /示意底图（不作导航\/边界依据）/);
     assert.match(mapSrc, /底图本地绘制，不自动上传通讯录/);
-    assert.match(mapSrc, /点击「高德导航」会将所选城市\/坐标发送给高德/);
+    assert.match(mapSrc, /仅为所选联系人打开高德，不包含姓名\/电话/);
     assert.doesNotMatch(mapSrc, /100% 离线零外发/);
 
     const zh = readFileSync(path.join(ROOT, "README.md"), "utf8");

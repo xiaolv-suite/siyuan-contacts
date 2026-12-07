@@ -21,7 +21,10 @@
     import GroupField from "./GroupField.svelte";
     import BirthdayField from "./BirthdayField.svelte";
     import RegionPicker from "./RegionPicker.svelte";
+    import AmapAddressAssist from "./AmapAddressAssist.svelte";
     import { extractLocationsFromPerson, type Person } from "../../domain/region";
+    import { upsertAddressChannel, type ContactChannel } from "../../domain/person-channels";
+    import { addressEditBoundToResident, applyAmapTipToLocation, channelPreciseCoords, clearPreciseCoordsOnManualEdit, residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
     import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
     import { ClipboardPaste, Sparkles } from "@lucide/svelte";
     import { inferPersonaTags } from "../../domain/tag-inference.ts";
@@ -45,6 +48,9 @@
         onRemoveOrgMembership,
         onLoadLocations,
         onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
+        amapEnabled = false,
         onLoadLightweightOrgs,
         onSaveLightweightOrgs,
         onLoadPeople,
@@ -72,6 +78,10 @@
         onRemoveOrgMembership?: (membershipId: string, expected?: OrgMembership) => Promise<unknown>;
         onLoadLocations?: (personDocId: string) => Promise<ContactLocations>;
         onSaveLocations?: (personDocId: string, locations: ContactLocations) => Promise<void>;
+        onLoadChannels?: (personDocId: string) => Promise<import("../../domain/person-channels").ContactChannel[]>;
+        onSaveChannels?: (personDocId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
+        /** Phase 2B：地址搜索补全开关（默认 false = 零外网请求）；Key 从本机 localStorage 读取 */
+        amapEnabled?: boolean;
         onLoadLightweightOrgs?: (personDocId: string) => Promise<LightweightAffiliation[]>;
         onSaveLightweightOrgs?: (personDocId: string, items: readonly LightweightAffiliation[]) => Promise<LightweightAffiliation[]>;
         onLoadPeople?: () => Promise<readonly Person[]>;
@@ -120,6 +130,23 @@
     let baseLocationsSnapshot: ContactLocations = $state(initialLocs);
     let residentDraft = $state<ContactLocation | undefined>(initialLocs.resident);
     let hometownDraft = $state<ContactLocation | undefined>(initialLocs.hometown);
+    // Phase 2B：详细地址与详情页「主地址渠道」同源（优先 isPrimary，其次第一条）
+    const addressChannelOf = (channels: ContactChannel[] | undefined): ContactChannel | undefined =>
+        channels?.find((channel) => channel.type === "address" && channel.isPrimary)
+        ?? channels?.find((channel) => channel.type === "address");
+    const addressChannelValue = (channels: ContactChannel[] | undefined): string =>
+        addressChannelOf(channels)?.value?.trim() ?? "";
+    const initialAddress = untrack(() => addressChannelValue(person.channels));
+    let addressDraft = $state(initialAddress);
+    let baseAddressSnapshot = $state(initialAddress);
+    let channelsSnapshot = $state<ContactChannel[]>(untrack(() => (person.channels ? [...person.channels] : [])));
+    let pickedAddress = $state("");
+    let addressPickedLocation = $state<ContactLocation | undefined>(undefined);
+    let residentPicked = $state(false);
+    const primaryAddressChannel = $derived.by(() => addressChannelOf(channelsSnapshot));
+    const multipleAddressChannels = $derived.by(
+        () => channelsSnapshot.filter((channel) => channel.type === "address").length > 1,
+    );
     let loadedPeople = $state<readonly Person[]>([]);
     const regionUsagePeople = $derived.by(() => (people.length > 0 ? people : (loadedPeople.length > 0 ? loadedPeople : [person])));
     if (typeof onMount === "function") {
@@ -139,6 +166,15 @@
         };
         return JSON.stringify(next) !== JSON.stringify(baseLocationsSnapshot);
     });
+    const addressDirty = $derived.by(() => addressDraft.trim() !== baseAddressSnapshot.trim());
+    const residentNeedsCoordClear = $derived.by(() => {
+        const primaryBound = addressEditBoundToResident(
+            Boolean(primaryAddressChannel?.isPrimary),
+            residentDraft,
+            baseAddressSnapshot,
+        );
+        return primaryBound && residentCoordsNeedClearOnAddressEdit(addressDirty, residentDraft, addressPickedLocation);
+    });
     const loadLocationsInit = untrack(() => ({ fn: onLoadLocations, docId: person.docId }));
     if (loadLocationsInit.fn) {
         void loadLocationsInit.fn(loadLocationsInit.docId).then((loaded) => {
@@ -154,6 +190,43 @@
             residentDraft = merged.resident;
             hometownDraft = merged.hometown;
         }).catch(() => {});
+    }
+    const loadChannelsInit = untrack(() => ({ fn: onLoadChannels, docId: person.docId }));
+    if (loadChannelsInit.fn) {
+        void loadChannelsInit.fn(loadChannelsInit.docId).then((loaded) => {
+            if (!alive || addressDirty || !Array.isArray(loaded)) return;
+            channelsSnapshot = loaded;
+            const address = addressChannelValue(loaded);
+            baseAddressSnapshot = address;
+            addressDraft = address;
+        }).catch(() => {});
+    }
+
+    /** 高德选点：暂存为当前表单草稿；仅主地址或尚无 resident 时才同步 resident。 */
+    function handleAmapAddressPick(hit: AmapTipHit) {
+        const mergeResident = Boolean(primaryAddressChannel?.isPrimary) || !residentDraft;
+        const merged = applyAmapTipToLocation(mergeResident ? residentDraft : undefined, hit, "resident");
+        addressPickedLocation = merged;
+        addressDraft = merged.rawText ?? "";
+        pickedAddress = addressDraft;
+        residentPicked = mergeResident;
+        if (mergeResident) {
+            residentDraft = merged;
+        }
+    }
+
+    /** 手改/清空详细地址时立即清掉旧坐标；非主首地址手改不误清 resident。 */
+    function handleAddressDraftInput(event: Event) {
+        const next = (event.currentTarget as HTMLInputElement).value;
+        const deviated = Boolean(pickedAddress) && next.trim() !== pickedAddress.trim();
+        addressDraft = next;
+        if (!deviated) return;
+        addressPickedLocation = undefined;
+        if (residentPicked) {
+            residentDraft = clearPreciseCoordsOnManualEdit(residentDraft, pickedAddress, next);
+        }
+        residentPicked = false;
+        pickedAddress = "";
     }
     // B12：编辑页面直接填写/选择组织归属与本人称谓。组织归属仍以 membership 为唯一事实源。
     // 资料区在首次挂载时先保持加载态，避免生命周期读取开始前短暂显示未初始化的输入框。
@@ -762,15 +835,34 @@
     async function persistAll(): Promise<void> {
         if (profileSupported && (profileLoading || profileBusy || creatingOrganization)) throw new Error("组织资料正在处理，请稍后再保存。");
         if (baseDraftDirty()) await persist();
-        if (locationsDirty && onSaveLocations) {
+        const clearResidentCoords = residentNeedsCoordClear || !addressDraft.trim();
+        const effectiveResident = clearResidentCoords ? withoutPreciseCoords(residentDraft) : residentDraft;
+        if ((locationsDirty || residentNeedsCoordClear) && onSaveLocations) {
             const nextLocs: ContactLocations = {
-                ...(residentDraft ? { resident: residentDraft } : {}),
+                ...(effectiveResident ? { resident: effectiveResident } : {}),
                 ...(hometownDraft ? { hometown: hometownDraft } : {}),
                 ...(baseLocationsSnapshot.mapPrimaryRole ? { mapPrimaryRole: baseLocationsSnapshot.mapPrimaryRole } : {}),
             };
             await onSaveLocations(target.docId, nextLocs);
             if (alive) {
+                residentDraft = effectiveResident;
                 baseLocationsSnapshot = nextLocs;
+                onSaved();
+            }
+        }
+        if (addressDirty && onSaveChannels) {
+            const nextChannels = upsertAddressChannel(
+                channelsSnapshot,
+                addressDraft,
+                channelPreciseCoords(addressPickedLocation, addressDraft),
+            );
+            await onSaveChannels(target.docId, nextChannels);
+            if (alive) {
+                channelsSnapshot = nextChannels;
+                baseAddressSnapshot = addressDraft.trim();
+                addressPickedLocation = undefined;
+                pickedAddress = "";
+                residentPicked = false;
                 onSaved();
             }
         }
@@ -844,8 +936,8 @@
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || profileBusy || profileLoading || creatingOrganization,
-        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || lightweightDirty,
-        changes: () => [...draftChanges(), ...(locationsDirty ? ["常住地/籍贯地区有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
+        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || lightweightDirty,
+        changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
         save: persistAll,
     };
     const guardedClose = useCloseGuard(closeGuardItem);
@@ -1001,11 +1093,11 @@
     {/if}
 
     <!-- 第 2 组：地区与个人网站（默认折叠，有脏改或按需点开） -->
-    <details class="lvct-person-edit__accordion" open={locationsDirty || Boolean(draft.website.trim())}>
+    <details class="lvct-person-edit__accordion" open={locationsDirty || addressDirty || Boolean(draft.website.trim())}>
         <summary class="lvct-person-edit__accordion-summary">
-            <span>常住地、籍贯与个人网站</span>
+            <span>常住地、详细地址、籍贯与个人网站</span>
             <small class="ft__smaller ft__on-surface">
-                {[residentDraft?.cityName || residentDraft?.rawText, hometownDraft?.cityName || hometownDraft?.rawText, draft.website.trim() ? "已设网址" : ""].filter(Boolean).join(" · ") || "选填"}
+                {[residentDraft?.cityName || residentDraft?.rawText, addressDraft.trim(), hometownDraft?.cityName || hometownDraft?.rawText, draft.website.trim() ? "已设网址" : ""].filter(Boolean).join(" · ") || "选填"}
             </small>
         </summary>
         <div class="lvct-person-edit__accordion-body">
@@ -1013,6 +1105,32 @@
                 <span>{text("formWebsite", "网站")}</span>
                 <input class="b3-text-field fn__block" type="url" bind:value={draft.website} disabled={running} />
             </label>
+            {#if onSaveChannels}
+                <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
+                    <label class="lvct-form__item">
+                        <span>{multipleAddressChannels ? text("formPrimaryDetailedAddress", "主详细地址（当前主地址）") : text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span>
+                        <input
+                            class="b3-text-field fn__block"
+                            type="text"
+                            maxlength="200"
+                            placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")}
+                            bind:value={addressDraft}
+                            oninput={handleAddressDraftInput}
+                            disabled={running}
+                        />
+                        {#if multipleAddressChannels}
+                            <small class="lvct-form__hint">{text("formPrimaryDetailedAddressHint", "此处只编辑当前主地址；更多地址可在详情页管理。")}</small>
+                        {/if}
+                    </label>
+                    <AmapAddressAssist
+                        {i18n}
+                        enabled={amapEnabled}
+                        city={residentDraft?.cityName ?? ""}
+                        disabled={running}
+                        onPick={handleAmapAddressPick}
+                    />
+                </div>
+            {/if}
             {#if onSaveLocations}
                 <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
                     <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />

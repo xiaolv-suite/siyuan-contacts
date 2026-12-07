@@ -194,12 +194,13 @@ export function buildContactEventsForIcs(
             const desc = anniv.note ? `${anniv.note}\n` : "";
 
             if (anniv.isLunar) {
-                const occurrences = expandLunarOccurrencesToSolarYmd(anniv.date, false, baseYear, expandYears);
+                const leapTag = anniv.lunarLeap ? " · 闰月" : "";
+                const occurrences = expandLunarOccurrencesToSolarYmd(anniv.date, Boolean(anniv.lunarLeap), baseYear, expandYears);
                 for (const occ of occurrences) {
                     events.push({
                         uid: `anniv-${anniv.id}-${occ.year}@lv-contacts`,
-                        summary: `${catMeta.icon} ${personName} · ${anniv.title} (农历)`,
-                        description: `${desc}小驴人脉记录 · 类别：${catMeta.label} (农历，原始登记：${anniv.date})`,
+                        summary: `${catMeta.icon} ${personName} · ${anniv.title} (农历${leapTag})`,
+                        description: `${desc}小驴人脉记录 · 类别：${catMeta.label} (农历${leapTag}，原始登记：${anniv.date})`,
                         startDateStr: occ.ymd,
                         isAllDay: true,
                         isYearly: false,

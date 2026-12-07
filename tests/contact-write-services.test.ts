@@ -10,6 +10,7 @@ import type { ContactsSettings } from "../src/domain/model.ts";
 import type { PersonRelationshipLabels } from "../src/domain/person-relationship-labels.ts";
 import type { ContactSummary } from "../src/domain/person.ts";
 import type { DocumentImportQueue } from "../src/domain/import.ts";
+import { addressEditBoundToResident, residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords } from "../src/domain/amap-search.ts";
 
 const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -949,12 +950,13 @@ function editorController(settings: ContactsSettings, draft: ReturnType<typeof e
     const script = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None } }).outputText;
     let saved = 0;
     let destroy = () => {};
-    const controller = new Function("$props", "$state", "$derived", "useCloseGuard", "translateText", "retryContactFields", "updateContactFields", "PRESET_GROUPS", "changedContactWriteFields", "untrack", "onDestroy",
+    const controller = new Function("$props", "$state", "$derived", "useCloseGuard", "translateText", "retryContactFields", "updateContactFields", "PRESET_GROUPS", "changedContactWriteFields", "untrack", "onDestroy", "residentCoordsNeedClearOnAddressEdit", "withoutPreciseCoords", "addressEditBoundToResident",
         script + "\nreturn {persist,retryFailed,setDraft(next){draft=next;tagsText=next.tags.join(' ')},getError(){return errorText}};")(
         () => ({ settings, person: { ...draft, docId: personDocId, itemId: personItemId }, onSaved: () => { saved += 1; }, onClose() {} }),
         (value: unknown) => value, { by: (callback: () => unknown) => callback() }, () => {},
         (_i18n: unknown, _key: unknown, fallback: unknown) => fallback, retryContactFields, updateContactFields, [], changedContactWriteFields,
         (callback: () => unknown) => callback(), (callback: () => void) => { destroy = callback; },
+        residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords, addressEditBoundToResident,
     );
     return { controller, saved: () => saved, destroy: () => destroy() };
 }
