@@ -80,7 +80,7 @@ test("首页大盘路径保留，新建活动路由未被改动", () => {
 });
 
 test("≤760px 单行工具栏：活动入口与筛选同序，视觉顺序与 Tab/DOM 一致", () => {
-    const narrowStart = indexScss.indexOf("@media (max-width: 760px)");
+    const narrowStart = indexScss.lastIndexOf("@media (max-width: 760px)");
     const narrowBlock = indexScss.slice(narrowStart, narrowStart + 20000);
 
     assert.match(
@@ -113,7 +113,7 @@ test("≤760px 单行工具栏：活动入口与筛选同序，视觉顺序与 T
 });
 
 test("641–760px 窄窗口裁切规则不包含新的活动入口", () => {
-    const narrowStart = indexScss.indexOf("@media (max-width: 760px)");
+    const narrowStart = indexScss.lastIndexOf("@media (max-width: 760px)");
     const narrowBlock = indexScss.slice(narrowStart, narrowStart + 32000);
     const clipStart = narrowBlock.indexOf("> .lvct-people__tools-fold {");
     assert.ok(clipStart > 0, "应能定位窄窗口下的工具栏裁切规则");

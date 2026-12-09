@@ -140,6 +140,8 @@
     let addressDraft = $state(initialAddress);
     let baseAddressSnapshot = $state(initialAddress);
     let channelsSnapshot = $state<ContactChannel[]>(untrack(() => (person.channels ? [...person.channels] : [])));
+    let channelsReadFailed = $state(false);
+    let locationsReadFailed = $state(false);
     let pickedAddress = $state("");
     let addressPickedLocation = $state<ContactLocation | undefined>(undefined);
     let residentPicked = $state(false);
@@ -189,7 +191,10 @@
             baseLocationsSnapshot = merged;
             residentDraft = merged.resident;
             hometownDraft = merged.hometown;
-        }).catch(() => {});
+            locationsReadFailed = false;
+        }).catch(() => {
+            if (alive) locationsReadFailed = true;
+        });
     }
     const loadChannelsInit = untrack(() => ({ fn: onLoadChannels, docId: person.docId }));
     if (loadChannelsInit.fn) {
@@ -199,7 +204,10 @@
             const address = addressChannelValue(loaded);
             baseAddressSnapshot = address;
             addressDraft = address;
-        }).catch(() => {});
+            channelsReadFailed = false;
+        }).catch(() => {
+            if (alive) channelsReadFailed = true;
+        });
     }
 
     /** 高德选点：暂存为当前表单草稿；仅主地址或尚无 resident 时才同步 resident。 */
@@ -838,6 +846,7 @@
         const clearResidentCoords = residentNeedsCoordClear || !addressDraft.trim();
         const effectiveResident = clearResidentCoords ? withoutPreciseCoords(residentDraft) : residentDraft;
         if ((locationsDirty || residentNeedsCoordClear) && onSaveLocations) {
+            if (locationsReadFailed) throw new Error("常住地/籍贯读取失败，已禁止保存以避免覆盖已有条目；请关闭重开后重试");
             const nextLocs: ContactLocations = {
                 ...(effectiveResident ? { resident: effectiveResident } : {}),
                 ...(hometownDraft ? { hometown: hometownDraft } : {}),
@@ -851,6 +860,7 @@
             }
         }
         if (addressDirty && onSaveChannels) {
+            if (channelsReadFailed) throw new Error("通讯条目读取失败，已禁止保存地址以避免覆盖已有条目；请关闭重开后重试");
             const nextChannels = upsertAddressChannel(
                 channelsSnapshot,
                 addressDraft,
@@ -1121,6 +1131,9 @@
                         {#if multipleAddressChannels}
                             <small class="lvct-form__hint">{text("formPrimaryDetailedAddressHint", "此处只编辑当前主地址；更多地址可在详情页管理。")}</small>
                         {/if}
+                        {#if channelsReadFailed}
+                            <small class="lvct-form__hint lvct-text-danger" role="alert">通讯条目读取失败，地址保存已禁用；请关闭重开后重试。</small>
+                        {/if}
                     </label>
                     <AmapAddressAssist
                         {i18n}
@@ -1133,6 +1146,9 @@
             {/if}
             {#if onSaveLocations}
                 <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
+                    {#if locationsReadFailed}
+                        <small class="lvct-form__hint lvct-text-danger" role="alert">常住地/籍贯读取失败，保存已禁用；请关闭重开后重试。</small>
+                    {/if}
                     <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />
                     <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownDraft = next)} />
                 </div>

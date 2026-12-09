@@ -50,7 +50,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
         personDocId: string,
         note?: string,
         type?: import("./domain/interactions").InteractionType,
-        options?: { occurredAt?: number; source?: import("./domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
+        options?: { occurredAt?: number; direction?: import("./domain/interactions").InteractionDirection; source?: import("./domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
     ): Promise<void | { recorded: boolean; eventId?: string }>;
     /** 切换新互动记录的落点：diary/profile/off；旧记录不迁移 */
     setInteractionWriteTarget?(target: "diary" | "profile" | "off"): Promise<import("./domain/model").ContactsSettings>;

@@ -50,6 +50,7 @@ const TYPE_TOKENS: readonly { pattern: RegExp; type: InteractionType }[] = [
     { pattern: /^(?:📞\s*)?(?:电话|通话|致电|电联)(?:\s|$|[：:])/, type: "call" },
     { pattern: /^(?:💬\s*)?(?:消息|微信|线上交流|线上沟通|聊天|私信)(?:\s|$|[：:])/, type: "message" },
     { pattern: /^(?:🍽️?\s*)?(?:聚餐|吃饭|午餐|晚餐|宴请|茶叙|喝茶)(?:\s|$|[：:])/, type: "meal" },
+    { pattern: /^(?:🎁\s*)?(?:送礼|收礼|礼物|伴手礼)(?:\s|$|[：:])/, type: "gift" },
     { pattern: /^(?:✉️?\s*)?(?:邮件|Email|发邮件)(?:\s|$|[：:])/i, type: "email" },
     { pattern: /^(?:📝\s*)?(?:互动|其他|沟通|交流|联络)(?:\s|$|[：:])/, type: "other" },
 ];
@@ -60,6 +61,7 @@ const EMOJI_ONLY_TYPE_MAP: ReadonlyArray<readonly [string, InteractionType]> = [
     ["💬", "message"],
     ["🍽️", "meal"],
     ["🍽", "meal"],
+    ["🎁", "gift"],
     ["✉️", "email"],
     ["✉", "email"],
     ["📝", "other"],

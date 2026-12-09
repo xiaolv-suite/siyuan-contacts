@@ -45,6 +45,7 @@
         isMobile,
         onPreferencesUpdated,
         onOpenPersonDoc,
+        hostCloseChannel,
     }: {
         settings: ContactsSettings;
         preferences: ViewPreferences;
@@ -52,6 +53,8 @@
         onPreferencesUpdated: (preferences: ViewPreferences) => void;
         isMobile: boolean;
         onOpenPersonDoc: (docId: string) => void;
+        /** 宿主 Dialog 的关闭通道：宿主 ✕ / Esc / 遮罩 / 移动端 ✕ / 下拉都先经过 canLeave。 */
+        hostCloseChannel?: { request?: (close: () => void) => void };
     } = $props();
 
     // 真正从 Context 消费 ContactsPluginContext 窄契约（零强转！）
@@ -97,6 +100,17 @@
     const text = (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(messages, key, fallback, values);
     const canLeave = createCloseScope();
+    onMount(() => {
+        if (!hostCloseChannel) return;
+        hostCloseChannel.request = (close) => {
+            void canLeave.requestClose().then((ok) => {
+                if (ok) close();
+            });
+        };
+        return () => {
+            if (hostCloseChannel) delete hostCloseChannel.request;
+        };
+    });
     const mountToken = getContext<LifecycleToken | undefined>(LIFECYCLE_CONTEXT);
     const lifecycleToken = createLifecycleToken(mountToken);
     onDestroy(lifecycleToken.invalidate);

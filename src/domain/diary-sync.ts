@@ -3,14 +3,15 @@
  * 纯函数，零外部依赖（严格遵守 domain/ 架构约束）。
  * 深度对齐思源原生块引 ((docId '锚文本')) 与 LifeLog 时间流规范。
  */
-import type { InteractionType } from "./interactions.ts";
-import { INTERACTION_TYPE_LABELS } from "./interactions.ts";
+import type { InteractionDirection, InteractionType } from "./interactions.ts";
+import { INTERACTION_TYPE_LABELS, interactionTypeLabel } from "./interactions.ts";
 import { escapeLinkLabel, escapeMarkdown } from "./format.ts";
 
 export interface DiaryInteractionInput {
     personDocId: string;
     personName: string;
     type?: InteractionType;
+    direction?: InteractionDirection;
     note?: string;
     occurredTimeStr?: string;
     backdateLabel?: string;
@@ -32,6 +33,7 @@ export function buildDailyNoteInteractionMarkdown(input: DiaryInteractionInput):
     const meta = input.type && INTERACTION_TYPE_LABELS[input.type]
         ? INTERACTION_TYPE_LABELS[input.type]
         : { label: "互动", icon: "📝" };
+    const label = interactionTypeLabel(input.type, input.direction);
     
     const timePrefix = input.occurredTimeStr ? `${input.occurredTimeStr} ` : "";
     const backdatePrefix = input.backdateLabel ? `[补记 ${input.backdateLabel}] ` : "";
@@ -41,7 +43,7 @@ export function buildDailyNoteInteractionMarkdown(input: DiaryInteractionInput):
     const noteText = input.note ? input.note.replace(/\r\n/g, " ").replace(/[\r\n]+/g, " ").trim() : "";
     const notePart = noteText ? `：${noteText}` : "";
 
-    return `${timePrefix}${backdatePrefix}${meta.icon} 与 ${personRef} ${meta.label}${notePart}`;
+    return `${timePrefix}${backdatePrefix}${meta.icon} 与 ${personRef} ${label}${notePart}`;
 }
 
 /**

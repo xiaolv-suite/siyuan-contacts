@@ -16816,6 +16816,20 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         gap: 5px;
     }
 
+    .lvct-detail__quick-date-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .lvct-detail__quick-date {
+        width: 132px;
+        border-radius: var(--lv-r-pill, 9999px);
+        font-size: 12px;
+    }
+
     .lvct-detail__mini-pill {
         appearance: none;
         border: 0;

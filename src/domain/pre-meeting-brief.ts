@@ -7,7 +7,7 @@ import type { ContactSummary } from "./person.ts";
 import type { PersonOrigin } from "./person-origin.ts";
 import type { PersonSocialPreferenceItem } from "./social-preferences.ts";
 import type { PersonFactItem } from "./doc-section.ts";
-import { INTERACTION_TYPE_LABELS, type TimelineItem } from "./interactions.ts";
+import { interactionTypeLabel, type TimelineItem } from "./interactions.ts";
 import type { PersonPromiseItem } from "./promises.ts";
 import type { PersonTopicItem } from "./topics.ts";
 import type { ExchangeRecord } from "./exchanges.ts";
@@ -134,8 +134,7 @@ export function buildPreMeetingBrief(options: BuildPreMeetingBriefOptions): PreM
     // 1. 最近 3 条互动摘要 + 上次聊了什么
     const recentInteractions: RecentInteractionBriefItem[] = timeline.slice(0, 3).map((item) => {
         const daysDesc = formatRelativeDaysDesc(item.occurredAt, item.localDate, nowTime);
-        const typeMeta = item.type ? INTERACTION_TYPE_LABELS[item.type] : undefined;
-        const typeLabel = typeMeta?.label ?? "互动";
+        const typeLabel = interactionTypeLabel(item.type, item.direction);
         const summary = item.note?.trim() ? item.note.trim() : "已记录互动";
         return {
             id: item.eventId,

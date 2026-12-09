@@ -7,10 +7,12 @@ import {
     computeMonthlyInteractionTrend,
     filterTimelineByType,
     inferInteractionType,
+    interactionTypeLabel,
     isDuplicateEvent,
     lastInteractionByPerson,
     normalizeInteractionStore,
     normalizeInteractionStoreForWrite,
+    occurredAtFromDateKey,
     removeEvent,
     staleContacts,
     toLocalDateKey,
@@ -37,6 +39,21 @@ function person(docId: string, name: string): ContactSummary {
 test("toLocalDateKey：本地日格式", () => {
     assert.equal(toLocalDateKey(new Date(2026, 8, 27)), "2026-09-27");
     assert.equal(toLocalDateKey(new Date(2026, 0, 5)), "2026-01-05");
+});
+
+test("occurredAtFromDateKey：今天取当前时刻，过去日期取当天正午，非法日期返回 undefined", () => {
+    const now = new Date(2026, 11, 9, 15, 30, 0, 0);
+    assert.equal(occurredAtFromDateKey("2026-12-09", now), now.getTime());
+
+    const past = occurredAtFromDateKey("2026-12-01", now);
+    assert.ok(past !== undefined);
+    const pastDate = new Date(past);
+    assert.equal(pastDate.getHours(), 12);
+    assert.equal(toLocalDateKey(pastDate), "2026-12-01");
+
+    assert.equal(occurredAtFromDateKey("2026-02-30", now), undefined);
+    assert.equal(occurredAtFromDateKey("", now), undefined);
+    assert.equal(occurredAtFromDateKey("not-a-date", now), undefined);
 });
 
 test("appendEvent：追加与幂等（同 id / 同人物+source+externalRef / 墓碑）", () => {
@@ -240,6 +257,7 @@ test("AG-E17-INTERACTION-TYPE: 语义分类推导、时间线过滤与非法类�
     assert.equal(inferInteractionType({ source: "manual", note: "[微信] 约了周末聚聚" }), "message");
     assert.equal(inferInteractionType({ source: "manual", note: "[聚餐] 团队聚餐" }), "meal");
     assert.equal(inferInteractionType({ source: "manual", note: "[邮件] 发送了合同" }), "email");
+    assert.equal(inferInteractionType({ source: "manual", note: "[送礼] 带了茶叶" }), "gift");
     assert.equal(inferInteractionType({ source: "manual", note: "日常聊天" }), "other");
 
     // 3. 时间线项自动推导并支持按类型过滤
@@ -274,8 +292,36 @@ test("AG-E17-INTERACTION-TYPE: 语义分类推导、时间线过滤与非法类�
     assert.throws(() => normalizeInteractionStoreForWrite(invalidStore), /互动存储内容损坏/);
 });
 
-test("computeMonthlyInteractionTrend: 正确按月统计互动走势与参与联系人", () => {
-    const fixedNow = new Date("2026-10-21T12:00:00Z");
+test("互动方向：类型文案随方向变化，时间线保留方向，旧事件无方向兼容", () => {
+    assert.equal(interactionTypeLabel("call", "outbound"), "去电");
+    assert.equal(interactionTypeLabel("call", "inbound"), "来电");
+    assert.equal(interactionTypeLabel("meal", "inbound"), "赴宴");
+    assert.equal(interactionTypeLabel("gift", "outbound"), "送礼");
+    assert.equal(interactionTypeLabel("gift"), "礼物");
+    assert.equal(interactionTypeLabel(undefined), "互动");
+
+    const store = normalizeInteractionStore({
+        schemaVersion: 1,
+        events: [
+            event({ id: "a", type: "meal", direction: "outbound" }),
+            event({ id: "b", type: "meal" }),
+        ],
+        tombstones: [],
+    });
+    assert.equal(store.events[0].direction, "outbound");
+    assert.equal("direction" in store.events[1], false);
+    const timeline = buildTimeline(store.events, "d1");
+    assert.equal(timeline.find((t) => t.eventId === "a")?.direction, "outbound");
+    assert.equal(timeline.find((t) => t.eventId === "b")?.direction, undefined);
+
+    assert.throws(() => normalizeInteractionStoreForWrite({
+        schemaVersion: 1,
+        events: [event({ id: "bad", type: "call", direction: "sideways" as never })],
+        tombstones: [],
+    }), /互动存储内容损坏/);
+});
+
+test("computeMonthlyInteractionTrend: 正确按月统计互动走势与参与联系人", () => {    const fixedNow = new Date("2026-10-21T12:00:00Z");
     const events: InteractionEvent[] = [
         event({ id: "e1", personDocId: "d1", occurredAt: new Date("2026-10-15T10:00:00Z").getTime() }),
         event({ id: "e2", personDocId: "d2", occurredAt: new Date("2026-10-05T10:00:00Z").getTime() }),

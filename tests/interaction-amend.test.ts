@@ -106,3 +106,17 @@ test("D-0040 互动修改数据层：锁内修改写后回读，归属不符拒�
 
     await assert.rejects(amendInteraction(plugin, eventId, DOC, { note: "再改旧的" }), /已不存在/);
 });
+
+test("互动方向修改：设置、切换与清除方向，时间线同步", () => {
+    const store = appendEvent(emptyStore(), event({ type: "gift" }));
+    const set = amendEvent(store, "e1", { direction: "outbound" }, "e2");
+    assert.equal(set.event.direction, "outbound");
+    assert.equal(buildTimeline(set.store.events, DOC)[0].direction, "outbound");
+
+    const switched = amendEvent(set.store, "e2", { direction: "inbound" }, "e3");
+    assert.equal(switched.event.direction, "inbound");
+
+    const cleared = amendEvent(switched.store, "e3", { direction: null }, "e4");
+    assert.equal("direction" in cleared.event, false);
+    assert.throws(() => amendEvent(store, "e1", { direction: "sideways" as never }, "e2"), /方向无效/);
+});

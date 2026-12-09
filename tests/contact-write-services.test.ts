@@ -1667,6 +1667,10 @@ test("PersonDetail 互动沉淀失败保留草稿，并重试时不重复写互�
         let current = { docId: "person-1" };
         let noteText = "见面时聊了新项目";
         let recordType = "meeting";
+        let recordDirection = undefined;
+        const supportsInteractionDirection = () => true;
+        let recordDate = "2026-11-26";
+        const occurredAtFromDateKey = (dateKey) => new Date(dateKey + "T12:00:00").getTime();
         let recorded = false;
         let detailSaveAsFact = true;
         let onSavePersonFacts = deps.saveFacts;
@@ -1689,7 +1693,11 @@ test("PersonDetail 互动沉淀失败保留草稿，并重试时不重复写互�
         return { persistNote, state: () => ({ noteText, recorded, facts, factsSaveError }) };
     `);
     let recordCalls = 0;
-    const onRecord = async () => { recordCalls += 1; };
+    let occurredAtArg: number | undefined;
+    const onRecord = async (_docId: string, _note?: string, _type?: string, options?: { occurredAt?: number }) => {
+        recordCalls += 1;
+        occurredAtArg = options?.occurredAt;
+    };
     let factCalls = 0;
     const saveFacts = async () => {
         factCalls += 1;
@@ -1702,6 +1710,7 @@ test("PersonDetail 互动沉淀失败保留草稿，并重试时不重复写互�
     assert.equal(controller.state().recorded, true);
     assert.match(controller.state().factsSaveError, /facts storage offline/);
     assert.equal(recordCalls, 1);
+    assert.equal(occurredAtArg, new Date("2026-11-26T12:00:00").getTime(), "行内速记日期随记录传入 occurredAt");
 
     await controller.persistNote();
     assert.equal(recordCalls, 1, "fact retry must not duplicate the already-recorded interaction");

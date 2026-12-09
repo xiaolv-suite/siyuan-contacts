@@ -3,6 +3,7 @@
  * 纯函数，零外部依赖（严格遵守 domain/ 架构约束）。
  */
 import type { ContactSummary } from "./person.ts";
+import { interactionTypeLabel } from "./interactions.ts";
 import type { InteractionEvent } from "./interactions.ts";
 import { profileText } from "./people-profiles.ts";
 import type { FollowUpItem } from "./followups.ts";
@@ -25,7 +26,6 @@ import type { PersonRelationshipLabels } from "./person-relationship-labels.ts";
 import type { ReminderDismissal, ReminderKind } from "./reminder-dismissals.ts";
 import {
     LIGHTWEIGHT_ORGS_SECTION_ATTR,
-    formatLightweightAffiliation,
     normalizeLightweightAffiliations,
     type LightweightAffiliation,
 } from "./lightweight-org.ts";
@@ -113,35 +113,14 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
         const edu = profileText(person.profile, "education");
         const fam = profileText(person.profile, "family");
         const rel = profileText(person.profile, "relationship");
-        const lwWork = (person.lightweightOrgs ?? [])
-            .filter((item) => !item.kind || item.kind === "work" || item.kind === "unspecified")
-            .map((item) => formatLightweightAffiliation(item))
-            .filter(Boolean)
-            .join("；");
-        const lwEdu = (person.lightweightOrgs ?? [])
-            .filter((item) => item.kind === "education")
-            .map((item) => formatLightweightAffiliation(item))
-            .filter(Boolean)
-            .join("；");
-        const workCombined = [work && work !== "—" && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实" ? work : "", lwWork].filter(Boolean).join("；");
-        const eduCombined = [edu && edu !== "—" && edu !== "未填写" && edu !== "尚未核实" && edu !== "组织归属尚未核实" ? edu : "", lwEdu].filter(Boolean).join("；");
-        if (workCombined) lines.push(`- **工作单位**：${workCombined}`);
-        if (eduCombined) lines.push(`- **学校**：${eduCombined}`);
+        // 轻量单位只归「单位与职务（轻量记录）」区块，避免同一单位在基本档案重复出现；
+        // 这里只保留 profile 字段（正式/历史资料），两处不再各写一遍。
+        const workText = work && work !== "—" && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实" ? work : "";
+        const eduText = edu && edu !== "—" && edu !== "未填写" && edu !== "尚未核实" && edu !== "组织归属尚未核实" ? edu : "";
+        if (workText) lines.push(`- **工作单位**：${workText}`);
+        if (eduText) lines.push(`- **学校**：${eduText}`);
         if (fam && fam !== "—") lines.push(`- **家庭**：${fam}`);
         if (rel && rel !== "—") lines.push(`- **与我的关系**：${rel}`);
-    } else if (person.lightweightOrgs && person.lightweightOrgs.length > 0) {
-        const lwWork = person.lightweightOrgs
-            .filter((item) => !item.kind || item.kind === "work" || item.kind === "unspecified")
-            .map((item) => formatLightweightAffiliation(item))
-            .filter(Boolean)
-            .join("；");
-        const lwEdu = person.lightweightOrgs
-            .filter((item) => item.kind === "education")
-            .map((item) => formatLightweightAffiliation(item))
-            .filter(Boolean)
-            .join("；");
-        if (lwWork) lines.push(`- **工作单位**：${lwWork}`);
-        if (lwEdu) lines.push(`- **学校**：${lwEdu}`);
     }
     if (details?.origin) {
         const parts: string[] = [];
@@ -184,21 +163,24 @@ function cleanMarkdownLine(text: string | undefined): string {
 }
 
 const INTERACTION_ICONS: Record<string, string> = {
-    meeting: "🤝 见面",
-    meet: "🤝 见面",
-    call: "📞 电话",
-    message: "💬 消息",
-    meal: "🍽️ 聚餐",
-    email: "✉️ 邮件",
-    mail: "✉️ 邮件",
-    other: "📝 互动",
+    meeting: "🤝",
+    meet: "🤝",
+    call: "📞",
+    message: "💬",
+    meal: "🍽️",
+    gift: "🎁",
+    email: "✉️",
+    mail: "✉️",
+    other: "📝",
 };
 
 export function interactionSectionMarkdown(events: readonly InteractionEvent[]): string {
     if (events.length === 0) return "";
     const lines = ["## 往来记录", ""];
     for (const event of events) {
-        const typeStr = (event.type && INTERACTION_ICONS[event.type]) ? INTERACTION_ICONS[event.type] : "📝 互动";
+        const icon = (event.type && INTERACTION_ICONS[event.type]) ? INTERACTION_ICONS[event.type] : "📝";
+        const legacyMeet = (event.type as string | undefined) === "meet";
+        const typeStr = `${icon} ${legacyMeet ? "见面" : event.type ? interactionTypeLabel(event.type, event.direction) : "互动"}`;
         let note = cleanMarkdownLine(event.note);
         if (event.externalRef?.startsWith("block:")) {
             const blockId = event.externalRef.slice("block:".length);

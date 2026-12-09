@@ -390,9 +390,12 @@ test("Wave2-5: 全域显示优先级、共存展示、全要素检索、筛选�
     const filtered = applyPeopleFilters([lwOnlyPerson, bothPerson], {}, { ...EMPTY_PEOPLE_FILTER, workQuery: "外地某分局" });
     assert.equal(filtered.length, 2);
 
-    // profileSectionMarkdown 也兼容输出轻量单位
+    // 轻量单位只归「单位与职务（轻量记录）」区块，人脉基本档案不再重复输出同一单位
     const profileMd = profileSectionMarkdown(lwOnlyPerson);
-    assert.match(profileMd, /\*\*工作单位\*\*：外地某分局 · 外勤科 · 科员/);
+    assert.doesNotMatch(profileMd, /外地某分局|外勤科|科员/);
+    const lightweightMd = lightweightOrgsSectionMarkdown(lwOnlyPerson.lightweightOrgs);
+    assert.match(lightweightMd, /## 🏢 单位与职务（轻量记录）/);
+    assert.match(lightweightMd, /\*\*工作单位\*\*：外地某分局（外勤科 · 科员）/);
 
     // UI 组件接线核验
     const addSrc = readSrc("components/people/AddPersonDialog.svelte");

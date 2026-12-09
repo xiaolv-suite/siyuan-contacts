@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前30秒破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.9** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.10** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,11 +26,13 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.9 · 2026-12-08 互动写入三态版）
+## 🚀 本次更新要点（v2026.12.10 · 2026-12-09 用户反馈与走查修复版）
 
-- **互动写入三态（topic#90）**：新增「当日日记 / 仅联系人档案 / 不自动写思源文档」三种策略，快速记录与档案页按同一策略落盘。
-- **设置说明与迁移指南**：设置页补齐三态的行为、适用场景与风险说明，旧配置自动归一。
-- **数据不重复**：关闭自动写文档时只保存插件数据，避免升级后重复写入或丢失互动记录。
+- **互动模板记录类型**：模板可指定见面/电话/聚餐/礼物等类型与方向，应用模板时同步切换，不再一律写「见面」。
+- **行内速记补日期**：人物概览与活动页速记支持今天/昨天/前天/手选日期，禁止未来，按所选日期写入时间线与最近互动。
+- **单位与组织去重**：人物文档与详情页不再重复展示单位；完整列表只保留在「单位与组织归属」区。
+- **礼物类型与互动方向**：新增礼物类型与拜访/去电/请客/送礼等双向方向，记录弹窗、移动端、时间线、日记与模板全链路支持。
+- **走查 P1 修复**：改期遵守互动写入三态；工作台关闭守卫覆盖宿主 ✕/Esc/遮罩/移动端下拉；跟进创建断点不再永久锁人；通讯/常住地读取失败时禁止覆盖写。
 
 ![实机演示](assets/demo-siyuan-contacts.webp)
 

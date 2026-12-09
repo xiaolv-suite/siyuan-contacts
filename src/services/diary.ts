@@ -16,7 +16,7 @@ import {
 } from "../api/blocks";
 import { createDailyNote, KernelPermissionError, KernelResponseError, listNotebooks, querySql } from "../api/client";
 import { buildDailyNoteInteractionMarkdown, buildDailyNoteOccasionMarkdown, buildDailyNoteFollowUpTaskMarkdown, type DiaryFollowUpTaskInput } from "../domain/diary-sync.ts";
-import type { InteractionType } from "../domain/interactions.ts";
+import type { InteractionDirection, InteractionType } from "../domain/interactions.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 import {
     buildXiaolvLifeLogAttrs,
@@ -187,6 +187,7 @@ export interface AppendInteractionToDailyNoteInput {
     personName: string;
     localDate: string;
     type?: InteractionType;
+    direction?: InteractionDirection;
     note?: string;
     occurredAt?: number;
     eventId?: string;
@@ -229,6 +230,7 @@ export async function appendInteractionToDailyNote(
             personDocId: input.personDocId,
             personName: input.personName,
             type: input.type,
+            direction: input.direction,
             note: input.note,
             occurredTimeStr,
             ...(isBackdateToToday ? { backdateLabel: input.localDate } : {}),
@@ -395,6 +397,7 @@ export interface UpdateDailyNoteInteractionInput {
     personDocId: string;
     personName: string;
     type?: InteractionType;
+    direction?: InteractionDirection;
     note?: string;
     occurredAt?: number;
 }
@@ -433,6 +436,7 @@ export async function updateDailyNoteInteractionByEventId(
             personDocId: input.personDocId,
             personName: input.personName,
             type: input.type,
+            direction: input.direction,
             note: input.note,
             occurredTimeStr,
         });

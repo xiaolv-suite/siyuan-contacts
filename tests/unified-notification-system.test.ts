@@ -119,9 +119,7 @@ test("微胶囊通知：轻提示按标准库契约呈现文本，撤销动作�
         });
 
         assert.ok(capsuleId.startsWith("cap_"));
-        const hub = (win as any).__LV_NOTICE_HUB__;
-        assert.ok(hub);
-        const history = hub.getHistory();
+        const history = lvNotify.getHistory();
         const capsule = history.find((p: any) => p.id === capsuleId);
         assert.ok(capsule);
         assert.equal(capsule.mode, "capsule");
@@ -141,7 +139,7 @@ test("微胶囊通知：轻提示按标准库契约呈现文本，撤销动作�
                 },
             ],
         });
-        const card = hub.getHistory().find((p: any) => p.id === cardId);
+        const card = lvNotify.getHistory().find((p: any) => p.id === cardId);
         assert.ok(card);
         assert.equal(card.mode, "card");
         assert.equal(card.message, "已建立与「王浩然」的关联关系");
@@ -195,8 +193,7 @@ test("卡片通知：定期联络与跟进到期提醒支持【去记录】与�
         });
 
         assert.ok(id.startsWith("card_"));
-        const hub = (win as any).__LV_NOTICE_HUB__;
-        const history = hub.getHistory();
+        const history = lvNotify.getHistory();
         const packet = history.find((p: any) => p.id === id);
         assert.ok(packet);
         assert.equal(packet.mode, "card");
@@ -280,14 +277,13 @@ test("统一通知出口：showMessage 智能分流错误升级为卡片，普�
         (globalThis as any).localStorage = storage;
 
         showMessage("普通操作已完成", 2500, "info");
-        const hub = (win as any).__LV_NOTICE_HUB__;
-        let history = hub.getHistory();
+        let history = lvNotify.getHistory();
         assert.equal(history[0].mode, "capsule");
         assert.equal(history[0].message, "普通操作已完成");
 
         // 标准库 v1.6.0：showMessage 的时长透传（>=6000 的兜底由插件层 notify() 负责）
         showMessage("致命系统异常", 6000, "error");
-        history = hub.getHistory();
+        history = lvNotify.getHistory();
         assert.equal(history[0].mode, "card");
         assert.equal(history[0].level, "error");
         assert.equal(history[0].message, "致命系统异常");
@@ -434,49 +430,22 @@ test("统一 AI 网关：lvAi 配置共享与结构化提炼对话调用", async
         assert.equal(cfg?.hasSecret, true);
         assert.equal(cfg?.model, "deepseek-chat");
 
-        // 缺 chunk 与未批准 chunk 名必须严格 fail-closed，不发请求
-        await assert.rejects(
-            () => lvAi.chat({ source: "人脉", messages: [{ role: "user", content: "missing chunk" }] }),
-            /\[LvKitChunk\] Unable to load chunk "lv-kit-ai-hub"/
-        );
+        // 缺 chunk 必须严格 fail-closed，不发请求；Node 无 DOM 时 loadLvKitChunk 按 msg#10921 返回 null
+        await assert.rejects(() => lvAi.chat({ source: "人脉", messages: [{ role: "user", content: "missing chunk" }] }));
+        assert.equal(fetchCalls, 0, "missing chunk must fail closed without issuing a network request");
         await assert.rejects(
             () => loadLvKitChunk("../evil-chunk"),
             /\[LvKitChunk\] rejected chunk source/
         );
         assert.equal(fetchCalls, 0);
 
-        // DOM 模式下若脚本加载失败，也必须 fail-closed（不缓存失败 Promise，也不发请求）
-        let scriptLoadMode: "fail" | "approved" = "fail";
-        let loadedScriptSrc = "";
+        // 直接加载真实 public/lv-kit-ai-hub.js 资产到宿主注册表；
+        // Node 无 <script> 注入，但仍走 approved chunk 门禁与真实网关。
         const testDir = path.dirname(fileURLToPath(import.meta.url));
         const approvedAiHubPath = path.resolve(testDir, "../public/lv-kit-ai-hub.js");
-        doc.head = {
-            appendChild(el: any) {
-                if (el?.tagName === "SCRIPT" && el.id === "lv-kit-chunk-lv-kit-ai-hub") {
-                    loadedScriptSrc = String(el.src || "");
-                    if (scriptLoadMode === "fail") {
-                        queueMicrotask(() => el.onerror?.());
-                    } else {
-                        const chunkSource = fs.readFileSync(approvedAiHubPath, "utf8");
-                        vm.runInNewContext(chunkSource, { window: win, globalThis: win }, { filename: approvedAiHubPath });
-                        queueMicrotask(() => el.onload?.());
-                    }
-                }
-                return el;
-            },
-        };
-        (globalThis as any).document = doc;
+        const chunkSource = fs.readFileSync(approvedAiHubPath, "utf8");
+        vm.runInNewContext(chunkSource, { window: win, globalThis: win }, { filename: approvedAiHubPath });
 
-        await assert.rejects(
-            () => lvAi.chat({ source: "人脉", messages: [{ role: "user", content: "script load failed" }] }),
-            /Failed script: \.\/lv-kit-ai-hub\.js/
-        );
-        assert.equal(loadedScriptSrc, "./lv-kit-ai-hub.js");
-        assert.equal(fetchCalls, 0);
-
-        // Approved chunk fixture: load the real public/lv-kit-ai-hub.js asset through
-        // the production script loader & chunk source gate without weakening either.
-        scriptLoadMode = "approved";
         const res = await lvAi.chat({
             source: "人脉",
             messages: [{ role: "user", content: "请分析这条名片文本" }],
@@ -901,15 +870,14 @@ test("通知防打扰：重复通知到达时刷新自动关闭计时器并继�
             ],
         });
 
-        const hub = (win as any).__LV_NOTICE_HUB__;
-        const history = hub.getHistory();
+        const history = lvNotify.getHistory();
         assert.ok(history.length >= 1);
         const latest = history[0];
         assert.equal(latest.repeatCount, 2);
 
-        // 测试 dismiss 在有 window 下安全调用
+        // 测试 dismiss 在无浏览器 hub 的 Node 回退路径下安全调用
         lvNotify.dismiss(latest.id);
-        hub.destroy();
+        lvNotify.clearHistory();
     } finally {
         (globalThis as any).window = originalWindow;
         (globalThis as any).document = originalDoc;

@@ -12,6 +12,8 @@ import {
     normalizeTemplates,
     normalizeTemplatesForWrite,
     renderTemplate,
+    resolveTemplateType,
+    resolveTemplateDirection,
 } from "../src/domain/interaction-templates.ts";
 
 const hooks = registerHooks({
@@ -65,14 +67,56 @@ test("变量逐字保留：美元替换语法及变量中的占位符不二次�
     }
 });
 
-test("内置默认模板：保留前置见面/电话/聚会并扩充商务/咖啡/餐叙等9套高频精选模板", () => {
+test("内置默认模板：保留前置见面/电话/聚会并扩充商务/咖啡/餐叙等 11 套高频精选模板（含送礼/收礼方向）", () => {
     assert.deepEqual(DEFAULT_TEMPLATES.map((template) => template.name).slice(0, 3), ["见面", "电话", "聚会"]);
-    assert.equal(DEFAULT_TEMPLATES.length, 9);
-    assert.equal(getDefaultTemplates().length, 9);
+    assert.equal(DEFAULT_TEMPLATES.length, 11);
+    assert.equal(getDefaultTemplates().length, 11);
+    assert.equal(DEFAULT_TEMPLATES.find((template) => template.id === "tpl-gift-give")?.direction, "outbound");
+    assert.equal(DEFAULT_TEMPLATES.find((template) => template.id === "tpl-gift-receive")?.direction, "inbound");
     for (const template of DEFAULT_TEMPLATES) {
         assert.equal(normalizeTemplates([template]).length, 1);
     }
     assert.notEqual(newTemplateId(), newTemplateId());
+});
+
+test("模板记录类型：默认模板显式带类型，归一化保留类型、丢弃非法类型条目", () => {
+    assert.equal(DEFAULT_TEMPLATES.find((template) => template.id === "tpl-call")?.type, "call");
+    assert.equal(DEFAULT_TEMPLATES.find((template) => template.id === "tpl-meal")?.type, "meal");
+    assert.equal(DEFAULT_TEMPLATES.find((template) => template.id === "tpl-greeting")?.type, "message");
+    const typed = normalizeTemplates([
+        { id: "typed", name: "电话", content: "和{{姓名}}通电话", type: "call" },
+        { id: "bad", name: "坏类型", content: "文本", type: "phone" },
+    ]);
+    assert.deepEqual(typed, [{ id: "typed", name: "电话", content: "和{{姓名}}通电话", type: "call" }]);
+    assert.throws(() => normalizeTemplatesForWrite([{ id: "bad", name: "坏类型", content: "文本", type: "phone" }]), /记录类型或方向格式不正确/);
+});
+
+test("resolveTemplateType：显式类型优先，旧模板按名称/内容推断，无依据时保持当前类型", () => {
+    assert.equal(resolveTemplateType({ name: "电话", content: "随便写", type: "message" }), "message");
+    assert.equal(resolveTemplateType({ name: "电话", content: "随便写" }), "call");
+    assert.equal(resolveTemplateType({ name: "餐饮宴请", content: "" }), "meal");
+    assert.equal(resolveTemplateType({ name: "日常问候", content: "" }), "message");
+    assert.equal(resolveTemplateType({ name: "自定义", content: "和{{姓名}}通了电话，聊了合作" }), "call");
+    assert.equal(resolveTemplateType({ name: "自定义", content: "寄了一份资料给{{姓名}}" }), undefined);
+});
+
+test("模板方向：归一化保留方向、非法方向被拒绝、旧模板无方向仍兼容", () => {
+    const normalized = normalizeTemplates([
+        { id: "g", name: "送礼", content: "送礼", type: "gift", direction: "outbound" },
+        { id: "old", name: "旧模板", content: "旧内容" },
+        { id: "bad", name: "坏方向", content: "文本", type: "call", direction: "sideways" },
+    ]);
+    assert.deepEqual(normalized, [
+        { id: "g", name: "送礼", content: "送礼", type: "gift", direction: "outbound" },
+        { id: "old", name: "旧模板", content: "旧内容" },
+    ]);
+    assert.equal(resolveTemplateDirection({ direction: "inbound" }), "inbound");
+    assert.equal(resolveTemplateDirection({ direction: "sideways" as never }), undefined);
+    assert.equal(resolveTemplateDirection({}), undefined);
+    assert.throws(
+        () => normalizeTemplatesForWrite([{ id: "bad", name: "坏方向", content: "文本", direction: "sideways" }]),
+        /方向格式不正确/,
+    );
 });
 
 test("多维扩展占位符变量替换：公司、机构、职位、城市", () => {
@@ -196,6 +240,19 @@ test("模板备注的多行、Markdown、IAL 文本保存并重新读取不变",
     const saved = await saveTemplates(fixture.plugin, [{ id: "a", name: " 多行模板 ", content: `  ${content}  ` }], DEFAULT_TEMPLATES);
     assert.deepEqual(saved, [{ id: "a", name: "多行模板", content }]);
     assert.deepEqual(await listTemplates(fixture.plugin), saved);
+    assert.equal(fixture.writes(), 1);
+});
+
+test("模板类型随存储保存并重新读取，旧模板无类型仍可读", async () => {
+    const fixture = templateFixture();
+    const saved = await saveTemplates(fixture.plugin, [
+        { id: "t1", name: "送礼", content: "送礼", type: "gift", direction: "outbound" },
+        { id: "t2", name: "旧模板", content: "旧内容" },
+    ], DEFAULT_TEMPLATES);
+    assert.deepEqual(await listTemplates(fixture.plugin), saved);
+    assert.equal(saved[0].type, "gift");
+    assert.equal(saved[0].direction, "outbound");
+    assert.equal("type" in saved[1], false);
     assert.equal(fixture.writes(), 1);
 });
 

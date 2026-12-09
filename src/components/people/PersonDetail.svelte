@@ -44,6 +44,7 @@
         TrendingUp,
         Users,
         Utensils,
+        Gift,
         AtSign,
         AlertTriangle,
         Compass,
@@ -126,7 +127,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { buildPreMeetingBrief, formatPreMeetingBriefText, formatPreMeetingBriefCallout, type PreMeetingBrief } from "../../domain/pre-meeting-brief";
     import PreMeetingIcebreakerCard from "./PreMeetingIcebreakerCard.svelte";
     import { computeMonthlyInteractionTrend } from "../../domain/interactions";
-    import { renderTemplate } from "../../domain/interaction-templates";
+    import { renderTemplate, resolveTemplateType, resolveTemplateDirection } from "../../domain/interaction-templates";
     import type { NoteTemplate } from "../../domain/interaction-templates";
     import TemplateManager from "./TemplateManager.svelte";
     import ExchangeLedger from "./ExchangeLedger.svelte";
@@ -151,7 +152,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
     import { buildBriefingMarkdown, buildBriefingFilename } from "../../domain/briefing-export";
     import { addReviewDays, groupByMonth, inDateRange, onThisDay } from "../../domain/date-review";
-    import { toLocalDateKey, INTERACTION_TYPES, INTERACTION_TYPE_LABELS, type InteractionType } from "../../domain/interactions";
+    import { toLocalDateKey, occurredAtFromDateKey, INTERACTION_TYPES, INTERACTION_TYPE_LABELS, INTERACTION_DIRECTION_LABELS, supportsInteractionDirection, interactionTypeLabel, type InteractionType, type InteractionDirection } from "../../domain/interactions";
     import OrgMembershipResult from "../org/OrgMembershipResult.svelte";
     import type { OrgMembershipWriteReport } from "../../services/org-member-writes";
     import { orgMembershipStatusLabel } from "../../domain/org-membership";
@@ -315,7 +316,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             personDocId: string,
             note?: string,
             type?: import("../../domain/interactions").InteractionType,
-            options?: { occurredAt?: number; source?: import("../../domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
+            options?: { occurredAt?: number; direction?: InteractionDirection; source?: import("../../domain/interactions").InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
         ) => Promise<void>;
         onDeleteInteraction?: (personDocId: string, eventId: string) => Promise<void>;
         onAmendInteraction?: (personDocId: string, eventId: string, amendment: import("../../domain/interactions").InteractionAmendment) => Promise<void>;
@@ -523,7 +524,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     // B06：互动备注草稿给出明细与「保存并离开」（保存=记录这条互动）
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
-        recordType = itype;
+        setRecordType(itype);
+        recordDirection = undefined;
         noteText = chipNote;
         recorded = false;
         if (activeTab === "activity") {
@@ -550,7 +552,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const targetDocId = current.docId;
         const note = noteText.trim();
         if (!recorded) {
-            await onRecord(targetDocId, note || undefined, recordType);
+            const targetDate = recordDate || toLocalDateKey(new Date());
+            const occurredAt = occurredAtFromDateKey(targetDate);
+            if (occurredAt === undefined) throw new Error("互动日期无效，未记录");
+            const direction = supportsInteractionDirection(recordType) ? recordDirection : undefined;
+            await onRecord(targetDocId, note || undefined, recordType, { occurredAt, ...(direction ? { direction } : {}) });
             recorded = true;
         }
         if (detailSaveAsFact && note && onSavePersonFacts) {
@@ -861,6 +867,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let activitySource = $state("");
     let activityType = $state<InteractionType | "all">("all");
     let recordType = $state<InteractionType>("meeting");
+    let recordDirection = $state<InteractionDirection | undefined>(undefined);
+    function setRecordType(next: InteractionType) {
+        recordType = next;
+        if (!supportsInteractionDirection(next)) recordDirection = undefined;
+    }
+    // 行内速记日期入口（②）：默认今天，可回填昨天/前天或手选；提交时转成 occurredAt。
+    let recordDate = $state(toLocalDateKey(new Date()));
+    const recordToday = toLocalDateKey(new Date());
+    const recordYesterday = toLocalDateKey(new Date(Date.now() - 86400000));
+    const recordDayBeforeYesterday = toLocalDateKey(new Date(Date.now() - 86400000 * 2));
     let activityLimit = $state(20);
     // 日期回顾（F10）
     let activityFrom = $state("");
@@ -928,10 +944,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         } finally { busy = false; }
     }
 
-    let editingTimeline = $state<{ eventId: string; date: string; type: InteractionType; note: string; initial: string } | null>(null);
+    let editingTimeline = $state<{ eventId: string; date: string; type: InteractionType; direction: InteractionDirection | ""; note: string; initial: string; initialDirection?: InteractionDirection } | null>(null);
     let timelineEditError = $state("");
     const timelineEditDirty = $derived(editingTimeline !== null
-        && JSON.stringify([editingTimeline.date, editingTimeline.type, editingTimeline.note.trim()]) !== editingTimeline.initial);
+        && JSON.stringify([editingTimeline.date, editingTimeline.type, editingTimeline.direction, editingTimeline.note.trim()]) !== editingTimeline.initial);
     $effect(() => {
         void current.docId;
         untrack(() => {
@@ -949,15 +965,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         },
     });
 
-    function startEditTimelineItem(item: { eventId: string; localDate: string; type: InteractionType; note?: string }) {
+    function startEditTimelineItem(item: { eventId: string; localDate: string; type: InteractionType; direction?: InteractionDirection; note?: string }) {
         timelineEditError = "";
         const note = item.note ?? "";
         editingTimeline = {
             eventId: item.eventId,
             date: item.localDate,
             type: item.type,
+            direction: item.direction ?? "",
             note,
-            initial: JSON.stringify([item.localDate, item.type, note.trim()]),
+            initial: JSON.stringify([item.localDate, item.type, item.direction ?? "", note.trim()]),
+            initialDirection: item.direction,
         };
     }
 
@@ -975,7 +993,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         busy = true;
         timelineEditError = "";
         try {
-            await onAmendInteraction(current.docId, draft.eventId, { localDate: draft.date, type: draft.type, note: draft.note });
+            const direction = supportsInteractionDirection(draft.type) ? (draft.direction || undefined) : undefined;
+            const directionChanged = (direction ?? null) !== (draft.initialDirection ?? null);
+            await onAmendInteraction(current.docId, draft.eventId, {
+                localDate: draft.date,
+                type: draft.type,
+                note: draft.note,
+                ...(directionChanged ? { direction: direction ?? null } : {}),
+            });
             editingTimeline = null;
             onChanged();
             await loadInsights();
@@ -1012,6 +1037,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let channels = $state<ContactChannel[]>([]);
     let channelsSaving = $state(false);
     let channelsError = $state("");
+    /** 读取失败时禁止增删改，避免用降级列表整表覆盖已有条目。 */
+    let channelsReadFailed = $state(false);
     let addingChannel = $state(false);
     let editingChannelId = $state<string | null>(null);
     // Phase 2A：地址默认折叠，仅本地展开；高德外链必须经过确认
@@ -1040,6 +1067,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadChannels() {
         if (!onLoadChannels || !current?.docId) {
             channels = alignChannelsWithContact(current, []);
+            channelsReadFailed = false;
             return;
         }
         const targetDocId = current.docId;
@@ -1048,15 +1076,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             const raw = await onLoadChannels(targetDocId);
             if (detailAlive && current.docId === targetDocId) {
                 channels = alignChannelsWithContact(current, raw);
+                channelsReadFailed = false;
             }
         } catch (err) {
-            if (detailAlive && current.docId === targetDocId && channels.length === 0) {
-                channels = alignChannelsWithContact(current, []);
+            if (detailAlive && current.docId === targetDocId) {
+                channelsReadFailed = true;
+                channelsError = `通讯条目读取失败，已禁止修改以避免覆盖已有条目；请重试。${requestErrorMessage(err)}`;
             }
         }
     }
 
     function openAddChannel(type: ChannelType = "phone") {
+        if (channelsReadFailed) {
+            channelsError = "通讯条目尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         draftType = type;
         const meta = CHANNEL_TYPE_MAP[type];
         draftLabel = meta.presetLabels[0] || meta.label;
@@ -1080,6 +1114,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleSaveNewChannel() {
+        if (channelsReadFailed) {
+            channelsError = "通讯条目尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         const val = draftType === "address" ? draftValue.trim().slice(0, 200) : draftValue.trim();
         if (!val) {
             channelsError = "请输入条目内容";
@@ -1129,6 +1167,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     function startEditChannel(channel: ContactChannel) {
+        if (channelsReadFailed) {
+            channelsError = "通讯条目尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         addingChannel = false;
         editingChannelId = channel.id;
         editType = channel.type;
@@ -1141,6 +1183,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleSaveEditedChannel(id: string) {
+        if (channelsReadFailed) {
+            channelsError = "通讯条目尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         const val = editType === "address" ? editValue.trim().slice(0, 200) : editValue.trim();
         if (!val) {
             channelsError = "条目内容不能为空";
@@ -1223,6 +1269,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleRemoveChannel(id: string) {
+        if (channelsReadFailed) {
+            channelsError = "通讯条目尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         if (!onSaveChannels || channelsSaving) return;
         channelsSaving = true;
         channelsError = "";
@@ -1894,6 +1944,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             title: aff?.title || lwAff?.title || "",
             city: cityStr,
         });
+        const templateType = resolveTemplateType(template);
+        if (templateType) setRecordType(templateType);
+        recordDirection = resolveTemplateDirection(template);
         recorded = false;
         templateChoice = "";
         if (activeTab === "activity") {
@@ -2835,7 +2888,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (filteredTimeline.length === 0) return;
         const lines = [`## 与 ${current.name} 的往来记录`, ""];
         for (const item of filteredTimeline) {
-            const typeLabel = INTERACTION_TYPE_LABELS[item.type]?.label ?? "互动";
+            const typeLabel = interactionTypeLabel(item.type, item.direction);
             const icon = INTERACTION_TYPE_LABELS[item.type]?.icon ?? "📝";
             const noteStr = item.note ? `：${item.note}` : "";
             lines.push(`- ${item.localDate} ${icon} ${typeLabel}${noteStr}`);
@@ -4196,6 +4249,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let hometownDraft = $state<ContactLocation | undefined>(undefined);
     let locationSaving = $state(false);
     let locationError = $state("");
+    /** 读取失败时禁止编辑，避免用降级数据覆盖未知的常住地/籍贯。 */
+    let locationsReadFailed = $state(false);
 
     async function loadLocations() {
         const docId = current.docId;
@@ -4203,8 +4258,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const fallback = extractLocationsFromPerson({ ...current, channels });
         if (!onLoadLocations) {
             locationsState = fallback;
+            locationsReadFailed = false;
             return;
         }
+        locationError = "";
         try {
             const loaded = await onLoadLocations(docId);
             if (!detailAlive || current.docId !== docId) return;
@@ -4215,15 +4272,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     ? { mapPrimaryRole: loaded.mapPrimaryRole ?? fallback.mapPrimaryRole }
                     : {}),
             };
-        } catch {
+            locationsReadFailed = false;
+        } catch (err) {
             if (detailAlive && current.docId === docId) {
-                locationsState = fallback;
+                locationsReadFailed = true;
+                locationError = `常住地/籍贯读取失败，已禁止修改以避免覆盖；请重试。${requestErrorMessage(err)}`;
             }
         }
     }
     void loadLocations();
 
     function startEditLocations() {
+        if (locationsReadFailed) {
+            locationError = "常住地/籍贯尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         const effective = extractLocationsFromPerson({ ...current, channels, locations: locationsState });
         residentDraft = effective.resident ? { ...effective.resident } : undefined;
         hometownDraft = effective.hometown ? { ...effective.hometown } : undefined;
@@ -4232,6 +4295,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleSaveLocations() {
+        if (locationsReadFailed) {
+            locationError = "常住地/籍贯尚未读取成功，请先重试读取再修改。";
+            return;
+        }
         if (!onSaveLocations || locationSaving) return;
         locationSaving = true;
         locationError = "";
@@ -4544,6 +4611,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (busy) return;
         await mutate(persistNote);
         if (detailAlive && recorded) {
+            recordDate = toLocalDateKey(new Date());
+            recordDirection = undefined;
             quickSaveSuccessToast = true;
             if (quickSaveSuccessTimer) clearTimeout(quickSaveSuccessTimer);
             quickSaveSuccessTimer = setTimeout(() => {
@@ -4562,6 +4631,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     });
     const lightweightOrgsDisplay = $derived(
         lightweightOrgs.map((item) => formatLightweightAffiliation(item)).filter(Boolean).join("；"),
+    );
+    // 单位数量用于分组摘要，避免在摘要里重复铺开单位名称；完整列表只在「单位与组织归属」区。
+    const unitCount = $derived(
+        orgMemberships.filter((m) => m.status === "active" && !m.removed).length + lightweightOrgs.length,
     );
     const activeOrgDisplay = $derived(
         [activeFormalOrgsDisplay, lightweightOrgsDisplay].filter(Boolean).join("；"),
@@ -4585,7 +4658,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         locationsCount + orgMemberships.length + lightweightOrgs.length + relatedPeople.length + aliasesCountState + relLabelsCountState + kinships.length + commonOrgs.length,
     );
     const identityHasContent = $derived(
-        identityGroupCount > 0 || Boolean(orgReadError) || Boolean(othersError) || Boolean(lightweightOrgsError) || aliasesReadFailed || relLabelsReadFailed,
+        identityGroupCount > 0 || locationsReadFailed || Boolean(orgReadError) || Boolean(othersError) || Boolean(lightweightOrgsError) || aliasesReadFailed || relLabelsReadFailed,
     );
     const memoryGroupCount = $derived(unifiedMemoryItems.length);
     const memoryHasContent = $derived(memoryGroupCount > 0 || Boolean(factsError) || Boolean(topicsError));
@@ -4599,7 +4672,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         channels.length + (originHasContent ? 1 : 0) + scratchpads.length + (businessCardUrl ? 1 : 0) + personFieldsCountState,
     );
     const assetsHasContent = $derived(
-        assetsGroupCount > 0 || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
+        assetsGroupCount > 0 || channelsReadFailed || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
     );
     const recordGroupMetas = $derived<RecordGroupMeta[]>([
         { key: "identity", title: "身份、组织与人脉关联", anchorLabel: "身份与人脉", count: identityGroupCount, hasContent: identityHasContent },
@@ -4712,6 +4785,48 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 </script>
 
 <svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />
+
+{#snippet recordDateRow()}
+    <div class="lvct-detail__quick-date-row">
+        <span class="ft__smaller ft__on-surface">记录日期</span>
+        <input
+            class="b3-text-field lvct-detail__quick-date"
+            type="date"
+            aria-label="互动日期"
+            bind:value={recordDate}
+            max={recordToday}
+            disabled={busy}
+        />
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordToday} disabled={busy} onclick={() => { recordDate = recordToday; }}>今天</button>
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordYesterday} disabled={busy} onclick={() => { recordDate = recordYesterday; }}>昨天</button>
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordDayBeforeYesterday} disabled={busy} onclick={() => { recordDate = recordDayBeforeYesterday; }}>前天</button>
+    </div>
+{/snippet}
+
+{#snippet recordDirectionRow()}
+    {@const directionMeta = INTERACTION_DIRECTION_LABELS[recordType]}
+    {#if directionMeta}
+        <div class="lvct-detail__quick-type-row" role="group" aria-label="互动方向" style="margin-top: 6px;">
+            <span class="ft__smaller ft__on-surface" style="align-self: center;">方向</span>
+            <button
+                type="button"
+                class="lvct-detail__mini-pill"
+                class:is-active={recordDirection === "outbound"}
+                aria-pressed={recordDirection === "outbound"}
+                disabled={busy}
+                onclick={() => { recordDirection = recordDirection === "outbound" ? undefined : "outbound"; }}
+            >{directionMeta.outbound}</button>
+            <button
+                type="button"
+                class="lvct-detail__mini-pill"
+                class:is-active={recordDirection === "inbound"}
+                aria-pressed={recordDirection === "inbound"}
+                disabled={busy}
+                onclick={() => { recordDirection = recordDirection === "inbound" ? undefined : "inbound"; }}
+            >{directionMeta.inbound}</button>
+        </div>
+    {/if}
+{/snippet}
 
 {#snippet sharedPersonNoteCard(title: string, extraClass = "")}
     <PersonNoteCard
@@ -5227,6 +5342,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             onclick={() => void submitOverviewQuickNote()}
                         >{recorded && factsSaveError ? text("detailRetryFactSave", "重试沉淀") : busy ? "保存中…" : "保存"}</button>
                     </div>
+                    {@render recordDateRow()}
                     <div class="lvct-detail__quick-note-opts">
                         <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="互动类型">
                             {#each INTERACTION_TYPES as itype}
@@ -5236,7 +5352,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     class:is-active={recordType === itype}
                                     role="radio"
                                     aria-checked={recordType === itype}
-                                    onclick={() => { recordType = itype; }}
+                                    onclick={() => setRecordType(itype)}
                                 >{INTERACTION_TYPE_LABELS[itype].label}</button>
                             {/each}
                         </div>
@@ -5245,6 +5361,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <span>同时沉淀为要点</span>
                         </label>
                     </div>
+                    {@render recordDirectionRow()}
                     {#if noteText.trim().length >= 4}
                         <div class="lvct-detail__quick-type-row" style="margin-top: 6px; justify-content: space-between;">
                             <button type="button" class="lvct-detail__link-action" disabled={busy} onclick={handleAutoExtractFacts}>
@@ -5493,19 +5610,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <p class="lvct-detail__rhythm-caption">{rhythmStatusText}</p>
                 </div>
 
-                <!-- 基本档案与重要日期（空项安静隐藏不占地；个人备注已升至左侧主栏完整阅读卡） -->
-                {#if activeOrgDisplay || birthday || currentOrigin?.metAt || currentIntroducer}
+                <!-- 基本档案与重要日期（单位已在顶部身份行展示，这里不再重复；空项安静隐藏） -->
+                {#if birthday || currentOrigin?.metAt || currentIntroducer}
                     <div class="lvct-detail__rail-group">
                         <div class="lvct-detail__rail-head">
                             <span>基本档案与重要日期</span>
                         </div>
                         <dl class="lvct-detail__profile-dl">
-                            {#if activeOrgDisplay}
-                                <div class="lvct-detail__profile-item">
-                                    <dt>当前单位</dt>
-                                    <dd><strong>{activeOrgDisplay}</strong></dd>
-                                </div>
-                            {/if}
                             {#if birthday}
                                 <div class="lvct-detail__profile-item">
                                     <dt>生日提醒</dt>
@@ -5557,6 +5668,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 onclick={() => void submitOverviewQuickNote()}
             >{busy ? "保存中…" : "记一笔"}</button>
         </div>
+        {@render recordDateRow()}
         {#if templatesSupported}
             {#if templateLoadError}
                 <div class="lvct-form__error" role="alert">
@@ -5572,6 +5684,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <button class="b3-button b3-button--outline b3-button--small" onclick={() => (templateManagerOpen = true)} disabled={busy}>{text("tplManage", "管理模板")}</button>
             </div>
         {/if}
+        <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="本条记录类型" style="margin-bottom: 8px;">
+            <span class="ft__smaller ft__on-surface" style="align-self: center;">记录为</span>
+            {#each INTERACTION_TYPES as itype}
+                <button
+                    type="button"
+                    class="lvct-detail__mini-pill"
+                    class:is-active={recordType === itype}
+                    role="radio"
+                    aria-checked={recordType === itype}
+                    disabled={busy}
+                    onclick={() => setRecordType(itype)}
+                >{INTERACTION_TYPE_LABELS[itype].label}</button>
+            {/each}
+        </div>
+        {@render recordDirectionRow()}
         <div class="lvct-quick-template-chips" role="group" aria-label="快捷互动填入">
             <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => applyQuickInteractionChip("call", "电话联络 30 分钟")}>电话联络 30 分钟</button>
             <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => applyQuickInteractionChip("message", "微信互动")}>微信互动</button>
@@ -5699,7 +5826,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     aria-selected={activityType === itype}
                     onclick={() => { activityType = itype; activityLimit = 20; }}
                 >
-                    {#if itype === "meeting"}<Users size={11.5} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11.5} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11.5} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11.5} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11.5} strokeWidth={1.6} />{:else}<FileText size={11.5} strokeWidth={1.6} />{/if}
+                    {#if itype === "meeting"}<Users size={11.5} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11.5} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11.5} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11.5} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11.5} strokeWidth={1.6} />{:else if itype === "gift"}<Gift size={11.5} strokeWidth={1.6} />{:else}<FileText size={11.5} strokeWidth={1.6} />{/if}
                     <span>{INTERACTION_TYPE_LABELS[itype].label}</span>
                 </button>
             {/each}
@@ -5723,14 +5850,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <div class="lvct-detail__month-head">{group.label}（{group.items.length}）</div>
                     {#each group.items as item (item.eventId)}
                         <div class="lvct-detail__timeline-row lvct-bubble-row">
-                            <div class="lvct-bubble-badge" title={INTERACTION_TYPE_LABELS[item.type]?.label ?? "互动"}>
-                                {#if item.type === "meeting"}<Users size={13.5} strokeWidth={1.6} />{:else if item.type === "call"}<Phone size={13.5} strokeWidth={1.6} />{:else if item.type === "message"}<MessageCircle size={13.5} strokeWidth={1.6} />{:else if item.type === "email"}<Mail size={13.5} strokeWidth={1.6} />{:else if item.type === "meal"}<Utensils size={13.5} strokeWidth={1.6} />{:else}<FileText size={13.5} strokeWidth={1.6} />{/if}
+                            <div class="lvct-bubble-badge" title={interactionTypeLabel(item.type, item.direction)}>
+                                {#if item.type === "meeting"}<Users size={13.5} strokeWidth={1.6} />{:else if item.type === "call"}<Phone size={13.5} strokeWidth={1.6} />{:else if item.type === "message"}<MessageCircle size={13.5} strokeWidth={1.6} />{:else if item.type === "email"}<Mail size={13.5} strokeWidth={1.6} />{:else if item.type === "meal"}<Utensils size={13.5} strokeWidth={1.6} />{:else if item.type === "gift"}<Gift size={13.5} strokeWidth={1.6} />{:else}<FileText size={13.5} strokeWidth={1.6} />{/if}
                             </div>
                             <div class="lvct-bubble-box">
                                 <div class="lvct-bubble-header">
                                     <span class="ft__on-surface lvct-bubble-date">{item.localDate}</span>
                                     <span class="lvct-chip lvct-chip--type" style="padding: 1px 7px; font-size: 11px;">
-                                        {INTERACTION_TYPE_LABELS[item.type]?.label ?? "其他"}
+                                        {interactionTypeLabel(item.type, item.direction)}
                                     </span>
                                     <span class="lvct-detail__timeline-source">{sourceLabels[item.source]}</span>
                                     {#if item.groupSize > 1}<span class="lvct-chip font-size-11">{item.groupSize} 人同场</span>{/if}
@@ -5769,6 +5896,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                                     <option value={itype}>{INTERACTION_TYPE_LABELS[itype].icon} {INTERACTION_TYPE_LABELS[itype].label}</option>
                                                 {/each}
                                             </select>
+                                            {#if supportsInteractionDirection(editingTimeline.type)}
+                                                {@const editDirectionMeta = INTERACTION_DIRECTION_LABELS[editingTimeline.type]}
+                                                <select class="b3-select" bind:value={editingTimeline.direction} aria-label="互动方向">
+                                                    <option value="">不标注方向</option>
+                                                    {#if editDirectionMeta}
+                                                        <option value="outbound">{editDirectionMeta.outbound}</option>
+                                                        <option value="inbound">{editDirectionMeta.inbound}</option>
+                                                    {/if}
+                                                </select>
+                                            {/if}
                                         </div>
                                         <textarea
                                             class="b3-text-field"
@@ -6254,18 +6391,24 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
         {#snippet identityGroupBody()}
             <!-- 常住地与籍贯（有数据或点选胶囊时展开） -->
-            {#if isModuleActive("locations", locationsCount) || locationEditing}
+            {#if isModuleActive("locations", locationsCount) || locationEditing || locationsReadFailed}
                 <div class="lvct-detail__locations-box">
                     <div class="fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 6px;">
                         <span style="font-size: 12.5px; font-weight: 600; color: var(--lvct-text-1); display: inline-flex; align-items: center; gap: 4px;">
                             <MapPin size={13} strokeWidth={1.6} /> 常住地与籍贯
                         </span>
-                        {#if onSaveLocations && !locationEditing}
+                        {#if onSaveLocations && !locationEditing && !locationsReadFailed}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={startEditLocations}>
                                 <Pencil size={12} class="lvct-icon-inline" /> 编辑地区
                             </button>
                         {/if}
                     </div>
+                    {#if locationsReadFailed}
+                        <div class="lvct-form__error" role="alert">
+                            {locationError}
+                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadLocations()}>重试读取</button>
+                        </div>
+                    {/if}
                     {#if locationEditing}
                         <div class="lvct-detail__locations-editor" style="display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--lvct-r-md, 8px); background: var(--lvct-bg-canvas, var(--b3-theme-background)); border: 1px solid var(--lvct-border-subtle);">
                             <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (residentDraft = next)} />
@@ -7064,14 +7207,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         {/snippet}
 
         {#snippet assetsGroupBody()}
-            {#if isModuleActive("channels", channels.length) || addingChannel || Boolean(channelsError)}
+            {#if isModuleActive("channels", channels.length) || addingChannel || Boolean(channelsError) || channelsReadFailed}
                 <section class="lvct-detail__section lvct-detail__comm-section">
                     <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
                         <h4 style="margin: 0; font-size: 13px; font-weight: 600;">通讯与多维资料条目 ({channels.length})</h4>
-                        <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => openAddChannel("phone")}>
+                        <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={channelsReadFailed} onclick={() => openAddChannel("phone")}>
                             <Plus size={12} /> 添加条目
                         </button>
                     </div>
+                    {#if channelsReadFailed}
+                        <div class="lvct-form__error" role="alert">
+                            {channelsError}
+                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadChannels()}>重试读取</button>
+                        </div>
+                    {/if}
                     {#if addingChannel}
                         <div class="lvct-channel-form-card" role="region" aria-label="添加新条目">
                             <div class="lvct-channel-form__types">
@@ -7131,8 +7280,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     {/if}
                                 </div>
                                 <div class="lvct-channel-item__actions">
-                                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
-                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" disabled={channelsReadFailed} onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" disabled={channelsReadFailed} onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
                                 </div>
                             </div>
                         {/if}
@@ -7266,7 +7415,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </b>
                     <span class="ft__smaller ft__on-surface">
                         {#if grp.key === "identity"}
-                            {[activeOrgDisplay, cityDisplay, relatedPeople.length > 0 ? `${relatedPeople.length} 位关联人` : ""].filter(Boolean).join(" · ") || "按需补充"}
+                            {[unitCount > 0 ? `${unitCount} 个单位` : "", relatedPeople.length > 0 ? `${relatedPeople.length} 位关联人` : ""].filter(Boolean).join(" · ") || "按需补充"}
                         {:else if grp.key === "memory"}
                             {unifiedMemoryItems.length > 0 ? `${unifiedMemoryItems.length} 条要点` : "按需记录"}
                         {:else if grp.key === "social"}

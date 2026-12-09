@@ -83,6 +83,19 @@ test("跟进写后回读未知：错误保留 requestId，恢复后用原 key �
     assert.equal(retried.id, REQUEST);
 });
 
+test("跟进创建断点：记录落库即清除，文档同步失败不会永久锁死该人物", () => {
+    const service = readFileSync(fileURLToPath(new URL("../src/services/followups.ts", import.meta.url)), "utf8");
+    const start = service.indexOf("export async function createFollowUp(");
+    const end = service.indexOf("export async function setFollowUpStatus", start);
+    assert.ok(start > 0 && end > start, "createFollowUp 实现应可定位");
+    const body = service.slice(start, end);
+    const created = body.indexOf("const item = await createFollowUpRecord(plugin, request)");
+    const cleared = body.indexOf("await clearPendingFollowUpCreate(plugin, item.id, request)");
+    const synced = body.indexOf("await syncFollowUpTasksToDoc(plugin, input.personDocId)");
+    assert.ok(created > 0 && cleared > created, "断点必须在记录落库后立即清除");
+    assert.ok(synced > cleared, "文档同步失败不得回滚已清除的断点");
+});
+
 test("跟进恢复拒绝混合坏条目与重复 ID，校验失败零写入", async () => {
     const valid: FollowUpItem = { id: REQUEST, personDocId: PERSON, title: "原事项", dueDate: "2026-10-20", status: "open", createdAt: 1, updatedAt: 1 };
     const invalidBatches = [

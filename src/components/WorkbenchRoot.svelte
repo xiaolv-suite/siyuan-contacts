@@ -10,7 +10,11 @@
     import { LVCT_WORKSPACE_STATE } from "../libs/data-events";
     import { CONTACTS_CONTEXT_KEY } from "../core/context";
 
-    let { facade, initialView }: { facade: ContactsPluginFacade; initialView?: WorkbenchView } = $props();
+    let { facade, initialView, hostCloseChannel }: {
+        facade: ContactsPluginFacade;
+        initialView?: WorkbenchView;
+        hostCloseChannel?: { request?: (close: () => void) => void };
+    } = $props();
 
     // svelte-ignore state_referenced_locally
     setContext(CONTACTS_CONTEXT_KEY, facade);
@@ -46,6 +50,7 @@
         onPreferencesUpdated={(value) => (preferences = value)}
         isMobile={facade.isMobile}
         onOpenPersonDoc={(docId) => facade.openPersonDoc(docId)}
+        {hostCloseChannel}
     />
 {:else if workspaceState.kind === "uninitialized"}
     <InitWizard facade={facade} i18n={facade.i18n} onInitialized={(value) => { settings = value; workspaceState = { kind: "ready" }; }} />

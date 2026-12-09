@@ -73,6 +73,18 @@ test("profile 静态区从插件 store 渲染，不写 SQL 嵌入块；off 不�
     assert.match(facade, /mode: docMode/);
 });
 
+test("编辑互动改期同样遵守写入三态，不得凭空补写日记", () => {
+    const facade = read("src/services/contact-facade-methods.ts");
+    const start = facade.indexOf("async amendInteraction(");
+    const end = facade.indexOf("async syncPersonDocument(", start);
+    assert.ok(start > 0 && end > start, "amendInteraction 实现应可定位");
+    const amend = facade.slice(start, end);
+    assert.match(amend, /resolveInteractionWritePlan\(this\.settings\?\.interactionWriteTarget \?\? "diary"\)/);
+    assert.match(amend, /if \(writePlan\.daily\)/);
+    assert.match(amend, /if \(writePlan\.doc\)/);
+    assert.match(amend, /mode: writePlan\.doc/);
+});
+
 test("设置页：三项行为/适用/风险/落点 + 默认标注 + 二次确认 + 迁移指南", () => {
     const settings = read("src/components/SettingsView.svelte");
     assert.match(settings, /value: "diary" as const/);

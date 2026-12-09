@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     profileSectionMarkdown,
+    lightweightOrgsSectionMarkdown,
     interactionSectionMarkdown,
     followupsSectionMarkdown,
     exchangesSectionMarkdown,
@@ -63,6 +64,54 @@ test("profileSectionMarkdown：生成人脉基本档案 Markdown 区块", () => 
     assert.match(md, /- \*\*生日\*\*：1990-05-20/);
     assert.match(md, /- \*\*分组\*\*：同事/);
     assert.match(md, /- \*\*标签\*\*：#投资 #合伙人/);
+});
+
+test("人脉基本档案不与「单位与职务」区块重复输出轻量单位", () => {
+    const person = {
+        docId: "20261023000000-doc001",
+        itemId: "item-001",
+        name: "张三",
+        phone: "",
+        wechat: "",
+        email: "",
+        website: "",
+        birthday: "",
+        isLunar: false,
+        group: "",
+        tags: [],
+        relatedItemIds: [],
+        profile: {
+            readAt: 1,
+            affiliations: {
+                state: "known",
+                value: {
+                    family: [],
+                    work: [{
+                        id: "m1", orgDocId: "org1", personDocId: "20261023000000-doc001",
+                        orgName: "华东架构研究院", department: "内核组", title: "架构师",
+                        joinedOn: "", leftOn: "", status: "active", affiliationKind: "work", scope: "current",
+                    }],
+                    education: [],
+                    unspecified: [],
+                    history: [],
+                    unresolved: [],
+                },
+            },
+            relationship: { state: "known", labels: ["朋友"] },
+        },
+        lightweightOrgs: [
+            { id: "lw1", company: "外地某分局", department: "外勤科", title: "科员", kind: "work" },
+            { id: "lw2", company: "某大学", kind: "education" },
+        ],
+    } as unknown as ContactSummary;
+
+    const profileMd = profileSectionMarkdown(person);
+    assert.match(profileMd, /\*\*工作单位\*\*：华东架构研究院/);
+    assert.doesNotMatch(profileMd, /外地某分局|某大学/);
+
+    const lightweightMd = lightweightOrgsSectionMarkdown(person.lightweightOrgs!);
+    assert.match(lightweightMd, /\*\*工作单位\*\*：外地某分局（外勤科 · 科员）/);
+    assert.match(lightweightMd, /\*\*学校\*\*：某大学/);
 });
 
 test("思源文档深度联动 P1：profileSectionMarkdown 与 relatedSectionMarkdown 输出思源原生块引用双链 ((((docId 'name'))))", () => {

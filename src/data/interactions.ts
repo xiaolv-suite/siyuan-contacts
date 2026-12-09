@@ -4,7 +4,7 @@
  */
 import type { Plugin } from "siyuan";
 import { loadJson, loadJsonStrict, saveJsonVerified, withStoreLock } from "./storage.ts";
-import { amendEvent, appendEvent, emptyStore, normalizeInteractionStore, normalizeInteractionStoreForWrite, removeEvent, toLocalDateKey } from "../domain/interactions.ts";
+import { amendEvent, appendEvent, emptyStore, INTERACTION_DIRECTIONS, INTERACTION_TYPES, normalizeInteractionStore, normalizeInteractionStoreForWrite, removeEvent, toLocalDateKey } from "../domain/interactions.ts";
 import type { InteractionAmendment, InteractionEvent, InteractionStore } from "../domain/interactions.ts";
 import { newNodeId } from "../domain/format.ts";
 
@@ -30,6 +30,7 @@ export interface RecordInteractionInput {
     personDocId: string;
     note?: string;
     type?: InteractionEvent["type"];
+    direction?: InteractionEvent["direction"];
     source?: InteractionEvent["source"];
     externalRef?: string;
     occurredAt?: number;
@@ -49,6 +50,12 @@ export async function recordInteractionWithResult(
     if (input.occurredAt !== undefined && (!Number.isFinite(input.occurredAt) || Number.isNaN(new Date(input.occurredAt).getTime()))) {
         throw new Error("互动发生时间无效，未记录互动");
     }
+    if (input.type !== undefined && !INTERACTION_TYPES.includes(input.type)) {
+        throw new Error("互动类型无效，未记录互动");
+    }
+    if (input.direction !== undefined && !INTERACTION_DIRECTIONS.includes(input.direction)) {
+        throw new Error("互动方向无效，未记录互动");
+    }
     return withStoreLock(INTERACTION_STORAGE_KEY, async () => {
         const store = normalizeInteractionStoreForWrite(await loadJsonStrict(plugin, INTERACTION_STORAGE_KEY));
         const occurredAt = input.occurredAt ?? Date.now();
@@ -59,6 +66,7 @@ export async function recordInteractionWithResult(
             localDate: toLocalDateKey(new Date(occurredAt)),
             source: input.source ?? "manual",
             ...(input.type !== undefined ? { type: input.type } : {}),
+            ...(input.direction !== undefined ? { direction: input.direction } : {}),
             ...(input.externalRef !== undefined ? { externalRef: input.externalRef } : {}),
             ...(input.note !== undefined && input.note.length > 0 ? { note: input.note } : {}),
         };

@@ -8,7 +8,7 @@
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
 import { saveInteractionWriteTarget } from "./interaction-write-target";
 import { resolveInteractionWritePlan } from "../domain/interaction-write-target";
-import { toLocalDateKey, type InteractionAmendment, type InteractionSource, type InteractionType } from "../domain/interactions";
+import { toLocalDateKey, type InteractionAmendment, type InteractionDirection, type InteractionSource, type InteractionType } from "../domain/interactions";
 import { captureFromDoc, previewCapture } from "./capture";
 import { extractFromDoc, prepareAiExtraction } from "./ai-extract";
 import { AiExtractionError } from "../domain/ai-preflight";
@@ -280,7 +280,7 @@ export const contactFacadeMethods = {
         personDocId: string,
         note?: string,
         type?: InteractionType,
-        options?: { occurredAt?: number; source?: InteractionSource; externalRef?: string; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
+        options?: { occurredAt?: number; source?: InteractionSource; externalRef?: string; direction?: InteractionDirection; skipDocSync?: boolean; skipDailyNoteSync?: boolean },
     ): Promise<{ recorded: boolean; eventId?: string }> {
         const recordResult = await recordInteractionWithResult(this, { personDocId, note, type, ...options });
         if (!recordResult.recorded) {
@@ -301,6 +301,7 @@ export const contactFacadeMethods = {
                     personName: person?.name || "联系人",
                     localDate: date,
                     type,
+                    direction: options?.direction,
                     note,
                     occurredAt: options?.occurredAt,
                 });
@@ -342,7 +343,10 @@ export const contactFacadeMethods = {
             const actionLabel = type === "call" ? "电话沟通"
                 : type === "message" ? "线上交流"
                 : type === "email" ? "邮件联络"
-                : type === "meal" ? "聚餐商谈"
+                : type === "meal" ? (options?.direction === "inbound" ? "赴宴" : "请客")
+                : type === "gift" ? (options?.direction === "inbound" ? "收到礼物" : "送出礼物")
+                : type === "meeting" && options?.direction === "inbound" ? "会见"
+                : type === "meeting" && options?.direction === "outbound" ? "拜访"
                 : "线下会面";
             lvActivity.record({
                 source: "人脉",
@@ -414,10 +418,13 @@ export const contactFacadeMethods = {
 
     async amendInteraction(this: any, personDocId: string, eventId: string, amendment: InteractionAmendment): Promise<void> {
         const res = await amendInteraction(this, eventId, personDocId, amendment);
-        await syncInteractionDocSection(this, personDocId).catch((err) => {
-            console.warn("[LvContacts] 修订互动后同步人物文档未完成:", err);
-        });
-        await this.listContacts().then(async (roster: ContactSummary[]) => {
+        const writePlan = resolveInteractionWritePlan(this.settings?.interactionWriteTarget ?? "diary");
+        if (writePlan.doc) {
+            await syncInteractionDocSection(this, personDocId, { ensureEmbed: writePlan.doc === "sql", mode: writePlan.doc }).catch((err) => {
+                console.warn("[LvContacts] 修订互动后同步人物文档未完成:", err);
+            });
+        }
+        if (writePlan.daily) await this.listContacts().then(async (roster: ContactSummary[]) => {
             const person = roster.find((p) => p.docId === personDocId);
             const personName = person?.name || "联系人";
             const crossDay = Boolean(res.previousLocalDate && res.event.localDate !== res.previousLocalDate);
@@ -430,6 +437,7 @@ export const contactFacadeMethods = {
                         personName,
                         localDate: res.event.localDate,
                         type: res.event.type,
+                        direction: res.event.direction,
                         note: res.event.note,
                         occurredAt: res.event.occurredAt,
                     });
@@ -441,6 +449,7 @@ export const contactFacadeMethods = {
                     personDocId,
                     personName,
                     type: res.event.type,
+                    direction: res.event.direction,
                     note: res.event.note,
                     occurredAt: res.event.occurredAt,
                 });

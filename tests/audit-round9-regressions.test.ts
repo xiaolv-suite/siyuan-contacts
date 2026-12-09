@@ -595,7 +595,9 @@ test("P1-R9-CONTACTS-2: 双分屏优先激活窗、停用重启用顶栏恢复�
     assert.ok(fnMatch[0].indexOf(".layout__wnd--active .protyle:not(.fn__none)") < fnMatch[0].indexOf('querySelectorAll(".protyle:not(.fn__none)")'));
 
     const scssSrc = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
-    const printSection = scssSrc.slice(scssSrc.lastIndexOf("@media print"));
+    const printMatch = scssSrc.match(/@media print\s*\{[\s\S]*?\n\}/);
+    assert.ok(printMatch, "index.scss 应包含 @media print 区块");
+    const printSection = printMatch[0];
     assert.ok(printSection.includes(".lvct-strip"));
     assert.ok(printSection.includes(".lvct-doc-strip"));
     assert.ok(printSection.includes("display: none !important"));

@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.9** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.9) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.10** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.10) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,11 +24,13 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.9 (2026-12-08 Interaction Write Target Release)
+## 🚀 What's New in v2026.12.10 (2026-12-09 Feedback & Walkthrough Fix Release)
 
-- **Three interaction write targets (topic#90)**: choose “Daily note / Contact profile only / Do not auto-write SiYuan docs”; the quick-record dialog and profile page follow the same target.
-- **Settings guidance & migration**: the settings page explains behavior, best-fit scenarios, and risks for each target, and normalizes legacy values.
-- **No duplicate data**: when auto-writing docs is off, interactions are stored only in plugin data, avoiding duplicate writes or lost records after upgrade.
+- **Interaction template types**: templates can specify meeting/call/dinner/gift types and optional direction; applying a template now switches the record type instead of always writing “meeting”.
+- **Inline quick-record dates**: person overview and activity quick-record boxes now offer today/yesterday/two days ago/manual date (no future dates) and write the chosen date to the timeline and latest interaction.
+- **Organization de-duplication**: person documents and the overview no longer duplicate organizations; the full list stays in the “Organizations & affiliations” section.
+- **Gift type & interaction direction**: added gift type and bidirectional directions (visit/return call, host/guest, give/receive), supported across dialogs, mobile, timeline, diary, briefs, and templates.
+- **Walkthrough P1 fixes**: date changes respect the three interaction write targets; workbench close guards cover host ✕/Esc/backdrop/mobile pull; follow-up creation breakpoints no longer lock a person out; failed channel/location reads now block overwrite writes and offer retry.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

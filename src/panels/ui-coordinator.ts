@@ -8,6 +8,7 @@
 import { getActiveEditor, openMobileFileById, openTab, Dialog } from "siyuan";
 import { mount, unmount } from "svelte";
 import { svelteDialog } from "../libs/dialog";
+import { dialogEscapeScope } from "../libs/dialog-escape-scope";
 import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from "../libs/open-document";
 import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
@@ -18,7 +19,7 @@ import { emitDataChanged, requestWorkbenchNavigation } from "../libs/data-events
 import { translateText } from "../domain/translation";
 import { loadInteractionStore } from "../data/interactions";
 import { pruneExpiredTrashAndPersist } from "../data/trash";
-import { INTERACTION_TYPE_LABELS } from "../domain/interactions";
+import { interactionTypeLabel } from "../domain/interactions";
 import { lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem } from "../libs/lv-notice-kit";
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
@@ -755,7 +756,13 @@ export const uiCoordinatorMethods = {
     },
 
     closeWorkbenchDialog(this: any): void {
-        this.workbenchDialog?.destroy();
+        const close = () => this.workbenchDialog?.destroy();
+        const request = this.workbenchHostCloseChannel?.request;
+        if (typeof request === "function") {
+            void Promise.resolve(request(close)).catch(() => {});
+            return;
+        }
+        close();
     },
 
     handleQuickAction(this: any, action: string): void {
@@ -863,7 +870,7 @@ export const uiCoordinatorMethods = {
             for (const event of matchedEvents) {
                 const person = roster.find((p: any) => p.docId === event.personDocId);
                 const personName = person?.name || "联系人";
-                const typeLabel = (event.type && INTERACTION_TYPE_LABELS[event.type]?.label) || "互动";
+                const typeLabel = interactionTypeLabel(event.type, event.direction);
                 const title = `${personName} · ${event.localDate}`;
                 scored.push({
                     score: scoreOmniResult(keyword, title, event.note, 2),
@@ -1016,6 +1023,8 @@ export const uiCoordinatorMethods = {
         }
         const dialogToken = createLifecycleToken(this.lifecycleToken);
         this.workbenchDialogToken = dialogToken;
+        const hostCloseChannel: { request?: (close: () => void) => void } = {};
+        this.workbenchHostCloseChannel = hostCloseChannel;
         let unbindMobileViewport: (() => void) | null = null;
         this.workbenchDialog = new Dialog({
             title: this.i18n?.tabTitle ?? "小驴人脉",
@@ -1025,6 +1034,7 @@ export const uiCoordinatorMethods = {
             destroyCallback: () => {
                 unbindMobileViewport?.();
                 unbindMobileViewport = null;
+                if (this.workbenchHostCloseChannel === hostCloseChannel) this.workbenchHostCloseChannel = null;
                 if (typeof document !== "undefined" && !document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
                     document.getElementById("lvLaunchpadMobileEntry")?.classList.remove("lv-entry-suppressed");
                 }
@@ -1095,9 +1105,41 @@ export const uiCoordinatorMethods = {
             closeBtn.setAttribute("aria-label", "关闭工作台");
             closeBtn.innerHTML = "✕";
             closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--lvct-text-2,#5f6368);cursor:pointer;touch-action:manipulation;";
-            closeBtn.onclick = () => this.workbenchDialog?.destroy();
+            closeBtn.onclick = () => this.closeWorkbenchDialog();
             header.appendChild(closeBtn);
         }
+        /* 宿主关闭统一入口：桌面 ✕ / Esc / 遮罩 / 移动端注入的 ✕ 都先走 Workbench 的 canLeave，
+           避免未保存的速记草稿被直接销毁。 */
+        const requestHostClose = (event: Event) => {
+            const dialog = this.workbenchDialog;
+            if (!dialog || typeof hostCloseChannel.request !== "function") return;
+            if (typeof document !== "undefined" && document.querySelector(".lvct-closeguard")) return;
+            const target = event.target as HTMLElement | null;
+            if (event.type === "keydown") {
+                const kb = event as KeyboardEvent;
+                if (kb.isComposing || kb.keyCode === 229 || kb.key !== "Escape") return;
+                if (!target || !dialog.element.contains(target)) return;
+                const closeScope = dialogEscapeScope(target);
+                if (closeScope) {
+                    event.stopImmediatePropagation();
+                    event.preventDefault();
+                    closeScope();
+                    return;
+                }
+            } else if (event.type === "click") {
+                const onScrim = target === dialog.element || Boolean(target?.classList?.contains("b3-dialog__scrim"));
+                const hostClose = Boolean(target?.closest?.(".b3-dialog__container > .b3-dialog__close"))
+                    && target?.closest?.(".b3-dialog") === dialog.element;
+                if (!onScrim && !hostClose) return;
+            } else {
+                return;
+            }
+            event.stopPropagation();
+            event.preventDefault();
+            void Promise.resolve(hostCloseChannel.request(() => dialog.destroy())).catch(() => {});
+        };
+        this.workbenchDialog.element.addEventListener("click", requestHostClose, true);
+        this.workbenchDialog.element.addEventListener("keydown", requestHostClose, true);
         try {
             if (!target) throw new Error("dialog 容器缺失");
             void this.mountWorkbenchRoot(target, dialogToken, initialView,
@@ -1127,7 +1169,7 @@ export const uiCoordinatorMethods = {
             target.replaceChildren();
             onMounted(mount(WorkbenchRoot, {
                 target,
-                props: { facade: this, initialView },
+                props: { facade: this, initialView, hostCloseChannel: this.workbenchHostCloseChannel },
                 context: new Map([[LIFECYCLE_CONTEXT, token]]),
             }));
         } catch (error) {

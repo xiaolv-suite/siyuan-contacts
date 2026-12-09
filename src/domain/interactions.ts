@@ -9,13 +9,14 @@ export { toLocalDateKey };
 
 export type InteractionSource = "manual" | "diary" | "api";
 
-export type InteractionType = "meeting" | "call" | "message" | "meal" | "email" | "other";
+export type InteractionType = "meeting" | "call" | "message" | "meal" | "gift" | "email" | "other";
 
 export const INTERACTION_TYPES: readonly InteractionType[] = [
     "meeting",
     "call",
     "message",
     "meal",
+    "gift",
     "email",
     "other",
 ] as const;
@@ -25,9 +26,37 @@ export const INTERACTION_TYPE_LABELS: Record<InteractionType, { label: string; i
     call: { label: "电话", icon: "📞" },
     message: { label: "消息", icon: "💬" },
     meal: { label: "聚餐", icon: "🍽️" },
+    gift: { label: "礼物", icon: "🎁" },
     email: { label: "邮件", icon: "✉️" },
     other: { label: "其他", icon: "📝" },
 };
+
+/** 双向互动的方向：outbound=我发起/送出，inbound=对方发起/我收到；不同交互类型的叫法不同。 */
+export type InteractionDirection = "outbound" | "inbound";
+
+export const INTERACTION_DIRECTIONS: readonly InteractionDirection[] = ["outbound", "inbound"] as const;
+
+/** 各类型的方向文案；未列出的类型不展示方向入口。 */
+export const INTERACTION_DIRECTION_LABELS: Partial<Record<InteractionType, Record<InteractionDirection, string>>> = {
+    meeting: { outbound: "拜访", inbound: "会见" },
+    call: { outbound: "去电", inbound: "来电" },
+    message: { outbound: "发出消息", inbound: "收到消息" },
+    meal: { outbound: "请客", inbound: "赴宴" },
+    gift: { outbound: "送礼", inbound: "收礼" },
+    email: { outbound: "发出邮件", inbound: "收到邮件" },
+};
+
+export function supportsInteractionDirection(type: InteractionType | undefined): boolean {
+    return type !== undefined && INTERACTION_DIRECTION_LABELS[type] !== undefined;
+}
+
+/** 时间线/日记/简报统一展示名：有方向时用「拜访/会见/请客/赴宴/送礼/收礼」等，无方向回退基础类型名。 */
+export function interactionTypeLabel(type: InteractionType | undefined, direction?: InteractionDirection): string {
+    if (type === undefined) return "互动";
+    const directions = INTERACTION_DIRECTION_LABELS[type];
+    if (direction && directions) return directions[direction];
+    return INTERACTION_TYPE_LABELS[type]?.label ?? "互动";
+}
 
 export interface InteractionEvent {
     id: string;
@@ -37,8 +66,10 @@ export interface InteractionEvent {
     /** 用户本地日 YYYY-MM-DD（全库日期契约，禁止用毫秒差取整推算） */
     localDate: string;
     source: InteractionSource;
-    /** 语义分类类型（见面、电话、消息、聚餐、邮件、其他；缺省通过 inferInteractionType 优雅推导） */
+    /** 语义分类类型（见面、电话、消息、聚餐、礼物、邮件、其他；缺省通过 inferInteractionType 优雅推导） */
     type?: InteractionType;
+    /** 双向互动的方向（可选；旧数据无此字段，展示回退基础类型名） */
+    direction?: InteractionDirection;
     /** 场合标识（与人物 ID、source 配合构成幂等身份） */
     externalRef?: string;
     note?: string;
@@ -62,6 +93,7 @@ function isInteractionEvent(raw: unknown): raw is InteractionEvent {
         isValidDateKey(event.localDate) &&
         (event.source === "manual" || event.source === "diary" || event.source === "api") &&
         (event.type === undefined || INTERACTION_TYPES.includes(event.type as InteractionType)) &&
+        (event.direction === undefined || INTERACTION_DIRECTIONS.includes(event.direction as InteractionDirection)) &&
         (event.externalRef === undefined || typeof event.externalRef === "string") &&
         (event.note === undefined || typeof event.note === "string");
 }
@@ -140,6 +172,8 @@ export function removeEvent(store: InteractionStore, eventId: string): Interacti
 export interface InteractionAmendment {
     note?: string;
     type?: InteractionType;
+    /** 方向：undefined=保持原值，null=清除，其他=改为指定方向 */
+    direction?: InteractionDirection | null;
     /** 新的本地日 YYYY-MM-DD；与原日期相同则保留原时刻 */
     localDate?: string;
 }
@@ -163,6 +197,9 @@ export function amendEvent(
     if (amendment.type !== undefined && !INTERACTION_TYPES.includes(amendment.type)) {
         throw new Error("互动类型无效，未保存修改");
     }
+    if (amendment.direction !== undefined && amendment.direction !== null && !INTERACTION_DIRECTIONS.includes(amendment.direction)) {
+        throw new Error("互动方向无效，未保存修改");
+    }
     let occurredAt = original.occurredAt;
     let localDate = original.localDate;
     if (amendment.localDate !== undefined && amendment.localDate !== original.localDate) {
@@ -178,6 +215,9 @@ export function amendEvent(
     }
     const note = amendment.note !== undefined ? amendment.note.trim() : original.note;
     const type = amendment.type ?? original.type;
+    const direction = amendment.direction !== undefined
+        ? (amendment.direction ?? undefined)
+        : original.direction;
     const event: InteractionEvent = {
         id: newId,
         personDocId: original.personDocId,
@@ -185,6 +225,7 @@ export function amendEvent(
         localDate,
         source: original.source,
         ...(type !== undefined ? { type } : {}),
+        ...(direction !== undefined ? { direction } : {}),
         ...(original.externalRef !== undefined ? { externalRef: original.externalRef } : {}),
         ...(note ? { note } : {}),
     };
@@ -249,6 +290,15 @@ export function staleContacts(
         .sort((a, b) => (b.lastDaysAgo ?? Number.MAX_SAFE_INTEGER) - (a.lastDaysAgo ?? Number.MAX_SAFE_INTEGER));
 }
 
+/** 互动日期回填：今天取当前时刻（当天排序靠后），过去日期取当天正午；非法日期返回 undefined。 */
+export function occurredAtFromDateKey(dateKey: string, now: Date = new Date()): number | undefined {
+    if (!isValidDateKey(dateKey)) return undefined;
+    if (dateKey === toLocalDateKey(now)) return now.getTime();
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const noon = new Date(year, month - 1, day, 12, 0, 0, 0);
+    return toLocalDateKey(noon) === dateKey ? noon.getTime() : undefined;
+}
+
 function startOfLocalDay(now: Date): Date {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
@@ -276,6 +326,7 @@ export interface TimelineItem {
     note?: string;
     source: InteractionSource;
     type: InteractionType;
+    direction?: InteractionDirection;
     /** 同场人数（含本人）；同场事件才 >1 */
     groupSize: number;
     occurredAt?: number;
@@ -302,6 +353,9 @@ export function inferInteractionType(event: Pick<InteractionEvent, "source" | "n
     }
     if (/^\[(?:聚餐|吃饭|午餐|晚餐|下午茶|宴请|婚礼)\]/i.test(note) || /聚餐|吃饭|小酌|宴请|婚礼/.test(note)) {
         return "meal";
+    }
+    if (/^\[(?:送礼|收礼|礼物|伴手礼)\]/i.test(note) || /送礼|收礼|礼物|伴手礼/.test(note)) {
+        return "gift";
     }
     if (/^\[(?:邮件|email)\]/i.test(note) || /邮件|发送邮件/.test(note)) {
         return "email";
@@ -339,6 +393,7 @@ export function buildTimeline(
                 ...(event.note ? { note: event.note } : {}),
                 source: event.source,
                 type: inferInteractionType(event),
+                ...(event.direction ? { direction: event.direction } : {}),
                 groupSize: key === undefined ? 1 : participants.get(key)?.size ?? 1,
                 occurredAt: event.occurredAt,
                 ...(event.externalRef ? { externalRef: event.externalRef } : {}),

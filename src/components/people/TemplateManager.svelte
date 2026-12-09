@@ -1,7 +1,9 @@
 <script lang="ts">
     /** 本地草稿带编辑基线保存；冲突/未知保留输入，重读仅作核对，不自动换基线。 */
-    import { newTemplateId, TEMPLATES_LIMIT, TEMPLATE_PLACEHOLDERS, getDefaultTemplates, insertPlaceholderToContent } from "../../domain/interaction-templates";
+    import { newTemplateId, TEMPLATES_LIMIT, TEMPLATE_PLACEHOLDERS, getDefaultTemplates, insertPlaceholderToContent, resolveTemplateType } from "../../domain/interaction-templates";
     import type { NoteTemplate } from "../../domain/interaction-templates";
+    import { INTERACTION_TYPES, INTERACTION_TYPE_LABELS, INTERACTION_DIRECTION_LABELS, supportsInteractionDirection, interactionTypeLabel } from "../../domain/interactions";
+    import type { InteractionDirection, InteractionType } from "../../domain/interactions";
     import StatusNotice from "../StatusNotice.svelte";
     import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
     import { translateText } from "../../domain/translation";
@@ -61,11 +63,23 @@
         draft[itemIndex] = { ...draft[itemIndex], content: res.newContent };
     }
 
+    function setTemplateType(itemIndex: number, value: string) {
+        if (busy || !draft[itemIndex]) return;
+        const type = INTERACTION_TYPES.includes(value as InteractionType) ? value as InteractionType : undefined;
+        draft[itemIndex] = { ...draft[itemIndex], type, ...(type && supportsInteractionDirection(type) ? {} : { direction: undefined }) };
+    }
+
+    function setTemplateDirection(itemIndex: number, value: string) {
+        if (busy || !draft[itemIndex]) return;
+        const direction = value === "outbound" || value === "inbound" ? value as InteractionDirection : undefined;
+        draft[itemIndex] = { ...draft[itemIndex], direction };
+    }
+
     async function resetToPresets() {
         if (busy) return;
         const confirmed = await confirmDialog({
             title: text("tplManagerResetTitle", "恢复精选预置模板"),
-            message: text("tplManagerResetConfirm", "将模板列表重置为系统精选的 9 组高频场景模板？未保存的草稿将被替换，点击保存后生效。"),
+            message: text("tplManagerResetConfirm", "将模板列表重置为系统精选的 11 组高频场景模板？未保存的草稿将被替换，点击保存后生效。"),
             confirmLabel: text("tplManagerResetConfirmBtn", "恢复预置"),
             cancelLabel: text("cancel", "取消"),
         });
@@ -181,15 +195,52 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div class="lvct-form">
-    <p class="ft__smaller ft__on-surface">{text("tplManagerIntro", "模板支持占位符 {{姓名}} {{日期}} {{上次互动}} {{公司}} {{职位}} {{城市}}，应用时自动替换；日期与参与者在记录时仍需确认，模板不会自动提交。")}</p>
+    <p class="ft__smaller ft__on-surface">{text("tplManagerIntro", "模板支持占位符 {{姓名}} {{日期}} {{上次互动}} {{公司}} {{职位}} {{城市}}，应用时自动替换；每条模板还可指定记录类型与方向（拜访/会见、请客/赴宴、送礼/收礼等），应用时同步切换，不再一律记为见面。日期与参与者在记录时仍需确认，模板不会自动提交。")}</p>
     {#if draft.length === 0}
         <p class="ft__smaller ft__on-surface">{text("tplManagerEmpty", "还没有模板，点下方「新增模板」创建一个。")}</p>
     {/if}
     {#each draft as item, index (item.id)}
+        {@const inferredType = resolveTemplateType(item)}
         <div class="lvct-templates__item">
             <div class="lvct-templates__item-head">
                 <input class="b3-text-field" style="border-radius: var(--lv-r-pill, 9999px);" type="text" aria-label={text("tplNameAria", "模板 {n} 名称", { n: index + 1 })} placeholder={text("tplNamePlaceholder", "模板名称（如：见面）")} bind:value={item.name} disabled={busy} />
                 <button class="b3-button b3-button--cancel lvct-templates__delete-btn" style="border-radius: var(--lv-r-pill, 9999px);" title={text("tplDeleteTitle", "删除模板 {n}", { n: index + 1 })} disabled={busy || removingTemplateId === item.id} onclick={() => removeTemplate(item.id)}>{text("tplManagerDelete", "删除")}</button>
+            </div>
+            <div class="lvct-templates__type-row">
+                <span class="ft__smaller ft__on-surface">{text("tplTypeLabel", "应用模板时记录为")}</span>
+                <select
+                    class="b3-select lvct-templates__type-select"
+                    aria-label={text("tplTypeAria", "模板 {n} 记录类型", { n: index + 1 })}
+                    value={item.type ?? ""}
+                    onchange={(event) => setTemplateType(index, event.currentTarget.value)}
+                    disabled={busy}
+                >
+                    <option value="">{text("tplTypeAuto", "未指定（按名称/内容推断）")}</option>
+                    {#each INTERACTION_TYPES as itype}
+                        <option value={itype}>{INTERACTION_TYPE_LABELS[itype].label}</option>
+                    {/each}
+                </select>
+                {#if !item.type && inferredType}
+                    <span class="ft__smaller ft__on-surface lvct-templates__type-hint">
+                        {text("tplTypeInferred", "当前推断：{type}", { type: INTERACTION_TYPE_LABELS[inferredType].label })}
+                    </span>
+                {/if}
+                {#if item.type && supportsInteractionDirection(item.type)}
+                    {@const directionMeta = INTERACTION_DIRECTION_LABELS[item.type]}
+                    {#if directionMeta}
+                        <select
+                            class="b3-select lvct-templates__type-select"
+                            aria-label={text("tplDirectionAria", "模板 {n} 互动方向", { n: index + 1 })}
+                            value={item.direction ?? ""}
+                            onchange={(event) => setTemplateDirection(index, event.currentTarget.value)}
+                            disabled={busy}
+                        >
+                            <option value="">{text("tplDirectionAuto", "方向不标注")}</option>
+                            <option value="outbound">{directionMeta.outbound}</option>
+                            <option value="inbound">{directionMeta.inbound}</option>
+                        </select>
+                    {/if}
+                {/if}
             </div>
             <div class="lvct-templates__var-toolbar">
                 <span class="ft__smaller ft__on-surface">{text("tplInsertVarTip", "插入变量：")}</span>
@@ -224,8 +275,9 @@
             <summary>{text("tplManagerLatest", "当前已保存版本（只读核对）")}</summary>
             <p class="ft__smaller ft__on-surface">{text("tplManagerKeepDraft", "上方草稿尚未替换。可先复制需要保留的修改；载入下方版本会放弃当前草稿，再按新版本重新编辑。")}</p>
             {#each latestTemplates as item, index (item.id)}
+                {@const latestType = resolveTemplateType(item)}
                 <div class="lvct-templates__item">
-                    <strong>{item.name}</strong>
+                    <strong>{item.name}</strong>{#if latestType}<span class="ft__smaller ft__on-surface">（{interactionTypeLabel(latestType, item.direction)}）</span>{/if}
                     <textarea class="b3-text-field fn__block lvct-templates__content" style="border-radius: var(--lvct-r-card, 10px);" rows="3" aria-label={text("tplLatestContentAria", "当前版本模板 {n} 内容", { n: index + 1 })} value={item.content} readonly></textarea>
                 </div>
             {:else}
@@ -244,6 +296,18 @@
         margin-bottom: 10px;
         background: var(--lvct-bg-surface);
         box-shadow: 0 1px 3px rgba(28, 24, 21, 0.02);
+    }
+    .lvct-templates__type-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+    }
+    .lvct-templates__type-select {
+        width: auto;
+        min-width: 150px;
+        border-radius: var(--lv-r-pill, 9999px);
     }
     .lvct-templates__delete-btn {
         opacity: 0.6;

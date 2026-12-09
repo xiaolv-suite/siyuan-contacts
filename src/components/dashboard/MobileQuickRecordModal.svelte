@@ -4,13 +4,16 @@
     import {
         INTERACTION_TYPES,
         INTERACTION_TYPE_LABELS,
+        INTERACTION_DIRECTION_LABELS,
+        supportsInteractionDirection,
         toLocalDateKey,
+        type InteractionDirection,
         type InteractionType,
     } from "../../domain/interactions";
     import PersonPicker from "../people/PersonPicker.svelte";
     import { FACT_CATEGORY_META, type FactCategory, type PersonFactItem } from "../../domain/doc-section";
     import { requestErrorMessage } from "../../shared/error-presenter";
-    import { FileText, Mail, MessageCircle, Phone, Users, Utensils } from "@lucide/svelte";
+    import { FileText, Mail, MessageCircle, Phone, Users, Utensils, Gift } from "@lucide/svelte";
     import { onMount } from "svelte";
 
     let {
@@ -30,6 +33,11 @@
     // svelte-ignore state_referenced_locally
     let selectedItemId = $state(defaultPersonId);
     let type = $state<InteractionType>("meeting");
+    let direction = $state<InteractionDirection | undefined>(undefined);
+    function setType(next: InteractionType) {
+        type = next;
+        if (!supportsInteractionDirection(next)) direction = undefined;
+    }
     let date = $state(toLocalDateKey(new Date()));
     const todayStr = toLocalDateKey(new Date());
     const yesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000));
@@ -91,9 +99,11 @@
                 pendingExternalRef = `mqr:${selectedPerson.docId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
             }
             if (!interactionRecorded) {
+                const recordDirection = supportsInteractionDirection(type) ? direction : undefined;
                 await facade.recordInteraction(selectedPerson.docId, note.trim() || undefined, type, {
                     occurredAt,
                     externalRef: pendingExternalRef,
+                    ...(recordDirection ? { direction: recordDirection } : {}),
                 });
                 interactionRecorded = true;
             }
@@ -166,19 +176,45 @@
                     class="b3-chip"
                     class:b3-chip--primary={type === itype}
                     disabled={busy}
-                    onclick={() => (type = itype)}
+                    onclick={() => setType(itype)}
                 >
                     {#if itype === "meeting"}<Users size={12} strokeWidth={1.6} />
                     {:else if itype === "call"}<Phone size={12} strokeWidth={1.6} />
                     {:else if itype === "message"}<MessageCircle size={12} strokeWidth={1.6} />
                     {:else if itype === "email"}<Mail size={12} strokeWidth={1.6} />
                     {:else if itype === "meal"}<Utensils size={12} strokeWidth={1.6} />
+                    {:else if itype === "gift"}<Gift size={12} strokeWidth={1.6} />
                     {:else}<FileText size={12} strokeWidth={1.6} />{/if}
                     <span>{INTERACTION_TYPE_LABELS[itype].label}</span>
                 </button>
             {/each}
         </div>
     </div>
+
+    {#if supportsInteractionDirection(type)}
+        {@const directionMeta = INTERACTION_DIRECTION_LABELS[type]}
+        {#if directionMeta}
+            <div class="lvct-form__item">
+                <span>互动方向</span>
+                <div class="lvct-mobile-quick-record__chips">
+                    <button
+                        type="button"
+                        class="b3-chip"
+                        class:b3-chip--primary={direction === "outbound"}
+                        disabled={busy}
+                        onclick={() => (direction = direction === "outbound" ? undefined : "outbound")}
+                    >{directionMeta.outbound}</button>
+                    <button
+                        type="button"
+                        class="b3-chip"
+                        class:b3-chip--primary={direction === "inbound"}
+                        disabled={busy}
+                        onclick={() => (direction = direction === "inbound" ? undefined : "inbound")}
+                    >{directionMeta.inbound}</button>
+                </div>
+            </div>
+        {/if}
+    {/if}
 
     <div class="lvct-form__item">
         <span>沟通要点（可选）</span>

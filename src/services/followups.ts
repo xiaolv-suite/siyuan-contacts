@@ -60,6 +60,9 @@ export async function createFollowUp(
     const request = { requestId: input.requestId, personDocId: input.personDocId, title: input.title?.trim() ?? "", dueDate: input.dueDate };
     await checkpointFollowUpCreate(plugin, request);
     const item = await createFollowUpRecord(plugin, request);
+    /* 记录一旦落库，写前断点的使命即完成：即使文档任务块同步失败，也不能把该人物永久锁死；
+       重开人物详情时对账会补建任务块。 */
+    await clearPendingFollowUpCreate(plugin, item.id, request);
     /* B07：文档任务块为事实源——插件库变更后同步到人物文档；同步失败不回退创建，按复合错误上浮 */
     try {
         assertSyncReported(await syncFollowUpTasksToDoc(plugin, input.personDocId));
@@ -70,7 +73,6 @@ export async function createFollowUp(
         // caller's key rather than a generated/derived value.
         throw new FollowUpSyncError(request.requestId, error);
     }
-    await clearPendingFollowUpCreate(plugin, item.id, request);
     return item;
 }
 

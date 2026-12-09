@@ -7,7 +7,10 @@
     import {
         INTERACTION_TYPES,
         INTERACTION_TYPE_LABELS,
+        INTERACTION_DIRECTION_LABELS,
+        supportsInteractionDirection,
         toLocalDateKey,
+        type InteractionDirection,
         type InteractionType,
     } from "../../domain/interactions";
     import { recordInteractionWithResult, deleteInteraction } from "../../data/interactions";
@@ -23,7 +26,7 @@
     import type { ContactsSettings } from "../../domain/model";
     import { resolveInteractionWritePlan } from "../../domain/interaction-write-target";
     import { onMount } from "svelte";
-    import { Briefcase, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText } from "@lucide/svelte";
+    import { Briefcase, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText, Gift } from "@lucide/svelte";
 
     let {
         plugin,
@@ -47,6 +50,11 @@
 
     // svelte-ignore state_referenced_locally
     let type = $state<InteractionType>(defaultType || "meeting");
+    let direction = $state<InteractionDirection | undefined>(undefined);
+    function setType(next: InteractionType) {
+        type = next;
+        if (!supportsInteractionDirection(next)) direction = undefined;
+    }
     let date = $state(toLocalDateKey(new Date()));
     const todayStr = toLocalDateKey(new Date());
     const yesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000));
@@ -70,7 +78,8 @@
     /** Mobile Spec v1 专项 3：互动记录常用快捷模板 chips */
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
-        type = itype;
+        setType(itype);
+        direction = undefined;
         note = chipNote;
         if (!date) date = todayStr;
         textareaEl?.focus();
@@ -85,10 +94,12 @@
             const isToday = targetDate === toLocalDateKey();
             const occurredAt = isToday ? Date.now() : new Date(`${targetDate}T12:00:00`).getTime();
             if (!interactionRecorded) {
+                const recordDirection = supportsInteractionDirection(type) ? direction : undefined;
                 const res = await recordInteractionWithResult(plugin, {
                     personDocId: person.docId,
                     note: note.trim() || undefined,
                     type,
+                    ...(recordDirection ? { direction: recordDirection } : {}),
                     occurredAt,
                     source: "manual",
                 });
@@ -98,7 +109,8 @@
                 const actionLabel = type === "call" ? "电话沟通"
                     : type === "message" ? "线上交流"
                     : type === "email" ? "邮件联络"
-                    : type === "meal" ? "聚餐商谈"
+                    : type === "meal" ? (recordDirection === "inbound" ? "赴宴" : "请客")
+                    : type === "gift" ? (recordDirection === "inbound" ? "收到礼物" : "送出礼物")
                     : "线下会面";
                 lvActivity.record({
                     source: "人脉",
@@ -119,6 +131,7 @@
                         personName: person.name,
                         localDate: targetDate,
                         type,
+                        direction: recordDirection,
                         note: note.trim() || undefined,
                         occurredAt,
                     });
@@ -270,15 +283,40 @@
                         style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;"
                         class:b3-chip--primary={type === itype}
                         disabled={busy}
-                        onclick={() => (type = itype)}
+                        onclick={() => setType(itype)}
                     >
-                        {#if itype === "meeting"}<Users size={11} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11} strokeWidth={1.6} />{:else}<FileText size={11} strokeWidth={1.6} />{/if}
+                        {#if itype === "meeting"}<Users size={11} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11} strokeWidth={1.6} />{:else if itype === "gift"}<Gift size={11} strokeWidth={1.6} />{:else}<FileText size={11} strokeWidth={1.6} />{/if}
                         <span>{INTERACTION_TYPE_LABELS[itype].label}</span>
                     </button>
                 {/each}
             </div>
         </div>
     </div>
+
+    {#if supportsInteractionDirection(type)}
+        {@const directionMeta = INTERACTION_DIRECTION_LABELS[type]}
+        {#if directionMeta}
+            <div class="lvct-form__item" style="margin: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <span class="ft__smaller ft__on-surface">{text("dialogDirection", "互动方向")}</span>
+                <button
+                    type="button"
+                    class="b3-chip font-size-11"
+                    style="border-radius: var(--lv-r-pill, 9999px);"
+                    class:b3-chip--primary={direction === "outbound"}
+                    disabled={busy}
+                    onclick={() => (direction = direction === "outbound" ? undefined : "outbound")}
+                >{directionMeta.outbound}</button>
+                <button
+                    type="button"
+                    class="b3-chip font-size-11"
+                    style="border-radius: var(--lv-r-pill, 9999px);"
+                    class:b3-chip--primary={direction === "inbound"}
+                    disabled={busy}
+                    onclick={() => (direction = direction === "inbound" ? undefined : "inbound")}
+                >{directionMeta.inbound}</button>
+            </div>
+        {/if}
+    {/if}
 
     <div class="lvct-form__item" style="margin: 0;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
