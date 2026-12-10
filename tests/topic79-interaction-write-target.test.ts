@@ -102,7 +102,7 @@ test("真实入口：快捷记录弹窗复用三态计划，日报勾选不能�
     const quick = read("src/components/people/QuickRecordDialog.svelte");
     assert.match(quick, /import \{ resolveInteractionWritePlan \}/);
     assert.match(quick, /const writePlan = resolveInteractionWritePlan\(pluginSettings\?\.interactionWriteTarget \?\? "diary"/);
-    assert.match(quick, /if \(writePlan\.daily && syncToDailyNote && pluginSettings\?\.notebookId\)/);
+    assert.match(quick, /const wantDiary = writePlan\.daily && syncToDailyNote && Boolean\(pluginSettings\?\.notebookId\)/);
     assert.match(quick, /if \(writePlan\.doc\) \{[\s\S]*?mode: writePlan\.doc/);
     assert.match(quick, /ensureEmbed: writePlan\.doc === "sql"/);
 

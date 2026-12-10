@@ -475,7 +475,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 {#if result.createdNames.length > 0}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneCreated", "新增联系人：{n}", { n: result.createdNames.join("、") })}</p>{/if}
                 {#if result.attendeeBlockWritten}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneBlock", "笔记已写入「参与人员」双链区块")}</p>{/if}
                 {#if result.occasionLinksWritten > 0}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneOccasionLinks", "已完成 {n} 个事项双链区块", { n: result.occasionLinksWritten })}</p>{/if}
-                {#if result.dateDocId || result.placeDocId}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneOccasionDocuments", "已关联当日日记与地点文档")}</p>{/if}
+                {#if result.dateDocId || result.placeDocId}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneOccasionDocuments", "已关联当日人脉事项（快照）与地点文档")}</p>{/if}
                 {#if factsWrittenCount > 0}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneFacts", "已为 {n} 位参与人员沉淀关键观点与事实", { n: factsWrittenCount })}</p>{/if}
                 {#if factFailures.length > 0}<p class="lvct-capture__done-line lvct-text-danger" role="alert">{text("captureDoneFactFailures", "部分人员事实沉淀未成功（{count} 位），可后续在人物详情手动补充", { count: factFailures.length })}</p>{/if}
             </div>
@@ -530,7 +530,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
         </div>
         <div class="lvct-form__actions lvct-capture__result-actions">
             <button class="b3-button b3-button--outline" onclick={() => { void facade.openDoc(docId); onClose(); }} oncontextmenu={(e) => { e.preventDefault(); void facade.openDocMenu?.(docId, e); }} title="点击打开文档（右键呼出原生菜单）">{text("captureOpenNote", "打开原笔记")}</button>
-            {#if result.dateDocId}<button class="b3-button b3-button--outline" onclick={() => openOptionalDoc(result?.dateDocId)} oncontextmenu={(e) => { e.preventDefault(); const id = result?.dateDocId; if (id) void facade.openDocMenu?.(id, e); }} title="点击打开文档（右键呼出原生菜单）">{text("captureOpenDiary", "打开当日日记")}</button>{/if}
+            {#if result.dateDocId}<button class="b3-button b3-button--outline" onclick={() => openOptionalDoc(result?.dateDocId)} oncontextmenu={(e) => { e.preventDefault(); const id = result?.dateDocId; if (id) void facade.openDocMenu?.(id, e); }} title="点击打开文档（右键呼出原生菜单）">{text("captureOpenDiary", "打开当日人脉事项（快照）")}</button>{/if}
             {#if result.placeDocId}<button class="b3-button b3-button--outline" onclick={() => openOptionalDoc(result?.placeDocId)} oncontextmenu={(e) => { e.preventDefault(); const id = result?.placeDocId; if (id) void facade.openDocMenu?.(id, e); }} title="点击打开文档（右键呼出原生菜单）">{text("captureOpenPlace", "打开地点")}</button>{/if}
             {#each createdPeople as person (person.docId)}
                 <button class="b3-button b3-button--outline" onclick={() => { void facade.openPersonDoc(person.docId); onClose(); }} oncontextmenu={(e) => { e.preventDefault(); void facade.openDocMenu?.(person.docId, e); }} title="点击打开文档（右键呼出原生菜单）">{text("captureOpenPerson", "打开{nm}", { nm: person.name })}</button>
@@ -755,7 +755,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
         {#if running}
             <div class="lvct-capture__ai-progress" role="status" aria-live="polite" aria-busy="true">
                 <span class="lvct-skeleton" aria-hidden="true"></span>
-                {text("captureWritingProgress", "正在写入互动、日记、地点和参与人员双链…")}
+                {text("captureWritingProgress", "正在写入互动、人脉事项快照、地点和参与人员双链…")}
             </div>
         {/if}
 
@@ -766,10 +766,10 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
             </button>
         </div>
         <p class="ft__smaller ft__on-surface lvct-form__hint">
-            {text("captureSubmitHint", "将为每位参与者记录一条互动，并关联当日日记、地点文档、人物文档与本笔记；重复捕获不会重复写入。")}
+            {text("captureSubmitHint", "将为每位参与者记录一条互动，并关联当日人脉事项（快照）、地点文档、人物文档与本笔记；重复捕获不会重复写入。")}
         </p>
         <p class="ft__smaller ft__on-surface lvct-form__hint">
-            {text("captureProjectionPolicy", "变更日期、地点或参与者时，历史互动不改；旧日记、旧地点和被移除人物中的插件投影保留，只更新本次目标。纠错请先预览，再删除错误互动并重新记录。")}
+            {text("captureProjectionPolicy", "变更日期、地点或参与者时，历史互动不改；旧人脉事项快照、旧地点和被移除人物中的插件投影保留，只更新本次目标。纠错请先预览，再删除错误互动并重新记录。")}
         </p>
         </div>
         {:else}

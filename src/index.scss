@@ -3922,6 +3922,36 @@ body[data-theme-mode="dark"] .lvct-notice,
         white-space: normal;
     }
 
+    button.lvct-person-card__privacy-reveal {
+        border: 0;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    button.lvct-person-card__privacy-reveal:hover {
+        color: var(--lvct-accent);
+        text-decoration: underline;
+    }
+
+    button.lvct-people__privacy-reveal {
+        border: 0;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    button.lvct-people__privacy-reveal:hover {
+        color: var(--lvct-accent);
+        text-decoration: underline;
+    }
+
     a {
         color: var(--lvct-text-2);
         text-decoration: none;
@@ -12218,6 +12248,21 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     line-height: 1.35;
 }
 
+button.lvct-people__privacy-reveal {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+button.lvct-people__privacy-reveal:hover {
+    color: var(--lvct-accent);
+    text-decoration: underline;
+}
+
 .lvct-people__table-wrap table {
     line-height: var(--lvct-lh-body);
 }
@@ -14661,7 +14706,14 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     }
 
     .lvct-workbench__drag-zone {
-        display: none !important;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 22px;
+        height: 22px;
+        min-height: 22px;
+        padding: 0;
+        touch-action: none;
     }
 
     .lvct-workbench__header,
@@ -14713,15 +14765,15 @@ body.lvct-has-modal .lvct-workbench__sidebar {
             flex: 1 1 auto;
             min-width: 0;
             width: auto !important;
-            min-height: 36px;
-            height: 36px;
+            min-height: 44px;
+            height: 44px;
             padding: 0 var(--lvct-sp-3);
         }
 
         .b3-button {
             width: auto !important;
-            min-height: 36px;
-            height: 36px;
+            min-height: 44px;
+            height: 44px;
             padding: 0 var(--lvct-sp-2);
             flex-shrink: 0;
         }

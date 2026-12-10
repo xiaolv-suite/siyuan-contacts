@@ -18,7 +18,17 @@ function makeNodeHarness(innerWidth = 1200, innerHeight = 800) {
         parent: FakeNode | null = null;
         children: FakeNode[] = [];
         style: Record<string, string> = {};
-        classList = { contains: () => false };
+        classList = {
+            _set: new Set<string>(),
+            contains(c: string) { return this._set.has(c); },
+            add(c: string) { this._set.add(c); },
+            remove(c: string) { this._set.delete(c); },
+            toggle(c: string, force?: boolean) {
+                const on = force === undefined ? !this._set.has(c) : force;
+                if (on) this._set.add(c); else this._set.delete(c);
+                return on;
+            },
+        };
         rect = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
         append(...nodes: FakeNode[]) {
             for (const n of nodes) {
@@ -387,7 +397,7 @@ test("8. RegionPicker 开启 portalToBody 脱离 transformed Workbench 祖先，
         window: fakeWindow,
         Node: PortalNode,
         ResizeObserver: undefined,
-        document: { body, createComment: () => new PortalNode() },
+        document: { body, documentElement: new PortalNode(), createComment: () => new PortalNode() },
     });
     let closed = 0;
     try {

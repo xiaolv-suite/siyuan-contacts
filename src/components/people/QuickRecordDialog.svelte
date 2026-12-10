@@ -16,7 +16,7 @@
     import { recordInteractionWithResult, deleteInteraction } from "../../data/interactions";
     import { syncInteractionDocSection, loadPersonFactsFromDoc, savePersonFactsToDoc } from "../../services/doc-section";
     import type { FactCategory, PersonFactItem } from "../../domain/doc-section";
-    import { appendInteractionToDailyNote, DailyNoteCreateUnknownError, removeDailyNoteInteractionByEventId } from "../../services/diary";
+    import { appendInteractionToDailyNote, DailyNoteAppendError, DailyNoteCreateUnknownError, removeDailyNoteInteractionByEventId } from "../../services/diary";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
@@ -120,34 +120,50 @@
                     linkBlockId: person.docId,
                 });
 
-                let appendDiaryPromise: Promise<unknown> | null = null;
-
                 const pluginSettings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
                 const writePlan = resolveInteractionWritePlan(pluginSettings?.interactionWriteTarget ?? "diary", { source: "manual" });
-                if (writePlan.daily && syncToDailyNote && pluginSettings?.notebookId) {
-                    appendDiaryPromise = appendInteractionToDailyNote(pluginSettings.notebookId, {
-                        eventId,
-                        personDocId: person.docId,
-                        personName: person.name,
-                        localDate: targetDate,
-                        type,
-                        direction: recordDirection,
-                        note: note.trim() || undefined,
-                        occurredAt,
-                    });
-                    appendDiaryPromise.catch((error) => {
-                        if (error instanceof DailyNoteCreateUnknownError) {
-                            lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录", level: "warn" });
+                const wantDiary = writePlan.daily && syncToDailyNote && Boolean(pluginSettings?.notebookId);
+                let diaryLevel: "success" | "warn" | "error" = "success";
+                let diaryMessage = `已记录与「${person.name}」的互动`;
+                if (wantDiary) {
+                    try {
+                        const diaryRes = await appendInteractionToDailyNote(pluginSettings!.notebookId!, {
+                            eventId,
+                            personDocId: person.docId,
+                            personName: person.name,
+                            localDate: targetDate,
+                            type,
+                            direction: recordDirection,
+                            note: note.trim() || undefined,
+                            occurredAt,
+                        });
+                        if (diaryRes) {
+                            diaryMessage = `已记录与「${person.name}」的互动，并写入日记`;
+                        } else {
+                            diaryLevel = "warn";
+                            diaryMessage = `已记录与「${person.name}」的互动，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）`;
                         }
-                    });
+                    } catch (error) {
+                        if (error instanceof DailyNoteCreateUnknownError) {
+                            diaryLevel = "warn";
+                            diaryMessage = `已记录与「${person.name}」的互动；日记创建结果未知，请先核查目标日记，勿重复记录`;
+                        } else if (error instanceof DailyNoteAppendError) {
+                            diaryLevel = "error";
+                            diaryMessage = `已记录与「${person.name}」的互动；${error.message}`;
+                        } else {
+                            diaryLevel = "error";
+                            diaryMessage = `已记录与「${person.name}」的互动；日记写入失败：${error instanceof Error ? error.message : String(error)}`;
+                        }
+                    }
                 }
 
                 // 标准库 v1.6.0：capsule 不承载动作按钮，撤销确认改由紧凑卡片承载
                 lvNotify.card({
                     source: "小驴人脉",
-                    message: `已记录与「${person.name}」的互动`,
-                    level: "success",
-                    duration: 5000,
+                    title: diaryLevel === "success" ? undefined : "日记未写入",
+                    message: diaryMessage,
+                    level: diaryLevel,
+                    duration: diaryLevel === "success" ? 5000 : 8000,
                     actions: eventId ? [
                         {
                             label: "撤销",
@@ -156,9 +172,6 @@
                                 try {
                                     await deleteInteraction(plugin, eventId, person.docId);
                                     void syncInteractionDocSection(plugin, person.docId).catch(() => {});
-                                    if (appendDiaryPromise) {
-                                        await appendDiaryPromise.catch(() => {});
-                                    }
                                     await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
                                     if (savedFactId) {
                                         try {

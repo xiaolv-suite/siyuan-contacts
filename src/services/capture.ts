@@ -407,7 +407,7 @@ export async function captureFromDoc(
         let dateDocId: string | undefined;
         let placeDocId: string | undefined;
         if (targets.length > 0) {
-            dateDocId = await ensureDocument("diary-doc", "当日日记", occasionDiaryPath(settings.notebookName, options.date), options.date);
+            dateDocId = await ensureDocument("diary-doc", "当日人脉事项（快照）", occasionDiaryPath(settings.notebookName, options.date), options.date);
             if (place) placeDocId = await ensureDocument("place-doc", `地点「${place}」`, occasionPlacePath(settings.notebookName, place), place);
             const projection = {
                 sourceDocId: docId, date: options.date, place, diaryDocId: dateDocId, placeDocId,
@@ -441,7 +441,7 @@ export async function captureFromDoc(
                 }
             };
             await writeProjection("source", "原笔记参与人员区块", docId, ATTENDEES_SECTION_ATTR, buildOccasionMarkdown("source", projection));
-            if (dateDocId) await writeProjection("diary", "当日日记事项区块", dateDocId, occasionMarkerAttr(docId), buildOccasionMarkdown("diary", projection));
+            if (dateDocId) await writeProjection("diary", "当日人脉事项区块", dateDocId, occasionMarkerAttr(docId), buildOccasionMarkdown("diary", projection));
             if (placeDocId) await writeProjection("place", `地点「${place}」事项区块`, placeDocId, occasionMarkerAttr(docId), buildOccasionMarkdown("place", projection));
             for (const person of targets) {
                 await writeProjection(`person:${person.personDocId}`, `人物「${person.name}」事项区块`, person.personDocId!,

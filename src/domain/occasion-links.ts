@@ -117,7 +117,7 @@ export function buildOccasionMarkdown(
     const personLinks = people.map((person) => link(person.name, person.docId));
     if (kind === "source") {
         const lines = [`**参与人员**（${date}）：${personLinks.join("、") || "无"}`];
-        if (input.diaryDocId) lines.push(`**当日日记**：${link(date, input.diaryDocId)}`);
+        if (input.diaryDocId) lines.push(`**当日人脉事项（快照）**：${link(date, input.diaryDocId)}`);
         if (place && input.placeDocId) {
             lines.push(`**地点**：${link(place, input.placeDocId)}`);
         } else if (place) {

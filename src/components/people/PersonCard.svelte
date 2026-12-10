@@ -13,6 +13,7 @@
     import { lvLaunchpad } from "../../libs/lv-notice-kit";
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
     import type { KinshipSearchHit } from "../../domain/contact-search";
+    import { maskPhone, maskWechat, maskEmail } from "../../domain/privacy-mask";
 
     let {
         person,
@@ -34,6 +35,7 @@
         cardFields,
         isMobile = false,
         kinshipHits = [],
+        privacyShield = false,
     }: {
         person: ContactSummary;
         onOpen: (person: ContactSummary) => void;
@@ -58,6 +60,8 @@
         isMobile?: boolean;
         /** 搜索命中该联系人的亲属树成员时展示关联命中提示 */
         kinshipHits?: readonly KinshipSearchHit[];
+        /** 隐私保护盾：名片上的手机/微信/邮箱默认遮罩，点击显形 5 秒 */
+        privacyShield?: boolean;
     } = $props();
 
     const kinshipHitSummary = $derived.by(() => {
@@ -120,7 +124,21 @@
     let emailTimer: ReturnType<typeof setTimeout> | null = null;
     let phoneCopied = $state(false);
     let phoneCopyTimer: ReturnType<typeof setTimeout> | null = null;
+    let privacyRevealed = $state(false);
+    let privacyRevealTimer: ReturnType<typeof setTimeout> | null = null;
+    const privacyMasked = $derived(Boolean(privacyShield && !privacyRevealed));
 
+    /** 隐私盾：点击名片上的脱敏值临时显形 5 秒，随后自动重新遮罩 */
+    function revealPrivacy(event: Event): void {
+        event.stopPropagation();
+        if (!privacyShield) return;
+        privacyRevealed = true;
+        if (privacyRevealTimer) clearTimeout(privacyRevealTimer);
+        privacyRevealTimer = setTimeout(() => {
+            privacyRevealed = false;
+            privacyRevealTimer = null;
+        }, 5000);
+    }
     /** Mobile Spec v1：行内快拨复制手机号——触感反馈 + 原位微动效反馈 */
     async function copyPhoneQuick(): Promise<void> {
         if (!person.phone || !alive) return;
@@ -185,6 +203,7 @@
         if (wechatTimer) clearTimeout(wechatTimer);
         if (emailTimer) clearTimeout(emailTimer);
         if (phoneCopyTimer) clearTimeout(phoneCopyTimer);
+        if (privacyRevealTimer) clearTimeout(privacyRevealTimer);
     });
 </script>
 
@@ -231,7 +250,14 @@
                         <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
                     {/if}
                 </span>
-                {#if person.phone || person.wechat}
+                {#if privacyMasked && (person.phone || person.wechat)}
+                    <button
+                        type="button"
+                        class="lvct-person-card__compact-phone font-size-11 lvct-mono lvct-person-card__privacy-reveal"
+                        title="隐私盾已开启，点击显形 5 秒"
+                        onclick={revealPrivacy}
+                    >{person.phone ? maskPhone(person.phone) : maskWechat(person.wechat)}</button>
+                {:else if person.phone || person.wechat}
                     <span class="lvct-person-card__compact-phone font-size-11 lvct-mono">{person.phone || person.wechat}</span>
                 {/if}
             </div>
@@ -311,41 +337,53 @@
                 {#if isFieldVisible("phone") && person.phone}
                     <div class="lvct-person-card__contact-item">
                         <span aria-hidden="true"><Phone size={13} strokeWidth={1.6} /></span>
-                        <a class="lvct-person-card__meta-value lvct-mono" href={telHref(person.phone)} onclick={(event) => event.stopPropagation()}>{person.phone}</a>
+                        {#if privacyMasked}
+                            <button type="button" class="lvct-person-card__meta-value lvct-mono lvct-person-card__privacy-reveal" title="隐私盾已开启，点击显形 5 秒" onclick={revealPrivacy}>{maskPhone(person.phone)}</button>
+                        {:else}
+                            <a class="lvct-person-card__meta-value lvct-mono" href={telHref(person.phone)} onclick={(event) => event.stopPropagation()}>{person.phone}</a>
+                        {/if}
                     </div>
                 {:else if isFieldVisible("wechat") && person.wechat}
                     <div class="lvct-person-card__contact-item">
                         <span aria-hidden="true"><MessageCircle size={13} strokeWidth={1.6} /></span>
-                        <span
-                            class="lvct-person-card__meta-value lvct-mono"
-                            class:lvct-text-success={wechatCopied}
-                            role="button"
-                            tabindex="0"
-                            title={wechatCopied ? "微信号已复制到剪贴板" : "点击复制微信号"}
-                            onclick={copyWechat}
-                            onkeydown={(event) => {
-                                if (event.key === "Enter" || event.key === " ") {
-                                    void copyWechat(event);
-                                }
-                            }}
-                        >{wechatCopied ? "已复制微信号 ✓" : person.wechat}</span>
+                        {#if privacyMasked}
+                            <button type="button" class="lvct-person-card__meta-value lvct-mono lvct-person-card__privacy-reveal" title="隐私盾已开启，点击显形 5 秒" onclick={revealPrivacy}>{maskWechat(person.wechat)}</button>
+                        {:else}
+                            <span
+                                class="lvct-person-card__meta-value lvct-mono"
+                                class:lvct-text-success={wechatCopied}
+                                role="button"
+                                tabindex="0"
+                                title={wechatCopied ? "微信号已复制到剪贴板" : "点击复制微信号"}
+                                onclick={copyWechat}
+                                onkeydown={(event) => {
+                                    if (event.key === "Enter" || event.key === " ") {
+                                        void copyWechat(event);
+                                    }
+                                }}
+                            >{wechatCopied ? "已复制微信号 ✓" : person.wechat}</span>
+                        {/if}
                     </div>
                 {:else if isFieldVisible("email") && person.email}
                     <div class="lvct-person-card__contact-item">
                         <span aria-hidden="true"><Mail size={13} strokeWidth={1.6} /></span>
-                        <a
-                            class="lvct-person-card__meta-value lvct-mono"
-                            class:lvct-text-success={emailCopied}
-                            href={mailHref(person.email)}
-                            title={emailCopied ? "邮箱已复制到剪贴板" : "点击发信（按住 Ctrl 点击复制）"}
-                            onclick={(event) => {
-                                event.stopPropagation();
-                                if (event.ctrlKey || event.metaKey) {
-                                    event.preventDefault();
-                                    void copyEmail(event);
-                                }
-                            }}
-                        >{emailCopied ? "已复制邮箱 ✓" : person.email}</a>
+                        {#if privacyMasked}
+                            <button type="button" class="lvct-person-card__meta-value lvct-mono lvct-person-card__privacy-reveal" title="隐私盾已开启，点击显形 5 秒" onclick={revealPrivacy}>{maskEmail(person.email)}</button>
+                        {:else}
+                            <a
+                                class="lvct-person-card__meta-value lvct-mono"
+                                class:lvct-text-success={emailCopied}
+                                href={mailHref(person.email)}
+                                title={emailCopied ? "邮箱已复制到剪贴板" : "点击发信（按住 Ctrl 点击复制）"}
+                                onclick={(event) => {
+                                    event.stopPropagation();
+                                    if (event.ctrlKey || event.metaKey) {
+                                        event.preventDefault();
+                                        void copyEmail(event);
+                                    }
+                                }}
+                            >{emailCopied ? "已复制邮箱 ✓" : person.email}</a>
+                        {/if}
                     </div>
                 {/if}
             </div>

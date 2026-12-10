@@ -620,7 +620,7 @@ test("P0 diary create · non-permission kernel error without same-notebook evide
 });
 
 test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生态日记本时 fail-closed 且绝不落人脉本或 openNb[0]", async () => {
-    const { appendInteractionToDailyNote, appendOccasionToDailyNote, appendFollowUpToDailyNote } = await import("../src/services/diary.ts");
+    const { appendInteractionToDailyNote, appendOccasionToDailyNote, appendFollowUpToDailyNote, DailyNoteAppendError } = await import("../src/services/diary.ts");
     const contactsNbId = "20261201000001-cntnb01";
     const ecoNbId = "20261201000001-econb01";
     const dailyNbId = "20261201000001-dlynb01";
@@ -688,7 +688,11 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
         if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
         return { code: 0, msg: "", data: null };
     };
-    assert.equal(await appendInteractionToDailyNote(contactsNbId, { personDocId: "20261201000001-per0001", personName: "张三", localDate: todayStr }), null);
+    await assert.rejects(
+        appendInteractionToDailyNote(contactsNbId, { personDocId: "20261201000001-per0001", personName: "张三", localDate: todayStr }),
+        (error: unknown) => error instanceof DailyNoteAppendError && error.reason === "create-failed",
+        "探针 unknown 时必须可见地报告日记创建失败",
+    );
     assert.equal(kernelCalls.some((c) => c.route === "/api/filetree/createDailyNote"), false, "探针 unknown 状态严禁盲建");
 
     // 场景 4：探针通过 getIDsByHPath 命中既有今日日记 -> 直接复用，0 次 createDailyNote，绝不写人脉本
@@ -812,13 +816,17 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
             if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
             return { code: 0, msg: "", data: null };
         };
-        const blockedEcoRes = await appendInteractionToDailyNote(contactsNbId, {
-            personDocId: "20261201000001-per0001",
-            personName: "张三",
-            localDate: todayStr,
-        });
-        assert.equal(blockedEcoRes, null, "local-dailynoteid 指向生态本「小驴人脉」时必须 fail-closed 拦截");
+        await assert.rejects(
+            appendInteractionToDailyNote(contactsNbId, {
+                personDocId: "20261201000001-per0001",
+                personName: "张三",
+                localDate: todayStr,
+            }),
+            (error: unknown) => error instanceof DailyNoteAppendError,
+            "local-dailynoteid 指向生态本时必须可见地拒绝写入",
+        );
         assert.equal(kernelCalls.some((c) => c.route === "/api/filetree/createDailyNote"), false);
+        assert.equal(kernelCalls.some((c) => c.route === "/api/block/insertBlock" || c.route === "/api/block/appendBlock"), false);
 
         // 场景 6：listNotebooks 抛错、返回空数组 []、或找不到 resolved ID 时一律严格 fail-closed 零写入
         for (const failCase of [
@@ -837,12 +845,18 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
                 if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
                 return { code: 0, msg: "", data: null };
             };
-            const failedRes = await appendInteractionToDailyNote(contactsNbId, {
+            const failedResult = await appendInteractionToDailyNote(contactsNbId, {
                 personDocId: "20261201000001-per0001",
                 personName: "张三",
                 localDate: todayStr,
-            });
-            assert.equal(failedRes, null, `${failCase.label} 必须 fail-closed 返回 null`);
+            }).then(
+                (result) => ({ result, error: null as unknown }),
+                (error) => ({ result: null, error }),
+            );
+            assert.ok(
+                failedResult.result === null || failedResult.error instanceof DailyNoteAppendError,
+                `${failCase.label} 必须 fail-closed（返回 null 或可解释失败）`,
+            );
             assert.equal(kernelCalls.some((c) => c.route === "/api/filetree/createDailyNote"), false, `${failCase.label} 必须 0 次 createDailyNote`);
             assert.equal(kernelCalls.some((c) => c.route === "/api/block/appendBlock" || c.route === "/api/block/insertBlock"), false, `${failCase.label} 必须 0 次 append/insertBlock`);
         }
@@ -1114,4 +1128,64 @@ test("止血2 · 反链一键转互动与划词转互动默认不重抄进日记
     });
     const manualDiaryInserts = kernelCalls.filter((c) => c.route === "/api/block/insertBlock" && c.body.parentID === todayDailyDocId);
     assert.equal(manualDiaryInserts.length, 1, "正常手动新建互动应经共享探针安全同步至今日日记");
+});
+
+test("日记写入失败可区分原因：创建失败 / 写入失败，不再静默成功", async () => {
+    const { appendInteractionToDailyNote, DailyNoteAppendError } = await import("../src/services/diary.ts");
+    const prevWin = (globalThis as any).window;
+    const dailyNbId = "20261210000000-dlynb01";
+    const personDocId = "20261201000001-per0001";
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const todayPath = `/daily/${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`;
+    const common = (route: string) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return { code: 0, msg: "", data: { notebooks: [{ id: dailyNbId, name: "我的日记", closed: false }] } };
+        }
+        if (route === "/api/notebook/getNotebookConf") {
+            return { code: 0, msg: "", data: { conf: { dailyNoteSavePath: '/daily/{{now | date "2006/1/2"}}' } } };
+        }
+        if (route === "/api/template/renderSprig") return { code: 0, msg: "", data: todayPath };
+        if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
+        return null;
+    };
+    try {
+        (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": dailyNbId } } };
+        invalidateTodayDailyNoteCache();
+        kernelCalls.length = 0;
+        kernelHandler = (route) => {
+            const base = common(route);
+            if (base) return base;
+            if (route === "/api/filetree/getIDsByHPath") return { code: 0, msg: "", data: [] };
+            if (route === "/api/filetree/createDailyNote") return { code: -1, msg: "notebook closed", data: null };
+            return { code: 0, msg: "", data: null };
+        };
+        await assert.rejects(
+            appendInteractionToDailyNote(dailyNbId, { personDocId, personName: "张三", localDate: todayStr }),
+            (error: unknown) => error instanceof DailyNoteAppendError && error.reason === "create-failed",
+        );
+
+        const existingDailyDocId = "20261210000000-day001";
+        invalidateTodayDailyNoteCache();
+        kernelCalls.length = 0;
+        kernelHandler = (route) => {
+            const base = common(route);
+            if (base) return base;
+            if (route === "/api/filetree/getIDsByHPath") return { code: 0, msg: "", data: [existingDailyDocId] };
+            if (route === "/api/block/getChildBlocks") {
+                return { code: 0, msg: "", data: [{ id: "20261210000001-zone01", type: "h", subtype: "h4", ial: '{: custom-lv-diary-zone="1"}' }] };
+            }
+            if (route === "/api/block/insertBlock" || route === "/api/block/appendBlock") {
+                return { code: -1, msg: "write blocked", data: null };
+            }
+            return { code: 0, msg: "", data: null };
+        };
+        await assert.rejects(
+            appendInteractionToDailyNote(dailyNbId, { personDocId, personName: "张三", localDate: todayStr }),
+            (error: unknown) => error instanceof DailyNoteAppendError && error.reason === "write-failed",
+        );
+    } finally {
+        (globalThis as any).window = prevWin;
+        invalidateTodayDailyNoteCache();
+    }
 });

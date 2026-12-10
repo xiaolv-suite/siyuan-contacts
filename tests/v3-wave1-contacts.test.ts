@@ -768,7 +768,7 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
     assert.match(bridgeEntry, /:\s*PLUGIN_VERSION;/);
     const bridgeSvc = readFileSync(path.join(SRC, "services", "external-bridge.ts"), "utf8");
     assert.match(bridgeSvc, /LVCONTACTS_BRIDGE_VERSION\s*=\s*PLUGIN_VERSION;/);
-    assert.equal(PLUGIN_VERSION, "2026.12.10");
+    assert.equal(PLUGIN_VERSION, "2026.12.11");
 
     // P2-3: e2e-isolated.mjs 对齐 3 页签
     const e2eScript = readFileSync(path.join(ROOT, "scripts", "e2e", "e2e-isolated.mjs"), "utf8");

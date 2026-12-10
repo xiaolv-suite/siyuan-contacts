@@ -86,6 +86,7 @@ import type { RebuiltInteractionCandidate } from "../domain/interaction-doc-rebu
 import { exportInteractionJson } from "./interaction-export";
 import {
     appendInteractionToDailyNote,
+    DailyNoteAppendError,
     DailyNoteCreateUnknownError,
     removeDailyNoteInteractionByEventId,
     updateDailyNoteInteractionByEventId,
@@ -235,6 +236,24 @@ function rememberInteractionCheckinRef(owner: object, eventId: string, itemId: s
     }
 }
 
+/** 日记未写入的统一可见提示：区分未配置/创建失败/写入失败/未知结果，绝不静默成功。 */
+function notifyDiaryNotWritten(error?: unknown): void {
+    const message = error === undefined
+        ? "互动已保存，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）"
+        : error instanceof DailyNoteCreateUnknownError
+            ? "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录"
+            : error instanceof DailyNoteAppendError
+                ? `互动已保存，${error.message}`
+                : `互动已保存，但日记写入失败：${error instanceof Error ? error.message : String(error)}`;
+    lvNotify.card({
+        source: "小驴人脉",
+        title: "日记未写入",
+        message,
+        level: error === undefined || error instanceof DailyNoteCreateUnknownError ? "warn" : "error",
+        duration: 8000,
+    });
+}
+
 export const contactFacadeMethods = {
     async initialize(
         this: any,
@@ -305,11 +324,11 @@ export const contactFacadeMethods = {
                     note,
                     occurredAt: options?.occurredAt,
                 });
+            }).then((diaryRes: unknown) => {
+                if (!diaryRes) notifyDiaryNotWritten();
             }).catch((err: unknown) => {
                 console.warn("[LvContacts] 互动记录写入日记未完成:", err);
-                if (err instanceof DailyNoteCreateUnknownError) {
-                    lvNotify.capsule({ source: "小驴人脉", message: "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录", level: "warn" });
-                }
+                notifyDiaryNotWritten(err);
             });
         }
         if (writePlan.doc) {
@@ -431,16 +450,21 @@ export const contactFacadeMethods = {
             if (crossDay) {
                 await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
                 if (this.settings?.notebookId) {
-                    await appendInteractionToDailyNote(this.settings.notebookId, {
-                        eventId: res.event.id,
-                        personDocId,
-                        personName,
-                        localDate: res.event.localDate,
-                        type: res.event.type,
-                        direction: res.event.direction,
-                        note: res.event.note,
-                        occurredAt: res.event.occurredAt,
-                    });
+                    try {
+                        const diaryRes = await appendInteractionToDailyNote(this.settings.notebookId, {
+                            eventId: res.event.id,
+                            personDocId,
+                            personName,
+                            localDate: res.event.localDate,
+                            type: res.event.type,
+                            direction: res.event.direction,
+                            note: res.event.note,
+                            occurredAt: res.event.occurredAt,
+                        });
+                        if (!diaryRes) notifyDiaryNotWritten();
+                    } catch (err) {
+                        notifyDiaryNotWritten(err);
+                    }
                 }
             } else {
                 await updateDailyNoteInteractionByEventId({

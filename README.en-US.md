@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.10** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.10) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.11** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.11) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,13 +24,15 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.10 (2026-12-09 Feedback & Walkthrough Fix Release)
+## 🚀 What's New in v2026.12.11 (2026-12-10 Privacy & Mobile Fix Release)
 
-- **Interaction template types**: templates can specify meeting/call/dinner/gift types and optional direction; applying a template now switches the record type instead of always writing “meeting”.
-- **Inline quick-record dates**: person overview and activity quick-record boxes now offer today/yesterday/two days ago/manual date (no future dates) and write the chosen date to the timeline and latest interaction.
-- **Organization de-duplication**: person documents and the overview no longer duplicate organizations; the full list stays in the “Organizations & affiliations” section.
-- **Gift type & interaction direction**: added gift type and bidirectional directions (visit/return call, host/guest, give/receive), supported across dialogs, mobile, timeline, diary, briefs, and templates.
-- **Walkthrough P1 fixes**: date changes respect the three interaction write targets; workbench close guards cover host ✕/Esc/backdrop/mobile pull; follow-up creation breakpoints no longer lock a person out; failed channel/location reads now block overwrite writes and offer retry.
+- **Privacy shield (P1)**: roster cards and tables mask phone/WeChat/email and reveal on demand, so screenshots and screen shares no longer leak contact details.
+- **Relationship-heat filter**: when recent data is not ready the filter is cleared and the button disabled instead of showing misleading empty results.
+- **Capture snapshot naming**: snapshot titles and copy use "Today's contacts items (snapshot)" and no longer present the plugin snapshot as the host diary.
+- **Theme alignment**: portal overlays get the plugin token root and `data-theme-mode` back, so dark mode no longer shows mismatched colors.
+- **390px touch targets**: top-bar inputs and buttons reach 44px, and the mobile pull-to-close handle works again at ≤760px.
+- **Cross-plugin**: the contacts→Speed Switch workbench module no longer registers against an empty implementation; Speed Switch rejects the retired surface explicitly.
+- **Ecosystem base (lv-kit)**: the daily activity digest now writes native SiYuan refs `((blockId "anchor"))` instead of raw Markdown-link text; today's activity is persisted per day so a restart does not reset it; the omnisearch provider timeout is raised to 2.5s with timeouts counted separately; the restore wizard now states that it overwrites from the chosen snapshot and backs up local data first.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

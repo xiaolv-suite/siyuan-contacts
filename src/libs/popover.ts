@@ -45,6 +45,9 @@ export function attachPopover(
     let prevTheme: string | null = null;
     let prevZIndex = "";
     let themeCopied = false;
+    let portalClassAdded = false;
+    let prevThemeMode: string | null = null;
+    let themeModeCopied = false;
     if (options.portalToBody && typeof document !== "undefined" && document.body && panel.parentNode && panel.parentNode !== document.body) {
         placeholder = document.createComment("lvct-popover");
         panel.parentNode.insertBefore(placeholder, panel);
@@ -54,6 +57,22 @@ export function attachPopover(
             prevTheme = panel.getAttribute("data-lvct-theme");
             panel.setAttribute("data-lvct-theme", themeVal);
             themeCopied = true;
+        }
+        // 浮层被移入 body 后不再继承插件根上的 --lvct-* 令牌；补一个令牌作用域类，
+        // 并按宿主明暗把 data-theme-mode 打到浮层上，避免地区面板等浮层在暗色下回退成亮色。
+        if (!panel.classList?.contains?.("lvct-popover-portal")) {
+            panel.classList?.add?.("lvct-popover-portal");
+            portalClassAdded = true;
+        }
+        const root = document.documentElement;
+        const body = document.body;
+        const mode = root.getAttribute("data-theme-mode")
+            ?? body.getAttribute("data-theme-mode")
+            ?? (root.classList.contains("dark") || body.classList.contains("body--dark") || body.classList.contains("theme--dark") ? "dark" : null);
+        if (mode) {
+            prevThemeMode = panel.getAttribute("data-theme-mode");
+            panel.setAttribute("data-theme-mode", mode);
+            themeModeCopied = true;
         }
         prevZIndex = panel.style.zIndex;
         const hostZ = Number((window as unknown as { siyuan?: { zIndex?: number } })?.siyuan?.zIndex) || 0;
@@ -193,6 +212,11 @@ export function attachPopover(
                 if (prevTheme === null) panel.removeAttribute("data-lvct-theme");
                 else panel.setAttribute("data-lvct-theme", prevTheme);
             }
+            if (themeModeCopied) {
+                if (prevThemeMode === null) panel.removeAttribute("data-theme-mode");
+                else panel.setAttribute("data-theme-mode", prevThemeMode);
+            }
+            if (portalClassAdded) panel.classList?.remove?.("lvct-popover-portal");
             panel.style.zIndex = prevZIndex;
             const marker = placeholder;
             placeholder = null;

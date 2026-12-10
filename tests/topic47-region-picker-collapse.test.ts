@@ -34,7 +34,17 @@ class FakeNode {
     children: FakeNode[] = [];
     style: Record<string, string> = {};
     attrs: Record<string, string> = {};
-    classList = { contains: () => false };
+    classList = {
+        _set: new Set<string>(),
+        contains(c: string) { return this._set.has(c); },
+        add(c: string) { this._set.add(c); },
+        remove(c: string) { this._set.delete(c); },
+        toggle(c: string, force?: boolean) {
+            const on = force === undefined ? !this._set.has(c) : force;
+            if (on) this._set.add(c); else this._set.delete(c);
+            return on;
+        },
+    };
     rect = { left: 0, right: 0, top: 0, bottom: 200, width: 200, height: 200 };
     name: string;
     constructor(name = "node") {
@@ -98,7 +108,7 @@ function withFakeDom(run: (ctx: { body: FakeNode; makeStage: () => { wrap: FakeN
     const body = new FakeNode("body");
     Object.assign(globalThis, {
         window: fakeWindow,
-        document: { body, createComment: () => new FakeNode("comment") },
+        document: { body, documentElement: new FakeNode("html"), createComment: () => new FakeNode("comment") },
         Node: FakeNode,
         ResizeObserver: undefined,
     });

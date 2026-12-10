@@ -13,6 +13,7 @@
     import { findMatchedKinshipMembers, matchesContactName, splitContactSearchResults } from "../../domain/contact-search";
     import { GROUP_CLEAR_OPTION, GROUP_KEEP_OPTION } from "../../domain/contact-group";
     import { profileText, allContactOrgDisplay } from "../../domain/people-profiles";
+    import { maskPhone, maskWechat } from "../../domain/privacy-mask";
     import { onDestroy, tick, untrack } from "svelte";
     // DL2 阶段3：空态吉祥物（mascot 偏好门控，关闭回退线性图标）
     import { lvMascot } from "../../libs/ui/mascots";
@@ -676,8 +677,27 @@
     let batchOrgResultElement: HTMLElement | undefined = $state();
     let peopleAlive = true;
     let rosterAbortController: AbortController | undefined;
+    let tablePrivacyRevealedIds = $state<Record<string, boolean>>({});
+    const tablePrivacyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** 表格隐私盾：点击某行脱敏单元格，仅该行临时显形 5 秒 */
+    function revealTablePrivacy(event: Event, docId: string): void {
+        event.stopPropagation();
+        tablePrivacyRevealedIds = { ...tablePrivacyRevealedIds, [docId]: true };
+        const previous = tablePrivacyTimers.get(docId);
+        if (previous) clearTimeout(previous);
+        tablePrivacyTimers.set(docId, setTimeout(() => {
+            const next = { ...tablePrivacyRevealedIds };
+            delete next[docId];
+            tablePrivacyRevealedIds = next;
+            tablePrivacyTimers.delete(docId);
+        }, 5000));
+    }
+
     onDestroy(() => {
         peopleAlive = false;
+        for (const timer of tablePrivacyTimers.values()) clearTimeout(timer);
+        tablePrivacyTimers.clear();
         searchDebouncer.dispose();
         cancelContactFocus();
         refreshGeneration += 1;
@@ -882,7 +902,7 @@
         // 最近互动尚未核实时，不能把空快照解释成“从未联系”；暂时暂停受影响条件，
         // 保留联系人列表和其它筛选，待用户重试成功后再恢复条件。
         const recentSafeFilter = recentState !== "ready"
-            ? { ...extraFilter, recentFrom: "", recentTo: "", neverContacted: false }
+            ? { ...extraFilter, recentFrom: "", recentTo: "", neverContacted: false, heatLevel: "" as const }
             : extraFilter;
         const final = applyPeopleFilters(result, recentState !== "ready" ? {} : recent, recentSafeFilter, lifecycleStages, cadences, { defaultCadenceDays: preferences.staleThresholdDays });
         const sorted = sortPeopleList(final, {
@@ -2280,9 +2300,9 @@
                         <span>按关系状态</span>
                         <div class="lvct-people__moremenu-tags" role="group" aria-label="按关系状态">
                             <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>全部</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>待联系</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>近期常联</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>渐冷待破冰</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>待联系</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>近期常联</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>渐冷待破冰</button>
                             <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.neverContacted} disabled={recentState !== "ready"} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: !extraFilter.neverContacted }; visibleCount = PAGE_SIZE; }}>从未联系</button>
                         </div>
                     </div>
@@ -2325,6 +2345,8 @@
                                 <select
                                     class="b3-select fn__block"
                                     value={extraFilter.heatLevel ?? ""}
+                                    disabled={recentState !== "ready"}
+                                    title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按温度筛选" : undefined}
                                     onchange={(event) => {
                                         extraFilter = { ...extraFilter, heatLevel: (event.currentTarget.value as import("../../domain/cadence").RelationshipHeatLevel | "") };
                                         visibleCount = PAGE_SIZE;
@@ -3102,6 +3124,7 @@
                     {isMobile}
                     compact={cardDensity === "compact"}
                     cardFields={preferences.cardFields}
+                    privacyShield={Boolean(preferences.privacyShieldEnabled)}
                     starred={isPersonStarred(preferences, person.docId)}
                     onToggleStarred={() => void handleToggleStarred(person.docId)}
                     {onOpenGraphPerson}
@@ -3169,8 +3192,14 @@
                             {#each tableColumns as column (column)}
                                 <td>
                                     {#if column === "group"}{person.group || "—"}
-                                    {:else if column === "phone"}{person.phone || "—"}
-                                    {:else if column === "wechat"}{person.wechat || "—"}
+                                    {:else if column === "phone"}
+                                        {#if preferences.privacyShieldEnabled && !tablePrivacyRevealedIds[person.docId]}
+                                            <button type="button" class="lvct-people__privacy-reveal" title="隐私盾已开启，点击显形 5 秒" onclick={(event) => revealTablePrivacy(event, person.docId)}>{maskPhone(person.phone) || "—"}</button>
+                                        {:else}{person.phone || "—"}{/if}
+                                    {:else if column === "wechat"}
+                                        {#if preferences.privacyShieldEnabled && !tablePrivacyRevealedIds[person.docId]}
+                                            <button type="button" class="lvct-people__privacy-reveal" title="隐私盾已开启，点击显形 5 秒" onclick={(event) => revealTablePrivacy(event, person.docId)}>{maskWechat(person.wechat) || "—"}</button>
+                                        {:else}{person.wechat || "—"}{/if}
                                     {:else if column === "birthday"}{person.birthday ? formatBirthdayDisplay(person.birthday, person.isLunar, Boolean(person.lunarLeap)) : "—"}
                                     {:else if column === "recent"}{recentState !== "ready" ? "待核实" : recent[person.docId]?.localDate ?? "—"}
                                     {:else if column === "org"}{allContactOrgDisplay(person, "work") || profileText(person.profile, "work")}

@@ -82,6 +82,16 @@ export class DailyNoteCreateUnknownError extends Error {
     }
 }
 
+export type DailyNoteAppendFailureReason = "create-failed" | "write-failed";
+
+/** 日记追加的可解释失败：区分「创建日记文档失败」与「写入/回读失败」，供 UI 明确提示。 */
+export class DailyNoteAppendError extends Error {
+    constructor(readonly reason: DailyNoteAppendFailureReason, message: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = "DailyNoteAppendError";
+    }
+}
+
 /**
  * 明确的内核拒绝可以返回失败；transport、timeout、abort、protocol/decode 等未知结果
  * 须交由共享 lv-kit 同本只读回查恢复，若仍未确认则抛出 DailyNoteCreateUnknownError。
@@ -202,7 +212,9 @@ export async function appendInteractionToDailyNote(
 
     try {
         const resolved = await resolveOrCreateDailyNoteDocTarget(targetNb, input.localDate);
-        if (!resolved) return null;
+        if (!resolved) {
+            throw new DailyNoteAppendError("create-failed", `未能创建或定位 ${input.localDate} 的日记文档，日记未写入`);
+        }
         const { docId: dailyDocId, isBackdateToToday } = resolved;
 
         // 幂等校验：同 eventId 在目标日记已存在时直接复用，绝不重复追加
@@ -263,9 +275,9 @@ export async function appendInteractionToDailyNote(
         await flushBlockIndex();
         return { dailyDocId, blockId };
     } catch (err) {
-        if (err instanceof DailyNoteCreateUnknownError) throw err;
-        console.warn("[LvContacts] 追加互动到思源日记未完成（非阻塞）：", err);
-        return null;
+        if (err instanceof DailyNoteCreateUnknownError || err instanceof DailyNoteAppendError) throw err;
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new DailyNoteAppendError("write-failed", `日记写入失败：${detail}`, { cause: err });
     }
 }
 
