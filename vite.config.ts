@@ -1,0 +1,148 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "path";
+import { defineConfig, type Plugin } from "vite";
+import { viteStaticCopy } from "vite-plugin-static-copy";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import zipPack from "vite-plugin-zip-pack";
+import fg from "fast-glob";
+
+
+const env = process.env;
+const isSrcmap = env.VITE_SOURCEMAP === "inline";
+const isDev = env.NODE_ENV === "development";
+const outputDir = isDev ? "dev" : "dist";
+const chunkTarget = env.VITE_CHUNK === "relation-graph" || env.VITE_CHUNK === "offline-map" ? env.VITE_CHUNK : "";
+
+const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
+// 构建指纹：同版本热更后分片 URL 仍能失效旧缓存（显式 options.version 仍优先）
+const buildId = `${pluginManifest.version}-${Date.now().toString(36)}`;
+const packageImageTargets = [
+    ["icon", "icon.png"],
+    ["preview", "preview.png"],
+].flatMap(([field, legacyName]) => {
+    const fileName = pluginManifest[field] || (existsSync(legacyName) ? legacyName : "");
+    return fileName ? [{ src: `./${fileName}`, dest: "./" }] : [];
+});
+
+console.log("isDev=>", isDev);
+console.log("isSrcmap=>", isSrcmap);
+console.log("outputDir=>", outputDir);
+if (chunkTarget) console.log("chunkTarget=>", chunkTarget);
+
+export default defineConfig(chunkTarget ? {
+    resolve: {
+        alias: {
+            "@": resolve(import.meta.dirname, "src"),
+        },
+    },
+    publicDir: false,
+    plugins: [svelte()],
+    define: {
+        "process.env.DEV_MODE": JSON.stringify(isDev),
+        "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
+        "__LV_VERSION__": JSON.stringify(pluginManifest.version),
+        "__LV_BUILD_ID__": JSON.stringify(buildId),
+    },
+    build: {
+        outDir: outputDir,
+        emptyOutDir: false,
+        minify: true,
+        sourcemap: isSrcmap ? "inline" : false,
+        lib: {
+            entry: resolve(import.meta.dirname, `src/chunks/${chunkTarget}.ts`),
+            name: chunkTarget === "offline-map" ? "lvChunk_offlineMap" : "lvChunk_relationGraph",
+            fileName: () => `chunks/${chunkTarget}.js`,
+            formats: ["iife"],
+            cssFileName: chunkTarget,
+        },
+        rollupOptions: {
+            external: ["siyuan", "process"],
+            output: {
+                entryFileNames: `chunks/${chunkTarget}.js`,
+                assetFileNames: (assetInfo) => assetInfo.name?.endsWith(".css") ? `chunks/${chunkTarget}[extname]` : (assetInfo.name ?? "asset"),
+                globals: { siyuan: "__lvSiyuan", process: "process" },
+            },
+        },
+    },
+} : {
+    resolve: {
+        alias: {
+            "@": resolve(import.meta.dirname, "src"),
+        }
+    },
+
+    publicDir: "public",
+
+    plugins: [
+        svelte(),
+        viteStaticCopy({
+            targets: [
+                ...packageImageTargets,
+                { src: "./README*.md", dest: "./" },
+                { src: "./plugin.json", dest: "./" },
+            ],
+        }),
+    ],
+
+    define: {
+        "process.env.DEV_MODE": JSON.stringify(isDev),
+        "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
+        "__LV_VERSION__": JSON.stringify(pluginManifest.version),
+        "__LV_BUILD_ID__": JSON.stringify(buildId),
+    },
+
+    build: {
+        outDir: outputDir,
+        emptyOutDir: false,
+        minify: true,
+        sourcemap: isSrcmap ? "inline" : false,
+
+        lib: {
+            entry: resolve(import.meta.dirname, "src/index.ts"),
+            fileName: () => "index.js",
+            cssFileName: "index",
+            formats: ["cjs"],
+        },
+        rollupOptions: {
+            plugins: isDev ? [
+                                watchExternalFiles([
+                    "public/i18n/**",
+                    "./README*.md",
+                    "./plugin.json"
+                ])
+            ] : [
+                /* zip 条目 mtime 必须是真实构建时间：若被固定为 1980 纪元，
+                   集市包会被 WebDAV 同步按 mtime 判旧而回滚用户已装的新版
+                   （siyuan-speed-switch 0.23.1 实故）。vite-plugin-zip-pack
+                   直接采用 dist 文件落盘时间，满足该约束。 */
+                zipPack({
+                    inDir: "./dist",
+                    outDir: "./",
+                    outFileName: "package.zip"
+                })
+            ],
+
+            external: ["siyuan", "process"],
+
+            output: {
+                entryFileNames: "[name].js",
+                /* 思源插件 loader 只加载入口 index.js；禁止 dynamic import 产生外置 chunk。
+                   Vite 8/Rolldown 使用 codeSplitting=false（inlineDynamicImports 已弃用）。 */
+                codeSplitting: false,
+                assetFileNames: (assetInfo) => assetInfo.name ?? "asset",
+            },
+        },
+    },
+});
+
+function watchExternalFiles(patterns: string[]): Plugin {
+    return {
+        name: "watch-external",
+        async buildStart() {
+            const files = await fg(patterns);
+            for (const file of files) {
+                this.addWatchFile(file);
+            }
+        }
+    };
+}

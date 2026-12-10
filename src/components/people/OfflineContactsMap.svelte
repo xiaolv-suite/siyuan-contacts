@@ -1,0 +1,1163 @@
+<script lang="ts">
+    /**
+     * 离线人脉地图组件（Phase 1：零外网、零 API Key、按需懒加载中国省市矢量图）
+     * 支持：一人多址智能主锚点（1人=1点）、4视角切换、跨城虚线轨迹、出差拜访清单与免 Key 高德 URI 导航。
+     */
+    import { onDestroy, onMount, untrack } from "svelte";
+    import type { ContactSummary } from "../../domain/person";
+    import {
+        buildAmapNavigationUri,
+        buildOfflineMapClusters,
+        buildPersonTrajectory,
+        addressChannelPatternForRole,
+        nonHomeAddressChannelPattern,
+        NAV_ROLE_CHANNEL_LABEL,
+        provincePolygonPath,
+        resolvePersonNavigationTarget,
+        ROLE_LABELS,
+        toggleMapPrimaryRole,
+        type MapAddressRole,
+        type MapCityCluster,
+        type MapPersonAnchor,
+        type MapPerspective,
+        type OfflineMapDataset,
+    } from "../../domain/offline-map";
+    import { buildAmapAddressUri } from "../../domain/amap-uri";
+    import { applyAmapTipToLocation, buildNavigationContactLocation, channelPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
+    import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
+    import { upsertAddressChannelMatching, type ContactChannel } from "../../domain/person-channels";
+    import LvctDialog from "../LvctDialog.svelte";
+    import AmapAddressAssist from "./AmapAddressAssist.svelte";
+    import { findNearbyOrSameProvinceCities, generateTripPlanMarkdown } from "../../domain/region";
+    import { extractCityOrganizations } from "../../domain/city-topic";
+    import { createTripItineraryDoc, syncCityTopicDocument } from "../../services/city-topic";
+    import { loadOfflineMapDataset } from "../../services/offline-map-loader";
+    import { copyPlainText } from "../../shared/clipboard";
+    import { toLocalDateKey } from "../../domain/interactions";
+    import { requestErrorMessage } from "../../shared/error-presenter";
+    import { profileText } from "../../domain/people-profiles";
+    import {
+        Compass,
+        Copy,
+        Check,
+        ExternalLink,
+        FileText,
+        MapPin,
+        Navigation,
+        RotateCcw,
+        ZoomIn,
+        ZoomOut,
+        User,
+        Clock,
+    } from "@lucide/svelte";
+
+    let {
+        contacts = [],
+        groups = [],
+        lastDaysAgoByDocId,
+        redlinesByDocId = {},
+        notebookId = "",
+        settings = null,
+        initialCity = "",
+        isMobile = false,
+        onOpenDetail,
+        onOpenDoc,
+        onFilterCity,
+        onSaveLocations,
+        onLoadChannels,
+        onSaveChannels,
+        amapEnabled = false,
+        onShowCityList,
+    }: {
+        contacts: readonly ContactSummary[];
+        groups?: readonly string[];
+        lastDaysAgoByDocId?: ReadonlyMap<string, number>;
+        redlinesByDocId?: Record<string, string>;
+        notebookId?: string;
+        settings?: { notebookName?: string; rootPath?: string } | null;
+        initialCity?: string;
+        isMobile?: boolean;
+        onOpenDetail?: (person: ContactSummary) => void;
+        onOpenDoc?: (docId: string) => void;
+        onFilterCity?: (city: string, perspective?: MapPerspective) => void;
+        /** 保存「地图主位置」手动星标（未提供时隐藏该控件，地图保持只读） */
+        onSaveLocations?: (docId: string, locations: ContactLocations) => Promise<void>;
+        /** Phase 2B：为联系人补充详细地址时读写档案地址渠道 */
+        onLoadChannels?: (docId: string) => Promise<ContactChannel[]>;
+        onSaveChannels?: (docId: string, channels: ContactChannel[]) => Promise<void>;
+        /** 全局是否启用高德地址搜索（Key 仍由 Assist 从本机 localStorage 读取） */
+        amapEnabled?: boolean;
+        /** 地图数据加载失败时的列表兜底入口（未提供时仅保留重试） */
+        onShowCityList?: () => void;
+    } = $props();
+
+    let alive = true;
+    let loading = $state(true);
+    let loadError = $state("");
+    let dataset = $state<OfflineMapDataset | null>(null);
+
+    let perspective = $state<MapPerspective>("smart");
+    let groupFilter = $state("");
+    let overdueOnly = $state(false);
+    let selectedCityCode = $state("");
+    let selectedCityName = $state(untrack(() => initialCity.trim()));
+    let selectedPersonDocId = $state("");
+
+    // 平移与缩放状态
+    let zoom = $state(1);
+    let panX = $state(0);
+    let panY = $state(0);
+    let dragging = $state(false);
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let panOriginX = 0;
+    let panOriginY = 0;
+    let dragMoved = false;
+
+    // 侧边抽屉操作状态
+    let copiedList = $state(false);
+    let copyTimer: ReturnType<typeof setTimeout> | null = null;
+    let creatingTripDoc = $state(false);
+    let lastTripDocId = $state("");
+    let syncingCityDoc = $state(false);
+    let lastCityDocId = $state("");
+    let actionError = $state("");
+    let showUnlocated = $state(false);
+    let savingPrimaryDocId = $state("");
+    // 标星乐观状态：先更新 UI，保存失败回滚；contacts 反射刷新后自动收敛
+    let optimisticLocationsByDocId = $state<Record<string, ContactLocations>>({});
+    let lastContactsRef: readonly ContactSummary[] | null = null;
+
+    // 单人导航：同城多人先选人；无详细地址时弹窗补充并写回
+    let navHint = $state("");
+    let navDialogEntry = $state<MapPersonAnchor | null>(null);
+    let navDialogAddress = $state("");
+    let navDialogPickedLocation = $state<ContactLocation | undefined>(undefined);
+    let navDialogRole = $state<MapAddressRole>("home");
+    let navDialogChannelId = $state("");
+    let navDialogCity = $state("");
+    let navDialogSaving = $state(false);
+    let navDialogError = $state("");
+    let navDialogToken = 0;
+    let optimisticNavigationByDocId = $state<Record<string, { address: string; lng?: number; lat?: number; role: MapAddressRole; city?: string; channelId?: string }>>({});
+
+    $effect(() => {
+        const snapshot = contacts;
+        if (lastContactsRef === snapshot) return;
+        const hadPrevious = lastContactsRef !== null;
+        lastContactsRef = snapshot;
+        if (!hadPrevious) return;
+        if (Object.keys(optimisticLocationsByDocId).length > 0) optimisticLocationsByDocId = {};
+        if (Object.keys(optimisticNavigationByDocId).length > 0) optimisticNavigationByDocId = {};
+    });
+
+    function effectiveLocationsFor(entry: MapPersonAnchor): ContactLocations | undefined {
+        return optimisticLocationsByDocId[entry.person.docId] ?? entry.person.locations;
+    }
+
+    /** 设置/清除某人的地图主位置星标（乐观更新，失败回滚；再次点击同一角色恢复智能选点） */
+    async function handleTogglePrimaryRole(entry: MapPersonAnchor, role: MapAddressRole) {
+        if (!onSaveLocations || savingPrimaryDocId) return;
+        const docId = entry.person.docId;
+        const previous = optimisticLocationsByDocId[docId] ?? entry.person.locations;
+        const next = toggleMapPrimaryRole(previous, role);
+        savingPrimaryDocId = docId;
+        actionError = "";
+        optimisticLocationsByDocId = { ...optimisticLocationsByDocId, [docId]: next };
+        try {
+            await onSaveLocations(docId, next);
+        } catch (err) {
+            if (alive) {
+                const rolledBack = { ...optimisticLocationsByDocId };
+                if (previous === undefined) delete rolledBack[docId];
+                else rolledBack[docId] = previous;
+                optimisticLocationsByDocId = rolledBack;
+                actionError = `保存地图主位置失败：${requestErrorMessage(err)}`;
+            }
+        } finally {
+            if (alive) savingPrimaryDocId = "";
+        }
+    }
+
+    async function fetchMapData() {
+        loading = true;
+        loadError = "";
+        try {
+            const data = await loadOfflineMapDataset();
+            if (!alive) return;
+            dataset = data;
+        } catch (err) {
+            if (!alive) return;
+            loadError = requestErrorMessage(err);
+        } finally {
+            if (alive) loading = false;
+        }
+    }
+
+    onMount(() => {
+        void fetchMapData();
+    });
+
+    onDestroy(() => {
+        alive = false;
+        if (copyTimer) clearTimeout(copyTimer);
+    });
+
+    const derivedGroups = $derived.by(() => {
+        if (groups.length > 0) return groups;
+        return [...new Set(contacts.map((c) => c.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN"));
+    });
+
+    const summary = $derived.by(() => {
+        if (!dataset) {
+            return { clusters: [], overseasClusters: [], unlocatedPeople: [], locatedCount: 0, totalPeople: 0 };
+        }
+        return buildOfflineMapClusters(contacts, dataset, {
+            perspective,
+            groupFilter,
+            overdueOnly,
+            lastDaysAgoByDocId,
+        });
+    });
+
+    const allClusters = $derived([...summary.clusters, ...summary.overseasClusters]);
+
+    // 选中城市自动落位（优先匹配传入 initialCity，其次选中人数最多城市）
+    $effect(() => {
+        if (allClusters.length === 0) {
+            selectedCityCode = "";
+            return;
+        }
+        if (selectedCityCode && allClusters.some((c) => c.cityCode === selectedCityCode)) {
+            return;
+        }
+        if (selectedCityName) {
+            const hit = allClusters.find(
+                (c) => c.city === selectedCityName || `${c.city}市` === selectedCityName || selectedCityName.includes(c.city),
+            );
+            if (hit) {
+                selectedCityCode = hit.cityCode;
+                return;
+            }
+        }
+        selectedCityCode = allClusters[0].cityCode;
+        selectedCityName = allClusters[0].city;
+    });
+
+    const activeCluster = $derived<MapCityCluster | null>(
+        allClusters.find((c) => c.cityCode === selectedCityCode) ?? null,
+    );
+
+    const activeAnchor = $derived<MapPersonAnchor | null>(
+        selectedPersonDocId
+            ? (activeCluster?.entries.find((e) => e.person.docId === selectedPersonDocId)
+                ?? allClusters.flatMap((c) => c.entries).find((e) => e.person.docId === selectedPersonDocId)
+                ?? null)
+            : null,
+    );
+
+    const trajectorySegments = $derived(buildPersonTrajectory(activeAnchor));
+
+    const nearbyClusterCities = $derived.by(() => {
+        if (!activeCluster || activeCluster.isOverseas) return [];
+        const nearbyNames = findNearbyOrSameProvinceCities(activeCluster.city);
+        return summary.clusters.filter(
+            (c) => c.cityCode !== activeCluster.cityCode && nearbyNames.includes(c.city),
+        );
+    });
+
+    function selectCluster(cluster: MapCityCluster) {
+        selectedCityCode = cluster.cityCode;
+        selectedCityName = cluster.city;
+        showUnlocated = false;
+        actionError = "";
+        navHint = "";
+        closeNavigationDialog();
+        lastTripDocId = "";
+        lastCityDocId = "";
+        if (activeAnchor && activeAnchor.primary.cityCode !== cluster.cityCode) {
+            selectedPersonDocId = "";
+        }
+    }
+
+    const ROLE_ORDER: readonly MapAddressRole[] = ["work", "home", "school", "hometown"];
+    function orderedLocations(entry: MapPersonAnchor) {
+        return [...entry.allLocations].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+    }
+
+    function bubbleRadius(count: number): number {
+        return Math.min(24, Math.max(9, Math.round(7.5 + Math.sqrt(count) * 3.4)));
+    }
+
+    function resetViewport() {
+        zoom = 1;
+        panX = 0;
+        panY = 0;
+    }
+
+    function adjustZoom(delta: number) {
+        zoom = Math.min(3.4, Math.max(0.8, Math.round((zoom + delta) * 100) / 100));
+    }
+
+    function nudgePan(dx: number, dy: number) {
+        panX = Math.max(-360, Math.min(360, panX + dx));
+        panY = Math.max(-280, Math.min(280, panY + dy));
+    }
+
+    /** role=application 键盘可达：方向键平移、+/-/= 缩放、0 重置 */
+    function handleMapCanvasKeydown(event: KeyboardEvent) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("button, a, input, select, textarea, [contenteditable='true']")) return;
+        const step = 40 / zoom;
+        let handled = true;
+        switch (event.key) {
+            case "ArrowLeft":
+                nudgePan(step, 0);
+                break;
+            case "ArrowRight":
+                nudgePan(-step, 0);
+                break;
+            case "ArrowUp":
+                nudgePan(0, step);
+                break;
+            case "ArrowDown":
+                nudgePan(0, -step);
+                break;
+            case "+":
+            case "=":
+                adjustZoom(0.35);
+                break;
+            case "-":
+            case "_":
+                adjustZoom(-0.35);
+                break;
+            case "0":
+                resetViewport();
+                break;
+            default:
+                handled = false;
+        }
+        if (handled) event.preventDefault();
+    }
+
+    function handleWheel(event: WheelEvent) {
+        event.preventDefault();
+        const step = event.deltaY < 0 ? 0.18 : -0.18;
+        adjustZoom(step);
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+        if (event.button !== 0 && event.pointerType === "mouse") return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("[data-map-bubble='true']")) return;
+        dragging = true;
+        dragMoved = false;
+        dragStartX = event.clientX;
+        dragStartY = event.clientY;
+        panOriginX = panX;
+        panOriginY = panY;
+        try {
+            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        } catch {}
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+        if (!dragging) return;
+        const dx = event.clientX - dragStartX;
+        const dy = event.clientY - dragStartY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+        panX = Math.max(-360, Math.min(360, panOriginX + dx / zoom));
+        panY = Math.max(-280, Math.min(280, panOriginY + dy / zoom));
+    }
+
+    function handlePointerUp(event: PointerEvent) {
+        if (!dragging) return;
+        dragging = false;
+        try {
+            (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+        } catch {}
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(() => { dragMoved = false; });
+        } else {
+            dragMoved = false;
+        }
+    }
+
+    async function handleCopyVisitPlan() {
+        if (!activeCluster || activeCluster.entries.length === 0) return;
+        const people = activeCluster.entries.map((e) => e.person);
+        const md = generateTripPlanMarkdown({
+            city: activeCluster.city,
+            people: [...people],
+            planDate: toLocalDateKey(),
+            redlinesByDocId,
+            lastDaysAgoByDocId,
+        });
+        await copyPlainText(md);
+        if (!alive) return;
+        copiedList = true;
+        if (copyTimer) clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+            if (alive) copiedList = false;
+        }, 2000);
+    }
+
+    async function handleCreateTripDoc() {
+        if (!notebookId || !activeCluster || activeCluster.entries.length === 0 || creatingTripDoc) return;
+        creatingTripDoc = true;
+        actionError = "";
+        try {
+            const res = await createTripItineraryDoc(notebookId, {
+                city: activeCluster.city,
+                context: "business",
+                contacts: activeCluster.entries.map((e) => e.person),
+                date: toLocalDateKey(),
+                redlinesByDocId,
+            }, settings);
+            if (!alive) return;
+            if (res?.docId) lastTripDocId = res.docId;
+        } catch (err) {
+            if (alive) actionError = requestErrorMessage(err);
+        } finally {
+            if (alive) creatingTripDoc = false;
+        }
+    }
+
+    async function handleSyncCityTopic() {
+        if (!notebookId || !activeCluster || activeCluster.entries.length === 0 || syncingCityDoc) return;
+        if (perspective === "hometown") {
+            actionError = "「籍贯与老家」视角仅展示籍贯分布，不会将外地老乡写入《城市》常驻专题；请切回工作/常住或智能视角后再同步。";
+            return;
+        }
+        const people = activeCluster.entries.filter((e) => !e.isHometownOnly).map((e) => e.person);
+        if (people.length === 0) {
+            actionError = "当前城市暂无常驻联系人，未写入《城市》常驻专题。";
+            return;
+        }
+        syncingCityDoc = true;
+        actionError = "";
+        try {
+            const res = await syncCityTopicDocument({
+                notebookId,
+                city: activeCluster.city,
+                contacts: people,
+                organizations: extractCityOrganizations(people),
+                settings,
+            });
+            if (!alive) return;
+            if (res?.docId) {
+                lastCityDocId = res.docId;
+            } else {
+                actionError = `同步城市专题「${activeCluster.city}」未完成，请稍后重试`;
+            }
+        } catch (err) {
+            if (alive) actionError = requestErrorMessage(err);
+        } finally {
+            if (alive) syncingCityDoc = false;
+        }
+    }
+
+    function openExternalUri(uri: string): void {
+        if (!uri || typeof window === "undefined") return;
+        window.open(uri, "_blank", "noopener,noreferrer");
+    }
+
+    function navigationTargetFor(entry: MapPersonAnchor) {
+        const override = optimisticNavigationByDocId[entry.person.docId];
+        if (override) {
+            return {
+                address: override.address,
+                lng: override.lng,
+                lat: override.lat,
+                hasDetail: true,
+                role: override.role,
+                roleLabel: ROLE_LABELS[override.role],
+                ...(override.channelId ? { channelId: override.channelId } : {}),
+                ...(override.city ? { city: override.city } : {}),
+            };
+        }
+        const person = { ...entry.person, locations: effectiveLocationsFor(entry) };
+        return resolvePersonNavigationTarget({ ...entry, person }, perspective);
+    }
+
+    function isCityOnlyNavigationText(city: string, province: string, text: string): boolean {
+        const target = text.replace(/\s+/g, "");
+        if (!target) return true;
+        const cleanProvince = province.replace(/\s+/g, "");
+        const cleanCity = city.replace(/\s+/g, "");
+        return [cleanCity, cleanProvince, `${cleanProvince}${cleanCity}`]
+            .some((value) => value && target === value);
+    }
+
+    /** 直接导航某位联系人：有详细地址/坐标立即外跳，否则打开补充弹窗。 */
+    function requestPersonNavigation(entry: MapPersonAnchor) {
+        navHint = "";
+        const target = navigationTargetFor(entry);
+        if (target?.hasDetail) {
+            openExternalUri(buildAmapAddressUri(target.address, { lng: target.lng, lat: target.lat }));
+            return;
+        }
+        const city = target?.city || entry.primary.city || "";
+        const province = entry.primary.province || "";
+        navDialogToken += 1;
+        navDialogEntry = entry;
+        navDialogRole = target?.role ?? entry.primary.role;
+        navDialogChannelId = target?.channelId ?? "";
+        navDialogCity = city;
+        navDialogAddress = target && !isCityOnlyNavigationText(city, province, target.address) ? target.address : "";
+        navDialogPickedLocation = undefined;
+        navDialogError = "";
+    }
+
+    /** 底栏高德导航：单人自动对准；多人必须先选人，绝不盲跳城市中心。 */
+    function openAmapNavigation() {
+        if (!activeCluster || activeCluster.entries.length === 0) return;
+        if (activeCluster.entries.length === 1) {
+            requestPersonNavigation(activeCluster.entries[0]);
+            return;
+        }
+        const selected = activeCluster.entries.find((entry) => entry.person.docId === selectedPersonDocId);
+        if (selected) {
+            requestPersonNavigation(selected);
+            return;
+        }
+        navHint = `同城有 ${activeCluster.entries.length} 位联系人，请先在卡片上选择要导航的人，或点卡片里的「高德导航」。`;
+    }
+
+    function selectNavigationPerson(entry: MapPersonAnchor): void {
+        selectedPersonDocId = selectedPersonDocId === entry.person.docId ? "" : entry.person.docId;
+        navHint = "";
+    }
+
+    function closeNavigationDialog(): void {
+        navDialogToken += 1;
+        navDialogEntry = null;
+        navDialogAddress = "";
+        navDialogPickedLocation = undefined;
+        navDialogChannelId = "";
+        navDialogCity = "";
+        navDialogError = "";
+        navDialogSaving = false;
+    }
+
+    function handleNavigationAddressInput(value: string): void {
+        navDialogAddress = value;
+        if (navDialogPickedLocation && value.trim() !== (navDialogPickedLocation.rawText ?? "").trim()) {
+            navDialogPickedLocation = undefined;
+        }
+    }
+
+    function handleNavigationPick(hit: AmapTipHit): void {
+        const kind = navDialogRole === "hometown" ? "hometown" : "resident";
+        const merged = applyAmapTipToLocation(undefined, hit, kind);
+        navDialogAddress = merged.rawText ?? "";
+        navDialogPickedLocation = merged;
+    }
+
+    function navigationSessionAlive(token: number, docId: string): boolean {
+        return alive && token === navDialogToken && navDialogEntry?.person.docId === docId;
+    }
+
+    /** 保存并导航：按 target.role 精准写回对应渠道/结构化位置，然后打开高德。 */
+    async function saveNavigationAddressAndOpen(): Promise<void> {
+        const entry = navDialogEntry;
+        if (!entry || navDialogSaving) return;
+        const address = navDialogAddress.trim();
+        if (!address) {
+            navDialogError = "请先填写详细地址，或选择「进入市区地图」。";
+            return;
+        }
+        if (!onLoadChannels || !onSaveChannels) {
+            navDialogError = "当前入口无法写回地址，请到人物详情页补充后再导航。";
+            return;
+        }
+        const token = navDialogToken;
+        const docId = entry.person.docId;
+        const role = navDialogRole;
+        const channelId = navDialogChannelId;
+        navDialogSaving = true;
+        navDialogError = "";
+        try {
+            const coords = channelPreciseCoords(navDialogPickedLocation, address);
+            const kind = role === "hometown" ? "hometown" : "resident";
+            const base = effectiveLocationsFor(entry) ?? {};
+            const locKey = role === "hometown" ? "hometown" : "resident";
+            let nextLocations: ContactLocations = base;
+            if (role === "home" || role === "hometown") {
+                // 纯手填无新选点时不继承旧坐标/旧区域，避免脏坐标串位。
+                const merged = buildNavigationContactLocation(address, coords, kind);
+                nextLocations = { ...base, ...(merged ? { [locKey]: merged } : {}) };
+                if (onSaveLocations) await onSaveLocations(docId, nextLocations);
+                if (!navigationSessionAlive(token, docId)) return;
+            }
+
+            const channels = await onLoadChannels(docId);
+            const rolePattern = addressChannelPatternForRole(role);
+            const nextChannels = upsertAddressChannelMatching(channels, address, coords, {
+                ...(channelId ? { channelId } : {}),
+                match: rolePattern,
+                fallbackPrimary: role === "home",
+                fallbackPrimaryExclude: nonHomeAddressChannelPattern(),
+                createLabel: NAV_ROLE_CHANNEL_LABEL[role],
+                createPrimary: role === "home" && !channels.some((channel) => channel.type === "address" && channel.isPrimary),
+            });
+            await onSaveChannels(docId, nextChannels);
+            if (!navigationSessionAlive(token, docId)) return;
+            const savedChannel = (channelId ? nextChannels.find((channel) => channel.id === channelId) : undefined)
+                ?? nextChannels.find((channel) => channel.type === "address" && channel.value === address && rolePattern.test(channel.label || ""));
+
+            optimisticLocationsByDocId = { ...optimisticLocationsByDocId, [docId]: nextLocations };
+            optimisticNavigationByDocId = {
+                ...optimisticNavigationByDocId,
+                [docId]: {
+                    address,
+                    ...(coords ? { lng: coords.lng, lat: coords.lat } : {}),
+                    role,
+                    ...(savedChannel?.id ? { channelId: savedChannel.id } : {}),
+                    ...(navDialogCity ? { city: navDialogCity } : {}),
+                },
+            };
+            closeNavigationDialog();
+            openExternalUri(buildAmapAddressUri(address, coords));
+        } catch (err) {
+            if (navigationSessionAlive(token, docId)) navDialogError = `地址保存失败：${requestErrorMessage(err)}`;
+        } finally {
+            if (navigationSessionAlive(token, docId)) navDialogSaving = false;
+        }
+    }
+
+    function openCityMapInstead(): void {
+        if (!activeCluster) return;
+        const city = activeCluster.city;
+        const lng = activeCluster.lng;
+        const lat = activeCluster.lat;
+        closeNavigationDialog();
+        openExternalUri(buildAmapNavigationUri(city, lng, lat));
+    }
+
+    const PERSPECTIVES: readonly { id: MapPerspective; label: string; hint: string }[] = [
+        { id: "smart", label: "智能主位置", hint: "1人=1主锚点（职场优先公司/亲友优先住址）" },
+        { id: "work", label: "工作与组织", hint: "按工作单位/公司所在地分布" },
+        { id: "home", label: "家庭与常住", hint: "按家庭住址/常住地分布" },
+        { id: "hometown", label: "籍贯与老家", hint: "按籍贯故乡分布" },
+    ];
+</script>
+
+<div class="lvct-offline-map" class:lvct-offline-map--mobile={isMobile}>
+    <!-- 顶部 4 视角与筛选条 -->
+    <div class="lvct-offline-map__bar">
+        <div class="lvct-offline-map__perspectives" role="group" aria-label="地图位置视角（单选）">
+            {#each PERSPECTIVES as p (p.id)}
+                <button
+                    type="button"
+                    class="lvct-offline-map__pill"
+                    class:is-active={perspective === p.id}
+                    aria-pressed={perspective === p.id}
+                    title={p.hint}
+                    onclick={() => { perspective = p.id; selectedPersonDocId = ""; }}
+                >{p.label}</button>
+            {/each}
+        </div>
+        <div class="lvct-offline-map__filters">
+            <button
+                type="button"
+                class="lvct-offline-map__pill"
+                class:is-warn={overdueOnly}
+                aria-pressed={overdueOnly}
+                onclick={() => (overdueOnly = !overdueOnly)}
+            >
+                <Clock size={12} strokeWidth={1.6} />
+                <span>60天+待重联</span>
+            </button>
+            <select
+                class="b3-select lvct-offline-map__group-select"
+                aria-label="按分组筛选地图"
+                bind:value={groupFilter}
+            >
+                <option value="">全部分组</option>
+                {#each derivedGroups as g (g)}
+                    <option value={g}>{g}</option>
+                {/each}
+            </select>
+            <span class="lvct-offline-map__stats-text">
+                已定位 {summary.locatedCount}/{summary.totalPeople} 人 · {allClusters.length} 城
+                {#if summary.unlocatedPeople.length > 0}
+                    <button
+                        type="button"
+                        class="b3-button b3-button--text b3-button--small"
+                        onclick={() => (showUnlocated = !showUnlocated)}
+                    >未定位 {summary.unlocatedPeople.length}</button>
+                {/if}
+            </span>
+        </div>
+    </div>
+
+    <div class="lvct-offline-map__body">
+        <!-- 左侧：离线中国矢量地图画布 -->
+        <div class="lvct-offline-map__stage">
+            {#if loading}
+                <div class="lvct-offline-map__state">正在按需加载离线中国省市地图…</div>
+            {:else if loadError}
+                <div class="lvct-offline-map__state lvct-offline-map__state--error">
+                    <p>离线地图加载失败：{loadError}</p>
+                    <div class="lvct-offline-map__state-actions">
+                        <button type="button" class="b3-button b3-button--outline" onclick={() => void fetchMapData()}>重新加载</button>
+                        {#if onShowCityList}
+                            <button type="button" class="b3-button b3-button--text" onclick={onShowCityList}>改为城市列表</button>
+                        {/if}
+                    </div>
+                </div>
+            {:else if dataset}
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -- keyboard users pan/zoom the map canvas -->
+                <div
+                    class="lvct-map-canvas"
+                    class:is-dragging={dragging}
+                    role="application"
+                    tabindex="0"
+                    aria-label="离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"
+                    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - = 0"
+                    onwheel={handleWheel}
+                    onpointerdown={handlePointerDown}
+                    onpointermove={handlePointerMove}
+                    onpointerup={handlePointerUp}
+                    onpointercancel={handlePointerUp}
+                    onkeydown={handleMapCanvasKeydown}
+                >
+                    <svg
+                        viewBox={`0 0 ${dataset.projection.width} ${dataset.projection.height}`}
+                        class="lvct-map-svg"
+                        preserveAspectRatio="xMidYMid meet"
+                    >
+                        <g transform={`translate(${dataset.projection.width / 2}, ${dataset.projection.height / 2}) scale(${zoom}) translate(${-dataset.projection.width / 2 + panX}, ${-dataset.projection.height / 2 + panY})`}>
+                            <!-- 34 省级矢量轮廓 -->
+                            <g class="lvct-map-provinces">
+                                {#each dataset.provinces as prov (prov.code)}
+                                    <path
+                                        d={provincePolygonPath(prov.rings, dataset.projection)}
+                                        class="lvct-map-province"
+                                        fill="var(--lvct-map-land, #E8EDF6)"
+                                        stroke="var(--lvct-map-stroke, #C7D1E2)"
+                                        stroke-width={1 / Math.pow(zoom, 0.5)}
+                                    >
+                                        <title>{prov.name}</title>
+                                    </path>
+                                {/each}
+                            </g>
+
+                            <!-- 南海诸岛示意框（合规精简呈现） -->
+                            <g transform={`translate(${dataset.projection.width - 96}, ${dataset.projection.height - 108})`}>
+                                <rect x="0" y="0" width="84" height="96" rx="4" fill="var(--lvct-bg-surface)" stroke="var(--lvct-border-subtle)" stroke-width={1 / zoom} opacity="0.88" />
+                                <path d="M22,22 L28,36 M48,18 L54,32 M64,40 L60,56 M46,66 L36,78 M20,58 L16,46" stroke="var(--lvct-text-3)" stroke-width={1 / zoom} stroke-dasharray="3 3" fill="none" />
+                                <text x="42" y="89" text-anchor="middle" fill="var(--lvct-text-3)" font-size="8.5">南海诸岛</text>
+                            </g>
+
+                            <!-- 跨城轨迹虚线（选中多址联系人时按需绘制，不改变城市人数） -->
+                            {#if trajectorySegments.length > 0}
+                                <g class="lvct-map-trajectory">
+                                    {#each trajectorySegments as seg, idx (idx)}
+                                        <line
+                                            x1={seg.from.x}
+                                            y1={seg.from.y}
+                                            x2={seg.to.x}
+                                            y2={seg.to.y}
+                                            stroke="var(--lvct-accent)"
+                                            stroke-width={2 / zoom}
+                                            stroke-dasharray={`${5 / zoom} ${4 / zoom}`}
+                                            fill="none"
+                                            opacity="0.88"
+                                        />
+                                    {/each}
+                                    {#if activeAnchor}
+                                        {#each activeAnchor.allLocations.filter((l) => !l.isOverseas) as loc (loc.role + loc.cityCode)}
+                                            {@const hasClusterBubble = summary.clusters.some((c) => c.cityCode === loc.cityCode)}
+                                            {@const tagOffsetY = hasClusterBubble ? -17 / Math.pow(zoom, 0.45) : -10 / Math.pow(zoom, 0.45)}
+                                            <g transform={`translate(${loc.x}, ${loc.y})`}>
+                                                <circle r={4.5 / zoom} fill="var(--lvct-bg-surface)" stroke="var(--lvct-accent)" stroke-width={2 / zoom} />
+                                                <text
+                                                    y={tagOffsetY}
+                                                    text-anchor="middle"
+                                                    fill="var(--lvct-accent)"
+                                                    font-size={9.5 / Math.pow(zoom, 0.45)}
+                                                    font-weight="650"
+                                                    paint-order="stroke"
+                                                    stroke="var(--lvct-bg-surface)"
+                                                    stroke-width={3.5 / Math.pow(zoom, 0.45)}
+                                                    stroke-linejoin="round"
+                                                >
+                                                    {ROLE_LABELS[loc.role]}·{loc.city}
+                                                </text>
+                                            </g>
+                                        {/each}
+                                    {/if}
+                                </g>
+                            {/if}
+
+                            <!-- 城市聚合气泡 -->
+                            <g class="lvct-map-bubbles">
+                                {#each summary.clusters as cluster (cluster.cityCode)}
+                                    {@const isSelected = activeCluster?.cityCode === cluster.cityCode}
+                                    {@const r = bubbleRadius(cluster.totalCount) / Math.pow(zoom, 0.45)}
+                                    <g
+                                        class="lvct-map-bubble"
+                                        class:is-selected={isSelected}
+                                        class:has-overdue={cluster.overdueCount > 0}
+                                        data-map-bubble="true"
+                                        role="button"
+                                        tabindex="0"
+                                        aria-label={`${cluster.city} ${cluster.totalCount} 位联系人`}
+                                        transform={`translate(${cluster.x}, ${cluster.y})`}
+                                        onclick={(e) => { e.stopPropagation(); if (!dragMoved) selectCluster(cluster); }}
+                                        onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectCluster(cluster); } }}
+                                    >
+                                        <circle
+                                            r={r}
+                                            fill={isSelected ? "var(--lvct-accent)" : "var(--lvct-text-2)"}
+                                            stroke={cluster.overdueCount > 0 ? "var(--lvct-warn, #d97706)" : "var(--lvct-bg-surface)"}
+                                            stroke-width={(isSelected || cluster.overdueCount > 0 ? 2.4 : 1.5) / Math.pow(zoom, 0.45)}
+                                            opacity={isSelected ? 1 : 0.86}
+                                        />
+                                        <text
+                                            y={3.5 / Math.pow(zoom, 0.45)}
+                                            text-anchor="middle"
+                                            fill={isSelected ? "var(--lvct-on-accent)" : "var(--lvct-bg-surface)"}
+                                            font-size={10.5 / Math.pow(zoom, 0.45)}
+                                            font-weight="700"
+                                        >{cluster.totalCount}</text>
+                                        {#if isSelected || cluster.totalCount >= 2 || zoom >= 1.35}
+                                            <text
+                                                y={r + 11 / Math.pow(zoom, 0.45)}
+                                                text-anchor="middle"
+                                                fill={isSelected ? "var(--lvct-accent)" : "var(--lvct-text-2)"}
+                                                font-size={10 / Math.pow(zoom, 0.45)}
+                                                font-weight={isSelected ? "700" : "500"}
+                                            >{cluster.city}</text>
+                                        {/if}
+                                    </g>
+                                {/each}
+                            </g>
+                        </g>
+                    </svg>
+
+                    <!-- 右上角缩放按钮 -->
+                    <div class="lvct-map-zoom-ctrls" data-map-bubble="true">
+                        <button type="button" class="lvct-map-zoom-btn" title="放大" aria-label="放大地图" onclick={() => adjustZoom(0.35)}>
+                            <ZoomIn size={14} strokeWidth={1.6} />
+                        </button>
+                        <button type="button" class="lvct-map-zoom-btn" title="缩小" aria-label="缩小地图" onclick={() => adjustZoom(-0.35)}>
+                            <ZoomOut size={14} strokeWidth={1.6} />
+                        </button>
+                        <button type="button" class="lvct-map-zoom-btn" title="重置视图" aria-label="重置地图视图" onclick={resetViewport}>
+                            <RotateCcw size={13} strokeWidth={1.6} />
+                        </button>
+                    </div>
+
+                    <div class="lvct-map-hint">
+                        <span>底图本地绘制，不自动上传通讯录 · 点击「高德导航」会将所选城市/坐标发送给高德 · 示意底图（不作导航/边界依据），滚轮缩放/拖拽平移</span>
+                        {#if activeAnchor && trajectorySegments.length > 0}
+                            <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (selectedPersonDocId = "")}>
+                                清除「{activeAnchor.person.name}」跨城轨迹 ×
+                            </button>
+                        {/if}
+                    </div>
+                </div>
+
+                {#if summary.overseasClusters.length > 0}
+                    <div class="lvct-offline-map__overseas">
+                        <span class="lvct-offline-map__overseas-label">海外城市：</span>
+                        {#each summary.overseasClusters as oc (oc.cityCode)}
+                            <button
+                                type="button"
+                                class="lvct-offline-map__pill"
+                                class:is-active={activeCluster?.cityCode === oc.cityCode}
+                                onclick={() => selectCluster(oc)}
+                            >{oc.city} ({oc.totalCount})</button>
+                        {/each}
+                    </div>
+                {/if}
+
+                {#if summary.totalPeople === 0}
+                    <p class="lvct-offline-map__empty-note">当前筛选下没有联系人。可关闭「60天+待重联」、切换分组，或改用城市列表查看全部城市。</p>
+                {:else if summary.locatedCount === 0}
+                    <p class="lvct-offline-map__empty-note">当前筛选下的 {summary.totalPeople} 位联系人都还没有可用城市，已在右侧「未定位」列出，可点开补充地址或组织。</p>
+                {/if}
+            {/if}
+        </div>
+
+        <!-- 右侧/下方：选中城市人脉与差旅闭环抽屉 -->
+        <aside class="lvct-offline-map__drawer" aria-label="城市人脉详情">
+            {#if showUnlocated}
+                <div class="lvct-offline-map__drawer-head">
+                    <div>
+                        <h4>未定位联系人 ({summary.unlocatedPeople.length})</h4>
+                        <p class="ft__smaller ft__on-surface">在当前视角下暂未解析到有效城市；点开可补充地址或组织。</p>
+                    </div>
+                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (showUnlocated = false)}>返回地图选中</button>
+                </div>
+                <div class="lvct-offline-map__people">
+                    {#each summary.unlocatedPeople as p (p.docId)}
+                        <div class="lvct-offline-map__person-card">
+                            <div class="lvct-offline-map__person-top">
+                                <strong>{p.name}</strong>
+                                {#if p.group}<span class="lvct-chip lvct-chip--group font-size-10">{p.group}</span>{/if}
+                            </div>
+                            {#if onOpenDetail}
+                                <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => onOpenDetail?.(p)}>补充资料</button>
+                            {/if}
+                        </div>
+                    {/each}
+                </div>
+            {:else if activeCluster}
+                <div class="lvct-offline-map__drawer-head">
+                    <div>
+                        <h4>
+                            <MapPin size={15} strokeWidth={1.6} />
+                            <span>{activeCluster.city}</span>
+                            <span class="lvct-offline-map__count-badge">{activeCluster.totalCount} 人</span>
+                        </h4>
+                        <p class="ft__smaller ft__on-surface">
+                            {activeCluster.province}
+                            {#if activeCluster.hometownOnlyCount > 0} · 含 {activeCluster.hometownOnlyCount} 位仅籍贯{/if}
+                            {#if activeCluster.overdueCount > 0} · <span class="lvct-text-warn">{activeCluster.overdueCount} 位 60天+未联</span>{/if}
+                        </p>
+                    </div>
+                    {#if onFilterCity}
+                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onFilterCity?.(activeCluster.city, perspective)}>
+                            {perspective === "hometown" ? "仅看同乡 ›" : "仅看此城 ›"}
+                        </button>
+                    {/if}
+                </div>
+
+                {#if nearbyClusterCities.length > 0}
+                    <div class="lvct-offline-map__nearby">
+                        <span class="ft__smaller ft__on-surface">同省周边：</span>
+                        {#each nearbyClusterCities as nb (nb.cityCode)}
+                            <button type="button" class="lvct-offline-map__nearby-chip" onclick={() => selectCluster(nb)}>
+                                {nb.city} ({nb.totalCount})
+                            </button>
+                        {/each}
+                    </div>
+                {/if}
+
+                <div class="lvct-offline-map__people">
+                    {#each activeCluster.entries as entry (entry.person.docId)}
+                        {@const work = profileText(entry.person.profile, "work")}
+                        {@const isTrajectoryActive = selectedPersonDocId === entry.person.docId}
+                        {@const hasMultiCity = buildPersonTrajectory(entry).length > 0}
+                        <div
+                            class="lvct-offline-map__person-card"
+                            class:is-active={isTrajectoryActive}
+                        >
+                            <div class="lvct-offline-map__person-top">
+                                <button
+                                    type="button"
+                                    class="lvct-offline-map__person-name"
+                                    onclick={() => {
+                                        if (onOpenDetail) {
+                                            onOpenDetail(entry.person);
+                                        } else if (hasMultiCity) {
+                                            selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId;
+                                        }
+                                    }}
+                                    title={`查看 ${entry.person.name} 详情`}
+                                >
+                                    <User size={13} strokeWidth={1.6} />
+                                    <span>{entry.person.name}</span>
+                                </button>
+                                <div class="lvct-offline-map__person-badges">
+                                    <span class="lvct-chip font-size-10">
+                                        {entry.isHometownOnly ? "仅籍贯" : ROLE_LABELS[entry.primary.role]}
+                                    </span>
+                                    {#if entry.isOverdue}
+                                        <span class="lvct-chip lvct-bucket--stale font-size-10">{entry.overdueDays}天未联</span>
+                                    {/if}
+                                </div>
+                            </div>
+                            <div class="lvct-offline-map__person-sub">
+                                {[entry.person.group, work && work !== "未填写" ? work : ""].filter(Boolean).join(" · ") || "已定位"}
+                            </div>
+                            {#if onSaveLocations && entry.allLocations.length > 1}
+                                {@const effectiveLocations = effectiveLocationsFor(entry)}
+                                {@const starredRole = effectiveLocations?.mapPrimaryRole}
+                                <div class="lvct-offline-map__primary-row">
+                                    <span class="lvct-offline-map__primary-label" title="智能视角下优先按此角色定位；再次点击已选项恢复智能选点">地图主位置</span>
+                                    {#each orderedLocations(entry) as loc (loc.role)}
+                                        <button
+                                            type="button"
+                                            class="lvct-offline-map__role-chip"
+                                            class:is-active={starredRole === loc.role}
+                                            aria-pressed={starredRole === loc.role}
+                                            disabled={savingPrimaryDocId === entry.person.docId}
+                                            title={`${ROLE_LABELS[loc.role]} · ${loc.city}${starredRole === loc.role ? "（再次点击恢复智能选点）" : "（点击设为地图主位置）"}`}
+                                            onclick={() => void handleTogglePrimaryRole(entry, loc.role)}
+                                        >
+                                            {ROLE_LABELS[loc.role]}
+                                        </button>
+                                    {/each}
+                                </div>
+                            {/if}
+                            {#if redlinesByDocId[entry.person.docId]}
+                                <div class="lvct-offline-map__person-redline" title={redlinesByDocId[entry.person.docId]} style="font-size: 11px; color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    {redlinesByDocId[entry.person.docId]}
+                                </div>
+                            {/if}
+                            <div class="lvct-offline-map__person-actions">
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--text b3-button--small"
+                                    aria-pressed={isTrajectoryActive}
+                                    onclick={() => selectNavigationPerson(entry)}
+                                >
+                                    {isTrajectoryActive ? "已选导航" : "选中导航"}
+                                </button>
+                                {#if hasMultiCity}
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--text b3-button--small"
+                                        onclick={() => (selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId)}
+                                    >
+                                        {isTrajectoryActive ? "收起轨迹" : `跨城轨迹 (${entry.allLocations.length})`}
+                                    </button>
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline b3-button--small"
+                                    onclick={() => requestPersonNavigation(entry)}
+                                    title="仅为该联系人打开高德；不包含姓名/电话"
+                                >
+                                    <Navigation size={12} strokeWidth={1.6} /> 高德导航
+                                </button>
+                                {#if onOpenDetail}
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--outline b3-button--small"
+                                        onclick={() => onOpenDetail?.(entry.person)}
+                                    >会前卡 / 详情</button>
+                                {/if}
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+
+                {#if actionError}
+                    <div class="lvct-form__error" role="alert">{actionError}</div>
+                {/if}
+                {#if navHint}
+                    <div class="lvct-offline-map__nav-hint" role="status">{navHint}</div>
+                {/if}
+
+                <div class="lvct-offline-map__drawer-actions">
+                    <button
+                        type="button"
+                        class="b3-button b3-button--primary b3-button--small"
+                        onclick={handleCopyVisitPlan}
+                    >
+                        {#if copiedList}
+                            <Check size={13} strokeWidth={1.6} /> 已复制拜访清单
+                        {:else}
+                            <Copy size={13} strokeWidth={1.6} /> 复制拜访清单
+                        {/if}
+                    </button>
+                    {#if notebookId}
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline b3-button--small"
+                            disabled={creatingTripDoc}
+                            onclick={handleCreateTripDoc}
+                        >
+                            <FileText size={13} strokeWidth={1.6} /> {creatingTripDoc ? "生成中…" : "生成行程笔记"}
+                        </button>
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline b3-button--small"
+                            disabled={syncingCityDoc || perspective === "hometown"}
+                            title={perspective === "hometown" ? "籍贯与老家视角不同步常驻城市专题" : undefined}
+                            onclick={handleSyncCityTopic}
+                        >
+                            <Compass size={13} strokeWidth={1.6} /> {syncingCityDoc ? "同步中…" : "同步城市专题"}
+                        </button>
+                    {/if}
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline b3-button--small"
+                        onclick={openAmapNavigation}
+                        title="同城多人请先选择具体联系人；仅为所选联系人打开高德，不包含姓名/电话"
+                    >
+                        <Navigation size={13} strokeWidth={1.6} /> 高德导航 ↗
+                    </button>
+                </div>
+
+                {#if (lastTripDocId || lastCityDocId) && onOpenDoc}
+                    <div class="lvct-offline-map__doc-links">
+                        {#if lastTripDocId}
+                            <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(lastTripDocId)}>
+                                <ExternalLink size={12} strokeWidth={1.6} /> 打开已生成的行程文档
+                            </button>
+                        {/if}
+                        {#if lastCityDocId}
+                            <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(lastCityDocId)}>
+                                <ExternalLink size={12} strokeWidth={1.6} /> 打开《{activeCluster.city}》专题文档
+                            </button>
+                        {/if}
+                    </div>
+                {/if}
+            {:else}
+                <div class="lvct-offline-map__state">
+                    <p>当前筛选下暂无已定位的城市联系人</p>
+                    {#if summary.unlocatedPeople.length > 0}
+                        <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => (showUnlocated = true)}>
+                            查看 {summary.unlocatedPeople.length} 位未定位联系人
+                        </button>
+                    {/if}
+                </div>
+            {/if}
+        </aside>
+    </div>
+</div>
+
+{#if navDialogEntry}
+    <LvctDialog title={`导航到 ${navDialogEntry.person.name}`} beforeClose={async () => !navDialogSaving} onClose={closeNavigationDialog}>
+        <div class="lvct-map-nav-dialog">
+            <p class="ft__smaller ft__on-surface">
+                该联系人当前「{ROLE_LABELS[navDialogRole]}」只有城市/区域信息。补充详细地址后可打开高德精确点位；仅本次发送地址，不包含姓名、电话。
+            </p>
+            <label class="lvct-form__item">
+                <span>详细地址（街道 / 门牌 / 地点名）</span>
+                <input
+                    class="b3-text-field fn__block"
+                    type="text"
+                    maxlength="200"
+                    placeholder={`例如：${navDialogCity || navDialogEntry.primary.city}市 … 路 1 号`}
+                    value={navDialogAddress}
+                    oninput={(event) => handleNavigationAddressInput(event.currentTarget.value)}
+                    disabled={navDialogSaving}
+                />
+            </label>
+            <AmapAddressAssist
+                enabled={amapEnabled}
+                city={navDialogCity}
+                disabled={navDialogSaving}
+                onPick={handleNavigationPick}
+            />
+            {#if navDialogError}
+                <p class="lvct-form__error" role="alert">{navDialogError}</p>
+            {/if}
+            <div class="lvct-map-nav-dialog__actions">
+                <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={navDialogSaving} onclick={() => void saveNavigationAddressAndOpen()}>
+                    {navDialogSaving ? "保存中…" : "保存并导航"}
+                </button>
+                <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={navDialogSaving} onclick={openCityMapInstead}>
+                    暂无详细地址，进入市区地图
+                </button>
+                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={navDialogSaving} onclick={closeNavigationDialog}>
+                    取消
+                </button>
+            </div>
+            <p class="ft__smaller ft__on-surface">
+                保存会按当前视角对应角色写回地址/坐标；取消不写任何数据、不打开外链。
+            </p>
+        </div>
+    </LvctDialog>
+{/if}
