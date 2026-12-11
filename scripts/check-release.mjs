@@ -88,7 +88,12 @@ const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$
 check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
 const chunksDir = path.join(dist, "chunks");
 const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
-const unexpectedChunkFiles = chunkFiles.filter((name) => name !== "relation-graph.js" && name !== "relation-graph.css" && name !== "offline-map.js");
+/* chunks/offline-map.css 是 VITE_CHUNK=offline-map 构建的 CSS 副产物（AmapAssist 组件样式；
+   同款规则已在 dist/index.css 中，chunk-loader 的 CHUNKS_WITH_CSS 不含 offline-map，运行期不注入）。
+   若将来把 offline-map 加进 CHUNKS_WITH_CSS，必须同时把 chunks/offline-map.css 写进
+   plugin.json publish.resources，否则集市安装副本缺该文件会 404。 */
+const ALLOWED_CHUNK_FILES = new Set(["relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css"]);
+const unexpectedChunkFiles = chunkFiles.filter((name) => !ALLOWED_CHUNK_FILES.has(name));
 check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);

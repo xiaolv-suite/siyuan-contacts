@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.11** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.11) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.12** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.12) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,15 +24,13 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.11 (2026-12-10 Privacy & Mobile Fix Release)
+## 🚀 What's New in v2026.12.12 (2026-12-11 3.9 AI Endpoint & Encrypted-Notebook Admission Release)
 
-- **Privacy shield (P1)**: roster cards and tables mask phone/WeChat/email and reveal on demand, so screenshots and screen shares no longer leak contact details.
-- **Relationship-heat filter**: when recent data is not ready the filter is cleared and the button disabled instead of showing misleading empty results.
-- **Capture snapshot naming**: snapshot titles and copy use "Today's contacts items (snapshot)" and no longer present the plugin snapshot as the host diary.
-- **Theme alignment**: portal overlays get the plugin token root and `data-theme-mode` back, so dark mode no longer shows mismatched colors.
-- **390px touch targets**: top-bar inputs and buttons reach 44px, and the mobile pull-to-close handle works again at ≤760px.
-- **Cross-plugin**: the contacts→Speed Switch workbench module no longer registers against an empty implementation; Speed Switch rejects the retired surface explicitly.
-- **Ecosystem base (lv-kit)**: the daily activity digest now writes native SiYuan refs `((blockId "anchor"))` instead of raw Markdown-link text; today's activity is persisted per day so a restart does not reset it; the omnisearch provider timeout is raised to 2.5s with timeouts counted separately; the restore wizard now states that it overwrites from the chosen snapshot and backs up local data first.
+- **3.9 AI channel probe**: uses 3.9's `/api/ai/chat` first and only falls back to the legacy `/api/ai/chatGPT` when the host lacks that endpoint; a business failure is no longer treated as "retry the other endpoint", and the endpoint shown in the destination copy is the one actually called.
+- **Encrypted notebooks no longer just throw**: generating single or batch cards in a locked notebook now shows a readable prompt and stops, instead of throwing kernel error 313.
+- **Read-only admission check**: reads the notebook's encrypted/unlocked state, ignores dirty values, and always allows on failure so normal use is never blocked.
+- **Regression coverage**: assertions for "new endpoint first / old-host 404 fallback / no fallback on business errors" were added to the AI extraction and preflight tests.
+- **Ecosystem base (lv-kit)**: AI routing moves to protocol v2 with one shared router instance per page; the overall wait is now a real hard budget instead of open-ended waiting; a new read-only destination preflight shows each plugin's real first hop and whether data leaves the device; tier 5 is fixed to the "offline rule draft" label; tier copy drops over-promises (tier 4 documents ~45s per call and a 100/day cap).
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

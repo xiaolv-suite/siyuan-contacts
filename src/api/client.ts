@@ -224,7 +224,7 @@ function decodeNotebookList(route: string, data: unknown): NotebookMeta[] {
     })) {
         throw new KernelProtocolError(route, `${route} 返回异常形状（notebooks 项缺 id/name）`);
     }
-    return notebooks as NotebookMeta[];
+    return notebooks.map((notebook) => toNotebookMeta(notebook as Record<string, unknown>));
 }
 
 function decodeString(route: string, data: unknown): string {
@@ -277,6 +277,22 @@ export interface NotebookMeta {
     name: string;
     /** 思源加密笔记本在重启后处于 closed=true（密码未输入则锁定），内核不索引其块到 SQL。 */
     closed?: boolean;
+    /** 3.9 起 lsNotebooks 返回的加密标记（未加密时不返回）。 */
+    encrypted?: boolean;
+    /** 3.9 起 lsNotebooks 返回的解锁标记；仅在明确为 true 时保留。 */
+    unlocked?: boolean;
+    /** 3.9 起 lsNotebooks 返回的加密状态（Locked/Unlocked/Unlocking/Locking）。 */
+    state?: string;
+}
+
+/** lsNotebooks 原始条目 → 准入视图：只保留布尔/非空字符串形态，避免脏值参与加密判定。 */
+export function toNotebookMeta(raw: Record<string, unknown>): NotebookMeta {
+    const notebook: NotebookMeta = { id: String(raw.id), name: String(raw.name) };
+    if (typeof raw.closed === "boolean") notebook.closed = raw.closed;
+    if (raw.encrypted === true) notebook.encrypted = true;
+    if (raw.unlocked === true) notebook.unlocked = true;
+    if (typeof raw.state === "string" && raw.state.trim()) notebook.state = raw.state.trim();
+    return notebook;
 }
 
 export async function listNotebooks(): Promise<NotebookMeta[]> {

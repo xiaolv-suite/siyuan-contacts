@@ -121,6 +121,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { dueLabel, hasFollowUpDraft } from "../../domain/followups";
     import type { FollowUpItem, SnoozeOption } from "../../domain/followups";
     import { newFollowUpRequestId } from "../../services/followups";
+    import { isEncryptedNotebookError } from "../../services/encrypted-notebook";
     import { computeRelationshipHealth, CADENCE_TIERS } from "../../domain/cadence";
     import type { PersonCadence, RelationshipHealth } from "../../domain/cadence";
     import type { PersonOrigin } from "../../domain/person-origin";
@@ -2334,7 +2335,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 }
             }
         } catch (err) {
-            if (detailAlive) flashcardsError = requestErrorMessage(err);
+            if (detailAlive) {
+                flashcardsError = isEncryptedNotebookError(err)
+                    ? text("encryptedNotebookBlocked", "「{name}」是加密笔记本，暂不支持生成闪卡文档。请改用普通笔记本。", { name: err.notebookName })
+                    : requestErrorMessage(err);
+            }
         } finally {
             if (detailAlive) generatingFlashcards = false;
         }

@@ -19,6 +19,7 @@ import { loadPersonTopics } from "../data/topics.ts";
 import { createDocWithMd } from "../api/client.ts";
 import { flushBlockIndex, setBlockAttrs } from "../api/blocks.ts";
 import { qualifyContactsSubHPath } from "../domain/format.ts";
+import { assertNotebookWritable } from "./encrypted-notebook.ts";
 
 export interface CreateFlashcardsDocOptions {
     deckName?: string;
@@ -38,6 +39,8 @@ export async function createPersonFlashcardsDoc(
     options: CreateFlashcardsDocOptions = {},
 ): Promise<{ docId: string; hpath: string; count: number } | null> {
     if (!settings.notebookId || !person.docId) return null;
+    // 3.9 加密笔记本准入：闪卡文档要写正文 + `custom-riff-decks`，加密本一律拒绝。
+    await assertNotebookWritable(settings.notebookId);
 
     const deckName = options.deckName || "人脉记忆";
     const cards = buildPersonFlashcards(person, facts, topics);
@@ -73,6 +76,8 @@ export async function createBatchFlashcardsDoc(
     options: CreateBatchFlashcardsDocOptions = {},
 ): Promise<{ docId: string; hpath: string; count: number } | null> {
     if (!settings.notebookId || people.length === 0) return null;
+    // 3.9 加密笔记本准入：批量闪卡文档同样写 `custom-riff-decks`，加密本一律拒绝。
+    await assertNotebookWritable(settings.notebookId);
 
     const deckName = options.deckName || "人脉记忆";
     const batchTitle = options.batchTitle || `批量汇编（${people.length} 人）`;

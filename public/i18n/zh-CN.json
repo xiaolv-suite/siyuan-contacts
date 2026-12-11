@@ -63,6 +63,7 @@
   "detailFlashcardsBtnTitle": "将该联系人的基本资料、画像事实与谈资一键生成为思源复习闪卡（Riff Cards）",
   "detailFlashcardsGenerating": "闪卡生成中…",
   "detailFlashcardsFailed": "生成闪卡文档失败，请检查笔记本设置",
+  "encryptedNotebookBlocked": "「{name}」是加密笔记本，暂不支持生成闪卡文档。请改用普通笔记本。",
   "detailRecordTitle": "记一笔互动",
   "detailRecordPlaceholder": "做了什么、聊了什么（可留空）",
   "detailRecorded": "已记录 ✓",

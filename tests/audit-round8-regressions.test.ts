@@ -542,7 +542,7 @@ test("P1-7: 设置与 LvctDialog 弹窗限高 min(86vh, 760px) 且统一默认�
     assert.match(indexScss, /\.b3-dialog__container:not\(\.lvct-fullscreen\):not\(\.lvct-mobile-dialog\)\s*\{[\s\S]*?max-height:\s*min\(86vh,\s*760px\)\s*!important/);
 });
 
-test("P1-8: AI 外发严格直连预检展示的 /api/ai/chatGPT，不暗中改道 lv_ai_shared_config", async () => {
+test("P1-8: AI 外发严格直连预检展示的 /api/ai/chat，不暗中改道 lv_ai_shared_config", async () => {
     const docId = "20261125000000-aidoc01";
     const calls: string[] = [];
     transportHandler = async (route) => {
@@ -550,7 +550,7 @@ test("P1-8: AI 外发严格直连预检展示的 /api/ai/chatGPT，不暗中改�
         if (route === "/api/export/exportMdContent") {
             return { code: 0, msg: "", data: { hPath: "/测试", content: "张三今天来访。" } };
         }
-        if (route === "/api/ai/chatGPT") {
+        if (route === "/api/ai/chat") {
             return { code: 0, msg: "", data: '{"version":2,"people":[{"name":"张三","evidence":"张三"}]}' };
         }
         if (route === "/api/av/renderAttributeView") {
@@ -568,9 +568,9 @@ test("P1-8: AI 外发严格直连预检展示的 /api/ai/chatGPT，不暗中改�
         return { code: 0, msg: "", data: null };
     };
     const preflight = await prepareAiExtraction(baseSettings, docId);
-    assert.equal(preflight.endpoint, "/api/ai/chatGPT");
+    assert.equal(preflight.endpoint, "/api/ai/chat");
     await extractFromDoc(baseSettings, docId, { preflight, confirmed: true });
-    assert.ok(calls.includes("/api/ai/chatGPT"));
+    assert.ok(calls.includes("/api/ai/chat"));
     const aiExtractSrc = fs.readFileSync(path.join(SRC, "services", "ai-extract.ts"), "utf8");
     assert.equal(aiExtractSrc.includes("lvAi.chat"), false, "不得暗中绕道 lvAi 外部网关");
 });

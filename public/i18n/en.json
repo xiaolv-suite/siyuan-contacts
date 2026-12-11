@@ -63,6 +63,7 @@
   "detailFlashcardsBtnTitle": "Generate spaced repetition flashcards from profile, facts and topics into SiYuan",
   "detailFlashcardsGenerating": "Generating...",
   "detailFlashcardsFailed": "Failed to generate flashcards document, please check notebook settings",
+  "encryptedNotebookBlocked": "“{name}” is an encrypted notebook; flashcard documents cannot be written into it. Please use a regular notebook.",
   "detailRecordTitle": "Record an interaction",
   "detailRecordPlaceholder": "What happened? (optional)",
   "detailRecorded": "Recorded",

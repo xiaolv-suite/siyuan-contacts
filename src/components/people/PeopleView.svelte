@@ -60,6 +60,7 @@
     import { confirmDialog, promptDialog } from "../../libs/confirm-dialog";
     import { getFocusableElements } from "../../shared/focusable-elements";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { isEncryptedNotebookError } from "../../services/encrypted-notebook";
     import type { ContactExtendedDraft } from "../../domain/contact-create";
     import { buildVirtualRows, estimateVirtualHeight, virtualRowAtOffset, virtualRowRange } from "../../domain/virtual-list";
     import { createDebouncer } from "../../domain/debounce";
@@ -1964,7 +1965,11 @@
                 }
             }
         } catch (error) {
-            if (peopleAlive) batchError = requestErrorMessage(error);
+            if (peopleAlive) {
+                batchError = isEncryptedNotebookError(error)
+                    ? text("encryptedNotebookBlocked", "「{name}」是加密笔记本，暂不支持生成闪卡文档。请改用普通笔记本。", { name: error.notebookName })
+                    : requestErrorMessage(error);
+            }
         } finally {
             if (peopleAlive) batchFlashcardsBusy = false;
         }

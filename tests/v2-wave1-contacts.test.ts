@@ -481,7 +481,7 @@ test("任务三：AI 隐私统一闸门、去向标签与弹窗焦点陷阱/IME 
     };
 
     // 1. resolveLvAiDestinationLabel 对内置端点返回「思源内置 AI」
-    const dest = describeContactsAiDestination("/api/ai/chatGPT");
+    const dest = describeContactsAiDestination("/api/ai/chat");
     assert.equal(dest.kind, "siyuan");
     assert.equal(dest.label, "思源内置 AI");
 
@@ -491,13 +491,13 @@ test("任务三：AI 隐私统一闸门、去向标签与弹窗焦点陷阱/IME 
         () => assertLvAiChannelAllowed({ source: "siyuan-contacts", channel: "user_custom", endpoint: "https://api.example.com/v1/chat", storage }),
         (err: unknown) => err instanceof LvAiPolicyBlockedError && err.code === "ai_siyuan_only",
     );
-    const allowed = assertLvAiChannelAllowed({ source: "siyuan-contacts", channel: "siyuan", endpoint: "/api/ai/chatGPT", storage });
+    const allowed = assertLvAiChannelAllowed({ source: "siyuan-contacts", channel: "siyuan", endpoint: "/api/ai/chat", storage });
     assert.equal(allowed.kind, "siyuan");
     assert.equal(allowed.pluginId, "siyuan-contacts");
 
     // 3. aiChat 接入闸门且若全局 localStorage 开启 aiSiyuanOnly 仍放行合法思源内置端点
     Reflect.set(globalThis, "__lvctWave1Kernel", async (route: string) => {
-        if (route === "/api/ai/chatGPT") return { code: 0, msg: "", data: '{"people":[]}' };
+        if (route === "/api/ai/chat") return { code: 0, msg: "", data: '{"people":[]}' };
         return { code: 0, msg: "", data: null };
     });
     const prevLs = (globalThis as any).localStorage;

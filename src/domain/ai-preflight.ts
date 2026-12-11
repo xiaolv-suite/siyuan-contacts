@@ -1,7 +1,10 @@
 import { AI_CANDIDATE_FIELDS, buildExtractionPrompt } from "./ai-extract.ts";
 import type { AiCandidateField } from "./ai-extract.ts";
 
-export const AI_KERNEL_ENDPOINT = "/api/ai/chatGPT";
+/** 3.9.0+ 思源内置 AI 对话端点；3.8.x 只有旧端点（由 api/ai.ts 探测回退）。 */
+export const AI_KERNEL_ENDPOINT = "/api/ai/chat";
+/** 3.8.x 及更早版本的对话端点，3.9.0 已从内核删除。 */
+export const AI_KERNEL_LEGACY_ENDPOINT = "/api/ai/chatGPT";
 export type AiSourceKind = "document" | "selection" | "paste";
 
 export interface AiPreflightOptions {

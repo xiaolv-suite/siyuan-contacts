@@ -21,6 +21,8 @@ export function configureAiKernel(kernel, settings) {
             if (body.id !== aiFixtureSourceDocId) throw new Error("拒绝读取其他文档");
             return { hPath: "/虚构来源", content: state.source };
         }
+        // 3.9.0+ 端点为 /api/ai/chat；3.8.x 旧端点保留给回退回归（见 ai-extraction-service.test.ts）。
+        if (route === "/api/ai/chat") return state.delayed ?? state.reply;
         if (route === "/api/ai/chatGPT") return state.delayed ?? state.reply;
         if (route === "/api/av/renderAttributeView") return { view: {
             columns: [{ id: "name", name: "姓名", type: "block" }, ...FIELD_SPECS.map((field) => ({ id: settings.fieldMap[field.key], name: field.nameZh, type: field.type }))],

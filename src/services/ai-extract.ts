@@ -71,7 +71,7 @@ export async function extractFromDoc(settings: ContactsSettings, docId: string, 
         });
         let reply = "";
         try {
-            // 严格遵守外发预检契约：仅向预检页明确展示的思源原生端点（/api/ai/chatGPT）发送，绝不暗中改道外部端点
+            // 严格遵守外发预检契约：仅向预检页明确展示的思源原生端点（3.9+ /api/ai/chat，3.8.x 回退 /api/ai/chatGPT）发送，绝不暗中改道外部端点
             reply = await aiChat(preflight, true, { signal, timeoutMs });
         } catch (err) {
             if (signal?.aborted) throw new AiExtractionError("cancelled");

@@ -47,6 +47,7 @@ function fixture() {
     invalidateRoster();
     const state = { content: "样例甲于2026-10-04交流。", people: [person("20261004000000-person1")],
         requests: [] as { route: string; body: Record<string, unknown> }[], failSource: false, unavailable: false,
+        legacyOnly: false,
         response: { code: 0, msg: "", data: '{"version":2,"people":[{"name":"样例甲","evidence":"样例甲"}]}' } as Envelope,
         delayed: undefined as Promise<Envelope> | undefined };
     Reflect.set(globalThis, "__lvctAiTestRequest", async (route: string, body: Record<string, unknown>) => {
@@ -55,6 +56,10 @@ function fixture() {
         if (route === "/api/export/exportMdContent") {
             assert.equal(body.id, docId);
             return state.failSource ? { code: -1, msg: "姓名 联系方式 /private/path", data: null } : { code: 0, msg: "", data: { hPath: "/虚构", content: state.content } };
+        }
+        if (route === "/api/ai/chat") {
+            // 3.8.x 宿主没有新端点：模拟 fetchPost 把 404 折成 code=-404 的形态。
+            return state.legacyOnly ? { code: -404, msg: "Not Found", data: null } : (state.delayed ?? state.response);
         }
         if (route === "/api/ai/chatGPT") return state.delayed ?? state.response;
         if (route === "/api/av/renderAttributeView") return { code: 0, msg: "", data: { view: {
@@ -86,7 +91,7 @@ test("准备只读指定来源；确认实际 msg 完全相等且不隐式发送
     assert.deepEqual(state.requests.map((item) => item.route), ["/api/export/exportMdContent"]);
     state.content = "随后被修改的正文";
     const outcome = await extractFromDoc(settings, docId, { preflight, confirmed: true });
-    const sent = state.requests.find((item) => item.route === "/api/ai/chatGPT")!;
+    const sent = state.requests.find((item) => item.route === "/api/ai/chat")!;
     assert.deepEqual(sent.body, { msg: preflight.msg });
     assert.ok(!preflight.msg.includes("未出现在正文的隐私名字"));
     assert.equal(state.requests.filter((item) => item.route === "/api/export/exportMdContent").length, 1);
@@ -104,7 +109,7 @@ test("复制、锚点变更、来源变更和已消费预检不能发送", async
     ]) assert.equal((await failure(operation)).code, "confirmation_required");
     await extractFromDoc(settings, docId, { preflight, confirmed: true });
     assert.equal((await failure(() => extractFromDoc(settings, docId, { preflight, confirmed: true }))).code, "confirmation_required");
-    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chatGPT").length, 1);
+    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chat").length, 1);
 });
 
 test("真实 Svelte 深代理和状态存储保留预检 WeakMap 身份，一次确认仍严格有效", async () => {
@@ -122,8 +127,28 @@ test("真实 Svelte 深代理和状态存储保留预检 WeakMap 身份，一次
     const outcome = await extractFromDoc(settings, docId, { preflight: restored, confirmed: true });
     assert.equal(outcome.preflightId, preflight.id);
     assert.equal((await failure(() => extractFromDoc(settings, docId, { preflight: restored, confirmed: true }))).code, "confirmation_required");
-    assert.equal(state.requests.filter((request) => request.route === "/api/ai/chatGPT").length, 1);
-    assert.deepEqual(state.requests.find((request) => request.route === "/api/ai/chatGPT")?.body, { msg: preflight.msg });
+    assert.equal(state.requests.filter((request) => request.route === "/api/ai/chat").length, 1);
+    assert.deepEqual(state.requests.find((request) => request.route === "/api/ai/chat")?.body, { msg: preflight.msg });
+});
+
+test("3.9 新端点优先；旧宿主 404 时回退 /api/ai/chatGPT 且只发一次正文", async () => {
+    const state = fixture();
+    state.legacyOnly = true;
+    const preflight = await prepareAiExtraction(settings, docId);
+    const outcome = await extractFromDoc(settings, docId, { preflight, confirmed: true });
+    assert.equal(outcome.preflightId, preflight.id);
+    const aiRoutes = state.requests.filter((item) => item.route.startsWith("/api/ai/")).map((item) => item.route);
+    assert.deepEqual(aiRoutes, ["/api/ai/chat", "/api/ai/chatGPT"]);
+    assert.deepEqual(state.requests.find((item) => item.route === "/api/ai/chatGPT")?.body, { msg: preflight.msg });
+});
+
+test("业务错误（未配置/权限）不回退旧端点", async () => {
+    const state = fixture();
+    state.response = { code: -1, msg: "人工智能服务未配置", data: null };
+    const preflight = await prepareAiExtraction(settings, docId);
+    await failure(() => extractFromDoc(settings, docId, { preflight, confirmed: true }));
+    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chat").length, 1);
+    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chatGPT").length, 0);
 });
 
 test("字段范围收窄时，额外 people 不进入既有/新人/同名匹配列表", async () => {
@@ -209,7 +234,7 @@ test("调用前取消零外发；发送后取消/超时忽略迟到回复", asyn
     already.abort();
     const preview = await prepareAiExtraction(settings, docId);
     assert.equal((await failure(() => extractFromDoc(settings, docId, { preflight: preview, confirmed: true, signal: already.signal }))).code, "cancelled");
-    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chatGPT").length, 0);
+    assert.equal(state.requests.filter((item) => item.route === "/api/ai/chat").length, 0);
     for (const mode of ["cancelled", "timeout"] as const) {
         let release!: (envelope: Envelope) => void;
         state.delayed = new Promise((resolveReply) => { release = resolveReply; });

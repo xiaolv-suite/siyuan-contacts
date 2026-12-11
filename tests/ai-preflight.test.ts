@@ -19,7 +19,7 @@ function extraction(value: unknown) {
 
 test("AI 预检包含完整提示和精确规模，冻结字段与正文", () => {
     const preview = buildAiPreflight("review-1", sourceId, "虚构正文🙂");
-    assert.equal(preview.endpoint, "/api/ai/chatGPT");
+    assert.equal(preview.endpoint, "/api/ai/chat");
     assert.equal(preview.downstream, "host_pending");
     assert.ok(preview.msg.includes("虚构正文🙂"));
     assert.equal(preview.characters, Array.from(preview.msg).length);
