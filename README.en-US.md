@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.12** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.12) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.13** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.13) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,11 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.12 (2026-12-11 3.9 AI Endpoint & Encrypted-Notebook Admission Release)
+## 🚀 What's New in v2026.12.13 (Unified Version & Ecosystem Sync Release)
+
+> This release is a unified version number and ecosystem sync; this plugin has no functional changes. Features carry over from 2026.12.12.
+
+### Features carried over from v2026.12.12
 
 - **3.9 AI channel probe**: uses 3.9's `/api/ai/chat` first and only falls back to the legacy `/api/ai/chatGPT` when the host lacks that endpoint; a business failure is no longer treated as "retry the other endpoint", and the endpoint shown in the destination copy is the one actually called.
 - **Encrypted notebooks no longer just throw**: generating single or batch cards in a locked notebook now shows a readable prompt and stops, instead of throwing kernel error 313.

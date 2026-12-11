@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.12** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.13** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,11 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.12 · 2026-12-11 3.9 AI 端点与加密本准入版）
+## 🚀 本次更新要点（v2026.12.13 · 统一版本号与生态同步）
+
+> 本版为统一版本号与生态同步，本仓无功能改动；功能承接 2026.12.12。
+
+### 2026.12.12 功能承接
 
 - **3.9 AI 通道探测**：优先使用 3.9 的 `/api/ai/chat`，只有宿主缺少该端点时才回退旧端点 `/api/ai/chatGPT`；业务失败不再被当作「换个端点重试」，去向文案里显示的端点就是真实调用的端点。
 - **加密本不再只报错误码**：在加密（未解锁）笔记本里生成个人或批量闪卡时，改为可读中文提示并停止写入，不再抛内核 313。
