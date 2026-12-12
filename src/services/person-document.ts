@@ -1,5 +1,6 @@
 import { createDocWithMd, KernelResponseError, KernelPermissionError, newNodeId } from "../api/client";
 import { CONTACT_DRAFT_ATTR, findCreationRequestDoc, VCARD_REQUEST_ATTR } from "../api/blocks";
+import { assertNotebookWritable } from "./encrypted-notebook";
 import { buildContactWritePlan } from "../domain/contact-write.ts";
 import { markdownHeading, personDocumentHPath } from "../domain/format";
 import type { ContactsSettings } from "../domain/model";
@@ -23,6 +24,7 @@ export async function ensurePersonRequestDocument(
     plan: PersonDocumentRequest,
     attrName: typeof VCARD_REQUEST_ATTR | typeof CONTACT_DRAFT_ATTR,
 ): Promise<string> {
+    await assertNotebookWritable(settings.notebookId, "新建联系人文档（目标笔记本已加密/锁定）");
     const name = plan.draft.name.trim();
     const path = personDocumentHPath(settings, name);
     const draftKey = JSON.stringify(buildContactWritePlan(plan.draft, "create").writes);

@@ -91,8 +91,11 @@ export class BridgeError extends Error {
         code: BridgeErrorCode,
         operation: BridgeOperation,
         writeState: BridgeWriteState = "not_sent",
+        /** 可选的可读补充原因（如加密本锁定）；仍保留原 code / writeState / retry 契约。 */
+        detail?: string,
     ) {
-        super(messages[code]);
+        const reason = String(detail ?? "").trim();
+        super(reason ? `${messages[code]}：${reason}` : messages[code]);
         this.name = "BridgeError";
         this.code = code;
         this.writeState = writeState;

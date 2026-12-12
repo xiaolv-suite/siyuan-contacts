@@ -219,9 +219,11 @@ import { emitDataChanged, emitWorkspaceState, requestPersonNavigation } from "..
 import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bridge/checkin";
 import { detectChangedCities } from "../domain/city-topic";
 import { autoRebaseCityTopics } from "./city-topic";
+import { assertBlocksWritable } from "./encrypted-notebook.ts";
 import type { ContactsSettings } from "../domain/model";
 
 const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
+const interactionCheckinWrites = new WeakMap<object, Map<string, Promise<boolean>>>();
 
 function rememberInteractionCheckinRef(owner: object, eventId: string, itemId: string, externalRef: string): void {
     let map = interactionCheckinRefs.get(owner);
@@ -234,6 +236,28 @@ function rememberInteractionCheckinRef(owner: object, eventId: string, itemId: s
         const first = map.keys().next().value;
         if (first) map.delete(first);
     }
+}
+
+/** 记录互动时持有打卡写入句柄；撤销必须先等它落盘，避免删除早于写入。 */
+function rememberInteractionCheckinWrite(owner: object, eventId: string, write: Promise<boolean>): void {
+    let map = interactionCheckinWrites.get(owner);
+    if (!map) {
+        map = new Map();
+        interactionCheckinWrites.set(owner, map);
+    }
+    map.set(eventId, write);
+    const cleanup = () => {
+        const current = interactionCheckinWrites.get(owner);
+        if (current?.get(eventId) === write) current.delete(eventId);
+    };
+    void write.then(cleanup, cleanup);
+}
+
+async function awaitInteractionCheckinWrite(owner: object, eventId: string): Promise<void> {
+    const map = interactionCheckinWrites.get(owner);
+    const write = map?.get(eventId);
+    map?.delete(eventId);
+    if (write) await write.catch(() => false);
 }
 
 /** 日记未写入的统一可见提示：区分未配置/创建失败/写入失败/未知结果，绝不静默成功。 */
@@ -346,7 +370,7 @@ export const contactFacadeMethods = {
             if (eventId) {
                 rememberInteractionCheckinRef(this, eventId, this.settings.checkinItemId, externalRef);
             }
-            void logCheckinEventSafely({
+            const checkinWrite = logCheckinEventSafely({
                 itemId: this.settings.checkinItemId,
                 value: 1,
                 externalRef,
@@ -354,7 +378,9 @@ export const contactFacadeMethods = {
                 callerProof: getContactsBridgeCallerProof(),
             }).catch((err) => {
                 console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
+                return false;
             });
+            if (eventId) rememberInteractionCheckinWrite(this, eventId, checkinWrite);
         }
         void this.listContacts().then((roster: ContactSummary[]) => {
             const person = roster.find((p) => p.docId === personDocId);
@@ -426,6 +452,7 @@ export const contactFacadeMethods = {
         });
         const mappedRef = interactionCheckinRefs.get(this)?.get(eventId);
         if (mappedRef) interactionCheckinRefs.get(this)?.delete(eventId);
+        await awaitInteractionCheckinWrite(this, eventId);
         await revokeCheckinEventForInteraction({
             itemId: mappedRef?.itemId ?? this.settings?.checkinItemId,
             externalRef: mappedRef?.externalRef ?? `contacts:${personDocId}:ev:${eventId}`,
@@ -554,6 +581,7 @@ export const contactFacadeMethods = {
     },
 
     async savePersonAvatar(this: any, personDocId: string, avatarDataUrl: string): Promise<void> {
+        await assertBlocksWritable([personDocId], "写入联系人头像");
         await setBlockAttrs(personDocId, {
             "custom-lvct-avatar": avatarDataUrl,
             icon: avatarDataUrl,
@@ -733,6 +761,7 @@ export const contactFacadeMethods = {
     },
 
     async savePersonBusinessCard(this: any, personDocId: string, cardDataUrl: string): Promise<void> {
+        await assertBlocksWritable([personDocId], "写入联系人名片");
         await setBlockAttrs(personDocId, {
             "custom-lvct-business-card": cardDataUrl || "",
         });

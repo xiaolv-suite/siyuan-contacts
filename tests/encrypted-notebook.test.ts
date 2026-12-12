@@ -85,9 +85,16 @@ const {
     contactEncryptedNotebooks,
     EncryptedNotebookError,
     notebookIDOfAssetPath,
+    assertNotebookWritable,
+    assertBlocksWritable,
 } = await import("../src/services/encrypted-notebook.ts");
 const { createPersonFlashcardsDoc } = await import("../src/services/flashcards.ts");
 const { listNotebooks, toNotebookMeta } = await import("../src/api/client.ts");
+const { createContact, assertContactWriteReady } = await import("../src/services/contacts.ts");
+const { ensurePersonRequestDocument } = await import("../src/services/person-document.ts");
+const { emptyDraft } = await import("../src/domain/person.ts");
+const { FIELD_SPECS } = await import("../src/domain/fields.ts");
+const { CONTACT_DRAFT_ATTR } = await import("../src/api/blocks.ts");
 
 function resetKernel(handler: (route: string, body: Record<string, any>) => any): void {
     kernelCalls.length = 0;
@@ -96,6 +103,34 @@ function resetKernel(handler: (route: string, body: Record<string, any>) => any)
 }
 
 const ENCRYPTED_ID = "20261101000000-box0001";
+const NORMAL_NB = "20261101000000-box0002";
+const CONTACT_AV = "20261101000000-av00001";
+const CONTACT_DB = "20261101000000-db00001";
+
+function contactSettings(notebookId: string): any {
+    return {
+        notebookId,
+        notebookName: "人脉",
+        avId: CONTACT_AV,
+        dbBlockId: CONTACT_DB,
+        fieldMap: Object.fromEntries(FIELD_SPECS.map((field) => [field.key, field.key])),
+    };
+}
+
+function avRenderOk() {
+    return {
+        code: 0,
+        msg: "",
+        data: {
+            view: {
+                columns: FIELD_SPECS.map((field) => ({ id: field.key, name: field.nameZh, type: field.type })),
+                rows: [],
+                rowCount: 0,
+            },
+        },
+    };
+}
+
 
 test("加密判定：encrypted / unlocked / state 任一命中都视为加密本", () => {
     assert.equal(isEncryptedNotebook({ id: "a", encrypted: true }), true);
@@ -230,4 +265,146 @@ test("错误类型：EncryptedNotebookError 兜底文案包含笔记本名", () 
     assert.equal(error.name, "EncryptedNotebookError");
     assert.ok(error.message.includes("私密本"));
     assert.equal(new EncryptedNotebookError("").message.includes("「"), false);
+});
+
+test("写入口卫兵：普通本放行；加密本 fail-closed 且零写入", async () => {
+    resetKernel((route, body) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return {
+                code: 0,
+                msg: "",
+                data: {
+                    notebooks: [
+                        { id: "box-normal", name: "工作" },
+                        { id: ENCRYPTED_ID, name: "私密本", encrypted: true },
+                    ],
+                },
+            };
+        }
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            const rows = [];
+            if (stmt.includes("block-normal")) rows.push({ id: "block-normal", box: "box-normal" });
+            if (stmt.includes("block-enc")) rows.push({ id: "block-enc", box: ENCRYPTED_ID });
+            return { code: 0, msg: "", data: rows };
+        }
+        return { code: 0, msg: "", data: null };
+    });
+
+    await assert.doesNotReject(() => assertNotebookWritable("box-normal"), "普通本必须放行");
+    await assert.doesNotReject(() => assertBlocksWritable(["block-normal"]), "普通本块必须放行");
+
+    await assert.rejects(
+        () => assertNotebookWritable(ENCRYPTED_ID),
+        (error: unknown) => {
+            assert.ok(isEncryptedNotebookError(error));
+            assert.equal((error as any).notebookName, "私密本");
+            return true;
+        },
+    );
+    await assert.rejects(
+        () => assertBlocksWritable(["block-enc"]),
+        (error: unknown) => {
+            assert.ok(isEncryptedNotebookError(error));
+            assert.equal((error as any).notebookName, "私密本");
+            return true;
+        },
+    );
+
+    assert.equal(kernelCalls.some((call) => call.route === "/api/attr/setBlockAttrs"), false, "加密本不得发生任何属性写入");
+    assert.equal(kernelCalls.some((call) => call.route === "/api/block/updateBlock"), false, "加密本不得发生任何块更新");
+});
+
+test("人脉新建：锁定加密本零 createDocWithMd / 零 AV 渲染，返回可读加密本提示", async () => {
+    resetKernel((route) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return {
+                code: 0,
+                msg: "",
+                data: {
+                    notebooks: [{ id: ENCRYPTED_ID, name: "私密本", closed: true, encrypted: true }],
+                },
+            };
+        }
+        return { code: 0, msg: "", data: null };
+    });
+
+    await assert.rejects(
+        () => createContact(contactSettings(ENCRYPTED_ID), { ...emptyDraft(), name: "边界走查-加密本人脉" }),
+        (error: unknown) => {
+            assert.ok(isEncryptedNotebookError(error), "加密本守卫必须直接返回共享加密本异常");
+            assert.match((error as Error).message, /加密笔记本/);
+            assert.match((error as Error).message, /普通笔记本/);
+            assert.match((error as Error).message, /已加密\/锁定/);
+            assert.match((error as Error).message, /私密本/);
+            return true;
+        },
+    );
+
+    const routes = kernelCalls.map((call) => call.route);
+    assert.equal(routes.filter((route) => route === "/api/filetree/createDocWithMd").length, 0, "锁定加密本不得发生建文档写请求");
+    assert.equal(routes.filter((route) => route === "/api/av/renderAttributeView").length, 0, "守卫必须早于 AV 渲染/绑定");
+    assert.equal(routes.filter((route) => route === "/api/attr/setBlockAttrs").length, 0);
+    assert.deepEqual([...new Set(routes)], ["/api/notebook/lsNotebooks"], "守卫命中后只允许读取笔记本清单");
+});
+
+test("人脉新建：普通本放行且只发一次 createDocWithMd", async () => {
+    const createdDoc = "20261212000000-doc0001";
+    const name = "普通本新人";
+    let created = false;
+    const createBodies: Array<Record<string, any>> = [];
+    resetKernel((route, body) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return { code: 0, msg: "", data: { notebooks: [{ id: NORMAL_NB, name: "人脉" }] } };
+        }
+        if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            if (stmt.includes("SELECT DISTINCT root_id")) {
+                return { code: 0, msg: "", data: created ? [{ root_id: createdDoc }] : [] };
+            }
+            if (stmt.includes("SELECT id, content FROM blocks")) {
+                return { code: 0, msg: "", data: created ? [{ id: createdDoc, content: name }] : [] };
+            }
+            return { code: 0, msg: "", data: [] };
+        }
+        if (route === "/api/filetree/createDocWithMd") {
+            created = true;
+            createBodies.push(body);
+            return { code: 0, msg: "", data: createdDoc };
+        }
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        return { code: 0, msg: "", data: null };
+    });
+
+    const docId = await ensurePersonRequestDocument(
+        contactSettings(NORMAL_NB),
+        { draft: { ...emptyDraft(), name } },
+        CONTACT_DRAFT_ATTR,
+    );
+    assert.equal(docId, createdDoc);
+    assert.equal(createBodies.length, 1, "普通本必须正常创建且只发一次");
+    assert.equal(createBodies[0].notebook, NORMAL_NB);
+    assert.match(String(createBodies[0].path), /普通本新人/);
+});
+
+test("人脉写入口 3.8/未知 fail-open：无加密标记或 lsNotebooks 失败仍放行", async () => {
+    // 3.8 形态：lsNotebooks 无 encrypted/unlocked/state 字段 → 视为普通本
+    resetKernel((route) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return { code: 0, msg: "", data: { notebooks: [{ id: NORMAL_NB, name: "人脉" }] } };
+        }
+        if (route === "/api/av/renderAttributeView") return avRenderOk();
+        return { code: 0, msg: "", data: null };
+    });
+    await assert.doesNotReject(() => assertContactWriteReady(contactSettings(NORMAL_NB)));
+
+    // 未知：笔记本清单读取失败 → fail-open 交给内核兜底
+    resetKernel((route) => {
+        if (route === "/api/notebook/lsNotebooks") return { code: -1, msg: "lsNotebooks failed", data: null };
+        if (route === "/api/av/renderAttributeView") return avRenderOk();
+        return { code: 0, msg: "", data: null };
+    });
+    await assert.doesNotReject(() => assertContactWriteReady(contactSettings(NORMAL_NB)));
+
+    assert.equal(kernelCalls.some((call) => call.route === "/api/filetree/createDocWithMd"), false);
 });

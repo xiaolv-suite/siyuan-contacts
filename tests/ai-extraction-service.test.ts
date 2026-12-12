@@ -48,6 +48,7 @@ function fixture() {
     const state = { content: "样例甲于2026-10-04交流。", people: [person("20261004000000-person1")],
         requests: [] as { route: string; body: Record<string, unknown> }[], failSource: false, unavailable: false,
         legacyOnly: false,
+        abnormalNewEndpoint: false,
         response: { code: 0, msg: "", data: '{"version":2,"people":[{"name":"样例甲","evidence":"样例甲"}]}' } as Envelope,
         delayed: undefined as Promise<Envelope> | undefined };
     Reflect.set(globalThis, "__lvctAiTestRequest", async (route: string, body: Record<string, unknown>) => {
@@ -58,8 +59,8 @@ function fixture() {
             return state.failSource ? { code: -1, msg: "姓名 联系方式 /private/path", data: null } : { code: 0, msg: "", data: { hPath: "/虚构", content: state.content } };
         }
         if (route === "/api/ai/chat") {
-            // 3.8.x 宿主没有新端点：模拟 fetchPost 把 404 折成 code=-404 的形态。
-            return state.legacyOnly ? { code: -404, msg: "Not Found", data: null } : (state.delayed ?? state.response);
+            // 3.8.x 宿主没有新端点：模拟 fetchPost 把 404 折成 code=-404 的形态，或返回不可解码的异常响应。
+            return state.abnormalNewEndpoint ? null : (state.legacyOnly ? { code: -404, msg: "Not Found", data: null } : (state.delayed ?? state.response));
         }
         if (route === "/api/ai/chatGPT") return state.delayed ?? state.response;
         if (route === "/api/av/renderAttributeView") return { code: 0, msg: "", data: { view: {
@@ -134,6 +135,17 @@ test("真实 Svelte 深代理和状态存储保留预检 WeakMap 身份，一次
 test("3.9 新端点优先；旧宿主 404 时回退 /api/ai/chatGPT 且只发一次正文", async () => {
     const state = fixture();
     state.legacyOnly = true;
+    const preflight = await prepareAiExtraction(settings, docId);
+    const outcome = await extractFromDoc(settings, docId, { preflight, confirmed: true });
+    assert.equal(outcome.preflightId, preflight.id);
+    const aiRoutes = state.requests.filter((item) => item.route.startsWith("/api/ai/")).map((item) => item.route);
+    assert.deepEqual(aiRoutes, ["/api/ai/chat", "/api/ai/chatGPT"]);
+    assert.deepEqual(state.requests.find((item) => item.route === "/api/ai/chatGPT")?.body, { msg: preflight.msg });
+});
+
+test("3.8 新端点返回异常响应（非 404 包装）时仍回退 /api/ai/chatGPT 且只发一次正文", async () => {
+    const state = fixture();
+    state.abnormalNewEndpoint = true;
     const preflight = await prepareAiExtraction(settings, docId);
     const outcome = await extractFromDoc(settings, docId, { preflight, confirmed: true });
     assert.equal(outcome.preflightId, preflight.id);

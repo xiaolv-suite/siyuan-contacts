@@ -9,6 +9,7 @@ import { ATTRIBUTE_VIEW_BATCH_SIZE, bindDocsAsRows, mapBoundDocIds, renderView, 
 import type { AvRenderResult, CellValue } from "../api/av";
 import { CONTACT_DRAFT_ATTR, listNotebookDocs, NOTEBOOK_DOC_PAGE_SIZE, readMarkedBlocks, readNotebookDocument, setBlockAttrs } from "../api/blocks";
 import { ensurePersonRequestDocument } from "./person-document";
+import { assertNotebookWritable } from "./encrypted-notebook";
 import type { VcfDocumentCheckpoint } from "../domain/vcard.ts";
 import { withStoreLock } from "../data/storage";
 import { discoverAllImportCandidates } from "./import-scan";
@@ -184,6 +185,8 @@ export async function listContactPage(
 }
 
 export async function assertContactWriteReady(settings: ContactsSettings, phase: "before" | "after" = "before"): Promise<AvRenderResult> {
+    // 人脉工作簿（人物 .sy 文档宿主）落在加密/锁定本时，任何资料写入都必须在首个内核写请求前拒绝。
+    await assertNotebookWritable(settings.notebookId, "新建或修改联系人（目标笔记本已加密/锁定）");
     const rendered = await renderView(settings.avId, settings.dbBlockId);
     const problems = validateFieldMap(settings.fieldMap, rendered.view.columns);
     if (problems.length > 0) {

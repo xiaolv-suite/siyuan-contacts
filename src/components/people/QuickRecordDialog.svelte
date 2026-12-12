@@ -17,6 +17,8 @@
     import { syncInteractionDocSection, loadPersonFactsFromDoc, savePersonFactsToDoc } from "../../services/doc-section";
     import type { FactCategory, PersonFactItem } from "../../domain/doc-section";
     import { appendInteractionToDailyNote, DailyNoteAppendError, DailyNoteCreateUnknownError, removeDailyNoteInteractionByEventId } from "../../services/diary";
+    import { isEncryptedNotebookError } from "../../services/encrypted-notebook";
+    import { revokeCheckinEventForInteraction } from "../../bridge/checkin";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
@@ -75,6 +77,16 @@
         textareaEl?.focus();
     });
 
+    // 档案同步串行化：保存后的正向同步与撤销回滚若并发，较慢的旧快照可能覆盖新内容。
+    let docSyncTail: Promise<void> = Promise.resolve();
+    function queueInteractionDocSync(
+        options: Parameters<typeof syncInteractionDocSection>[2] = {},
+    ): Promise<void> {
+        const run = docSyncTail.then(() => syncInteractionDocSection(plugin, person.docId, options));
+        docSyncTail = run.catch(() => {});
+        return run;
+    }
+
     /** Mobile Spec v1 专项 3：互动记录常用快捷模板 chips */
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
@@ -85,6 +97,37 @@
         textareaEl?.focus();
     }
 
+    type DiaryWriteOutcome =
+        | { ok: true; result: { dailyDocId: string; blockId: string } | null }
+        | { ok: false; error: unknown };
+
+    async function persistFact(targetDate: string): Promise<unknown | null> {
+        if (!saveAsFact || factRecorded || !note.trim() || !person?.docId) return null;
+        try {
+            const existing = await loadPersonFactsFromDoc(person.docId);
+            const newFact: PersonFactItem = {
+                id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                text: note.trim(),
+                category: factCategory,
+                date: targetDate,
+            };
+            await savePersonFactsToDoc(person.docId, [newFact, ...existing]);
+            savedFactId = newFact.id;
+            factRecorded = true;
+            emitDataChanged({ topics: ["people"], docIds: [person.docId] });
+            await queueInteractionDocSync().catch((factErr: unknown) => {
+                lvNotify.capsule({
+                    source: "小驴人脉",
+                    message: `事实已保存，但档案往来记录同步未完成：${requestErrorMessage(factErr)}`,
+                    level: "warn",
+                });
+            });
+            return null;
+        } catch (error) {
+            return error;
+        }
+    }
+
     async function handleSave() {
         if (busy) return;
         busy = true;
@@ -93,7 +136,9 @@
             const targetDate = date || toLocalDateKey();
             const isToday = targetDate === toLocalDateKey();
             const occurredAt = isToday ? Date.now() : new Date(`${targetDate}T12:00:00`).getTime();
-            if (!interactionRecorded) {
+            const alreadyRecorded = interactionRecorded;
+            let factWriteError: unknown | null = null;
+            if (!alreadyRecorded) {
                 const recordDirection = supportsInteractionDirection(type) ? direction : undefined;
                 const res = await recordInteractionWithResult(plugin, {
                     personDocId: person.docId,
@@ -123,41 +168,79 @@
                 const pluginSettings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
                 const writePlan = resolveInteractionWritePlan(pluginSettings?.interactionWriteTarget ?? "diary", { source: "manual" });
                 const wantDiary = writePlan.daily && syncToDailyNote && Boolean(pluginSettings?.notebookId);
+
+                // 先绑定日记写入 promise 句柄；Undo 时先 await 它完成，再删日记块。
+                const diaryWrite: Promise<{ dailyDocId: string; blockId: string } | null> | null = wantDiary
+                    ? appendInteractionToDailyNote(pluginSettings!.notebookId!, {
+                        eventId,
+                        personDocId: person.docId,
+                        personName: person.name,
+                        localDate: targetDate,
+                        type,
+                        direction: recordDirection,
+                        note: note.trim() || undefined,
+                        occurredAt,
+                    })
+                    : null;
                 let diaryLevel: "success" | "warn" | "error" = "success";
                 let diaryMessage = `已记录与「${person.name}」的互动`;
-                if (wantDiary) {
-                    try {
-                        const diaryRes = await appendInteractionToDailyNote(pluginSettings!.notebookId!, {
-                            eventId,
-                            personDocId: person.docId,
-                            personName: person.name,
-                            localDate: targetDate,
-                            type,
-                            direction: recordDirection,
-                            note: note.trim() || undefined,
-                            occurredAt,
-                        });
-                        if (diaryRes) {
-                            diaryMessage = `已记录与「${person.name}」的互动，并写入日记`;
-                        } else {
-                            diaryLevel = "warn";
-                            diaryMessage = `已记录与「${person.name}」的互动，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）`;
-                        }
-                    } catch (error) {
+                const diaryOutcome: DiaryWriteOutcome | null = diaryWrite
+                    ? await diaryWrite.then(
+                        (result) => ({ ok: true as const, result }),
+                        (error: unknown) => ({ ok: false as const, error }),
+                    )
+                    : null;
+                if (diaryOutcome) {
+                    if (!diaryOutcome.ok) {
+                        const error = diaryOutcome.error;
                         if (error instanceof DailyNoteCreateUnknownError) {
                             diaryLevel = "warn";
                             diaryMessage = `已记录与「${person.name}」的互动；日记创建结果未知，请先核查目标日记，勿重复记录`;
                         } else if (error instanceof DailyNoteAppendError) {
                             diaryLevel = "error";
                             diaryMessage = `已记录与「${person.name}」的互动；${error.message}`;
+                        } else if (isEncryptedNotebookError(error)) {
+                            diaryLevel = "warn";
+                            diaryMessage = `已记录与「${person.name}」的互动；${error.message}`;
                         } else {
                             diaryLevel = "error";
                             diaryMessage = `已记录与「${person.name}」的互动；日记写入失败：${error instanceof Error ? error.message : String(error)}`;
                         }
+                    } else if (diaryOutcome.result) {
+                        diaryMessage = `已记录与「${person.name}」的互动，并写入日记`;
+                    } else {
+                        diaryLevel = "warn";
+                        diaryMessage = `已记录与「${person.name}」的互动，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）`;
                     }
                 }
 
-                // 标准库 v1.6.0：capsule 不承载动作按钮，撤销确认改由紧凑卡片承载
+                // 打卡引用在发射 Undo 卡片前绑定，撤销时才能精确回滚同一条打卡事件。
+                const checkinItemId = pluginSettings?.checkinItemId ?? "";
+                const checkinExternalRef = eventId
+                    ? `contacts:${person.docId}:ev:${eventId}`
+                    : `contacts:${person.docId}:${targetDate}:${occurredAt}`;
+
+                // 打卡写入句柄必须在撤销卡片发射前绑定：Undo 先 await 它完成，再按 externalRef 回滚，
+                // 否则写入尚未落盘时撤销会查到 0 条（或写入在回滚之后落盘，留下“幽灵打卡”）。
+                const checkinWrite: Promise<boolean> | null = checkinItemId
+                    ? logCheckinEventSafely({
+                        itemId: checkinItemId,
+                        value: 1,
+                        externalRef: checkinExternalRef,
+                        note: note.trim() ? `与联系人互动：${note.trim()}` : "与联系人互动跟进",
+                        callerProof: getContactsBridgeCallerProof(),
+                    }).catch((err: unknown) => {
+                        console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
+                        return false;
+                    })
+                    : null;
+
+                // saveAsFact 必须在发射 Undo 卡片前完成，Undo 才能按 savedFactId 回滚事实段。
+                factWriteError = await persistFact(targetDate);
+
+                // 标准库 v1.6.0：capsule 不承载动作按钮，撤销确认改由紧凑卡片承载。
+                let undoInFlight = false;
+                let undoCommitted = false;
                 lvNotify.card({
                     source: "小驴人脉",
                     title: diaryLevel === "success" ? undefined : "日记未写入",
@@ -169,74 +252,126 @@
                             label: "撤销",
                             primary: true,
                             onClick: async () => {
+                                // 并发点击只允许第一个进入；本地互动删除后其余点击直接忽略。
+                                if (undoInFlight || undoCommitted) return;
+                                undoInFlight = true;
                                 try {
-                                    await deleteInteraction(plugin, eventId, person.docId);
-                                    void syncInteractionDocSection(plugin, person.docId).catch(() => {});
-                                    await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
+                                    try {
+                                        await deleteInteraction(plugin, eventId, person.docId);
+                                    } catch (err) {
+                                        lvNotify.card({
+                                            source: "小驴人脉",
+                                            title: "撤销失败",
+                                            message: `未能撤销互动记录：${err instanceof Error ? err.message : String(err)}`,
+                                            level: "error",
+                                        });
+                                        return;
+                                    }
+                                    undoCommitted = true;
+
+                                    const partialIssues: string[] = [];
+                                    try {
+                                        await queueInteractionDocSync();
+                                    } catch (err) {
+                                        partialIssues.push(`档案往来记录未同步：${requestErrorMessage(err)}`);
+                                    }
+
+                                    if (diaryWrite) {
+                                        let diaryResult: { dailyDocId: string; blockId: string } | null = null;
+                                        let diaryError: unknown = null;
+                                        try {
+                                            diaryResult = await diaryWrite;
+                                        } catch (err) {
+                                            diaryError = err;
+                                        }
+                                        if (diaryResult) {
+                                            try {
+                                                const removed = await removeDailyNoteInteractionByEventId(eventId);
+                                                if (!removed) partialIssues.push("日记中的互动行未找到，可能已被手动删除");
+                                            } catch (err) {
+                                                partialIssues.push(`日记互动行未删除：${requestErrorMessage(err)}`);
+                                            }
+                                        } else if (diaryError) {
+                                            partialIssues.push(`日记原本未写入：${requestErrorMessage(diaryError)}`);
+                                        }
+                                    }
+
                                     if (savedFactId) {
                                         try {
                                             const existing = await loadPersonFactsFromDoc(person.docId);
                                             await savePersonFactsToDoc(person.docId, existing.filter((f) => f.id !== savedFactId));
                                         } catch (factErr) {
-                                            console.warn("[LvContacts] 撤销回滚事实段异常", factErr);
+                                            partialIssues.push(`事实回滚未完成：${requestErrorMessage(factErr)}`);
                                         }
                                     }
+
+                                    if (checkinWrite) {
+                                        // 先等打卡写入完成，再按同一个 externalRef 撤销，避免删早于写。
+                                        let checkinWritten = false;
+                                        try {
+                                            checkinWritten = await checkinWrite;
+                                        } catch (err) {
+                                            partialIssues.push(`打卡写入结果未知：${requestErrorMessage(err)}`);
+                                        }
+                                        try {
+                                            const revokeResult = await revokeCheckinEventForInteraction({
+                                                itemId: checkinItemId || undefined,
+                                                externalRef: checkinExternalRef,
+                                                eventId,
+                                                personDocId: person.docId,
+                                            });
+                                            if (!revokeResult.revoked && (checkinWritten || revokeResult.via !== "skipped")) {
+                                                partialIssues.push("打卡记录未确认回滚（打卡插件未返回删除成功）");
+                                            }
+                                        } catch (err) {
+                                            partialIssues.push(`打卡记录未回滚：${requestErrorMessage(err)}`);
+                                        }
+                                    }
+
                                     emitDataChanged({ topics: ["people"], docIds: [person.docId] });
-                                    lvNotify.capsule({
-                                        source: "小驴人脉",
-                                        message: `已撤销与「${person.name}」的互动记录`,
-                                        level: "info",
-                                    });
-                                } catch (err) {
-                                    lvNotify.card({
-                                        source: "小驴人脉",
-                                        title: "撤销失败",
-                                        message: `未能撤销互动记录：${err instanceof Error ? err.message : String(err)}`,
-                                        level: "error",
-                                    });
+                                    if (partialIssues.length > 0) {
+                                        lvNotify.card({
+                                            source: "小驴人脉",
+                                            title: "已撤销，但部分联动未完成",
+                                            message: partialIssues.join("；"),
+                                            level: "warn",
+                                            duration: 8000,
+                                        });
+                                    } else {
+                                        lvNotify.capsule({
+                                            source: "小驴人脉",
+                                            message: `已撤销与「${person.name}」的互动记录`,
+                                            level: "info",
+                                        });
+                                    }
+                                } finally {
+                                    undoInFlight = false;
                                 }
                             },
                         },
                     ] : undefined,
                 });
 
-                if (pluginSettings?.checkinItemId) {
-                    void logCheckinEventSafely({
-                        itemId: pluginSettings.checkinItemId,
-                        value: 1,
-                        externalRef: `contacts:${person.docId}:${targetDate}:${occurredAt}`,
-                        note: note.trim() ? `与联系人互动：${note.trim()}` : "与联系人互动跟进",
-                        callerProof: getContactsBridgeCallerProof(),
-                    }).catch(() => {});
-                }
                 emitDataChanged({ topics: ["people"], docIds: [person.docId] });
                 if (writePlan.doc) {
-                    void syncInteractionDocSection(plugin, person.docId, {
+                    void queueInteractionDocSync({
                         ensureEmbed: writePlan.doc === "sql",
                         mode: writePlan.doc,
-                    }).catch(() => {});
+                    }).catch((err: unknown) => {
+                        lvNotify.capsule({
+                            source: "小驴人脉",
+                            message: `互动已保存，但人物文档档案同步未完成：${requestErrorMessage(err)}`,
+                            level: "warn",
+                        });
+                    });
                 }
             }
 
-            if (saveAsFact && !factRecorded && note.trim() && person?.docId) {
-                try {
-                    const existing = await loadPersonFactsFromDoc(person.docId);
-                    const newFact: PersonFactItem = {
-                        id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                        text: note.trim(),
-                        category: factCategory,
-                        date: targetDate,
-                    };
-                    await savePersonFactsToDoc(person.docId, [newFact, ...existing]);
-                    savedFactId = newFact.id;
-                    factRecorded = true;
-                    emitDataChanged({ topics: ["people"], docIds: [person.docId] });
-                    await syncInteractionDocSection(plugin, person.docId).catch(() => {});
-                } catch (e) {
-                    onSaved?.();
-                    errorMessage = `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(e)}`;
-                    return;
-                }
+            if (alreadyRecorded) factWriteError = await persistFact(targetDate);
+            if (factWriteError) {
+                onSaved?.();
+                errorMessage = `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(factWriteError)}`;
+                return;
             }
             onSaved?.();
             onClose();

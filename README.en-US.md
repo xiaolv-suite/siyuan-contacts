@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.13** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.13) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.14** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.14) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,17 +24,17 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.13 (Unified Version & Ecosystem Sync Release)
+## 🚀 What's New in v2026.12.14 (Undo Race Closure, Visible Background Errors & Folded Profile Details)
 
-> This release is a unified version number and ecosystem sync; this plugin has no functional changes. Features carry over from 2026.12.12.
+> This release closes out Wave 1: interaction undo rolls back in order, background sync failures are no longer silent, and low-frequency profile details fold away.
 
-### Features carried over from v2026.12.12
+### Highlights in v2026.12.14
 
-- **3.9 AI channel probe**: uses 3.9's `/api/ai/chat` first and only falls back to the legacy `/api/ai/chatGPT` when the host lacks that endpoint; a business failure is no longer treated as "retry the other endpoint", and the endpoint shown in the destination copy is the one actually called.
-- **Encrypted notebooks no longer just throw**: generating single or batch cards in a locked notebook now shows a readable prompt and stops, instead of throwing kernel error 313.
-- **Read-only admission check**: reads the notebook's encrypted/unlocked state, ignores dirty values, and always allows on failure so normal use is never blocked.
-- **Regression coverage**: assertions for "new endpoint first / old-host 404 fallback / no fallback on business errors" were added to the AI extraction and preflight tests.
-- **Ecosystem base (lv-kit)**: AI routing moves to protocol v2 with one shared router instance per page; the overall wait is now a real hard budget instead of open-ended waiting; a new read-only destination preflight shows each plugin's real first hop and whether data leaves the device; tier 5 is fixed to the "offline rule draft" label; tier copy drops over-promises (tier 4 documents ~45s per call and a 100/day cap).
+- **Undo race closure**: Undo now waits for the diary write promise before deleting the block; the check-in `externalRef` and the fact-section `savedFactId` are bound before the undo card is emitted; delete or rollback failures are no longer swallowed, and partial failures are collected into "undone, but some linked updates did not finish".
+- **Visible background errors (FUNC-17)**: profile-to-document background sync failures now show a 30-second-throttled card with a "retry sync" action instead of `.catch(() => {})`; a saved interaction whose profile/diary sync did not finish shows the concrete reason.
+- **3.9 encrypted-notebook shared guard**: `src/services/encrypted-notebook.ts` delegates to `src/libs/lv-encrypted-notebook.ts`; diary append, delete and update plus profile document writes all check admission before landing.
+- **Profile right-column folding (UI-12)**: addresses/locations and basic-profile/important-date fields fold into `details` while keeping copy, edit and Amap actions, making the mobile right column more compact.
+- **AI endpoint fallback hardening**: on a 3.8 host an abnormal response now also triggers the `/api/ai/chatGPT` fallback; business errors still never fall back.
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 

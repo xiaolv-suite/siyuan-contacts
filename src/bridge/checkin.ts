@@ -22,6 +22,14 @@ export interface CheckinOccasionRecord {
     readonly lunarDay?: number;
 }
 
+/** 打卡 v5 `deleteEventsByExternalRef` 的稳定返回；deleted 为本次实际撤销数。 */
+export interface CheckinDeleteEventsResult {
+    readonly ok: boolean;
+    readonly deleted: number;
+    readonly eventIds?: readonly string[];
+    readonly reason?: string;
+}
+
 /** 打卡插件暴露的全局桥 API（协议 v5+） */
 export interface CheckinBridgeApi {
     readonly protocol?: number | string;
@@ -37,6 +45,9 @@ export interface CheckinBridgeApi {
     addOccasionQuick?(text: string, baseDateKey?: string): Promise<{ ok: boolean; occasion?: CheckinOccasionRecord; reason?: string }>;
     syncBirthdaysFromContacts?(): Promise<{ ok: boolean; count: number; reason?: string }>;
     undoEventByExternalRef?(externalRef: string): Promise<boolean>;
+    /** 打卡 v5 撤销桥（契约 B-3）：按 externalRef 撤销，可附 itemId 收窄；这是当前生态的首选接口。 */
+    deleteEventsByExternalRef?(externalRef: string, options?: { itemId?: string }): Promise<CheckinDeleteEventsResult>;
+    /** 旧版单数接口兼容；只允许明确返回 true 才算撤销成功。 */
     deleteEventByExternalRef?(externalRef: string): Promise<boolean>;
     rollbackEvent?(input: { itemId?: string; externalRef: string; eventId?: string }): Promise<boolean>;
     deleteEvent?(eventIdOrRef: string): Promise<boolean>;
@@ -136,7 +147,8 @@ export function detectCheckinBridgeCapabilities(): CheckinBridgeCapabilities {
         canWriteOccasions: hasBridgeCapability(api, "occasions.write") || typeof api.addOccasionQuick === "function",
         canReadOccasions: hasBridgeCapability(api, "occasions.read") || typeof api.queryOccasions === "function" || typeof api.getOccasions === "function",
         canRecordEvents: typeof api.recordEventsBatch === "function" || typeof api.recordEvent === "function" || typeof api.recordItem === "function",
-        canUndoEvents: typeof api.undoEventByExternalRef === "function"
+        canUndoEvents: typeof api.deleteEventsByExternalRef === "function"
+            || typeof api.undoEventByExternalRef === "function"
             || typeof api.rollbackEvent === "function"
             || typeof api.deleteEventByExternalRef === "function"
             || typeof api.deleteEvent === "function",
@@ -440,10 +452,22 @@ export interface RevokeCheckinInteractionParams {
     personDocId: string;
 }
 
+/** 只有明确成功（true 或 `{ok:true, deleted>0}`）才算撤销成功，避免把对象/0 误判为成功。 */
+function isBridgeDeleteConfirmed(result: unknown): boolean {
+    if (result === true) return true;
+    if (!result || typeof result !== "object") return false;
+    const outcome = result as { ok?: unknown; deleted?: unknown };
+    return outcome.ok === true
+        && typeof outcome.deleted === "number"
+        && Number.isFinite(outcome.deleted)
+        && outcome.deleted > 0;
+}
+
 /**
  * 撤销互动记录时同步回滚小驴打卡：
- * - 能力探测调用打卡撤销/删除接口（undoEventByExternalRef / rollbackEvent / deleteEventByExternalRef / deleteEvent）
- * - 同时派发 `xiaolv:contacts:interaction-deleted` 生态事件以便异步消费
+ * - 首选打卡 v5 复数撤销桥 `deleteEventsByExternalRef(externalRef, { itemId })`，按 `{ ok, deleted }` 判真
+ * - 旧版单数接口仅作兼容，且只有明确返回 true 才算成功
+ * - 同时派发 `xiaolv:contacts:interaction-deleted` 生态事件作为通知；事件本身不等于打卡已确认删除
  * - 异常全隔离，不阻断人脉本地撤销
  */
 export async function revokeCheckinEventForInteraction(
@@ -454,18 +478,29 @@ export async function revokeCheckinEventForInteraction(
         const status = detectCheckinBridge();
         const api = status.state === "ready" ? resolveCheckinBridgeApi() : undefined;
         if (api) {
-            if (typeof api.undoEventByExternalRef === "function") {
-                revokedViaBridge = Boolean(await api.undoEventByExternalRef(params.externalRef));
+            if (typeof api.deleteEventsByExternalRef === "function") {
+                // v5 撤销桥：复数接口是唯一能在生产环境确认删除结果的路径。
+                const itemId = typeof params.itemId === "string" && params.itemId.trim()
+                    ? params.itemId.trim()
+                    : undefined;
+                const result = await api.deleteEventsByExternalRef(
+                    params.externalRef,
+                    itemId ? { itemId } : undefined,
+                );
+                revokedViaBridge = isBridgeDeleteConfirmed(result);
+            } else if (typeof api.undoEventByExternalRef === "function") {
+                revokedViaBridge = (await api.undoEventByExternalRef(params.externalRef)) === true;
             } else if (typeof api.rollbackEvent === "function") {
-                revokedViaBridge = Boolean(await api.rollbackEvent({
+                revokedViaBridge = (await api.rollbackEvent({
                     itemId: params.itemId,
                     externalRef: params.externalRef,
                     eventId: params.eventId,
-                }));
+                })) === true;
             } else if (typeof api.deleteEventByExternalRef === "function") {
-                revokedViaBridge = Boolean(await api.deleteEventByExternalRef(params.externalRef));
+                // 单数兼容：不得用 Boolean(...)，对象或 undefined 都可能是失败。
+                revokedViaBridge = (await api.deleteEventByExternalRef(params.externalRef)) === true;
             } else if (typeof api.deleteEvent === "function") {
-                revokedViaBridge = Boolean(await api.deleteEvent(params.externalRef));
+                revokedViaBridge = (await api.deleteEvent(params.externalRef)) === true;
             }
         }
     } catch (err) {
@@ -490,7 +525,8 @@ export async function revokeCheckinEventForInteraction(
         }
     }
 
+    // 事件只是广播通知，当前打卡插件并不消费它，不能据此声称撤销成功。
     if (revokedViaBridge) return { revoked: true, via: "bridge" };
-    if (dispatchedEvent) return { revoked: true, via: "event" };
+    if (dispatchedEvent) return { revoked: false, via: "event" };
     return { revoked: false, via: "skipped" };
 }

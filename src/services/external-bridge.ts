@@ -13,7 +13,17 @@ import { PLUGIN_VERSION } from "../domain/model.ts";
 import { birthdayToMs } from "../domain/person.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 import { lvActivity } from "../libs/lv-notice-kit.ts";
+import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 import type { ExchangeRecord } from "../domain/exchanges.ts";
+
+function encryptedNotebookCause(error: unknown): Error | null {
+    let current: unknown = error;
+    for (let depth = 0; depth < 5 && current; depth++) {
+        if (isEncryptedNotebookError(current)) return current;
+        current = current instanceof Error ? current.cause : undefined;
+    }
+    return null;
+}
 
 export interface BridgeDependencies {
     settings(): ContactsSettings;
@@ -257,10 +267,16 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
                 try {
                     person = await deps.create(settings, entry.name, entry.request);
                 } catch (error) {
+                    if (error instanceof BridgePersonAmbiguityError) throw error;
+                    const encrypted = encryptedNotebookCause(error);
+                    if (encrypted) {
+                        entry.state = "rejected";
+                        await persist(store, "ensurePerson", true);
+                        throw new BridgeError("write_failed", "ensurePerson", "not_sent", encrypted.message);
+                    }
                     const rejected = error instanceof BridgeError && error.writeState === "rejected";
                     entry.state = rejected ? "rejected" : "unknown";
                     await persist(store, "ensurePerson", true);
-                    if (error instanceof BridgePersonAmbiguityError) throw error;
                     throw new BridgeError(rejected ? "write_failed" : "write_unknown", "ensurePerson", rejected ? "rejected" : "unknown");
                 }
                 entry.state = "applied";

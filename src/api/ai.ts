@@ -14,7 +14,7 @@ import { assertLvAiChannelAllowed, resolveLvAiDestinationLabel } from "../libs/l
 function isMissingEndpointError(error: unknown): boolean {
     if (!(error instanceof KernelError)) return false;
     if (error.code === -404 || error.code === 404) return true;
-    return /\b-?404\b|not found|非 JSON|unexpected token|json parse/i.test(error.message);
+    return /\b-?404\b|not found|返回异常响应|非 JSON|unexpected token|json parse/i.test(error.message);
 }
 
 export function describeContactsAiDestination(endpoint: string = AI_KERNEL_ENDPOINT) {

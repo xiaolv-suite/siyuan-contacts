@@ -26,6 +26,7 @@ import {
     resolveDailyNotebookId,
     withDailyNoteLock,
 } from "../libs/lv-notice-kit";
+import { assertBlocksWritable, assertNotebookWritable } from "./encrypted-notebook";
 
 const ECOSYSTEM_EXACT_NAMES = new Set([
     "管家", "人脉", "题库", "闪卡", "拾遗", "打卡", "常用", "雷切",
@@ -209,6 +210,7 @@ export async function appendInteractionToDailyNote(
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.personDocId || !input.localDate) return null;
+    await assertNotebookWritable(targetNb, "写入日记");
 
     try {
         const resolved = await resolveOrCreateDailyNoteDocTarget(targetNb, input.localDate);
@@ -295,6 +297,7 @@ export async function appendOccasionToDailyNote(
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.title || !input.date) return null;
+    await assertNotebookWritable(targetNb, "写入日记活动");
 
     try {
         const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.date);
@@ -342,6 +345,7 @@ export async function appendFollowUpToDailyNote(
 ): Promise<{ dailyDocId: string; blockId: string } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.personDocId || !input.dueDate) return null;
+    await assertNotebookWritable(targetNb, "写入日记跟进");
 
     try {
         const dailyDocId = await resolveOrCreateDailyNoteDocId(targetNb, input.dueDate);
@@ -394,6 +398,7 @@ export async function removeDailyNoteInteractionByEventId(eventId: string): Prom
         if (ownerSource !== "siyuan-contacts" || ownerEventId !== eventId) {
             return false;
         }
+        await assertBlocksWritable([blockId], "删除日记互动记录");
         await deleteBlock(blockId);
         await flushBlockIndex();
         return true;
@@ -434,6 +439,8 @@ export async function updateDailyNoteInteractionByEventId(
         if (ownerSource !== "siyuan-contacts" || ownerEventId !== input.oldEventId) {
             return false;
         }
+
+        await assertBlocksWritable([blockId], "更新日记互动记录");
 
         let occurredTimeStr: string | undefined;
         if (input.occurredAt) {

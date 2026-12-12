@@ -213,6 +213,7 @@ test("v3.1-03: 撤销互动同步——能力探测撤销接口 + 事件广播 +
             personDocId: "doc",
         });
         assert.equal(degraded.via, "event");
+        assert.equal(degraded.revoked, false, "事件广播只是通知，不能冒充打卡已确认撤销");
     } finally {
         (globalThis as any).window = origWindow;
     }

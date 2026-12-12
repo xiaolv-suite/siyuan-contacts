@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.13** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.14** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,17 +26,17 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.13 · 统一版本号与生态同步）
+## 🚀 本次更新要点（v2026.12.14 · 撤销竞态收口、静默错误可见与名片折叠）
 
-> 本版为统一版本号与生态同步，本仓无功能改动；功能承接 2026.12.12。
+> 本版完成 Wave 1 收口：互动撤销按顺序回滚，后台同步失败不再静默，名片低频字段折叠。
 
-### 2026.12.12 功能承接
+### 2026.12.14 本版要点
 
-- **3.9 AI 通道探测**：优先使用 3.9 的 `/api/ai/chat`，只有宿主缺少该端点时才回退旧端点 `/api/ai/chatGPT`；业务失败不再被当作「换个端点重试」，去向文案里显示的端点就是真实调用的端点。
-- **加密本不再只报错误码**：在加密（未解锁）笔记本里生成个人或批量闪卡时，改为可读中文提示并停止写入，不再抛内核 313。
-- **只读准入判定**：读取笔记本的加密/解锁状态，脏值不参与判定；判定失败一律放行，不阻塞正常使用。
-- **回归测试补齐**：「新端点优先 / 旧宿主 404 回退 / 业务错误不回退」三类断言已加入 AI 抽取与预检测试。
-- **生态底座（lv-kit）**：AI 路由升级为协议 v2，同页多个插件复用同一路由实例；等待总时长改为真正的硬中断，不再出现远超预期的空白等待；新增只读去向预检，各插件统一显示真实首个通道与是否离开本机；第 5 级固定为「离线规则草稿」并如实标注；五级通道文案去掉过度承诺（T4 标注约 45 秒/次与每日 100 次上限）。
+- **撤销竞态收口**：Undo 先等日记写入 promise 完成再删块；打卡 `externalRef` 与事实段 `savedFactId` 在撤销卡片发射前绑定；删除或回滚失败不再静默，部分联动失败汇总为「已撤销，但部分联动未完成」。
+- **静默错误可见（FUNC-17）**：人物档案后台同步到正文失败时，改为 30 秒节流的卡片提示并附「重试同步」，不再 `.catch(() => {})` 吞错；互动已保存但档案/日记同步未完成时，提示具体原因。
+- **3.9 加密本共享守卫**：`src/services/encrypted-notebook.ts` 委托 `src/libs/lv-encrypted-notebook.ts`；日记写入、删除、更新与名片文档写入在落盘前统一准入。
+- **名片右栏折叠（UI-12）**：地址与位置、基本档案与重要日期折叠进 `details`，复制、编辑、高德等操作全部保留，移动端右栏更紧凑。
+- **AI 端点兜底补强**：3.8 宿主返回异常响应时也触发 `/api/ai/chatGPT` 回退；业务错误仍不回退。
 
 ![实机演示](assets/demo-siyuan-contacts.webp)
 

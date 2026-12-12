@@ -25,6 +25,16 @@ import { emptyDraft } from "../domain/person.ts";
 import { invalidateRoster } from "../services/roster";
 import type { ContactsSettings } from "../domain/model.ts";
 import { PLUGIN_VERSION } from "../domain/model.ts";
+import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
+
+function findEncryptedNotebookError(error: unknown): Error | null {
+    let current: unknown = error;
+    for (let depth = 0; depth < 5 && current; depth++) {
+        if (isEncryptedNotebookError(current)) return current;
+        current = current instanceof Error ? current.cause : undefined;
+    }
+    return null;
+}
 
 export { defaultBridgeRef };
 export { BRIDGE_PROTOCOL, BridgeError, BridgePersonAmbiguityError } from "../domain/external-bridge.ts";
@@ -108,6 +118,8 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                 if (error instanceof BridgePersonAmbiguityError) throw error;
                 if (error instanceof ContactNameAmbiguityError) throw new BridgePersonAmbiguityError(error.preview.existing.map(bridgePerson),
                     error.preview.unbound.map((candidate) => ({ docId: candidate.docId, name: candidate.name })));
+                const encrypted = findEncryptedNotebookError(error);
+                if (encrypted) throw encrypted;
                 const rejected = request.checkpoint.state === "rejected" || request.bindingState === "rejected";
                 if (error instanceof ContactCreationError) {
                     throw new BridgeError(rejected ? "write_failed" : "write_unknown", "ensurePerson", rejected ? "rejected" : "unknown");

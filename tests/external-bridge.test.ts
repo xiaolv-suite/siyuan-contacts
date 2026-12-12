@@ -41,6 +41,7 @@ function fixture() {
         failPeople: false, failRead: false, failSave: false, failSaveAfter: 0,
         failEvent: false, failEventFor: "", loseRecord: false, loseRecordBeforeApply: false,
         rejectRecord: false, loseCreate: false, hideCreated: false, rejectCreate: false,
+        encryptedCreate: false,
         anchorSettings: settings,
         created: undefined as BridgePerson | undefined,
         missingDocuments: new Set<string>(),
@@ -81,6 +82,12 @@ function fixture() {
             bindingState: "new",
         }),
         create: async (_settings, name, request) => {
+            if (state.encryptedCreate) {
+                const error = new Error("「私密本」是加密笔记本，暂不支持新建联系人（目标笔记本已加密/锁定）。请改用普通笔记本。");
+                error.name = "EncryptedNotebookError";
+                (error as Error & { notebookName?: string }).notebookName = "私密本";
+                throw error;
+            }
             if (request.checkpoint.state !== "new" && request.checkpoint.state !== "rejected") {
                 if (!state.created || state.hideCreated) throw new BridgeError("write_unknown", "ensurePerson", "unknown");
             } else {
@@ -221,6 +228,26 @@ test("未知建档重启只核实同请求，不换键重建", async () => {
     const verified = await restart().ensurePerson("新人", { ref: "plugin:person:1" });
     assert.equal(verified.docId, state.created!.docId);
     assert.equal(state.creates, 1);
+});
+
+test("锁定加密本建档：桥返回 write_failed/not_sent 与可读中文提示", async () => {
+    const { api, state } = fixture();
+    state.encryptedCreate = true;
+    await assert.rejects(
+        api.ensurePerson("加密本新人", { ref: "plugin:enc:1" }),
+        (error: unknown) => {
+            assert.ok(error instanceof BridgeError);
+            assert.equal(error.code, "write_failed");
+            assert.equal(error.writeState, "not_sent");
+            assert.match(error.message, /加密笔记本/);
+            assert.match(error.message, /普通笔记本/);
+            assert.match(error.message, /已加密\/锁定/);
+            assert.match(error.message, /私密本/);
+            return true;
+        },
+    );
+    assert.equal(state.creates, 0, "加密本守卫命中时不得创建");
+    assert.equal((state.store.requests[0] as any).state, "rejected");
 });
 
 test("明确建档拒绝可用原请求重试，持久 pending 崩溃不再创建", async () => {
