@@ -20,7 +20,7 @@ export function projectionFixture(kernel, settings) {
     const personDocId = "20261004000000-person1";
     const state = {
         orgDocId, personDocId, archived: false, sections: new Map(), documentWrites: [], jsonWrites: [],
-        duplicateDocId: "", failReadDocId: "", rejectDocId: "", skipWrite: false,
+        duplicateDocId: "", duplicateBlocks: null, failReadDocId: "", rejectDocId: "", skipWrite: false,
         loseResponse: false, failReadAfterWrite: false, checkpointReadFailure: false,
         userBody: "用户的任职笔记与其他链接", onWrite: null, failMembershipReadAfterSave: false,
         people: [{ docId: personDocId, itemId: "20261004000000-item001", name: "同名人物" }],
@@ -60,9 +60,11 @@ export function projectionFixture(kernel, settings) {
             }
             const docId = body.stmt.match(/root_id = '([^']+)'/)?.[1];
             if (state.failReadDocId === docId || state.failReadAfterWrite && state.documentWrites.length) throw new Error("投影读取失败");
-            if (state.duplicateDocId === docId) return [
-                { id: "20261004000000-dup0001", markdown: "重复一" }, { id: "20261004000000-dup0002", markdown: "重复二" },
-            ];
+            if (state.duplicateDocId === docId) return state.duplicateBlocks
+                ? structuredClone(state.duplicateBlocks)
+                : [
+                    { id: "20261004000000-dup0001", markdown: "重复一" }, { id: "20261004000000-dup0002", markdown: "重复二" },
+                ];
             const attrName = body.stmt.match(/(custom-lvct-(?:members|orgs))=/)?.[1];
             const section = state.sections.get(state.key(docId, attrName));
             return section ? [structuredClone(section)] : [];
@@ -74,8 +76,12 @@ export function projectionFixture(kernel, settings) {
             state.documentWrites.push({ route, body: structuredClone(body) });
             const id = body.id ?? `20261004000000-bl${String(state.documentWrites.length).padStart(5, "0")}`;
             if (!state.skipWrite) {
-                if (route === "/api/block/deleteBlock") state.sections.delete(entry[0]);
-                else {
+                if (route === "/api/block/deleteBlock") {
+                    if (entry) state.sections.delete(entry[0]);
+                    if (state.duplicateBlocks) {
+                        state.duplicateBlocks = state.duplicateBlocks.filter((block) => block.id !== body.id);
+                    }
+                } else {
                     const attrName = body.data.match(/(custom-lvct-(?:members|orgs))=/)?.[1];
                     state.sections.set(state.key(docId, attrName), { id, markdown: body.data });
                 }
@@ -179,6 +185,45 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             try { await state.facade.repairOrganizationProjection(preview, unknown.retryKey); } catch (cause) { error = cause; }
             assert(error && state.documentWrites.length === 0 && state.jsonWrites.length === 0, "未知目标被清空或覆盖");
         }
+    });
+
+    await test("组织双链实际服务：重复投影全等价才自动清理，异构副本交人工且零删块", async () => {
+        const state = projectionFixture(kernel, settings);
+        const initial = await state.facade.previewOrganizationProjections();
+        for (const target of initial.targets) await state.facade.repairOrganizationProjection(initial, target.retryKey);
+        const target = initial.targets.find((entry) => entry.docId === state.personDocId);
+        const section = state.section(state.personDocId);
+        assert(target && section, "初始投影缺失");
+
+        // 1) 全等价重复：预览为可修复，修复只删多余副本
+        state.duplicateDocId = state.personDocId;
+        state.duplicateBlocks = [
+            { id: "20261004000000-dup0001", markdown: section.markdown },
+            { id: "20261004000000-dup0002", markdown: section.markdown },
+        ];
+        const equalPreview = await state.facade.previewOrganizationProjections();
+        const equalTarget = equalPreview.targets.find((entry) => entry.retryKey === target.retryKey);
+        assert(equalTarget.state === "different", "全等价重复应可自动修复");
+        const beforeDeletes = state.documentWrites.filter((write) => write.route === "/api/block/deleteBlock").length;
+        const equalResult = await state.facade.repairOrganizationProjection(equalPreview, target.retryKey);
+        assert(equalResult.status === "applied" || equalResult.status === "unchanged", "全等价重复应修复成功");
+        assert(state.duplicateBlocks.length === 1, "只保留唯一规范副本");
+        assert(state.documentWrites.filter((write) => write.route === "/api/block/deleteBlock").length === beforeDeletes + 1, "应只删一个副本");
+
+        // 2) 异构/手改副本：未知且零删块，绝不按首个匹配块静默删除
+        state.duplicateBlocks = [
+            { id: "20261004000000-dup0003", markdown: section.markdown },
+            { id: "20261004000000-dup0004", markdown: `${section.markdown}\n- 用户手写补充：保留我` },
+        ];
+        const heteroPreview = await state.facade.previewOrganizationProjections();
+        const heteroTarget = heteroPreview.targets.find((entry) => entry.retryKey === target.retryKey);
+        assert(heteroTarget.state === "unknown", "异构重复必须交人工");
+        const deletesBefore = state.documentWrites.filter((write) => write.route === "/api/block/deleteBlock").length;
+        let heteroError;
+        try { await state.facade.repairOrganizationProjection(heteroPreview, target.retryKey); } catch (cause) { heteroError = cause; }
+        assert(heteroError, "未知目标必须拒绝修复");
+        assert(state.duplicateBlocks.length === 2, "异构副本一个都不得删除");
+        assert(state.documentWrites.filter((write) => write.route === "/api/block/deleteBlock").length === deletesBefore, "异构场景零删块");
     });
 
     await test("组织双链实际服务：code=0 未应用持久保留断点，重新预览或重新打开不重复追加", async () => {

@@ -511,6 +511,13 @@ async function restoreContactFromTrashUnlocked(
         throw new Error(`原人物文档「${entry.name}」（${entry.docId}）已不存在（可能已被物理删除），无法绑回名册；请先重建文档后再重试，或取消/清空该回收站记录。`);
     }
 
+    // 恢复前保留旧人物快照，供缺管理哈希的老受控区块平滑升级（不把用户手改当成新基线）。
+    let oldRestoredPerson: ContactSummary | undefined;
+    try {
+        const oldRoster = await getRoster(settings);
+        oldRestoredPerson = oldRoster.find((p) => p.docId === entry.docId);
+    } catch { /* ignore */ }
+
     const warnings: string[] = [];
 
     // 1. 先构造并校验快照草稿，校验通过才允许绑定数据库行（防止无效快照留下孤立已绑行）
@@ -569,7 +576,9 @@ async function restoreContactFromTrashUnlocked(
                 await dropTrashEntryUnlocked(plugin, entry.id);
                 invalidateRoster();
                 const [enrichedTarget] = await enrichContactProfiles([target], plugin).catch(() => [target]);
-                await syncFullPersonDocument(plugin, { ...enrichedTarget, ...mergedDraft }).catch(() => {});
+                await syncFullPersonDocument(plugin, { ...enrichedTarget, ...mergedDraft }, {
+                    approvedProfileSnapshot: target,
+                }).catch(() => {});
                 emitDataChanged({ topics: ["people"], docIds: [target.docId, entry.docId] });
                 return {
                     docId: target.docId,
@@ -700,7 +709,7 @@ async function restoreContactFromTrashUnlocked(
     } catch (err) {
         console.warn(`[LvContacts] 恢复人物「${entry.name}」后重读名册未完成，将仅同步基础档案:`, err);
     }
-    const syncPerson = (restoredFull ?? {
+    const syncPerson = (restoredFull ?? oldRestoredPerson ?? {
         ...draft,
         docId: entry.docId,
         itemId: newItemId,
@@ -709,6 +718,8 @@ async function restoreContactFromTrashUnlocked(
     await syncFullPersonDocument(plugin, {
         ...enrichedSyncPerson,
         relatedItemIds: entry.snapshot.relatedItemIds ?? enrichedSyncPerson.relatedItemIds ?? [],
+    }, {
+        approvedProfileSnapshot: oldRestoredPerson,
     }).catch(() => {});
     emitDataChanged({ topics: ["people"], docIds: [entry.docId] });
 

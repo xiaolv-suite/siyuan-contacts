@@ -328,7 +328,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onSavePersonNote?: (docId: string, note: string, expected?: string) => Promise<string>;
         onInspectLegacyPersonNote?: (docId: string) => Promise<LegacyPersonNoteSnapshot>;
         onDetachLegacyPersonNote?: (docId: string, expected: LegacyPersonNoteSnapshot) => Promise<void>;
-        onSyncDocProfile?: (person: ContactSummary) => Promise<void>;
+        onSyncDocProfile?: (person: ContactSummary, options?: { forceAdoptHash?: boolean }) => Promise<void>;
         onScheduleDocSync?: (personDocId: string, delayMs?: number) => void;
 	        onSaveAvatar?: (personDocId: string, avatarDataUrl: string) => Promise<void>;
 	        onLoadAvatar?: (personDocId: string) => Promise<string>;
@@ -3202,18 +3202,32 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         void onSyncDocProfile(current).catch((err: unknown) => notifyDocSyncFailure(err));
     }
 
-    async function handleSyncDocProfile() {
+    async function handleSyncDocProfile(forceAdoptHash = false) {
         if (!onSyncDocProfile || !current?.docId || docSyncing) return;
         docSyncing = true;
         copyFieldError = "";
         try {
-            await onSyncDocProfile(current);
+            await onSyncDocProfile(current, forceAdoptHash ? { forceAdoptHash: true } : undefined);
             docSynced = true;
             if (docSyncTimer) clearTimeout(docSyncTimer);
             docSyncTimer = setTimeout(() => {
                 docSynced = false;
             }, 2000);
         } catch (err) {
+            const unverifiable = !forceAdoptHash && err instanceof Error
+                && err.name === "ManagedSectionUserEditError"
+                && /缺少可核验的管理哈希|unverifiable/.test(err.message);
+            if (unverifiable) {
+                lvNotify.card({
+                    source: "小驴人脉",
+                    title: "受控区块待人工确认",
+                    message: `${requestErrorMessage(err)}。如确认以当前正文为基线，可一次性采用并建立托管指纹；否则请先在文档中核对。`,
+                    level: "warn",
+                    duration: 15000,
+                    actions: [{ label: "确认采用并建立指纹", primary: true, onClick: () => { void handleSyncDocProfile(true); } }],
+                });
+                return;
+            }
             copyFieldError = `同步档案到正文未完成：${requestErrorMessage(err)}`;
             if (copyFieldErrorTimer) clearTimeout(copyFieldErrorTimer);
             copyFieldErrorTimer = setTimeout(() => {
@@ -5200,7 +5214,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <button
                             type="button"
                             class="b3-button b3-button--outline b3-button--small"
-                            onclick={handleSyncDocProfile}
+                            onclick={() => { void handleSyncDocProfile(); }}
                             disabled={docSyncing}
                         >
                             {#if docSynced}

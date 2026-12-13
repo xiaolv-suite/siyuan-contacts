@@ -44,7 +44,12 @@ test.after(() => hooks.deregister());
 
 const { resolveAutoHealAction } = await import("../src/services/data-sovereignty-backfill.ts");
 const { normalizeLuteComparableMarkdown } = await import("../src/api/blocks.ts");
-const { runPersonDocMirror, disposeDocMirrorScheduler } = await import("../src/services/doc-mirror.ts");
+const { runPersonDocMirror, disposeDocMirrorScheduler, bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } = await import("../src/services/doc-mirror.ts");
+const { contactFacadeMethods } = await import("../src/services/contact-facade-methods.ts");
+const { initializeWorkspace } = await import("../src/services/init.ts");
+const { EncryptedNotebookError } = await import("../src/libs/lv-encrypted-notebook.ts");
+const { mergeManagedSectionHashes, loadManagedSectionHashes, SECTION_HASHES_STORAGE_KEY } = await import("../src/data/section-hashes.ts");
+const { channelsSectionMarkdown, CHANNELS_SECTION_ATTR } = await import("../src/domain/doc-section.ts");
 
 test("C0-6 开机 180s 体检默认只读，显式 autoWrite 才允许写入（正负）", () => {
     assert.equal(resolveAutoHealAction(0), "idle");
@@ -83,8 +88,92 @@ test("C0-1 doc-mirror 失败重试有上限且指数退避，绝不无限循环"
         assert.equal(firstFailure, false);
         assert.equal(retrySchedules().length, 1, "首次失败只安排一次补偿");
         assert.equal(retrySchedules()[0].delay, 1_500, "首次补偿应等待 1.5s");
+
+        // 真实执行定时回调：attempt 0 → 1（3s）→ 2（停止），不产生无限链
+        const retry1 = retrySchedules()[0];
+        scheduled.length = 0;
+        await retry1.fn();
+        assert.equal(retrySchedules().length, 1, "第二次失败仍只安排一次补偿");
+        assert.equal(retrySchedules()[0].delay, 3_000, "第二次补偿应等待 3s");
+        const retry2 = retrySchedules()[0];
+        scheduled.length = 0;
+        await retry2.fn();
+        assert.equal(retrySchedules().length, 0, "第三次失败必须停止自动重试");
     } finally {
         (globalThis as any).setTimeout = originalSetTimeout;
+        disposeDocMirrorScheduler();
+    }
+});
+
+test("C0-1 doc-mirror 同文档 inFlight 单飞，重复触发只补跑一次", async () => {
+    const DOC = "20261031100000-person3";
+    let avCalls = 0;
+    mockRouteHandler = (route, body) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") {
+            const stmt = String(body.stmt ?? "");
+            if (stmt.includes("type = 'd'")) return { code: 0, msg: "", data: [{ id: DOC }] };
+            return { code: 0, msg: "", data: [] };
+        }
+        if (route === "/api/av/renderAttributeView") {
+            avCalls += 1;
+            return { code: -1, msg: "模拟名册读取失败", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    const plugin = { settings: { avId: "av", dbBlockId: "db", notebookId: "nb", fieldMap: {} }, loadData: async () => null, saveData: async () => {} } as any;
+    const originalSetTimeout = globalThis.setTimeout;
+    const scheduled: Array<{ delay: number; fn: () => unknown }> = [];
+    (globalThis as any).setTimeout = (fn: () => unknown, delay?: number) => {
+        scheduled.push({ fn, delay: Number(delay ?? 0) });
+        return scheduled.length as any;
+    };
+    try {
+        const first = runPersonDocMirror(plugin, DOC, 0);
+        const second = runPersonDocMirror(plugin, DOC, 0);
+        assert.equal(await second, false, "并发触发应直接并入 in-flight");
+        await first;
+        assert.equal(avCalls, 1, "同一文档同一时刻只允许一次名册读取");
+        assert.equal(scheduled.filter((entry) => entry.delay === 0).length, 1, "跑完只补跑一次 trailing");
+    } finally {
+        (globalThis as any).setTimeout = originalSetTimeout;
+        disposeDocMirrorScheduler();
+    }
+});
+
+test("C0-P1 同一 Protyle element 切换文档后打字守卫跟随新 docId", async () => {
+    const DOC_A = "20261031100000-person4";
+    const DOC_B = "20261031100000-person5";
+    const handlers = new Map<string, EventListener>();
+    const element = {
+        addEventListener: (name: string, handler: EventListener) => { handlers.set(name, handler); },
+        removeEventListener: () => {},
+    } as unknown as HTMLElement;
+    bindDocMirrorTypingListeners(DOC_A, element);
+    bindDocMirrorTypingListeners(DOC_B, element);
+    handlers.get("input")!(new Event("input"));
+
+    (globalThis as any).__lvctC0ActiveEditor = () => ({ protyle: { block: { rootID: DOC_B } } });
+    mockRouteHandler = (route, body) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
+        return { code: 0, msg: "", data: null };
+    };
+    const plugin = { settings: { avId: "av", dbBlockId: "db", notebookId: "nb", fieldMap: {} }, loadData: async () => null, saveData: async () => {} } as any;
+    const originalSetTimeout = globalThis.setTimeout;
+    const scheduled: number[] = [];
+    (globalThis as any).setTimeout = (_fn: () => unknown, delay?: number) => {
+        scheduled.push(Number(delay ?? 0));
+        return scheduled.length as any;
+    };
+    try {
+        const ran = await runPersonDocMirror(plugin, DOC_B);
+        assert.equal(ran, false);
+        assert.deepEqual(scheduled, [3_000], "切文档后 input 必须登记新 docId 并推迟同步");
+    } finally {
+        (globalThis as any).setTimeout = originalSetTimeout;
+        (globalThis as any).__lvctC0ActiveEditor = undefined;
+        unbindDocMirrorTypingListeners(element);
         disposeDocMirrorScheduler();
     }
 });
@@ -103,9 +192,10 @@ test("C0-3/4 多键注释归一与组织投影判等复用 Lute 规范化", () =
     assert.match(blocks, /MANAGED_COMMENT_RE/);
     assert.match(blocks, /DuplicateMarkedBlockError/);
     const org = readFileSync(join(SRC, "services", "org-projections.ts"), "utf8");
-    assert.match(org, /normalizeLuteComparableMarkdown\(stripProjectionIal/);
-    assert.match(org, /projectionMatchingBlocks/);
+    assert.match(org, /normalizeLuteComparableMarkdown\(markedBlockContent/);
+    assert.match(org, /allProjectionBlocksMatch/);
     assert.match(org, /deleteBlock\(duplicate\.id\)/);
+    assert.match(org, /基线校验必须先于任何删块/);
 });
 
 test("C0-5 managed-section-hashes 纳入迁移包与跨机快照", () => {
@@ -124,9 +214,10 @@ test("C0-5 回收站/重名合并不得用缺省快照反向抹掉通讯与轻�
     const merge = readFileSync(join(SRC, "services", "duplicate-merge.ts"), "utf8");
     assert.match(merge, /channels: mergedChannelsForDocSync \?\? mergedPerson\.channels/);
     assert.match(merge, /mergedLocationsForDocSync \? \{ locations: mergedLocationsForDocSync \}/);
-    assert.match(merge, /syncChannelsDocSection\(primary\.docId, mergedChannelsForDocSync, \{ plugin \}\)/);
+    assert.match(merge, /syncChannelsDocSection\(primary\.docId, mergedChannelsForDocSync, \{ plugin, approvedExistingHash: approvedChannelsHash/);
+    assert.match(merge, /approvedProfileSnapshot: primary/);
     const facade = readFileSync(join(SRC, "services", "contact-facade-methods.ts"), "utf8");
-    assert.match(facade, /syncChannelsDocSection\(personDocId, normalized, \{ plugin: this \}\)/);
+    assert.match(facade, /syncChannelsDocSection\(personDocId, normalized, \{ plugin: this, approvedExistingHash/);
     const backfill = readFileSync(join(SRC, "services", "data-sovereignty-backfill.ts"), "utf8");
     assert.match(backfill, /syncChannelsDocSection\(person\.docId, channels, \{ plugin \}\)/);
     assert.match(backfill, /hasChannels = \(person\.channels\?\.length \?\? 0\) > 0/);
@@ -147,6 +238,111 @@ test("C0-8 init.ts 写入口加密本守卫 + ui-coordinator dispose 解构修�
     const ui = readFileSync(join(SRC, "panels", "ui-coordinator.ts"), "utf8");
     assert.doesNotMatch(ui, /const \{ close \} = this\.openOwnedDialog/);
     assert.match(ui, /const dispose = this\.openOwnedDialog/);
+});
+
+test("C0-P0 savePersonChannels 老用户缺哈希未手改可升级补指纹；手改 fail-closed", async () => {
+    const DOC = "20261214000000-chan001";
+    const BLOCK = "20261214000000-chanblk";
+    const oldChannels = [{ id: "c1", type: "phone" as const, label: "手机", value: "13800000000", isPrimary: true }];
+    const newChannels = [{ id: "c1", type: "phone" as const, label: "手机", value: "13900000000", isPrimary: true }];
+    let blockMarkdown = `${channelsSectionMarkdown(oldChannels)}\n{: ${CHANNELS_SECTION_ATTR}="1"}`;
+    let updates = 0;
+    mockRouteHandler = (route, body) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/attr/setBlockAttrs") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") {
+            const stmt = String(body.stmt ?? "");
+            if (stmt.includes("SELECT ial") && stmt.includes("id =")) {
+                return { code: 0, msg: "", data: [{ ial: `{: custom-lvct-channels="${encodeURIComponent(JSON.stringify(oldChannels))}"}` }] };
+            }
+            if (stmt.includes("type = 'd'") && stmt.includes("id =")) return { code: 0, msg: "", data: [{ id: DOC }] };
+            if (stmt.includes(CHANNELS_SECTION_ATTR)) return { code: 0, msg: "", data: [{ id: BLOCK, markdown: blockMarkdown }] };
+            return { code: 0, msg: "", data: [] };
+        }
+        if (route === "/api/block/updateBlock") {
+            updates += 1;
+            blockMarkdown = String(body.data ?? "");
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/block/insertBlock") {
+            updates += 1;
+            blockMarkdown = String(body.data ?? "");
+            return { code: 0, msg: "", data: [{ doOperations: [{ id: BLOCK, action: "insert" }] }] };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    const memory = new Map<string, unknown>();
+    const plugin = {
+        settings: { avId: "" },
+        loadData: async (key: string) => memory.get(key) ?? null,
+        saveData: async (key: string, value: unknown) => { memory.set(key, value); },
+    } as any;
+
+    await contactFacadeMethods.savePersonChannels.call(plugin, DOC, newChannels);
+    assert.equal(updates, 1, "老用户未手改的旧通讯区块应允许一次正常升级写入");
+    assert.ok(blockMarkdown.includes("13900000000"));
+    const hashes = await loadManagedSectionHashes(plugin);
+    assert.ok(hashes.hashes[`${DOC}::${CHANNELS_SECTION_ATTR}`], "写后必须补管理指纹");
+
+    // 手改区块：额外手写行使旧值指纹不匹配，必须保留原文且不补指纹
+    const handEdited = `${channelsSectionMarkdown(oldChannels)}\n- 用户手写：仅工作日上午联系\n{: ${CHANNELS_SECTION_ATTR}="1"}`;
+    blockMarkdown = handEdited;
+    updates = 0;
+    memory.delete(SECTION_HASHES_STORAGE_KEY);
+    await contactFacadeMethods.savePersonChannels.call(plugin, DOC, [{ ...newChannels[0], value: "13700000000" }]);
+    assert.equal(updates, 0, "手改区块必须 fail-closed，不能静默覆写");
+    assert.equal(blockMarkdown, handEdited);
+    assert.equal((await loadManagedSectionHashes(plugin)).hashes[`${DOC}::${CHANNELS_SECTION_ATTR}`], undefined);
+});
+
+test("C0-P0 init 加密本在 openNotebook 之前拒绝（Locked/Unlocked 均 0 打开）", async () => {
+    for (const state of ["Locked", "Unlocked"]) {
+        let openCalls = 0;
+        mockRouteHandler = (route) => {
+            if (route === "/api/notebook/lsNotebooks") {
+                return { code: 0, msg: "", data: { notebooks: [{
+                    id: "20261214000000-book001", name: "加密人脉", closed: true,
+                    encrypted: true, unlocked: state === "Unlocked", state,
+                }] } };
+            }
+            if (route === "/api/notebook/openNotebook") {
+                openCalls += 1;
+                return { code: 0, msg: "", data: null };
+            }
+            return { code: 0, msg: "", data: null };
+        };
+        const plugin = { loadData: async () => null, saveData: async () => {} } as any;
+        await assert.rejects(
+            () => initializeWorkspace(plugin, { notebookName: "加密人脉" } as any, () => {}),
+            (error: unknown) => error instanceof EncryptedNotebookError,
+            `${state} 加密本必须直接抛出 EncryptedNotebookError`,
+        );
+        assert.equal(openCalls, 0, `${state} 加密本不得触发 openNotebook`);
+    }
+});
+
+test("C0-P1 managed-section-hashes 跨机合并只补缺失、绝不覆盖本机指纹", async () => {
+    const localKey = "20261214000000-doc0001::custom-lvct-profile";
+    const remoteOnlyKey = "20261214000000-doc0002::custom-lvct-channels-section";
+    const memory = new Map<string, unknown>([[SECTION_HASHES_STORAGE_KEY, {
+        schemaVersion: 1,
+        hashes: { [localKey]: "a".repeat(64) },
+    }]]);
+    const plugin = {
+        loadData: async (key: string) => memory.get(key) ?? null,
+        saveData: async (key: string, value: unknown) => { memory.set(key, value); },
+    } as any;
+    const added = await mergeManagedSectionHashes(plugin, {
+        schemaVersion: 1,
+        hashes: {
+            [localKey]: "b".repeat(64),
+            [remoteOnlyKey]: "c".repeat(64),
+        },
+    });
+    assert.equal(added, 1, "只补本机缺失指纹");
+    const merged = await loadManagedSectionHashes(plugin);
+    assert.equal(merged.hashes[localKey], "a".repeat(64), "本机指纹不得被远端覆盖");
+    assert.equal(merged.hashes[remoteOnlyKey], "c".repeat(64));
 });
 
 test("C0 大文档归一化压测：0.8MB 正文（约 8.7MB .sy）不出现病态耗时", () => {

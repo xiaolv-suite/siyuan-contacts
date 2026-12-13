@@ -34,6 +34,7 @@ const { PERSON_SCRATCHPAD_STORAGE_KEY } = await import("../src/data/person-scrat
 const { PERSON_SOCIAL_PREFERENCES_STORAGE_KEY } = await import("../src/data/social-preferences.ts");
 const { PERSON_LIFECYCLE_STORAGE_KEY } = await import("../src/data/lifecycle-stage.ts");
 const { PERSON_ORIGIN_STORAGE_KEY } = await import("../src/data/person-origins.ts");
+const { SECTION_HASHES_STORAGE_KEY, loadManagedSectionHashes } = await import("../src/data/section-hashes.ts");
 
 const personDocId = "20261029000000-doc0001";
 
@@ -85,6 +86,27 @@ test("P0 数据迁移：全量导出覆盖 23 个自管模块，包含纪念日/
     const annivPreview = previews.find((p) => p.key === "anniversaries");
     assert.ok(annivPreview);
     assert.equal(annivPreview.count, 1);
+});
+
+test("P0 数据迁移：sectionHashes 随包往返，只补缺失且不覆盖本机指纹", async () => {
+    const plugin = mockPlugin();
+    const localKey = `${personDocId}::custom-lvct-profile`;
+    const remoteOnlyKey = "20261029000000-doc0002::custom-lvct-channels-section";
+    plugin._memory.set(SECTION_HASHES_STORAGE_KEY, {
+        schemaVersion: 1,
+        hashes: { [localKey]: "a".repeat(64) },
+    });
+    const bundleText = await exportMigrationBundle(plugin);
+    const bundle = JSON.parse(bundleText);
+    assert.equal(bundle.modules.sectionHashes.hashes[localKey], "a".repeat(64));
+    assert.equal(previewMigrationImport(bundleText).find((p) => p.key === "sectionHashes")?.count, 1);
+
+    bundle.modules.sectionHashes.hashes[localKey] = "b".repeat(64);
+    bundle.modules.sectionHashes.hashes[remoteOnlyKey] = "c".repeat(64);
+    await importMigrationBundle(plugin, JSON.stringify(bundle));
+    const merged = await loadManagedSectionHashes(plugin);
+    assert.equal(merged.hashes[localKey], "a".repeat(64), "本机指纹不得被远端覆盖");
+    assert.equal(merged.hashes[remoteOnlyKey], "c".repeat(64), "缺失指纹应补齐");
 });
 
 test("P0 数据迁移：恢复导入支持现状优先合并，旧包无新增模块时不破坏当前库", async () => {

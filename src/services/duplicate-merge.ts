@@ -57,7 +57,7 @@ import {
     serializeContactLocationsAttr,
     type ContactLocations,
 } from "../domain/china-regions.ts";
-import { loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
+import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
 import { loadPersonFields, savePersonFields } from "./person-fields.ts";
 import { syncOrganizationDocSection } from "./org-dossier.ts";
 import { syncPersonOrgLinksSection } from "./org.ts";
@@ -711,6 +711,8 @@ export async function executeContactMerge(
     // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、事实要点、补充资料、头像、名片、农历生日）
     let mergedChannelsForDocSync: ContactChannel[] | null = null;
     let mergedLocationsForDocSync: ContactLocations | null = null;
+    let approvedChannelsHash: string | undefined;
+    let legacyChannelsForDocSync: ContactChannel[] | null = null;
     try {
         const decodeChannels = (ialStr: string | null | undefined): ContactChannel[] => {
             if (!ialStr) return [];
@@ -772,8 +774,7 @@ export async function executeContactMerge(
         if (draft.email?.trim()) seenChannelKeys.add(`email:${draft.email.trim().toLowerCase()}`);
         if (draft.website?.trim()) seenChannelKeys.add(`social:${draft.website.trim().toLowerCase()}`);
 
-        const mergedChannels = [...priChannels];
-        for (const ch of secSynthetic) {
+        const mergedChannels = [...priChannels];        for (const ch of secSynthetic) {
             const key = channelDedupeKey(ch);
             if (!seenChannelKeys.has(key)) {
                 seenChannelKeys.add(key);
@@ -797,6 +798,10 @@ export async function executeContactMerge(
             migrated.locations += 1;
         }
 
+        if (priChannels.length > 0) {
+            approvedChannelsHash = computeManagedSectionHash(channelsSectionMarkdown(priChannels));
+            legacyChannelsForDocSync = priChannels;
+        }
         const attrsToWrite: Record<string, string> = {};
         if (migrated.channels > 0) {
             attrsToWrite["custom-lvct-channels"] = encodeURIComponent(JSON.stringify(mergedChannels));
@@ -833,7 +838,7 @@ export async function executeContactMerge(
             });
         }
         if (mergedChannelsForDocSync) {
-            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync, { plugin }).catch(() => {});
+            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync, { plugin, approvedExistingHash: approvedChannelsHash, legacyChannels: legacyChannelsForDocSync ?? undefined }).catch(() => {});
         }
     } catch (assetErr) {
         console.warn("[LvContacts] 合并迁移文档 IAL 资产时出现异常:", assetErr);
@@ -939,7 +944,12 @@ export async function executeContactMerge(
         channels: mergedChannelsForDocSync ?? mergedPerson.channels,
         ...(mergedLocationsForDocSync ? { locations: mergedLocationsForDocSync } : {}),
         relatedItemIds: primary.relatedItemIds,
-    }, { skipProfile: !mergedProfileReady }).catch(() => {});
+    }, {
+        skipProfile: !mergedProfileReady,
+        approvedProfileSnapshot: primary,
+        approvedChannelsHash,
+        legacyChannels: legacyChannelsForDocSync ?? undefined,
+    }).catch(() => {});
 
     // 9. 失效名册缓存并广播变更
     emitDataChanged({

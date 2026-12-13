@@ -16,7 +16,7 @@ import { organizationIalAttributes } from "../domain/organization-operations";
 import { getRoster, invalidateRoster } from "./roster";
 import { createOrganization, invalidateOrganizationScan, membershipsByPerson, scanOrganizations } from "./org";
 import { editOrganizationMember, saveOrganizationMember } from "./org-member-writes";
-import { loadLightweightOrgsFromDoc, syncLightweightOrgsDocSection, syncPersonProfileDocSection } from "./doc-section";
+import { computeManagedSectionHash, lightweightOrgsSectionMarkdown, loadLightweightOrgsFromDoc, syncLightweightOrgsDocSection, syncPersonProfileDocSection } from "./doc-section";
 
 const NODE_ID = /^\d{14}-[0-9a-z]{7}$/;
 
@@ -65,6 +65,10 @@ async function writeLightweightOrgsUnlocked(
     personDocId: string,
     items: readonly LightweightAffiliation[],
 ): Promise<LightweightAffiliation[]> {
+    const oldItems = await readLightweightOrgsUnlocked(personDocId).catch(() => [] as LightweightAffiliation[]);
+    const approvedExistingHash = oldItems.length > 0
+        ? computeManagedSectionHash(lightweightOrgsSectionMarkdown(oldItems))
+        : undefined;
     const now = Date.now();
     const prepared = normalizeLightweightAffiliations(
         items.map((item) => ({
@@ -90,7 +94,7 @@ async function writeLightweightOrgsUnlocked(
     }
 
     try {
-        await syncLightweightOrgsDocSection(personDocId, prepared, { plugin });
+        await syncLightweightOrgsDocSection(personDocId, prepared, { plugin, approvedExistingHash });
     } catch (docErr) {
         console.warn("[LvContacts] 轻量单位同步到正文未完成:", docErr);
     }

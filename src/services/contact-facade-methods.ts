@@ -23,6 +23,8 @@ import {
     loadPersonFactsFromDoc,
     savePersonFactsToDoc,
     syncChannelsDocSection,
+    channelsSectionMarkdown,
+    computeManagedSectionHash,
     loadChannelsFromDoc,
     syncSocialPreferencesDocSection,
     loadSocialPreferencesFromDoc,
@@ -536,7 +538,7 @@ export const contactFacadeMethods = {
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
     },
 
-    async syncPersonDocument(this: any, person: ContactSummary): Promise<void> {
+    async syncPersonDocument(this: any, person: ContactSummary, options?: { forceAdoptHash?: boolean }): Promise<void> {
         // 前台立即同步也补齐 profile，避免组织/称谓行被缺省投影抹掉。
         let enriched = person;
         try {
@@ -544,7 +546,10 @@ export const contactFacadeMethods = {
         } catch (err) {
             console.warn("[LvContacts] 读取人物 profile 未完成，跳过基本档案区块:", err);
         }
-        await syncFullPersonDocument(this, enriched, { skipProfile: !enriched.profile });
+        await syncFullPersonDocument(this, enriched, {
+            skipProfile: !enriched.profile,
+            forceAdoptHash: options?.forceAdoptHash === true,
+        });
     },
 
     /** 前台保存与后台镜像共用同一单飞调度器，避免同一文档双发全量同步。 */
@@ -640,13 +645,28 @@ export const contactFacadeMethods = {
     async savePersonChannels(this: any, personDocId: string, channels: ContactChannel[]): Promise<void> {
         // 落盘前统一归一：地址改手机等类型变更会自动丢弃 lng/lat，非法坐标也不会写库。
         const normalized = normalizeChannels(channels);
+        // 老用户升级：优先按旧 IAL 通讯值计算托管指纹，未手改的旧受控区块可顺畅升级并补指纹。
+        let oldChannels: ContactChannel[] = [];
+        try {
+            const oldIal = await queryBlockIal(personDocId);
+            const attrs = oldIal ? organizationIalAttributes(oldIal) : {};
+            const raw = attrs["custom-lvct-channels"];
+            if (raw) {
+                try { oldChannels = normalizeChannels(JSON.parse(decodeURIComponent(raw))); }
+                catch { try { oldChannels = normalizeChannels(JSON.parse(raw)); } catch { /* ignore */ } }
+            }
+            if (oldChannels.length === 0) oldChannels = await loadChannelsFromDoc(personDocId);
+        } catch { /* ignore */ }
+        const approvedExistingHash = oldChannels.length > 0
+            ? computeManagedSectionHash(channelsSectionMarkdown(oldChannels))
+            : undefined;
         const encoded = encodeURIComponent(JSON.stringify(normalized));
         await setBlockAttrs(personDocId, {
             "custom-lvct-channels": encoded,
         });
 
         try {
-            await syncChannelsDocSection(personDocId, normalized, { plugin: this });
+            await syncChannelsDocSection(personDocId, normalized, { plugin: this, approvedExistingHash, legacyChannels: oldChannels });
         } catch (docErr) {
             console.warn("[LvContacts] 通讯条目落盘至正文未完成:", docErr);
         }
@@ -742,6 +762,16 @@ export const contactFacadeMethods = {
 
     async savePersonLocations(this: any, personDocId: string, locations: ContactLocations): Promise<void> {
         const normalized = normalizeContactLocations(locations);
+        // 写 IAL 前先留旧值快照：缺管理哈希的老用户档案可据此平滑升级并补指纹。
+        const oldLocations = await this.loadPersonLocations(personDocId).catch(() => ({} as ContactLocations));
+        let approvedProfileSnapshot: ContactSummary | undefined;
+        try {
+            if (this.settings) {
+                const oldRoster = await getRoster(this.settings);
+                const oldPerson = oldRoster.find((p: ContactSummary) => p.docId === personDocId);
+                if (oldPerson) approvedProfileSnapshot = { ...oldPerson, locations: oldLocations };
+            }
+        } catch { /* ignore */ }
         const serialized = serializeContactLocationsAttr(normalized);
         await setBlockAttrs(personDocId, {
             [LOCATIONS_ATTR]: serialized,
@@ -754,7 +784,7 @@ export const contactFacadeMethods = {
                 const roster = await getRoster(this.settings);
                 const person = roster.find((p) => p.docId === personDocId);
                 if (person) {
-                    await syncPersonProfileDocSection({ ...person, locations: normalized }, { plugin: this });
+                    await syncPersonProfileDocSection({ ...person, locations: normalized }, { plugin: this, approvedSnapshot: approvedProfileSnapshot });
                 }
             }
         } catch (err) {

@@ -80,7 +80,7 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     loadPersonLightweightOrgs?(personDocId: string): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
     savePersonLightweightOrgs?(personDocId: string, items: readonly import("./domain/lightweight-org").LightweightAffiliation[]): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
     upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("./services/lightweight-org").UpgradeLightweightOrgResult>;
-    syncPersonDocument?(person: ContactSummary): Promise<void>;
+    syncPersonDocument?(person: ContactSummary, options?: { forceAdoptHash?: boolean }): Promise<void>;
     schedulePersonDocumentSync?(personDocId: string, delayMs?: number): void;
     backfillDataSovereignty?(options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }>;
     /** 老数据一键迁入「一人一档」思源文档（Dry-Run 预检 / 分批幂等执行 / 30 天备份回滚） */

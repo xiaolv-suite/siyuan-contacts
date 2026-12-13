@@ -86,8 +86,16 @@ export async function inspectWorkspace(notebookName: string): Promise<WorkspaceS
     const name = notebookName.trim();
     const titleError = validateDocumentTitle(notebookName);
     if (titleError) throw new Error(titleError);
-    const notebooks = (await listNotebooks()).filter((notebook) => notebook.name === name);
-    if (notebooks.length === 0) return { ...EMPTY_SNAPSHOT };
+    const matchingNotebooks = (await listNotebooks()).filter((notebook) => notebook.name === name);
+    if (matchingNotebooks.length === 0) return { ...EMPTY_SNAPSHOT };
+    const notebooks = matchingNotebooks.filter((notebook) => !isEncryptedNotebookBlocked(notebook));
+    if (notebooks.length === 0) {
+        const encrypted = matchingNotebooks[0];
+        throw new EncryptedNotebookError(
+            encrypted.name,
+            formatEncryptedNotebookBlocked(encrypted.name, { action: "初始化人脉数据库与人物文档" }),
+        );
+    }
 
     // 2026-11-21 走查修复：加密笔记本在重启后处于 closed=true（密码未输入则锁定），内核不索引
     // 其块到 SQL → querySql 返回空 → 插件误判"笔记本为空"而重建设施或报错。自动打开并轮询就绪。
@@ -494,6 +502,16 @@ export async function initializeWorkspace(
     const name = options.notebookName.trim();
     const titleError = validateDocumentTitle(options.notebookName);
     if (titleError) throw new Error(titleError);
+
+    // 加密本必须在 openNotebook 之前拦截：locked/unlocked 加密本一律拒绝初始化写入。
+    const sameNameNotebooks = (await listNotebooks()).filter((notebook) => notebook.name === name);
+    const encryptedNotebook = sameNameNotebooks.find((notebook) => isEncryptedNotebookBlocked(notebook));
+    if (encryptedNotebook) {
+        throw new EncryptedNotebookError(
+            encryptedNotebook.name,
+            formatEncryptedNotebookBlocked(encryptedNotebook.name, { action: "初始化人脉数据库与人物文档" }),
+        );
+    }
 
     const snapshot = await inspectWorkspace(name);
 

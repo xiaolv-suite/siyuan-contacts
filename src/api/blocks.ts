@@ -365,7 +365,7 @@ export function markedBlockContent(markdown: string, attrName?: string): string 
 }
 
 /** 插件受控注释（单键/多键、原始与 Lute 转义形态）；仅用于回读比较，不改变落盘正文。 */
-const MANAGED_COMMENT_RE = /(?:&lt;|\\<|<)\s*!--\s*(?:id|chk|stage|kind|self|ts|until)\s*:[\s\S]*?--\s*(?:&gt;|\\>|>)/gi;
+const MANAGED_COMMENT_RE = /(?:&lt;|\\<|<)\s*!--\s*(?:id|chk|stage|kind|self|ts|until)\s*:[^\n]*?--\s*(?:&gt;|\\>|>)/gi;
 
 /** 规范化 SiYuan Lute 落盘时会自动调整的纯版式差异（标题后空行、标签尾#、自动链接、转义符号、插件受控注释与空白），不吞掉正文实际改动。 */
 export function normalizeLuteComparableMarkdown(markdown: string): string {

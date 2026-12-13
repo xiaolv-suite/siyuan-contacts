@@ -172,6 +172,9 @@ export {
 export class RelatedProjectionUnknownError extends Error {}
 
 /** 全量同步收尾批量核对重复标记时覆盖的受控区块属性。 */
+/** 手动“同步到文档”时对该文档开启一次显式的人工确认采用（仅非破坏写入生效）。 */
+const forceAdoptDocs = new Set<string>();
+
 const MANAGED_SECTION_ATTRS: readonly string[] = [
     PROFILE_SECTION_ATTR,
     CHANNELS_SECTION_ATTR,
@@ -244,9 +247,10 @@ async function writeManagedSectionGuarded(
     sectionLabel: string,
     markdown: string,
     existing: Array<{ id: string; markdown: string }>,
-    options: { approvedExistingHash?: string } = {},
+    options: { approvedExistingHash?: string; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
+    const forceAdopt = options.forceAdoptHash === true || forceAdoptDocs.has(docId);
     const destructive = markdown === "" || existing.length > 1;
     // 清空或去重前必须逐块核验管理哈希：缺哈希/内容不匹配一律 fail-closed，保留正文并提示人工核对。
     if (destructive && existing.length > 0) {
@@ -280,7 +284,7 @@ async function writeManagedSectionGuarded(
         // 跨端缺失 managed-section-hashes.json 时不能因此放行覆写：实际内容既不是上次托管
         // 指纹、也不是本次预期内容时一律 fail-closed，提示人工核对。
         if (!recordedHash) {
-            if (actualHash !== nextHash && actualHash !== options.approvedExistingHash) {
+            if (actualHash !== nextHash && actualHash !== options.approvedExistingHash && !forceAdopt) {
                 throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel, "unverifiable"));
             }
         } else if (actualHash !== recordedHash && actualHash !== nextHash) {
@@ -311,7 +315,7 @@ function notifyManagedSectionBlocked(error: ManagedSectionUserEditError): Manage
 
 export async function syncPersonProfileDocSectionUnlocked(
     person: ContactSummary,
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string; approvedSnapshot?: ContactSummary; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!person.docId) return;
     const existing = await readMarkedBlocks(person.docId, PROFILE_SECTION_ATTR);
@@ -340,6 +344,12 @@ export async function syncPersonProfileDocSectionUnlocked(
         } catch {}
     }
     const markdown = profileSectionMarkdown(personForProfile, details);
+    const approvedProfileSnapshot = options.approvedSnapshot
+        ? { ...options.approvedSnapshot, profile: options.approvedSnapshot.profile ?? personForProfile.profile }
+        : undefined;
+    const approvedExistingHash = approvedProfileSnapshot
+        ? computeManagedSectionHash(profileSectionMarkdown(approvedProfileSnapshot, details))
+        : options.legacyApprovedHash;
     // profile 读取失败时不得用缺省投影抹掉既有组织/称谓行；保留原文，等待下一次成功读取。
     if (personForProfile.profile === undefined && existing.length === 1
         && /(\*\*工作单位\*\*|\*\*学校\*\*|\*\*家庭\*\*|\*\*我的关系\*\*)/.test(existing[0].markdown)) {
@@ -350,7 +360,8 @@ export async function syncPersonProfileDocSectionUnlocked(
     try {
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(options.plugin, person.docId, PROFILE_SECTION_ATTR, "基本资料档案", markdown, existing, {
-            approvedExistingHash: options.legacyApprovedHash,
+            approvedExistingHash,
+            forceAdoptHash: options.forceAdoptHash,
         });
     } catch (err) {
         if (options.strict) throw err;
@@ -361,16 +372,24 @@ export async function syncPersonProfileDocSectionUnlocked(
 /** 同步某人物文档的正文基本资料档案区块（真实落盘到思源笔记正文，受 withDocLock 保护） */
 export async function syncPersonProfileDocSection(
     person: ContactSummary,
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string; approvedSnapshot?: ContactSummary; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!person.docId) return;
     return withDocLock(person.docId, () => syncPersonProfileDocSectionUnlocked(person, options));
 }
 
+function sameChannelSet(left: readonly ContactChannel[], right: readonly ContactChannel[]): boolean {
+    if (left.length !== right.length) return false;
+    const key = (channel: ContactChannel) => [
+        channel.id, channel.type, channel.label.trim(), channel.value.trim(), channel.isPrimary ? "1" : "0",
+    ].join("\u0001");
+    return left.map(key).sort().join("\u0000") === right.map(key).sort().join("\u0000");
+}
+
 export async function syncChannelsDocSectionUnlocked(
     personDocId: string,
     channels: readonly ContactChannel[],
-    options: { strict?: boolean; plugin?: Plugin } = {},
+    options: { strict?: boolean; plugin?: Plugin; approvedExistingHash?: string; legacyChannels?: readonly ContactChannel[]; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
     const existing = await readMarkedBlocks(personDocId, CHANNELS_SECTION_ATTR);
@@ -380,8 +399,26 @@ export async function syncChannelsDocSectionUnlocked(
     // 用户看到 `<!-- id:... -->`。即使规范化比较认为正文等价，也必须借同步机会清理旧标记。
     const hasLegacyVisibleIdComments = existing.some((block) => /<!--\s*id:[a-zA-Z0-9_-]+\s*-->/i.test(block.markdown));
     if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown) && !hasLegacyVisibleIdComments) return;
+    // 旧模板指纹：能从旧区块无损解析并重渲染为同一正文，说明是机器生成而非手改，可安全升级。
+    let approvedExistingHash = options.approvedExistingHash;
+    if (existing.length === 1) {
+        const parsed = parseChannelsSectionMarkdown(contentWithoutIal(existing[0].markdown));
+        if (parsed.length > 0) {
+            // 旧 IAL 值语义相等且能无损失重渲染，才认定是未手改的机器区块；任一不满足都保持 fail-closed。
+            if (options.legacyChannels
+                && sameChannelSet(parsed, options.legacyChannels)
+                && isSameSectionContent(existing[0].markdown, channelsSectionMarkdown(parsed))) {
+                approvedExistingHash = computeManagedSectionHash(existing[0].markdown);
+            } else if (!approvedExistingHash && isSameSectionContent(existing[0].markdown, channelsSectionMarkdown(parsed))) {
+                approvedExistingHash = computeManagedSectionHash(existing[0].markdown);
+            }
+        }
+    }
     try {
-        await writeManagedSectionGuarded(options.plugin, personDocId, CHANNELS_SECTION_ATTR, "多维通讯方式", markdown, existing);
+        await writeManagedSectionGuarded(options.plugin, personDocId, CHANNELS_SECTION_ATTR, "多维通讯方式", markdown, existing, {
+            approvedExistingHash,
+            forceAdoptHash: options.forceAdoptHash,
+        });
     } catch (err) {
         if (options.strict) throw err;
         console.warn("[LvContacts] 通讯条目同步到正文未完成", err);
@@ -392,7 +429,7 @@ export async function syncChannelsDocSectionUnlocked(
 export async function syncChannelsDocSection(
     personDocId: string,
     channels: readonly ContactChannel[],
-    options: { strict?: boolean; plugin?: Plugin } = {},
+    options: { strict?: boolean; plugin?: Plugin; approvedExistingHash?: string; legacyChannels?: readonly ContactChannel[]; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncChannelsDocSectionUnlocked(personDocId, channels, options));
@@ -1176,7 +1213,7 @@ export async function loadPersonRegistryDualRead(plugin: Plugin, personDocId: st
 export async function syncLightweightOrgsDocSectionUnlocked(
     personDocId: string,
     items: readonly LightweightAffiliation[],
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; approvedExistingHash?: string; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
     try {
@@ -1185,7 +1222,10 @@ export async function syncLightweightOrgsDocSectionUnlocked(
         if (existing.length === 0 && !markdown) return;
         if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
         await options.onIntent?.(markdown);
-        await writeManagedSectionGuarded(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, "轻量单位与职务", markdown, existing);
+        await writeManagedSectionGuarded(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, "轻量单位与职务", markdown, existing, {
+            approvedExistingHash: options.approvedExistingHash,
+            forceAdoptHash: options.forceAdoptHash,
+        });
     } catch (err) {
         if (options.strict) throw err;
         console.warn("[LvContacts] 轻量单位与职务同步到正文未完成", err);
@@ -1195,7 +1235,7 @@ export async function syncLightweightOrgsDocSectionUnlocked(
 export async function syncLightweightOrgsDocSection(
     personDocId: string,
     items: readonly LightweightAffiliation[],
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; approvedExistingHash?: string; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
     return withDocLock(personDocId, () => syncLightweightOrgsDocSectionUnlocked(personDocId, items, options));
@@ -1249,11 +1289,20 @@ export async function syncPersonFieldsDocSection(personDocId: string, options: {
 export async function syncFullPersonDocument(
     plugin: Plugin,
     person: ContactSummary,
-    options: { skipProfile?: boolean } = {},
+    options: {
+        skipProfile?: boolean;
+        approvedProfileSnapshot?: ContactSummary;
+        approvedChannelsHash?: string;
+        legacyChannels?: readonly ContactChannel[];
+        approvedLightweightOrgsHash?: string;
+        forceAdoptHash?: boolean;
+    } = {},
 ): Promise<void> {
     if (!person.docId) return;
 
     await withDocLock(person.docId, async () => {
+        if (options.forceAdoptHash) forceAdoptDocs.add(person.docId);
+        try {
         const safeRun = async (task: () => Promise<unknown>) => {
             try {
                 await task();
@@ -1271,10 +1320,21 @@ export async function syncFullPersonDocument(
         // 调用方未提供 profile 时，不得用缺省投影抹掉「工作单位/学校/家庭/我的关系」等行。
         const skipProfile = options.skipProfile ?? !person.profile;
         if (!skipProfile) {
-            tasks.push(() => syncPersonProfileDocSectionUnlocked(person, { strict: true, plugin }));
+            tasks.push(() => syncPersonProfileDocSectionUnlocked(person, {
+                strict: true,
+                plugin,
+                approvedSnapshot: options.approvedProfileSnapshot,
+                forceAdoptHash: options.forceAdoptHash,
+            }));
         }
         tasks.push(
-            () => syncChannelsDocSectionUnlocked(person.docId, person.channels || [], { strict: true, plugin }),
+            () => syncChannelsDocSectionUnlocked(person.docId, person.channels || [], {
+                strict: true,
+                plugin,
+                approvedExistingHash: options.approvedChannelsHash,
+                legacyChannels: options.legacyChannels,
+                forceAdoptHash: options.forceAdoptHash,
+            }),
             () => syncInteractionDocSectionUnlocked(plugin, person.docId, { strict: true }),
             () => syncFollowUpsDocSectionUnlocked(plugin, person.docId).catch((e) => console.warn("[LvContacts] 原生跟进同步未完成:", e)),
             () => syncPersonFieldsDocSection(person.docId, { strict: true }),
@@ -1293,7 +1353,12 @@ export async function syncFullPersonDocument(
             () => syncRelationshipLabelsDocSectionUnlocked(plugin, person.docId, { strict: true }),
             () => syncReminderDismissalsDocSectionUnlocked(plugin, person.docId, { strict: true }),
             () => syncRegistryDocSectionUnlocked(plugin, person.docId, { strict: true }),
-            () => syncLightweightOrgsDocSectionUnlocked(person.docId, person.lightweightOrgs || [], { strict: true, plugin }),
+            () => syncLightweightOrgsDocSectionUnlocked(person.docId, person.lightweightOrgs || [], {
+                strict: true,
+                plugin,
+                approvedExistingHash: options.approvedLightweightOrgsHash,
+                forceAdoptHash: options.forceAdoptHash,
+            }),
         );
         for (const task of tasks) {
             await safeRun(task);
@@ -1304,6 +1369,9 @@ export async function syncFullPersonDocument(
         if (duplicates.length > 0) {
             const first = duplicates[0];
             throw new DuplicateMarkedBlockError(person.docId, first.attrName, first.blockIds);
+        }
+        } finally {
+            forceAdoptDocs.delete(person.docId);
         }
     });
 }

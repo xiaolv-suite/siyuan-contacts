@@ -15,7 +15,7 @@ import type { ContactsSettings } from "../domain/model.ts";
 import type { ContactSummary } from "../domain/person.ts";
 import { getRoster } from "./roster.ts";
 import { enrichContactProfiles } from "./people-profiles.ts";
-import { documentExists } from "../api/blocks.ts";
+import { documentExists, DuplicateMarkedBlockError } from "../api/blocks.ts";
 import { syncFullPersonDocument } from "./doc-section.ts";
 
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -40,12 +40,21 @@ const typingBindings = new WeakMap<HTMLElement, { docId: string; handler: EventL
 
 /** 挂接 Protyle 输入事件：真正的“正在打字”信号，避免把 markDocumentActiveTyping 做成死代码。 */
 export function bindDocMirrorTypingListeners(docId: string, element: HTMLElement | null | undefined): void {
-    if (!docId || !element || typingBindings.has(element)) return;
-    const handler: EventListener = () => markDocumentActiveTyping(docId);
-    for (const eventName of ["input", "compositionstart", "paste", "drop"]) {
-        element.addEventListener(eventName, handler, true);
+    if (!docId || !element) return;
+    const existing = typingBindings.get(element);
+    if (existing) {
+        // Protyle 容器会复用：同一 element 切换文档时必须更新归属，不能锁死首个 docId。
+        existing.docId = docId;
+        return;
     }
-    typingBindings.set(element, { docId, handler });
+    const binding: { docId: string; handler: EventListener } = {
+        docId,
+        handler: () => markDocumentActiveTyping(binding.docId),
+    };
+    for (const eventName of ["input", "compositionstart", "paste", "drop"]) {
+        element.addEventListener(eventName, binding.handler, true);
+    }
+    typingBindings.set(element, binding);
 }
 
 /** 卸载 Protyle 输入监听（destroy-protyle 时调用）。 */
@@ -146,6 +155,11 @@ export async function runPersonDocMirror(plugin: Plugin, personDocId: string, at
             await syncFullPersonDocument(plugin, enriched ?? person, { skipProfile: !enriched?.profile });
             return true;
         } catch (err) {
+            if (err instanceof DuplicateMarkedBlockError) {
+                // 重复标记是文档结构问题，重试只会重复失败；直接止损，等人工保留唯一规范块。
+                console.warn(`[LvContacts] 后台自动同步检测到重复标记区块，已停止重试 (${personDocId}): ${err.message}`);
+                return false;
+            }
             if (attempt < MAX_MIRROR_ATTEMPTS) {
                 console.warn(`[LvContacts] 后台自动同步人物文档未完成，安排第 ${attempt + 1} 次补偿重试 (${personDocId}):`, err);
                 scheduleRetry(plugin, personDocId, attempt + 1);
