@@ -315,6 +315,7 @@
     flex-direction: column;
     gap: var(--lvct-sp-3);
     max-height: min(70vh, 520px);
+    max-height: min(70dvh, 520px);
     padding: var(--lvct-sp-3) var(--lvct-sp-4) calc(var(--lvct-sp-4) + env(safe-area-inset-bottom));
     box-sizing: border-box;
     background: var(--lvct-bg-elevated);
@@ -1274,6 +1275,7 @@ body[data-theme-mode="dark"] .lvct-seg,
     min-width: 220px;
     max-width: calc(100vw - 32px);
     max-height: min(340px, calc(100vh - 120px));
+    max-height: min(340px, calc(100dvh - 120px));
     overflow-y: auto;
     padding: 6px;
     border: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 85%, transparent);
@@ -1362,6 +1364,7 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
 .lvct-people__moremenu--wide {
     width: min(340px, calc(100vw - 24px));
     max-height: min(460px, calc(100vh - 96px));
+    max-height: min(460px, calc(100dvh - 96px));
     padding: 10px;
     gap: 8px;
 }
@@ -4549,6 +4552,7 @@ body[data-theme-mode="dark"] .lvct-dialog-mask,
     box-shadow: var(--lvct-shadow-3);
     width: min(var(--lvct-dialog-w), 92vw);
     max-height: min(86vh, 760px);
+    max-height: min(86dvh, 760px);
     overflow: hidden;
     padding: 0;
     box-sizing: border-box;
@@ -4563,8 +4567,10 @@ body[data-theme-mode="dark"] .lvct-dialog-mask,
 .lvct-dialog-panel--maximized {
     width: calc(100vw - 24px) !important;
     height: calc(100vh - 24px) !important;
+    height: calc(100dvh - 24px) !important;
     max-width: calc(100vw - 24px) !important;
     max-height: calc(100vh - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
     border-radius: 14px;
 }
 
@@ -4617,13 +4623,16 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
 .lvct-dialog-panel--wide {
     width: min(var(--lvct-dialog-w-wide), 94vw);
     max-height: min(86vh, 760px);
+    max-height: min(86dvh, 760px);
 }
 
 .lvct-dialog-panel--detail {
     width: min(960px, 92vw);
     height: min(820px, 88vh);
+    height: min(820px, 88dvh);
     max-width: calc(100vw - 24px);
     max-height: min(92vh, 960px);
+    max-height: min(92dvh, 960px);
 
     > .lvct-dialog-panel__body {
         padding: 0;
@@ -7376,6 +7385,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     min-width: 220px;
     max-width: min(340px, calc(100vw - 16px));
     max-height: min(360px, calc(100vh - 24px));
+    max-height: min(360px, calc(100dvh - 24px));
     padding: 8px 10px;
     box-sizing: border-box;
     background: var(--lvct-bg-elevated);
@@ -8045,6 +8055,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     min-width: 196px;
     max-width: calc(100vw - 24px);
     max-height: min(65vh, 380px);
+    max-height: min(65dvh, 380px);
     overflow-y: auto;
     box-sizing: border-box;
     padding: 8px;
@@ -8405,6 +8416,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
 .lvct-import__list {
     max-height: 46vh;
+    max-height: 46dvh;
     overflow: auto;
     border: 1px solid var(--lvct-border-subtle);
     border-radius: var(--lvct-r-lg);
@@ -10298,6 +10310,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     flex-direction: column;
     gap: var(--lvct-sp-3);
     max-height: min(78vh, 900px);
+    max-height: min(78dvh, 900px);
     overflow: auto;
     padding: var(--lvct-sp-1);
 
@@ -10542,15 +10555,18 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     .lvct-dialog-panel--org-manager {
         width: min(900px, 96vw);
         max-height: min(92vh, 900px);
+        max-height: min(92dvh, 900px);
     }
 
     .lvct-dialog-panel--org-profile-editor {
         width: min(920px, 96vw);
         max-height: min(92vh, 960px);
+        max-height: min(92dvh, 960px);
     }
 
     .lvct-org-profile-editor {
         max-height: min(82vh, 960px);
+        max-height: min(82dvh, 960px);
     }
 }
 
@@ -13045,6 +13061,7 @@ button.lvct-people__privacy-reveal:hover {
         flex-direction: column;
         gap: 8px;
         max-height: 52vh;
+        max-height: 52dvh;
         overflow-y: auto;
         padding-right: 4px;
     }
@@ -14367,6 +14384,7 @@ button.lvct-people__privacy-reveal:hover {
     flex-direction: column;
     max-width: 90vw;
     max-height: 90vh;
+    max-height: 90dvh;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 70%, transparent);
 }
@@ -14402,6 +14420,7 @@ button.lvct-people__privacy-reveal:hover {
 .lvct-card-viewer-img {
     max-width: 100%;
     max-height: 75vh;
+    max-height: 75dvh;
     object-fit: contain;
     border-radius: 8px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
@@ -15930,6 +15949,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     .b3-dialog__container:not(.lvct-fullscreen):not(.lvct-mobile-dialog) {
         max-width: calc(100vw - 20px) !important;
         max-height: min(86vh, 760px) !important;
+        max-height: min(86dvh, 760px) !important;
         display: flex !important;
         flex-direction: column !important;
         overflow: hidden !important;
@@ -18230,6 +18250,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     flex-direction: column;
     gap: 6px;
     max-height: 56vh;
+    max-height: 56dvh;
     overflow-y: auto;
 }
 
@@ -19719,6 +19740,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
 .lvct-org-combo__list {
     max-height: min(260px, 40vh);
+    max-height: min(260px, 40dvh);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -20324,4 +20346,82 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 @media (max-width: 370px) {
     .lvct-occ-dialog__people-grid { grid-template-columns: 1fr; }
+}
+
+/* ========================================================================= */
+/* OPT-11a (doc#161 v3): 移动端主触控目标补足 44×44。                        */
+/* 仅作用于窄屏 / 粗指针，桌面鼠标环境保持原尺寸。                           */
+/* ========================================================================= */
+@media (max-width: 640px), (pointer: coarse) {
+    .lvct-people__mobile-bar .lvct-people__mobile-search,
+    .lvct-people__mobile-bar .lvct-people__mobile-filter-btn,
+    .lvct-people__mobile-bar .lvct-people__mobile-create-btn,
+    .lvct-people__narrow-filter-btn,
+    .lvct-people__occasions-btn {
+        min-height: 44px;
+        height: 44px;
+    }
+
+    .lvct-people__list-context .lvct-people__actions .b3-button {
+        min-height: 44px !important;
+        height: 44px;
+    }
+
+    .lvct-detail__quick-bar .lvct-detail__quick-group .b3-button,
+    .lvct-detail__quick-bar .lvct-detail__more-tools > summary.b3-button {
+        min-height: 44px;
+        height: 44px;
+    }
+
+    .lvct-people__batchbar > .b3-button {
+        min-height: 44px !important;
+        height: 44px;
+    }
+
+    .lvct-dash__actions-tools .lvct-dash__head-action {
+        min-height: 44px !important;
+        height: 44px !important;
+    }
+
+    .lvct-workbench__header-actions .b3-button {
+        min-height: 44px !important;
+        height: 44px;
+    }
+
+    .lvct-person-card__open-doc,
+    .lvct-people__open-doc {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .lvct-detail__copy-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .lvct-graph__fab-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        max-width: none;
+    }
+
+    .lvct-offline-map__pill,
+    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
+        height: 44px;
+        min-height: 44px;
+        max-height: 44px;
+        line-height: 42px;
+    }
+
+    .lvct-icebreaker-card__copy-opener {
+        min-height: 44px;
+    }
+
+    .lvct-detail__tabs button {
+        min-height: 44px;
+    }
 }

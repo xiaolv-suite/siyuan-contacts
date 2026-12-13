@@ -285,6 +285,7 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        max-height: 80dvh;
         min-width: 0;
         @media (max-width: 640px) {
             flex: 1;
@@ -414,6 +415,7 @@
         overflow-y: auto;
         padding-right: 4px;
         max-height: 58vh;
+        max-height: 58dvh;
         @media (max-width: 640px) {
             flex: 1;
             min-height: 0;

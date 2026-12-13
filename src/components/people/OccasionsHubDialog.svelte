@@ -360,6 +360,7 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        max-height: 80dvh;
         min-width: 0;
         @media (max-width: 640px) {
             flex: 1;
@@ -485,6 +486,7 @@
         padding-right: 4px;
         min-height: 240px;
         max-height: 58vh;
+        max-height: 58dvh;
         @media (max-width: 640px) {
             flex: 1;
             min-height: 0;

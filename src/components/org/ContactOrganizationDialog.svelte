@@ -83,6 +83,7 @@
     .lvct-contact-organization-dialog {
         box-sizing: border-box;
         max-height: 82vh;
+        max-height: 82dvh;
         overflow-y: auto;
         padding: 18px 20px;
         background: var(--lvct-bg-surface, #ffffff);

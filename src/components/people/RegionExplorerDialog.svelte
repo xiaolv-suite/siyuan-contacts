@@ -622,6 +622,7 @@
         flex-direction: column;
         height: 600px;
         max-height: 80vh;
+        max-height: 80dvh;
         gap: 12px;
         color: var(--lvct-text-1);
         outline: none;

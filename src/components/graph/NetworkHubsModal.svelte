@@ -235,6 +235,7 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        max-height: 80dvh;
     }
 
     .hubs-metrics-bar {

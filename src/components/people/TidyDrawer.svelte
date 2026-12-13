@@ -254,6 +254,7 @@
         min-width: min(100%, 340px);
         max-width: 680px;
         max-height: 80vh;
+        max-height: 80dvh;
     }
 
     .tidy-header-bar {
@@ -296,6 +297,7 @@
         gap: 8px;
         min-height: 220px;
         max-height: 55vh;
+        max-height: 55dvh;
         padding-right: 4px;
     }
 

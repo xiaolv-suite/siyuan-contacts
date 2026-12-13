@@ -287,6 +287,7 @@
         flex-direction: column;
         gap: 12px;
         max-height: 80vh;
+        max-height: 80dvh;
         min-width: 0;
         @media (max-width: 640px) {
             flex: 1;
