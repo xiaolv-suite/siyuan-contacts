@@ -19,6 +19,9 @@ import { bindOrgMembershipStorage } from "./data/org-membership";
 import { bindPeopleProfileStorage } from "./services/people-profiles";
 import { bindContactAliasStorage } from "./services/contact-aliases";
 import { readSettingsState } from "./services/init";
+import { registerDoctorBudgetFacts, registerDoctorChecks } from "./libs/lv-en-wire";
+import { contactEncryptedNotebooks } from "./services/encrypted-notebook";
+import { CADENCE_TIERS } from "./domain/cadence";
 import { configureCloseGuardI18n } from "./components/close-guard";
 import { probeSettingsAnchor } from "./services/settings-health";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
@@ -136,6 +139,61 @@ export default class LvContactsPlugin extends Plugin {
         return this.lifecycleToken === token && token.isAlive();
     }
 
+    /** EN-wire Wave 1b：只读 Doctor 探针 + 预算事实，不改动任何业务数据。 */
+    private registerEnwireDoctor(settings: ContactsSettings): void {
+        const statusOf = (ok: boolean, skipped = false): "ok" | "fail" | "skipped" => (skipped ? "skipped" : ok ? "ok" : "fail");
+        registerDoctorChecks([
+            {
+                id: "contacts-greeting-scope",
+                title: "待问候口径",
+                run: () => ({
+                    id: "contacts-greeting-scope", title: "待问候口径",
+                    status: Number.isInteger(this.followupDueCount) && this.followupDueCount >= 0 ? "ok" : "warn",
+                    summary: `待问候/跟进 ${this.followupDueCount} 人 · 逾期≥14 天或从未联系计入`,
+                    details: [`周期档位：${CADENCE_TIERS.map((tier) => `${tier.key}=${tier.days}天`).join("、")}`],
+                    safeForExport: true,
+                }),
+            },
+            {
+                id: "contacts-encrypted-target",
+                title: "加密本写入目标",
+                run: () => {
+                    const cached = contactEncryptedNotebooks.encryptedNotebookIDs();
+                    const hit = cached.includes(settings.notebookId);
+                    return {
+                        id: "contacts-encrypted-target", title: "加密本写入目标",
+                        status: statusOf(!hit, cached.length === 0),
+                        summary: cached.length === 0 ? "加密本缓存未加载，暂无法判定" : hit ? "写入目标指向加密本" : "写入目标不是加密本",
+                        details: [`已缓存加密本：${cached.length} 个`],
+                        safeForExport: true,
+                    };
+                },
+            },
+            {
+                id: "contacts-graph-chunk",
+                title: "图谱分包",
+                run: () => {
+                    const loaded = Boolean((window as any).__lvChunks?.["relation-graph"]);
+                    return {
+                        id: "contacts-graph-chunk", title: "图谱分包",
+                        status: loaded ? "ok" : "skipped",
+                        summary: loaded ? "关系图谱分包已装载" : "关系图谱分包未装载（按需懒加载）",
+                        safeForExport: true,
+                    };
+                },
+            },
+        ]);
+        const entry = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+            .find((item) => item.name.includes("/plugins/siyuan-contacts/") && item.name.endsWith("index.js"));
+        const gzipBytes = Number(entry?.encodedBodySize || entry?.transferSize || 0);
+        if (gzipBytes > 0) {
+            // 与 bundle-budget.json 同源（发布脚本会校验 dist 体积；此处仅供 Doctor 展示余量）。
+            const hardMaxBytes = 760000;
+            const ratchetBytes = Math.floor(686751 * 1.02);
+            registerDoctorBudgetFacts([{ name: "siyuan-contacts/index.js", gzipBytes, hardMaxBytes, ratchetBytes }]);
+        }
+    }
+
     async onload() {
         safePerfMark("lvct-onload-start");
         this.disposeLifecycle();
@@ -190,6 +248,7 @@ export default class LvContactsPlugin extends Plugin {
         await this.reloadWorkspaceState();
         if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive || preferencesEpoch !== this.preferencesEpoch) return;
         if (this.settings && this.workspaceState.kind === "ready") {
+            this.registerEnwireDoctor(this.settings);
             this.onWorkspaceReadyRefreshed();
             const cancelAutoHeal = scheduleIdleDataSovereigntyAutoHeal(this, this.settings, 180_000);
             lifecycleToken.onDispose(cancelAutoHeal);

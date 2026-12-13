@@ -23,7 +23,8 @@ import { bindDocsAsRows, mapBoundDocIds } from "../api/av.ts";
 import { documentExists, findDocumentByHPath, readDocumentLocation, setBlockAttrs, type DocumentLocation } from "../api/blocks.ts";
 import { createDocWithMd, moveDocs } from "../api/client.ts";
 import { parentDocId, parentDocumentPath, TRASH_ARCHIVE_FOLDER_TITLE, trashArchiveFolderHPath } from "../domain/format.ts";
-import { withDocLock } from "../libs/lv-notice-kit.ts";
+import { lvSnapshotVault, withDocLock } from "../libs/lv-notice-kit.ts";
+import { withPreMigrationSnapshot } from "../libs/lv-en-wire.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { addRelation } from "./relations.ts";
 import { syncFullPersonDocument } from "./doc-section.ts";
@@ -709,7 +710,11 @@ export async function listTrash(plugin: Plugin): Promise<TrashContactEntry[]> {
     return listTrashEntries(plugin);
 }
 
-/** 彻底清空回收站 */
+/** 彻底清空回收站（EN-03：批量不可逆操作前强制快照，失败即阻断） */
 export async function emptyTrash(plugin: Plugin): Promise<void> {
-    await clearTrashBin(plugin);
+    await withPreMigrationSnapshot({
+        host: { runBackupNow: (_pluginId, opts) => lvSnapshotVault.runBackupNow("siyuan-contacts", opts) },
+        pluginId: "siyuan-contacts",
+        reason: "清空回收站",
+    }, () => clearTrashBin(plugin));
 }

@@ -59,6 +59,8 @@ import {
 } from "./org-member-writes";
 import type { OrgProjectionPreview, OrgProjectionRepairResult } from "./org-projections";
 import { previewOrganizationProjections, repairOrganizationProjection } from "./org-projections";
+import { withPreMigrationSnapshot } from "../libs/lv-en-wire";
+import { lvSnapshotVault } from "../libs/lv-notice-kit";
 import { syncOrganizationDocSection } from "./org-dossier";
 import { emitDataChanged } from "../libs/data-events";
 
@@ -317,7 +319,11 @@ export class OrganizationService {
     ): Promise<OrgProjectionRepairResult> {
         if (!this.host.settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.host.lifecycleToken;
-        const result = await repairOrganizationProjection(this.host.plugin, this.host.settings, preview, retryKey);
+        const result = await withPreMigrationSnapshot({
+            host: { runBackupNow: (_pluginId, opts) => lvSnapshotVault.runBackupNow("siyuan-contacts", opts) },
+            pluginId: "siyuan-contacts",
+            reason: "组织成员双链批量修复",
+        }, () => repairOrganizationProjection(this.host.plugin, this.host.settings!, preview, retryKey));
         if (result.status === "applied" || result.status === "unchanged") emitDataChanged({}, token);
         return result;
     }

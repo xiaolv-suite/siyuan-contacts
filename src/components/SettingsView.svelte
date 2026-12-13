@@ -39,6 +39,8 @@ import { isSemanticallyMatchingColumn, fieldSpec } from "../domain/fields.ts";
 import { toLocalDateKey } from "../domain/date-key.ts";
 import { lvEcosystem, lvSnapshotVault, getLvEcosystemToggles } from "../libs/lv-notice-kit";
 import { isLvPluginSharedKeyAllowed } from "../libs/lv-ai-gate";
+import { getWorkspaceWriteBanner } from "../libs/lv-encrypted-notebook";
+import { contactEncryptedNotebooks } from "../services/encrypted-notebook";
 import type { ContactsVaultStatus } from "../services/snapshot-vault";
 import type { InteractionDocRebuildPreview } from "../services/interaction-doc-rebuild";
 import { attachDialogRootClass } from "../shared/modal-host";
@@ -68,6 +70,10 @@ import { attachDialogRootClass } from "../shared/modal-host";
         onOpenDoc?: (docId: string) => void;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
+    const notebookWriteBanner = $derived.by(() => getWorkspaceWriteBanner({
+        notebookName: contactEncryptedNotebooks.encryptedNotebookName(settings.notebookId),
+        action: "联系人文档写入",
+    }));
 
     type SectionId = "general" | "data" | "reminder" | "ai" | "bridge" | "about";
 
@@ -1575,6 +1581,9 @@ const interactionWriteOptions = [
                         <div><b>联系人笔记本</b><small>工作空间的固定数据锚点</small></div>
                         <span class="lvct-settings__status">{settings.notebookName}</span>
                     </div>
+                    {#if notebookWriteBanner.show}
+                        <div class="lvct-settings__inline-hint" role="status">{notebookWriteBanner.text}</div>
+                    {/if}
                     <div class="lvct-settings__row">
                         <div><b>联系人总表</b><small>数据库宿主文档</small></div>
                         <button class="b3-button b3-button--text" onclick={() => facade.openHostDoc()}>打开文档</button>
