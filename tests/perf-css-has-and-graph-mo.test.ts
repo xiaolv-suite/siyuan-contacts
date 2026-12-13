@@ -1,7 +1,7 @@
 /**
  * 全生态性能攻坚（小驴人脉仓）：
  * 1. 彻底清零源码与 dist/index.css 中的 CSS :has() 选择器；
- * 2. RelationGraph 主题 MO 防抖（100ms）+ 单次色板探针（禁止按节点循环 getComputedStyle）；
+ * 2. RelationGraph 主题 MO 同帧生效 + 签名去重与单次色板探针（禁止按节点循环 getComputedStyle）；
  * 3. Ruling 1：SettingsView 移除重复【外观与动效】挂载与冗余 import；
  * 4. modal-host 显式宿主类名与引用计数行为回归验证。
  */
@@ -102,11 +102,12 @@ test("P0 · 显式宿主类名接管原 :has() 弹窗与状态样式，且 modal
     }
 });
 
-test("P2 · RelationGraph 主题 MO 带 100ms 防抖与签名去重，节点渲染不循环调用 getComputedStyle", () => {
+test("P2 · RelationGraph 主题 MO 同帧生效与签名去重，节点渲染不循环调用 getComputedStyle", () => {
     const graphSrc = fs.readFileSync(path.join(SRC, "components", "graph", "RelationGraph.svelte"), "utf8");
-    assert.match(graphSrc, /setTimeout\(updateTheme,\s*100\)/);
-    assert.match(graphSrc, /clearTimeout\(themeTimer\)/);
+    assert.doesNotMatch(graphSrc, /setTimeout\(updateTheme/);
+    assert.doesNotMatch(graphSrc, /themeTimer/);
     assert.match(graphSrc, /readThemeSignature/);
+    assert.match(graphSrc, /lastThemeSignature = nextSignature;[\s\S]{0,200}?updateTheme\(\);/);
     assert.match(graphSrc, /lastPaletteKey/);
     assert.match(graphSrc, /groupColorValue\(node\.data\("group"\),\s*palette\)/);
     assert.match(graphSrc, /groupColorValue\(node\.group,\s*palette\)/);
