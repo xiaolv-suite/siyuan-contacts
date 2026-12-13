@@ -66,13 +66,12 @@ jobs:
             package.zip
             package.zip.sha256
 
-  # 非阻塞门禁：scripts/e2e/ui 的 harness 欠账（152 条断言漂移）由 OPT-07b 修，
-  # 修完前这里可以红，但不影响 workflow 结论；Build / Unit tests / Release gate 仍阻塞。
+  # 阻塞门禁：桌面 scripts/e2e/ui harness 528/528 全绿（OPT-07b 桌面收口），失败即红。
+  # 移动端 4 条设计口径（524/528）独立 step 记录，continue-on-error 不拖垮 job。
   ui-regression:
-    name: Desktop UI regression (non-blocking until OPT-07b)
+    name: Desktop UI regression (blocking) + mobile (non-blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
@@ -92,14 +91,15 @@ jobs:
         with:
           install-dependencies: true
 
-      - name: Desktop UI regression
+      - name: Desktop UI regression (blocking)
         run: pnpm test:ui
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
 
-      # 桌面步骤红了也要跑移动端，保持「欠账进度」可观测。
-      - name: Mobile viewport UI regression
+      # 桌面步骤红了也要跑移动端，保持「设计口径欠账」可观测；失败不拖垮 job。
+      - name: Mobile viewport UI regression (non-blocking)
         if: always()
+        continue-on-error: true
         run: pnpm test:ui:mobile
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
