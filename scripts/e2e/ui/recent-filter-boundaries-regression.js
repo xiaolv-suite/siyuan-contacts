@@ -161,7 +161,10 @@ export async function runRecentFilterBoundariesRegression(context) {
         const component = mountPeople(fixture, settings, state);
         try {
             await activateView(context); await until(() => fixture.textContent.includes("手动名单不依赖互动快照"), "手工名单故障未显示");
-            fixture.querySelector(".lvct-person-card__select").click(); await tick();
+            if (!fixture.querySelector(".lvct-people__batchbar")) {
+                fixture.querySelector(".lvct-person-card__select").click();
+                await tick();
+            }
             assert(!button("批量编辑").disabled, "故障错误地阻止手工明确名单");
             button("批量编辑").click(); await tick(); enterTags(fixture); await tick();
             button("应用到所选联系人", dialog(fixture)).click(); await until(() => !dialog(fixture), "手工名单批量保存未完成");
