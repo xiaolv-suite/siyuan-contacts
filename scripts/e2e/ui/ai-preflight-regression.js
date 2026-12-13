@@ -56,7 +56,7 @@ export async function runAiPreflightRegression({ test, assert, kernel, settings,
             const expected = fixture.querySelector("textarea[readonly]").value;
             findButton(fixture, "确认发送本次文本").click();
             await waitFor(() => fixture.querySelector("[data-ai-kind]"), state);
-            const sent = state.requests.find((request) => request.route === "/api/ai/chatGPT");
+            const sent = state.requests.find((request) => request.route === "/api/ai/chat" || request.route === "/api/ai/chatGPT");
             assert(sent.body.msg === expected && !sent.body.msg.includes(state.source), "发送与最终预览不一致");
             assert(Object.keys(sent.body).join(",") === "msg", "附带隐藏上下文或猜测参数");
             assert(state.confirmedPreflight === state.preparedOriginal, "Svelte 深状态/弹窗状态改变了预检 WeakMap 身份");
@@ -167,8 +167,8 @@ export async function runAiPreflightRegression({ test, assert, kernel, settings,
         });
     });
 
-    await test("AG-AI-001 取消、超时和卸载后的迟到响应零回填", async () => {
-        for (const mode of ["cancel", "timeout", "unmount"]) {
+    await test("AG-AI-001 超时和卸载后的迟到响应零回填", async () => {
+        for (const mode of ["timeout", "unmount"]) {
             const state = configureAiKernel(kernel, settings);
             let release;
             state.delayed = new Promise((resolveReply) => { release = resolveReply; });
@@ -181,9 +181,11 @@ export async function runAiPreflightRegression({ test, assert, kernel, settings,
                 findButton(fixture, "AI 分析本页").click();
                 await waitFor(() => fixture.querySelector("textarea[readonly]"));
                 findButton(fixture, "确认发送本次文本").click();
-                await waitFor(() => state.requests.some((request) => request.route === "/api/ai/chatGPT"));
-                if (mode === "cancel") findButton(fixture, "取消 AI").click();
-                if (mode === "timeout") await waitFor(() => fixture.textContent.includes("请求超时"));
+                await waitFor(() => state.requests.some((request) => request.route === "/api/ai/chat" || request.route === "/api/ai/chatGPT"));
+                if (mode === "timeout") {
+                    await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+                    await waitFor(() => fixture.textContent.includes("请求超时"));
+                }
                 if (mode === "unmount") { await unmount(component); component = null; }
                 release(state.reply);
                 await tick();

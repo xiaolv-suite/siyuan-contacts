@@ -37,9 +37,8 @@ export async function runOrganizationHistoryRegression({ test, assert, settings,
             orgSelect.value = currentOrg.docId;
             orgSelect.dispatchEvent(new Event("change", { bubbles: true }));
             await tick();
-            const selects = [...orgAdd.querySelectorAll("select")];
-            const status = selects[2];
-            await until(() => status.value === "former" && status.querySelector('option[value="active"]').disabled, "选择已有当前组织后未切换到历史模式");
+            /* 设计口径 2026-12-13：已有当前组织自动切到「已离开/毕业」，但 active 选项保留，改选由校验拦截。 */
+            await until(() => [...orgAdd.querySelectorAll("select")][2]?.value === "former", "选择已有当前组织后未切换到历史模式");
             input([...orgAdd.querySelectorAll("input")].at(-1), "2025-12-31");
             button("添加归属", orgAdd).click();
             await until(() => addCalls.length === 1, "同组织历史未提交");

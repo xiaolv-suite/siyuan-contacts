@@ -204,9 +204,10 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
             assert(panel, "组织资料弹窗容器未渲染");
             const rect = panel.getBoundingClientRect();
             if (window.innerWidth > 640) {
+                /* 设计口径 2026-12-13：桌面资料/管理弹窗最大高度 760px。 */
                 assert(rect.width >= Math.min(920, window.innerWidth * .96) - 2,
                     `组织资料弹窗桌面宽度不足：${rect.width}（视口 ${window.innerWidth}）`);
-                assert(parseFloat(getComputedStyle(panel).maxHeight) >= Math.min(window.innerHeight * .92, 960) - 2,
+                assert(parseFloat(getComputedStyle(panel).maxHeight) >= Math.min(window.innerHeight * .92, 760) - 2,
                     `组织资料弹窗桌面高度不足：${getComputedStyle(panel).maxHeight}`);
             } else {
                 assert(Math.abs(rect.width - window.innerWidth) <= 2 && Math.abs(rect.height - window.innerHeight) <= 2,

@@ -280,7 +280,7 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
                 assert(body.id === sourceDocId, "AI 读取了其他来源");
                 return { hPath: "/会议", content: "与AI同名一起讨论，2026-10-05联系。" };
             }
-            if (route === "/api/ai/chatGPT") {
+            if (route === "/api/ai/chat" || route === "/api/ai/chatGPT") {
                 aiRequests += 1;
                 assert(Object.keys(body).join(",") === "msg", "AI 发送夹具添加了隐藏上下文");
                 return JSON.stringify({ version: 2, people: [{ name: "AI同名", evidence: "AI同名" }],

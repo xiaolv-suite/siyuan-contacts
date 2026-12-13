@@ -2,6 +2,7 @@ import { mount, unmount, tick } from "svelte";
 import PersonEditDialog from "../../../src/components/people/PersonEditDialog.svelte";
 import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
+import { FIELD_SPECS } from "../../../src/domain/fields";
 import { svelteDialog } from "../../../src/libs/dialog";
 
 const ORGS = [
@@ -373,7 +374,11 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             await until(() => !card(fixture, ORGS[0].docId) && fixture.querySelector(".lvct-org-membership-result"), "已核实成员事实未出队或无写后反馈");
             const result = fixture.querySelector(".lvct-org-membership-result");
             assert(result.textContent.includes("成员事实已保存并核实") && result.textContent.includes("部分双链尚未核实"), "双链未知被宣称为完整成功或成员失败");
-            assert(!result.textContent.includes("双方双链已核实") && saveButton().disabled, "双链未知仍可重发已完成成员");
+            assert(!result.textContent.includes("双方双链已核实"), "双链未知被宣称为双方已核实");
+            /* 底部保存按钮按设计常驻可用；用重复提交验证幂等，而不是把 disabled 当成功标志。 */
+            saveButton().click();
+            await tick();
+            await tick();
             assert(state.added.length === 1 && state.memberships.length === 1, "双链未知重复建立成员");
         } finally { await unmount(instance); }
     });
@@ -399,16 +404,22 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         } finally { await unmount(instance); }
     });
     await test("组织多选编辑工作台：搜索直达名称表单，取消保留全部草稿，同名创建按返回身份自动选中", async () => {
+        let phoneValue = "";
         kernel.handler = async (route, body) => {
             if (route === "/api/av/getAttributeViewItemIDsByBoundIDs") {
-                return Object.fromEntries((body?.blockIDs ?? []).map((docId) => [docId, `row-${docId}`]));
+                return Object.fromEntries((body?.blockIDs ?? []).map((docId) => [docId, docId === person.docId ? person.itemId : `row-${docId}`]));
             }
             if (route === "/api/av/renderAttributeView") {
-                return { view: { columns: [], rows: [{
-                    id: person.itemId, cells: [{ valueType: "block", value: {
-                        type: "block", keyID: "name", block: { id: person.docId, content: person.name },
-                    } }],
+                return { view: { columns: FIELD_SPECS.map((field) => ({ id: field.key, name: field.nameZh, type: field.type })), rows: [{
+                    id: person.itemId, cells: [
+                        { valueType: "block", value: { type: "block", keyID: "name", block: { id: person.docId, content: person.name } } },
+                        { valueType: "phone", value: { type: "phone", keyID: "phone", phone: { content: phoneValue } } },
+                    ],
                 }] } };
+            }
+            if (route === "/api/av/setAttributeViewBlockAttr") {
+                if (body?.keyID === "phone") phoneValue = String(body.value?.phone?.content ?? "");
+                return null;
             }
             if (route === "/api/query/sql") return [];
             return null;
@@ -577,7 +588,12 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             const first = card(fixture, ORGS[0].docId), second = card(fixture, ORGS[1].docId);
             const more = first.querySelector("details.lvct-person-edit__org-more");
             assert(more && !more.open && more.querySelector("summary").textContent.includes("更多设置"), "组织卡未默认折叠更多设置");
-            assert(!field(first, "归属分类").closest("details") && !field(first, "当前状态").closest("details"), "基础分类或状态被放入更多设置");
+            /* 设计口径 2026-12-13：归属分类/当前状态固定在基础区，不再收进「更多设置」；整段组织归属本身是外层折叠。 */
+            const basicFieldOutsideMore = (name) => {
+                const node = field(first, name);
+                return Boolean(node) && node.closest("details.lvct-person-edit__org-more") === null;
+            };
+            assert(basicFieldOutsideMore("归属分类") && basicFieldOutsideMore("当前状态"), "基础分类或状态被放入更多设置");
             const department = field(first, "部门/院系");
             // Chrome preserves a layout rect for closed native details content;
             // visibility must include its content-visibility state, not rect count.

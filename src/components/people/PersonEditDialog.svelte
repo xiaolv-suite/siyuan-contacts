@@ -493,9 +493,19 @@
         } finally {
             creatingOrganization = false;
             // 候选刷新会重建组织区内容；恢复当前按钮，创建成功后则进入已更新的组织选择框。
+            // 让出一帧：嵌套资料弹窗的卸载清理也可能在这一帧恢复自己的焦点，后设者生效。
             await tick();
+            await new Promise((resolve) => setTimeout(resolve, 0));
             const target = profileSection?.querySelector<HTMLElement>(".lvct-org-multi__trigger");
-            if (target?.isConnected) target.focus({ preventScroll: true });
+            if (target?.isConnected) {
+                // 组织区在无草稿时会折叠；先展开承载控件，否则 focus() 落在不可见元素上无效。
+                let disclosure = target.closest("details");
+                while (disclosure) {
+                    if (!disclosure.open) { disclosure.open = true; await tick(); }
+                    disclosure = disclosure.parentElement?.closest("details") ?? null;
+                }
+                target.focus({ preventScroll: true });
+            }
         }
     }
     function membershipSnapshot(membership: import("../../services/org").PersonOrgMembershipView): OrgMembership {

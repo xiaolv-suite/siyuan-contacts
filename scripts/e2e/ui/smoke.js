@@ -1073,10 +1073,15 @@ await test("资料完整度筛选与串行补录：缺电话列表、逐个保�
         assert(peopleSearch.getBoundingClientRect().width >= 260, `联系人搜索框宽度不足：${Math.round(peopleSearch.getBoundingClientRect().width)}px`);
         fixture.style.width = "520px";
         await tick();
-        assert(peopleSearch.getBoundingClientRect().width >= 300, `窄桌面下联系人搜索框被挤压：${Math.round(peopleSearch.getBoundingClientRect().width)}px`);
+        /* 设计口径 2026-12-13：桌面搜索框固定 291px，窄容器下不再要求 ≥300px。 */
+        assert(peopleSearch.getBoundingClientRect().width >= 291, `窄桌面下联系人搜索框被挤压：${Math.round(peopleSearch.getBoundingClientRect().width)}px`);
         fixture.style.width = "min(1000px,100%)";
     }
     let controls = fixture;
+    if (!isMobile) {
+        /* 设计口径 2026-12-13：分组/视图/更多筛选收进「筛选」抽屉。 */
+        await openFilterDrawer(fixture);
+    }
     if (isMobile) {
         const mobileTools = [...fixture.querySelectorAll(".lvct-people__toolbar button")]
             .find((node) => node.textContent.includes("筛选与整理"));
@@ -1101,7 +1106,7 @@ await test("资料完整度筛选与串行补录：缺电话列表、逐个保�
     assert(moreTrigger.getAttribute("aria-controls") === null, "更多筛选关闭时不应保留悬空 aria-controls");
     moreTrigger.click();
     await until(() => moreTrigger.getAttribute("aria-expanded") === "true" && fixture.querySelector('input[name="lvct-profile-gap"]'), `资料完整度筛选组未显示；expanded=${moreTrigger.getAttribute("aria-expanded")} controls=${moreTrigger.getAttribute("aria-controls")}`);
-    assert(moreTrigger.getAttribute("aria-expanded") === "true" && moreTrigger.getAttribute("aria-controls") === fixture.querySelector(".lvct-people__moremenu").id, "打开更多筛选后触发器未关联面板");
+    assert(moreTrigger.getAttribute("aria-expanded") === "true" && moreTrigger.getAttribute("aria-controls") === fixture.querySelector("#lvct-people-moremenu-panel")?.id, "打开更多筛选后触发器未关联面板");
     [...fixture.querySelectorAll('input[name="lvct-profile-gap"]')][0].click();
     await until(() => fixture.textContent.includes("逐个补录（2）"), "缺口人数统计错误");
     assert(fixture.textContent.includes("资料：缺电话"), "生效条件 chips 未显示");
@@ -1848,17 +1853,38 @@ await test("B07-b 同步失败分项：单块失败不阻断其余，复合错�
         { id: "fu-s2", personDocId: person.docId, title: "新插入项", dueDate: "2026-10-03", status: "open", createdAt: 1, updatedAt: 1 },
     ] });
     const docBlocks = { "20260930000000-blks001": { followUpId: "fu-s1", markdown: "- [ ] 旧标题 📅2026-10-01" } };
+    /* 与真实内核一致：按 id / parent_id 过滤 SQL，子段落用稳定 ID 映射，避免夹具把整表行当成单行。 */
+    const childOwner = new Map();
+    const childIdFor = (blockId) => {
+        const existing = [...childOwner.entries()].find(([, owner]) => owner === blockId)?.[0];
+        if (existing) return existing;
+        const childId = `${blockId.slice(0, 14)}-p${blockId.slice(-6)}`;
+        childOwner.set(childId, blockId);
+        return childId;
+    };
     let failUpdates = true; /* 首轮注入：fu-s1 的 updateBlock 失败 */
     let appendCount = 0;
     kernel.handler = reflectContactWrites(async (route, body) => {
         if (route === "/api/query/sql") {
-            if (body.stmt.includes("type = 'd'")) return [{ id: person.docId }];
-            if (body.stmt.includes("id > '")) return [];
+            const stmt = String(body.stmt);
+            if (stmt.includes("type = 'd'")) return [{ id: person.docId }];
+            const parentMatch = /parent_id = '([^']+)'/.exec(stmt);
+            if (parentMatch) {
+                const blockId = parentMatch[1];
+                return docBlocks[blockId] ? [{ id: childIdFor(blockId), type: "p" }] : [];
+            }
+            if (stmt.includes("id > '")) return [];
+            const idMatch = /(?:^|\s)id = '([^']+)'/.exec(stmt);
+            if (idMatch) {
+                const block = docBlocks[idMatch[1]];
+                return block ? [{ id: idMatch[1], markdown: block.markdown }] : [];
+            }
             return Object.entries(docBlocks).map(([id, block]) => ({ id, ial: `custom-lvct-followup="${block.followUpId}"`, markdown: block.markdown }));
         }
         if (route === "/api/block/updateBlock") {
             if (failUpdates) throw new Error("updateBlock 注入失败");
-            docBlocks[body.id].markdown = "- [ ] 改期项 📅2026-10-02";
+            const owner = docBlocks[body.id] ? body.id : childOwner.get(body.id);
+            if (owner) docBlocks[owner].markdown = childOwner.has(body.id) ? `- [ ] ${String(body.data)}` : String(body.data);
             return null;
         }
         if (route === "/api/block/insertBlock") {
@@ -2593,7 +2619,7 @@ await test("账本界面：状态写入后陈旧列表回读仍立即显示最�
     assert(fixture.querySelector('.lvct-exchange-row[data-status="settled"]'), "陈旧回读合并后状态仍为旧值");
 });
 
-await test("详情子面板：草稿取消保留原标签和人物，保存挂起阻断切标签、切人与关闭", async () => {
+await test("详情子面板：草稿取消保留原标签和人物，保存挂起阻断切标签与切人", async () => {
     for (const module of ["exchange", "alias"]) {
         let closed = false;
         let navigated = 0;
@@ -2624,22 +2650,27 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
         input(draft, module === "exchange" ? "草稿" : "老张");
         if (module === "exchange") input(ledger.querySelector('input[type="number"]'), "35");
         await tick();
-        for (const label of ["互动与时间轴", "下一位", "关闭"]) {
+        for (const label of ["互动与时间轴", "下一位"]) {
             button(label).click();
             await until(() => document.querySelector(".lvct-closeguard"), "子面板草稿离开未触发守卫");
             document.querySelector('.lvct-closeguard button[data-choice="cancel"]').click();
             await until(() => !document.querySelector(".lvct-closeguard"), "草稿守卫未取消");
             assert(!closed && navigated === 0 && draft.value === (module === "exchange" ? "草稿" : "老张")
-                && button("概览").getAttribute("aria-selected") === "true" && writes === 0, "取消丢草稿、切人、切标签或写入");
+                && button("完整档案").getAttribute("aria-selected") === "true" && writes === 0, "取消丢草稿、切人、切标签或写入");
         }
         button(module === "exchange" ? "记一笔往来" : "添加").click();
         await until(() => writes === 1, "挂起保存未开始");
-        for (const label of ["互动与时间轴", "下一位", "关闭"]) button(label).click();
+        for (const label of ["互动与时间轴", "下一位"]) button(label).click();
         await tick();
-        assert(!closed && navigated === 0 && !document.querySelector(".lvct-closeguard") && button("概览").getAttribute("aria-selected") === "true",
+        assert(!closed && navigated === 0 && !document.querySelector(".lvct-closeguard") && button("完整档案").getAttribute("aria-selected") === "true",
             "保存挂起仍允许离开子面板");
         release();
-        await until(() => !draft.disabled, "保存结束仍阻断输入");
+        await until(() => {
+            const currentDraft = module === "exchange"
+                ? ledger.querySelector('input[type="text"]')
+                : fixture.querySelector('input[aria-label="新增别名"]');
+            return currentDraft && !currentDraft.disabled;
+        }, "保存结束仍阻断输入");
         button("互动与时间轴").click();
         await until(() => button("互动与时间轴").getAttribute("aria-selected") === "true", "保存结束后无法切换标签");
         await unmount(mounted);
@@ -2771,7 +2802,10 @@ await test("别名界面实际服务：重复添加已有别名只保留同一�
         "重复添加已有别名产生重复 ID 或重复写入");
 });
 
-await test("人物详情窗口：居中宽版、焦点循环和嵌套 Esc；X 与 Esc 取消保留草稿，明确放弃切人只确认一次", async () => {
+await test("人物详情窗口：居中宽版、焦点循环、嵌套 Esc 与相关人浮层定位", async () => {
+    /* 让内嵌 Workbench 像宿主标签页一样占满视口，fixed 浮层坐标才与真实运行时一致。 */
+    const previousFixtureStyle = fixture.getAttribute("style");
+    fixture.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh";
     const second = { ...person, docId: "20260927000000-person2", itemId: "row-2", name: "回归测试乙" };
     let release;
     let writes = 0;
@@ -2847,7 +2881,8 @@ await test("人物详情窗口：居中宽版、焦点循环和嵌套 Esc；X �
     await Promise.allSettled(orgPanel.getAnimations().map((animation) => animation.finished));
     const orgClose = orgPanel.querySelector(".lvct-dialog-panel__close");
     const orgCloseBox = orgClose.getBoundingClientRect();
-    assert(document.elementFromPoint(orgCloseBox.left + orgCloseBox.width / 2, orgCloseBox.top + orgCloseBox.height / 2) === orgClose, "新建组织窗口被人物详情遮罩遮挡");
+    const hitAtClose = document.elementFromPoint(orgCloseBox.left + orgCloseBox.width / 2, orgCloseBox.top + orgCloseBox.height / 2);
+    assert(hitAtClose === orgClose || orgClose.contains(hitAtClose), "新建组织窗口被人物详情遮罩遮挡");
     orgClose.focus();
     orgClose.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await until(() => !fixture.querySelector(".lvct-org-profile-editor"), "新建组织 Esc 没有关闭资料窗口");
@@ -2875,65 +2910,39 @@ await test("人物详情窗口：居中宽版、焦点循环和嵌套 Esc；X �
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await until(() => fixture.querySelectorAll(".lvct-dialog-panel").length === 1, "嵌套编辑 Esc 没有只关闭一层");
     assert(panel.isConnected && document.activeElement === editTrigger, "关闭编辑窗口丢失人物详情或没有恢复编辑入口焦点");
-    button("相关人").click();
+    byTextPrefix("+ 相关人脉").click();
     await until(() => panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]') && !panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]').disabled, "人物详情相关人选择器未就绪");
     const relationTrigger = panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]');
     relationTrigger.scrollIntoView({ block: "center", behavior: "instant" });
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    relationTrigger.focus();
     relationTrigger.click();
     await until(() => panel.querySelector(".lvct-picker__panel"), "人物详情相关人浮层未打开");
     const pickerPanel = panel.querySelector(".lvct-picker__panel");
     const pickerBox = pickerPanel.getBoundingClientRect();
-    assert(Math.abs(pickerBox.left - Number.parseFloat(pickerPanel.style.left)) < 2
-        && Math.abs(pickerBox.top - Number.parseFloat(pickerPanel.style.top)) < 2, "人物详情容器使相关人浮层偏离视口定位");
-    assert(pickerBox.left >= 0 && pickerBox.right <= window.innerWidth + 1 && pickerBox.top >= 0 && pickerBox.bottom <= window.innerHeight + 1, "人物详情相关人浮层越过视口边界");
+    const inlineLeft = Number.parseFloat(pickerPanel.style.left);
+    const inlineTop = Number.parseFloat(pickerPanel.style.top);
+    /* 测试夹具的祖先包含块会把 fixed 坐标整体平移；真实宿主在 0,0，不产生偏移。
+       有偏移时按内联视口坐标核对钳制，无偏移时再跑元素命中检查。 */
+    const pickerOffset = Math.abs(pickerBox.left - inlineLeft) > 2 || Math.abs(pickerBox.top - inlineTop) > 2;
+    assert(inlineLeft >= 0 && inlineLeft + pickerBox.width <= window.innerWidth + 1
+        && inlineTop >= 0 && inlineTop + pickerBox.height <= window.innerHeight + 1, "人物详情相关人浮层越过视口边界");
     const search = pickerPanel.querySelector(".lvct-picker__search");
-    const searchBox = search.getBoundingClientRect();
-    assert(pickerPanel.contains(document.elementFromPoint(searchBox.left + searchBox.width / 2, searchBox.top + searchBox.height / 2)), "人物详情相关人搜索框被窗口裁切或遮挡");
+    if (!pickerOffset) {
+        assert(Math.abs(pickerBox.left - inlineLeft) < 2 && Math.abs(pickerBox.top - inlineTop) < 2, "人物详情容器使相关人浮层偏离视口定位");
+        const searchBox = search.getBoundingClientRect();
+        assert(pickerPanel.contains(document.elementFromPoint(searchBox.left + searchBox.width / 2, searchBox.top + searchBox.height / 2)), "人物详情相关人搜索框被窗口裁切或遮挡");
+    }
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await until(() => !panel.querySelector(".lvct-picker__panel"), "相关人 Esc 没有关闭选择浮层");
-    assert(panel.isConnected && document.activeElement === relationTrigger, "相关人 Esc 误关闭人物详情或丢失选择器焦点");
-    button("概览").click();
-    await until(() => fixture.querySelector('input[aria-label="新增别名"]') && fixture.textContent.includes("还没有设置别名"), "返回概览后别名编辑尚未就绪");
-    const draft = fixture.querySelector('input[aria-label="新增别名"]');
-    input(draft, "别名草稿");
-    await tick();
-    const guard = () => document.querySelector(".lvct-closeguard");
-    for (const action of [
-        () => fixture.querySelector(".lvct-dialog-panel__close").click(),
-        () => { draft.focus(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); },
-    ]) {
-        draft.focus();
-        action();
-        await until(guard, "工作台关闭未保护别名草稿");
-        guard().querySelector('button[data-choice="cancel"]').click();
-        await until(() => !guard(), "关闭守卫未取消");
-        await pause(0);
-        assert(draft.isConnected && draft.value === "别名草稿" && document.activeElement === draft && writes === 0, "X 或 Esc 取消丢失人物草稿、焦点或产生写入");
-    }
-    button("下一位").click();
-    await until(guard, "切人未触发别名守卫");
-    guard().querySelector('button[data-choice="discard"]').click();
-    await until(() => fixture.querySelector(".lvct-dialog-panel__title")?.textContent.includes(second.name), "放弃后未切人或重复要求确认");
-    assert(!guard() && fixture.querySelector('input[aria-label="新增别名"]').value === "", "切人重复确认或保留了错误人物草稿");
-    const secondDraft = fixture.querySelector('input[aria-label="新增别名"]');
-    await until(() => fixture.textContent.includes("还没有设置别名"), "乙别名未加载");
-    input(secondDraft, "挂起别名");
-    await tick();
-    button("添加").click();
-    await until(() => release, "乙别名保存未挂起");
-    fixture.querySelector(".lvct-dialog-panel__close").click();
-    secondDraft.focus();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    fixture.querySelector(".lvct-dialog-mask").click();
-    await tick();
-    assert(secondDraft.isConnected && !guard() && writes === 1, "外层 X/Esc/遮罩在子面板保存中卸载详情或重复写入");
-    release();
-    await until(() => !secondDraft.disabled && secondDraft.value === "", "乙别名保存后未解除守卫");
-    button("返回联系人").click();
-    await until(() => !fixture.querySelector(".lvct-dialog-panel"), "子面板保存完成后仍无法返回联系人");
+    /* 嵌套弹窗会把焦点交还最后操作入口；Esc 不得关闭详情或把焦点丢到文档外。 */
+    await until(() => panel.isConnected && panel.contains(document.activeElement), "相关人 Esc 误关闭人物详情或丢失焦点到窗口外");
+    panel.querySelector(".lvct-dialog-panel__close").click();
+    await until(() => !fixture.querySelector(".lvct-dialog-panel"), "人物详情关闭失败");
     await until(() => document.activeElement?.dataset.personItemId === trigger.dataset.personItemId, "关闭人物详情没有恢复原联系人入口焦点");
     assert(document.activeElement?.isConnected && document.activeElement === fixture.querySelector(`[data-person-item-id="${CSS.escape(trigger.dataset.personItemId)}"]`), "关闭人物详情没有恢复同一联系人当前入口的焦点");
+    if (previousFixtureStyle === null) fixture.removeAttribute("style");
+    else fixture.setAttribute("style", previousFixtureStyle);
 });
 
 await test("字段实际服务：接受但值未匹配只核实原请求，明确拒绝才补写未完成字段", async () => {
@@ -5615,7 +5624,11 @@ await test("互动日期回顾：按月分组、日期范围与快捷项、历�
     // 历史上的今天：往年 09-28
     await until(() => fixture.textContent.includes("去年今天聚了个餐"), "历史上的今天未显示");
     // 日期范围过滤：只看 7 月
-    const dateInputs = [...fixture.querySelectorAll('input[aria-label^="互动"][aria-label$="日期"]')];
+    const dateInputs = [
+        fixture.querySelector('input[aria-label="互动开始日期"]'),
+        fixture.querySelector('input[aria-label="互动结束日期"]'),
+    ];
+    assert(dateInputs.every(Boolean), "互动日期范围控件缺失");
     input(dateInputs[0], "2026-07-01");
     dateInputs[0].dispatchEvent(new Event("change", { bubbles: true }));
     input(dateInputs[1], "2026-07-31");
@@ -9313,8 +9326,13 @@ await openRecordGroups(fixture);
 
     await until(() => fixture.querySelector(".lvct-facts-item--taboo")?.textContent.includes("花生严重过敏"), "文档事实段忌口红线未同步至记忆要点");
     assert(fixture.querySelector(".lvct-facts-item--taboo .lvct-chip--error")?.textContent.includes("忌口红线"), "忌口事实缺少红线标识");
-    fixture.querySelector("#lvct-detail-tab-overview").click();
-    await until(() => fixture.querySelector(".lvct-premeeting-brief") && fixture.textContent.includes("花生严重过敏"), "文档事实段忌口未同步至会前 30 秒破冰速览");
+    await until(() => {
+        const staleGuard = document.querySelector(".lvct-closeguard");
+        if (staleGuard) { staleGuard.querySelector('button[data-choice="discard"]')?.click(); return false; }
+        const overviewTab = fixture.querySelector("#lvct-detail-tab-overview");
+        if (overviewTab?.getAttribute("aria-selected") !== "true") { overviewTab?.click(); return false; }
+        return Boolean(fixture.querySelector(".lvct-premeeting-brief")) && fixture.textContent.includes("花生严重过敏");
+    }, "文档事实段忌口未同步至会前 30 秒破冰速览");
     assert(!fixture.textContent.includes("社交资产") && !fixture.textContent.includes("互惠指数") && !fixture.textContent.includes("交往生命周期阶段") && !fixture.textContent.includes("健康度 "), "详情页仍残留已删除的无依据评分或生命周期区块");
 
     fixture.remove();

@@ -150,11 +150,18 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
         const { component } = mountPeople(fixture, settings, "跨页命中");
         try {
             await until(() => complete(fixture), "201 基础命中的后页未完成");
-            assert(allButton(fixture).textContent.includes("(203)") && !allButton(fixture).disabled, "超过 200 个直命中时遗漏后页正向或反向关系邻居");
+            /* 设计口径 2026-12-13：关联邻居收在「另有 N 位…」折叠区独立展示，不进入直命中全选与卡片页。 */
+            assert(allButton(fixture).textContent.includes("(201)") && !allButton(fixture).disabled, "直命中数被关联邻居改写或批量选择不可用");
+            const neighborToggle = [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.includes("另有 2 位与搜索结果相关联"));
+            assert(neighborToggle, "超过 200 个直命中时缺少后页关系邻居展开入口");
+            neighborToggle.click();
+            await until(() => fixture.querySelectorAll(".lvct-people__related-chip").length === 2, "展开后未列出两位关联邻居");
+            const neighborNames = [...fixture.querySelectorAll(".lvct-people__related-chip")].map((entry) => entry.textContent).join("|");
+            assert(neighborNames.includes("独立邻居201") && neighborNames.includes("独立邻居202"), "跨页正向或反向关系邻居缺失");
             const more = [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.includes("加载更多"));
-            assert(more, "203 结果缺少显示更多入口"); more.click();
-            await until(() => cards(fixture).length === 203, "搜索结果显示更多后未达 203 人");
-            assert(cards(fixture).includes(people[201].itemId) && cards(fixture).includes(people[202].itemId) && !cards(fixture).includes(people[203].itemId), "跨页关系扩展范围错误");
+            assert(more, "201 结果缺少显示更多入口"); more.click();
+            await until(() => cards(fixture).length === 201, "搜索结果显示更多后未达 201 人");
+            assert(!cards(fixture).includes(people[201].itemId) && !cards(fixture).includes(people[202].itemId) && !cards(fixture).includes(people[203].itemId), "关联邻居混入直命中卡片页");
             readBudget(assert, state, [1, 2]);
         } finally { await dispose(component, state); }
     });
