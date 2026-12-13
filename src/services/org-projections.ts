@@ -1,5 +1,5 @@
 import type { Plugin } from "siyuan";
-import { readMarkedBlocks, upsertMarkedBlock } from "../api/blocks";
+import { deleteBlock, normalizeLuteComparableMarkdown, readMarkedBlocks, upsertMarkedBlock } from "../api/blocks";
 import { loadOrgMembershipStore, ORG_MEMBERSHIP_STORAGE_KEY } from "../data/org-membership";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import { buildOrgProjectionTargets, orgProjectionSourceSnapshot, parseOrgProjectionOperationStore, stripProjectionIal } from "../domain/org-projections.ts";
@@ -8,6 +8,7 @@ import { KernelPermissionError, KernelResponseError, newNodeId } from "../api/cl
 import type { ContactsSettings } from "../domain/model";
 import { getRoster, invalidateRoster } from "./roster";
 import { scanOrganizations } from "./org";
+import { withDocLock } from "../libs/lv-notice-kit";
 
 export const ORG_PROJECTION_CHECKPOINT_STORAGE_KEY = "org-projection-checkpoints.json";
 
@@ -41,8 +42,18 @@ async function readSource(plugin: Plugin, settings: ContactsSettings): Promise<O
     return { organizations, memberships: store.memberships, people: people.map((person) => ({ docId: person.docId, name: person.name })) };
 }
 
+function projectionComparable(markdown: string): string {
+    return normalizeLuteComparableMarkdown(stripProjectionIal(markdown).replace(/\r\n/g, "\n").trim());
+}
+
 function matchesProjection(markdown: string, existing: readonly { markdown: string }[]): boolean {
-    return markdown ? existing.length === 1 && stripProjectionIal(existing[0].markdown) === markdown : existing.length === 0;
+    if (!markdown) return existing.length === 0;
+    return existing.length === 1 && projectionComparable(existing[0].markdown) === projectionComparable(markdown);
+}
+
+function projectionMatchingBlocks(markdown: string, existing: readonly { id: string; markdown: string }[]): Array<{ id: string; markdown: string }> {
+    const expected = projectionComparable(markdown);
+    return expected ? existing.filter((block) => projectionComparable(block.markdown) === expected) : [];
 }
 
 export async function previewOrganizationProjections(
@@ -64,9 +75,25 @@ export async function previewOrganizationProjections(
         }
         try {
             const existing = await readMarkedBlocks(target.docId, target.attrName);
-            if (existing.length > 1) throw new Error("存在多个投影标记，未自动覆盖或删除");
             const operation = operations.find((entry) => entry.docId === target.docId && entry.attrName === target.attrName);
-            if (operation?.state === "pending" && !matchesProjection(operation.markdown, existing)) throw new Error("原投影请求结果尚未核实，未发送新的修复；请等待并只读核对原预期内容");
+            // 历史 pending 自愈：规范化回读已与当前预期（或唯一规范重复块）等价时不再阻塞。
+            if (operation?.state === "pending" && !matchesProjection(operation.markdown, existing)) {
+                const currentMatches = matchesProjection(target.markdown, existing);
+                const canonicalMatches = existing.length > 1 && projectionMatchingBlocks(target.markdown, existing).length > 0;
+                if (!currentMatches && !canonicalMatches) {
+                    preview.targets.push({ ...target, state: "unknown", existing: null, checkpointPending: true, message: "原投影请求结果尚未核实，未发送新的修复；请人工核对文档后重新预览" });
+                    continue;
+                }
+            }
+            if (existing.length > 1) {
+                const matching = projectionMatchingBlocks(target.markdown, existing);
+                if (!target.markdown || matching.length === 0) {
+                    preview.targets.push({ ...target, state: "unknown", existing: null, message: "存在多个投影标记且无法唯一确定规范块；请在文档中人工保留一个后重试" });
+                    continue;
+                }
+                preview.targets.push({ ...target, state: "different", existing, checkpointPending: operation?.state === "pending" });
+                continue;
+            }
             preview.targets.push({ ...target, state: matchesProjection(target.markdown, existing) ? "unchanged" : existing.length ? "different" : "missing", existing,
                 checkpointPending: operation?.state === "pending" });
         } catch (error) {
@@ -91,21 +118,48 @@ export async function repairOrganizationProjection(
         if (preview.anchorKey !== anchorKey(settings) || preview.sourceSnapshot !== orgProjectionSourceSnapshot(source)) throw new Error("来源或锚点已变化，请重新预览；未修复文档");
         const current = buildOrgProjectionTargets(source).find((target) => target.retryKey === retryKey);
         if (!current || current.docId !== expected.docId || current.attrName !== expected.attrName || current.markdown !== expected.markdown || current.blockers.length) throw new Error("目标或预期内容已变化，请重新预览；未修复文档");
-        let existing;
+        let existing: Array<{ id: string; markdown: string }>;
         try { existing = await readMarkedBlocks(current.docId, current.attrName); }
         catch (error) { return { docId: current.docId, retryKey, status: "unknown", message: error instanceof Error ? error.message : String(error) }; }
-        if (existing.length > 1) return { docId: current.docId, retryKey, status: "unknown", message: "投影标记重复，未自动选择或删除" };
+        let dedupedFromPreview = false;
         let checkpointStore = parseOrgProjectionOperationStore(await loadJsonStrict(plugin, ORG_PROJECTION_CHECKPOINT_STORAGE_KEY));
         const previous = checkpointStore.operations.find((entry) => entry.docId === current.docId && entry.attrName === current.attrName);
-        if (previous?.state === "pending" && !matchesProjection(previous.markdown, existing)) {
-            return { docId: current.docId, retryKey, status: "unknown", message: "原修复请求仍未核实，未发送新的更新、追加或删除" };
-        }
         const saveCheckpoint = async (operation: OrgProjectionOperation): Promise<void> => {
             checkpointStore = parseOrgProjectionOperationStore({ schemaVersion: 1, operations: [
                 ...checkpointStore.operations.filter((entry) => entry.docId !== operation.docId || entry.attrName !== operation.attrName), operation,
             ] });
             await saveJsonVerified(plugin, ORG_PROJECTION_CHECKPOINT_STORAGE_KEY, checkpointStore);
         };
+        const currentMatchesExisting = matchesProjection(current.markdown, existing);
+        const canonicalMatchesExisting = existing.length > 1 && projectionMatchingBlocks(current.markdown, existing).length > 0;
+        if (previous?.state === "pending"
+            && !matchesProjection(previous.markdown, existing)
+            && !currentMatchesExisting
+            && !canonicalMatchesExisting) {
+            return { docId: current.docId, retryKey, status: "unknown", message: "原修复请求仍未核实，未发送新的更新、追加或删除；请人工核对文档后重新预览" };
+        }
+        if (existing.length > 1) {
+            const matching = projectionMatchingBlocks(current.markdown, existing);
+            if (!current.markdown || matching.length === 0) {
+                // 无法唯一选块时不写文档；把历史 pending 收口为 rejected，避免永久卡在 pending。
+                if (previous?.state === "pending") {
+                    try { await saveCheckpoint({ ...previous, state: "rejected", updatedAt: Date.now() }); } catch { /* ignore */ }
+                }
+                return { docId: current.docId, retryKey, status: "unknown", message: "存在多个投影标记且无法唯一确定规范块；请在文档中人工保留一个正确区块后重试" };
+            }
+            const canonical = matching[0];
+            try {
+                await withDocLock(current.docId, async () => {
+                    for (const duplicate of existing) {
+                        if (duplicate.id !== canonical.id) await deleteBlock(duplicate.id);
+                    }
+                });
+            } catch (error) {
+                return { docId: current.docId, retryKey, status: "unknown", message: `重复投影清理未完成：${error instanceof Error ? error.message : String(error)}` };
+            }
+            existing = [{ id: canonical.id, markdown: canonical.markdown }];
+            dedupedFromPreview = true;
+        }
         if (matchesProjection(current.markdown, existing)) {
             if (previous?.state === "pending") {
                 try { await saveCheckpoint({ ...previous, state: "verified", updatedAt: Date.now() }); }
@@ -113,7 +167,7 @@ export async function repairOrganizationProjection(
             }
             return { docId: current.docId, retryKey, status: "unchanged" };
         }
-        if (JSON.stringify(existing) !== JSON.stringify(expected.existing)) throw new Error("原投影区块在预览后变化，请重新预览；未覆盖新内容");
+        if (!dedupedFromPreview && JSON.stringify(existing) !== JSON.stringify(expected.existing)) throw new Error("原投影区块在预览后变化，请重新预览；未覆盖新内容");
         const operation: OrgProjectionOperation = { id: newNodeId(), docId: current.docId, attrName: current.attrName, markdown: current.markdown, state: "pending", updatedAt: Date.now() };
         try { await saveCheckpoint(operation); }
         catch (error) { return { docId: current.docId, retryKey, status: "unknown", message: `写前断点未核实，内核修复请求尚未发出：${error instanceof Error ? error.message : String(error)}` }; }

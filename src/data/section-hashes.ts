@@ -32,6 +32,29 @@ function normalizeHashesStore(raw: unknown): ManagedSectionHashesStore {
     return { schemaVersion: 1, hashes };
 }
 
+/** 读取完整管理哈希表（迁移包/快照备份用）。 */
+export async function loadManagedSectionHashes(plugin: Plugin | undefined): Promise<ManagedSectionHashesStore> {
+    if (!plugin || typeof (plugin as any).loadData !== "function") return emptyHashesStore();
+    return normalizeHashesStore(await loadJson(plugin, SECTION_HASHES_STORAGE_KEY));
+}
+
+/** 跨机恢复：只补本机缺失的哈希，绝不覆盖本机已有指纹，避免把本机手改内容误标为托管内容。 */
+export async function mergeManagedSectionHashes(plugin: Plugin | undefined, incomingRaw: unknown): Promise<number> {
+    if (!plugin || typeof (plugin as any).loadData !== "function" || typeof (plugin as any).saveData !== "function") return 0;
+    const incoming = normalizeHashesStore(incomingRaw);
+    return withStoreLock(SECTION_HASHES_STORAGE_KEY, async () => {
+        const current = normalizeHashesStore(await loadJsonStrict(plugin, SECTION_HASHES_STORAGE_KEY).catch(() => null));
+        let added = 0;
+        for (const [key, hash] of Object.entries(incoming.hashes)) {
+            if (key in current.hashes) continue;
+            current.hashes[key] = hash;
+            added += 1;
+        }
+        if (added > 0) await saveJsonVerified(plugin, SECTION_HASHES_STORAGE_KEY, current);
+        return added;
+    });
+}
+
 export function sectionHashKey(docId: string, attrName: string): string {
     return `${docId}::${attrName}`;
 }

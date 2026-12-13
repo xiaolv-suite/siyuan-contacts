@@ -40,7 +40,7 @@ process.on("exit", () => hooks.deregister());
 
 (globalThis as unknown as { __lvctFactsMock: typeof mockRouteHandler }).__lvctFactsMock = (route, body) => mockRouteHandler(route, body);
 
-const { loadPersonFactsFromDoc, savePersonFactsToDoc, syncFullPersonDocument, syncPersonFieldsDocSection } = await import("../src/services/doc-section.ts");
+const { loadPersonFactsFromDoc, savePersonFactsToDoc, syncFullPersonDocument, syncPersonFieldsDocSection, computeManagedSectionHash } = await import("../src/services/doc-section.ts");
 const { createDocWithMd } = await import("../src/api/client.ts");
 const { markedBlockContent } = await import("../src/api/blocks.ts");
 const DOC = "20261031100000-abcdefg";
@@ -154,7 +154,12 @@ test("思源文档深度联动 · syncFullPersonDocument 自动清理历史静�
     } as any;
 
     const blocksMap = new Map<string, { id: string; markdown: string }>();
-    blocksMap.set("custom-lvct-followups", { id: "20261031100000-legacfu", markdown: "## 待办跟进\n- [ ] 历史遗留" });
+    const legacyFollowupsMarkdown = "## 待办跟进\n- [ ] 历史遗留";
+    blocksMap.set("custom-lvct-followups", { id: "20261031100000-legacfu", markdown: legacyFollowupsMarkdown });
+    memory.set("managed-section-hashes.json", {
+        schemaVersion: 1,
+        hashes: { [`${DOC}::custom-lvct-followups`]: computeManagedSectionHash(legacyFollowupsMarkdown) },
+    });
 
     mockRouteHandler = (route, body) => {
         if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
@@ -199,6 +204,14 @@ test("思源文档深度联动 · syncFullPersonDocument 自动清理历史静�
     };
 
     await syncFullPersonDocument(dummyPlugin, person);
-    assert.equal(deletedBlockId, "20261031100000-legacfu", "应自动调用 deleteBlock 删除历史静态双轨跟进块");
+    assert.equal(deletedBlockId, "20261031100000-legacfu", "有管理哈希时应自动调用 deleteBlock 删除历史静态双轨跟进块");
+
+    // 负向：跨端丢失 managed-section-hashes.json 时，不得无条件删除旧静态跟进块
+    deletedBlockId = "";
+    blocksMap.set("custom-lvct-followups", { id: "20261031100000-legacfu", markdown: legacyFollowupsMarkdown });
+    memory.delete("managed-section-hashes.json");
+    await syncFullPersonDocument(dummyPlugin, person);
+    assert.equal(deletedBlockId, "", "缺管理哈希时不得无条件删除 followups");
+    assert.ok(blocksMap.has("custom-lvct-followups"), "旧静态跟进块应保留等待人工核对");
 });
 

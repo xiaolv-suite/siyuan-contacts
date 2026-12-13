@@ -617,7 +617,7 @@ test("需求4：sha256Hex 与 Node crypto 一致，且完整覆盖 Dry-Run 预�
                     return { code: -1, msg: "模拟谈资块写成但回读 SQL 失败" };
                 }
                 const blk = markedBlocks.get(`${rootMatch[1]}:${attr}`);
-                return { code: 0, msg: "", data: blk ? [{ id: blk.id, markdown: blk.markdown }] : [] };
+                return { code: 0, msg: "", data: blk && blk.attr === attr ? [{ id: blk.id, markdown: blk.markdown }] : [] };
             }
             if (inMatch && attr) {
                 const hits = [...markedBlocks.values()]

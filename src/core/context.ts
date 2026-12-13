@@ -119,6 +119,7 @@ export interface IPersonInteractionContext {
     savePersonLightweightOrgs?(personDocId: string, items: readonly import("../domain/lightweight-org").LightweightAffiliation[]): Promise<import("../domain/lightweight-org").LightweightAffiliation[]>;
     upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("../services/lightweight-org").UpgradeLightweightOrgResult>;
     syncPersonDocument?(person: ContactSummary): Promise<void>;
+    schedulePersonDocumentSync?(personDocId: string, delayMs?: number): void;
     updatePersonFields(personItemId: string, draft: ContactDraft): Promise<any>;
     updatePersonCandidateFields(personItemId: string, patches: readonly any[]): Promise<any>;
     captureDoc(docId: string, options: any): Promise<any>;

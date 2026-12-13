@@ -27,6 +27,7 @@ import { lvSnapshotVault, withDocLock } from "../libs/lv-notice-kit.ts";
 import { withPreMigrationSnapshot } from "../libs/lv-en-wire.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { addRelation } from "./relations.ts";
+import { enrichContactProfiles } from "./people-profiles";
 import { syncFullPersonDocument } from "./doc-section.ts";
 import { emitDataChanged } from "../libs/data-events.ts";
 
@@ -567,7 +568,8 @@ async function restoreContactFromTrashUnlocked(
                 }
                 await dropTrashEntryUnlocked(plugin, entry.id);
                 invalidateRoster();
-                await syncFullPersonDocument(plugin, { ...target, ...mergedDraft }).catch(() => {});
+                const [enrichedTarget] = await enrichContactProfiles([target], plugin).catch(() => [target]);
+                await syncFullPersonDocument(plugin, { ...enrichedTarget, ...mergedDraft }).catch(() => {});
                 emitDataChanged({ topics: ["people"], docIds: [target.docId, entry.docId] });
                 return {
                     docId: target.docId,
@@ -688,11 +690,25 @@ async function restoreContactFromTrashUnlocked(
         await dropTrashEntryUnlocked(plugin, entry.id);
     }
     invalidateRoster();
-    await syncFullPersonDocument(plugin, {
+    // 恢复后必须按最新名册重新读取完整人物（channels / locations / lightweightOrgs 都在 IAL 里），
+    // 不能只拿基础快照 draft 做全量投影，否则会把刚恢复的通讯与轻量组织抹空。
+    let restoredFull: ContactSummary | undefined;
+    try {
+        const roster = await getRoster(settings);
+        restoredFull = roster.find((p) => p.docId === entry.docId && p.itemId === newItemId)
+            ?? roster.find((p) => p.docId === entry.docId);
+    } catch (err) {
+        console.warn(`[LvContacts] 恢复人物「${entry.name}」后重读名册未完成，将仅同步基础档案:`, err);
+    }
+    const syncPerson = (restoredFull ?? {
         ...draft,
         docId: entry.docId,
         itemId: newItemId,
-        relatedItemIds: entry.snapshot.relatedItemIds ?? [],
+    }) as ContactSummary;
+    const [enrichedSyncPerson] = await enrichContactProfiles([syncPerson], plugin).catch(() => [syncPerson]);
+    await syncFullPersonDocument(plugin, {
+        ...enrichedSyncPerson,
+        relatedItemIds: entry.snapshot.relatedItemIds ?? enrichedSyncPerson.relatedItemIds ?? [],
     }).catch(() => {});
     emitDataChanged({ topics: ["people"], docIds: [entry.docId] });
 

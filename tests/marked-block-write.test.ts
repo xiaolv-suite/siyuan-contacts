@@ -109,8 +109,19 @@ test("标记块清空和重复标记也必须回读收敛", async () => {
         { id: blockId, markdown: `甲\n{: ${attrName}=\"1\"}` },
         { id: "20261016000000-mark002", markdown: `乙\n{: ${attrName}=\"1\"}` },
     ]);
-    await assert.rejects(upsertMarkedBlock(docId, attrName, "新正文", blockId), /回读未核实预期内容/);
+    await assert.rejects(upsertMarkedBlock(docId, attrName, "新正文", blockId), /无法确认唯一规范块/);
     assert.equal(duplicate.blocks.length, 2);
+});
+
+test("多键受控注释（含 Lute 转义）只忽略注释本身，不吞正文改动", async () => {
+    const state = fixture([{ id: blockId, markdown: `**工作单位**：公司甲 <!-- id:20261016000000-row0001 kind:work -->\n{: ${attrName}=\"1\"}` }]);
+    state.staleWrite = true;
+    await upsertMarkedBlock(docId, attrName, "**工作单位**：公司甲");
+    assert.equal(state.writes, 1, "注释归一后应核实为等价，不因 Lute 多键注释误报");
+
+    const changed = fixture([{ id: blockId, markdown: `**工作单位**：公司乙 &lt;!-- id:20261016000000-row0001 kind:work --&gt;\n{: ${attrName}=\"1\"}` }]);
+    changed.staleWrite = true;
+    await assert.rejects(upsertMarkedBlock(docId, attrName, "**工作单位**：公司甲"), /回读未核实预期内容/);
 });
 
 test("正文中的 IAL 形态文本不能被回读比较器忽略", async () => {

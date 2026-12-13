@@ -13,6 +13,7 @@ import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from
 import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
 import { invalidateRoster } from "../services/roster";
+import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
 import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
 import { emitDataChanged, requestWorkbenchNavigation } from "../libs/data-events";
@@ -648,7 +649,7 @@ export const uiCoordinatorMethods = {
         const lifecycleToken = this.lifecycleToken;
         if (!this.isLifecycleActive(lifecycleToken) || !this.settings || !options.currentPerson) return;
         let closeOwned = () => {};
-        const { close } = this.openOwnedDialog({
+        const dispose = this.openOwnedDialog({
             title: "记一笔互动",
             width: "540px",
             component: QuickRecordDialog,
@@ -664,7 +665,7 @@ export const uiCoordinatorMethods = {
                 onClose: () => closeOwned(),
             },
         });
-        closeOwned = close;
+        closeOwned = dispose;
     },
 
     openOrgManagerDialog(this: any, initialOrgDocId?: string, onCreated?: (docId: string) => void, onDone?: () => void): void {
@@ -1263,7 +1264,16 @@ export const uiCoordinatorMethods = {
 
     onProtyleEvent(this: any, event: { detail?: { protyle?: { element: HTMLElement; block?: { rootID?: string } } } }): void {
         if (!this.isLifecycleActive()) return;
+        const protyle = event.detail?.protyle;
+        const rootID = protyle?.block?.rootID;
+        if (rootID && protyle?.element) bindDocMirrorTypingListeners(rootID, protyle.element);
         this.stripController.handleProtyleEvent(event);
+    },
+
+    onProtyleDestroyed(this: any, event: { detail?: { protyle?: { element: HTMLElement } } }): void {
+        if (!this.isLifecycleActive()) return;
+        unbindDocMirrorTypingListeners(event.detail?.protyle?.element);
+        this.stripController.handleProtyleDestroy(event);
     },
 
     registerWorkbenchTab(this: any, lifecycleToken: any): void {

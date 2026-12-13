@@ -14,6 +14,7 @@ import {
 } from "../domain/duplicate-merge.ts";
 import { writeDraftCells } from "./contacts.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
+import { enrichContactProfiles } from "./people-profiles.ts";
 import { addRelation } from "./relations.ts";
 import { removeContactToTrash } from "./trash.ts";
 import { loadTrashStoreStrict } from "../data/trash.ts";
@@ -709,6 +710,7 @@ export async function executeContactMerge(
 
     // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、事实要点、补充资料、头像、名片、农历生日）
     let mergedChannelsForDocSync: ContactChannel[] | null = null;
+    let mergedLocationsForDocSync: ContactLocations | null = null;
     try {
         const decodeChannels = (ialStr: string | null | undefined): ContactChannel[] => {
             if (!ialStr) return [];
@@ -804,6 +806,7 @@ export async function executeContactMerge(
             const serialized = serializeContactLocationsAttr(normalizeContactLocations(nextLocs));
             attrsToWrite[LOCATIONS_ATTR] = serialized;
             attrsToWrite[LEGACY_LOCATIONS_ATTR] = serialized;
+            mergedLocationsForDocSync = nextLocs;
         }
         const priAvatar = priAttrs["custom-lvct-avatar"] || primary.avatar || "";
         const secAvatar = secAttrs["custom-lvct-avatar"] || secondary.avatar || "";
@@ -830,7 +833,7 @@ export async function executeContactMerge(
             });
         }
         if (mergedChannelsForDocSync) {
-            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync).catch(() => {});
+            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync, { plugin }).catch(() => {});
         }
     } catch (assetErr) {
         console.warn("[LvContacts] 合并迁移文档 IAL 资产时出现异常:", assetErr);
@@ -918,14 +921,27 @@ export async function executeContactMerge(
     if (migrated.memberships > 0 || affectedOrgDocIds.size > 0) {
         await syncPersonOrgLinksSection(plugin, primary.docId).catch(() => {});
     }
+    // 合并后按最新名册重读完整人物，显式带上已迁移的 channels/locations，避免随后全量投影把它们写回旧值。
+    invalidateRoster();
+    let mergedPerson = primary;
+    let mergedProfileReady = false;
+    try {
+        const roster = await getRoster(settings);
+        mergedPerson = roster.find((p) => p.docId === primary.docId) ?? primary;
+        [mergedPerson] = await enrichContactProfiles([mergedPerson], plugin);
+        mergedProfileReady = Boolean(mergedPerson.profile);
+    } catch (err) {
+        console.warn("[LvContacts] 合并后重读主人物名册未完成，使用合并前快照:", err);
+    }
     await syncFullPersonDocument(plugin, {
-        ...primary,
+        ...mergedPerson,
         ...draft,
+        channels: mergedChannelsForDocSync ?? mergedPerson.channels,
+        ...(mergedLocationsForDocSync ? { locations: mergedLocationsForDocSync } : {}),
         relatedItemIds: primary.relatedItemIds,
-    }).catch(() => {});
+    }, { skipProfile: !mergedProfileReady }).catch(() => {});
 
     // 9. 失效名册缓存并广播变更
-    invalidateRoster();
     emitDataChanged({
         topics: ["people", "memberships"],
         docIds: [primary.docId, secondary.docId, ...affectedOrgDocIds],

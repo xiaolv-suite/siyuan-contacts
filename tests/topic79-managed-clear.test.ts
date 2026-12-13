@@ -137,3 +137,21 @@ test("空 store + profile：重复受控块缺哈希时不先删后校验", asyn
     assert.deepEqual(ctx.deleted, [], "任何重复块都不得在核验前被删除");
     assert.equal(ctx.blocks().length, 2);
 });
+
+test("跨端缺失 managed-section-hashes：非破坏写入内容不一致时 fail-closed，不覆写手改", async () => {
+    const handEdited = "## 往来记录\n\n- 2026-01-01 📞 电话：用户手写保留我";
+    const ctx = setup([{ id: otherId, markdown: handEdited }]);
+    ctx.memory.set("interaction-events.json", {
+        schemaVersion: 1,
+        events: [{
+            id: "ev-c0", personDocId: docId, occurredAt: 1767225600000, localDate: "2026-01-01",
+            type: "call", note: "插件将要写入的新内容", source: "manual",
+        }],
+        tombstones: [],
+    });
+    await assert.rejects(
+        () => syncInteractionDocSection(ctx.plugin, docId, { strict: true }),
+        (error: unknown) => error instanceof ManagedSectionUserEditError && error.reason === "unverifiable",
+    );
+    assert.ok(ctx.blocks()[0].markdown.includes("用户手写保留我"), "缺哈希且内容不同绝不能静默覆写");
+});

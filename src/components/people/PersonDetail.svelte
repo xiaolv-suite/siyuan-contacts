@@ -219,6 +219,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onInspectLegacyPersonNote,
         onDetachLegacyPersonNote,
         onSyncDocProfile,
+        onScheduleDocSync,
 	        onSaveAvatar,
 	        onLoadAvatar,
 	        onSaveChannels,
@@ -328,6 +329,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onInspectLegacyPersonNote?: (docId: string) => Promise<LegacyPersonNoteSnapshot>;
         onDetachLegacyPersonNote?: (docId: string, expected: LegacyPersonNoteSnapshot) => Promise<void>;
         onSyncDocProfile?: (person: ContactSummary) => Promise<void>;
+        onScheduleDocSync?: (personDocId: string, delayMs?: number) => void;
 	        onSaveAvatar?: (personDocId: string, avatarDataUrl: string) => Promise<void>;
 	        onLoadAvatar?: (personDocId: string) => Promise<string>;
 	        onSaveChannels?: (personDocId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
@@ -3191,7 +3193,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     function syncDocProfileInBackground(): void {
-        if (!onSyncDocProfile) return;
+        if (!onSyncDocProfile || !current?.docId) return;
+        // 与后台镜像共用同一单飞调度器：800ms 去抖 + 同文档合并，避免前后台双发全量同步。
+        if (onScheduleDocSync) {
+            onScheduleDocSync(current.docId, 800);
+            return;
+        }
         void onSyncDocProfile(current).catch((err: unknown) => notifyDocSyncFailure(err));
     }
 

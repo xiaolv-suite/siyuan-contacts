@@ -284,7 +284,7 @@ export default class LvContactsPlugin extends Plugin {
 
         const onMenuContent = (event: any) => { if (this.isLifecycleActive(lifecycleToken)) this.onMenuContent(event); };
         const onProtyleEvent = (event: any) => { if (this.isLifecycleActive(lifecycleToken)) this.onProtyleEvent(event); };
-        const onProtyleDestroyed = (event: any) => { this.stripController.handleProtyleDestroy(event); };
+        const onProtyleDestroyed = (event: any) => { if (this.isLifecycleActive(lifecycleToken)) this.onProtyleDestroyed(event); };
         this.eventBus.on("open-menu-content", onMenuContent);
         this.eventBus.on("loaded-protyle-static", onProtyleEvent);
         this.eventBus.on("loaded-protyle-dynamic", onProtyleEvent);

@@ -3,20 +3,32 @@
  *
  * 核心机制：
  * 1. 防抖调度：对同一人物文档 ID 800ms 防抖，并发或短时间内多次数据变更合并为一次镜像写入；
- * 2. 避免光标干扰：当用户正在思源当前活跃编辑器中积极编辑该文档时，推迟 3 秒后重试，避免影响光标位置与撤销栈；
- * 3. 增量核验：底层块级写入前均比对 Markdown 哈希或内容，内容无变化时 0 次内核写入；
- * 4. 非阻塞容错：自动镜像失败时记录警告日志，绝不抛出异常阻断用户在前台工作台的操作。
+ * 2. 单飞去重：同一文档同一时刻最多一个全量同步在跑，跑完若又有新变更只补跑一次；
+ * 3. 避免光标干扰：当用户正在思源当前活跃编辑器中积极编辑该文档时，推迟 3 秒后重试，避免影响光标位置与撤销栈；
+ * 4. 有界重试：失败最多补偿 2 次（1.5s / 3s 指数退避），绝不无限循环重试；
+ * 5. 非阻塞容错：自动镜像失败时记录可读日志并限频提示，绝不抛出异常阻断用户在前台工作台的操作。
  */
 
 import type { Plugin } from "siyuan";
-import { getActiveEditor } from "siyuan";
+import * as siyuan from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
+import type { ContactSummary } from "../domain/person.ts";
 import { getRoster } from "./roster.ts";
+import { enrichContactProfiles } from "./people-profiles.ts";
 import { documentExists } from "../api/blocks.ts";
 import { syncFullPersonDocument } from "./doc-section.ts";
 
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const pendingAttempts = new Map<string, number>();
 const lastTypingTimes = new Map<string, number>();
+const inFlight = new Map<string, Promise<boolean>>();
+const rerunRequested = new Set<string>();
+const lastNotifiedAt = new Map<string, number>();
+
+const MAX_MIRROR_ATTEMPTS = 2;
+const RETRY_BASE_MS = 1_500;
+const RETRY_CAP_MS = 10_000;
+const NOTIFY_THROTTLE_MS = 60_000;
 
 /** 记录某文档正在被用户键盘输入编辑（用于推迟后台投影，防光标跳动） */
 export function markDocumentActiveTyping(docId: string): void {
@@ -24,56 +36,134 @@ export function markDocumentActiveTyping(docId: string): void {
     lastTypingTimes.set(docId, Date.now());
 }
 
-/** 调度某人物文档的自动增量镜像 */
+const typingBindings = new WeakMap<HTMLElement, { docId: string; handler: EventListener }>();
+
+/** 挂接 Protyle 输入事件：真正的“正在打字”信号，避免把 markDocumentActiveTyping 做成死代码。 */
+export function bindDocMirrorTypingListeners(docId: string, element: HTMLElement | null | undefined): void {
+    if (!docId || !element || typingBindings.has(element)) return;
+    const handler: EventListener = () => markDocumentActiveTyping(docId);
+    for (const eventName of ["input", "compositionstart", "paste", "drop"]) {
+        element.addEventListener(eventName, handler, true);
+    }
+    typingBindings.set(element, { docId, handler });
+}
+
+/** 卸载 Protyle 输入监听（destroy-protyle 时调用）。 */
+export function unbindDocMirrorTypingListeners(element: HTMLElement | null | undefined): void {
+    if (!element) return;
+    const binding = typingBindings.get(element);
+    if (!binding) return;
+    for (const eventName of ["input", "compositionstart", "paste", "drop"]) {
+        element.removeEventListener(eventName, binding.handler, true);
+    }
+    typingBindings.delete(element);
+}
+
+function scheduleRetry(plugin: Plugin, personDocId: string, attempt: number): void {
+    const delay = Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempt - 1), RETRY_CAP_MS);
+    schedulePersonDocMirror(plugin, personDocId, delay, attempt);
+}
+
+function notifyMirrorFailure(personDocId: string, error: unknown, attempt: number): void {
+    const now = Date.now();
+    if (now - (lastNotifiedAt.get(personDocId) ?? 0) < NOTIFY_THROTTLE_MS) return;
+    lastNotifiedAt.set(personDocId, now);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[LvContacts] 后台自动同步人物文档失败（已重试 ${attempt} 次，停止自动重试）(${personDocId}): ${message}`, error);
+}
+
+/** 调度某人物文档的自动增量镜像（attempt 为已消耗的重试次数） */
 export function schedulePersonDocMirror(
     plugin: Plugin,
     personDocId: string,
     delayMs = 800,
+    attempt = 0,
 ): void {
     if (!personDocId) return;
     const existing = pendingTimers.get(personDocId);
     if (existing) clearTimeout(existing);
+    pendingAttempts.set(personDocId, attempt);
 
     const timer = setTimeout(async () => {
         pendingTimers.delete(personDocId);
-        await runPersonDocMirror(plugin, personDocId);
+        const nextAttempt = pendingAttempts.get(personDocId) ?? attempt;
+        pendingAttempts.delete(personDocId);
+        await runPersonDocMirror(plugin, personDocId, nextAttempt);
     }, delayMs);
 
     pendingTimers.set(personDocId, timer);
 }
 
-/** 执行单文档后台同步镜像（安全非阻塞，支持 1 次补偿重试） */
-export async function runPersonDocMirror(plugin: Plugin, personDocId: string, isRetry = false): Promise<boolean> {
+function isActivelyEditing(personDocId: string): boolean {
     try {
-        const settings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
-        if (!settings) return false;
-
-        // 检查活跃编辑器：若用户正停留在该文档中且近期有输入，延后 3 秒避开光标
-        try {
-            const activeEditor = getActiveEditor?.();
-            const activeRootId = (activeEditor as { protyle?: { block?: { rootID?: string } } })?.protyle?.block?.rootID;
-            const lastType = lastTypingTimes.get(personDocId) ?? 0;
-            if (activeRootId === personDocId && Date.now() - lastType < 3000) {
-                schedulePersonDocMirror(plugin, personDocId, 3000);
-                return false;
-            }
-        } catch {}
-
-        if (!(await documentExists(personDocId))) return false;
-
-        const people = await getRoster(settings);
-        const person = people.find((p) => p.docId === personDocId);
-        if (!person) return false;
-
-        await syncFullPersonDocument(plugin, person);
-        return true;
-    } catch (err) {
-        console.warn(`[LvContacts] 后台自动同步人物文档未完成 (${personDocId}):`, err);
-        // 单次偶发失败时延迟 2.5 秒安排一次且仅一次补偿重试，提高并发锁竞争下的最终一致性
-        if (!isRetry) {
-            schedulePersonDocMirror(plugin, personDocId, 2500);
+        const activeEditor = (siyuan as { getActiveEditor?: () => unknown }).getActiveEditor?.() as { protyle?: { element?: HTMLElement; block?: { rootID?: string } } } | null;
+        const activeRootId = activeEditor?.protyle?.block?.rootID;
+        if (activeRootId !== personDocId) return false;
+        const lastType = lastTypingTimes.get(personDocId) ?? 0;
+        if (Date.now() - lastType < 3_000) return true;
+        const element = activeEditor?.protyle?.element;
+        if (element && typeof document !== "undefined" && document.activeElement) {
+            return element.contains(document.activeElement);
         }
         return false;
+    } catch {
+        return false;
+    }
+}
+
+/** 执行单文档后台同步镜像（单飞 + 有界补偿重试；绝不无限重试） */
+export async function runPersonDocMirror(plugin: Plugin, personDocId: string, attempt = 0): Promise<boolean> {
+    const running = inFlight.get(personDocId);
+    if (running) {
+        rerunRequested.add(personDocId);
+        return false;
+    }
+
+    const task = (async (): Promise<boolean> => {
+        try {
+            const settings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
+            if (!settings) return false;
+
+            // 检查活跃编辑器：若用户正停留在该文档中且近期有输入，延后 3 秒避开光标
+            if (isActivelyEditing(personDocId)) {
+                schedulePersonDocMirror(plugin, personDocId, 3_000, attempt);
+                return false;
+            }
+
+            if (!(await documentExists(personDocId))) return false;
+
+            const people = await getRoster(settings);
+            const person = people.find((item) => item.docId === personDocId);
+            if (!person) return false;
+
+            // 后台镜像不得把前台刚写入的 profile 组织/称谓信息抹掉：缺 profile 时跳过该区块。
+            let enriched: ContactSummary | undefined;
+            try {
+                [enriched] = await enrichContactProfiles([person], plugin);
+            } catch (err) {
+                console.warn("[LvContacts] 后台镜像读取人物 profile 未完成，跳过基本档案区块:", err);
+            }
+            await syncFullPersonDocument(plugin, enriched ?? person, { skipProfile: !enriched?.profile });
+            return true;
+        } catch (err) {
+            if (attempt < MAX_MIRROR_ATTEMPTS) {
+                console.warn(`[LvContacts] 后台自动同步人物文档未完成，安排第 ${attempt + 1} 次补偿重试 (${personDocId}):`, err);
+                scheduleRetry(plugin, personDocId, attempt + 1);
+            } else {
+                notifyMirrorFailure(personDocId, err, attempt);
+            }
+            return false;
+        }
+    })();
+
+    inFlight.set(personDocId, task);
+    try {
+        return await task;
+    } finally {
+        inFlight.delete(personDocId);
+        if (rerunRequested.delete(personDocId)) {
+            schedulePersonDocMirror(plugin, personDocId, 0);
+        }
     }
 }
 
@@ -83,5 +173,8 @@ export function disposeDocMirrorScheduler(): void {
         clearTimeout(timer);
     }
     pendingTimers.clear();
+    pendingAttempts.clear();
     lastTypingTimes.clear();
+    lastNotifiedAt.clear();
+    rerunRequested.clear();
 }

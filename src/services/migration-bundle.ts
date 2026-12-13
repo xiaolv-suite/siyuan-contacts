@@ -13,6 +13,8 @@ import { syncFollowUpTasksToDoc } from "./followup-sync";
 import { EXCHANGE_STORAGE_KEY, loadExchangeStore, mergeExchangeStore } from "../data/exchanges";
 import { PERSON_ALIAS_STORAGE_KEY, loadPersonAliasStore, mergePersonAliasStore } from "../data/person-aliases";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
+import { loadManagedSectionHashes, mergeManagedSectionHashes, SECTION_HASHES_STORAGE_KEY } from "../data/section-hashes";
+import type { ManagedSectionHashesStore } from "../data/section-hashes";
 import { parseExchangeStore } from "../domain/exchanges";
 import type { ExchangeStore } from "../domain/exchanges";
 import { parsePersonAliasStore } from "../domain/person-aliases";
@@ -74,7 +76,7 @@ export const MIGRATION_BUNDLE_STORAGE_KEY = "lvct-migration-bundle";
 
 export interface MigrationModulePreview {
     key: "interactions" | "followUps" | "cadences" | "reminderDismissals" | "registry" | "templates" | "exchanges" | "aliases" | "selfIdentity" | "orgMemberships" | "organizationProfiles" | "relationshipLabels" | "topics" | "giftIdeas" | "occasions"
-        | "anniversaries" | "promises" | "kinships" | "projects" | "itineraries" | "scratchpads" | "socialPreferences" | "lifecycleStage" | "personOrigins";
+        | "anniversaries" | "promises" | "kinships" | "projects" | "itineraries" | "scratchpads" | "socialPreferences" | "lifecycleStage" | "personOrigins" | "sectionHashes";
     label: string;
     count: number;
     tombstones?: number;
@@ -105,6 +107,7 @@ export const MIGRATION_COVERAGE = [
     { key: PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, status: "included", module: "socialPreferences" },
     { key: PERSON_LIFECYCLE_STORAGE_KEY, status: "included", module: "lifecycleStage" },
     { key: PERSON_ORIGIN_STORAGE_KEY, status: "included", module: "personOrigins" },
+    { key: SECTION_HASHES_STORAGE_KEY, status: "included", module: "sectionHashes" },
     { key: "org-projection-checkpoints.json", status: "excluded", reason: "本工作区未完成文档投影请求，不跨库重放" },
     { key: "organization-operations.json", status: "excluded", reason: "本工作区组织创建/改名操作断点，不跨库重放" },
     { key: "bridge-requests.json", status: "excluded", reason: "本工作区外部桥请求断点，不跨库重放" },
@@ -138,6 +141,7 @@ interface BundleModules {
     socialPreferences?: PersonSocialPreferencesStore;
     lifecycleStage?: PersonLifecycleStore;
     personOrigins?: PersonOriginStore;
+    sectionHashes?: ManagedSectionHashesStore;
 }
 
 interface MigrationBundle {
@@ -149,7 +153,7 @@ interface MigrationBundle {
 
 const MIGRATION_MODULE_KEYS = new Set<MigrationModulePreview["key"]>([
     "interactions", "followUps", "cadences", "reminderDismissals", "registry", "templates", "exchanges", "aliases", "selfIdentity", "orgMemberships", "organizationProfiles", "relationshipLabels", "topics", "giftIdeas", "occasions",
-    "anniversaries", "promises", "kinships", "projects", "itineraries", "scratchpads", "socialPreferences", "lifecycleStage", "personOrigins",
+    "anniversaries", "promises", "kinships", "projects", "itineraries", "scratchpads", "socialPreferences", "lifecycleStage", "personOrigins", "sectionHashes",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -263,7 +267,7 @@ function safeParseJson<T>(raw: string, fallback: T): T {
 
 export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
     const [interactions, followUps, cadences, reminderDismissals, registry, templatesStore, exchanges, aliases, identity, orgMemberships, organizationProfiles, relationshipLabels, topics, giftIdeas, occasions,
-        anniversaries, promises, kinships, projects, itineraries, scratchpads, socialPreferences, lifecycleStage, personOrigins] = await Promise.all([
+        anniversaries, promises, kinships, projects, itineraries, scratchpads, socialPreferences, lifecycleStage, personOrigins, sectionHashes] = await Promise.all([
         safeParseJson(await exportInteractionJson(plugin), {} as BundleModules["interactions"]),
         safeParseJson(await exportFollowUpsJson(plugin), {} as BundleModules["followUps"]),
         loadCadenceMapStrict(plugin),
@@ -288,6 +292,7 @@ export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
         withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, () => loadSocialPreferencesStoreStrict(plugin)),
         withStoreLock(PERSON_LIFECYCLE_STORAGE_KEY, () => loadLifecycleStoreStrict(plugin)),
         withStoreLock(PERSON_ORIGIN_STORAGE_KEY, () => loadPersonOriginStoreStrict(plugin)),
+        withStoreLock(SECTION_HASHES_STORAGE_KEY, () => loadManagedSectionHashes(plugin)),
     ]);
     return JSON.stringify({
         schemaVersion: BUNDLE_SCHEMA_VERSION,
@@ -319,6 +324,7 @@ export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
             socialPreferences,
             lifecycleStage,
             personOrigins,
+            sectionHashes,
         },
     }, null, 2);
 }
@@ -406,6 +412,9 @@ export function previewMigrationImport(text: string): MigrationModulePreview[] {
         const count = Object.keys(modules.personOrigins.origins ?? {}).length;
         push("personOrigins", "初识溯源与引荐", count);
     }
+    if (modules.sectionHashes) {
+        push("sectionHashes", "受控区块管理指纹", Object.keys(modules.sectionHashes.hashes ?? {}).length);
+    }
     return previews;
 }
 
@@ -438,6 +447,13 @@ export async function importMigrationBundle(plugin: Plugin, text: string): Promi
             result.failed.push({ key, label, message: error instanceof Error ? error.message : String(error), status: error instanceof MigrationWriteUnknownError ? "unknown" : "failed" });
         }
     };
+
+    if (modules.sectionHashes) {
+        await runModule("sectionHashes", "受控区块管理指纹", async () => {
+            const merged = await mergeManagedSectionHashes(plugin, modules.sectionHashes);
+            if (merged > 0) result.modules.push({ key: "sectionHashes", label: "受控区块管理指纹", merged });
+        });
+    }
 
     if (modules.interactions) {
         await runModule("interactions", "互动事件", async () => {

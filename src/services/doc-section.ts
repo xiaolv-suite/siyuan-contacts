@@ -2,7 +2,7 @@
  * 人物文档各原子区块同步服务：把人脉基本资料、往来记录、跟进事项、人情往来与纪念日同步为文档内的 Markdown 区块。
  * 契约：各区块拥有独立 custom-lvct-* 属性标记，幂等更新，内容未变不触发写入。
  */
-import { deleteBlock, normalizeLuteComparableMarkdown, readMarkedBlocks, upsertMarkedBlock } from "../api/blocks";
+import { deleteBlock, findDuplicateMarkedAttrs, normalizeLuteComparableMarkdown, readMarkedBlocks, upsertMarkedBlock, DuplicateMarkedBlockError } from "../api/blocks";
 import { KernelPermissionError, KernelResponseError } from "../api/client";
 import type { ContactSummary } from "../domain/person";
 import { sha256Hex } from "../domain/sha256.ts";
@@ -31,6 +31,7 @@ import { loadRegistry } from "../data/registry.ts";
 import { loadSelfIdentity } from "../data/self-identity.ts";
 import { syncFollowUpTasksToDoc } from "./followup-sync";
 import { loadPersonFields } from "./person-fields";
+import { enrichContactProfiles } from "./people-profiles";
 import type { Plugin } from "siyuan";
 import {
     RELATED_SECTION_ATTR,
@@ -170,6 +171,30 @@ export {
 
 export class RelatedProjectionUnknownError extends Error {}
 
+/** 全量同步收尾批量核对重复标记时覆盖的受控区块属性。 */
+const MANAGED_SECTION_ATTRS: readonly string[] = [
+    PROFILE_SECTION_ATTR,
+    CHANNELS_SECTION_ATTR,
+    INTERACTIONS_SECTION_ATTR,
+    FOLLOWUPS_SECTION_ATTR,
+    EXCHANGES_SECTION_ATTR,
+    ANNIVERSARIES_SECTION_ATTR,
+    SOCIAL_PREFERENCES_SECTION_ATTR,
+    PROMISES_SECTION_ATTR,
+    PROJECTS_SECTION_ATTR,
+    TOPICS_SECTION_ATTR,
+    GIFT_IDEAS_SECTION_ATTR,
+    SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
+    LIGHTWEIGHT_ORGS_SECTION_ATTR,
+];
+
 export class ManagedSectionUserEditError extends Error {
     readonly docId: string;
     readonly attrName: string;
@@ -219,6 +244,7 @@ async function writeManagedSectionGuarded(
     sectionLabel: string,
     markdown: string,
     existing: Array<{ id: string; markdown: string }>,
+    options: { approvedExistingHash?: string } = {},
 ): Promise<void> {
     const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
     const destructive = markdown === "" || existing.length > 1;
@@ -248,10 +274,16 @@ async function writeManagedSectionGuarded(
         return;
     }
 
-    if (targetExisting.length === 1 && recordedHash) {
+    if (targetExisting.length === 1) {
         const actualHash = computeManagedSectionHash(targetExisting[0].markdown);
         const nextHash = computeManagedSectionHash(markdown);
-        if (actualHash !== recordedHash && actualHash !== nextHash) {
+        // 跨端缺失 managed-section-hashes.json 时不能因此放行覆写：实际内容既不是上次托管
+        // 指纹、也不是本次预期内容时一律 fail-closed，提示人工核对。
+        if (!recordedHash) {
+            if (actualHash !== nextHash && actualHash !== options.approvedExistingHash) {
+                throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel, "unverifiable"));
+            }
+        } else if (actualHash !== recordedHash && actualHash !== nextHash) {
             throw notifyManagedSectionBlocked(new ManagedSectionUserEditError(docId, attrName, sectionLabel));
         }
     }
@@ -279,10 +311,18 @@ function notifyManagedSectionBlocked(error: ManagedSectionUserEditError): Manage
 
 export async function syncPersonProfileDocSectionUnlocked(
     person: ContactSummary,
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string } = {},
 ): Promise<void> {
     if (!person.docId) return;
     const existing = await readMarkedBlocks(person.docId, PROFILE_SECTION_ATTR);
+    let personForProfile = person;
+    if (options.plugin && person.profile === undefined) {
+        try {
+            [personForProfile] = await enrichContactProfiles([person], options.plugin);
+        } catch (err) {
+            console.warn("[LvContacts] 读取人物 profile 未完成，将保留既有组织/称谓行:", err);
+        }
+    }
     let details: ProfileSectionDetails | undefined;
     if (options.plugin) {
         try {
@@ -299,12 +339,19 @@ export async function syncPersonProfileDocSectionUnlocked(
             };
         } catch {}
     }
-    const markdown = profileSectionMarkdown(person, details);
+    const markdown = profileSectionMarkdown(personForProfile, details);
+    // profile 读取失败时不得用缺省投影抹掉既有组织/称谓行；保留原文，等待下一次成功读取。
+    if (personForProfile.profile === undefined && existing.length === 1
+        && /(\*\*工作单位\*\*|\*\*学校\*\*|\*\*家庭\*\*|\*\*我的关系\*\*)/.test(existing[0].markdown)) {
+        return;
+    }
     if (existing.length === 0 && !markdown) return;
     if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
     try {
         await options.onIntent?.(markdown);
-        await writeManagedSectionGuarded(options.plugin, person.docId, PROFILE_SECTION_ATTR, "基本资料档案", markdown, existing);
+        await writeManagedSectionGuarded(options.plugin, person.docId, PROFILE_SECTION_ATTR, "基本资料档案", markdown, existing, {
+            approvedExistingHash: options.legacyApprovedHash,
+        });
     } catch (err) {
         if (options.strict) throw err;
         console.warn("[LvContacts] 人脉基本档案同步到正文未完成", err);
@@ -314,7 +361,7 @@ export async function syncPersonProfileDocSectionUnlocked(
 /** 同步某人物文档的正文基本资料档案区块（真实落盘到思源笔记正文，受 withDocLock 保护） */
 export async function syncPersonProfileDocSection(
     person: ContactSummary,
-    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void> } = {},
+    options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string } = {},
 ): Promise<void> {
     if (!person.docId) return;
     return withDocLock(person.docId, () => syncPersonProfileDocSectionUnlocked(person, options));
@@ -469,10 +516,17 @@ export async function syncFollowUpsDocSectionUnlocked(plugin: Plugin, personDocI
         if (options.strict && report.failed.length > 0) {
             throw new Error(report.failed[0].message);
         }
-        // 仅在同步成功后清理纯静态历史遗留区块（含 custom-lvct-followup 原生任务项的容器绝不删除）
+        // 仅在同步成功后清理纯静态历史遗留区块（含 custom-lvct-followup 原生任务项的容器绝不删除）；
+        // 缺管理哈希或内容不匹配说明可能被手改，保留原文并提示人工核对，绝不无条件删除用户正文。
         const existing = await readMarkedBlocks(personDocId, FOLLOWUPS_SECTION_ATTR);
         for (const b of existing) {
             if (!b.markdown.includes("custom-lvct-followup=")) {
+                const recorded = await getManagedSectionHash(plugin, personDocId, FOLLOWUPS_SECTION_ATTR).catch(() => null);
+                const actual = computeManagedSectionHash(b.markdown);
+                if (!recorded || actual !== recorded) {
+                    notifyManagedSectionBlocked(new ManagedSectionUserEditError(personDocId, FOLLOWUPS_SECTION_ATTR, "原生跟进任务（旧静态区块）", "unverifiable"));
+                    continue;
+                }
                 await deleteBlock(b.id).catch((delErr) => console.warn("[LvContacts] 清理历史静态待办区块失败:", delErr));
             }
         }
@@ -1191,23 +1245,15 @@ export async function syncPersonFieldsDocSection(personDocId: string, options: {
     }
 }
 
-/** 完整同步人脉档案、往来记录、原生跟进计划、补充资料、人情账目与纪念日到思源独立文档正文（外层单锁 + *Unlocked 顺序防重入死锁） */
-export async function syncFullPersonDocument(plugin: Plugin, person: ContactSummary): Promise<void> {
+/** 完整同步人脉档案、往来记录、原生跟进计划、补充资料、人情账目与纪念日到思源独立文档正文（外层单锁 + *Unlocked 严格顺序防重入死锁） */
+export async function syncFullPersonDocument(
+    plugin: Plugin,
+    person: ContactSummary,
+    options: { skipProfile?: boolean } = {},
+): Promise<void> {
     if (!person.docId) return;
 
     await withDocLock(person.docId, async () => {
-        // 清理历史遗留的静态双轨待办块（若存在），彻底消除与原生跟进任务块的重复
-        try {
-            const legacyStaticFollowups = await readMarkedBlocks(person.docId, FOLLOWUPS_SECTION_ATTR);
-            if (legacyStaticFollowups.length > 0) {
-                for (const b of legacyStaticFollowups) {
-                    await deleteBlock(b.id).catch((delErr) => console.warn("[LvContacts] 清理历史静态待办区块失败:", delErr));
-                }
-            }
-        } catch (err) {
-            console.warn("[LvContacts] 检查历史静态待办区块未完成:", err);
-        }
-
         const safeRun = async (task: () => Promise<unknown>) => {
             try {
                 await task();
@@ -1219,29 +1265,46 @@ export async function syncFullPersonDocument(plugin: Plugin, person: ContactSumm
             }
         };
 
-        await Promise.all([
-            safeRun(() => syncPersonProfileDocSectionUnlocked(person, { strict: true, plugin })),
-            safeRun(() => syncChannelsDocSectionUnlocked(person.docId, person.channels || [], { strict: true, plugin })),
-            safeRun(() => syncInteractionDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncFollowUpsDocSectionUnlocked(plugin, person.docId).catch((e) => console.warn("[LvContacts] 原生跟进同步未完成:", e))),
-            safeRun(() => syncPersonFieldsDocSection(person.docId, { strict: true })),
-            safeRun(() => syncExchangesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncAnniversariesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncSocialPreferencesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncPromisesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncProjectsDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncTopicsDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncGiftIdeasDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncScratchpadDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncCadenceDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncItinerariesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncLifecycleStageDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncAliasesDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncRelationshipLabelsDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncReminderDismissalsDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncRegistryDocSectionUnlocked(plugin, person.docId, { strict: true })),
-            safeRun(() => syncLightweightOrgsDocSectionUnlocked(person.docId, person.lightweightOrgs || [], { strict: true, plugin })),
-        ]);
+        // 21 个区块原先 Promise.all 并发写，任何一路 flush 都可能抢在其它事务入队前，
+        // 造成回读假失败并放大内核/渲染进程压力。改为严格顺序单飞，逐段收敛。
+        const tasks: Array<() => Promise<unknown>> = [];
+        // 调用方未提供 profile 时，不得用缺省投影抹掉「工作单位/学校/家庭/我的关系」等行。
+        const skipProfile = options.skipProfile ?? !person.profile;
+        if (!skipProfile) {
+            tasks.push(() => syncPersonProfileDocSectionUnlocked(person, { strict: true, plugin }));
+        }
+        tasks.push(
+            () => syncChannelsDocSectionUnlocked(person.docId, person.channels || [], { strict: true, plugin }),
+            () => syncInteractionDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncFollowUpsDocSectionUnlocked(plugin, person.docId).catch((e) => console.warn("[LvContacts] 原生跟进同步未完成:", e)),
+            () => syncPersonFieldsDocSection(person.docId, { strict: true }),
+            () => syncExchangesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncAnniversariesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncSocialPreferencesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncPromisesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncProjectsDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncTopicsDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncGiftIdeasDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncScratchpadDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncCadenceDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncItinerariesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncLifecycleStageDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncAliasesDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncRelationshipLabelsDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncReminderDismissalsDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncRegistryDocSectionUnlocked(plugin, person.docId, { strict: true }),
+            () => syncLightweightOrgsDocSectionUnlocked(person.docId, person.lightweightOrgs || [], { strict: true, plugin }),
+        );
+        for (const task of tasks) {
+            await safeRun(task);
+        }
+
+        // 收尾统一 flush + 单次批量回读：把未走到写后校验的区块也核对一遍重复标记。
+        const duplicates = await findDuplicateMarkedAttrs(person.docId, MANAGED_SECTION_ATTRS);
+        if (duplicates.length > 0) {
+            const first = duplicates[0];
+            throw new DuplicateMarkedBlockError(person.docId, first.attrName, first.blockIds);
+        }
     });
 }
 

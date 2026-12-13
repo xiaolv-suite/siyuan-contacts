@@ -1200,6 +1200,7 @@
             onInspectLegacyPersonNote={facade.inspectLegacyPersonNote ? (docId) => facade.inspectLegacyPersonNote(docId) : undefined}
             onDetachLegacyPersonNote={facade.detachLegacyPersonNote ? (docId, expected) => facade.detachLegacyPersonNote(docId, expected) : undefined}
 		            onSyncDocProfile={facade.syncPersonDocument ? (person) => facade.syncPersonDocument!(person) : undefined}
+		            onScheduleDocSync={facade.schedulePersonDocumentSync ? (docId, delayMs) => facade.schedulePersonDocumentSync!(docId, delayMs) : undefined}
 			            onSaveAvatar={facade.savePersonAvatar ? (docId, url) => facade.savePersonAvatar!(docId, url) : undefined}
 			            onLoadAvatar={facade.loadPersonAvatar ? (docId) => facade.loadPersonAvatar!(docId) : undefined}
 			            onSaveChannels={facade.savePersonChannels ? (docId, channels) => facade.savePersonChannels!(docId, channels) : undefined}

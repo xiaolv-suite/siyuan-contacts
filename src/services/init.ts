@@ -30,6 +30,7 @@ import { normalizeSettings, SETTINGS_STORAGE_KEY, SETTINGS_STORE_VERSION } from 
 import type { ContactsSettings } from "../domain/model";
 import { parseRepairSettings } from "../domain/settings-repair";
 import { loadJson, loadJsonStrict, saveJsonVerified } from "../data/storage";
+import { EncryptedNotebookError, formatEncryptedNotebookBlocked, isEncryptedNotebookBlocked } from "../libs/lv-encrypted-notebook";
 import { ensureSelfIdentity, SELF_PERSON_NAME } from "./self-identity";
 import { ensureDefaultFamilyOrganization } from "./org";
 import type { Plugin } from "siyuan";
@@ -511,6 +512,14 @@ export async function initializeWorkspace(
     } else {
         onProgress({ key: "wizardStepNotebookCreate", values: { name } });
         notebook = await createNotebook(name);
+    }
+
+    // C0 写入口守卫：加密本（含已解锁）一律拒绝初始化写入，避免后续 AV/IAL/filetree 写路径逐个漏口。
+    if (isEncryptedNotebookBlocked(notebook)) {
+        throw new EncryptedNotebookError(
+            notebook.name,
+            formatEncryptedNotebookBlocked(notebook.name, { action: "初始化人脉数据库与人物文档" }),
+        );
     }
 
     let hostDocId = snapshot.hostDocId;

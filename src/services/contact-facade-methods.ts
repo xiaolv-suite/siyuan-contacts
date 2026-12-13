@@ -192,7 +192,8 @@ import {
 } from "./init";
 import { loadDashboard, DEFAULT_DASHBOARD_OPTIONS } from "./dashboard";
 import { getRoster, invalidateRoster } from "./roster";
-import { loadPersonRelationshipLabels, savePersonRelationshipLabels } from "./people-profiles";
+import { loadPersonRelationshipLabels, savePersonRelationshipLabels, enrichContactProfiles } from "./people-profiles";
+import { schedulePersonDocMirror } from "./doc-mirror";
 import { setBlockAttrs, flushBlockIndex } from "../api/blocks";
 import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer";
 import { querySql, assertKernelRecord } from "../api/client";
@@ -536,7 +537,20 @@ export const contactFacadeMethods = {
     },
 
     async syncPersonDocument(this: any, person: ContactSummary): Promise<void> {
-        await syncFullPersonDocument(this, person);
+        // 前台立即同步也补齐 profile，避免组织/称谓行被缺省投影抹掉。
+        let enriched = person;
+        try {
+            [enriched] = await enrichContactProfiles([person], this);
+        } catch (err) {
+            console.warn("[LvContacts] 读取人物 profile 未完成，跳过基本档案区块:", err);
+        }
+        await syncFullPersonDocument(this, enriched, { skipProfile: !enriched.profile });
+    },
+
+    /** 前台保存与后台镜像共用同一单飞调度器，避免同一文档双发全量同步。 */
+    schedulePersonDocumentSync(this: any, personDocId: string, delayMs = 800): void {
+        if (!this?.settings) return;
+        schedulePersonDocMirror(this, personDocId, delayMs);
     },
 
     async listPersonExchanges(this: any, personDocId: string) {
@@ -632,7 +646,7 @@ export const contactFacadeMethods = {
         });
 
         try {
-            await syncChannelsDocSection(personDocId, normalized);
+            await syncChannelsDocSection(personDocId, normalized, { plugin: this });
         } catch (docErr) {
             console.warn("[LvContacts] 通讯条目落盘至正文未完成:", docErr);
         }

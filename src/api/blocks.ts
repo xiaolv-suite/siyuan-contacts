@@ -304,6 +304,39 @@ export async function readMarkedBlocksByRoots(
     return out;
 }
 
+/** 单次 flush + 单次 SQL 批量核对同一文档内多个受控属性的重复块，供全量同步收尾使用。 */
+export async function findDuplicateMarkedAttrs(
+    rootId: string,
+    attrNames: readonly string[],
+): Promise<Array<{ attrName: string; blockIds: string[] }>> {
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error("rootId 不是合法的思源 ID");
+    const attrs = [...new Set(attrNames)].filter((attrName) => /^custom-[a-z0-9-]+$/.test(attrName));
+    if (attrs.length === 0) return [];
+    await kernelPost("/api/sqlite/flushTransaction");
+    const roots = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${rootId}' AND type = 'd' LIMIT 1`);
+    if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) {
+        throw new Error("目标文档不可达，标记区块尚未核实");
+    }
+    const rows = await querySql<unknown>(
+        `SELECT id, ial FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%custom-lvct-%' ORDER BY id`,
+    );
+    const found = new Map<string, string[]>();
+    for (const raw of rows) {
+        const row = assertKernelRecord("/api/query/sql", raw);
+        if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)) continue;
+        if (typeof row.ial !== "string") continue;
+        let parsed: Record<string, string> = {};
+        try { parsed = organizationIalAttributes(row.ial); } catch { continue; }
+        for (const attrName of attrs) {
+            if (typeof parsed[attrName] !== "string" || !parsed[attrName]) continue;
+            found.set(attrName, [...(found.get(attrName) ?? []), row.id]);
+        }
+    }
+    return [...found.entries()]
+        .filter(([, blockIds]) => blockIds.length > 1)
+        .map(([attrName, blockIds]) => ({ attrName, blockIds }));
+}
+
 function unwrapSuperBlockBody(text: string): string {
     const trimmed = text.trim();
     const match = trimmed.match(/^\{\{\{(?:row|col)\n([\s\S]*?)\n*\}\}\}$/);
@@ -331,13 +364,16 @@ export function markedBlockContent(markdown: string, attrName?: string): string 
     return unwrapSuperBlockBody(withoutIal);
 }
 
-/** 规范化 SiYuan Lute 落盘时会自动调整的纯版式差异（标题后空行、标签尾#、自动链接、转义符号、内部 id 注释与空白），不吞掉正文实际改动。 */
+/** 插件受控注释（单键/多键、原始与 Lute 转义形态）；仅用于回读比较，不改变落盘正文。 */
+const MANAGED_COMMENT_RE = /(?:&lt;|\\<|<)\s*!--\s*(?:id|chk|stage|kind|self|ts|until)\s*:[\s\S]*?--\s*(?:&gt;|\\>|>)/gi;
+
+/** 规范化 SiYuan Lute 落盘时会自动调整的纯版式差异（标题后空行、标签尾#、自动链接、转义符号、插件受控注释与空白），不吞掉正文实际改动。 */
 export function normalizeLuteComparableMarkdown(markdown: string): string {
     return markdown
         .replace(/\r\n/g, "\n")
         .replace(/^(#{1,6}[ \t]+[^\n]+)\n(?!\n)/gm, "$1\n\n")
         .replace(/\n{3,}/g, "\n\n")
-        .replace(/<!--\s*id:[a-zA-Z0-9_-]+\s*-->/g, "")
+        .replace(MANAGED_COMMENT_RE, "")
         .replace(/(^|[\s：:])#([^\s#<>\n]+)#(?=$|[\s,，。；;])/gm, "$1#$2")
         .replace(/\[([^\]]+)\]\(mailto:\1\)/g, "$1")
         .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, (_, target: string) => target.replace(/^mailto:/, ""))
@@ -366,6 +402,21 @@ export class MarkedBlockWriteUnknownError extends Error {
     }
 }
 
+/** 同一属性存在多个受控块：写请求无法唯一收敛，需用户保留一个规范块后再同步。 */
+export class DuplicateMarkedBlockError extends Error {
+    readonly rootId: string;
+    readonly attrName: string;
+    readonly blockIds: string[];
+
+    constructor(rootId: string, attrName: string, blockIds: readonly string[]) {
+        super(`检测到 ${blockIds.length} 个「${attrName}」标记区块，无法确认唯一规范块；请在文档中保留一个正确区块并删除其余副本后重试同步`);
+        this.name = "DuplicateMarkedBlockError";
+        this.rootId = rootId;
+        this.attrName = attrName;
+        this.blockIds = [...blockIds];
+    }
+}
+
 /** 写入后必须重新读取唯一标记块；响应成功只代表请求被接受，不能代表正文已收敛。 */
 async function verifyMarkedBlockWrite(rootId: string, attrName: string, expectedMarkdown: string): Promise<void> {
     try {
@@ -381,10 +432,14 @@ async function verifyMarkedBlockWrite(rootId: string, attrName: string, expected
                 verified = await readMarkedBlocks(rootId, attrName);
             }
         }
+        if (expectedMarkdown && verified.length > 1) {
+            throw new DuplicateMarkedBlockError(rootId, attrName, verified.map((block) => block.id));
+        }
         if (!matchesNow()) {
             throw new KernelProtocolError("/api/query/sql", "标记区块回读未核实预期内容");
         }
     } catch (error) {
+        if (error instanceof DuplicateMarkedBlockError) throw error;
         throw new MarkedBlockWriteUnknownError(error);
     }
 }

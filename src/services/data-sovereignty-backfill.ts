@@ -29,6 +29,15 @@ export interface DataSovereigntyReport {
     pendingDocIds: string[];
 }
 
+/** 开机空闲体检的决策：默认只读；只有显式 autoWrite=true 才允许写入。 */
+export function resolveAutoHealAction(
+    pendingCount: number,
+    options: { autoWrite?: boolean } = {},
+): "idle" | "read-only" | "write" {
+    if (!Number.isFinite(pendingCount) || pendingCount <= 0) return "idle";
+    return options.autoWrite === true ? "write" : "read-only";
+}
+
 /**
  * 检查当前工作区联系人文档的“数据主权/正文落盘”就绪状态
  */
@@ -65,7 +74,10 @@ export async function checkDataSovereigntyStatus(
         if (!person.docId) continue;
         const hasProjects = (projectsStore.projects[person.docId]?.length ?? 0) > 0;
         const missingProjects = hasProjects && !syncedProjectDocIds.has(person.docId);
-        if (!syncedDocIds.has(person.docId) || missingProjects) {
+        // 没有额外通讯方式的联系人永远不会生成通讯受控区块；不能因此永久计入 pending。
+        const hasChannels = (person.channels?.length ?? 0) > 0;
+        const missingChannels = hasChannels && !syncedDocIds.has(person.docId);
+        if (missingChannels || missingProjects) {
             pendingDocIdSet.add(person.docId);
         }
 
@@ -135,6 +147,7 @@ export async function backfillKinshipNotes(
                 origin: origin ? { metAt: origin.metAt, introducedByDocId: origin.introducedByDocId } : null,
                 kinships,
             });
+            let legacyApprovedHash: string | undefined;
             if (existing.length === 1) {
                 const actualHash = computeManagedSectionHash(existing[0].markdown);
                 const targetHash = computeManagedSectionHash(expectedWithNotes);
@@ -153,13 +166,15 @@ export async function backfillKinshipNotes(
                         origin: origin ? { metAt: origin.metAt, introducedByDocId: origin.introducedByDocId } : null,
                         kinships: kinships.map((k) => ({ ...k, note: undefined })),
                     });
-                    if (actualHash !== computeManagedSectionHash(legacyWithoutNotes)) {
+                    const legacyHash = computeManagedSectionHash(legacyWithoutNotes);
+                    if (actualHash !== legacyHash) {
                         skippedProtected += 1;
                         continue;
                     }
+                    legacyApprovedHash = legacyHash;
                 }
             }
-            await syncPersonProfileDocSection(person, { strict: true, plugin });
+            await syncPersonProfileDocSection(person, { strict: true, plugin, legacyApprovedHash });
             updated += 1;
         } catch (err) {
             if (err instanceof ManagedSectionUserEditError) {
@@ -237,7 +252,7 @@ export async function backfillAllPersonDocuments(
             await syncFullPersonDocument(plugin, personToSync);
             if (options?.shouldAbort?.()) break;
             if (channels && channels.length > 0) {
-                await syncChannelsDocSection(person.docId, channels);
+                await syncChannelsDocSection(person.docId, channels, { plugin });
             }
             success++;
         } catch (err) {
@@ -282,16 +297,19 @@ export function cancelIdleDataSovereigntyAutoHeal(): void {
 }
 
 /**
- * 启动时后台空闲自愈扫描与轻量级增量同步
- * 轨道 A：默认推迟 3 分钟（180,000ms），带 in-flight Promise 单飞守卫与 onunload 异步中止清理
+ * 启动时后台只读体检（S0 默认冻结）
+ * 轨道 A：默认推迟 3 分钟（180,000ms），只读检查、绝不静默改写 .sy 正文；
+ * 仅当调用方显式传入 `{ autoWrite: true }` 时才执行原增量回填（保留显式开启入口）。
  */
 export function scheduleIdleDataSovereigntyAutoHeal(
     plugin: Plugin,
     settings: ContactsSettings,
     delayMs = 180_000,
+    options: { autoWrite?: boolean } = {},
 ): () => void {
     cancelIdleDataSovereigntyAutoHeal();
     if (typeof window === "undefined") return () => {};
+    const autoWrite = options.autoWrite === true;
 
     const scheduledGen = autoHealGeneration;
     autoHealTimer = setTimeout(async () => {
@@ -309,7 +327,12 @@ export function scheduleIdleDataSovereigntyAutoHeal(
                 if (autoHealGeneration !== currentGen) return;
                 const report = await checkDataSovereigntyStatus(plugin, settings);
                 if (autoHealGeneration !== currentGen) return;
-                if (report.pendingChannelsCount > 0) {
+                const action = resolveAutoHealAction(report.pendingChannelsCount, { autoWrite });
+                if (action === "read-only") {
+                    console.info(`[LvContacts] 只读体检：${report.pendingChannelsCount} 篇联系人文档尚未补齐正文，默认不自动改写；可在设置页手动触发同步`);
+                    return;
+                }
+                if (action === "write") {
                     console.info(`[LvContacts] 检测到 ${report.pendingChannelsCount} 篇联系人文档通讯资料尚未落盘正文，启动后台自愈...`);
                     // 每次空闲最多静默增量自愈 30 篇，杜绝开机卡顿
                     const batchDocIds = report.pendingDocIds.slice(0, 30);
