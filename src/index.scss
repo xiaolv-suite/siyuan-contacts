@@ -17591,8 +17591,9 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 
     .lvct-people__desktop-search {
-        flex: 1 1 160px !important;
-        min-width: 140px !important;
+        /* 搜索是工具栏主入口：291px 是设计口径下限，不再被同排按钮挤压成窄条。 */
+        flex: 1 1 291px !important;
+        min-width: min(291px, 100%) !important;
         width: auto !important;
         order: 0 !important;
         min-height: 36px;
