@@ -242,7 +242,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
             await until(() => counter.loads >= 1 && otherCounter.loads >= 1, "隔离工作台初始读取未完成");
             window.dispatchEvent(new CustomEvent("lvct-workbench-view", { detail: { facade, view: "people" } }));
             await until(() => fixture.querySelector(".lvct-workbench__nav-item--active")?.textContent?.includes("联系人"), "目标工作台未切换视图");
-            assert(otherFixture.querySelector(".lvct-workbench__nav-item--active")?.textContent?.includes("首页"), "其他插件实例被错误切换");
+            assert(otherFixture.querySelector(".lvct-workbench__nav-item--active")?.textContent?.includes("今日"), "其他插件实例被错误切换");
         } finally {
             await unmount(first);
             await unmount(other);

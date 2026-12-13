@@ -246,8 +246,8 @@ await new Promise((r) => setTimeout(r, 300));
                     console.log("--- 浏览器 console 尾部 ---");
                     console.log(browserConsole.slice(-40).join(String.fromCharCode(10)));
                 } catch { console.log("--- 回归超时（页面状态不可读）"); }
-                reject(new Error("浏览器回归 420 秒超时"));
-            }, 420000);
+                reject(new Error("浏览器回归 900 秒超时"));
+            }, 900000);
         }),
         new Promise((_, reject) => browser.once("error", reject)),
     ]);

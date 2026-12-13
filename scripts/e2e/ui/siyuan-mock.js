@@ -39,8 +39,17 @@ export function openMobileFileById(app, docId) {
     documentNavigation.mobileHandler(app, docId);
 }
 
+// 回归里既有的 cancel/confirm 分支通过替换 window.confirm 驱动；宿主 confirm 必须尊重它，
+// 否则取消路径永远走“确认”。未替换时保持自动确认，避免 headless 原生弹窗阻塞。
+const nativeConfirm = typeof window !== "undefined" ? window.confirm : undefined;
 export function confirm(title, text, confirmCallback, cancelCallback) {
-    if (typeof confirmCallback === "function") confirmCallback();
+    const overridden = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm !== nativeConfirm;
+    const accepted = overridden ? Boolean(window.confirm(`${title}\n${text}`)) : true;
+    if (accepted) {
+        if (typeof confirmCallback === "function") confirmCallback();
+    } else if (typeof cancelCallback === "function") {
+        cancelCallback();
+    }
 }
 
 export function getActiveEditor() {

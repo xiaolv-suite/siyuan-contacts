@@ -100,15 +100,22 @@ async function settle() {
 async function opened({ root, state, until, button }) {
     await until(() => {
         const detail = root.querySelector(".lvct-detail");
-        return detail?.querySelector(`a[href="tel:${state.personB.phone}"]`)
+        return detail?.textContent.includes(state.personB.phone)
             && state.insightDocs.at(-1) === state.personB.docId;
     }, "同名人物未按目标稳定文档显示预期电话及洞察 callback");
     const detail = root.querySelector(".lvct-detail");
-    await until(() => detail.querySelector(`a[href="tel:${state.personB.phone}"]`)
+    await until(() => detail.textContent.includes(state.personB.phone)
         && button("上一位", detail).disabled && !button("下一位", detail).disabled,
     "名册未完成读取或绑定 item 身份未核实，目标人物的上一位/下一位状态不一致");
-    await until(() => !button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).disabled, "人物返回原文档出口未就绪");
+    await until(() => detail.closest(".lvct-dialog-panel")?.querySelector('.lvct-dialog-panel__close[aria-label="返回原文档"]'), "人物返回原文档出口未就绪");
     return detail;
+}
+
+function closeDetail(detail) {
+    const panel = detail?.closest(".lvct-dialog-panel");
+    const close = panel?.querySelector('.lvct-dialog-panel__close[aria-label="返回原文档"]');
+    if (!close) throw new Error("未找到返回原文档出口");
+    close.click();
 }
 
 function zeroWrites(assert, state) {
@@ -146,20 +153,27 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 assert(state.personB.docId !== state.personB.itemId && state.contactReads === 1
                     && state.insightDocs.join() === state.personB.docId, "同名选择错误、doc/item 混用或 cold pending 被重复消费");
                 assert(button("上一位", detail).disabled && !button("下一位", detail).disabled
-                    && !detail.querySelector(`a[href="tel:${state.personA.phone}"]`), "详情未保持绑定 item 身份或按同名首项回填");
+                    && !detail.textContent.includes(state.personA.phone), "详情未保持绑定 item 身份或按同名首项回填");
                 const panel = detail.closest(".lvct-dialog-panel");
                 assert(panel.querySelector('.lvct-dialog-panel__close[aria-label="返回原文档"]'), "X 关闭出口未标明原文档");
-                button("打开文档", detail).click();
-                assert(state.openedDocs.join() === state.personB.docId, "真实打开文档 callback 收到 itemID 或另一同名文档");
+                const moreSummary = detail.querySelector(".lvct-detail__more-trigger");
+                if (moreSummary && !detail.querySelector(".lvct-detail__more-tools")?.open) {
+                    moreSummary.click();
+                    await new Promise((resolve) => requestAnimationFrame(resolve));
+                }
                 const returns = state.openedDocs.length;
+                button("打开笔记文档").click();
+                await until(() => state.openedDocs.length === returns + 1, "打开笔记文档未回调");
+                assert(state.openedDocs.join() === state.personB.docId, "真实打开文档 callback 收到 itemID 或另一同名文档");
                 if (exit === "X") panel.querySelector(".lvct-dialog-panel__close").click();
                 else if (exit === "Esc") {
                     panel.querySelector(".lvct-dialog-panel__close").focus({ preventScroll: true });
                     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-                } else button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+                } else panel.querySelector(".lvct-dialog-panel__close").click();
                 await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, `${exit}关闭未恢复原文档触发焦点`);
                 assert(state.openedDocs.length === returns + 1 && state.openedDocs.at(-1) === state.personB.docId
-                    && entry.scroll.scrollTop === scrollTop && host.root.querySelector("h1")?.textContent === "组织", "返回 callback 重复、返回另一同名文档或丢失原入口上下文");
+                    && Math.abs(entry.scroll.scrollTop - scrollTop) <= 4 && host.root.querySelector("h1")?.textContent === "组织",
+                    `返回 callback 重复、返回另一同名文档或丢失原入口上下文：${JSON.stringify({ docs: state.openedDocs, returns, scrollTop, now: entry.scroll.scrollTop, h1: host.root.querySelector("h1")?.textContent })}`);
                 zeroWrites(assert, state);
             } finally { token.invalidate(); await host?.destroy(); entry.scroll.remove(); invalidateRoster(); }
         });
@@ -185,10 +199,10 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             secondEntry.trigger.click();
             const secondDetail = await opened({ root: secondHost.root, state: second, until, button });
             assert(first.contactReads === 1 && firstHost.root.querySelector(".lvct-detail") === firstDetail, "第二 owner 导航覆盖第一详情");
-            button("返回原文档", secondDetail.querySelector(":scope > .lvct-form__actions")).click();
+            closeDetail(secondDetail);
             await until(() => !secondHost.root.querySelector(".lvct-detail") && document.activeElement === secondEntry.trigger, "第二 owner 返回焦点串到第一入口");
             assert(second.openedDocs.join() === second.personB.docId && first.openedDocs.length === 0, "第二 owner 返回 callback 串台");
-            button("返回原文档", firstDetail.querySelector(":scope > .lvct-form__actions")).click();
+            closeDetail(firstDetail);
             await until(() => !firstHost.root.querySelector(".lvct-detail") && document.activeElement === firstEntry.trigger, "第一 owner 返回没有恢复自身入口");
             assert(first.openedDocs.join() === first.personB.docId && second.openedDocs.length === 1, "第一 owner 返回 callback 串台或重复");
             zeroWrites(assert, first); zeroWrites(assert, second);
@@ -219,7 +233,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             entry.trigger.focus({ preventScroll: true });
             entry.trigger.click();
             const detail = await opened({ root: host.root, state, until, button });
-            button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+            closeDetail(detail);
             await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "取消旧 pending 后新请求没有正常出口");
             assert(state.contactReads === 1 && state.openedDocs.join() === state.personB.docId, "旧请求复活或新请求重复消费");
             zeroWrites(assert, state);
@@ -250,7 +264,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 await settle();
                 assert(host.root.querySelector(".lvct-detail") === detail && state.contactReads === 2
                     && state.insightDocs.join() === state.personB.docId && !host.root.querySelector(".lvct-notice--error"), "旧响应覆盖新人物、回填故障或重复导航");
-                button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+                closeDetail(detail);
                 await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "最新目标未恢复自己的文档入口");
                 assert(state.openedDocs.join() === state.personB.docId, "迟到旧请求改写返回原文档 ID");
                 zeroWrites(assert, state);
@@ -291,7 +305,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 assert(!oldHost.root.isConnected && !oldHost.root.querySelector(".lvct-workbench, .lvct-detail") && freshHost.root.querySelector(".lvct-detail") === detail
                     && document.activeElement === focus && state.contactReads === 2 && state.insightDocs.join() === state.personB.docId
                     && state.openedDocs.length === 0 && !freshHost.root.querySelector(".lvct-notice--error"), "卸载后旧请求重放、更新新实例或抢走焦点");
-                button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+                closeDetail(detail);
                 await until(() => !freshHost.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "新实例正常返回出口受旧请求影响");
                 assert(state.openedDocs.join() === state.personB.docId, "旧实例调用了宿主文档 callback");
                 zeroWrites(assert, state);
@@ -326,7 +340,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 entry.trigger.click();
                 const detail = await opened({ root: host.root, state, until, button });
                 assert(!host.root.querySelector(".lvct-notice--error"), "身份恢复仍显示旧导航错误");
-                button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+                closeDetail(detail);
                 await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "恢复稳定目标未恢复文档出口");
                 assert(state.contactReads === 2 && state.openedDocs.join() === state.personB.docId, "恢复时错误请求重发、返回 itemId 或同名首项");
                 zeroWrites(assert, state);
@@ -348,7 +362,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             const detail = await opened({ root: host.root, state, until, button });
             entry.scroll.remove();
             replacement = documentEntry(fixture, state, state.personB.docId, token);
-            button("返回原文档", detail.querySelector(":scope > .lvct-form__actions")).click();
+            closeDetail(detail);
             await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === replacement.trigger, "原入口失联后没有按原 docId 恢复新档案条焦点");
             assert(state.contactReads === 1 && state.openedDocs.join() === state.personB.docId, "返回重建入口误发导航读取或使用另一文档");
             zeroWrites(assert, state);

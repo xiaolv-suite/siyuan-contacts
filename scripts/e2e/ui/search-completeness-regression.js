@@ -1,4 +1,4 @@
-import { mount, tick, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import PeopleView from "../../../src/components/people/PeopleView.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
@@ -94,14 +94,27 @@ function mountPeople(fixture, settings, query = "") {
 }
 
 function search(fixture, value) {
-    const input = fixture.querySelector("input[placeholder*='搜索姓名']");
+    const input = fixture.querySelector(".lvct-people__desktop-search, .lvct-people__mobile-search")
+        ?? fixture.querySelector("input[type='search']");
     if (!input) throw new Error("搜索完整性夹具缺少联系人搜索框");
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 const cards = (fixture) => [...fixture.querySelectorAll(".lvct-person-card")].map((entry) => entry.dataset.personItemId);
-const allButton = (fixture) => [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.trim().startsWith("选择全部筛选（"));
-const complete = (fixture) => fixture.textContent.includes("已读取完整名册");
+/* 批量范围入口改名「全选筛选 (N)」，且只在选中至少一人后出现；读取前先同步打开批量栏。 */
+const allButton = (fixture) => {
+    const find = () => [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.trim().startsWith("全选筛选"));
+    let node = find();
+    if (node) return node;
+    const checkbox = fixture.querySelector('input[aria-label^="选择 "], .lvct-person-card__select');
+    if (checkbox) {
+        flushSync(() => checkbox.click());
+        node = find();
+    }
+    return node ?? { disabled: true, textContent: "" };
+};
+const complete = (fixture) => !fixture.querySelector(".lvct-people__progress")
+    && Boolean(fixture.querySelector(".lvct-person-card") || fixture.textContent.includes("当前筛选下没有联系人"));
 const finalEmpty = (fixture) => fixture.textContent.includes("当前筛选下没有联系人") || fixture.textContent.includes("还没有联系人");
 function readBudget(assert, state, expectedPages, expectedSizes = expectedPages.map(() => 200)) {
     assert(state.reads.every((entry, index) => entry.query === "" && entry.pageSize === expectedSizes[index]), `搜索向 AV 下推 query 或分页越界：${JSON.stringify(state.reads)}`);
@@ -124,7 +137,7 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
         try {
             await until(() => complete(fixture), "混合搜索名册未完成");
             assert(cards(fixture).length === 3 && people.slice(0, 3).every((entry) => cards(fixture).includes(entry.itemId)), "姓名命中遮蔽了无关系别名或独立单位命中");
-            assert(!allButton(fixture).disabled && allButton(fixture).textContent.includes("3 人"), "混合完整结果未允许选择全部筛选");
+            assert(!allButton(fixture).disabled && allButton(fixture).textContent.includes("(3)"), "混合完整结果未允许选择全部筛选");
             readBudget(assert, state, [1]);
         } finally { await dispose(component, state); }
     });
@@ -137,7 +150,7 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
         const { component } = mountPeople(fixture, settings, "跨页命中");
         try {
             await until(() => complete(fixture), "201 基础命中的后页未完成");
-            assert(allButton(fixture).textContent.includes("203 人") && !allButton(fixture).disabled, "超过 200 个直命中时遗漏后页正向或反向关系邻居");
+            assert(allButton(fixture).textContent.includes("(203)") && !allButton(fixture).disabled, "超过 200 个直命中时遗漏后页正向或反向关系邻居");
             const more = [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.includes("加载更多"));
             assert(more, "203 结果缺少显示更多入口"); more.click();
             await until(() => cards(fixture).length === 203, "搜索结果显示更多后未达 203 人");
@@ -183,7 +196,7 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
             button("继续读取").click();
             await until(() => complete(fixture) && cards(fixture).join() === people[2000].itemId && !allButton(fixture).disabled, "显式续读后第 2001 人仍未命中或范围未完整");
             readBudget(assert, state, Array.from({ length: 11 }, (_, index) => index + 1));
-            assert(allButton(fixture).textContent.includes("1 人"), "预算续读扩张了当前关键词的选择范围");
+            assert(allButton(fixture).textContent.includes("(1)"), "预算续读扩张了当前关键词的选择范围");
         } finally { await dispose(component, state); }
     });
 
@@ -193,7 +206,7 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
         state.effectiveLimit = 50;
         const { component } = mountPeople(fixture, settings, "收窄分页");
         try {
-            await until(() => complete(fixture) && allButton(fixture).textContent.includes("201 人"), "内核限页后未完整读取 201 人");
+            await until(() => complete(fixture) && allButton(fixture).textContent.includes("(201)"), "内核限页后未完整读取 201 人");
             assert(!allButton(fixture).disabled, "有效页宽读取完整后仍禁止选择全部筛选");
             readBudget(assert, state, [1, 2, 3, 4, 5], [200, 50, 50, 50, 50]);
             const more = [...fixture.querySelectorAll("button")].find((entry) => entry.textContent.includes("加载更多"));
@@ -258,7 +271,7 @@ export async function runSearchCompletenessRegression({ test, assert, kernel, se
             state.people = [replacement]; revision.set(1);
             await until(() => complete(fixture) && cards(fixture).join() === replacement.itemId, "新 revision 未替换名册");
             gate.release(); await pause(50); await tick();
-            assert(cards(fixture).join() === replacement.itemId && allButton(fixture).textContent.includes("1 人") && !allButton(fixture).disabled, "旧代后页污染了新代结果或范围");
+            assert(cards(fixture).join() === replacement.itemId && allButton(fixture).textContent.includes("(1)") && !allButton(fixture).disabled, "旧代后页污染了新代结果或范围");
             readBudget(assert, state, [1, 2, 1]);
         } finally { await dispose(component, state); }
     });

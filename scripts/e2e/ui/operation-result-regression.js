@@ -42,9 +42,12 @@ export async function runOperationResultRegression({ test, assert, kernel, setti
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "批量人物未加载");
-            button("选择全部筛选（2 人）").click();
+            fixture.querySelector('input[aria-label^="选择 "], .lvct-person-card__select').click();
+            await until(() => fixture.querySelector(".lvct-people__batchbar"), "批量操作栏未出现");
+            [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim().startsWith("全选筛选")).click();
             await until(() => fixture.textContent.includes("已选 2 人"), "全部筛选范围未选中");
-            const search = fixture.querySelector("input[placeholder*='搜索姓名']");
+            const search = fixture.querySelector(".lvct-people__desktop-search, .lvct-people__mobile-search")
+                ?? fixture.querySelector("input[type='search']");
             search.value = "批量甲";
             search.dispatchEvent(new Event("input", { bubbles: true }));
             await until(() => fixture.textContent.includes("筛选外 1 人"), "隐藏已选行没有可见说明");

@@ -486,6 +486,11 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             memberTrigger.click();
             await until(() => state.insightDocs.includes(member.personDocId) && fixture.querySelector(".lvct-detail"), "成员稳定 docId 未打开人物详情");
             assert(manager.isConnected && memberIds(manager) === ids, "人物详情销毁原组织窗口");
+            await until(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未就绪");
+            fixture.querySelector("#lvct-detail-tab-records").click();
+            await tick();
+            await until(() => fixture.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+            if (!fixture.querySelector("#lvct-rec-identity").open) { fixture.querySelector("#lvct-rec-identity summary").click(); await tick(); }
             await until(() => fixture.querySelector(".lvct-org-common__peer"), "共同背景同伴入口未显示");
             button("查看详情", fixture.querySelector(".lvct-org-common__peer")).click();
             await until(() => state.insightDocs.includes(state.members[0].personDocId), "共同背景没有按同伴稳定 ID 导航");

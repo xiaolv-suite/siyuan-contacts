@@ -133,6 +133,13 @@ async function selectOrgs(root, orgs, until, assert, input) {
 export async function runPersonEditOrganizationRegression({ test, assert, settings, person, fixture, until, button, input }) {
     const select = (orgs) => selectOrgs(fixture, orgs, until, assert, input);
     const set = (id, name, value) => setField(card(fixture, id), name, value, assert);
+    /* 详情速记与编辑弹窗都可能有「保存」；本文件只操作编辑弹窗底部主按钮。 */
+    const saveButton = () => {
+        const node = [...fixture.querySelectorAll(".lvct-form__actions button")]
+            .find((candidate) => candidate.textContent.trim() === "保存");
+        assert(node, "未找到编辑弹窗保存按钮");
+        return node;
+    };
     await test("组织多选编辑：逐项保存工作、学校与家庭的分类、状态、日期和备注", async () => {
         const state = editorState(settings, person);
         const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
@@ -151,7 +158,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
                 await tick();
                 for (const [label, key] of [["部门/院系", "department"], ["职位/身份", "title"], ["开始日期", "joinedOn"], ["结束日期", "leftOn"], ["自定义状态", "statusLabel"], ["成员备注", "note"]]) set(org.docId, label, values[index][key]);
             }
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.saved > 0 && state.added.length === 3, "多条组织归属未保存");
             assert(state.relationship?.labels.join("、") === "同事、朋友", "多选保存丢失称谓");
             for (const [index, org] of ORGS.entries()) {
@@ -171,7 +178,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             await select(ORGS.slice(0, 2));
             assert(!relationInput(fixture), "本人仍显示自身称谓");
             set(ORGS[0].docId, "归属分类", "work"); set(ORGS[1].docId, "归属分类", "education");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 2 && state.saved > 0, "本人多条组织归属未保存");
             assert(state.added.every((entry) => entry.personDocId === person.docId), "本人组织归属写到其他人物");
         } finally { await unmount(instance); }
@@ -224,11 +231,11 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         try {
             await select(ORGS);
             for (const org of ORGS) set(org.docId, "成员备注", `${org.name}独立草稿`);
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("学校成员明确保存失败"), "部分失败没有反馈");
             assert(state.added.map((entry) => entry.orgDocId).join() === ORGS.slice(0, 2).map((org) => org.docId).join(), "首次保存未在失败项停止");
             assert(!card(fixture, ORGS[0].docId) && card(fixture, ORGS[1].docId) && card(fixture, ORGS[2].docId), "部分失败丢失剩余项或成功项未出队");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 4 && !card(fixture, ORGS[2].docId), "重试剩余组织未完成");
             assert(state.added.map((entry) => entry.orgDocId).join() === [ORGS[0].docId, ORGS[1].docId, ORGS[1].docId, ORGS[2].docId].join(), "重试重发成功组织或漏项");
             assert(state.memberships.length === 3 && state.added.every((entry) => entry.extra.note === `${state.candidates.find((org) => org.docId === entry.orgDocId).name}独立草稿`), "部分恢复丢备注或重复建成员");
@@ -250,14 +257,14 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             set(ORGS[1].docId, "归属分类", "education");
             set(ORGS[1].docId, "部门/院系", "完整核对院系");
             set(ORGS[1].docId, "成员备注", "回读也必须保留的备注");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("组织已写入但保存响应丢失"), "未知保存结果未反馈");
             assert(field(card(fixture, ORGS[1].docId), "成员备注").disabled, "未知结果仍允许覆盖原输入");
             await openPicker(fixture, until);
             assert(checkbox(fixture, ORGS[1])?.checked && checkbox(fixture, ORGS[1]).disabled, "待核实草稿仍可在多选浮层取消");
             trigger(fixture).click(); await until(() => !searchInput(fixture), "核实前浮层未关闭");
             const before = state.membershipReads;
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => !card(fixture, ORGS[2].docId), "核实成功后没有继续剩余组织");
             assert(state.membershipReads > before, "未知结果未先重读成员事实");
             assert(state.added.map((entry) => entry.orgDocId).join() === ORGS.map((org) => org.docId).join(), "回执丢失后重复发送已写入项");
@@ -271,15 +278,15 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
         try {
             await select([ORGS[0]]); set(ORGS[0].docId, "成员备注", "只能重试这份原输入");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("首次保存响应未知"), "首次未知响应未反馈");
             const attempted = copy(state.added[0]);
             state.loadHook = async () => { throw new Error("核实成员暂不可读取"); };
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("核实成员暂不可读取"), "核实读取失败未反馈");
             assert(state.added.length === 1 && card(fixture, ORGS[0].docId), "回读失败仍重发或丢失待核实草稿");
             state.loadHook = null;
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 2 && !card(fixture, ORGS[0].docId), "恢复读取后未完成原输入重试");
             assert(JSON.stringify(state.added[1]) === JSON.stringify(attempted), "重试变更了尚未核实的原输入");
             assert(state.memberships.length === 1, "恢复读取后的重试重复成员");
@@ -294,11 +301,11 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
         try {
             await select([ORGS[0]]); set(ORGS[0].docId, "部门/院系", "本次新部门"); set(ORGS[0].docId, "成员备注", "本次新备注");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("已有不同的归属记录"), "不同字段的旧回执被误当本次成功");
             assert(card(fixture, ORGS[0].docId) && field(card(fixture, ORGS[0].docId), "成员备注").value === "本次新备注", "回执冲突丢失本次草稿");
             assert(state.saved === 0 && !fixture.textContent.includes("组织归属与关系称谓已保存"), "回执冲突宣称保存成功");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("已有当前归属"), "回读冲突没有引导核对已有经历");
             assert(state.added.length === 1 && state.memberships[0].department === "后端原有部门", "冲突重试覆盖原经历或发送重复写入");
         } finally { await unmount(instance); }
@@ -310,7 +317,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             await select(ORGS.slice(0, 2)); input(relationInput(fixture), "待保存称谓");
             set(ORGS[1].docId, "当前状态", "former"); await tick();
             set(ORGS[1].docId, "开始日期", "2025-09-01"); set(ORGS[1].docId, "结束日期", "2024-06-30");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("日期无效"), "无效组织日期未反馈");
             assert(state.added.length === 0 && state.relationWrites.length === 0, "后项校验失败前已写入前项或称谓");
             assert(card(fixture, ORGS[0].docId) && card(fixture, ORGS[1].docId) && relationInput(fixture).value === "待保存称谓", "校验失败丢失草稿");
@@ -327,7 +334,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             const option = checkbox(fixture, { docId: current.orgDocId, name: current.orgName });
             assert(option?.checked && option.disabled, "已有当前归属仍可重复选择");
             await select([ORGS[0]]); set(ORGS[0].docId, "归属分类", "work");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 1 && state.saved > 0, "新增组织未完成");
             assert(JSON.stringify(state.memberships.slice(0, 2)) === original && state.updated.length === 0 && state.removed.length === 0, "多选新增覆盖或删除旧经历");
             assert(fixture.textContent.includes(current.orgName) && fixture.textContent.includes(history.orgName), "保存后当前或历史经历消失");
@@ -350,7 +357,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             assert(field(card(fixture, archived.docId), "当前状态").value === "former", "归档组织未默认为历史经历");
             assert(field(card(fixture, archived.docId), "当前状态").querySelector('option[value="active"]').disabled, "归档组织仍允许新增当前归属");
             set(archived.docId, "归属分类", "education"); set(archived.docId, "开始日期", "2006-09-01"); set(archived.docId, "结束日期", "2010-06-30");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 2 && !card(fixture, archived.docId), "历史经历未逐条保存");
             assert(JSON.stringify(state.memberships[0]) === JSON.stringify(current) && state.updated.length === 0 && state.removed.length === 0, "补录历史覆盖或删除当前经历");
             assert(state.added.every((entry) => entry.extra.status === "former") && state.memberships.length === 3, "历史补录生成当前重复事实");
@@ -362,11 +369,11 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             retryKey: `org-projection:person:${person.docId}`, status: "unknown", message: "双链段落读取暂不可用" }] });
         const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
         try {
-            await select([ORGS[0]]); button("保存组织与称谓").click();
+            await select([ORGS[0]]); saveButton().click();
             await until(() => !card(fixture, ORGS[0].docId) && fixture.querySelector(".lvct-org-membership-result"), "已核实成员事实未出队或无写后反馈");
             const result = fixture.querySelector(".lvct-org-membership-result");
             assert(result.textContent.includes("成员事实已保存并核实") && result.textContent.includes("部分双链尚未核实"), "双链未知被宣称为完整成功或成员失败");
-            assert(!result.textContent.includes("双方双链已核实") && button("保存组织与称谓").disabled, "双链未知仍可重发已完成成员");
+            assert(!result.textContent.includes("双方双链已核实") && saveButton().disabled, "双链未知仍可重发已完成成员");
             assert(state.added.length === 1 && state.memberships.length === 1, "双链未知重复建立成员");
         } finally { await unmount(instance); }
     });
@@ -417,7 +424,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             await until(() => fixture.querySelector(".lvct-person-card"), "工作台人物入口未读取");
             fixture.querySelector(".lvct-person-card").click();
             await until(() => fixture.querySelector(".lvct-detail__header-actions button"), "工作台人物详情未打开");
-            fixture.querySelector(".lvct-detail__header-actions button").click();
+            button("编辑资料", fixture.querySelector(".lvct-detail__header-actions")).click();
             await select([ORGS[0]]); set(ORGS[0].docId, "成员备注", "创建前组织草稿");
             input(relationInput(fixture), "创建前称谓"); input(fixture.querySelector('.lvct-form input[type="tel"]'), "13800000123");
             await openPicker(fixture, until); input(searchInput(fixture), created.name); await tick();
@@ -441,7 +448,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             assert(relationInput(fixture).value === "创建前称谓" && fixture.querySelector('.lvct-form input[type="tel"]').value === "13800000123"
                 && field(card(fixture, ORGS[0].docId), "成员备注").value === "创建前组织草稿", "组织创建成功覆盖人物草稿");
             assert(state.added.length === 0 && state.relationWrites.length === 0, "组织创建完成前未经人物保存就写入成员或称谓");
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 2 && !card(fixture, created.docId), "新建组织与原选择未共同保存");
             assert(state.added.map((entry) => entry.orgDocId).join() === [ORGS[0].docId, created.docId].join(), "保存使用同名旧组织身份或漏掉原组织");
         } finally { await unmount(instance); }
@@ -513,7 +520,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         state.addHook = async () => { throw new Error("键盘核对的原保存结果未知"); };
         const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
         try {
-            await select([ORGS[1]]); button("保存组织与称谓").click();
+            await select([ORGS[1]]); saveButton().click();
             await until(() => fixture.textContent.includes("键盘核对的原保存结果未知"), "键盘待核实夹具未建立");
             assert(chip(fixture, ORGS[1].docId)?.textContent.includes("待核实") && chip(fixture, ORGS[1].docId).querySelector("button").disabled, "待核实芯片仍可直接移除");
             await openPicker(fixture, until);
@@ -570,18 +577,18 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             set(ORGS[1].docId, "当前状态", "former"); await tick();
             set(ORGS[1].docId, "开始日期", "2025-01-01"); set(ORGS[1].docId, "结束日期", "2024-01-01");
             const invalidMore = second.querySelector("details"); await toggleDetails(invalidMore);
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => fixture.textContent.includes("日期无效") && invalidMore.open, "隐藏的无效日期未展开定位");
             assert(invalidMore.contains(document.activeElement), "扩展字段错误未聚焦对应更多设置中的控件");
             assert(document.activeElement.getAttribute("aria-invalid") === "true", "扩展字段错误未关联到无效控件");
             assert(state.added.length === 0, "隐藏日期校验前已写入其他组织");
             // Even immediate save before native toggle flushes must reopen the
             // invalid field instead of trusting the still-open bound state.
-            invalidMore.querySelector("summary").click(); button("保存组织与称谓").click();
+            invalidMore.querySelector("summary").click(); saveButton().click();
             await until(() => invalidMore.open && invalidMore.contains(document.activeElement), "立即收起后保存未重新展开无效字段");
             assert(document.activeElement.getAttribute("aria-invalid") === "true" && state.added.length === 0, "立即收起后保存丢失错误定位或提前写入");
             set(ORGS[1].docId, "结束日期", "2026-01-01"); await toggleDetails(invalidMore);
-            button("保存组织与称谓").click();
+            saveButton().click();
             await until(() => state.added.length === 2 && !card(fixture, ORGS[1].docId), "折叠设置修正后未保存");
             assert(state.added[0].extra.department === "折叠仍保留的部门" && state.added[0].extra.note === "第一段独立备注" && state.added[1].extra.leftOn === "2026-01-01", "折叠保存丢失字段或条目串值");
         } finally { await unmount(instance); }

@@ -51,16 +51,39 @@ function mountPeople(fixture, settings, state, never = false) {
     } });
 }
 
-const allButton = (fixture) => [...fixture.querySelectorAll("button")].find((node) => node.textContent.startsWith("选择全部筛选"));
+const allButton = (fixture) => [...fixture.querySelectorAll("button")].find((node) => node.textContent.startsWith("全选筛选"));
 const dialog = (fixture) => fixture.querySelector("[role='dialog']");
 const pausedChips = (fixture) => [...fixture.querySelectorAll(".lvct-people__condition")].filter((node) => /最近互动|从未联系/.test(node.textContent));
 function enterTags(fixture) {
     const node = dialog(fixture).querySelector("input[placeholder='重点 客户']");
     node.value = "核对标签"; node.dispatchEvent(new Event("input", { bubbles: true }));
 }
+/* 保存视图不再平铺为按钮，收进「筛选」抽屉内的「视图」菜单后按名称应用。 */
 async function activateView({ fixture, until, button }) {
     await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "互动范围名册未加载");
-    button("互动范围视图").click(); await tick();
+    if (!fixture.querySelector("button[aria-label='视图']")) {
+        const drawer = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim().startsWith("筛选"));
+        if (!drawer) throw new Error("筛选抽屉入口未渲染");
+        drawer.click();
+        await tick();
+    }
+    const menuTrigger = fixture.querySelector("button[aria-label='视图']");
+    if (!menuTrigger) throw new Error("视图菜单入口未渲染");
+    menuTrigger.click();
+    await tick();
+    const item = [...fixture.querySelectorAll(".lvct-people__viewsmenu-apply")]
+        .find((node) => node.textContent.trim() === "互动范围视图");
+    if (!item) throw new Error("保存视图未出现在视图菜单中");
+    item.click();
+    await tick();
+    /* 新版批量范围入口只在选中至少一人后出现；先勾选首张卡片，后续用例直接读/点范围按钮。 */
+    if (!fixture.querySelector(".lvct-people__batchbar")) {
+        const checkbox = fixture.querySelector('.lvct-person-card__select, input[aria-label^="选择 "]');
+        if (checkbox) {
+            checkbox.click();
+            await tick();
+        }
+    }
 }
 
 export async function runRecentFilterBoundariesRegression(context) {

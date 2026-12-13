@@ -54,9 +54,32 @@ function mountPeople(fixture, settings) {
 }
 
 function setSearch(fixture, value) {
-    const input = fixture.querySelector("input[placeholder*='搜索姓名']");
+    const input = fixture.querySelector(".lvct-people__desktop-search, .lvct-people__mobile-search")
+        ?? fixture.querySelector("input[type='search']");
+    if (!input) throw new Error("未找到联系人搜索框");
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/* 批量范围入口已改名为「全选本页 (N)」「全选筛选 (N)」；按前缀匹配，避免人数文案漂移。 */
+function scopeButton(root, kind) {
+    const prefix = kind === "page" ? "全选本页" : "全选筛选";
+    const node = [...root.querySelectorAll("button")].find((candidate) => candidate.textContent.trim().startsWith(prefix));
+    if (!node) throw new Error(`未找到范围按钮：${prefix}`);
+    return node;
+}
+/* 新版批量栏只在选中至少一人后出现；先勾选首张卡片再点范围入口。 */
+async function selectScope(fixture, kind, until) {
+    let node = [...fixture.querySelectorAll("button")]
+        .find((candidate) => candidate.textContent.trim().startsWith(kind === "page" ? "全选本页" : "全选筛选"));
+    if (!node) {
+        const checkbox = fixture.querySelector('input[aria-label^="选择 "], .lvct-person-card__select');
+        if (!checkbox) throw new Error("没有可进入批量操作的勾选入口");
+        checkbox.click();
+        await until(() => fixture.querySelector(".lvct-people__batchbar"), "批量操作栏未出现");
+        node = scopeButton(fixture, kind);
+    }
+    node.click();
 }
 
 function batchDialog(fixture) {
@@ -108,7 +131,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "批量组织夹具未加载");
-            button("选择当前页（2 人）").click();
+            await selectScope(fixture, "page", until);
             await until(() => fixture.querySelectorAll(".lvct-person-card__select:checked").length === 2, "组织批量目标未选中");
             button("加入组织").click();
             await until(() => fixture.querySelector("[role='dialog']")?.textContent.includes("批量加入组织 · 2 人"), "批量加入组织弹窗未打开");
@@ -136,7 +159,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "部分失败夹具未加载");
-            button("选择当前页（2 人）").click();
+            await selectScope(fixture, "page", until);
             await until(() => fixture.querySelectorAll(".lvct-person-card__select:checked").length === 2, "部分失败目标未选中");
             button("加入组织").click();
             const dialog = await (async () => { await until(() => fixture.querySelector("[role='dialog']")?.textContent.includes("批量加入组织"), "部分失败弹窗未打开"); return fixture.querySelector("[role='dialog']"); })();
@@ -167,7 +190,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "空态夹具未加载");
-            button("选择当前页（2 人）").click();
+            await selectScope(fixture, "page", until);
             await until(() => fixture.querySelectorAll(".lvct-person-card__select:checked").length === 2, "空态批量目标未选中");
             button("加入组织").click();
             const emptyDialog = await (async () => { await until(() => fixture.querySelector("[role='dialog']")?.textContent.includes("还没有组织"), "组织空态未显示"); return fixture.querySelector("[role='dialog']"); })();
@@ -202,7 +225,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "组织断点名册未加载");
-            button("选择当前页（2 人）").click(); await tick(); button("加入组织").click();
+            await selectScope(fixture, "page", until); await tick(); button("加入组织").click();
             await until(() => batchDialog(fixture)?.querySelector("select option[value='20261004000000-org0001']"), "组织断点候选未加载");
             const dialog = batchDialog(fixture); let selector = dialog.querySelector("select");
             selector.value = organizations[0].docId; selector.dispatchEvent(new Event("change", { bubbles: true }));
@@ -213,7 +236,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
             // A new visible selection outside the preview must not replace its fixed queue.
             setSearch(fixture, state.people[1].name);
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 1, "断点搜索未收窄");
-            button("选择当前页（1 人）").click();
+            await selectScope(fixture, "page", until);
             organizations.reverse();
             button("重新读取组织", dialog).click();
             await until(() => !button("重新读取组织", dialog).disabled, "断点目录重读未完成");
@@ -248,7 +271,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 2, "失效目标名册未加载");
-            button("选择当前页（2 人）").click(); await tick(); button("加入组织").click();
+            await selectScope(fixture, "page", until); await tick(); button("加入组织").click();
             await until(() => batchDialog(fixture)?.querySelector(`option[value='${original.docId}']`), "失效目标候选未加载");
             const dialog = batchDialog(fixture); let selector = dialog.querySelector("select");
             assert([...selector.options].filter((option) => option.value).every((option) => option.textContent.includes(option.value)), "同名目标组织缺少稳定身份区分");
@@ -279,7 +302,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         const component = mountPeople(fixture, settings);
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 200, "首屏未停在 200 人边界");
-            button("选择当前页（200 人）").click();
+            await selectScope(fixture, "page", until);
             await until(() => fixture.querySelectorAll(".lvct-person-card__select:checked").length === 200, "当前页未选中 200 人");
             assert(fixture.querySelector(".lvct-people__batchbar").textContent.includes("当前页；筛选外 0 人"), "当前页范围标签错误");
             button("批量编辑").click();
@@ -298,7 +321,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 201, "第 201 人未加载");
             const last = fixture.querySelector(`input[aria-label='选择 ${state.people[200].name}']`);
             assert(!last.checked && fixture.querySelectorAll(".lvct-person-card__select:checked").length === 200, "翻页静默扩充当前页选择");
-            button("选择全部筛选（201 人）").click();
+            await selectScope(fixture, "filtered", until);
             await until(() => fixture.querySelectorAll(".lvct-person-card__select:checked").length === 201, "全部筛选遗漏第 201 人");
             button("批量编辑").click();
             await until(() => batchDialog(fixture)?.textContent.includes("已固定全部筛选的 201 人"), "全部筛选被截为当前页");
@@ -316,7 +339,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         let gate;
         try {
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 200, "批量边界名册未加载");
-            button("选择全部筛选（201 人）").click();
+            await selectScope(fixture, "filtered", until);
             await until(() => fixture.querySelector(".lvct-people__batchbar")?.textContent.includes("已选 201 人"), "全部筛选未选中 201 人");
             button("批量编辑").click();
             await until(() => targets(batchDialog(fixture)).length === 201, "全部筛选队列未固定");
@@ -324,7 +347,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
             const newcomer = addPerson(state, 202);
             setSearch(fixture, state.people[200].name);
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 1, "预览后的筛选未生效");
-            button("选择当前页（1 人）").click();
+            await selectScope(fixture, "page", until);
             await until(() => fixture.querySelector(".lvct-people__batchbar").textContent.includes("已选 1 人"), "预览后的显式范围变化未生效");
             assert(JSON.stringify(targets(batchDialog(fixture))) === JSON.stringify(originalTargets)
                 && batchDialog(fixture).textContent.includes("已固定全部筛选的 201 人"), "当前选择范围改写了已确认预览队列");
@@ -333,9 +356,9 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
             gate = state.holdNextWrite();
             button("应用到所选联系人", batchDialog(fixture)).click();
             await until(() => gate.started && batchDialog(fixture)?.textContent.includes("保存中…"), "真实批量服务没有进入等待写入状态");
-            assert(button("选择当前页（1 人）").disabled && button("选择全部筛选（1 人）").disabled
+            assert(scopeButton(fixture, "page").disabled && scopeButton(fixture, "filtered").disabled
                 && button("取消选择").disabled && button("取消", batchDialog(fixture)).disabled, "保存时仍可修改范围或取消队列");
-            button("选择全部筛选（1 人）").click();
+            await selectScope(fixture, "filtered", until);
             button("取消选择").click();
             await tick();
             assert(state.writes.length === 0 && targets(batchDialog(fixture)).length === 201
@@ -379,10 +402,10 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
             await until(() => gate.started && dialog.textContent.includes("保存中…"), "隐藏目标未进入真实服务保存");
             assert(hidden.disabled && hidden.checked && dialog.querySelector("select").disabled
                 && dialog.querySelector("input[placeholder='重点 客户']").disabled && button("取消", dialog).disabled
-                && button("选择当前页（1 人）").disabled && button("选择全部筛选（1 人）").disabled, "保存期间仍能改变确认或批量范围");
+                && scopeButton(fixture, "page").disabled && scopeButton(fixture, "filtered").disabled, "保存期间仍能改变确认或批量范围");
             hidden.click();
             button("取消", dialog).click();
-            button("选择当前页（1 人）").click();
+            await selectScope(fixture, "page", until);
             setSearch(fixture, state.people[0].name);
             await until(() => fixture.querySelector(".lvct-people__batchbar").textContent.includes("手动选中；筛选外 1 人"), "保存中的筛选变化未可观察");
             assert(hidden.checked && targets(dialog).length === 2 && dialog.textContent.includes("已固定手动选中的 2 人，包含筛选外 2 人")

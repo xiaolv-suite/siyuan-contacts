@@ -380,11 +380,22 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         try {
             await until(() => fixture.querySelector(".lvct-person-card"), "工作台人物卡片未出现");
             fixture.querySelector(".lvct-person-card").click();
-            await until(() => fixture.querySelector('[aria-label="选择要加入的组织"]')?.options.length === 2, "former 阻止重新加入");
-            const select = fixture.querySelector('[aria-label="选择要加入的组织"]');
+            await until(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未就绪");
+            fixture.querySelector("#lvct-detail-tab-records").click();
+            await tick();
+            await until(() => fixture.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+            const identity = fixture.querySelector("#lvct-rec-identity");
+            if (!identity.open) { identity.querySelector("summary").click(); await tick(); }
+            const orgAdd = fixture.querySelector(".lvct-org-add-details");
+            assert(orgAdd, "添加归属表单未出现");
+            if (!orgAdd.open) { orgAdd.querySelector("summary").click(); await tick(); }
+            const orgSelects = [...orgAdd.querySelectorAll("select")];
+            await until(() => orgSelects[0]?.options.length === 3, "former 阻止重新加入");
+            const select = orgSelects[0];
             select.value = state.orgDocId;
             select.dispatchEvent(new Event("change", { bubbles: true }));
-            const classification = fixture.querySelector('[aria-label="归属分类"]');
+            const classification = orgSelects[1];
+            await until(() => classification, "归属分类未渲染");
             classification.value = "education";
             classification.dispatchEvent(new Event("change", { bubbles: true }));
             await tick();
@@ -402,12 +413,15 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         let fail = true;
         let removes = 0;
         const component = mount(PersonDetail, { target: fixture, props: {
+            initialTab: "records",
             settings, person: contact, onClose: () => {}, onChanged: () => {}, onDeleted: () => {}, onNavigate: () => {},
             onOpenPersonDoc: () => {}, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
             onLoadOrgMemberships: async () => { if (fail) throw new Error("隔离读取失败"); return listPersonOrgMemberships(state.plugin, contact.docId); },
             onRemoveOrgMembership: async (id) => { removes += 1; return deleteOrganizationMember(state.plugin, settings, id); },
         } });
         try {
+            await until(() => fixture.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+            if (!fixture.querySelector("#lvct-rec-identity").open) { fixture.querySelector("#lvct-rec-identity summary").click(); await tick(); }
             await until(() => fixture.textContent.includes("组织归属读取失败"), "读取错误未显示");
             assert(!fixture.textContent.includes("未加入任何组织"), "读取故障冒充空归属");
             fail = false;

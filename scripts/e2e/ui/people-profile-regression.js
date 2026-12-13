@@ -187,7 +187,10 @@ export async function runPeopleProfileRegression({ test, assert, kernel, setting
         try {
             await until(() => fixture.querySelector("tbody")?.textContent.includes("同学"), "表格没有共用称谓投影");
             assert(fixture.querySelector("tbody").textContent.includes("测试单位"), "表格没有单位投影");
-            button("更多筛选").click();
+            const moreFilters = [...fixture.querySelectorAll("button")]
+                .find((node) => node.textContent.trim().startsWith("更多筛选"));
+            assert(moreFilters, "未找到更多筛选按钮");
+            moreFilters.click();
             await until(() => fixture.querySelector("input[maxlength='200']"), "资料筛选未出现");
             const query = fixture.querySelector("input[maxlength='200']");
             query.value = "不存在的单位";

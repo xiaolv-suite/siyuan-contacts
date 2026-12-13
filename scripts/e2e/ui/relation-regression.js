@@ -193,8 +193,11 @@ export async function runRelationRegression({ test, assert, kernel, settings }) 
             }
         };
         try {
-            await waitFor(() => host.querySelector('[role="tab"][aria-controls="lvct-detail-panel-relations"]'), "人物详情未挂载");
-            host.querySelector('[role="tab"][aria-controls="lvct-detail-panel-relations"]').click();
+            await waitFor(() => host.querySelector("#lvct-detail-tab-records"), "人物详情未挂载");
+            host.querySelector("#lvct-detail-tab-records").click();
+            await tick();
+            await waitFor(() => host.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+            if (!host.querySelector("#lvct-rec-identity").open) { host.querySelector("#lvct-rec-identity summary").click(); await tick(); }
             await waitFor(() => host.querySelectorAll(".lvct-detail__relation-remove").length === 2, "相关人列表未读取最新名册");
             const secondRelation = [...host.querySelectorAll(".lvct-detail__relation")]
                 .find((node) => node.textContent.includes(second.name));

@@ -4,6 +4,12 @@ import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { emitDataChanged, requestPersonNavigation } from "../../../src/libs/data-events";
 
+function returnButton(panel) {
+    const node = panel?.querySelector('.lvct-dialog-panel__close[aria-label^="返回"]');
+    if (!node) throw new Error("未找到详情关闭/返回入口");
+    return node;
+}
+
 function renderPeople(people) {
     return { view: {
         columns: FIELD_SPECS.map((field) => ({ id: field.key, name: field.nameZh, type: field.type })),
@@ -75,7 +81,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
             delayNext = true;
             emitDataChanged();
             await until(() => refreshStarted && target.querySelector(".lvct-person-card") && !target.querySelector(".lvct-people__skeleton"), "数据变化没有触发受控慢刷新或列表出现闪烁骨架");
-            button("返回联系人", target.querySelector(".lvct-dialog-panel")).click();
+            returnButton(target.querySelector(".lvct-dialog-panel")).click();
             await until(() => !target.querySelector(".lvct-dialog-panel"), "详情关闭未完成");
             await tick();
             const search = target.querySelector(".lvct-people__desktop-search, .lvct-people__mobile-search");
@@ -126,7 +132,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
             facade: readOnlyFacade(settings, people), onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });
         try {
-            await until(() => target.querySelector(".lvct-people__progress")?.textContent.includes("已加载 201 / 201"), "完整名册未加载");
+            await until(() => target.querySelectorAll(".lvct-person-card").length === 200, "完整名册未加载");
             assert(target.querySelectorAll(".lvct-person-card").length === 200, "初始展示范围并非首屏 200 人");
             target.querySelector(`[data-person-item-id="${person.itemId}"]`).click();
             await until(() => target.querySelector(".lvct-detail"), "原人物详情未打开");
@@ -134,11 +140,11 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
             delayNext = true;
             emitDataChanged();
             await until(() => refreshStarted && target.querySelector(".lvct-person-card") && !target.querySelector(".lvct-people__skeleton"), "改名没有触发受控名册刷新或列表出现闪烁骨架");
-            button("返回联系人", target.querySelector(".lvct-dialog-panel")).click();
+            returnButton(target.querySelector(".lvct-dialog-panel")).click();
             await until(() => !target.querySelector(".lvct-dialog-panel"), "原人物详情未关闭");
             releaseRefresh();
             releaseRefresh = undefined;
-            await until(() => target.querySelector(".lvct-people__progress")?.textContent.includes("已加载 201 / 201")
+            await until(() => target.querySelectorAll(".lvct-person-card").length === 201
                 && target.querySelector(`[data-person-item-id="${person.itemId}"]`) === document.activeElement,
                 "排序移出首屏后未自动展开并聚焦原人物");
             assert(target.querySelectorAll(".lvct-person-card").length === 201, "原人物所在页没有实际展开");
@@ -183,7 +189,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
             delayNext = true;
             emitDataChanged();
             await until(() => refreshStarted && target.querySelector(".lvct-person-card") && !target.querySelector(".lvct-people__skeleton"), "名册慢刷新未开始或列表出现闪烁骨架");
-            button("返回联系人", target.querySelector(".lvct-dialog-panel")).click();
+            returnButton(target.querySelector(".lvct-dialog-panel")).click();
             await until(() => !target.querySelector(".lvct-dialog-panel"), "旧详情未关闭");
             requestPersonNavigation(facade, { docId: people[1].docId, source: "document" });
             await until(() => target.querySelector(".lvct-detail__id")?.textContent.includes("B新详情")

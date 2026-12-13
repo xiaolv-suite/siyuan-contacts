@@ -85,6 +85,12 @@ function personFixture(settings) {
 }
 
 export async function runPersonFieldsRegression({ test, assert, fixture, until, button, settings }) {
+    /* 详情默认概览；补充资料在「完整档案」页签内，进入详情后先切页签。 */
+    const openRecordsTab = async () => {
+        await until(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未就绪");
+        fixture.querySelector("#lvct-detail-tab-records").click();
+        await tick();
+    };
     await test("补充资料：重复号码微信邮箱与分组保存后重开完整回读", async () => {
         const store = memoryStore(stateFor(DOC_A, [group(1, "联系方式"), row(2, "电话", "11001", 1), row(3, "电话", "11002", 1), row(4, "微信", "work_wechat", 1), row(5, "微信", "home_wechat", 1), row(6, "邮箱", "first@example.test", 1), row(7, "邮箱", "second@example.test", 1)]));
         let instance = mount(PersonFieldsEditor, { target: fixture, props: { personDocId: DOC_A, onLoad: store.load, onSave: store.save, onOpenDocument() {} } });
@@ -358,11 +364,14 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
         const readDocs = [];
         const openDocs = [];
         const instance = mount(PersonDetail, { target: fixture, props: {
+            initialTab: "records",
             settings, person, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
             onOpenPersonDoc: (docId) => { openDocs.push(docId); }, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
             onLoadPersonFields: async (docId) => { readDocs.push(docId); return store.load(docId); }, onSavePersonFields: store.save,
         } });
         try {
+            await until(() => fixture.querySelector("#lvct-rec-assets"), "完整档案分组未渲染");
+            if (!fixture.querySelector("#lvct-rec-assets").open) { fixture.querySelector("#lvct-rec-assets summary").click(); await tick(); }
             await until(() => root(fixture)?.textContent.includes("11001"), "人物详情缺少补充资料入口");
             button("打开人物文档", root(fixture)).click();
             button("编辑补充资料", root(fixture)).click();
@@ -390,6 +399,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
         try {
             await until(() => fixture.querySelector(".lvct-person-card"), "真实工作台人物卡未显示");
             fixture.querySelector(".lvct-person-card").click();
+            await openRecordsTab();
             await until(() => root(fixture)?.textContent.includes("11001"), "工作台未传入补充资料回调");
             input(root(fixture).querySelector('[aria-label="筛选补充资料"]'), "11002");
             await tick();
@@ -412,6 +422,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             fixture.querySelector(".lvct-dialog-panel__close").click();
             await until(() => !fixture.querySelector(".lvct-detail"), "已保存详情未关闭");
             fixture.querySelector(".lvct-person-card").click();
+            await openRecordsTab();
             await until(() => root(fixture)?.textContent.includes("11003"), "工作台重开没有读回已存资料");
             assert(reads.length === 2 && reads.every((docId) => docId === DOC_A) && store.writes[0].expected.blockId === BLOCK_A && store.read().snapshot.items.length === 2 && root(fixture).textContent.includes("11001"), "工作台文档身份、加载次数、保存基线或其他资料不正确");
         } finally { restore(); await cleanup(instance); }
@@ -633,6 +644,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
         try {
             await until(() => fixture.querySelector(`[data-person-item-id="${person.itemId}"]`) && fixture.querySelector(`[data-person-item-id="${personB.itemId}"]`), "双人物真实工作台卡片未就绪");
             fixture.querySelector(`[data-person-item-id="${person.itemId}"]`).click();
+            await openRecordsTab();
             await until(() => root(fixture) && copyButton(fixture, 1), "A 人物补充资料未显示");
             copyButton(fixture, 1).click();
             await until(() => releaseA, "A 复制请求未挂起");
@@ -640,6 +652,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             fixture.querySelector(".lvct-dialog-panel__close").click();
             await until(() => !fixture.querySelector(".lvct-detail"), "A 人物详情未卸载");
             fixture.querySelector(`[data-person-item-id="${personB.itemId}"]`).click();
+            await openRecordsTab();
             await until(() => root(fixture) && copyButton(fixture, 2), "重开 B 人物未生成新的资料组件");
             copyButton(fixture, 2).click();
             await until(() => root(fixture).querySelector(".lvct-person-fields__copy-error"), "跨实例复制尚未完成时没有明确失败反馈");
