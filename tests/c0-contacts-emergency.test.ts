@@ -49,6 +49,7 @@ const { contactFacadeMethods } = await import("../src/services/contact-facade-me
 const { initializeWorkspace } = await import("../src/services/init.ts");
 const { EncryptedNotebookError } = await import("../src/libs/lv-encrypted-notebook.ts");
 const { mergeManagedSectionHashes, loadManagedSectionHashes, SECTION_HASHES_STORAGE_KEY } = await import("../src/data/section-hashes.ts");
+const { ManagedSectionUserEditError } = await import("../src/services/doc-section.ts");
 const { channelsSectionMarkdown, CHANNELS_SECTION_ATTR } = await import("../src/domain/doc-section.ts");
 
 test("C0-6 开机 180s 体检默认只读，显式 autoWrite 才允许写入（正负）", () => {
@@ -293,6 +294,91 @@ test("C0-P0 savePersonChannels 老用户缺哈希未手改可升级补指纹；�
     assert.equal(updates, 0, "手改区块必须 fail-closed，不能静默覆写");
     assert.equal(blockMarkdown, handEdited);
     assert.equal((await loadManagedSectionHashes(plugin)).hashes[`${DOC}::${CHANNELS_SECTION_ATTR}`], undefined);
+});
+
+test("C0-P0 手动同步首次暴露 unverifiable 且不覆写；forceAdoptHash 二次成功并写指纹", async () => {
+    const DOC = "20261214000000-mansyn1";
+    const BLOCK = "20261214000000-mansblk";
+    const PROFILE_BLOCK = "20261214000000-profblk";
+    const handEdited = "## 往来记录\n\n- 2026-01-01 📞 电话：用户手写保留我";
+    let blockMarkdown = handEdited;
+    let profileMarkdown = "";
+    let updates = 0;
+    const memory = new Map<string, unknown>();
+    memory.set("interaction-events.json", {
+        schemaVersion: 1,
+        events: [{
+            id: "ev-manual", personDocId: DOC, occurredAt: 1767225600000, localDate: "2026-01-01",
+            type: "call", note: "插件写入的新内容", source: "manual",
+        }],
+        tombstones: [],
+    });
+    memory.set("follow-ups.json", { schemaVersion: 1, items: [] });
+    memory.set("exchange-records.json", { schemaVersion: 1, records: [] });
+    memory.set("person-anniversaries.json", { schemaVersion: 1, anniversaries: {} });
+    memory.set("contacts-settings.json", {
+        schemaVersion: 1, notebookId: "20261214000000-book001", notebookName: "测试",
+        hostDocId: DOC, dbBlockId: "20261214000000-db00001", avId: "20261214000000-av00001",
+        fieldMap: {}, interactionWriteTarget: "profile", initializedAt: "2026-12-14",
+    });
+    memory.set("org-membership.json", { schemaVersion: 1, memberships: [], tombstones: [] });
+    memory.set("person-relationship-labels.json", { schemaVersion: 1, labels: [] });
+
+    mockRouteHandler = (route, body) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") {
+            const stmt = String(body.stmt ?? "");
+            if (stmt.includes("type = 'd'") && stmt.includes(DOC)) return { code: 0, msg: "", data: [{ id: DOC }] };
+            if (stmt.includes("custom-lvct-interactions")) return { code: 0, msg: "", data: [{ id: BLOCK, markdown: blockMarkdown }] };
+            if (stmt.includes("custom-lvct-profile")) return { code: 0, msg: "", data: profileMarkdown ? [{ id: PROFILE_BLOCK, markdown: profileMarkdown }] : [] };
+            if (stmt.includes("SELECT id, ial") && stmt.includes("custom-lvct-%")) return { code: 0, msg: "", data: [{ id: BLOCK, ial: '{: custom-lvct-interactions="1"}' }] };
+            return { code: 0, msg: "", data: [] };
+        }
+        if (route === "/api/block/updateBlock" && body.id === BLOCK) {
+            updates += 1;
+            blockMarkdown = String(body.data ?? "");
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/block/updateBlock" && body.id === PROFILE_BLOCK) {
+            profileMarkdown = String(body.data ?? "");
+            return { code: 0, msg: "", data: null };
+        }
+        if (route === "/api/block/insertBlock" || route === "/api/block/appendBlock") {
+            const data = String(body.data ?? "");
+            if (data.includes("custom-lvct-profile")) {
+                profileMarkdown = data;
+                return { code: 0, msg: "", data: [{ doOperations: [{ id: PROFILE_BLOCK, action: "insert" }] }] };
+            }
+            return { code: 0, msg: "", data: [{ doOperations: [{ id: BLOCK, action: "insert" }] }] };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    const plugin = {
+        loadData: async (key: string) => memory.get(key) ?? null,
+        saveData: async (key: string, value: unknown) => { memory.set(key, value); },
+    } as any;
+    const person = {
+        docId: DOC, itemId: "item-1", name: "手动同步测试", phone: "", email: "", wechat: "", website: "",
+        birthday: "", isLunar: false, group: "", tags: [], relatedItemIds: [],
+        profile: {
+            readAt: 1,
+            affiliations: { state: "known", value: { family: [], work: [], education: [], unspecified: [], history: [], unresolved: [] } },
+            relationship: { state: "known", labels: null },
+        },
+    } as any;
+
+    await assert.rejects(
+        () => contactFacadeMethods.syncPersonDocument.call(plugin, person),
+        (error: unknown) => error instanceof ManagedSectionUserEditError && error.reason === "unverifiable",
+        "首次手动同步必须暴露 unverifiable 给 UI 确认入口",
+    );
+    assert.equal(updates, 0, "未确认前不得覆写手改正文");
+    assert.ok(blockMarkdown.includes("用户手写保留我"));
+
+    await contactFacadeMethods.syncPersonDocument.call(plugin, person, { forceAdoptHash: true });
+    assert.equal(updates, 1, "人工确认后应允许覆写");
+    assert.ok(blockMarkdown.includes("插件写入的新内容"));
+    assert.ok((await loadManagedSectionHashes(plugin)).hashes[`${DOC}::custom-lvct-interactions`], "采用后必须建立管理指纹");
 });
 
 test("C0-P0 init 加密本在 openNotebook 之前拒绝（Locked/Unlocked 均 0 打开）", async () => {

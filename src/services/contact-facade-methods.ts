@@ -549,6 +549,7 @@ export const contactFacadeMethods = {
         await syncFullPersonDocument(this, enriched, {
             skipProfile: !enriched.profile,
             forceAdoptHash: options?.forceAdoptHash === true,
+            surfaceUnverifiable: options?.forceAdoptHash !== true,
         });
     },
 

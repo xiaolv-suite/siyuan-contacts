@@ -1296,6 +1296,8 @@ export async function syncFullPersonDocument(
         legacyChannels?: readonly ContactChannel[];
         approvedLightweightOrgsHash?: string;
         forceAdoptHash?: boolean;
+        /** 手动同步时把不可核验区块暴露给调用方；后台镜像/恢复默认继续静默跳过。 */
+        surfaceUnverifiable?: boolean;
     } = {},
 ): Promise<void> {
     if (!person.docId) return;
@@ -1303,11 +1305,15 @@ export async function syncFullPersonDocument(
     await withDocLock(person.docId, async () => {
         if (options.forceAdoptHash) forceAdoptDocs.add(person.docId);
         try {
+        const unverifiableErrors: ManagedSectionUserEditError[] = [];
         const safeRun = async (task: () => Promise<unknown>) => {
             try {
                 await task();
             } catch (err) {
                 if (err instanceof ManagedSectionUserEditError) {
+                    if (options.surfaceUnverifiable && err.reason === "unverifiable") {
+                        unverifiableErrors.push(err);
+                    }
                     return;
                 }
                 throw err;
@@ -1369,6 +1375,9 @@ export async function syncFullPersonDocument(
         if (duplicates.length > 0) {
             const first = duplicates[0];
             throw new DuplicateMarkedBlockError(person.docId, first.attrName, first.blockIds);
+        }
+        if (options.surfaceUnverifiable && unverifiableErrors.length > 0) {
+            throw unverifiableErrors[0];
         }
         } finally {
             forceAdoptDocs.delete(person.docId);
