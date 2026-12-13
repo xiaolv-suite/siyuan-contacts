@@ -29,9 +29,6 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Type check (tsc + svelte-check)
-        run: pnpm check
-
       - name: Set up Chrome
         uses: browser-actions/setup-chrome@v2
         id: chrome
@@ -39,8 +36,15 @@ jobs:
           install-dependencies: true
 
       # 必须先出 dist：单元测试里含对 dist/index.js 分包体积与自包含的产物断言。
+      # Build 先于 Test/Check：EN-06 release-gate 要求同 job 内 Build 在 Test/Check 之前。
       - name: Build
         run: pnpm build
+
+      - name: Bundle size gate (index.js gzip budget + 2% ratchet)
+        run: pnpm run check:bundle
+
+      - name: Type check (tsc + svelte-check)
+        run: pnpm check
 
       - name: Unit tests
         run: pnpm test

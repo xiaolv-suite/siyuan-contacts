@@ -26,6 +26,7 @@
     "build:shell": "cross-env NODE_ENV=production vite build",
     "build:checksum": "node scripts/package-checksum.mjs",
     "check": "run-s check:types check:svelte",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "check:svelte": "svelte-check --tsconfig ./tsconfig.json",
     "clean": "node scripts/clean.js",
