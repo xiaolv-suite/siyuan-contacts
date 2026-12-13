@@ -1,5 +1,5 @@
 import { mount as mountComponent, unmount, tick } from "svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
 import RelationGraph from "../../../src/components/graph/RelationGraph.svelte";
 import { createRelationGraphHostBridge } from "../../../src/components/graph/graph-host-bridge";
@@ -234,7 +234,7 @@ function mount(component, options) {
             props: { hostBridge: createRelationGraphHostBridge(), ...options.props },
         });
     }
-    if (component !== Workbench) return mountComponent(component, options);
+    if (component !== WorkbenchHost) return mountComponent(component, options);
     return mountComponent(component, {
         ...options,
         props: {
@@ -601,7 +601,7 @@ await test("设置页实际扫描：未知读取可重试，候选跨轮去重�
 });
 
 await test("首页零结果统计卡进入联系人全量列表", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -616,7 +616,7 @@ await test("首页零结果统计卡进入联系人全量列表", async () => {
 });
 
 await test("首页搜索保持独立输入并通过 Enter 或按钮提交，清除后同步首页状态", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -651,7 +651,7 @@ await test("新用户首页显示快速开始入口，点击新建联系人直�
         stale: [], staleTotal: 0, neverContacted: 0, neverContactedItemIds: [],
         followUps: [], actions: [], neverOrder: {},
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: {
@@ -672,7 +672,7 @@ await test("新用户首页显示快速开始入口，点击新建联系人直�
 });
 
 await test("已有联系人时不重复显示新用户快速开始引导", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: {
@@ -691,7 +691,7 @@ await test("已有联系人时不重复显示新用户快速开始引导", async
 });
 
 await test("工作台导航文字单行展示，不再被图标盒压成逐字竖排（UX-01.3）", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -711,7 +711,7 @@ await test("工作台导航文字单行展示，不再被图标盒压成逐字�
 
 await test("数据变化通知：空闲时原地刷新，草稿编辑中刷新且给出可见提示（FUNC-01.7）", async () => {
     let loads = 0;
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => {
@@ -745,7 +745,7 @@ await test("数据刷新乱序防护：慢的旧互动响应不得覆盖新数�
         if (route === "/api/av/renderAttributeView") return renderResult();
         throw new Error(`回归测试不允许请求 ${route}`);
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings,
@@ -793,7 +793,7 @@ await test("数据刷新：已打开的人物详情随数据变化原地重载�
         if (route === "/api/av/renderAttributeView") return renderResult();
         return null;
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}),
@@ -840,7 +840,7 @@ await test("数据刷新：已打开的人物详情随数据变化原地重载�
 });
 
 await test("粘贴并识别：分组预览、勾选回填草稿、冲突默认不覆盖（FAST-01.1）", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -1161,7 +1161,7 @@ await test("行动区一键建跟进与处置撤销（C07/C06）", async () => {
         phone: "", email: "", wechat: "", website: "", birthday: "", isLunar: false,
         group: "", tags: [], relatedItemIds: [],
     });
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}),
@@ -1379,7 +1379,7 @@ await test("今日行动分组折叠：从未互动单独归组默认折叠，�
         group: "", tags: [], relatedItemIds: [],
     });
     const actionCard = (name, bucket, reasons) => ({ person: personOf(name), bucket, reasons });
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -1417,7 +1417,7 @@ await test("行内快捷处置：生日跳过本年、从未互动不再提醒�
         phone: "", email: "", wechat: "", website: "", birthday: "", isLunar: false,
         group: "", tags: [], relatedItemIds: [],
     });
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}),
@@ -1563,7 +1563,7 @@ await test("收编宽限期与批量安顿：只撤销本批且保留并发修�
         person, bucket: "stale",
         reasons: [{ kind: "stale", label: "从未互动", bucket: "stale", neverContacted: true }],
     }));
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}),
@@ -1620,7 +1620,7 @@ await test("收编宽限期与批量安顿：只撤销本批且保留并发修�
 await test("新建草稿关闭前三选一：取消保留草稿，放弃后关闭且弹窗列明细", async () => {
     const guardDialog = () => document.body.querySelector(".lvct-closeguard");
     try {
-        mounted = mount(Workbench, { target: fixture, props: {
+        mounted = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
             onPreferencesUpdated() {}, onOpenPersonDoc() {},
             facade: { settings, loadRecentInteractions: async () => ({}) },
@@ -1653,7 +1653,7 @@ await test("新建草稿关闭前三选一：取消保留草稿，放弃后关�
 await test("新建联系人先核验组织和本人前置条件，不因补充资料失败留下半成品", async () => {
     const state = configureVcardKernel(kernel, settings);
     let selfIdentity = null;
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: {
@@ -1732,7 +1732,7 @@ await test("busy 独立阻断：创建挂起时关闭不卸载弹窗，完成后
         if (route === "/api/av/setAttributeViewBlockAttr") return null;
         throw new Error(`busy 阻断用例不允许请求 ${route}`);
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}) },
@@ -2686,7 +2686,7 @@ await test("人物详情窗口：居中宽版、焦点循环和嵌套 Esc；X �
         } }] });
         return result;
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
         onPreferencesUpdated() {}, onOpenPersonDoc() {}, facade: {
             settings, viewPreferences: DEFAULT_VIEW_PREFERENCES, listContacts: () => getRoster(settings),
@@ -3298,7 +3298,7 @@ await test("新建草稿「保存并离开」：守卫内保存成功并关闭�
     const state = configureVcardKernel(kernel, settings);
     const guardDialog = () => document.body.querySelector(".lvct-closeguard");
     try {
-        mounted = mount(Workbench, { target: fixture, props: {
+        mounted = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
             onPreferencesUpdated() {}, onOpenPersonDoc() {},
             facade: { settings, loadRecentInteractions: async () => ({}) },
@@ -3320,7 +3320,7 @@ await test("新建草稿「保存并离开」：守卫内保存成功并关闭�
 });
 
 await test("英文工作台导航与标题跟随语言资源，缺失文案回退且设置入口可达", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: window.innerWidth <= 640,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, i18n: { ...englishMessages, navOrganizations: "" },
@@ -3366,7 +3366,7 @@ await test("英文工作台导航与标题跟随语言资源，缺失文案回�
 });
 
 await test("工作台可通过入口请求切换到设置页", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadDashboard: async () => ({
@@ -3391,7 +3391,7 @@ await test("工作台浏览器历史：保留宿主状态、前进后退、重�
             && history.state?.hostPayload?.revision === 7,
         `工作台覆盖了宿主 history.state 字段：${JSON.stringify(history.state)}`);
     };
-    const mountWorkbench = () => mount(Workbench, { target: fixture, props: {
+    const mountWorkbench = () => mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, defaultView: "home" }, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => ({
@@ -3460,7 +3460,7 @@ await test("工作台浏览器历史：保留宿主状态、前进后退、重�
 });
 
 await test("新工作台可按入口指定的初始视图打开", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "settings", isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {}, facade: { settings },
     } });
@@ -3469,7 +3469,7 @@ await test("新工作台可按入口指定的初始视图打开", async () => {
 });
 
 await test("R54 视觉基线：工作台尺度、白色内容面与设置页单一标题", async () => {
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadDashboard: async () => ({
@@ -3608,7 +3608,7 @@ await test("B13.5a 组织视图：侧栏入口、卡片渲染（活跃/归档/�
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {}, facade,
     };
-    mounted = mount(Workbench, { target: fixture, props: baseProps });
+    mounted = mount(WorkbenchHost, { target: fixture, props: baseProps });
     await until(() => fixture.querySelector("h1")?.textContent === "首页", "工作台未加载");
     /* 侧栏组织入口切换视图（原「即将推出」占位已升级为真视图） */
     navButton(["组织"]).click();
@@ -3625,7 +3625,7 @@ await test("B13.5a 组织视图：侧栏入口、卡片渲染（活跃/归档/�
         && managerOpened === 0, "通用管理入口没有确定目标或重复打开旧弹窗");
     /* 初始视图直开组织 */
     await unmount(mounted);
-    mounted = mount(Workbench, { target: fixture, props: { ...baseProps, initialView: "orgs" } });
+    mounted = mount(WorkbenchHost, { target: fixture, props: { ...baseProps, initialView: "orgs" } });
     await until(() => fixture.querySelector("h1")?.textContent === "组织", "初始视图未直接打开组织");
     await until(() => fixture.textContent.includes("曙光科技"), "初始组织视图卡片未渲染");
 });
@@ -3635,7 +3635,7 @@ if (window.innerWidth <= 640) {
         // The real mobile host fills the viewport. The results harness above
         // this fixture must not push a relative flex footer off screen.
         fixture.style.cssText = "position:fixed;inset:0;height:100dvh;width:100%;z-index:100";
-        mounted = mount(Workbench, { target: fixture, props: {
+        mounted = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: true,
             onPreferencesUpdated() {}, onOpenPersonDoc() {},
             facade: {
@@ -3695,7 +3695,7 @@ if (window.innerWidth <= 640) {
 
 if (window.innerWidth > 640) {
     await test("桌面人物详情滚动后标题栏与关闭按钮保持可达", async () => {
-        mounted = mount(Workbench, { target: fixture, props: {
+        mounted = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
             onPreferencesUpdated() {}, onOpenPersonDoc() {},
             facade: {
@@ -4164,7 +4164,7 @@ await test("从首页打开详情并记录互动后，首页统计同步刷新",
         }, loadPersonInsights: async () => emptyInsights(),
         recordInteraction: async () => { recorded = true; }, openHostDoc() {},
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onPreferencesUpdated() {}, isMobile: false, onOpenPersonDoc() {},
     } });
@@ -4454,7 +4454,7 @@ await test("联系人视图切换：旧偏好刷新不能让卡片/表格反跳�
         if (states.at(-1) !== state) states.push(state);
     });
 
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: stalePreferences, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: {
@@ -7152,7 +7152,7 @@ await test("读取故障显式化：首页模块读取失败显示降级横幅�
         stale: [], staleTotal: 0, neverContacted: 0, neverContactedItemIds: [],
         followUps: [], actions: [], neverOrder: {},
     };
-    mounted = mount(Workbench, { target: fixture, props: {
+    mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
         facade: { settings, loadRecentInteractions: async () => ({}), loadDashboard: async () => {

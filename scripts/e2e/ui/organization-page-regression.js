@@ -1,6 +1,6 @@
 import { mount, unmount, tick, createRawSnippet } from "svelte";
 import OrgManagerDialog from "../../../src/components/org/OrgManagerDialog.svelte";
-import OrgsView from "../../../src/components/org/OrgsView.svelte";
+import OrgsViewHost from "./hosts/OrgsViewHost.svelte";
 import OrganizationProfileEditor from "../../../src/components/org/OrganizationProfileEditor.svelte";
 import LvctDialog from "../../../src/components/LvctDialog.svelte";
 import GroupFieldFixture from "./GroupFieldFixture.svelte";
@@ -232,7 +232,7 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
                     : { organizations: [org(1)], hasMore: true, nextRootId: org(1).docId };
             },
         };
-        const instance = mount(OrgsView, { target: fixture, props: { facade, onOpenOrgManager() {} } });
+        const instance = mount(OrgsViewHost, { target: fixture, props: { facade, onOpenOrgManager() {} } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-orgs-view__card").length === 2, "组织卡片后台续读未完成");
             assert(calls.length === 2 && calls[1].afterRootId === org(1).docId, "组织分页没有沿用稳定游标");
@@ -275,7 +275,7 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
                 },
             }],
         };
-        const instance = mount(OrgsView, { target: fixture, props: { facade, onOpenOrgManager() {} } });
+        const instance = mount(OrgsViewHost, { target: fixture, props: { facade, onOpenOrgManager() {} } });
         try {
             await until(() => fixture.querySelector(".lvct-orgs-view__card-logo"), "组织 Logo 未渲染");
             const logo = fixture.querySelector(".lvct-orgs-view__card-logo");
@@ -331,13 +331,13 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
                     : Promise.resolve([org("最新组织")]);
             },
         };
-        const stale = mount(OrgsView, { target: fixture, props: { facade, onOpenOrgManager() {} } });
+        const stale = mount(OrgsViewHost, { target: fixture, props: { facade, onOpenOrgManager() {} } });
         try {
             await until(() => calls === 1, "旧版组织读取未发起");
         } finally {
             await unmount(stale);
         }
-        const fresh = mount(OrgsView, { target: fixture, props: { facade, onOpenOrgManager() {} } });
+        const fresh = mount(OrgsViewHost, { target: fixture, props: { facade, onOpenOrgManager() {} } });
         try {
             await until(() => fixture.querySelector('[data-org-doc-id$="最新组织"]'), "新组织视图未完成读取");
             releaseOld([org("旧组织")]);

@@ -1,5 +1,5 @@
 import { mount, unmount, tick } from "svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { emitDataChanged } from "../../../src/libs/data-events";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { createLifecycleToken, LIFECYCLE_CONTEXT } from "../../../src/domain/lifecycle";
@@ -99,7 +99,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
         const focusTarget = document.createElement("button");
         focusTarget.textContent = "新实例焦点";
         document.body.appendChild(focusTarget);
-        const component = mount(Workbench, {
+        const component = mount(WorkbenchHost, {
             target: fixture,
             context: new Map([[LIFECYCLE_CONTEXT, token]]),
             props: {
@@ -138,7 +138,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
         try {
             for (let iteration = 0; iteration < 12; iteration += 1) {
                 const facade = createFacade({ loads: 0 });
-                const component = mount(Workbench, { target: fixture, props: {
+                const component = mount(WorkbenchHost, { target: fixture, props: {
                     facade, settings: facade.settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: false,
                     onPreferencesUpdated() {}, onOpenPersonDoc() {},
                 } });
@@ -165,7 +165,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
         const secondFixture = document.createElement("div");
         secondFixture.className = "lvct-lifecycle-fixture";
         document.body.appendChild(secondFixture);
-        let first = mount(Workbench, {
+        let first = mount(WorkbenchHost, {
             target: fixture,
             props: {
                 facade: firstFacade,
@@ -176,7 +176,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
                 onOpenPersonDoc() {},
             },
         });
-        const second = mount(Workbench, {
+        const second = mount(WorkbenchHost, {
             target: secondFixture,
             props: {
                 facade: secondFacade,
@@ -216,7 +216,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
         const otherFacade = createFacade(otherCounter);
         const otherFixture = document.createElement("div");
         document.body.appendChild(otherFixture);
-        const first = mount(Workbench, {
+        const first = mount(WorkbenchHost, {
             target: fixture,
             props: {
                 facade,
@@ -227,7 +227,7 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
                 onOpenPersonDoc() {},
             },
         });
-        const other = mount(Workbench, {
+        const other = mount(WorkbenchHost, {
             target: otherFixture,
             props: {
                 facade: otherFacade,

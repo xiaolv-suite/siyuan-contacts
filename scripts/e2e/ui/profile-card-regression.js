@@ -1,7 +1,7 @@
 import { mount, unmount, tick } from "svelte";
 import PersonCard from "../../../src/components/people/PersonCard.svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { invalidateRoster } from "../../../src/services/roster";
@@ -292,7 +292,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             listCommonOrgBackground: async () => [], listOrganizations: async () => [], listPersonFollowUps: async () => [],
             getPersonCadence: async () => null, listTemplates: async () => [],
         };
-        const mountWorkbench = () => mount(Workbench, { target: fixture, props: {
+        const mountWorkbench = () => mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: structuredClone(DEFAULT_VIEW_PREFERENCES), initialView: "people", isMobile: window.innerWidth <= 640,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });
@@ -428,7 +428,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             listCommonOrgBackground: async () => [], listOrganizations: async () => [], listPersonFollowUps: async () => [],
             getPersonCadence: async () => null, listTemplates: async () => [],
         };
-        const mountWorkbench = () => mount(Workbench, { target: fixture, props: {
+        const mountWorkbench = () => mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: structuredClone(DEFAULT_VIEW_PREFERENCES), initialView: "people", isMobile: window.innerWidth <= 640,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });

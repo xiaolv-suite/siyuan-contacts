@@ -1,8 +1,8 @@
 import { mount, unmount, tick } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import OrgManagerDialog from "../../../src/components/org/OrgManagerDialog.svelte";
-import OrgsView from "../../../src/components/org/OrgsView.svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import OrgsViewHost from "./hosts/OrgsViewHost.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { emitDataChanged } from "../../../src/libs/data-events";
 import { invalidateRoster } from "../../../src/services/roster";
@@ -133,7 +133,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
         const revision = writable(0);
         const currentRevision = fromStore(revision);
         const opened = [];
-        const instance = mount(OrgsView, { target: fixture, props: {
+        const instance = mount(OrgsViewHost, { target: fixture, props: {
             facade: state.facade, get revision() { return currentRevision.current; },
             onOpenOrgManager: (docId) => opened.push(docId),
         } });
@@ -460,7 +460,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             throw new Error(`组织导航只读夹具拒绝请求：${route}`);
         };
         invalidateRoster();
-        const instance = mount(Workbench, { target: fixture, props: {
+        const instance = mount(WorkbenchHost, { target: fixture, props: {
             facade: state.facade, settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "orgs", isMobile: false,
             onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });

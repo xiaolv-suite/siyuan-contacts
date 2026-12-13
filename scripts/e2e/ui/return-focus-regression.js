@@ -1,5 +1,5 @@
 import { mount, unmount, tick } from "svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { emitDataChanged, requestPersonNavigation } from "../../../src/libs/data-events";
@@ -63,7 +63,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
             listPersonOrgMemberships: async () => [], listCommonOrgBackground: async () => [], listOrganizations: async () => [],
             listPersonFollowUps: async () => [], getPersonCadence: async () => null, listTemplates: async () => [],
         };
-        const instance = mount(Workbench, { target, props: {
+        const instance = mount(WorkbenchHost, { target, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });
@@ -121,7 +121,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
         };
         const target = document.createElement("div");
         fixture.appendChild(target);
-        const instance = mount(Workbench, { target, props: {
+        const instance = mount(WorkbenchHost, { target, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
             facade: readOnlyFacade(settings, people), onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });
@@ -172,7 +172,7 @@ export async function runReturnFocusRegression({ test, assert, fixture, settings
         const target = document.createElement("div");
         fixture.appendChild(target);
         const facade = readOnlyFacade(settings, people);
-        const instance = mount(Workbench, { target, props: {
+        const instance = mount(WorkbenchHost, { target, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });

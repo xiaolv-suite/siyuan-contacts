@@ -2,7 +2,7 @@ import { mount, unmount, tick } from "svelte";
 import OrgProjectionRepair from "../../../src/components/org/OrgProjectionRepair.svelte";
 import SettingsView from "../../../src/components/SettingsView.svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import OrgManagerDialog from "../../../src/components/org/OrgManagerDialog.svelte";
 import { previewOrganizationProjections, repairOrganizationProjection, ORG_PROJECTION_CHECKPOINT_STORAGE_KEY } from "../../../src/services/org-projections";
 import { ORG_MEMBERSHIP_STORAGE_KEY, addOrgMembership, updateOrgMembership, loadOrgMembershipStore } from "../../../src/data/org-membership";
@@ -373,7 +373,7 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         state.membership().status = "former";
         state.membership().leftOn = "2026-03-01";
         state.rejectDocId = state.personDocId;
-        const component = mount(Workbench, { target: fixture, props: { facade: state.facade, settings,
+        const component = mount(WorkbenchHost, { target: fixture, props: { facade: state.facade, settings,
             preferences: structuredClone(DEFAULT_VIEW_PREFERENCES), initialView: "people", isMobile: false,
             onPreferencesUpdated: () => {}, onOpenPersonDoc: () => {},
         } });

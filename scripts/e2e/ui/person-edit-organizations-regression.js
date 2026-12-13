@@ -1,6 +1,6 @@
 import { mount, unmount, tick } from "svelte";
 import PersonEditDialog from "../../../src/components/people/PersonEditDialog.svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { svelteDialog } from "../../../src/libs/dialog";
 
@@ -409,7 +409,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
                 createdCalls.push({ name, profile: copy(profile) }); state.candidates.push(created); return { docId: created.docId };
             },
         };
-        const instance = mount(Workbench, { target: fixture, props: {
+        const instance = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });

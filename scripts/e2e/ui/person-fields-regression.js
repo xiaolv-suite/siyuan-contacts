@@ -2,7 +2,7 @@ import { mount, unmount, tick } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import PersonFieldsEditor from "../../../src/components/people/PersonFieldsEditor.svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { invalidateRoster } from "../../../src/services/roster";
 import { FIELD_SPECS } from "../../../src/domain/fields";
@@ -383,7 +383,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
         const restore = replaceClipboard({ writeText: async (value) => { copied.push(value); } });
         facade.loadPersonFields = async (docId) => { reads.push(docId); return store.load(docId); };
         facade.savePersonFields = store.save;
-        const instance = mount(Workbench, { target: fixture, props: {
+        const instance = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: clone(DEFAULT_VIEW_PREFERENCES), initialView: "people", isMobile: window.innerWidth <= 640,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });
@@ -626,7 +626,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             calls.push(value);
             return value === "A_person" ? new Promise((resolve) => { releaseA = resolve; }) : Promise.resolve();
         } });
-        const instance = mount(Workbench, { target: fixture, props: {
+        const instance = mount(WorkbenchHost, { target: fixture, props: {
             settings, preferences: clone(DEFAULT_VIEW_PREFERENCES), initialView: "people", isMobile: window.innerWidth <= 640,
             facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
         } });

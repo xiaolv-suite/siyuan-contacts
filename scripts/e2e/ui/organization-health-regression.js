@@ -1,5 +1,5 @@
 import { mount, unmount } from "svelte";
-import OrgsView from "../../../src/components/org/OrgsView.svelte";
+import OrgsViewHost from "./hosts/OrgsViewHost.svelte";
 import { archiveOrganization, restoreOrganization, scanOrganizations, buildOrgDisplayByPerson, listOrganizationsWithMembers } from "../../../src/services/org";
 import { bindOrgMembershipStorage } from "../../../src/data/org-membership";
 
@@ -91,7 +91,7 @@ export async function runOrganizationHealthRegression({ test, assert, kernel, se
         const state = fixtureState(kernel, settings);
         state.value = "future";
         const facade = { listOrganizations: () => listOrganizationsWithMembers(state.plugin) };
-        const component = mount(OrgsView, { target: fixture, props: { facade, onOpenOrgManager: () => {} } });
+        const component = mount(OrgsViewHost, { target: fixture, props: { facade, onOpenOrgManager: () => {} } });
         try {
             await until(() => fixture.textContent.includes("组织状态未核实"), "组织错误态未显示");
             assert(fixture.textContent.includes("组织数量待核实") && !fixture.textContent.includes("共 0 个组织"), "未知数量被显示为零组织");

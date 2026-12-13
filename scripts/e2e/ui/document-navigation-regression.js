@@ -1,5 +1,5 @@
 import { mount, unmount, tick } from "svelte";
-import Workbench from "../../../src/components/Workbench.svelte";
+import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { createLifecycleToken, LIFECYCLE_CONTEXT } from "../../../src/domain/lifecycle";
 import { requestPersonNavigation } from "../../../src/libs/data-events";
@@ -82,7 +82,7 @@ function documentEntry(target, state, docId, token) {
 function workbench(state, target, settings, token) {
     const root = document.createElement("div");
     target.append(root);
-    const instance = mount(Workbench, {
+    const instance = mount(WorkbenchHost, {
         target: root, context: new Map([[LIFECYCLE_CONTEXT, token]]),
         props: {
             facade: state.facade, settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "orgs", isMobile: false,
