@@ -211,9 +211,15 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
     await test("图查询界面：组织读取未知、失效中心、引用失败保持选择且能降级", async () => {
         let orgFail = true;
         let nativeCalls = 0;
-        kernel.handler = async (route) => {
+        kernel.handler = async (route, body) => {
             if (route === "/api/av/renderAttributeView") return { view: { columns: [], rows: rows(3) } };
-            if (route === "/api/query/sql") { nativeCalls += 1; throw new Error("引用图权限失败"); }
+            if (route === "/api/query/sql") {
+                const stmt = String(body?.stmt ?? "");
+                // 名册头像 IAL 读取不属于引用图端点；只有 blocks/refs 图读取才计入。
+                if (!stmt.includes("FROM refs") && !/SELECT id, content FROM blocks/.test(stmt)) return [];
+                nativeCalls += 1;
+                throw new Error("引用图权限失败");
+            }
             throw new Error(`图未知夹具拒绝请求：${route}`);
         };
         invalidateRoster();

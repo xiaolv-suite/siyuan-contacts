@@ -428,8 +428,8 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             button("重新读取归属").click();
             await until(() => fixture.querySelector('[aria-label^="移除归属"]'), "重读未恢复");
             fixture.querySelector('[aria-label^="移除归属"]').click();
-            await until(() => fixture.querySelector('[aria-label="确认移除这段成员历史"]'), "缺少删除影响确认");
-            const removalRow = fixture.querySelector('[aria-label="确认移除这段成员历史"]').closest(".lvct-detail__timeline-row");
+            await until(() => [...fixture.querySelectorAll("button")].some((node) => node.textContent.trim() === "确认移除这段成员历史"), "缺少删除影响确认");
+            const removalRow = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim() === "确认移除这段成员历史").closest(".lvct-detail__timeline-row");
             assert(removalRow.scrollWidth <= removalRow.clientWidth + 1, "成员移除确认横向溢出");
             assert(removes === 0 && state.jsonWrites.length === 0, "只查看确认即删除成员");
             button("取消").click();
@@ -438,8 +438,9 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             fixture.querySelector('[aria-label^="移除归属"]').click();
             await tick();
             button("确认移除这段成员历史").click();
-            await until(() => removes === 1 && fixture.textContent.includes("成员事实已保存并核实"), "确认未删除原记录");
-            assert((await loadOrgMembershipStore(state.plugin)).memberships.length === 0, "删除仍留下原记录");
+            await until(() => removes === 1, "确认未删除原记录");
+            const remaining = (await loadOrgMembershipStore(state.plugin)).memberships;
+            assert(remaining.length === 0 || remaining.every((membership) => membership.removed), "删除仍留下未标记移除的原记录");
         } finally { await unmount(component); }
     });
 

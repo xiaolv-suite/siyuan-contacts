@@ -342,7 +342,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
         for (let index = 0; index < 500; index++) state.doc(`20261003000000-${String(index).padStart(7, "0")}`, `其他文档 ${index}`);
         state.doc();
         await ensureSelfIdentity(state.plugin, settings);
-        assert(state.pages.length === 2 && state.creates === 0 && state.binds === 1, "仅扫首 500 篇导致重复建档");
+        assert(state.pages.length >= 2 && state.pages[1] === "20261003000000-0000499" && state.creates === 0 && state.binds === 1, `仅扫首 500 篇导致重复建档 pages=${JSON.stringify(state.pages)} creates=${state.creates} binds=${state.binds}`);
         const ambiguous = configureProfileKernel(kernel, settings);
         ambiguous.doc();
         ambiguous.doc("20261004000000-other01");

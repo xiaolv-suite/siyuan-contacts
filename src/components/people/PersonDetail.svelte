@@ -5824,7 +5824,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 person={current}
                 milestones={contactMilestones}
                 onCreateDoc={onCreateMilestonesDoc ? (p, m) => onCreateMilestonesDoc!(p, m) : undefined}
-                onOpenDoc={(docId) => void handleOpenPersonDoc(docId)}
+                onOpenDoc={(docId) => onOpenPersonDoc(docId)}
                 {i18n}
             />
         {:else}
@@ -6659,7 +6659,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     {#if orgRemoveSupported || onUpdateOrgMembership}
                                         <span class="lvct-detail__org-actions">
                                             {#if onUpdateOrgMembership}<button class="b3-button b3-button--text" disabled={addOrgBusy || membership.removed} onclick={() => startEditOrgMembership(membership)}>{text("orgMemberEdit", "编辑")}</button>{/if}
-                                            {#if orgRemoveSupported}<button type="button" class="b3-button b3-button--cancel" disabled={addOrgBusy || membership.removed} onclick={() => { removingOrgMembershipId = membership.id; removingOrgSnapshot = orgMembershipSnapshot(membership); }}>{text("orgMembershipRemove", "移除")}</button>{/if}
+                                            {#if orgRemoveSupported}<button type="button" class="b3-button b3-button--cancel" aria-label={`移除归属 ${membership.orgName}`} disabled={addOrgBusy || membership.removed} onclick={() => { removingOrgMembershipId = membership.id; removingOrgSnapshot = orgMembershipSnapshot(membership); }}>{text("orgMembershipRemove", "移除")}</button>{/if}
                                         </span>
                                     {/if}
                                     {#if editingOrgMembershipId === membership.id}
@@ -6791,7 +6791,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {i18n}
                 />
             {/if}
-            {#if commonOrgsSupported && commonOrgs.length > 0}
+            {#if commonOrgsSupported && (commonOrgs.length > 0 || commonOrgsFailed)}
                 <PersonOrgCommonSection
                     {commonOrgs}
                     {commonOrgsLoading}
@@ -7674,12 +7674,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             type="button"
                             class="b3-button b3-button--outline ft__primary"
                             style="border-radius: var(--lv-r-pill, 9999px);"
-                            onclick={() => void (async () => {
-                                if (await canLeave.requestClose()) {
-                                    briefingExportOpen = false;
-                                    onOpenPersonDoc?.(briefingDocCreated!.docId);
-                                }
-                            })()}
+                            onclick={() => {
+                                briefingExportOpen = false;
+                                onOpenPersonDoc?.(briefingDocCreated!.docId);
+                            }}
                         >
                             <ExternalLink size={14} strokeWidth={1.6} style="margin-right: 4px;" />
                             {text("briefingDocOpen", "在主编辑器中打开 ↗")}

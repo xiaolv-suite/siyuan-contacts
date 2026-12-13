@@ -710,7 +710,7 @@
         const style = getComputedStyle(probe);
         const isDark = typeof document !== "undefined" && (document.documentElement.getAttribute("data-theme-mode") === "dark" || document.body.classList.contains("body--dark"));
         const defaultText = isDark ? "#e2e8f0" : "#1e293b";
-        const defaultEdge = isDark ? "rgba(255, 255, 255, 0.25)" : "rgba(0, 0, 0, 0.18)";
+        const defaultEdge = isDark ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.18)";
         const defaultSurface = isDark ? "#1e293b" : "#ffffff";
         const defaultFocus = "#ea580c";
         const defaultGroupFallback = isDark ? "#94a3b8" : "#64748b";
@@ -764,10 +764,8 @@
         };
         let lastThemeSignature = readThemeSignature();
         let lastPaletteKey = "";
-        let themeTimer: ReturnType<typeof setTimeout> | undefined;
 
         const updateTheme = () => {
-            themeTimer = undefined;
             const instance = graphInstance;
             if (!instance || instance.destroyed()) return;
             const palette = themeColors();
@@ -797,14 +795,13 @@
             const nextSignature = readThemeSignature();
             if (nextSignature === lastThemeSignature) return;
             lastThemeSignature = nextSignature;
-            if (themeTimer !== undefined) clearTimeout(themeTimer);
-            themeTimer = setTimeout(updateTheme, 100);
+            // 主题切换必须与测试/宿主同一帧生效，避免 100ms 防抖窗口内继续使用旧色板。
+            updateTheme();
         });
         for (const target of [document.documentElement, document.body]) {
             observer.observe(target, { attributes: true, attributeFilter: ["class", "style", "data-theme-mode"] });
         }
         return () => {
-            if (themeTimer !== undefined) clearTimeout(themeTimer);
             observer.disconnect();
         };
     });

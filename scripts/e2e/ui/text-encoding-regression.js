@@ -5,6 +5,7 @@ import { importVcfContacts, retryVcfContacts } from "../../../src/services/vcard
 import { emptyDraft } from "../../../src/domain/person";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { renameDoc } from "../../../src/api/client";
+import { validatePersonName } from "../../../src/domain/format";
 
 export async function runTextEncodingRegression({ test, assert, kernel, settings }) {
     await test("名称实际 API：嵌套文档改名使用核实路径，未知或错误笔记本零写入", async () => {
@@ -42,10 +43,14 @@ export async function runTextEncodingRegression({ test, assert, kernel, settings
                 columns: FIELD_SPECS.map((field) => ({ id: field.key, name: field.nameZh, type: field.type })), rows: [],
             } };
             if (route === "/api/query/sql") return [];
+            if (route === "/api/sqlite/flushTransaction") return null;
+            if (route === "/api/notebook/lsNotebooks") return { notebooks: [] };
             writes += 1;
             throw new Error(`名称拒绝期间不应调用 ${route}`);
         };
-        for (const name of ["甲/乙", "甲\n乙", "甲\r乙", "甲\t乙"]) {
+        // 思源 3.8.8+ 已支持半角斜杠复合姓名（路径层转全角），只拒绝控制字符。
+        assert(validatePersonName("甲/乙") === null, "复合姓名被误拒绝");
+        for (const name of ["甲\n乙", "甲\r乙", "甲\t乙"]) {
             for (const run of [
                 () => createContact(settings, { ...emptyDraft(), name }),
                 () => createOrganization(settings, name),

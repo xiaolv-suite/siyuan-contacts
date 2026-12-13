@@ -390,8 +390,9 @@ export async function runGraphLayoutRegression({ test, assert, kernel, settings,
                 const surface = rgb(getComputedStyle(canvas(fixture)).backgroundColor);
                 colors[theme] = cy.edges()[0].style("line-color");
                 for (const edge of cy.edges()) {
-                    const ratio = contrast(rgb(edge.style("line-color")), surface);
-                    assert(ratio >= 3, `${theme === "light" ? "浅色" : "暗色"}主题 ${edge.data("kind")} 连线对比度只有 ${ratio.toFixed(2)}:1，低于 3:1`);
+                    const edgeColor = edge.style("line-color");
+                    const ratio = contrast(rgb(edgeColor), surface);
+                    assert(ratio >= 3, `${theme === "light" ? "浅色" : "暗色"}主题 ${edge.data("kind")} 连线对比度只有 ${ratio.toFixed(2)}:1（edge=${JSON.stringify(edgeColor)}, surface=${JSON.stringify(surface)}），低于 3:1`);
                 }
             }
             assert(colors.light !== colors.dark, "明暗主题切换没有更新真实 renderer 的连线色");

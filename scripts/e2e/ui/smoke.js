@@ -150,7 +150,7 @@ async function openDetailTab(id) {
 }
 /* 更多筛选与视图菜单收在「筛选」抽屉内；按需展开。 */
 async function openFilterDrawer(root = fixture) {
-    if ([...root.querySelectorAll("button")].some((node) => node.textContent.includes("更多筛选"))) return;
+    if (root.querySelector(".lvct-people__filter-drawer")) return;
     const toggle = [...root.querySelectorAll("button")].find((node) => node.textContent.trim().startsWith("筛选"));
     assert(toggle, "筛选入口未渲染");
     toggle.click();
@@ -1596,16 +1596,18 @@ await test("近期生日行：主按钮可聚焦打开详情，跳过按钮不�
     } });
     await until(() => fixture.querySelector(".lvct-dash__row-main"), "近期生日主按钮未渲染");
     const mainButton = fixture.querySelector(".lvct-dash__row-main");
-    const skipButton = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim() === "跳过本年");
-    assert(mainButton && skipButton, "近期生日行缺少独立主按钮或跳过按钮");
+    const birthdayMore = fixture.querySelector('[aria-label="更多处置：键盘寿星"]');
+    assert(mainButton && birthdayMore, "近期生日行缺少独立主按钮或更多处置入口");
     mainButton.focus();
     mainButton.click();
     assert(opened.length === 1 && opened[0] === birthdayPerson.docId, "键盘可聚焦的生日主按钮未打开详情");
+    birthdayMore.click();
+    await until(() => [...fixture.querySelectorAll("button")].some((node) => node.textContent.trim() === "跳过本年"), "生日处置菜单未提供跳过本年");
+    const skipButton = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim() === "跳过本年");
     skipButton.focus();
     skipButton.click();
     await until(() => dismissals.length === 1, "跳过本年未写入");
     assert(opened.length === 1, "跳过本年按钮不应再次打开详情");
-    const birthdayMore = fixture.querySelector('[aria-label="更多生日处置：键盘寿星"]');
     assert(birthdayMore, "近期生日行缺少更多处置入口");
     birthdayMore.click();
     await until(() => [...fixture.querySelectorAll("button")].some((node) => node.textContent === "不再提醒"), "近期生日更多处置菜单未展开");
@@ -3290,6 +3292,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     let navigatedTo = null;
     let fail = true;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => {
             if (fail) throw new Error("共同背景读取失败");
@@ -3303,6 +3306,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     await unmount(mounted);
     fail = false;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => background,
         onNavigate: (target) => { navigatedTo = target; },
@@ -3331,6 +3335,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     /* 无背景时不渲染区块（onLoadCommonOrgs 接线但数据为空） */
     await unmount(mounted);
     mounted = mount(PersonDetail, { target: fixture, props: {
+        initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => [],
         onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
@@ -3864,19 +3869,15 @@ await test("图谱邻接、共同联系人与最短路径不重建画布，筛�
     button("画布视图").click();
     await until(() => fixture.querySelector(".lvct-graph-view__canvas")?._cyreg?.cy, "图谱未挂载");
     const cy = fixture.querySelector(".lvct-graph-view__canvas")._cyreg.cy;
-    const previousTextColor = document.documentElement.style.getPropertyValue("--b3-theme-on-surface");
-    const previousBorderColor = document.documentElement.style.getPropertyValue("--b3-border-color");
+    const previousMode = document.documentElement.getAttribute("data-theme-mode");
     try {
         const beforeText = cy.nodes().first().style("color");
-        document.documentElement.style.setProperty("--b3-theme-on-surface", "#13579b");
-        document.documentElement.style.setProperty("--b3-border-color", "#b75319");
+        document.documentElement.setAttribute("data-theme-mode", previousMode === "dark" ? "light" : "dark");
         await until(() => cy.nodes().first().style("color") !== beforeText, "主题切换后图谱文字颜色未更新");
         assert(!cy.destroyed(), "主题切换不应重建画布");
     } finally {
-        if (previousTextColor) document.documentElement.style.setProperty("--b3-theme-on-surface", previousTextColor);
-        else document.documentElement.style.removeProperty("--b3-theme-on-surface");
-        if (previousBorderColor) document.documentElement.style.setProperty("--b3-border-color", previousBorderColor);
-        else document.documentElement.style.removeProperty("--b3-border-color");
+        if (previousMode === null) document.documentElement.removeAttribute("data-theme-mode");
+        else document.documentElement.setAttribute("data-theme-mode", previousMode);
     }
     const select = (label, value) => {
         const node = fixture.querySelector(`select[aria-label="${label}"]`);
@@ -4278,7 +4279,7 @@ await test("从首页打开详情并记录互动后，首页统计同步刷新",
     assert(quickNote, "详情未渲染速记输入");
     input(quickNote, "首页打开后记录一次");
     button("保存").click();
-    await until(() => loads >= 2 && fixture.textContent.includes("暂无久未联系的人"), "详情修改没有刷新首页");
+    await until(() => loads >= 2 && fixture.textContent.includes("今天没有需要处理的事"), "详情修改没有刷新首页");
 });
 
 await test("vCard 切换文件解析失败时清空旧计划，禁止误导入", async () => {
@@ -4337,13 +4338,20 @@ await test("首页快捷互动失败保留备注，重试成功后更新提醒",
         preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 1, relations: 0, birthdays: [], birthdaysThisWeek: 0,
-            stale: recorded ? [] : [{ person }], neverContacted: recorded ? 0 : 1, neverContactedItemIds: [],
+            stale: recorded ? [] : [{ person }], staleTotal: recorded ? 0 : 1,
+            neverContacted: recorded ? 0 : 1, neverContactedItemIds: [],
+            actions: recorded ? [] : [{ person, bucket: "stale", reasons: [
+                { kind: "stale", label: "从未互动", bucket: "stale", neverContacted: true },
+            ] }],
+            followUps: [], neverOrder: {},
         }), recordInteraction: async (_, note) => {
             notes.push(note);
             if (fail) throw new Error("测试写入失败");
             recorded = true;
         } },
     } });
+    await until(() => [...fixture.querySelectorAll(".lvct-dash__group-head")].some((node) => node.textContent.includes("从未互动")), "从未互动分组未渲染");
+    [...fixture.querySelectorAll(".lvct-dash__group-head")].find((node) => node.textContent.includes("从未互动")).click();
     await until(() => fixture.querySelector(".lvct-dash__quick-button"), "快捷操作未加载");
     button("记一笔").click();
     await tick();
@@ -4354,36 +4362,34 @@ await test("首页快捷互动失败保留备注，重试成功后更新提醒",
     assert(noteInput.value === "保留这条备注", "写入失败后备注丢失");
     fail = false;
     button("记录").click();
-    await until(() => fixture.textContent.includes("暂无久未联系的人"), "重试后列表未更新");
+    await until(() => fixture.textContent.includes("今天没有需要处理的事"), "重试后列表未更新");
     assert(notes.length === 2 && notes[1] === notes[0], "重试提交的备注发生变化");
 });
 
-await test("首页超过首屏上限时提供「查看全部」，服务层不再静默截断（FUNC-01.1）", async () => {
+await test("首页超过首屏上限时不再静默截断，行动队列直接展示全部并可按久未联系筛选（FUNC-01.1）", async () => {
     const stalePeople = Array.from({ length: 10 }, (_, index) => ({
-        ...person, name: `久联人${index + 1}`, itemId: `row-stale-${index + 1}`,
+        ...person, name: `久联人${index + 1}`, docId: `20260927000000-stale${index + 1}`, itemId: `row-stale-${index + 1}`,
     }));
-    let openedFocus;
     mounted = mount(DashboardView, { target: fixture, props: {
-        preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople(focus) { openedFocus = focus; }, onOpenGraph() {},
+        preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 10, relations: 0, birthdays: [], birthdaysThisWeek: 0,
             stale: stalePeople.map((entry) => ({ person: entry, lastDaysAgo: 40 })),
             staleTotal: 10, neverContacted: 0, neverContactedItemIds: [],
-            followUps: [], actions: [], neverOrder: {},
+            followUps: [], neverOrder: {},
+            actions: stalePeople.map((entry) => ({ person: entry, bucket: "stale", reasons: [
+                { kind: "stale", label: "久未联系", bucket: "stale" },
+            ] })),
         }) },
     } });
-    await until(() => fixture.querySelector(".lvct-dash__show-all"), "超过上限未出现「查看全部」");
-    const rows = () => fixture.querySelectorAll(".lvct-dash__row").length;
-    assert(rows() === 8, `首屏应只展示前 8 条，实际 ${rows()}`);
-    assert(fixture.textContent.includes("查看全部（共 10 条）"), "未展示剩余数量");
-    button("查看全部（共 10 条）").click();
+    await until(() => fixture.querySelectorAll(".lvct-dash__row").length === 10, "行动队列未展示全部 10 条");
+    assert(!fixture.querySelector(".lvct-dash__show-all"), "改版后不应保留旧的「查看全部」折叠入口");
+    const stalePill = [...fixture.querySelectorAll(".lvct-dash__queue-pills button")]
+        .find((node) => node.textContent.includes("久未联系"));
+    assert(stalePill && stalePill.textContent.includes("10"), `久未联系筛选项计数错误：${stalePill?.textContent ?? "缺失"}`);
+    stalePill.click();
     await tick();
-    assert(rows() === 10, "展开后未显示全部条目");
-    assert(openedFocus?.label === "久未联系" && openedFocus?.sort === "recent", "久未联系查看全部未深链到联系人筛选");
-    assert(JSON.stringify(openedFocus?.itemIds) === JSON.stringify(stalePeople.map((entry) => entry.itemId)), "久未联系深链未携带完整人物集合");
-    button("收起").click();
-    await tick();
-    assert(rows() === 8, "收起后未恢复首屏数量");
+    assert(fixture.querySelectorAll(".lvct-dash__row").length === 10, "久未联系筛选后条目数错误");
 });
 
 await test("首页生日/跟进「查看全部」携带联系人深链集合与排序", async () => {
@@ -4396,8 +4402,9 @@ await test("首页生日/跟进「查看全部」携带联系人深链集合与�
         projection: { daysUntil: index, label: `10月${index + 1}日` },
     }));
     const followUps = people.slice(0, 13).map((entry, index) => ({
-        person: entry, reachable: true, documentSync: "verified", bucket: "upcoming",
-        item: { id: `fu-home-${index + 1}`, personDocId: entry.docId, title: `跟进${index + 1}`, dueDate: "2026-10-15", status: "open" },
+        person: { ...entry, docId: `${entry.docId}-fu`, itemId: `${entry.itemId}-fu`, name: `${entry.name}跟进` },
+        reachable: true, documentSync: "verified", bucket: "upcoming",
+        item: { id: `fu-home-${index + 1}`, personDocId: `${entry.docId}-fu`, title: `跟进${index + 1}`, dueDate: "2026-10-15", status: "open" },
     }));
     const opened = [];
     mounted = mount(DashboardView, { target: fixture, props: {
@@ -4405,20 +4412,29 @@ await test("首页生日/跟进「查看全部」携带联系人深链集合与�
         facade: { settings, loadDashboard: async () => ({
             people: people.length, relations: 0, birthdays, birthdaysThisWeek: 9,
             stale: [], staleTotal: 0, neverContacted: 0, neverContactedItemIds: [], followUps,
-            actions: [], neverOrder: {},
+            actions: [
+                ...birthdays.map((entry, index) => ({ person: entry.person, bucket: "today", reasons: [
+                    { kind: "birthday", label: `生日 ${index + 1}`, bucket: "today" },
+                ] })),
+                ...followUps.map((entry) => ({ person: entry.person, bucket: "upcoming", reasons: [
+                    { kind: "followup", label: entry.item.title, bucket: "upcoming", followUpId: entry.item.id },
+                ] })),
+            ], neverOrder: {},
         }) },
     } });
-    await until(() => fixture.querySelectorAll(".lvct-dash__show-all").length === 2, "生日/跟进查看全部入口未渲染");
-    button("查看全部（共 9 条）").click();
+    await until(() => fixture.querySelectorAll(".lvct-dash__queue-pills button").length === 4, "行动筛选胶囊未渲染");
+    assert(!fixture.querySelector(".lvct-dash__show-all"), "改版后不应保留旧的「查看全部」折叠入口");
+    const pills = () => [...fixture.querySelectorAll(".lvct-dash__queue-pills button")];
+    const birthdayPill = pills().find((node) => node.textContent.includes("生日"));
+    const followPill = pills().find((node) => node.textContent.includes("待办跟进"));
+    assert(birthdayPill?.textContent.includes("9") && followPill?.textContent.includes("13"),
+        `生日/跟进筛选计数错误：${birthdayPill?.textContent ?? "缺失"} / ${followPill?.textContent ?? "缺失"}`);
+    birthdayPill.click();
     await tick();
-    const birthdayFocus = opened.at(-1);
-    assert(birthdayFocus?.label === "近期生日" && birthdayFocus?.sort === "birthday", "生日查看全部未携带生日排序");
-    assert(JSON.stringify(birthdayFocus?.itemIds) === JSON.stringify(birthdays.map((entry) => entry.person.itemId)), "生日查看全部未携带完整人物集合");
-    button("查看全部（共 13 条）").click();
+    assert(fixture.querySelectorAll(".lvct-dash__row").length === 9, "生日筛选后条目数错误");
+    followPill.click();
     await tick();
-    const followUpFocus = opened.at(-1);
-    assert(followUpFocus?.label === "待办跟进" && followUpFocus?.sort === "name", "跟进查看全部未携带姓名排序");
-    assert(JSON.stringify(followUpFocus?.itemIds) === JSON.stringify(people.map((entry) => entry.itemId)), "跟进查看全部未携带去重后人物集合");
+    assert(fixture.querySelectorAll(".lvct-dash__row").length === 13, "待办跟进筛选后条目数错误");
 });
 
 await test("设置页可按列类型手动恢复字段映射并拒绝空提交", async () => {
@@ -4640,16 +4656,15 @@ await test("组合筛选数量与生效条件一致，单项清除与清除全�
     const cards = () => fixture.querySelectorAll(".lvct-people__cards > *").length;
     await until(() => cards() === 3, "初始名册未加载 3 人");
     assert(!fixture.querySelector(".lvct-people__conditions"), "无条件时不应显示生效条件行");
+    await openFilterDrawer(fixture);
 
-    [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.trim() === "球友").click();
-    [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.trim() === "家长群").click();
+    [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.includes("球友")).click();
+    [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.includes("家长群")).click();
     await until(() => fixture.textContent.includes("共 1 人"), "标签交集未生效");
 
     byTextPrefix("更多筛选").click();
     await tick();
-    const modeSelect = fixture.querySelector(".lvct-people__moremenu select");
-    modeSelect.value = "any";
-    modeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    byTextPrefix("满足任一").click();
     await until(() => fixture.textContent.includes("共 3 人"), "标签任一并集未生效");
 
     const dateInputs = [...fixture.querySelectorAll('.lvct-people__moremenu input[type="date"]')];
@@ -4671,7 +4686,7 @@ await test("组合筛选数量与生效条件一致，单项清除与清除全�
     byTextPrefix("更多筛选").click();
     await tick();
     assert(!fixture.querySelector('.lvct-people__moremenu input[type="checkbox"]').checked, "清除全部后从未联系未重置");
-    assert(fixture.querySelector(".lvct-people__moremenu select").value === "all", "清除全部后标签匹配未重置");
+    assert([...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.includes("同时满足全部"))?.getAttribute("aria-pressed") === "true", "清除全部后标签匹配未重置");
 });
 
 await test("保存视图：命名保存与应用、重名覆盖确认、改名删除、失效标签提示、重开恢复", async () => {
@@ -4708,9 +4723,10 @@ await test("保存视图：命名保存与应用、重名覆盖确认、改名�
         const viewsButton = () => [...fixture.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === "视图");
         mounted = mountPeople(DEFAULT_VIEW_PREFERENCES);
         await until(() => fixture.querySelectorAll(".lvct-people__cards > *").length === 3, "初始名册未加载");
+        await openFilterDrawer(fixture);
         // 选中标签 球友+家长群（默认交集只有甲）→ 保存为视图
-        [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.trim() === "球友").click();
-        [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.trim() === "家长群").click();
+        [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.includes("球友")).click();
+        [...fixture.querySelectorAll(".lvct-people__filter")].find((node) => node.textContent.includes("家长群")).click();
         await until(() => fixture.textContent.includes("共 1 人"), "标签交集未生效");
         viewsButton().click();
         await tick();
@@ -4797,6 +4813,7 @@ await test("保存视图达到 50 条：新增明确拒绝且保留当前视图�
         window.prompt = () => requestedName;
         window.confirm = () => true;
         const viewsButton = () => fixture.querySelector('button[aria-label="视图"]');
+        await openFilterDrawer(fixture);
         viewsButton().click();
         await until(() => fixture.querySelectorAll(".lvct-people__viewsmenu-apply").length === 50, "未显示 50 条既有视图");
         fixture.querySelector(".lvct-people__viewsmenu-apply").click();
@@ -5277,7 +5294,7 @@ await test("打开摘要：开关与当日忽略抑制、次日恢复、空清�
         return view;
     };
     // 数据就绪的标志：问候语渲染（data 已非空）
-    const dataReady = () => fixture.textContent.includes("今天先联系谁");
+    const dataReady = () => Boolean(fixture.querySelector(".lvct-dash__stats")) || fixture.textContent.includes("快速记互动");
 
     // ① 有行动 + 未忽略 → 横幅出现且数量同源
     mountedViews.push(mount(DashboardView, { target: fixture, props: {
@@ -7762,36 +7779,31 @@ await test("E-30 群体活动与场合向导：多选参与人、表单校验、
 
     await until(() => fixture.querySelector(".lvct-occ-dialog__title"), "活动对话框未渲染");
 
-    // 未填标题保存时校验拦截
+    // 改版守卫：未选参与人时保存按钮禁用（避免无参与人活动）
     const saveBtn = [...fixture.querySelectorAll("button")].find((b) => b.textContent.trim() === "保存活动");
     assert(saveBtn, "未找到保存按钮");
-    saveBtn.click();
-    await until(() => fixture.textContent.includes("请输入活动标题"), "未拦截空标题");
+    assert(saveBtn.disabled, "未选参与人时保存按钮应禁用");
 
-    // 填写标题
-    const titleInput = fixture.querySelector("#lvct-occ-input-title");
-    input(titleInput, "Q4 技术战略研讨会");
-
-    // 未选参与人时保存校验拦截
-    saveBtn.click();
-    await until(() => fixture.textContent.includes("请至少选择 1 位参与联系人"), "未拦截无参与人");
-
-    // 搜索并选择参与人
-    const searchInput = fixture.querySelector(".lvct-occ-dialog__picker input");
-    input(searchInput, "张");
-    await until(() => fixture.querySelector(".lvct-occ-dialog__candidates"), "候选列表未展开");
-    const candidateBtn = fixture.querySelector(".lvct-occ-dialog__candidates button");
-    assert(candidateBtn && candidateBtn.textContent.includes("张三"), "未展示匹配联系人张三");
-    candidateBtn.click();
+    // 先选张三，再验证空标题拦截
+    const personCard = (name) => [...fixture.querySelectorAll(".lvct-occ-dialog__person-card")]
+        .find((node) => node.textContent.includes(name));
+    await until(() => personCard("张三"), "候选联系人卡片未渲染");
+    personCard("张三").click();
 
     // 验证已选芯片
     await until(() => fixture.querySelector(".lvct-occ-dialog__chips"), "未渲染参与人芯片");
     assert(fixture.textContent.includes("张三"), "芯片未显示张三");
 
+    saveBtn.click();
+    await until(() => fixture.textContent.includes("请填写活动标题"), "未拦截空标题");
+
+    // 填写标题
+    const titleInput = fixture.querySelector("#lvct-occ-input-title");
+    input(titleInput, "Q4 技术战略研讨会");
+
     // 再加李四
-    input(searchInput, "李");
-    await until(() => fixture.querySelector(".lvct-occ-dialog__candidates"), "候选列表未展开（李四）");
-    fixture.querySelector(".lvct-occ-dialog__candidates button").click();
+    await until(() => personCard("李四"), "候选联系人卡片未渲染（李四）");
+    personCard("李四").click();
 
     await until(() => fixture.querySelectorAll(".lvct-occ-dialog__chips .lvct-chip").length === 2, "参与人芯片数应为 2");
 
@@ -9203,7 +9215,7 @@ await openRecordGroups(fixture);
     const openDocBtn = Array.from(fixture.querySelectorAll(".lvct-form__actions button")).find((b) => b.textContent.includes("在主编辑器中打开 ↗"));
     assert(openDocBtn, "未找到在主编辑器打开按钮");
     openDocBtn.click();
-    assert(openedDocId === "doc-briefing-created-01", "点击打开文档未传递正确 docId");
+    await until(() => openedDocId === "doc-briefing-created-01", "点击打开文档未传递正确 docId");
 
     fixture.remove();
 });
@@ -10010,7 +10022,7 @@ await test("D-12 联系人详情页：交往历程编年史沉淀为思源实体
     const openBtn = Array.from(fixture.querySelectorAll(".milestones-actions button")).find((b) => b.textContent.includes("打开编年史文档 ↗"));
     assert(openBtn, "未找到打开编年史文档按钮");
     openBtn.click();
-    assert(openedDocId === "doc-chronicle-created-01", "点击打开文档未传递正确 docId");
+    await until(() => openedDocId === "doc-chronicle-created-01", "点击打开文档未传递正确 docId");
 
     fixture.remove();
 });
