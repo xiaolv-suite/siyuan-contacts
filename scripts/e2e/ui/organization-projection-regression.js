@@ -476,9 +476,12 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             await until(() => fixture.querySelector('[aria-label="选择要添加的联系人"]:not([disabled])'), "成员保存后候选器未就绪");
             const addPicker = fixture.querySelector('[aria-label="选择要添加的联系人"]');
             addPicker.click();
-            await until(() => fixture.querySelector(".lvct-picker__panel"), "历史成员候选器未打开");
-            assert(fixture.querySelectorAll(".lvct-picker__option").length === 1, "历史成员不能再次加入");
-            fixture.querySelector(".lvct-picker__search")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            // 组织管理根是 .lvct-dialog-root，选人器浮层会 portal 到 body；按 aria-controls 精确定位。
+            const addPanelId = () => addPicker.getAttribute("aria-controls");
+            await until(() => document.getElementById(addPanelId() ?? ""), "历史成员候选器未打开");
+            const addPanel = document.getElementById(addPanelId());
+            assert(addPanel.querySelectorAll(".lvct-picker__option").length === 1, "历史成员不能再次加入");
+            (addPanel.querySelector(".lvct-picker__search") ?? addPanel).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             await tick();
             button("编辑").click();
             await tick();

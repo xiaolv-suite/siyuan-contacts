@@ -427,11 +427,14 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
             await until(() => fixture.querySelector('[aria-label="选择要添加的联系人"]'), "按需添加区未展开");
             const addPicker = fixture.querySelector('[aria-label="选择要添加的联系人"]');
             addPicker.click();
-            await until(() => fixture.querySelector(".lvct-picker__panel"), "组织成员候选器未打开");
-            const addOptions = [...fixture.querySelectorAll(".lvct-picker__option")];
+            // 组织管理根是 .lvct-dialog-root，选人器浮层会 portal 到 body；按 aria-controls 精确定位。
+            const addPanelId = () => addPicker.getAttribute("aria-controls");
+            await until(() => document.getElementById(addPanelId() ?? ""), "组织成员候选器未打开");
+            const addPanel = document.getElementById(addPanelId());
+            const addOptions = [...addPanel.querySelectorAll(".lvct-picker__option")];
             assert(addOptions.length === 500 && addOptions.some((option) => option.textContent.includes(memberships[999].personDocId))
                 && !addOptions.some((option) => option.textContent.includes(memberships[1000].personDocId)), "分页后当前成员成为候选，或历史成员不能重新加入");
-            fixture.querySelector(".lvct-picker__search")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            (addPanel.querySelector(".lvct-picker__search") ?? addPanel).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             await tick();
         } finally {
             window.__stage = "organization-page-unmount";

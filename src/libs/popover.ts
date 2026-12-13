@@ -13,6 +13,8 @@
  * panel 为浮层元素，wrap 为"锚点 + 面板"的公共容器（点击其内不视为外部）。
  */
 
+import { registerDialogEscapeScope } from "./dialog-escape-scope.ts";
+
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 4;
 
@@ -33,6 +35,8 @@ export interface PopoverOptions {
     disableOutsideClick?: boolean;
     /** 挂载期间将面板临时移入 document.body，逃离祖先 transform/filter 包含块。 */
     portalToBody?: boolean;
+    /** Esc 收起时的回调，默认与 onClose 相同；需要归还焦点时单独传入。 */
+    onEscape?: () => void;
 }
 
 export function attachPopover(
@@ -82,6 +86,9 @@ export function attachPopover(
         panel.style.zIndex = String(Math.max(2500, hostZ + 50));
         document.body.appendChild(panel);
     }
+    // 面板可能被 portal 到 body，宿主 Esc 作用域从焦点向上找不到 wrap；
+    // 把关闭作用域注册在面板本身，保证嵌套浮层关闭顺序与宿主弹窗一致。
+    const unregisterEscapeScope = registerDialogEscapeScope(panel, options.onEscape ?? onClose);
     const place = () => {
         const anchorRect = (options.anchor ?? wrap).getBoundingClientRect();
         // 先定到左上角测量自然尺寸，避免旧位置影响测量
@@ -201,6 +208,7 @@ export function attachPopover(
 
     return () => {
         active = false;
+        unregisterEscapeScope();
         if (bindTimer !== undefined) clearTimeout(bindTimer);
         resizeObserver?.disconnect();
         if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);

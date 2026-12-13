@@ -43,7 +43,8 @@ export const simpleDialog = (args: {
         dismiss: () => {
             if (closed) return false;
             const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            if (active && dialog.element.contains(active)) {
+            if (active) {
+                // 浮层可能被 portal 到 body，焦点不在 dialog.element 内，仍应先收浮层再关弹窗。
                 const scope = dialogEscapeScope(active);
                 if (scope) {
                     scope();

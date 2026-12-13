@@ -96,6 +96,7 @@ import { runSearchCompletenessRegression } from "./search-completeness-regressio
 import { runRecentFilterBoundariesRegression } from "./recent-filter-boundaries-regression.js";
 import { buildAiPreflight } from "../../../src/domain/ai-preflight";
 import { buildAiCandidateDrafts } from "../../../src/domain/ai-candidates";
+import "./lowfreq-chunk-dev.js";
 
 /* 数据层写入要求真实的思源人物文档 ID；UI 夹具仍使用短中文名时，统一映射到稳定测试身份。 */
 const TEST_PERSON_DOC_IDS = {
@@ -291,28 +292,35 @@ const person = {
     group: "朋友", tags: [], relatedItemIds: [],
 };
 const emptyInsights = () => ({ timeline: [], coAttendance: [], totalEvents: 0 });
+/** 统一登记本文件内的 mount：部分用例用局部 fixture/局部 mounted，只删 DOM 不卸载实例会泄漏关闭守卫与忙态。 */
+const liveMounts = new Set();
 function mount(component, options) {
+    let instance;
     if (component === RelationGraph) {
-        return mountComponent(component, {
+        instance = mountComponent(component, {
             ...options,
             props: { hostBridge: createRelationGraphHostBridge(), ...options.props },
         });
-    }
-    if (component !== WorkbenchHost) return mountComponent(component, options);
-    return mountComponent(component, {
-        ...options,
-        props: {
-            ...options.props,
-            facade: {
-                listPersonOrgMemberships: async () => [],
-                listCommonOrgBackground: async () => [],
-                listOrganizations: async () => [],
-                listPersonExchanges: async () => [],
-                listPersonAliases: async () => [],
-                ...options.props.facade,
+    } else if (component !== WorkbenchHost) {
+        instance = mountComponent(component, options);
+    } else {
+        instance = mountComponent(component, {
+            ...options,
+            props: {
+                ...options.props,
+                facade: {
+                    listPersonOrgMemberships: async () => [],
+                    listCommonOrgBackground: async () => [],
+                    listOrganizations: async () => [],
+                    listPersonExchanges: async () => [],
+                    listPersonAliases: async () => [],
+                    ...options.props.facade,
+                },
             },
-        },
-    });
+        });
+    }
+    liveMounts.add(instance);
+    return instance;
 }
 const renderResult = () => ({ view: {
     columns: FIELD_SPECS.map((field) => ({ id: field.key, name: field.nameZh, type: field.type })),
@@ -500,6 +508,10 @@ async function test(name, action) {
     } finally {
         if (mounted) await unmount(mounted);
         mounted = undefined;
+        for (const instance of liveMounts) {
+            try { await unmount(instance); } catch { /* 已由用例自行卸载 */ }
+        }
+        liveMounts.clear();
         try { window.__LV_NOTICE_HUB__?.destroy(); } catch {}
         const state = history.state && typeof history.state === "object"
             ? Array.isArray(history.state) ? [...history.state] : { ...history.state } : {};
@@ -2107,8 +2119,11 @@ await test("B13.3 组织管理弹窗：新建组织、添加/移除成员经 fac
         assert(pickerWrap && getComputedStyle(pickerWrap).width !== "0px", "移动端组织添加区选人器不可见");
     }
     picker.click();
-    await until(() => fixture.querySelector(".lvct-picker__panel"), "添加成员选人器浮层未打开");
-    const option = [...fixture.querySelectorAll(".lvct-picker__option")].find((node) => node.textContent.includes("张三"));
+    // 弹窗根是 .lvct-dialog-root，OPT-07a 起浮层会 portal 到 body；按触发器 aria-controls 精确定位。
+    const addPanelId = () => picker.getAttribute("aria-controls");
+    await until(() => document.getElementById(addPanelId() ?? ""), "添加成员选人器浮层未打开");
+    const addPanel = document.getElementById(addPanelId());
+    const option = [...addPanel.querySelectorAll(".lvct-picker__option")].find((node) => node.textContent.includes("张三"));
     assert(option, "添加成员候选未显示");
     option.click();
     await tick();
@@ -3590,7 +3605,8 @@ await test("新工作台可按入口指定的初始视图打开", async () => {
         onPreferencesUpdated() {}, onOpenPersonDoc() {}, facade: { settings },
     } });
     await until(() => fixture.querySelector("h1")?.textContent === "设置", "工作台没有使用入口指定的初始视图");
-    assert(fixture.querySelector(".lvct-settings"), "初始设置页内容未挂载");
+    // 设置页自 OPT-07a 起走低频分包，首次进入为异步挂载，等实际内容出现。
+    await until(() => fixture.querySelector(".lvct-settings"), "初始设置页内容未挂载");
 });
 
 await test("R54 视觉基线：工作台尺度、白色内容面与设置页单一标题", async () => {

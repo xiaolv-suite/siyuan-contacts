@@ -13,17 +13,26 @@ export async function runPersonPickerInteractionRegression({ test, assert, fixtu
         } } });
         const root = dialog.dialog.element;
         const trigger = () => root.querySelector('.lvct-picker__trigger[aria-label="选择要添加的联系人"]');
+        // 选人器浮层会 portal 到 body；按触发器 aria-controls 精确取当前浮层。
+        const pickerPanel = () => {
+            // 触发器 aria-controls 指向 listbox，不是 panel；从 listbox 反查外层浮层。
+            const listbox = document.getElementById(trigger()?.getAttribute("aria-controls") ?? "");
+            return listbox?.closest(".lvct-picker__panel")
+                ?? root.querySelector(".lvct-picker__panel")
+                ?? document.querySelector(".lvct-picker__panel");
+        };
         try {
             await until(() => trigger() && !trigger().disabled, "原生窗口人员选择未就绪");
             for (const source of ["search", "option", "trigger"]) {
                 trigger().click();
-                await until(() => root.querySelector(".lvct-picker__search"), "人员选择浮层未打开");
-                const target = source === "search" ? root.querySelector(".lvct-picker__search")
-                    : source === "option" ? root.querySelector(".lvct-picker__option") : trigger();
+                await until(() => pickerPanel()?.querySelector(".lvct-picker__search"), "人员选择浮层未打开");
+                const panel = pickerPanel();
+                const target = source === "search" ? panel.querySelector(".lvct-picker__search")
+                    : source === "option" ? panel.querySelector(".lvct-picker__option") : trigger();
                 assert(target, "人员选择候选未显示");
                 target.focus({ preventScroll: true });
                 target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-                await until(() => !root.querySelector(".lvct-picker__panel"), "Esc未关闭人员选择浮层");
+                await until(() => !pickerPanel(), "Esc未关闭人员选择浮层");
                 assert(root.isConnected && !document.querySelector(".lvct-closeguard"), "人员浮层Esc误关闭原生外层或触发关闭守卫");
                 await until(() => document.activeElement === trigger(), "人员浮层Esc未归还触发器焦点");
             }

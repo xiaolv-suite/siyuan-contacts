@@ -13,7 +13,12 @@ const ORGS = [
 const copy = (value) => structuredClone(value);
 const card = (root, id) => root.querySelector(`.lvct-person-edit__org-draft[data-org-doc-id="${id}"]`);
 const relationInput = (root) => root.querySelector('.lvct-person-edit__profile input[maxlength="1600"]');
-const searchInput = (root) => root.querySelector('input[aria-label="搜索组织"]');
+// 原生弹窗根是 .lvct-dialog-root，OPT-07a 起浮层会 portal 到 body；按触发器 aria-controls 精确取当前浮层。
+const pickerPanel = (root) => {
+    const id = trigger(root)?.getAttribute("aria-controls");
+    return id ? document.getElementById(id) : root.querySelector(".lvct-picker__panel");
+};
+const searchInput = (root) => pickerPanel(root)?.querySelector('input[aria-label="搜索组织"]');
 const trigger = (root) => root.querySelector('button[aria-label="选择组织（可多选）"]');
 const chip = (root, id) => root.querySelector(`.lvct-org-multi__chip[data-org-doc-id="${id}"]`);
 const pickerStatus = (root) => root.querySelector('.lvct-org-multi__status[role="status"]');
@@ -112,7 +117,7 @@ async function openPicker(root, until) {
     await until(() => searchInput(root), "组织搜索浮层未打开");
 }
 function checkbox(root, org) {
-    return [...root.querySelectorAll('.lvct-org-multi__option input[type="checkbox"]')].find((entry) => {
+    return [...(pickerPanel(root)?.querySelectorAll('.lvct-org-multi__option input[type="checkbox"]') ?? [])].find((entry) => {
         const label = entry.getAttribute("aria-label") ?? "";
         return label === org.name || label.includes(org.docId);
     });

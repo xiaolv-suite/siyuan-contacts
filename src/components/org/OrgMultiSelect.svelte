@@ -34,7 +34,7 @@
     });
     $effect(() => {
         if (!open || !panel || !wrap) return;
-        return attachPopover(panel, wrap, close, { anchor: trigger,
+        return attachPopover(panel, wrap, close, { anchor: trigger, onEscape: closeAndFocus,
             ...(frontend === "mobile" || frontend === "browser-mobile" ? { closeOnResize: false, closeOnScroll: false } : {}) });
     });
     $effect(() => { if (disabled || creating) open = false; });
