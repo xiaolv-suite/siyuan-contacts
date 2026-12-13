@@ -41,6 +41,10 @@ jobs:
         with:
           install-dependencies: true
 
+      # 必须先出 dist：单元测试里有对 dist/index.js 分包体积与自包含的产物断言。
+      - name: Build
+        run: pnpm build
+
       - name: Unit tests
         run: pnpm test
         env:
@@ -55,9 +59,6 @@ jobs:
         run: pnpm test:ui:mobile
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      - name: Build
-        run: pnpm build
 
       - name: Release gate
         run: node scripts/check-release.mjs

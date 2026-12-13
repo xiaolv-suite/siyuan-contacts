@@ -6,7 +6,7 @@ import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import ts from "typescript";
 import * as sass from "sass";
@@ -36,7 +36,9 @@ registerHooks({
             const parentDir = path.dirname(fileURLToPath(context.parentURL));
             const candidate = path.resolve(parentDir, specifier);
             if (!fs.existsSync(candidate) && fs.existsSync(`${candidate}.ts`)) {
-                return { url: new URL(`file:///${candidate.replace(/\\/g, "/")}.ts`).href, shortCircuit: true };
+                // 必须与 Node 自身解析出的 file: URL 完全一致（POSIX 上手工拼 file:/// 会多出斜杠，
+                // 导致同一模块被加载两份、模块级缓存互不可见，测试隔离失效）。
+                return { url: pathToFileURL(`${candidate}.ts`).href, shortCircuit: true };
             }
         }
         return nextResolve(specifier, context);

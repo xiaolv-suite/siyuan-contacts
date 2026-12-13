@@ -7,7 +7,7 @@ import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 interface KernelCall {
@@ -27,7 +27,8 @@ registerHooks({
             const parentDir = path.dirname(fileURLToPath(context.parentURL));
             const candidate = path.resolve(parentDir, specifier);
             if (!fs.existsSync(candidate) && fs.existsSync(`${candidate}.ts`)) {
-                return { url: new URL(`file:///${candidate.replace(/\\/g, "/")}.ts`).href, shortCircuit: true };
+                // 与 Node 自身解析出的 file: URL 保持一致，避免 POSIX 上同一模块被重复加载。
+                return { url: pathToFileURL(`${candidate}.ts`).href, shortCircuit: true };
             }
         }
         return nextResolve(specifier, context);
