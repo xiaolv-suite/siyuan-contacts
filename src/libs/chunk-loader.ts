@@ -8,9 +8,9 @@
 import { resolveLvAssetBase } from "./lv-notice-kit";
 import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
 
-export type ContactsChunkName = "relation-graph" | "offline-map";
+export type ContactsChunkName = "relation-graph" | "offline-map" | "contacts-lowfreq";
 
-const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph"]);
+const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph", "contacts-lowfreq"]);
 
 export interface ContactsChunkMount {
     mount(
@@ -25,6 +25,8 @@ export interface ContactsChunkMount {
 export interface ContactsChunkModuleMap {
     "relation-graph": ContactsChunkMount;
     "offline-map": ContactsChunkMount;
+    /** 设置页 + 低频弹窗：mount(target, { name, props }) 按注册名挂载子组件 */
+    "contacts-lowfreq": ContactsChunkMount;
 }
 
 declare global {

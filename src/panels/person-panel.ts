@@ -24,7 +24,7 @@ import { copyPlainText } from "../shared/clipboard";
 import { safePerfMark, safePerfMeasure } from "../shared/perf";
 import { svelteDialog } from "../libs/dialog";
 import { emitDataChanged, requestPersonNavigation, requestWorkbenchNavigation } from "../libs/data-events";
-import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
+import LazyContactsLowFreq from "../components/LazyContactsLowFreq.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import { translateText } from "../domain/translation";
 import { listContacts } from "../services/contacts";
@@ -630,15 +630,19 @@ function openEditDialog(context: PanelContext, protyle: ProtyleLike, person: Con
     svelteDialog({
         title,
         width: "620px",
-        component: PersonEditDialog,
+        component: LazyContactsLowFreq,
         props: {
-            settings: context.settings,
-            i18n: context.i18n,
-            person,
-            onLoadPeople: () => listContacts(context.settings!),
-            onSaved: () => {
-                emitDataChanged({ topics: ["people"], docIds: [person.docId] }, context.lifecycleToken);
-                void updateStrip(context, protyle, person.docId);
+            name: "person-edit",
+            loadingTitle: "正在加载编辑资料…",
+            props: {
+                settings: context.settings,
+                i18n: context.i18n,
+                person,
+                onLoadPeople: () => listContacts(context.settings!),
+                onSaved: () => {
+                    emitDataChanged({ topics: ["people"], docIds: [person.docId] }, context.lifecycleToken);
+                    void updateStrip(context, protyle, person.docId);
+                },
             },
         },
     });

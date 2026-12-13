@@ -36,14 +36,12 @@
     import PersonCard from "./PersonCard.svelte";
     import AddPersonDialog from "./AddPersonDialog.svelte";
     import ImportDialog from "./ImportDialog.svelte";
-    import VCardDialog from "./VCardDialog.svelte";
     import LvctDialog from "../LvctDialog.svelte";
     import ProfileCompletionDialog from "./ProfileCompletionDialog.svelte";
     import ContactMergeWizard from "./ContactMergeWizard.svelte";
-    import OccasionDialog from "../OccasionDialog.svelte";
-    import RegionExplorerDialog from "./RegionExplorerDialog.svelte";
     import TrashDrawer from "./TrashDrawer.svelte";
     import OccasionsHubDialog from "./OccasionsHubDialog.svelte";
+    import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
     import { PROFILE_GAPS } from "../../domain/people-filters";
     import ViewState from "../ViewState.svelte";
     import { useCloseGuard } from "../close-guard";
@@ -3340,16 +3338,20 @@
 
     {#if vcarding}
         <LvctDialog title="通讯录批量导入/导出（Excel/CSV/vCard）" wide onClose={() => (vcarding = false)}>
-            <VCardDialog
-                {settings}
-                {i18n}
-                filteredPeople={filtered}
-                selectedPeople={selectedPeople}
-                hasActiveFilter={conditionChips.length > 0}
-                onImported={(count) => {
-                    if (count > 0) refresh();
+            <LazyContactsLowFreq
+                name="vcard"
+                loadingTitle="正在加载通讯录导入导出…"
+                props={{
+                    settings,
+                    i18n,
+                    filteredPeople: filtered,
+                    selectedPeople,
+                    hasActiveFilter: conditionChips.length > 0,
+                    onImported: (count: number) => {
+                        if (count > 0) refresh();
+                    },
+                    onClose: () => (vcarding = false),
                 }}
-                onClose={() => (vcarding = false)}
             />
         </LvctDialog>
     {/if}
@@ -3516,79 +3518,87 @@
 
     {#if occasioning}
         <LvctDialog title={text("occDialogTitle", "记录群体活动与场合")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasioning = false)}>
-            <OccasionDialog
-                {i18n}
-                {people}
-                recentDocIds={Object.keys(recent)}
-                onSearchDocuments={searchDocuments}
-                onListOccasions={onListOccasions}
-                onCreateContact={async (name, options) => {
-                    let created = await createContact(
-                        settings,
-                        {
-                            ...emptyDraft(),
-                            name,
-                            group: options?.group?.trim() ?? "",
-                            phone: options?.phone?.trim() ?? "",
-                        },
-                        { allowSameName: options?.allowSameName === true },
-                    );
-                    const org = options?.org?.trim() ?? "";
-                    if (org) {
-                        try {
-                            const lightweightOrgs = await savePersonLightweightOrgs(undefined, settings, created.docId, [{
-                                id: newLightweightAffiliationId(),
-                                company: org,
-                                kind: "work",
-                            }]);
-                            created = { ...created, lightweightOrgs };
-                        } catch (error) {
-                            // 联系人已经建档；单位写入失败时保留联系人，后续可在资料中补齐，避免重复新建。
-                            console.warn("[LvContacts] 新建联系人的单位/岗位写入未完成", error);
+            <LazyContactsLowFreq
+                name="occasion"
+                loadingTitle="正在加载活动记录…"
+                props={{
+                    i18n,
+                    people,
+                    recentDocIds: Object.keys(recent),
+                    onSearchDocuments: searchDocuments,
+                    onListOccasions: onListOccasions,
+                    onCreateContact: async (name: string, options?: { group?: string; phone?: string; org?: string; allowSameName?: boolean }) => {
+                        let created = await createContact(
+                            settings,
+                            {
+                                ...emptyDraft(),
+                                name,
+                                group: options?.group?.trim() ?? "",
+                                phone: options?.phone?.trim() ?? "",
+                            },
+                            { allowSameName: options?.allowSameName === true },
+                        );
+                        const org = options?.org?.trim() ?? "";
+                        if (org) {
+                            try {
+                                const lightweightOrgs = await savePersonLightweightOrgs(undefined, settings, created.docId, [{
+                                    id: newLightweightAffiliationId(),
+                                    company: org,
+                                    kind: "work",
+                                }]);
+                                created = { ...created, lightweightOrgs };
+                            } catch (error) {
+                                // 联系人已经建档；单位写入失败时保留联系人，后续可在资料中补齐，避免重复新建。
+                                console.warn("[LvContacts] 新建联系人的单位/岗位写入未完成", error);
+                            }
                         }
-                    }
-                    await refresh();
-                    return created;
+                        await refresh();
+                        return created;
+                    },
+                    onSave: async (input: any) => {
+                        if (onCreateOccasion) {
+                            await onCreateOccasion(input);
+                        }
+                        refresh();
+                    },
+                    onClose: () => (occasioning = false),
                 }}
-                onSave={async (input) => {
-                    if (onCreateOccasion) {
-                        await onCreateOccasion(input);
-                    }
-                    refresh();
-                }}
-                onClose={() => (occasioning = false)}
             />
         </LvctDialog>
     {/if}
 
     {#if regionExploring}
         <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExploring = false)}>
-            <RegionExplorerDialog
-                contacts={people}
-                notebookId={settings.notebookId}
-                {settings}
-                {isMobile}
-                initialCity={regionExplorerInitialCity}
-                initialMode={regionInitialMode}
-                {onSaveLocations}
-                {onLoadChannels}
-                {onSaveChannels}
-                amapEnabled={preferences.amapAddressSearchEnabled}
-                {onLoadPreMeetingDossiers}
-                onOpenDetail={(person) => {
-                    regionExploring = false;
-                    onOpenDetail(person);
+            <LazyContactsLowFreq
+                name="region-explorer"
+                loadingTitle="正在加载城市人脉…"
+                props={{
+                    contacts: people,
+                    notebookId: settings.notebookId,
+                    settings,
+                    isMobile,
+                    initialCity: regionExplorerInitialCity,
+                    initialMode: regionInitialMode,
+                    onSaveLocations,
+                    onLoadChannels,
+                    onSaveChannels,
+                    amapEnabled: preferences.amapAddressSearchEnabled,
+                    onLoadPreMeetingDossiers,
+                    onOpenDetail: (person: ContactSummary) => {
+                        regionExploring = false;
+                        onOpenDetail(person);
+                    },
+                    i18n,
+                    onApplyRegionFilter: (region: string) => {
+                        extraFilter = { ...extraFilter, region, regionMode: "resident" };
+                        visibleCount = PAGE_SIZE;
+                    },
+                    onOpenDoc: (docId: string) => {
+                        regionExploring = false;
+                        onOpenPersonDoc?.(docId);
+                    },
+                    onClose: () => (regionExploring = false),
                 }}
-                {i18n}
-                onApplyRegionFilter={(region) => {
-                    extraFilter = { ...extraFilter, region, regionMode: "resident" };
-                    visibleCount = PAGE_SIZE;
-                }}
-                onOpenDoc={(docId) => {
-                    regionExploring = false;
-                    onOpenPersonDoc?.(docId);
-                }}
-                onClose={() => (regionExploring = false)}
             />
         </LvctDialog>
     {/if}

@@ -64,7 +64,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { confirmDialog } from "../../libs/confirm-dialog";
 import type { RelationshipHeatLevel } from "../../domain/cadence";
-import RegionExplorerDialog from "../people/RegionExplorerDialog.svelte";
+import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
 import { filterPeopleByRegion } from "../../domain/region";
 import { toLocalDateKey } from "../../domain/interactions";
 import { formatMemoryIcebreakerText, type OnThisDayMemory } from "../../domain/date-review.ts";
@@ -1065,11 +1065,18 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     function openMobileFollowUpList(): void {
         actionFilter = followUpActionCount > 0 ? "followup" : "all";
         const el = document.getElementById("lvct-dash-actions-card");
-        if (el) {
+        if (!isMobile && el) {
             el.scrollIntoView({ behavior: "smooth", block: "start" });
             return;
         }
-        onOpenPeople({ label: "待问候 / 待跟进", sort: "recent" });
+        const pendingIds = actions
+            .filter((card) => card.reasons.some((reason) => reason.kind === "stale" || reason.kind === "followup"))
+            .map((card) => card.person.itemId);
+        void onOpenPeople({
+            itemIds: pendingIds,
+            label: "待问候 / 待跟进",
+            sort: "recent",
+        });
     }
 
     function overdueTitle(id: string): string {
@@ -2094,27 +2101,31 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 
 {#if regionExplorerOpen && data?.allPeople}
     <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExplorerOpen = false)}>
-        <RegionExplorerDialog
-            contacts={data.allPeople}
-            notebookId={facade.settings?.notebookId}
-            settings={facade.settings}
-            {isMobile}
-            onLoadPreMeetingDossiers={facade.loadAllPreMeetingDossiers ? () => facade.loadAllPreMeetingDossiers!() : undefined}
-            onOpenDetail={(person) => {
-                regionExplorerOpen = false;
-                onOpenDetail(person);
+        <LazyContactsLowFreq
+            name="region-explorer"
+            loadingTitle="正在加载城市人脉…"
+            props={{
+                contacts: data.allPeople,
+                notebookId: facade.settings?.notebookId,
+                settings: facade.settings,
+                isMobile,
+                onLoadPreMeetingDossiers: facade.loadAllPreMeetingDossiers ? () => facade.loadAllPreMeetingDossiers!() : undefined,
+                onOpenDetail: (person: ContactSummary) => {
+                    regionExplorerOpen = false;
+                    onOpenDetail(person);
+                },
+                i18n,
+                onApplyRegionFilter: (region: string) => {
+                    regionExplorerOpen = false;
+                    const matched = data?.allPeople ? filterPeopleByRegion(data.allPeople, region) : [];
+                    onOpenPeople({ itemIds: matched.map((p) => p.itemId), label: `城市 · ${region}` });
+                },
+                onOpenDoc: (docId: string) => {
+                    regionExplorerOpen = false;
+                    facade.openDoc?.(docId);
+                },
+                onClose: () => (regionExplorerOpen = false),
             }}
-            {i18n}
-            onApplyRegionFilter={(region) => {
-                regionExplorerOpen = false;
-                const matched = data?.allPeople ? filterPeopleByRegion(data.allPeople, region) : [];
-                onOpenPeople({ itemIds: matched.map((p) => p.itemId), label: `城市 · ${region}` });
-            }}
-            onOpenDoc={(docId) => {
-                regionExplorerOpen = false;
-                facade.openDoc?.(docId);
-            }}
-            onClose={() => (regionExplorerOpen = false)}
         />
     </LvctDialog>
 {/if}

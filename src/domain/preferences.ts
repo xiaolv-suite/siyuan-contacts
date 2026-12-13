@@ -164,10 +164,6 @@ export interface ViewPreferences {
     readonly nativeCenterDocId: string;
     /** 保存的联系人视图（F04）：规则快照，应用时重新求值 */
     readonly savedViews: readonly SavedView[];
-    /** 打开工作台时的关注摘要开关（F08） */
-    readonly summaryEnabled: boolean;
-    /** 首页今日关注摘要默认折叠偏好（IDEA-05）：true 时默认收起大横幅，留给行动清单更多垂直空间 */
-    readonly dashSummaryDefaultCollapsed: boolean;
     /** 摘要「当日不再展示」标记（YYYY-MM-DD）；空串表示未忽略 */
     readonly summaryDismissedOn: string;
     /** C02 收编宽限期（天）：新收编联系人在此期限内不计入「从未互动」提醒；0 = 关闭 */
@@ -214,8 +210,6 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     nativeScope: "self",
     nativeCenterDocId: "",
     savedViews: [],
-    summaryEnabled: true,
-    dashSummaryDefaultCollapsed: false,
     summaryDismissedOn: "",
     reminderGraceDays: 14,
     onboardingDismissed: false,
@@ -308,10 +302,6 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
         nativeCenterDocId: typeof record.nativeCenterDocId === "string" ? record.nativeCenterDocId : "",
         // 旧偏好缺字段取空列表；已有值逐条归一化
         savedViews: record.savedViews === undefined ? [] : normalizeSavedViews(record.savedViews),
-        summaryEnabled: typeof record.summaryEnabled === "boolean" ? record.summaryEnabled : DEFAULT_VIEW_PREFERENCES.summaryEnabled,
-        dashSummaryDefaultCollapsed: typeof record.dashSummaryDefaultCollapsed === "boolean"
-            ? record.dashSummaryDefaultCollapsed
-            : DEFAULT_VIEW_PREFERENCES.dashSummaryDefaultCollapsed,
         summaryDismissedOn: typeof record.summaryDismissedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.summaryDismissedOn)
             ? record.summaryDismissedOn
             : "",

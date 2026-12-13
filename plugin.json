@@ -11,6 +11,8 @@
       "chunks/relation-graph.js",
       "chunks/relation-graph.css",
       "chunks/offline-map.js",
+      "chunks/contacts-lowfreq.js",
+      "chunks/contacts-lowfreq.css",
       "lvct-china-regions.json",
       "lvct-china-map-data.json",
       "lv-kit-ai-hub.js",

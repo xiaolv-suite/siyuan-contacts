@@ -224,6 +224,24 @@ import type { ContactsSettings } from "../domain/model";
 
 const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
 const interactionCheckinWrites = new WeakMap<object, Map<string, Promise<boolean>>>();
+/** 日记写入句柄：互动落日记的 promise 绑定到 eventId，撤销/修订前先等它落盘，避免半写竞态。 */
+const interactionDiaryWrites = new WeakMap<object, Map<string, Promise<unknown>>>();
+
+function rememberInteractionDiaryWrite(owner: object, eventId: string, write: Promise<unknown>): void {
+    let map = interactionDiaryWrites.get(owner);
+    if (!map) {
+        map = new Map();
+        interactionDiaryWrites.set(owner, map);
+    }
+    map.set(eventId, write);
+}
+
+async function awaitInteractionDiaryWrite(owner: object, eventId: string): Promise<void> {
+    const map = interactionDiaryWrites.get(owner);
+    const write = map?.get(eventId);
+    map?.delete(eventId);
+    if (write) await write.catch(() => undefined);
+}
 
 function rememberInteractionCheckinRef(owner: object, eventId: string, itemId: string, externalRef: string): void {
     let map = interactionCheckinRefs.get(owner);
@@ -336,7 +354,7 @@ export const contactFacadeMethods = {
         if (writePlan.daily && this.settings?.notebookId) {
             const notebookId = this.settings.notebookId;
             const date = toLocalDateKey(options?.occurredAt ? new Date(options.occurredAt) : new Date());
-            await this.listContacts().then((roster: ContactSummary[]) => {
+            const diaryWrite = this.listContacts().then((roster: ContactSummary[]) => {
                 const person = roster.find((p) => p.docId === personDocId);
                 return appendInteractionToDailyNote(notebookId, {
                     eventId,
@@ -350,10 +368,14 @@ export const contactFacadeMethods = {
                 });
             }).then((diaryRes: unknown) => {
                 if (!diaryRes) notifyDiaryNotWritten();
+                return diaryRes;
             }).catch((err: unknown) => {
                 console.warn("[LvContacts] 互动记录写入日记未完成:", err);
                 notifyDiaryNotWritten(err);
+                return null;
             });
+            if (eventId) rememberInteractionDiaryWrite(this, eventId, diaryWrite);
+            await diaryWrite;
         }
         if (writePlan.doc) {
             const docMode = writePlan.doc;
@@ -447,6 +469,7 @@ export const contactFacadeMethods = {
                 console.warn("[LvContacts] 撤销互动后同步人物文档未完成:", err);
             });
         }
+        await awaitInteractionDiaryWrite(this, eventId);
         await removeDailyNoteInteractionByEventId(eventId).catch((err) => {
             console.warn("[LvContacts] 撤销互动后清理日记记录未完成:", err);
         });
@@ -471,6 +494,7 @@ export const contactFacadeMethods = {
             });
         }
         if (writePlan.daily) await this.listContacts().then(async (roster: ContactSummary[]) => {
+            await awaitInteractionDiaryWrite(this, eventId);
             const person = roster.find((p) => p.docId === personDocId);
             const personName = person?.name || "联系人";
             const crossDay = Boolean(res.previousLocalDate && res.event.localDate !== res.previousLocalDate);

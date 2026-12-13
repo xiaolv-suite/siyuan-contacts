@@ -183,12 +183,17 @@
     let hoverInsightsVersion = 0;
     let drawerPerson: ContactSummary | null = $state(null);
     let drawerFacts: import("../../domain/doc-section").PersonFactItem[] = $state([]);
+    let drawerFactsVersion = 0;
 
     async function loadDrawerFacts(personDocId: string) {
         if (!facade?.loadPersonFacts) return;
+        const version = ++drawerFactsVersion;
         try {
-            drawerFacts = await facade.loadPersonFacts(personDocId);
+            const facts = await facade.loadPersonFacts(personDocId);
+            if (version !== drawerFactsVersion) return;
+            drawerFacts = facts;
         } catch {
+            if (version !== drawerFactsVersion) return;
             drawerFacts = [];
         }
     }
@@ -197,6 +202,7 @@
         if (drawerPerson?.docId) {
             void loadDrawerFacts(drawerPerson.docId);
         } else {
+            drawerFactsVersion += 1;
             drawerFacts = [];
         }
     });

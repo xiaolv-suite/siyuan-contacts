@@ -48,7 +48,10 @@ export function attachPopover(
     let portalClassAdded = false;
     let prevThemeMode: string | null = null;
     let themeModeCopied = false;
-    if (options.portalToBody && typeof document !== "undefined" && document.body && panel.parentNode && panel.parentNode !== document.body) {
+    // 弹窗容器常带 transform/filter，absolute/fixed 子元素会随之偏移；位于宿主弹窗内时默认迁入 body。
+    const portalToBody = options.portalToBody
+        ?? Boolean(wrap.closest?.(".b3-dialog__container, .b3-dialog, .lvct-dialog-root, .lvct-mobile-dialog"));
+    if (portalToBody && typeof document !== "undefined" && document.body && panel.parentNode && panel.parentNode !== document.body) {
         placeholder = document.createComment("lvct-popover");
         panel.parentNode.insertBefore(placeholder, panel);
         const themed = (wrap as Element & { closest?: (s: string) => Element | null }).closest?.("[data-lvct-theme]");

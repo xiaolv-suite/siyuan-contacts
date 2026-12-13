@@ -37,6 +37,8 @@ for (const file of [
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
     "chunks/offline-map.js",
+    "chunks/contacts-lowfreq.js",
+    "chunks/contacts-lowfreq.css",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
 ]) {
@@ -49,6 +51,8 @@ for (const requiredResource of [
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
     "chunks/offline-map.js",
+    "chunks/contacts-lowfreq.js",
+    "chunks/contacts-lowfreq.css",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
     "lv-kit-ai-hub.js",
@@ -92,14 +96,14 @@ const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
    同款规则已在 dist/index.css 中，chunk-loader 的 CHUNKS_WITH_CSS 不含 offline-map，运行期不注入）。
    若将来把 offline-map 加进 CHUNKS_WITH_CSS，必须同时把 chunks/offline-map.css 写进
    plugin.json publish.resources，否则集市安装副本缺该文件会 404。 */
-const ALLOWED_CHUNK_FILES = new Set(["relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css"]);
+const ALLOWED_CHUNK_FILES = new Set(["relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css", "contacts-lowfreq.js", "contacts-lowfreq.css"]);
 const unexpectedChunkFiles = chunkFiles.filter((name) => !ALLOWED_CHUNK_FILES.has(name));
 check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
 const foreignRequires = [...new Set(requiredIds.filter((id) => id !== "siyuan"))];
 check("index.js require 仅限 siyuan", foreignRequires.length === 0, foreignRequires.join(",") || `共 ${requiredIds.length} 处均为 siyuan`);
-for (const chunkJsName of ["relation-graph.js", "offline-map.js"]) {
+for (const chunkJsName of ["relation-graph.js", "offline-map.js", "contacts-lowfreq.js"]) {
     const chunkJsPath = path.join(chunksDir, chunkJsName);
     if (fs.existsSync(chunkJsPath)) {
         const chunkJs = fs.readFileSync(chunkJsPath, "utf8");

@@ -152,22 +152,16 @@ test("IDEA-06 显示偏好：名册卡片展示字段归一化与容错回退", 
     assert.deepEqual(normalizeViewPreferences({ cardFields: [] }).cardFields, DEFAULT_VIEW_PREFERENCES.cardFields);
 });
 
-test("显示偏好：摘要开关与当日忽略标记归一化", () => {
+test("显示偏好：摘要当日忽略标记归一化（死开关已清理）", () => {
     const result = normalizeViewPreferences({
-        summaryEnabled: false,
-        dashSummaryDefaultCollapsed: true,
         summaryDismissedOn: "2026-09-28",
     });
-    assert.equal(result.summaryEnabled, false);
-    assert.equal(result.dashSummaryDefaultCollapsed, true);
     assert.equal(result.summaryDismissedOn, "2026-09-28");
-    // 旧偏好缺字段：默认开启、未忽略、默认不折叠
+    assert.equal("summaryEnabled" in result, false);
+    assert.equal("dashSummaryDefaultCollapsed" in result, false);
+    // 旧偏好缺字段：未忽略
     const legacy = normalizeViewPreferences({ peopleSort: "recent" });
-    assert.equal(legacy.summaryEnabled, true);
-    assert.equal(legacy.dashSummaryDefaultCollapsed, false);
     assert.equal(legacy.summaryDismissedOn, "");
-    // 非法类型回退默认值 false
-    assert.equal(normalizeViewPreferences({ dashSummaryDefaultCollapsed: "invalid" }).dashSummaryDefaultCollapsed, false);
     // 非法日期串归一化为空串
     assert.equal(normalizeViewPreferences({ summaryDismissedOn: "09/28" }).summaryDismissedOn, "");
 });

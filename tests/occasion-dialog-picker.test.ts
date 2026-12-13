@@ -159,8 +159,8 @@ test("组件与样式落地：常驻新建 / 批量 / 复用 / 多列网格 / �
     assert.doesNotMatch(dialog, /<style>/);
     assert.doesNotMatch(dialog, /b3-button b3-button--text fn__block lvct-occ-candidate-btn/);
 
-    assert.match(peopleView, /recentDocIds=\{Object\.keys\(recent\)\}/);
-    assert.match(peopleView, /onListOccasions=\{onListOccasions\}/);
+    assert.match(peopleView, /recentDocIds: Object\.keys\(recent\)/);
+    assert.match(peopleView, /onListOccasions: onListOccasions/);
     assert.match(peopleView, /allowSameName: options\?\.allowSameName === true/);
     assert.match(peopleView, /savePersonLightweightOrgs\(undefined, settings, created\.docId/);
 

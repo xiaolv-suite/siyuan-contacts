@@ -102,7 +102,7 @@
     import { resolveRelated } from "../../services/doc-section";
     import type { RelationMutationReport, RelationProjectionResult } from "../../domain/relations";
 import LvctDialog from "../LvctDialog.svelte";
-import PersonEditDialog from "./PersonEditDialog.svelte";
+import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
 import ViewState from "../ViewState.svelte";
 import StatusNotice from "../StatusNotice.svelte";
 import { emitDataChanged } from "../../libs/data-events";
@@ -2976,7 +2976,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (!blockId) return;
         const uri = `siyuan://blocks/${blockId}`;
         if (event?.ctrlKey || event?.metaKey) {
-            window.open(uri, "_self");
+            await handleOpenPersonDoc(blockId);
             return;
         }
         try {
@@ -7592,30 +7592,34 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 {#if editing}
     <LvctDialog title={`编辑资料 · ${current.name}`} beforeClose={() => editCloseChannel.check?.() ?? Promise.resolve(true)} onClose={() => (editing = false)}>
-        <PersonEditDialog
-            hostCloseChannel={editCloseChannel}
-            {settings}
-            {i18n}
-            {availableGroups}
-            people={regionUsagePeople}
-            person={current}
-            onLoadRelationshipLabels={onLoadRelationshipLabels}
-            onSaveRelationshipLabels={onSaveRelationshipLabels}
-            onLoadOrgMemberships={onLoadOrgMemberships}
-            onLoadOrgCandidates={onLoadOrgCandidates}
-            onCreateOrganization={onCreateOrganization}
-            onAddOrgMembership={onAddOrgMembership}
-            onUpdateOrgMembership={onUpdateOrgMembership}
-            onRemoveOrgMembership={onRemoveOrgMembership}
-            onLoadLocations={onLoadLocations}
-            onSaveLocations={onSaveLocations}
-            onLoadChannels={onLoadChannels}
-            onSaveChannels={onSaveChannels}
-            amapEnabled={preferences?.amapAddressSearchEnabled ?? false}
-            onLoadLightweightOrgs={onLoadLightweightOrgs}
-            onSaveLightweightOrgs={onSaveLightweightOrgs}
-            onSaved={() => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); refreshAfterEdit(); }}
-            onClose={() => (editing = false)}
+        <LazyContactsLowFreq
+            name="person-edit"
+            loadingTitle="正在加载编辑资料…"
+            props={{
+                hostCloseChannel: editCloseChannel,
+                settings,
+                i18n,
+                availableGroups,
+                people: regionUsagePeople,
+                person: current,
+                onLoadRelationshipLabels,
+                onSaveRelationshipLabels,
+                onLoadOrgMemberships,
+                onLoadOrgCandidates,
+                onCreateOrganization,
+                onAddOrgMembership,
+                onUpdateOrgMembership,
+                onRemoveOrgMembership,
+                onLoadLocations,
+                onSaveLocations,
+                onLoadChannels,
+                onSaveChannels,
+                amapEnabled: preferences?.amapAddressSearchEnabled ?? false,
+                onLoadLightweightOrgs,
+                onSaveLightweightOrgs,
+                onSaved: () => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); refreshAfterEdit(); },
+                onClose: () => (editing = false),
+            }}
         />
     </LvctDialog>
 {/if}

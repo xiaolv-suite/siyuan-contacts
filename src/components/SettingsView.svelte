@@ -2506,18 +2506,6 @@ const interactionWriteOptions = [
                     </div>
 
                     <label class="lvct-settings__switch-row">
-                        <div><b>{text("settingsSummarySwitchLabel", "打开工作台时显示关注摘要")}</b><small>{text("settingsSummarySwitchDesc", "页面内卡片展示生日、久未联系与跟进到期，可设置当日不再展示；不发送宿主通知")}</small></div>
-                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.summaryEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
-                    </label>
-
-                    {#if draft.summaryEnabled}
-                        <label class="lvct-settings__switch-row" style="margin-top: 6px; margin-left: 16px; border-left: 2px solid var(--lvct-border-subtle); padding-left: 12px;">
-                            <div><b>{text("settingsSummaryDefaultCollapsedLabel", "关注摘要默认保持折叠")}</b><small>{text("settingsSummaryDefaultCollapsedDesc", "开启后，打开工作台时关注摘要默认呈收起紧凑条，为下方待办清单留出更多空间")}</small></div>
-                            <span class="lvct-switch"><input type="checkbox" bind:checked={draft.dashSummaryDefaultCollapsed} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
-                        </label>
-                    {/if}
-
-                    <label class="lvct-settings__switch-row">
                         <div><b>{text("settingsSyncCheckinOccasionsLabel", "同步生日与纪念日到小驴打卡")}</b><small>{text("settingsSyncCheckinOccasionsDesc", "开启后，检测到小驴打卡就绪时自动幂等推送联系人生日与纪念日提醒")}</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.syncOccasionsToCheckin} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>

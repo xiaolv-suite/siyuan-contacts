@@ -135,9 +135,9 @@ test("懒分包版本：构建指纹优先、显式版本最高、旧版本回�
 
 test("调用方与 i18n：PeopleView 注入服务，新增 key 中英文齐全", () => {
     assert.match(peopleView, /import \{ searchDocuments \} from "\.\.\/\.\.\/api\/blocks"/);
-    assert.match(peopleView, /onSearchDocuments=\{searchDocuments\}/);
-    assert.match(peopleView, /recentDocIds=\{Object\.keys\(recent\)\}/);
-    assert.match(peopleView, /onListOccasions=\{onListOccasions\}/);
+    assert.match(peopleView, /onSearchDocuments: searchDocuments/);
+    assert.match(peopleView, /recentDocIds: Object\.keys\(recent\)/);
+    assert.match(peopleView, /onListOccasions: onListOccasions/);
     assert.match(peopleView, /createContact\(\s*settings,/);
     assert.match(peopleView, /allowSameName: options\?\.allowSameName === true/);
     assert.match(peopleView, /savePersonLightweightOrgs\(undefined, settings, created\.docId/);

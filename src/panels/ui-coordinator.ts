@@ -31,16 +31,14 @@ import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
 import { inspectSelectionSourceContext } from "../api/blocks";
 import CaptureDialog from "../components/capture/CaptureDialog.svelte";
-import PersonEditDialog from "../components/people/PersonEditDialog.svelte";
 import QuickFillDialog from "../components/people/QuickFillDialog.svelte";
 import AddPersonDialog from "../components/people/AddPersonDialog.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import ContactPickerModal from "../components/people/ContactPickerModal.svelte";
 import ContactOrganizationDialog from "../components/org/ContactOrganizationDialog.svelte";
-import OrgManagerDialog from "../components/org/OrgManagerDialog.svelte";
 import PreMeetingHubDialog from "../components/dashboard/PreMeetingHubDialog.svelte";
 import CoolingRadarDialog from "../components/dashboard/CoolingRadarDialog.svelte";
-import SettingsView from "../components/SettingsView.svelte";
+import LazyContactsLowFreq from "../components/LazyContactsLowFreq.svelte";
 import WorkbenchRoot from "../components/WorkbenchRoot.svelte";
 import SelectionToInteractionModal from "../components/capture/SelectionToInteractionModal.svelte";
 
@@ -114,13 +112,21 @@ export const uiCoordinatorMethods = {
         if (!this.isLifecycleActive()) return () => {};
         const dialogToken = createLifecycleToken(this.lifecycleToken);
         const props = { ...args.props };
-        for (const name of ["onSaved", "onCreated", "onChanged", "onSaveExtended"]) {
-            const callback = props[name];
-            if (typeof callback === "function") {
-                props[name] = (...values: unknown[]) => {
-                    if (dialogToken.isAlive()) return callback(...values);
-                };
+        const guardLateCallbacks = (bag: Record<string, any>): void => {
+            for (const name of ["onSaved", "onCreated", "onChanged", "onSaveExtended"]) {
+                const callback = bag[name];
+                if (typeof callback === "function") {
+                    bag[name] = (...values: unknown[]) => {
+                        if (dialogToken.isAlive()) return callback(...values);
+                    };
+                }
             }
+        };
+        guardLateCallbacks(props);
+        // 低频分包宿主把真实组件 props 收在 props.props 内，同样需要生命周期守卫。
+        if (props.props && typeof props.props === "object") {
+            props.props = { ...props.props };
+            guardLateCallbacks(props.props);
         }
         let closed = false;
         const owned = svelteDialog({
@@ -437,32 +443,35 @@ export const uiCoordinatorMethods = {
         this.openOwnedDialog({
             title: options.title ?? `编辑资料 · ${person.name}`,
             width: options.width ?? "620px",
-            component: PersonEditDialog,
+            component: LazyContactsLowFreq,
             props: {
-                settings: this.settings,
-                i18n: this.i18n,
-                person,
-                initialPatch: options.initialPatch,
-                onLoadPeople: () => this.listContacts(),
-                onLoadRelationshipLabels: (docId: string) => this.loadPersonRelationshipLabels(docId),
-                onSaveRelationshipLabels: (docId: string, selfDocId: string, labels: string[], expected: any) =>
-                    this.savePersonRelationshipLabels(docId, selfDocId, labels, expected),
-                onLoadOrgMemberships: (docId: string) => this.listPersonOrgMemberships(docId),
-                onLoadOrgCandidates: async () => (await this.listOrganizations()).map((org: any) => ({ docId: org.docId, name: org.name, archived: org.archived })),
-                onCreateOrganization: (initialName?: string) => this.openCreateOrganizationForContact(initialName),
-                onAddOrgMembership: (personDocId: string, orgDocId: string, extra?: any) =>
-                    this.addOrganizationMember(orgDocId, personDocId, extra),
-                onUpdateOrgMembership: (membershipId: string, patch: any, expected?: any) =>
-                    this.updateOrganizationMember(membershipId, patch, expected),
-                onRemoveOrgMembership: (membershipId: string, expected?: any) =>
-                    this.removeOrganizationMember(membershipId, expected),
-                onLoadLocations: this.loadPersonLocations ? (docId: string) => this.loadPersonLocations(docId) : undefined,
-                onSaveLocations: this.savePersonLocations ? (docId: string, locations: any) => this.savePersonLocations(docId, locations) : undefined,
-                onLoadChannels: this.loadPersonChannels ? (docId: string) => this.loadPersonChannels(docId) : undefined,
-                onSaveChannels: this.savePersonChannels ? (docId: string, channels: any) => this.savePersonChannels(docId, channels) : undefined,
-                amapEnabled: this.viewPreferences?.amapAddressSearchEnabled ?? false,
-                onLoadLightweightOrgs: this.loadPersonLightweightOrgs ? (docId: string) => this.loadPersonLightweightOrgs(docId) : undefined,
-                onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
+                name: "person-edit",
+                props: {
+                    settings: this.settings,
+                    i18n: this.i18n,
+                    person,
+                    initialPatch: options.initialPatch,
+                    onLoadPeople: () => this.listContacts(),
+                    onLoadRelationshipLabels: (docId: string) => this.loadPersonRelationshipLabels(docId),
+                    onSaveRelationshipLabels: (docId: string, selfDocId: string, labels: string[], expected: any) =>
+                        this.savePersonRelationshipLabels(docId, selfDocId, labels, expected),
+                    onLoadOrgMemberships: (docId: string) => this.listPersonOrgMemberships(docId),
+                    onLoadOrgCandidates: async () => (await this.listOrganizations()).map((org: any) => ({ docId: org.docId, name: org.name, archived: org.archived })),
+                    onCreateOrganization: (initialName?: string) => this.openCreateOrganizationForContact(initialName),
+                    onAddOrgMembership: (personDocId: string, orgDocId: string, extra?: any) =>
+                        this.addOrganizationMember(orgDocId, personDocId, extra),
+                    onUpdateOrgMembership: (membershipId: string, patch: any, expected?: any) =>
+                        this.updateOrganizationMember(membershipId, patch, expected),
+                    onRemoveOrgMembership: (membershipId: string, expected?: any) =>
+                        this.removeOrganizationMember(membershipId, expected),
+                    onLoadLocations: this.loadPersonLocations ? (docId: string) => this.loadPersonLocations(docId) : undefined,
+                    onSaveLocations: this.savePersonLocations ? (docId: string, locations: any) => this.savePersonLocations(docId, locations) : undefined,
+                    onLoadChannels: this.loadPersonChannels ? (docId: string) => this.loadPersonChannels(docId) : undefined,
+                    onSaveChannels: this.savePersonChannels ? (docId: string, channels: any) => this.savePersonChannels(docId, channels) : undefined,
+                    amapEnabled: this.viewPreferences?.amapAddressSearchEnabled ?? false,
+                    onLoadLightweightOrgs: this.loadPersonLightweightOrgs ? (docId: string) => this.loadPersonLightweightOrgs(docId) : undefined,
+                    onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
+                },
                 onSaved: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {
                         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, lifecycleToken);
@@ -663,12 +672,15 @@ export const uiCoordinatorMethods = {
         this.openOwnedDialog({
             title: "组织管理",
             width: "min(1080px, 96vw)",
-            component: OrgManagerDialog,
+            component: LazyContactsLowFreq,
             props: {
-                facade: this,
-                initialOrgDocId,
-                onCreated,
-                onDone,
+                name: "org-manager",
+                props: {
+                    facade: this,
+                    initialOrgDocId,
+                    onCreated,
+                    onDone,
+                },
             },
         });
     },
@@ -967,8 +979,12 @@ export const uiCoordinatorMethods = {
         }
         this.openOwnedDialog({
             title: this.i18n?.settingsTitle ?? "小驴人脉 · 设置与健康度",
-            component: SettingsView,
-            props: { facade: this, settings: this.settings, i18n: this.i18n },
+            component: LazyContactsLowFreq,
+            props: {
+                name: "settings",
+                loadingTitle: "正在加载设置页…",
+                props: { facade: this, settings: this.settings, i18n: this.i18n },
+            },
             width: "min(880px, 94vw)",
         });
     },

@@ -27,6 +27,7 @@ import {
     withDailyNoteLock,
 } from "../libs/lv-notice-kit";
 import { assertBlocksWritable, assertNotebookWritable } from "./encrypted-notebook";
+import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 
 const ECOSYSTEM_EXACT_NAMES = new Set([
     "管家", "人脉", "题库", "闪卡", "拾遗", "打卡", "常用", "雷切",
@@ -278,6 +279,7 @@ export async function appendInteractionToDailyNote(
         return { dailyDocId, blockId };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError || err instanceof DailyNoteAppendError) throw err;
+        if (isEncryptedNotebookError(err)) throw err;
         const detail = err instanceof Error ? err.message : String(err);
         throw new DailyNoteAppendError("write-failed", `日记写入失败：${detail}`, { cause: err });
     }
@@ -330,6 +332,7 @@ export async function appendOccasionToDailyNote(
         return { dailyDocId, blockId };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError) throw err;
+        if (isEncryptedNotebookError(err)) throw err;
         console.warn("[LvContacts] 追加多人活动到思源日记未完成（非阻塞）：", err);
         return null;
     }
@@ -374,6 +377,7 @@ export async function appendFollowUpToDailyNote(
         return { dailyDocId, blockId };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError) throw err;
+        if (isEncryptedNotebookError(err)) throw err;
         console.warn("[LvContacts] 追加跟进待办到思源日记未完成（非阻塞）：", err);
         return null;
     }
@@ -403,6 +407,7 @@ export async function removeDailyNoteInteractionByEventId(eventId: string): Prom
         await flushBlockIndex();
         return true;
     } catch (err) {
+        if (isEncryptedNotebookError(err)) throw err;
         console.warn(`[LvContacts] 从日记中移除互动行失败 (${eventId}):`, err);
         return false;
     }
@@ -467,6 +472,7 @@ export async function updateDailyNoteInteractionByEventId(
         await flushBlockIndex();
         return true;
     } catch (err) {
+        if (isEncryptedNotebookError(err)) throw err;
         console.warn(`[LvContacts] 更新日记中互动行失败 (${input.oldEventId}):`, err);
         return false;
     }

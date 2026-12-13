@@ -8,6 +8,11 @@ import * as siyuanSdk from "siyuan";
 import { AsyncAbortError, AsyncTimeoutError, withTimeout } from "../shared/async";
 import { newNodeId, validateDocumentTitle } from "../domain/format.ts";
 import {
+    createEncryptedNotebookGate,
+    EncryptedNotebookError,
+    formatEncryptedNotebookBlocked,
+} from "../libs/lv-encrypted-notebook.ts";
+import {
     assertKernelArray,
     assertKernelRecord,
     decodeKernelResponse,
@@ -360,7 +365,38 @@ export async function retryWhileDocMetadataNotReady<T>(
     }
 }
 
+/** 中央写入准入：所有经 createDocWithMd 的文档落点先过加密本 gate（3.9）。 */
+const encryptedWriteGate = createEncryptedNotebookGate({
+    listNotebooks: () => listNotebooks(),
+    blockNotebooks: async () => new Map(),
+});
+
+/** 取不到笔记本清单时放行给内核兜底，绝不让加密准入把正常写入挂死。 */
+const ENCRYPTED_WRITE_CHECK_TIMEOUT_MS = 1200;
+
+async function assertNotebookWritableForWrite(notebookId: string, action: string): Promise<void> {
+    if (!notebookId?.trim()) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const hit = await Promise.race([
+            encryptedWriteGate.checkNotebook(notebookId),
+            new Promise<null>((resolve) => {
+                timer = setTimeout(() => resolve(null), ENCRYPTED_WRITE_CHECK_TIMEOUT_MS);
+            }),
+        ]);
+        if (!hit || hit.ok) return;
+        const name = hit.names[0] || hit.notebookIDs[0];
+        throw new EncryptedNotebookError(name, formatEncryptedNotebookBlocked(name, { action }));
+    } catch (error) {
+        if (error instanceof EncryptedNotebookError) throw error;
+        // 读不到清单 / 超时：保持旧行为放行，写入结果由内核兜底。
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 export async function createDocWithMd(notebookId: string, hPath: string, markdown: string): Promise<string> {
+    await assertNotebookWritableForWrite(notebookId, "创建文档");
     let ancestorsEnsured = false;
     return retryWhileDocMetadataNotReady(
         () => kernelPost("/api/filetree/createDocWithMd", { notebook: notebookId, path: hPath, markdown }, {

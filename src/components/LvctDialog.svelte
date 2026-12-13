@@ -55,6 +55,8 @@
     let customSize = $state<DialogSize | null>(null);
     let resizing = $state(false);
     let isDesktop = $state(typeof window !== "undefined" ? window.innerWidth > 640 : true);
+    let viewportMarginBottom: string | undefined = $state();
+    let viewportMaxHeight: string | undefined = $state();
     let activeResizeCleanup: (() => void) | null = null;
 
     const canClose = createCloseScope(() => panel);
@@ -292,17 +294,17 @@
         const updateViewport = () => {
             if (typeof window !== "undefined" && window.visualViewport && panel) {
                 if (panel.closest(".lvct-workbench, .lvct-mobile-dialog")) {
-                    panel.style.marginBottom = "";
-                    panel.style.maxHeight = "";
+                    viewportMarginBottom = undefined;
+                    viewportMaxHeight = undefined;
                     return;
                 }
                 const offset = window.innerHeight - window.visualViewport.height;
                 if (offset > 120) {
-                    panel.style.marginBottom = `${offset}px`;
-                    panel.style.maxHeight = `${window.visualViewport.height - 32}px`;
+                    viewportMarginBottom = `${offset}px`;
+                    viewportMaxHeight = `${window.visualViewport.height - 32}px`;
                 } else {
-                    panel.style.marginBottom = "";
-                    panel.style.maxHeight = "";
+                    viewportMarginBottom = undefined;
+                    viewportMaxHeight = undefined;
                 }
             }
         };
@@ -357,7 +359,10 @@
         class:lvct-dialog-panel--resizing={resizing}
         class:lvct-dialog-panel--maximized={maximized && isDesktop}
         class={`lvct-dialog-panel${panelClass ? ` ${panelClass}` : ""}`}
-        style={isDesktop && !maximized && customSize ? `width: ${customSize.width}px; height: ${customSize.height}px;` : undefined}
+        style:width={isDesktop && !maximized && customSize ? `${customSize.width}px` : undefined}
+        style:height={isDesktop && !maximized && customSize ? `${customSize.height}px` : undefined}
+        style:margin-bottom={viewportMarginBottom}
+        style:max-height={viewportMaxHeight}
         role="dialog"
         tabindex="-1"
         aria-modal={modal ? "true" : undefined}

@@ -517,7 +517,7 @@ export async function findPersonBacklinks(
     const safeLimit = Math.max(1, Math.min(limit, 200));
     // 1. 显式双链引用 (kind: "link")
     const linkRows = await querySql<unknown>(
-        `SELECT r.block_id AS blockId, r.root_id AS rootId, r.content, b.hpath, b.created, b.updated ` +
+        `SELECT r.block_id AS blockId, r.root_id AS rootId, r.content, b.hpath, b.content AS docTitle, b.created, b.updated ` +
         `FROM refs r ` +
         `LEFT JOIN blocks b ON r.block_id = b.id ` +
         `WHERE (r.def_block_root_id = '${personDocId}' OR r.def_block_id = '${personDocId}') AND r.root_id != '${personDocId}' ` +
@@ -531,7 +531,9 @@ export async function findPersonBacklinks(
         if (!blockId || seenBlockIds.has(blockId)) continue;
         seenBlockIds.add(blockId);
         const hpath = typeof row.hpath === "string" ? row.hpath : "";
-        const docTitle = hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档";
+        const docTitle = typeof row.docTitle === "string" && row.docTitle.trim()
+            ? row.docTitle.trim()
+            : (hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档");
         const created = typeof row.created === "string" ? row.created : "";
         const updated = typeof row.updated === "string" ? row.updated : "";
         let date = "";
@@ -573,7 +575,8 @@ export async function findPersonBacklinks(
         const likeClauses = mentionTerms.map((term) => `content LIKE '%${escapeSqlLike(term)}%' ESCAPE '\\'`).join(" OR ");
         try {
             const mentionRows = await querySql<unknown>(
-                `SELECT id AS blockId, root_id AS rootId, content, hpath, created, updated ` +
+                `SELECT id AS blockId, root_id AS rootId, content, hpath, ` +
+                `(SELECT content FROM blocks d WHERE d.id = blocks.root_id) AS docTitle, created, updated ` +
                 `FROM blocks ` +
                 `WHERE type IN ('p', 'i', 'h') ` +
                 `  AND (${likeClauses}) ` +
@@ -586,7 +589,9 @@ export async function findPersonBacklinks(
                 if (!blockId || seenBlockIds.has(blockId)) continue;
                 seenBlockIds.add(blockId);
                 const hpath = typeof row.hpath === "string" ? row.hpath : "";
-                const docTitle = hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档";
+                const docTitle = typeof row.docTitle === "string" && row.docTitle.trim()
+                    ? row.docTitle.trim()
+                    : (hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档");
                 const created = typeof row.created === "string" ? row.created : "";
                 const updated = typeof row.updated === "string" ? row.updated : "";
                 let date = "";

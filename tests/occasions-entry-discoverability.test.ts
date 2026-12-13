@@ -76,7 +76,7 @@ test("首页大盘路径保留，新建活动路由未被改动", () => {
     const hubEnd = people.indexOf("{/if}", hubStart);
     const hub = people.slice(hubStart, hubEnd);
     assert.match(hub, /onOpenOccasionDialog=\{\(\) => \{[\s\S]{0,120}occasioning = true;/, "名册大盘「记录新活动」仍需打开录入向导");
-    assert.match(people, /\{#if occasioning\}[\s\S]{0,200}<OccasionDialog/, "录入向导挂载保持不变");
+    assert.match(people, /\{#if occasioning\}[\s\S]{0,400}name="occasion"/, "录入向导挂载保持不变（低频分包宿主）");
 });
 
 test("≤760px 单行工具栏：活动入口与筛选同序，视觉顺序与 Tab/DOM 一致", () => {

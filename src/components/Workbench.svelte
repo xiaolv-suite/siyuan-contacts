@@ -11,11 +11,10 @@
     import DashboardView from "./dashboard/DashboardView.svelte";
     import LvctDialog from "./LvctDialog.svelte";
     import OrgsView from "./org/OrgsView.svelte";
-    import OrgManagerDialog from "./org/OrgManagerDialog.svelte";
     import OrganizationProfileEditor from "./org/OrganizationProfileEditor.svelte";
     import { createCloseScope, anyDirtyChanges } from "./close-guard";
     import LvctIcon from "./LvctIcon.svelte";
-    import SettingsView from "./SettingsView.svelte";
+    import LazyContactsLowFreq from "./LazyContactsLowFreq.svelte";
     import { getContext, onDestroy, onMount, tick } from "svelte";
     import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
@@ -1124,22 +1123,26 @@
                     onOpenPerson={(docId) => void openPersonByDocId(docId, personReturnContext(current))}
                 />
             {:else if current === "settings"}
-                <SettingsView
-                    {facade}
-                    i18n={facade.i18n}
-                    settings={currentSettings}
-                    preferences={currentPreferences}
-                    onSettingsUpdated={(updated) => {
-                        currentSettings = updated;
-                        detailPerson = null;
-                        clearPeopleFocus();
-                        dataRevision += 1;
+                <LazyContactsLowFreq
+                    name="settings"
+                    loadingTitle="正在加载设置页…"
+                    props={{
+                        facade,
+                        i18n: facade.i18n,
+                        settings: currentSettings,
+                        preferences: currentPreferences,
+                        onSettingsUpdated: (updated: ContactsSettings) => {
+                            currentSettings = updated;
+                            detailPerson = null;
+                            clearPeopleFocus();
+                            dataRevision += 1;
+                        },
+                        onPreferencesUpdated: applyPreferences,
+                        onBack: () => (current = "home"),
+                        onInteractionsUpdated: () => (dataRevision += 1),
+                        onOpenPeople: (focus: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label: string; sort?: PeopleSortMode }) => void openPeople(focus),
+                        onOpenDoc: (docId: string) => onOpenPersonDoc(docId),
                     }}
-                    onPreferencesUpdated={applyPreferences}
-                    onBack={() => (current = "home")}
-                    onInteractionsUpdated={() => (dataRevision += 1)}
-                    onOpenPeople={(focus) => void openPeople(focus)}
-                    onOpenDoc={onOpenPersonDoc}
                 />
             {/if}
         </div>
@@ -1149,11 +1152,19 @@
 
 {#if organizationOpen}
     <LvctDialog title={text("orgManagerTitle", "组织管理")} closeLabel={text("dialog.close", "关闭")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-manager" onClose={() => void closeOrganization()}>
-        <OrgManagerDialog {facade} i18n={facade.i18n} initialOrgDocId={organizationDocId}
-            onOpenPerson={(docId, orgDocId) => void openPersonByDocId(docId, personReturnContext(current, { orgDocId }))}
-            onCreateOrganization={() => void openCreateOrganization()}
-            onEditOrganization={(docId) => void openEditOrganizationProfile(docId)}
-            onClose={() => void closeOrganization()} />
+        <LazyContactsLowFreq
+            name="org-manager"
+            loadingTitle="正在加载组织管理…"
+            props={{
+                facade,
+                i18n: facade.i18n,
+                initialOrgDocId: organizationDocId,
+                onOpenPerson: (docId: string, orgDocId?: string) => void openPersonByDocId(docId, personReturnContext(current, { orgDocId })),
+                onCreateOrganization: () => void openCreateOrganization(),
+                onEditOrganization: (docId: string) => void openEditOrganizationProfile(docId),
+                onClose: () => void closeOrganization(),
+            }}
+        />
     </LvctDialog>
 {/if}
 

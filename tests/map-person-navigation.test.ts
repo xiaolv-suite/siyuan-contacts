@@ -331,7 +331,7 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     assert.match(loader, /amapEnabled/);
     const peopleView = read("src/components/people/PeopleView.svelte");
     assert.match(peopleView, /<OfflineContactsMapLoader[\s\S]*?onLoadChannels/);
-    assert.match(peopleView, /<RegionExplorerDialog[\s\S]*?onLoadChannels/);
+    assert.match(peopleView, /name="region-explorer"[\s\S]*?onLoadChannels/);
     const explorer = read("src/components/people/RegionExplorerDialog.svelte");
     assert.match(explorer, /onLoadChannels/);
     assert.match(explorer, /onSaveChannels/);

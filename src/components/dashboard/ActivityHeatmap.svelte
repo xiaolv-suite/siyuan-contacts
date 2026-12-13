@@ -70,6 +70,18 @@
         tooltipCoords = null;
     }
 
+    /** 热力图提示浮层迁入 body：祖先弹窗的 transform/filter 会让 fixed 定位偏移。 */
+    function portalTooltip(node: HTMLElement) {
+        if (typeof document === "undefined" || !document.body) return;
+        document.body.appendChild(node);
+        node.classList.add("lvct-popover-portal");
+        return {
+            destroy() {
+                node.remove();
+            },
+        };
+    }
+
     onDestroy(() => {
         handleCellLeave();
     });
@@ -161,7 +173,8 @@
     {#if hoveredDay && tooltipCoords}
         <div
             bind:this={tooltipEl}
-            class="lvct-heatmap__tooltip"
+            use:portalTooltip
+            class="lvct-heatmap__tooltip lvct-popover-portal"
             style={`position: fixed; left: ${tooltipCoords.left}px; top: ${tooltipCoords.top}px;`}
             role="tooltip"
         >
