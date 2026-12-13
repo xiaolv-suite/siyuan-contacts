@@ -54,7 +54,8 @@ import { initializeWorkspace, inspectWorkspace, scanAnchorCandidates } from "../
 import { buildTimeline, buildCoAttendance, toLocalDateKey } from "../../../src/domain/interactions";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { kernel } from "./siyuan-mock.js";
-import { handleProtyleEvent } from "../../../src/panels/person-panel";
+import { StripController } from "../../../src/panels/strip-controller";
+import { updateStrip } from "../../../src/panels/person-panel";
 import "../../../src/index.scss";
 import englishMessages from "../../../public/i18n/en.json";
 import { runMigrationRegression } from "./migration-regression.js";
@@ -218,6 +219,8 @@ const settings = {
     avId: "20260927000000-view001", initializedAt: "2026-09-27T00:00:00Z",
     fieldMap: Object.fromEntries(FIELD_SPECS.map((field) => [field.key, field.key])),
 };
+// 档案条生产实例由插件自身持有；回归页里用一个页面级实例传显式 context，等价于重构前的默认单例。
+const stripController = new StripController(undefined, updateStrip);
 const person = {
     docId: "20260927000000-person1", itemId: "row-1", name: "回归测试甲",
     phone: "", email: "", wechat: "", website: "", birthday: "", isLunar: false,
@@ -5930,10 +5933,10 @@ await test("快速切换文档不会插入旧人物档案条，独立档案条�
     let requested = false;
     const store = new Promise((resolve) => { resolveStore = resolve; });
     const context = { settings, plugin: { loadData: () => { requested = true; return store; } } };
-    handleProtyleEvent(context, { detail: { protyle } });
+    stripController.handleProtyleEvent({ detail: { protyle } }, context);
     await until(() => requested, "档案条未开始读取互动");
     protyle.block.rootID = "20260927000000-other01";
-    handleProtyleEvent(context, { detail: { protyle } });
+    stripController.handleProtyleEvent({ detail: { protyle } }, context);
     resolveStore({ schemaVersion: 1, events: [], tombstones: [] });
     await pause(50);
     assert(!element.querySelector('.lvct-doc-strip'), "旧人物档案条写入了新文档");
@@ -5969,7 +5972,7 @@ await test("人物档案条会前简报展示真实互动事实", async () => {
         }],
         tombstones: [],
     } } };
-    handleProtyleEvent(context, { detail: { protyle } });
+    stripController.handleProtyleEvent({ detail: { protyle } }, context);
     await until(() => element.querySelector(".lvct-strip__briefing-list"), "会前简报未渲染事实条目");
     const briefing = element.querySelector(".lvct-strip__briefing");
     assert(briefing.textContent.includes("最近互动"), "会前简报缺少最近互动标签");
@@ -6005,7 +6008,7 @@ await test("档案条显示待跟进与相关人计数，chips 超量折叠为 +
         ] };
         return { schemaVersion: 1, events: [], tombstones: [] };
     } } };
-    handleProtyleEvent(context, { detail: { protyle } });
+    stripController.handleProtyleEvent({ detail: { protyle } }, context);
     await until(() => element.querySelector(".lvct-strip__chips"), "档案条未渲染");
     const text = element.querySelector(".lvct-doc-strip").textContent;
     assert(text.includes("待跟进 2"), "待跟进计数徽标未显示（已完成项不应计入）");
@@ -6055,7 +6058,7 @@ await test("档案条显示待跟进与相关人计数，chips 超量折叠为 +
     const secondElement = document.createElement("div");
     secondElement.innerHTML = '<div class="protyle-title"></div>';
     fixture.append(secondElement);
-    handleProtyleEvent(context, { detail: { protyle: { element: secondElement, block: { rootID: person.docId } } } });
+    stripController.handleProtyleEvent({ detail: { protyle: { element: secondElement, block: { rootID: person.docId } } } }, context);
     await until(() => secondElement.querySelector(".lvct-strip__chip-more"), "分屏档案条未渲染");
     const secondMore = secondElement.querySelector(".lvct-strip__chip-more");
     const secondOverflow = secondElement.querySelector(".lvct-strip__chip-overflow");

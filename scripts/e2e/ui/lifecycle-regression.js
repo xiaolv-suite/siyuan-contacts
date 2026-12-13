@@ -3,7 +3,8 @@ import Workbench from "../../../src/components/Workbench.svelte";
 import { emitDataChanged } from "../../../src/libs/data-events";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { createLifecycleToken, LIFECYCLE_CONTEXT } from "../../../src/domain/lifecycle";
-import { handleProtyleEvent, disposePersonPanels } from "../../../src/panels/person-panel";
+import { StripController } from "../../../src/panels/strip-controller";
+import { updateStrip } from "../../../src/panels/person-panel";
 import { bindOrgMembershipStorage } from "../../../src/data/org-membership";
 import { kernel } from "./siyuan-mock.js";
 
@@ -62,24 +63,26 @@ export async function runLifecycleRegression({ test, assert, fixture, until, set
             fixture.append(element);
             const protyle = { element, block: { rootID: personDocId } };
             const context = { settings, plugin, lifecycleToken: token };
+            // 生产实例由插件持有；这里为每个用例建一个独立 StripController，验证 dispose 后监听与回填全部停止。
+            const stripController = new StripController(() => context, updateStrip);
             try {
-                handleProtyleEvent(context, { detail: { protyle } });
+                stripController.handleProtyleEvent({ detail: { protyle } }, context);
                 await until(() => !!finishOrganizations, "档案条未进入组织读取");
                 if (mode === "dispose") token.invalidate();
                 else {
                     protyle.block.rootID = "20261004000000-other01";
-                    handleProtyleEvent({ ...context, settings: null }, { detail: { protyle } });
+                    stripController.handleProtyleEvent({ detail: { protyle } }, { ...context, settings: null });
                 }
                 finishOrganizations([]);
                 await new Promise((resolve) => setTimeout(resolve, 30));
                 assert(!element.querySelector(".lvct-doc-strip"), "迟到组织读取回填旧文档档案条");
-                disposePersonPanels(plugin);
+                stripController.dispose();
                 const before = reads;
                 emitDataChanged();
                 await new Promise((resolve) => setTimeout(resolve, 30));
                 assert(reads === before, "销毁后档案条仍读取旧插件实例");
             } finally {
-                token.invalidate(); disposePersonPanels(plugin); element.remove();
+                token.invalidate(); stripController.dispose(); element.remove();
             }
         }
     });
