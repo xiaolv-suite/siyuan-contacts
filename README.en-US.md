@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.14** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.14) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.17** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.17) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,11 +24,22 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.14 (Undo Race Closure, Visible Background Errors & Folded Profile Details)
+## 🚀 What's New in v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
 
-> This release closes out Wave 1: interaction undo rolls back in order, background sync failures are no longer silent, and low-frequency profile details fold away.
+> This is the unified 8-plugin stable release with a feature freeze: it adds the Wave 1b EN-wire wiring (health probes, pre-migration snapshots, encryption banner), the OPT-11a mobile interaction polish and OPT-11b i18n compatibility, and restores the desktop UI regression gate at 528/528.
 
-### Highlights in v2026.12.14
+### Highlights in v2026.12.17
+
+- **EN-wire (EN-01/03/04)**: the Doctor now registers "greeting-due criteria / encrypted notebook / graph chunk" checks and reports budget facts via resource timing; organization backlink repair and recycle-bin clearing go through `withPreMigrationSnapshot` and refuse to write when the snapshot fails; settings reuse `getWorkspaceWriteBanner` so encrypted anchors are visible up front.
+- **Low-frequency UI chunks (OPT-07a)**: SettingsView plus the organization manager, profile editor, contacts import/export, activity log and city-contacts dialogs move into the `contacts-lowfreq` IIFE; the main `dist/index.js` drops from 2,549,578 to 2,217,389 B (-332,189 B), with a retry host and publish-resource whitelist.
+- **Mobile interaction polish (OPT-11a)**: 36 `vh` values in mobile previews, dialogs and full-screen panels gain a `dvh` fallback (desktop values unchanged); 390-wide primary touch targets reach 44×44 under `(max-width: 768px), (pointer: coarse)`; the `lv-notice-kit` UA fallback is kept and listed separately (five structural signals come first).
+- **i18n compatibility (OPT-11b)**: the build emits `zh-CN/zh_CN` and `en/en_US` locales (byte-identical aliases from a single source) and `plugin.json` gains `zh_CN`/`en_US`/`en` keys for `displayName`/`description`/`readme`.
+- **Desktop UI regression restored**: the harness catches up with the 11-23 `disposePersonPanels` removal and context contracts; desktop `test:ui` is **528/528** and blocking again, while mobile stays 524/528 (4 known design-caliper cases, non-blocking).
+- **Gates and base**: CI now builds before Check and enforces a gzip budget; `lv-kit` settings chunk and the EN-04 export shell are synced; gzip is 676,332 B against a 700,486 ratchet.
+
+### v2026.12.14 Release Content
+
+> This release closed out Wave 1: interaction undo rolls back in order, background sync failures are no longer silent, and low-frequency profile details fold away.
 
 - **Undo race closure**: Undo now waits for the diary write promise before deleting the block; the check-in `externalRef` and the fact-section `savedFactId` are bound before the undo card is emitted; delete or rollback failures are no longer swallowed, and partial failures are collected into "undone, but some linked updates did not finish".
 - **Visible background errors (FUNC-17)**: profile-to-document background sync failures now show a 30-second-throttled card with a "retry sync" action instead of `.catch(() => {})`; a saved interaction whose profile/diary sync did not finish shows the concrete reason.

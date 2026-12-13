@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.14** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.17** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,11 +26,22 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.14 · 撤销竞态收口、静默错误可见与名片折叠）
+## 🚀 本次更新要点（v2026.12.17 · 生态稳定版：EN-wire、交互精修与 i18n 兼容）
+
+> 本版为 8 仓统一稳定版，功能冻结：补齐生态 EN-wire（体检探针、修复前快照、加密横幅），完成 OPT-11a 移动交互精修与 OPT-11b i18n 兼容；桌面 UI 回归恢复 528/528。
+
+### 2026.12.17 本版要点
+
+- **EN-wire 生态接线（EN-01/03/04）**：Doctor 注册「待问候口径 / 加密本 / 图谱分包」体检项，预算事实按 resource timing 上报；组织双链修复与清空回收站改走 `withPreMigrationSnapshot`，快照失败即拒绝写入；设置页复用 `getWorkspaceWriteBanner`，加密锚点提前可见。
+- **低频 UI 懒分包（OPT-07a）**：SettingsView 与组织管理/编辑资料/通讯录导入导出/活动记录/城市人脉 5 个弹窗迁入 `contacts-lowfreq` IIFE，主包 `dist/index.js` 2,549,578 → 2,217,389 B（-332,189 B），新增失败重试宿主与发布资源白名单。
+- **移动交互精修（OPT-11a）**：移动预览/弹层/全屏面板 36 处 `vh` 后补 `dvh` 回退（桌面取值不变）；390 宽主触控目标补齐 44×44，限定 `(max-width: 768px), (pointer: coarse)`；`lv-notice-kit` 内的 UA 兜底保留并单列（前有 5 个结构信号）。
+- **i18n 兼容（OPT-11b）**：构建期同时产出 `zh-CN/zh_CN`、`en/en_US` 四份 locale（别名与本体逐字节一致，源仍单一权威），`plugin.json` 的 `displayName`/`description`/`readme` 补 `zh_CN`/`en_US`/`en` 语言键。
+- **桌面 UI 回归恢复**：harness 跟齐 11-23 的 `disposePersonPanels` 删除与 context 契约，桌面 `test:ui` **528/528** 全绿并恢复为阻塞门禁；移动 524/528（4 条已知设计口径，非阻塞）。
+- **门禁与底座**：CI 改为 Build 先于 Check，新增 gzip 预算门禁；同步 `lv-kit` settings 分包与 EN-04 导出壳；gzip 676,332 B（棘轮 700,486）。
+
+### v2026.12.14 原有发布内容
 
 > 本版完成 Wave 1 收口：互动撤销按顺序回滚，后台同步失败不再静默，名片低频字段折叠。
-
-### 2026.12.14 本版要点
 
 - **撤销竞态收口**：Undo 先等日记写入 promise 完成再删块；打卡 `externalRef` 与事实段 `savedFactId` 在撤销卡片发射前绑定；删除或回滚失败不再静默，部分联动失败汇总为「已撤销，但部分联动未完成」。
 - **静默错误可见（FUNC-17）**：人物档案后台同步到正文失败时，改为 30 秒节流的卡片提示并附「重试同步」，不再 `.catch(() => {})` 吞错；互动已保存但档案/日记同步未完成时，提示具体原因。

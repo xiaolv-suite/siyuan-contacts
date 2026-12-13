@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.17 - 2026-12-17
+
+### 生态 2026.12.17 · 稳定版：EN-wire、OPT-11a 交互精修与 OPT-11b i18n 兼容
+> 8 款插件统一晋级 `2026.12.17`，功能冻结。本版为稳定版收口：补齐 Wave 1b EN-wire，完成移动交互与 i18n 兼容，并恢复桌面 UI 回归门禁。
+
+- **EN-wire（EN-01/03/04）**：Doctor 注册「待问候口径 / 加密本 / 图谱分包」体检项，预算事实按 resource timing 上报；组织双链修复与清空回收站改走 `withPreMigrationSnapshot`，快照失败即拒绝写入；设置页复用 `getWorkspaceWriteBanner`，加密锚点提前可见。
+- **低频 UI 懒分包（OPT-07a）**：SettingsView 与 5 个低频弹窗迁入 `chunks/contacts-lowfreq`，主包 `dist/index.js` 2,549,578 → 2,217,389 B（-332,189 B）；新增确定性分包入口、失败重试宿主与发布资源白名单；文档写入统一走 `createDocWithMd` 加密本守卫。
+- **移动交互精修（OPT-11a）**：36 处 `vh` 后补 `dvh` 回退（11 个样式文件，桌面取值不变）；390 宽主触控目标补齐 44×44，限定 `(max-width: 768px), (pointer: coarse)`；`lv-notice-kit` 内 UA 兜底保留并单列（替换需在 kit 内改 `pointer: coarse`，本仓禁改 kit）。
+- **i18n 兼容（OPT-11b）**：构建期同时产出 `zh-CN/zh_CN`、`en/en_US` 四份 locale（别名与本体 sha256 两两一致，源单一权威），并核对 `package.zip` 内四文件齐全；`plugin.json` 只加 `zh_CN`/`en_US`/`en` 语言键，现有键值不动。
+- **桌面 UI 回归恢复**：UI harness 跟齐 11-23 的 `disposePersonPanels` 删除与 `ContactsPluginContext`/`IOrgContext` 契约，桌面 `test:ui` 528/528 全绿并转回阻塞门禁；移动 524/528，4 条与已知设计口径一致、无新增失败。
+- **门禁与底座**：CI 改为 Build 先于 Check；新增 gzip 预算门禁；同步 `lv-kit` settings 分包与 EN-04 导出壳。本轮 `pnpm test` 1576/1576，`check` / `build` / `check:bundle` / `check:release` 全过，gzip 676,332 B（棘轮 700,486）。
+
 ## v2026.12.14 - 2026-12-11
 
 ### 生态 2026.12.14 · 撤销竞态收口、静默错误可见与名片折叠
