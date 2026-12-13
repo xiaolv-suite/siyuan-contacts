@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "path";
 import { defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
@@ -83,6 +83,12 @@ export default defineConfig(chunkTarget ? {
                 { src: "./plugin.json", dest: "./" },
             ],
         }),
+        /* i18n 兼容别名：源只保留 zh-CN/en 一份权威，构建时生成思源下划线命名副本。
+           writeBundle 阶段写入 dist，zipPack 在其后的 closeBundle 打包，能进 package.zip。 */
+        i18nAliases([
+            ["public/i18n/zh-CN.json", "zh_CN.json"],
+            ["public/i18n/en.json", "en_US.json"],
+        ]),
     ],
 
     define: {
@@ -144,6 +150,21 @@ function watchExternalFiles(patterns: string[]): Plugin {
             const files = await fg(patterns);
             for (const file of files) {
                 this.addWatchFile(file);
+            }
+        }
+    };
+}
+
+function i18nAliases(pairs: Array<[source: string, alias: string]>): Plugin {
+    return {
+        name: "lv-i18n-aliases",
+        apply: "build",
+        writeBundle(options) {
+            const outDir = options.dir ?? resolve(import.meta.dirname, outputDir);
+            const i18nDir = resolve(outDir, "i18n");
+            mkdirSync(i18nDir, { recursive: true });
+            for (const [source, alias] of pairs) {
+                copyFileSync(resolve(import.meta.dirname, source), resolve(i18nDir, alias));
             }
         }
     };
