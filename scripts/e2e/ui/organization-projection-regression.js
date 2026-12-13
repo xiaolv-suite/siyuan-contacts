@@ -390,7 +390,7 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             assert(orgAdd, "添加归属表单未出现");
             if (!orgAdd.open) { orgAdd.querySelector("summary").click(); await tick(); }
             const orgSelects = [...orgAdd.querySelectorAll("select")];
-            await until(() => orgSelects[0]?.options.length === 3, "former 阻止重新加入");
+            await until(() => [...orgSelects[0]?.options ?? []].some((option) => option.value === state.orgDocId), "former 阻止重新加入");
             const select = orgSelects[0];
             select.value = state.orgDocId;
             select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -417,7 +417,11 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             settings, person: contact, onClose: () => {}, onChanged: () => {}, onDeleted: () => {}, onNavigate: () => {},
             onOpenPersonDoc: () => {}, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
             onLoadOrgMemberships: async () => { if (fail) throw new Error("隔离读取失败"); return listPersonOrgMemberships(state.plugin, contact.docId); },
-            onRemoveOrgMembership: async (id) => { removes += 1; return deleteOrganizationMember(state.plugin, settings, id); },
+            onRemoveOrgMembership: async (id) => {
+                const report = await deleteOrganizationMember(state.plugin, settings, id);
+                removes += 1;
+                return report;
+            },
         } });
         try {
             await until(() => fixture.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");

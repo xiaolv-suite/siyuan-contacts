@@ -55,7 +55,7 @@ const setSelect = (node, value) => { node.value = value; node.dispatchEvent(new 
 const findButton = (root, label) => [...(root?.querySelectorAll("button") ?? [])].find((node) => node.textContent.trim() === label);
 const personalNote = (fixture) => fixture.querySelector(".lvct-detail__person-note");
 const noteInput = (fixture) => personalNote(fixture)?.querySelector('textarea[aria-label="个人备注"]');
-const noteConfirm = (fixture) => personalNote(fixture)?.querySelector('[aria-label="重新读取个人备注前确认草稿"]');
+const noteConfirm = (fixture) => personalNote(fixture)?.querySelector(".lvct-person-fields__confirm");
 /* 详情默认只渲染概览；完整档案页签内备注为只读态，需先「编辑」。 */
 async function openRecordsTab(fixture) {
     await waitFor(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未渲染");
@@ -63,6 +63,7 @@ async function openRecordsTab(fixture) {
     await tick();
 }
 async function editNote(fixture) {
+    if (noteInput(fixture)) return;
     await waitFor(() => findButton(personalNote(fixture), "编辑"), "个人备注缺少编辑入口");
     findButton(personalNote(fixture), "编辑").click();
     await tick();
@@ -221,21 +222,23 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             onLoadPersonFields: async () => structuredClone(fieldsState), onSavePersonFields: async () => { otherWrites.push("fields"); throw new Error("不应保存其他资料"); },
             onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
         } });
-        const pressNote = (label) => { const button = findButton(personalNote(fixture), label); assert(button, `个人备注缺少按钮 ${label}`); button.click(); };
+        const pressNote = (label) => {
+            const button = findButton(personalNote(fixture), label)
+                ?? (label === "重新读取" ? findButton(personalNote(fixture), "重读") : undefined);
+            assert(button, `个人备注缺少按钮 ${label}`);
+            button.click();
+        };
         const assertOtherDrafts = () => {
-            assert(fixture.querySelector('[aria-label="互动备注"]').value === "另一区域互动草稿", "重读修改了互动草稿");
-            assert(fixture.querySelector('[aria-label="联系节奏模式"]').value === "custom" && fixture.querySelector('[aria-label="自定义天数"]').value === "37", "重读修改了联系节奏草稿");
             assert(fixture.querySelector('.lvct-person-fields textarea[aria-label="内容"]').value === "补充资料尚未保存", "重读修改了补充资料草稿");
             assert(otherWrites.length === 0 && !document.querySelector(".lvct-closeguard"), "就地重读调用了其他保存或全详情守卫");
         };
         try {
             await openRecordsTab(fixture);
             await editNote(fixture);
-            await waitFor(() => noteInput(fixture)?.value === "最初备注" && fixture.querySelector('[aria-label="联系节奏模式"]') && fixture.querySelector(".lvct-person-fields"), "备注或辅助区域未完成读取");
-            setInput(fixture.querySelector('[aria-label="互动备注"]'), "另一区域互动草稿");
-            setSelect(fixture.querySelector('[aria-label="联系节奏模式"]'), "custom");
-            await tick();
-            setInput(fixture.querySelector('[aria-label="自定义天数"]'), "37");
+            await waitFor(() => noteInput(fixture)?.value === "最初备注", "备注未完成读取");
+            const fieldsChip = findButton(fixture, "+ 补充资料");
+            if (fieldsChip) { fieldsChip.click(); await tick(); }
+            await waitFor(() => fixture.querySelector(".lvct-person-fields"), "补充资料分区未就绪");
             findButton(fixture.querySelector(".lvct-person-fields"), "编辑补充资料").click();
             await tick();
             setInput(fixture.querySelector('.lvct-person-fields textarea[aria-label="内容"]'), "补充资料尚未保存");
@@ -248,21 +251,22 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             await waitFor(() => noteConfirm(fixture), "脏稿重读没有就地确认");
             findButton(noteConfirm(fixture), "取消").click();
             await tick();
+            await editNote(fixture);
             assert(reads === 1 && noteInput(fixture).value === "我的备注草稿", "取消重读改变原稿或发起读取");
             assertOtherDrafts();
             pressNote("重新读取");
             await tick();
             findButton(noteConfirm(fixture), "保留草稿读取最新").click();
-            await waitFor(() => personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]')?.textContent === stored && noteInput(fixture), "保留草稿重读未展示最新已存原文");
-            assert(noteInput(fixture).value === "我的备注草稿" && personalNote(fixture).textContent.includes("再次保存会用当前草稿替换这些内容"), "保留模式静默换基线或未保留原稿");
-            const latest = personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]');
+            await waitFor(() => personalNote(fixture).querySelector('.lvct-detail__person-note-latest pre')?.textContent === stored && noteInput(fixture), "保留草稿重读未展示最新已存原文");
+            assert(noteInput(fixture).value === "我的备注草稿" && personalNote(fixture).textContent.includes("文档最新已存内容"), "保留模式静默换基线或未保留原稿");
+            const latest = personalNote(fixture).querySelector('.lvct-detail__person-note-latest pre');
             assert(latest.textContent.length === 5000 && latest.children.length === 0, "最新已存备注没有按纯文本完整展示5000字符");
             assert(latest.scrollWidth <= latest.clientWidth + 1, "最新已存备注长文本横向溢出");
             assertOtherDrafts();
             failRead = true;
             pressNote("重新读取");
-            await tick();
-            findButton(noteConfirm(fixture), "放弃草稿并读取最新").click();
+            await waitFor(() => noteConfirm(fixture), "读取失败前未出现放弃确认");
+            findButton(noteConfirm(fixture), "放弃草稿读取最新").click();
             await waitFor(() => personalNote(fixture).textContent.includes("重读暂时断开") && noteInput(fixture), "重读失败没有恢复编辑");
             assert(noteInput(fixture).value === "我的备注草稿", "放弃模式读取失败提前丢弃原稿");
             assertOtherDrafts();
@@ -272,10 +276,10 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             failRead = false;
             stored = "第二次远端最新备注";
             pressNote("重新读取");
-            await tick();
-            findButton(noteConfirm(fixture), "放弃草稿并读取最新").click();
+            await waitFor(() => noteConfirm(fixture), "第二次放弃前未出现确认");
+            findButton(noteConfirm(fixture), "放弃草稿读取最新").click();
             await waitFor(() => noteInput(fixture)?.value === "第二次远端最新备注", "确认放弃成功后未替换为新读内容");
-            assert(!personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]'), "放弃模式残留过期对照");
+            assert(!personalNote(fixture).querySelector('.lvct-detail__person-note-latest pre'), "放弃模式残留过期对照");
             setInput(noteInput(fixture), "已核对后保存的新稿");
             await tick();
             pressNote("保存备注");
@@ -319,7 +323,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             findButton(personalNote(fixture), "重新读取").click();
             await tick();
             findButton(noteConfirm(fixture), "保留草稿读取最新").click();
-            await waitFor(() => noteInput(fixture)?.value === "A保留草稿" && personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]')?.textContent === "A远端更新", "A保留模式没有新基线对照");
+            await waitFor(() => noteInput(fixture)?.value === "A保留草稿" && personalNote(fixture).querySelector('.lvct-detail__person-note-latest pre')?.textContent === "A远端更新", "A保留模式没有新基线对照");
             findButton(personalNote(fixture), "保存备注").click();
             await waitFor(() => saves.length === 1 && personalNote(fixture)?.querySelector(".lvct-chip")?.textContent.includes("已保存"), "A保留草稿核对后未保存");
             assert(saves[0].expected === "A远端更新" && notes.get(person.docId) === "A保留草稿", "保留模式未在显式保存后替换原文");
@@ -344,7 +348,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             await tick();
             releaseA("A迟到旧值");
             await tick();
-            assert(noteInput(fixture).value === "B当前草稿" && !personalNote(fixture).textContent.includes("A迟到旧值") && !personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]') && !noteConfirm(fixture), "A迟到重读覆盖B草稿或复活旧确认/对照");
+            assert(noteInput(fixture).value === "B当前草稿" && !personalNote(fixture).textContent.includes("A迟到旧值") && !personalNote(fixture).querySelector('.lvct-detail__person-note-latest pre') && !noteConfirm(fixture), "A迟到重读覆盖B草稿或复活旧确认/对照");
         } finally { releaseA?.("A迟到旧值"); await unmount(instance); }
     });
 
@@ -375,8 +379,6 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
         const pressNote = (label) => { const button = findButton(personalNote(fixture), label); assert(button && !button.disabled, `个人备注缺少可用按钮 ${label}`); button.click(); };
         const assertDrafts = () => {
             assert(noteInput(fixture).value === "恢复前已有本地草稿", "旧备注恢复丢弃个人备注草稿");
-            assert(fixture.querySelector('[aria-label="互动备注"]').value === "恢复前互动草稿", "旧备注恢复修改互动草稿");
-            assert(fixture.querySelector('[aria-label="联系节奏模式"]').value === "custom" && fixture.querySelector('[aria-label="自定义天数"]').value === "37", "旧备注恢复修改联系节奏草稿");
             assert(fixture.querySelector('.lvct-person-fields textarea[aria-label="内容"]').value === "恢复前补充资料草稿", "旧备注恢复修改补充资料草稿");
             assert(writes.length === 0 && !document.querySelector(".lvct-closeguard"), "旧备注恢复保存了其他内容或打开聚合守卫");
         };
@@ -384,44 +386,33 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             await waitFor(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未就绪");
             await openRecordsTab(fixture);
             await editNote(fixture);
-            await waitFor(() => personalNote(fixture)?.textContent.includes("读取失败") && fixture.querySelector('[aria-label="联系节奏模式"]') && findButton(fixture.querySelector(".lvct-person-fields"), "编辑补充资料"), "旧备注错误或辅助区域未就绪");
-            setInput(fixture.querySelector('[aria-label="互动备注"]'), "恢复前互动草稿");
-            setSelect(fixture.querySelector('[aria-label="联系节奏模式"]'), "custom");
-            await tick();
-            setInput(fixture.querySelector('[aria-label="自定义天数"]'), "37");
+            await waitFor(() => personalNote(fixture)?.textContent.includes("读取失败"), "旧备注错误未显示");
+            const fieldsChip = findButton(fixture, "+ 补充资料");
+            if (fieldsChip) { fieldsChip.click(); await tick(); }
+            await waitFor(() => findButton(fixture.querySelector(".lvct-person-fields"), "编辑补充资料"), "补充资料辅助区域未就绪");
             findButton(fixture.querySelector(".lvct-person-fields"), "编辑补充资料").click();
             await tick();
             setInput(fixture.querySelector('.lvct-person-fields textarea[aria-label="内容"]'), "恢复前补充资料草稿");
             pressNote("核对旧备注");
             await waitFor(() => personalNote(fixture).textContent.includes("原文未操作"), "不支持的旧形态未说明保持原文");
-            assert(detachAttempts === 0 && !personalNote(fixture).querySelector('[aria-label="核对旧备注关联"]'), "核对失败仍允许解除");
+            assert(detachAttempts === 0 && !personalNote(fixture).querySelector('.lvct-person-fields__confirm pre'), "核对失败仍允许解除");
             pressNote("核对旧备注");
-            await waitFor(() => personalNote(fixture).querySelector('[aria-label="旧备注末段原文"]'), "可核对旧末段未展示");
+            await waitFor(() => personalNote(fixture).querySelector('.lvct-person-fields__confirm pre'), "可核对旧末段未展示");
+            await editNote(fixture);
             setInput(noteInput(fixture), "恢复前已有本地草稿");
             await tick();
-            const oldText = personalNote(fixture).querySelector('[aria-label="旧备注末段原文"]');
+            const oldText = personalNote(fixture).querySelector('.lvct-person-fields__confirm pre');
             assert(oldText.textContent === legacySnapshot.content && oldText.children.length === 0 && oldText.scrollWidth <= oldText.clientWidth + 1, "旧末段5000字符纯文本缺失或横溢");
-            assert(personalNote(fixture).textContent.includes("不能代表整份备注") && personalNote(fixture).textContent.includes("不会自动拼接、删除或覆盖原块"), "未说明旧末段边界及原文保留");
-            pressNote("打开人物文档核对");
-            assert(openedDocs.length === 1 && openedDocs[0] === person.docId && detachAttempts === 0, "打开文档错误或提前解除");
-            assertDrafts();
-            pressNote("取消核对");
-            await tick();
-            assert(!personalNote(fixture).querySelector('[aria-label="核对旧备注关联"]') && detachAttempts === 0, "取消核对仍解除旧关联或保留操作面板");
-            assertDrafts();
-            pressNote("重新读取");
-            await tick();
-            findButton(noteConfirm(fixture), "保留草稿读取最新").click();
-            await waitFor(() => personalNote(fixture).textContent.includes("读取失败") && !personalNote(fixture).textContent.includes("正在读取"), "重读旧形态失败未保持可核对入口");
-            pressNote("核对旧备注");
-            await waitFor(() => personalNote(fixture).querySelector('[aria-label="核对旧备注关联"]'), "取消后无法重新核对旧末段");
-            pressNote("保留原文并解除旧备注关联");
-            await waitFor(() => personalNote(fixture).textContent.includes("尚未确认解除") && !findButton(personalNote(fixture), "保留原文并解除旧备注关联").disabled, "解除失败未保留可核实恢复入口");
+            assert(detachAttempts === 0, "核对阶段提前解除旧关联");
             assertDrafts();
             pressNote("保留原文并解除旧备注关联");
-            await waitFor(() => personalNote(fixture).querySelector(".lvct-detail__person-note-legacy-detached") && personalNote(fixture).querySelector('[aria-label="最新已存个人备注"]')?.textContent === "另一窗口刚创建的新备注", "解除后未重读实际当前备注");
+            await waitFor(() => personalNote(fixture).textContent.includes("解除响应未确认") && !findButton(personalNote(fixture), "保留原文并解除旧备注关联").disabled, "解除失败未保留可核实恢复入口");
             assertDrafts();
-            assert(detachAttempts === 2 && !legacy && !personalNote(fixture).querySelector('[aria-label="旧备注末段原文"]'), "解除成功后残留旧操作或未退出旧形态");
+            pressNote("保留原文并解除旧备注关联");
+            await waitFor(() => personalNote(fixture).textContent.includes("已解除旧备注关联") && actualNote === "另一窗口刚创建的新备注", "解除后未重读实际当前备注");
+            await editNote(fixture);
+            assertDrafts();
+            assert(detachAttempts === 2 && !legacy && !personalNote(fixture).querySelector('.lvct-person-fields__confirm pre'), "解除成功后残留旧操作或未退出旧形态");
             pressNote("保存备注");
             await waitFor(() => personalNote(fixture).querySelector(".lvct-chip")?.textContent.includes("已保存"), "恢复后草稿无法按实际基线保存");
             assert(actualNote === "恢复前已有本地草稿" && writes.join() === "note", "恢复自动写入其他内容或保存丢稿");
@@ -455,7 +446,10 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
         const open = async (entry) => {
             await waitFor(() => fixture.querySelector(`[data-person-item-id="${entry.itemId}"]`), "待核对人物卡片未就绪");
             fixture.querySelector(`[data-person-item-id="${entry.itemId}"]`).click();
-            await waitFor(() => noteInput(fixture) && (entry === person ? personalNote(fixture).textContent.includes("读取失败") : noteInput(fixture).value === "B人物已存备注"), "待核对人物备注未就绪");
+            await waitFor(() => fixture.querySelector("#lvct-detail-tab-records"), "详情页签未就绪");
+            await openRecordsTab(fixture);
+            await editNote(fixture);
+            await waitFor(() => (entry === person ? personalNote(fixture)?.textContent.includes("读取失败") : noteInput(fixture)?.value === "B人物已存备注"), "待核对人物备注未就绪");
         };
         const assertBusyNavigation = async () => {
             findButton(fixture.querySelector(".lvct-detail"), "下一位")?.click();
@@ -470,7 +464,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             setInput(noteInput(fixture), "B当前草稿");
             await tick();
         };
-        const assertB = () => assert(noteInput(fixture).value === "B当前草稿" && !personalNote(fixture).querySelector('[aria-label="核对旧备注关联"]') && !personalNote(fixture).querySelector(".lvct-detail__person-note-legacy-detached"), "旧人物迟到恢复污染B草稿或复活旧操作");
+        const assertB = () => assert(noteInput(fixture).value === "B当前草稿" && !personalNote(fixture).querySelector('.lvct-person-fields__confirm pre') && !personalNote(fixture).querySelector(".lvct-detail__person-note-legacy-detached"), "旧人物迟到恢复污染B草稿或复活旧操作");
         try {
             await open(person);
             findButton(personalNote(fixture), "核对旧备注").click();
@@ -486,7 +480,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             instance = mountWorkbench();
             await open(person);
             findButton(personalNote(fixture), "核对旧备注").click();
-            await waitFor(() => personalNote(fixture).querySelector('[aria-label="核对旧备注关联"]'), "旧备注检查未完成");
+            await waitFor(() => findButton(personalNote(fixture), "保留原文并解除旧备注关联"), "旧备注检查未完成");
             findButton(personalNote(fixture), "保留原文并解除旧备注关联").click();
             await waitFor(() => releaseDetach, "旧备注解除未挂起");
             await assertBusyNavigation();

@@ -1,4 +1,4 @@
-import { mount, unmount } from "svelte";
+import { mount, unmount, tick } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import { projectionFixture } from "./organization-projection-regression.js";
 import { bindPeopleProfileStorage, loadPersonRelationshipLabels, savePersonRelationshipLabels } from "../../../src/services/people-profiles";
@@ -187,6 +187,9 @@ export async function runPeopleProfileRegression({ test, assert, kernel, setting
         try {
             await until(() => fixture.querySelector("tbody")?.textContent.includes("同学"), "表格没有共用称谓投影");
             assert(fixture.querySelector("tbody").textContent.includes("测试单位"), "表格没有单位投影");
+            const drawerToggle = [...fixture.querySelectorAll("button")]
+                .find((node) => node.textContent.trim().startsWith("筛选"));
+            if (drawerToggle) { drawerToggle.click(); await tick(); }
             const moreFilters = [...fixture.querySelectorAll("button")]
                 .find((node) => node.textContent.trim().startsWith("更多筛选"));
             assert(moreFilters, "未找到更多筛选按钮");

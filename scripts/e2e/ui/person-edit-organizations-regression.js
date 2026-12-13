@@ -130,7 +130,7 @@ async function selectOrgs(root, orgs, until, assert, input) {
     await until(() => !searchInput(root), "组织浮层未关闭");
 }
 
-export async function runPersonEditOrganizationRegression({ test, assert, settings, person, fixture, until, button, input }) {
+export async function runPersonEditOrganizationRegression({ test, assert, settings, person, fixture, until, button, input, kernel }) {
     const select = (orgs) => selectOrgs(fixture, orgs, until, assert, input);
     const set = (id, name, value) => setField(card(fixture, id), name, value, assert);
     /* 详情速记与编辑弹窗都可能有「保存」；本文件只操作编辑弹窗底部主按钮。 */
@@ -399,6 +399,20 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
         } finally { await unmount(instance); }
     });
     await test("组织多选编辑工作台：搜索直达名称表单，取消保留全部草稿，同名创建按返回身份自动选中", async () => {
+        kernel.handler = async (route, body) => {
+            if (route === "/api/av/getAttributeViewItemIDsByBoundIDs") {
+                return Object.fromEntries((body?.blockIDs ?? []).map((docId) => [docId, `row-${docId}`]));
+            }
+            if (route === "/api/av/renderAttributeView") {
+                return { view: { columns: [], rows: [{
+                    id: person.itemId, cells: [{ valueType: "block", value: {
+                        type: "block", keyID: "name", block: { id: person.docId, content: person.name },
+                    } }],
+                }] } };
+            }
+            if (route === "/api/query/sql") return [];
+            return null;
+        };
         const state = editorState(settings, person);
         const created = { docId: "20261017000000-wnew001", name: "工作台新建组织" };
         const sameName = { docId: "20261017000000-wnam001", name: created.name };

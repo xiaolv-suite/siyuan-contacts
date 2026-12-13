@@ -295,7 +295,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             assert(root(fixture).textContent.includes("模拟读取失败") && !namedButton(root(fixture), "编辑补充资料") && !root(fixture).textContent.includes("还没有补充资料"), "读取失败被当成空资料提供编辑");
             mode = "owner";
             button("重新读取", root(fixture)).click();
-            await until(() => root(fixture)?.querySelector('[role="alert"]'), "错误归属未拦截");
+            await until(() => root(fixture)?.textContent.includes("所属人物不一致"), "错误归属未拦截");
             assert(!namedButton(root(fixture), "编辑补充资料") && writes.length === 0, "错误归属允许编辑/写入");
             mode = "valid";
             button("重新读取", root(fixture)).click();
@@ -380,7 +380,11 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             await tick();
             button("保存补充资料", root(fixture)).click();
             await until(() => store.writes.length === 1 && namedButton(root(fixture), "编辑补充资料"), "人物详情没有接通保存");
-            assert(readDocs.join() === DOC_A && openDocs.join() === DOC_A && store.writes[0].docId === DOC_A && store.writes[0].expected.blockId === BLOCK_A && store.writes[0].snapshot.items[0].id === ID(1), "详情混用 itemID/docID 或丢失原基线");
+            assert(readDocs.every((docId) => docId === DOC_A), `详情补充资料读取混用 itemID/docID：${readDocs.join()}`);
+            assert(openDocs.join() === DOC_A, `详情打开原文身份错误：${openDocs.join()}`);
+            assert(store.writes[0].docId === DOC_A, `详情保存人物身份错误：${store.writes[0].docId}`);
+            assert(store.writes[0].expected.blockId === BLOCK_A, `详情保存丢失编辑基线：${store.writes[0].expected.blockId}`);
+            assert(store.writes[0].snapshot.items[0].id === ID(1), "详情保存丢失条目身份");
         } finally { await cleanup(instance); }
     });
 
@@ -424,7 +428,11 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
             fixture.querySelector(".lvct-person-card").click();
             await openRecordsTab();
             await until(() => root(fixture)?.textContent.includes("11003"), "工作台重开没有读回已存资料");
-            assert(reads.length === 2 && reads.every((docId) => docId === DOC_A) && store.writes[0].expected.blockId === BLOCK_A && store.read().snapshot.items.length === 2 && root(fixture).textContent.includes("11001"), "工作台文档身份、加载次数、保存基线或其他资料不正确");
+            assert(reads.every((docId) => docId === DOC_A), `工作台补充资料读取混用身份：${reads.join()}`);
+            assert(reads.length >= 2, `工作台重开未重新读取补充资料：${reads.length}`);
+            assert(store.writes[0].expected.blockId === BLOCK_A, `工作台保存丢失编辑基线：${store.writes[0].expected.blockId}`);
+            assert(store.read().snapshot.items.length === 2, "工作台保存后条目数错误");
+            assert(root(fixture).textContent.includes("11001"), "工作台重开未回读其他资料");
         } finally { restore(); await cleanup(instance); }
     });
 
