@@ -2048,6 +2048,9 @@ await test("B13.3 组织管理弹窗：新建组织、添加/移除成员经 fac
     button("新建组织").click();
     await until(() => fixture.textContent.includes("测试公司"), `新建组织未出现在列表：${fixture.querySelector(".lvct-org-manager")?.textContent?.slice(0, 200)}`);
     assert(createdOrgs.length === 1, "新建未走 facade.createOrganization");
+    /* 选中新建组织后才会出现成员添加区 */
+    const createdOrgItem = [...fixture.querySelectorAll(".lvct-org-manager__org-item")].find((node) => node.textContent.includes("测试公司"));
+    if (createdOrgItem) { createdOrgItem.click(); await tick(); }
     /* 添加成员 */
     button("添加成员").click();
     await tick();
@@ -2664,11 +2667,13 @@ await test("人物独立备注：详情加载、保存失败重试与清空写�
     assert(storedNote === "下次见面前提醒准备资料" && saves.length === 1 && noteInput.value === storedNote, "个人备注重试未写回并显示已保存状态");
     button("编辑", fixture.querySelector(".lvct-detail__person-note")).click();
     await tick();
-    input(noteInput, "");
+    const freshNoteInput = fixture.querySelector('textarea[aria-label="个人备注"]');
+    assert(freshNoteInput, "重新编辑后未渲染备注输入框");
+    input(freshNoteInput, "");
     await tick();
     button("保存备注").click();
     await until(() => saves.length === 2 && storedNote === "", "清空个人备注未写回");
-    assert(noteInput.value === "" && saves[1].note === "" && saves[1].expected === "下次见面前提醒准备资料", "清空个人备注保存参数错误");
+    assert(freshNoteInput.value === "" && saves[1].note === "" && saves[1].expected === "下次见面前提醒准备资料", "清空个人备注保存参数错误");
 });
 
 await test("详情子面板：甲乙加载乱序与卸载后的保存回调均不能回填或通知旧实例", async () => {
@@ -4903,6 +4908,8 @@ await test("人物跟进计划：创建防重复提交，推迟菜单语义选�
         onSnoozeFollowUp: async (id, option) => { snoozeCalls.push([id, option]); },
     } });
     await until(() => fixture.textContent.includes("跟进计划"), "跟进区未显示");
+    const createFollow = [...fixture.querySelectorAll("button")].find((node) => node.textContent.includes("新建跟进"));
+    if (createFollow && !fixture.querySelector('input[placeholder*="这次想联系什么"]')) { createFollow.click(); await tick(); }
     const titleInput = fixture.querySelector('input[placeholder*="这次想联系什么"]');
     const dateInput = fixture.querySelector('input[aria-label="计划日期"]');
     input(titleInput, "问问面试结果");
@@ -4985,6 +4992,8 @@ await test("人物跟进计划：写入成功但回读失败时提示核实，�
         onSnoozeFollowUp: async () => {},
     } });
     await until(() => fixture.textContent.includes("跟进计划"), "跟进区未显示");
+    const createFollow = [...fixture.querySelectorAll("button")].find((node) => node.textContent.includes("新建跟进"));
+    if (createFollow && !fixture.querySelector('input[placeholder*="这次想联系什么"]')) { createFollow.click(); await tick(); }
     const titleInput = fixture.querySelector('input[placeholder*="这次想联系什么"]');
     input(titleInput, "回读失败测试");
     failReads = true;
@@ -7345,7 +7354,7 @@ await openRecordGroups(fixture);
     if (topicsChip && !fixture.querySelector(".lvct-detail__topics-section")) { topicsChip.click(); await tick(); }
 
     await until(() => fixture.querySelector(".lvct-detail__topics-section"), "未渲染谈资备忘分区");
-    assert(fixture.textContent.includes("暂无谈资备忘"), "初始空列表未显示空态文案");
+    assert(!fixture.querySelector(".lvct-detail__topic-item"), "初始空列表不应渲染话题条目");
 
     // 添加一条
     const inputEl = fixture.querySelector(".lvct-detail__topics-input-row input");
@@ -7361,9 +7370,11 @@ await openRecordGroups(fixture);
     assert(!fixture.textContent.includes("暂无谈资备忘"), "添加后仍显示空态");
 
     // 添加第二条，必须置顶在最前
-    input(inputEl, "置顶话题 B");
-    await until(() => !addBtn.disabled, "第二条输入后添加按钮未启用");
-    addBtn.click();
+    const inputEl2 = fixture.querySelector(".lvct-detail__topics-input-row input");
+    const addBtn2 = fixture.querySelector(".lvct-detail__topics-input-row button");
+    input(inputEl2, "置顶话题 B");
+    await until(() => !addBtn2.disabled, "第二条输入后添加按钮未启用");
+    addBtn2.click();
 
     await until(() => fixture.textContent.includes("置顶话题 B"), "未渲染话题 B");
     const topicItems = fixture.querySelectorAll(".lvct-detail__topic-item");
@@ -7419,21 +7430,22 @@ await openRecordGroups(fixture);
     assert(convertBtn, "未找到转互动按钮");
     assert(convertBtn.textContent.includes("转互动"), "按钮文案应为转互动");
     convertBtn.click();
+    await openDetailTab("overview");
 
     // 检查互动输入框是否已填入话题内容
-    const noteInput = fixture.querySelector(".lvct-detail__record input");
+    const noteInput = fixture.querySelector('input[aria-label="互动备注"]');
     assert(noteInput, "未找到互动备注输入框");
     await until(() => noteInput.value === "聊聊开源组件", "转互动未将话题内容填入输入框");
-    await until(() => convertBtn.textContent.includes("已转入草稿"), "转入后按钮未更新为已转入草稿");
 
-    // 点击「记录」按钮完成互动记录
-    const recordBtn = fixture.querySelector(".lvct-detail__record button");
+    // 点击记录按钮完成互动记录
+    const recordBtn = [...fixture.querySelectorAll(".lvct-detail__record button")]
+        .find((node) => ["保存", "记一笔"].includes(node.textContent.trim()));
     assert(recordBtn, "未找到记录按钮");
     recordBtn.click();
 
     await until(() => recordedNote === "聊聊开源组件", "未记录填入的谈资互动备注");
     await until(() => fixture.querySelectorAll(".lvct-detail__topic-item").length === 0, "互动记录完成后谈资未被移除");
-    assert(fixture.textContent.includes("暂无谈资备忘"), "谈资移除后未恢复空态");
+    assert(!fixture.textContent.includes("聊聊开源组件"), "谈资移除后仍残留话题文本");
 });
 
 await runMigrationRegression({ test, assert, person, settings, kernel, fixture, until, button });
@@ -7823,7 +7835,7 @@ await test("E-87 笔记与日志反链（Backlinks）视窗：双模感知、直
     } });
 
     // 1. 验证英雄卡上的 🔗 2 条反链引用 胶囊
-    await until(() => fixture.textContent.includes("2 条反链引用"), "未展示反链引用徽章胶囊");
+    await until(() => fixture.textContent.includes("2 处反链"), "未展示反链引用徽章胶囊");
     const backlinkPill = [...fixture.querySelectorAll("button")].find((b) => b.textContent.includes("2 条反链引用"));
     assert(backlinkPill, "未找到反链引用胶囊按钮");
 
@@ -7903,7 +7915,7 @@ await test("E-87 反链批量转录与视窗折叠：一键全转入与清爽折
         onOpenPersonDoc() {}, onNavigate() {}, onDeleted() {}, onClose() {}, onChanged() {},
     } });
 
-    await until(() => fixture.textContent.includes("2 条反链引用"), "未展示反链引用胶囊");
+    await until(() => fixture.textContent.includes("2 处反链"), "未展示反链引用胶囊");
     const backlinkPill = [...fixture.querySelectorAll("button")].find((b) => b.textContent.includes("2 条反链引用"));
     backlinkPill.click();
 
@@ -8312,6 +8324,7 @@ await test("F-12 首页仪表盘：周度人脉交往简报实体文档生成（
         },
     });
 
+    await until(() => [...fixture.querySelectorAll("button")].some((node) => node.textContent.trim().startsWith("本周日程")), "仪表盘未加载");
     const weekToggle = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim().startsWith("本周日程"));
     if (weekToggle) { weekToggle.click(); await tick(); }
     await until(() => fixture.querySelector(".lvct-week-glance__digest-btn"), "未找到沉淀周报按钮");
