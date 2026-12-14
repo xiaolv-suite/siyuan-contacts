@@ -35,6 +35,11 @@ import type { ViewPreferences } from "../domain/preferences";
         OneDocMigrationResult,
         OneDocMigrationRollbackResult,
     } from "../domain/one-doc-migration";
+    import {
+        previewOneDocMigration,
+        executeOneDocMigration,
+        rollbackOneDocMigration,
+    } from "../services/one-doc-migration";
 import { isSemanticallyMatchingColumn, fieldSpec } from "../domain/fields.ts";
 import { toLocalDateKey } from "../domain/date-key.ts";
 import { lvEcosystem, lvSnapshotVault, getLvEcosystemToggles } from "../libs/lv-notice-kit";
@@ -1149,12 +1154,12 @@ const interactionWriteOptions = [
     let oneDocProgress = $state("");
 
     async function runPreviewOneDocMigration() {
-        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy || !facade.previewOneDocMigration) return;
+        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy) return;
         oneDocPreviewBusy = true;
         oneDocMessage = "";
         oneDocRollbackResult = null;
         try {
-            const preview = await facade.previewOneDocMigration();
+            const preview = await previewOneDocMigration(facade as any, settings);
             if (!selfAlive) return;
             oneDocPreview = preview;
             oneDocMessage = preview.pendingCount > 0
@@ -1168,13 +1173,13 @@ const interactionWriteOptions = [
     }
 
     async function runExecuteOneDocMigration() {
-        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy || !facade.executeOneDocMigration) return;
+        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy) return;
         oneDocMigrating = true;
         oneDocMessage = "";
         oneDocProgress = "";
         oneDocRollbackResult = null;
         try {
-            const res = await facade.executeOneDocMigration({
+            const res = await executeOneDocMigration(facade as any, settings, {
                 onProgress: (cur, total) => {
                     if (selfAlive) oneDocProgress = `正在迁移 ${cur} / ${total}…`;
                 },
@@ -1184,9 +1189,8 @@ const interactionWriteOptions = [
             oneDocMessage = res.failed === 0
                 ? `迁移完成：已迁入 ${res.migrated} 篇，跳过已同步 ${res.skipped} 篇（已自动生成 30 天安全备份）`
                 : `迁移部分完成：成功 ${res.migrated} 篇，跳过 ${res.skipped} 篇，未完成 ${res.failed} 篇（原 JSON 数据均已完整保留，可重试）`;
-            if (facade.previewOneDocMigration) {
-                oneDocPreview = await facade.previewOneDocMigration().catch(() => oneDocPreview);
-            }
+            oneDocPreview = await previewOneDocMigration(facade as any, settings).catch(() => oneDocPreview);
+            emitDataChanged({ topics: ["people", "all"] }, (facade as any).lifecycleToken);
             onInteractionsUpdated();
         } catch (error) {
             if (selfAlive) oneDocMessage = requestErrorMessage(error);
@@ -1199,7 +1203,7 @@ const interactionWriteOptions = [
     }
 
     async function runRollbackOneDocMigration() {
-        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy || !facade.rollbackOneDocMigration) return;
+        if (oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy) return;
         const ok = await confirmDialog({
             title: "回滚一人一档迁移",
             message: "将从 30 天备份包恢复迁移前地区属性与迁移新增区块；若您迁移后手工修改过思源正文，将保留您的正文内容并仅剥离迁移标记。确认继续？",
@@ -1211,13 +1215,12 @@ const interactionWriteOptions = [
         oneDocRollbackBusy = true;
         oneDocMessage = "";
         try {
-            const res = await facade.rollbackOneDocMigration();
+            const res = await rollbackOneDocMigration(facade as any, settings);
             if (!selfAlive) return;
             oneDocRollbackResult = res;
-            oneDocMessage = `已回滚 ${res.restoredCount} 篇人物设置、移除 ${res.removedBlocksCount} 个迁移块${res.userModifiedPreserved.length > 0 ? `；保留用户手工修改正文 ${res.userModifiedPreserved.length} 处` : ""}`;
-            if (facade.previewOneDocMigration) {
-                oneDocPreview = await facade.previewOneDocMigration().catch(() => null);
-            }
+            oneDocMessage = `已回滚 ${res.restoredCount} 篇人物设置、移除 ${res.removedBlocksCount} 个迁移块${res.restoredJsonRecords > 0 ? `、补回 ${res.restoredJsonRecords} 条旧 JSON 记录` : ""}${res.restoredSectionHashes > 0 ? `、还原 ${res.restoredSectionHashes} 项手写保护指纹` : ""}${res.userModifiedPreserved.length > 0 ? `；保留用户手工修改正文 ${res.userModifiedPreserved.length} 处` : ""}`;
+            oneDocPreview = await previewOneDocMigration(facade as any, settings).catch(() => null);
+            emitDataChanged({ topics: ["people", "all"] }, (facade as any).lifecycleToken);
             onInteractionsUpdated();
         } catch (error) {
             if (selfAlive) oneDocMessage = requestErrorMessage(error);
@@ -2123,7 +2126,6 @@ const interactionWriteOptions = [
                     </div>
                     <StatusNotice message={followUpsExportMessage} onDismiss={() => (followUpsExportMessage = "")} actionLabel="再次导出" onAction={runExportFollowUps} />
 
-                    {#if facade.previewOneDocMigration && facade.executeOneDocMigration}
                     <div class="lvct-settings__row" data-testid="one-doc-migration-panel">
                         <div>
                             <b>老数据一键迁入「一人一档」</b>
@@ -2136,7 +2138,7 @@ const interactionWriteOptions = [
                             <button type="button" class="b3-button b3-button--primary" onclick={runExecuteOneDocMigration} disabled={oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy}>
                                 {oneDocMigrating ? (oneDocProgress || "迁移中…") : "一键迁入一人一档"}
                             </button>
-                            {#if facade.rollbackOneDocMigration && oneDocPreview?.hasValidBackup}
+                            {#if oneDocPreview?.hasValidBackup}
                                 <button type="button" class="b3-button b3-button--cancel" onclick={runRollbackOneDocMigration} disabled={oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy}>
                                     {oneDocRollbackBusy ? "回滚中…" : "30 天备份回滚"}
                                 </button>
@@ -2217,7 +2219,6 @@ const interactionWriteOptions = [
                                 <li>{c.name}（{c.attr}）：{c.reason}</li>
                             {/each}
                         </ul>
-                    {/if}
                     {/if}
 
                     <div class="lvct-settings__row">

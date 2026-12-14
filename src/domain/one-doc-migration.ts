@@ -80,8 +80,12 @@ export interface PersonLegacyBackupSnapshot {
     name: string;
     /** 迁移前的 custom-lv-locations 原值（空串代表原不存在） */
     previousLocationsAttr: string;
+    /** 迁移前旧版 custom-lvct-locations 原值（G3 老库兼容；空串代表原不存在） */
+    previousLegacyLocationsAttr?: string;
     /** 迁移前已有受控区块标记属性名列表（回滚时保留原本就已存在的块，仅撤销本次迁移新增块） */
     existingSectionAttrs: string[];
+    /** 迁移前 R5 托管区块指纹快照（attr -> sha256），用于回滚还原被跨端丢失的 managed-section-hashes */
+    existingSectionHashes?: Record<string, string>;
 }
 
 export interface OneDocMigrationBackupPayload {
@@ -183,6 +187,10 @@ export interface OneDocMigrationRollbackResult {
     restoredCount: number;
     removedBlocksCount: number;
     userModifiedPreserved: Array<{ docId: string; name: string; attr: string; reason: string }>;
+    /** 从 30 天快照补回缺失的旧 JSON 记录数（只补缺失，不覆盖当前事实） */
+    restoredJsonRecords: number;
+    /** 从 30 天快照补回缺失的 R5 托管区块指纹数（只补缺失） */
+    restoredSectionHashes: number;
 }
 
 export function deterministicLegacyId(docId: string, kind: string, payload: string): string {

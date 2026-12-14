@@ -106,3 +106,24 @@ export async function clearManagedSectionHash(
         await saveJsonVerified(plugin, SECTION_HASHES_STORAGE_KEY, store);
     });
 }
+
+/**
+ * 30 天回滚：把迁移前的托管区块指纹补回本机。
+ * 只补缺失键，绝不覆盖本机已有指纹（避免把迁移后的真实手改误标为托管内容）。
+ */
+export async function restoreManagedSectionHashes(
+    plugin: Plugin | undefined,
+    docId: string,
+    hashes: Record<string, string>,
+): Promise<number> {
+    if (!plugin || typeof (plugin as any).loadData !== "function" || typeof (plugin as any).saveData !== "function") {
+        return 0;
+    }
+    const incoming: Record<string, string> = {};
+    for (const [attrName, hash] of Object.entries(hashes)) {
+        if (!/^custom-[a-z0-9-]+$/.test(attrName) || !/^[0-9a-f]{64}$/i.test(hash)) continue;
+        incoming[sectionHashKey(docId, attrName)] = hash;
+    }
+    if (Object.keys(incoming).length === 0) return 0;
+    return mergeManagedSectionHashes(plugin, { schemaVersion: 1, hashes: incoming });
+}
