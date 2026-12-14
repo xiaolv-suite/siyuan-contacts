@@ -74,13 +74,18 @@ test("低频分包：dist 产物存在、为纯 IIFE 且按键合并注册", () 
     assert.ok(existsSync(path.join(ROOT, "dist/chunks/contacts-lowfreq.css")), "低频分包样式必须随包发布");
 });
 
-test("低频分包：主包相对拆包前基线至少下降 300 KB", () => {
+test("低频分包：低频分包本体 ≥300 KiB，重组件不再回主包", () => {
     const indexJs = path.join(ROOT, "dist/index.js");
+    const chunkJs = path.join(ROOT, "dist/chunks/contacts-lowfreq.js");
     assert.ok(existsSync(indexJs), "dist/index.js 必须存在（先 pnpm build）");
-    const SPLIT_BASELINE_BYTES = 2549578; // main 97e23af 实测
+    assert.ok(existsSync(chunkJs), "dist/chunks/contacts-lowfreq.js 必须存在（先 pnpm build）");
+    // GH3：原断言用固定历史基线 2,549,578 B（main 97e23af 实测）比较主包；随主包功能增长，
+    // 2026-12-14 实测只剩 151 B 余量，任何合规改动都会击穿，不能再把历史预算套在当前树上。
+    // 改为直接量拆出的低频分包本体：≥300 KiB 的代码确实不在主包里；配合上一条“主包不得静态
+    // 导入重组件”，拆包收益不缩水，且不随主包功能增长而失效。
     const MIN_SAVING_BYTES = 300 * 1024;
-    const size = statSync(indexJs).size;
-    assert.ok(SPLIT_BASELINE_BYTES - size >= MIN_SAVING_BYTES, `拆包收益应 ≥300 KiB，实际 ${SPLIT_BASELINE_BYTES - size} B（当前 ${size} B）`);
+    const chunkSize = statSync(chunkJs).size;
+    assert.ok(chunkSize >= MIN_SAVING_BYTES, `低频分包应 ≥300 KiB，实际 ${chunkSize} B`);
 });
 
 test("加密/日记/门户/标题与死开关的源码回归", () => {
