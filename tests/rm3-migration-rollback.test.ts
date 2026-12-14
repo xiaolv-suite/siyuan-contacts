@@ -384,7 +384,7 @@ const GENERATIONS: Generation[] = [
         },
     },
     {
-        gen: "G6 现行 2026.12.17（R5 哈希 + 现有区块）",
+        gen: "G6 现行 2026.12.18（R5 哈希 + 现有区块）",
         kernel(kernel) {
             kernel.people = [{ docId: DOC, itemId: "item-1", name: "G6 老友" }];
             const locations = serializeLocations({ resident: { kind: "resident", provinceName: "上海市", cityName: "上海市" } });

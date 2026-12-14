@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.17** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.17) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.18** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.18) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
+## 🚀 What's New in v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
+
+> Builds on 2026.12.17 and closes out large-library retest, write admission, migration snapshot/rollback, organization sync, test wiring, media resources and missing-asset notices. LP5 remains blocked and is not part of this release.
+
+- **RM1 large-library retest**: a new isolated 8.7 MB / 26,103-block UI retest script covers desktop and 390×844 mobile organization edits, handwritten-section preservation, unknown-fingerprint zero-overwrite, bounded retries, restart persistence and 180s idle zero-write.
+- **RM2 write admission**: the API boundary is fail-closed and verifies target notebook and block ownership before every write; 3.9 encrypted notebooks are rejected, missing/duplicate/timed-out listings fail closed, 3.8 stays compatible, and a real 3.9-kernel six-state zero-write E2E passes.
+- **RM3 migration and rollback**: snapshots include legacy locations and managed-section fingerprints; rollback restores missing JSON and fingerprints with idempotent cleanup; JSON business keys keep current state; migration/rollback UI moves into the low-frequency chunk.
+- **RM4 organization sync**: member writes share a lock with unified projections; social preferences use single/person tombstones and both merge orders so deletions do not revive; notifications carry complete affected document IDs (five recorded edge follow-ups remain for later).
+- **RM5 test wiring**: default tests explicitly cover 72 ecosystem reliability cases and CI/release run them as blocking steps; mobile UI becomes a blocking gate with desktop/mobile fixed samples at 530/530.
+- **RM6 media resources**: new avatars/business cards/org logos upload to `assets/…` and are read back before switching, with rollback on failure; legacy Base64 stays compatible; loose IAL parsing fixes escaped-character save/clear failures; migration restore surfaces missing assets (real-host upload/leading-slash limits are documented in `docs/DATA-CONTRACT.md`).
+- **GH3/GH5 and base**: capability negotiation prevents duplicate registration of the retired Raikiri surface; CI/release share Noto CJK font evidence and fix font-metric false positives; lv-kit and LP3 back/dialog/focus fixes are synced. The 390px graph 6px horizontal overflow remains a follow-up.
+
+## 🚀 Previous Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
 
 > This is the unified 8-plugin stable release with a feature freeze: it adds the Wave 1b EN-wire wiring (health probes, pre-migration snapshots, encryption banner), the OPT-11a mobile interaction polish and OPT-11b i18n compatibility, and restores the desktop UI regression gate at 528/528.
 

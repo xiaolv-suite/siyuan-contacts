@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## v2026.12.18 - 2026-12-15
+
+### 生态 2026.12.18 · 人脉数据安全收尾：RM1–RM6、GH3/GH5 与 lv-kit 同步
+> 承接 `v2026.12.17`。本版补齐 RM1–RM6 的数据安全/迁移/媒体资源与测试接线，完成 GH3 能力协商与 GH5 字体布局稳定性，并同步 lv-kit；LP5（块助手/低频工作台拆包）仍 blocked，不在本版。
+
+- **RM1 大库复测**：新增 `scripts/e2e/rm1-large-ui-retest.mjs`，在隔离 3.9 内核 + 8.7 MB 合成库（26,103 块、37 人/7 组织）上复核桌面与 390×844 移动端连续改组织、手写段保留、未知指纹冲突零覆盖、重复受控块清理、连续失败最多额外重试 2 次、重启续存与静置 180 秒零后台写（12/12 通过）；产品代码不变。
+- **RM2 写前准入**：在 API 边界统一 fail-closed 写入准入，建文/日记/改名/移动/内容块/块属性/AV 绑定与关系事务先核实目标笔记本与块归属；3.9 加密本（Locked/Unlocked）一律拒绝，清单缺失/重复/超时/异常均拒绝，3.8 保留兼容放行，未登记写路由默认拒绝；新建块索引滞后以 `flushTransaction` 栅栏做有界重试；真实 3.9 内核 + 插件 UI 六态零写 E2E 通过。
+- **RM3 迁移快照与回滚**：迁移哈希与 R5 统一 `normalizeLuteComparableMarkdown` 口径；30 天快照补齐旧版 `custom-lvct-locations` 与既有托管区块指纹；回滚补回缺失旧 JSON（现状优先、只补缺失）与 R5 指纹，精确清理中断残留指纹，已回滚状态重复执行零写入零删除；JSON 业务键（称谓、暂缓、别名）现状优先，缺失/非数组全局字段回落 base 防止落盘丢字段；迁移/回滚 UI 移入低频分包并补桌面 UI 回归。
+- **RM4 组织与同步**：组织成员写入共用 `org-member-writes` 锁并统一投影；社交偏好支持单项/整人墓碑与双端两种合并顺序（B→A、A→B），删除不复活；迁移包/通知携带完整受影响文档 ID。已记账 5 条边界后续（偏好回滚 `deletedAllField`、`purgePersonSocialPreferences` 无调用、`tombstonesAdded` 恒 0、`affectedDocIds` 多报、畸形 docId 丢整条通知）未在本版修改，留后续单修。
+- **RM5 测试与发布接线**：`pnpm test` 拆为 `test:unit` + `test:ecosystem:reliability`，显式覆盖 72 项 `.cjs` 生态可靠性用例并输出实际执行数；CI/release 将 `.cjs` 设为独立阻塞 step，移动 UI 去掉 `continue-on-error` 与桌面同为阻塞门禁，固定样本达到 530/530；新增 `tests/ci-release-wiring.test.mjs` 锁定接线。
+- **RM6 媒体资源化与迁移提示**：联系人头像、名片与组织 Logo 新图片经 `/api/asset/upload` 写入工作区 `assets/…` 并逐字节回读一致后才切换引用，写后回读不一致回滚旧图，回滚失败如实报错；存量 Base64 外链/内嵌与旧数据兼容读取、不批量迁移；读/写路径共用 IAL 宽松兜底，转义引号/换行不再阻断保存/清空；迁移包保持纯 JSON，恢复时检查 `assets/…` 存在性并把缺失项写入 `missingAssets` 在设置页可见提示；数据层基准 IAL 29.56 MB→89.76 KB、组织资料 8.39 MB→2.79 KB（非 Electron 首屏）。已知限制见 `docs/DATA-CONTRACT.md`：真机 `/api/asset/upload`、`GET /assets/…`、`flushTransaction`、IAL 转义未验；原生资源选择器返回前导斜杠 `/assets/…` 会被拒；sidecar 须由实际发行 zip 生成。
+- **GH3 能力协商**：通过共享 kits 的 `registerRaikiriModuleSafely` / `hasCapability` / `homeModule.retired` 先协商雷切能力，退役工作台表面不再重复注册；补能力协商与重复注册回归测试。
+- **GH5 字体与移动布局**：CI 与发版显式安装 Noto CJK 并运行 `scripts/e2e/gh5-font-evidence.cjs` 采集中文字体命中与 390×844 截图；文档导航夹具固定入口条几何，消除字体度量导致的滚动误报。
+- **生态底座与 kit 同步**：同步 lv-kit 2026-12-14（含 Doctor 凭据整段脱敏、`lv-safe-mode` 测试桩）与 LP3 Android 返回、对话框可见性/命名空间、ba-store 焦点修复；保留设置页 3.8 兼容模式限制提示。
+- **已知边界**：390px 图谱数据源切换 `.lvct-graph-mode` 的 6px 横向滚动为已披露欠账（修复点 `box-sizing:border-box`，本轮未改产品代码）；RM4 五条记账项见上；LP5 不在本版。全量 `pnpm test`（unit 1666 + ecosystem 72）、`pnpm check`、`pnpm build`、`pnpm check:release`、`pnpm check:bundle` 通过；主包 gzip 673,874 B / 棘轮 700,486 B（余 26,612 B）。
+
 ## v2026.12.17 - 2026-12-17
 
 ### 生态 2026.12.17 · 稳定版：EN-wire、OPT-11a 交互精修与 OPT-11b i18n 兼容

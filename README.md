@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.17** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.18** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.17 · 生态稳定版：EN-wire、交互精修与 i18n 兼容）
+## 🚀 本次更新要点（v2026.12.18 · 数据安全收尾：RM1–RM6、GH3/GH5 与底座同步）
+
+> 本版承接 2026.12.17，补齐人脉大库复测、写前准入、迁移快照与回滚、组织同步、测试接线、媒体资源化与迁移缺失资源提示；LP5 仍 blocked，不在本版。
+
+- **RM1 大库复测**：新增 8.7 MB / 26,103 块隔离大库 UI 复测脚本，覆盖桌面与 390×844 移动、连续改组织、手写段保留、未知指纹零覆盖、有界重试、重启续存与静置 180 秒零写。
+- **RM2 写前准入**：API 边界统一 fail-closed，写前核实目标笔记本与块归属；3.9 加密本一律拒绝，失败/超时/清单异常均拒绝，3.8 兼容放行；真实 3.9 内核六态零写 E2E 通过。
+- **RM3 迁移与回滚**：快照补齐旧位置/托管区块指纹，回滚恢复缺失 JSON 与指纹并幂等清理残留；JSON 业务键现状优先；迁移/回滚 UI 移入低频分包。
+- **RM4 组织同步**：成员写入共用锁与投影统一；社交偏好单项/整人墓碑与双端两种合并顺序，删除不复活；通知携带完整受影响文档 ID（5 条边界记账后续未在本版修改）。
+- **RM5 测试接线**：默认测试显式覆盖 72 项生态可靠性用例，CI/release 均阻塞；移动 UI 转阻塞门禁，桌面/移动固定样本 530/530。
+- **RM6 媒体资源化**：新头像/名片/Logo 写入 `assets/…` 并回读核实，失败回滚；存量 Base64 兼容；IAL 宽松兜底修复转义字符阻断；迁移恢复对缺失资源给出可见提示（真机上传/前导斜杠等已知限制见 `docs/DATA-CONTRACT.md`）。
+- **GH3/GH5 与底座**：雷切退役表面先协商能力不重复注册；CI/发版统一 Noto CJK 字体证据并修复字体度量误报；同步 lv-kit 与 LP3 返回/对话框/焦点修复。390px 图谱 6px 横向滚动留后续。
+
+## 🚀 上一版要点（v2026.12.17 · 生态稳定版：EN-wire、交互精修与 i18n 兼容）
 
 > 本版为 8 仓统一稳定版，功能冻结：补齐生态 EN-wire（体检探针、修复前快照、加密横幅），完成 OPT-11a 移动交互精修与 OPT-11b i18n 兼容；桌面 UI 回归恢复 528/528。
 
