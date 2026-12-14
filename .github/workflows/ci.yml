@@ -48,10 +48,14 @@ jobs:
       - name: Bundle size gate (index.js gzip budget + 2% ratchet)
         run: pnpm run check:bundle
 
-      - name: Unit tests
-        run: pnpm test
+      - name: Unit tests (ts/mjs)
+        run: pnpm test:unit
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
+      # 生态可靠性 72 项以独立 .cjs 文件维护；显式 step 让其计数与失败在 CI 日志中可查。
+      - name: Ecosystem reliability tests (.cjs, blocking)
+        run: pnpm test:ecosystem:reliability
 
       - name: Release gate
         run: node scripts/check-release.mjs
@@ -66,10 +70,9 @@ jobs:
             package.zip
             package.zip.sha256
 
-  # 阻塞门禁：桌面 scripts/e2e/ui harness 528/528 全绿（OPT-07b 桌面收口），失败即红。
-  # 移动端 4 条设计口径（524/528）独立 step 记录，continue-on-error 不拖垮 job。
+  # 阻塞门禁：桌面与移动 scripts/e2e/ui harness 固定样本均为 529/529，任一失败即红。
   ui-regression:
-    name: Desktop UI regression (blocking) + mobile (non-blocking)
+    name: Desktop + mobile UI regression (blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -96,10 +99,9 @@ jobs:
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
 
-      # 桌面步骤红了也要跑移动端，保持「设计口径欠账」可观测；失败不拖垮 job。
-      - name: Mobile viewport UI regression (non-blocking)
+      # 桌面步骤红了也要跑移动端；两端都不再允许失败，任一失败即红。
+      - name: Mobile viewport UI regression (blocking)
         if: always()
-        continue-on-error: true
         run: pnpm test:ui:mobile
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}

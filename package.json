@@ -12,7 +12,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "test:ecosystem:reliability": "node --test tests/ecosystem-reliability.test.cjs",
+    "test:ecosystem:reliability": "node scripts/run-ecosystem-tests.mjs",
     "dev": "run-s dev:chunk:graph dev:chunk:map dev:chunk:lowfreq dev:shell",
     "dev:chunk:graph": "cross-env NODE_ENV=development VITE_CHUNK=relation-graph vite build",
     "dev:chunk:map": "cross-env NODE_ENV=development VITE_CHUNK=offline-map vite build",
@@ -33,7 +33,8 @@
     "make-link": "node scripts/make_dev_link.js",
     "make-install": "pnpm run build && node --no-warnings ./scripts/make_install.js",
     "update-version": "node --no-warnings ./scripts/update_version.js",
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.ts\" \"tests/**/*.test.mjs\"",
+    "test": "run-s test:unit test:ecosystem:reliability",
+    "test:unit": "node --test --test-concurrency=1 \"tests/**/*.test.ts\" \"tests/**/*.test.mjs\"",
     "check:release": "node scripts/check-release.mjs",
     "audit:tokens": "node scripts/audit-design-tokens.mjs",
     "test:ui": "node scripts/e2e/ui-smoke.mjs",

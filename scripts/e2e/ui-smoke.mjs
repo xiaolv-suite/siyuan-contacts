@@ -11,6 +11,7 @@ import { hostBaselinePlugin } from "./host-baseline.mjs";
 import { readBrowserDebuggingPort, removeIsolatedBrowserProfile, stopIsolatedBrowser } from "./browser-cleanup.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
+const UI_TIMEOUT_MS = Number(process.env.LVCT_UI_TIMEOUT_MS) || 900000;
 const browserPath = [
     process.env.LVCT_TEST_BROWSER,
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -246,8 +247,8 @@ await new Promise((r) => setTimeout(r, 300));
                     console.log("--- 浏览器 console 尾部 ---");
                     console.log(browserConsole.slice(-40).join(String.fromCharCode(10)));
                 } catch { console.log("--- 回归超时（页面状态不可读）"); }
-                reject(new Error("浏览器回归 900 秒超时"));
-            }, 900000);
+                reject(new Error(`浏览器回归 ${Math.round(UI_TIMEOUT_MS / 1000)} 秒超时`));
+            }, UI_TIMEOUT_MS);
         }),
         new Promise((_, reject) => browser.once("error", reject)),
     ]);
@@ -281,7 +282,7 @@ await new Promise((r) => setTimeout(r, 300));
 }
 }
 
-async function runWithConflictRetry(maxAttempts = 3) {
+async function runWithConflictRetry(maxAttempts = Number(process.env.LVCT_UI_RETRY_ATTEMPTS) || 3) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
             await runSmokeOnce();
