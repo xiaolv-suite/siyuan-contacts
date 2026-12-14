@@ -162,7 +162,11 @@ export async function runMigrationRegression({ test, assert, person, settings, k
         state.store.delete(ORG_MEMBERSHIP_STORAGE_KEY);
         const restored = await importMigrationBundle(state.plugin, exported);
         assert(restored.failed.length === 0 && restored.issues.length === 0, "归档组织恢复被拒绝");
-        assert(JSON.stringify(await loadOrgMembershipStore(state.plugin)) === source && state.archived && state.documentWrites.length === 0, "成员历史丢失、自动解档或写文档");
+        assert(JSON.stringify(await loadOrgMembershipStore(state.plugin)) === source && state.archived, "成员历史丢失或自动解档");
+        assert(state.documentWrites.length > 0 && state.documentWrites.every((write) => write.docId === state.orgDocId || write.docId === state.personDocId),
+            "成员恢复未刷新受影响文档或写入了无关文档");
+        const dossier = [...state.sections.entries()].find(([key]) => key.endsWith(`/custom-lvct-org-dossier`));
+        assert(dossier && dossier[1].markdown.includes(state.personDocId), "成员恢复后组织名录未刷新");
         const writes = state.jsonWrites.length;
         await importMigrationBundle(state.plugin, bundle({ orgMemberships: JSON.parse(source) }));
         assert(state.jsonWrites.length === writes, "重复成员恢复写入");

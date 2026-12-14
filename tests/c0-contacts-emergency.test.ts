@@ -201,7 +201,8 @@ test("C0-3/4 多键注释归一与组织投影判等复用 Lute 规范化", () =
 
 test("C0-5 managed-section-hashes 纳入迁移包与跨机快照", () => {
     const bundle = readFileSync(join(SRC, "services", "migration-bundle.ts"), "utf8");
-    assert.match(bundle, /SECTION_HASHES_STORAGE_KEY, status: "included", module: "sectionHashes"/);
+    const meta = readFileSync(join(SRC, "domain", "migration-bundle-meta.ts"), "utf8");
+    assert.match(meta, /"managed-section-hashes\.json", status: "included", module: "sectionHashes"/);
     assert.match(bundle, /loadManagedSectionHashes\(plugin\)/);
     assert.match(bundle, /mergeManagedSectionHashes\(plugin, modules\.sectionHashes\)/);
     const vault = readFileSync(join(SRC, "services", "snapshot-vault.ts"), "utf8");

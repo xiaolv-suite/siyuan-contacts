@@ -8,6 +8,7 @@ import { loadOrganizationProfile } from "../data/organization-profiles.ts";
 import { loadOrgMembershipStore } from "../data/org-membership.ts";
 import { getRoster } from "./roster.ts";
 import type { ContactsSettings } from "../domain/model.ts";
+import { withDocLock } from "../libs/lv-notice-kit.ts";
 import {
     buildOrganizationDossierMarkdown,
     ORG_DOSSIER_ATTR,
@@ -32,51 +33,54 @@ export async function syncOrganizationDocSection(
     if (!orgDocId) return;
 
     try {
-        const [orgs, profile, memberStore] = await Promise.all([
-            scanOrganizations().catch(() => []),
-            loadOrganizationProfile(plugin, orgDocId).catch(() => null),
-            loadOrgMembershipStore(plugin).catch(() => ({ schemaVersion: 1, memberships: [] })),
-        ]);
+        /* RM4：组织成员名录与组织投影/正文区块共用文档写锁，避免同一文档被两处写入穿插。 */
+        await withDocLock(orgDocId, async () => {
+            const [orgs, profile, memberStore] = await Promise.all([
+                scanOrganizations().catch(() => []),
+                loadOrganizationProfile(plugin, orgDocId).catch(() => null),
+                loadOrgMembershipStore(plugin).catch(() => ({ schemaVersion: 1, memberships: [] })),
+            ]);
 
-        const currentOrg = orgs.find((o) => o.docId === orgDocId);
-        const orgName = profile?.name || currentOrg?.name || "未命名组织";
-        const isArchived = Boolean(currentOrg?.archived);
+            const currentOrg = orgs.find((o) => o.docId === orgDocId);
+            const orgName = profile?.name || currentOrg?.name || "未命名组织";
+            const isArchived = Boolean(currentOrg?.archived);
 
-        const settings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
-        let peopleMap = new Map<string, string>();
-        if (settings) {
-            const people = await getRoster(settings).catch(() => []);
-            peopleMap = new Map(people.map((p) => [p.docId, p.name]));
-        }
+            const settings = (plugin as Plugin & { settings?: ContactsSettings }).settings;
+            let peopleMap = new Map<string, string>();
+            if (settings) {
+                const people = await getRoster(settings).catch(() => []);
+                peopleMap = new Map(people.map((p) => [p.docId, p.name]));
+            }
 
-        const orgMembers = memberStore.memberships.filter((m) => m.orgDocId === orgDocId);
-        const dossierMembers: OrgMemberDossierItem[] = orgMembers.map((m) => ({
-            personDocId: m.personDocId,
-            name: peopleMap.get(m.personDocId) || "联系人",
-            department: m.department,
-            title: m.title,
-            status: m.status,
-            startYearMonth: m.joinedOn ? m.joinedOn.slice(0, 7) : undefined,
-            endYearMonth: m.leftOn ? m.leftOn.slice(0, 7) : undefined,
-        }));
+            const orgMembers = memberStore.memberships.filter((m) => m.orgDocId === orgDocId);
+            const dossierMembers: OrgMemberDossierItem[] = orgMembers.map((m) => ({
+                personDocId: m.personDocId,
+                name: peopleMap.get(m.personDocId) || "联系人",
+                department: m.department,
+                title: m.title,
+                status: m.status,
+                startYearMonth: m.joinedOn ? m.joinedOn.slice(0, 7) : undefined,
+                endYearMonth: m.leftOn ? m.leftOn.slice(0, 7) : undefined,
+            }));
 
-        const input: OrganizationDossierInput = {
-            name: orgName,
-            shortName: profile?.shortName,
-            description: profile?.description,
-            qccUrl: profile?.qccUrl,
-            isArchived,
-            departments: profile?.departments,
-            members: dossierMembers,
-        };
+            const input: OrganizationDossierInput = {
+                name: orgName,
+                shortName: profile?.shortName,
+                description: profile?.description,
+                qccUrl: profile?.qccUrl,
+                isArchived,
+                departments: profile?.departments,
+                members: dossierMembers,
+            };
 
-        const markdown = buildOrganizationDossierMarkdown(input);
-        const existing = await readMarkedBlocks(orgDocId, ORG_DOSSIER_ATTR);
+            const markdown = buildOrganizationDossierMarkdown(input);
+            const existing = await readMarkedBlocks(orgDocId, ORG_DOSSIER_ATTR);
 
-        if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+            if (existing.length === 0 && !markdown) return;
+            if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
 
-        await upsertMarkedBlock(orgDocId, ORG_DOSSIER_ATTR, markdown, existing[0]?.id);
+            await upsertMarkedBlock(orgDocId, ORG_DOSSIER_ATTR, markdown, existing[0]?.id);
+        });
     } catch (err) {
         if (options.strict) throw err;
         console.warn(`[LvContacts] 组织全要素档案同步未完成 (${orgDocId}):`, err);

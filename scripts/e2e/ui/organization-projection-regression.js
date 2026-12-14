@@ -65,7 +65,7 @@ export function projectionFixture(kernel, settings) {
                 : [
                     { id: "20261004000000-dup0001", markdown: "重复一" }, { id: "20261004000000-dup0002", markdown: "重复二" },
                 ];
-            const attrName = body.stmt.match(/(custom-lvct-(?:members|orgs))=/)?.[1];
+            const attrName = body.stmt.match(/(custom-lvct-(?:members|orgs|org-dossier))=/)?.[1];
             const section = state.sections.get(state.key(docId, attrName));
             return section ? [structuredClone(section)] : [];
         }
@@ -73,7 +73,7 @@ export function projectionFixture(kernel, settings) {
             const entry = [...state.sections.entries()].find(([, section]) => section.id === body.id);
             const docId = body.parentID ?? entry?.[0].split("/")[0];
             if (state.rejectDocId === docId) throw new Error("内核明确拒绝此文档修复");
-            state.documentWrites.push({ route, body: structuredClone(body) });
+            state.documentWrites.push({ route, docId, body: structuredClone(body) });
             const id = body.id ?? `20261004000000-bl${String(state.documentWrites.length).padStart(5, "0")}`;
             if (!state.skipWrite) {
                 if (route === "/api/block/deleteBlock") {
@@ -82,7 +82,7 @@ export function projectionFixture(kernel, settings) {
                         state.duplicateBlocks = state.duplicateBlocks.filter((block) => block.id !== body.id);
                     }
                 } else {
-                    const attrName = body.data.match(/(custom-lvct-(?:members|orgs))=/)?.[1];
+                    const attrName = body.data.match(/(custom-lvct-(?:members|orgs|org-dossier))=/)?.[1];
                     state.sections.set(state.key(docId, attrName), { id, markdown: body.data });
                 }
             }
@@ -400,7 +400,9 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         const state = projectionFixture(kernel, settings);
         const id = state.membership().id;
         await editOrganizationMember(state.plugin, settings, id, { status: "former", leftOn: "2026-09-30" });
-        assert(state.membership().status === "former" && state.sections.size === 0, "离职未保留历史或仍保留当前双链");
+        assert(state.membership().status === "former" && !state.section(state.personDocId) && !state.section(state.orgDocId), "离职未保留历史或仍保留当前双链");
+        const dossier = [...state.sections.entries()].find(([key]) => key.endsWith("/custom-lvct-org-dossier"));
+        assert(dossier && dossier[1].markdown.includes("已离职"), "离职后组织成员名录未刷新");
         const restored = await editOrganizationMember(state.plugin, settings, id, { status: "active", leftOn: "" });
         assert(restored.membership.id === id && restored.projections.every((result) => ["applied", "unchanged"].includes(result.status)), "恢复创建新身份或双链未知");
         const successorDocId = "20261004000000-person2";

@@ -126,8 +126,9 @@ test("API Key 仅存设备 localStorage：读写清空容错，绝不进偏好/�
     const prefs = JSON.stringify(normalizeViewPreferences({ amapAddressSearchEnabled: true }));
     assert.equal(prefs.includes("abcd"), false);
     assert.equal(prefs.includes("amapWebServiceKey"), false);
-    const migration = read("src/services/migration-bundle.ts");
+    const migration = read("src/domain/migration-bundle-meta.ts");
     assert.match(migration, /view-preferences\.json", status: "excluded"/);
+    assert.match(read("src/services/migration-bundle.ts"), /MIGRATION_COVERAGE \} from "\.\.\/domain\/migration-bundle-meta"/);
     assert.doesNotMatch(read("src/domain/preferences.ts"), /amapWebServiceKey/);
 });
 

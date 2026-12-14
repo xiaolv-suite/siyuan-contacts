@@ -24,6 +24,7 @@ const hooks = registerHooks({
             if (specifier === "./org") return moduleSource("export async function scanOrganizations(){return globalThis.__lvctOrgMemberWriteFixture().organizations;}");
             if (specifier === "./roster") return moduleSource("export function invalidateRoster(){} export async function getRoster(){const fixture=globalThis.__lvctOrgMemberWriteFixture();fixture.beforeRoster?.();return fixture.people;}");
             if (specifier === "./org-projections") return moduleSource("export async function previewOrganizationProjections(){globalThis.__lvctOrgMemberWriteFixture().projectionReads++;return {targets:[]};} export function repairOrganizationProjection(){throw new Error('No projection target was requested');}");
+            if (specifier === "./org-dossier") return moduleSource("export async function syncOrganizationDocSection(){}");
         }
         if (specifier === "../api/client" && context.parentURL?.endsWith("/src/data/org-membership.ts")) {
             return moduleSource("export function newNodeId(){return '20261018000000-new0001';}");

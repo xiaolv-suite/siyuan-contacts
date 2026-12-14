@@ -182,10 +182,25 @@ export async function repairOrganizationProjection(
         try { await saveCheckpoint(operation); }
         catch (error) { return { docId: current.docId, retryKey, status: "unknown", message: `写前断点未核实，内核修复请求尚未发出：${error instanceof Error ? error.message : String(error)}` }; }
         let writeError: unknown;
-        try { await upsertMarkedBlock(current.docId, current.attrName, current.markdown, existing[0]?.id); }
-        catch (error) { writeError = error; }
+        let verified: Array<{ id: string; markdown: string }> = [];
         try {
-            const verified = await readMarkedBlocks(current.docId, current.attrName);
+            /* RM4：与正文区块同步/组织名录共用同一文档写锁；锁内先复核基线，
+               再写入并立即回读，避免另一处写入在同一文档上穿插后互相覆盖。 */
+            await withDocLock(current.docId, async () => {
+                const latest = await readMarkedBlocks(current.docId, current.attrName);
+                if (JSON.stringify(latest) !== JSON.stringify(existing)) throw new Error("原投影区块在预览后变化，请重新预览；未覆盖新内容");
+                await upsertMarkedBlock(current.docId, current.attrName, current.markdown, existing[0]?.id);
+                verified = await readMarkedBlocks(current.docId, current.attrName);
+            });
+        } catch (error) {
+            if (error instanceof Error && /预览后变化/.test(error.message)) {
+                return { docId: current.docId, retryKey, status: "unknown", message: error.message };
+            }
+            writeError = error;
+            try { verified = await readMarkedBlocks(current.docId, current.attrName); }
+            catch { verified = []; }
+        }
+        try {
             const applied = matchesProjection(current.markdown, verified, current.attrName);
             const rejected = writeError instanceof KernelResponseError || writeError instanceof KernelPermissionError;
             if (applied || rejected) await saveCheckpoint({ ...operation, state: applied ? "verified" : "rejected", updatedAt: Date.now() });

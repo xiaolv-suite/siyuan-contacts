@@ -28,6 +28,7 @@ import { isPersonDocId, normalizeCadenceMapForWrite } from "../domain/cadence";
 import { normalizeDismissalStoreForWrite } from "../domain/reminder-dismissals";
 import { normalizeRegistryStoreForWrite } from "../domain/registry";
 import { getRoster, invalidateRoster } from "./roster";
+import { mergeOrganizationMembershipsWithRefresh } from "./org-member-writes";
 import { loadSelfIdentity, mergeSelfIdentity, SELF_IDENTITY_STORAGE_KEY } from "../data/self-identity";
 import { parseSelfIdentity } from "../domain/self-identity.ts";
 import type { SelfIdentity } from "../domain/self-identity.ts";
@@ -61,18 +62,19 @@ import { loadItinerariesStoreStrict, mergeItinerariesStore, ITINERARIES_STORAGE_
 import { normalizeItineraryStoreForWrite, type PersonItineraryStore } from "../domain/itineraries";
 import { loadScratchpadStoreStrict, mergeScratchpadsStore, PERSON_SCRATCHPAD_STORAGE_KEY } from "../data/person-scratchpad";
 import { normalizeScratchpadStoreForWrite, type PersonScratchpadStore } from "../domain/person-scratchpad";
-import { loadSocialPreferencesStoreStrict, mergeSocialPreferencesStore, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY } from "../data/social-preferences";
+import { loadSocialPreferencesStoreStrict, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY } from "../data/social-preferences";
+import { mergeSocialPreferencesWithDocRefresh } from "./social-preference-sync";
 import { normalizeSocialPreferencesStoreForWrite, type PersonSocialPreferencesStore } from "../domain/social-preferences";
 import { loadLifecycleStoreStrict, mergeLifecycleStore, PERSON_LIFECYCLE_STORAGE_KEY } from "../data/lifecycle-stage";
 import { normalizeLifecycleStoreForWrite, type PersonLifecycleStore } from "../domain/lifecycle-stage";
 import { loadPersonOriginStoreStrict, mergePersonOriginStore, PERSON_ORIGIN_STORAGE_KEY } from "../data/person-origins";
 import { normalizePersonOriginStoreForWrite, type PersonOriginStore } from "../domain/person-origin";
-import { TRASH_STORAGE_KEY } from "../data/trash";
 import { parseTopicStore } from "../domain/topics";
 import type { PersonTopicStore } from "../domain/topics";
 
 const BUNDLE_SCHEMA_VERSION = 1;
-export const MIGRATION_BUNDLE_STORAGE_KEY = "lvct-migration-bundle";
+export { MIGRATION_BUNDLE_STORAGE_KEY, MIGRATION_COVERAGE } from "../domain/migration-bundle-meta";
+import { MIGRATION_BUNDLE_STORAGE_KEY, MIGRATION_COVERAGE } from "../domain/migration-bundle-meta";
 
 export interface MigrationModulePreview {
     key: "interactions" | "followUps" | "cadences" | "reminderDismissals" | "registry" | "templates" | "exchanges" | "aliases" | "selfIdentity" | "orgMemberships" | "organizationProfiles" | "relationshipLabels" | "topics" | "giftIdeas" | "occasions"
@@ -82,39 +84,6 @@ export interface MigrationModulePreview {
     tombstones?: number;
 }
 
-export const MIGRATION_COVERAGE = [
-    { key: "interaction-events.json", status: "included", module: "interactions" },
-    { key: "follow-ups.json", status: "included", module: "followUps" },
-    { key: "person-cadences.json", status: "included", module: "cadences" },
-    { key: "reminder-dismissals.json", status: "included", module: "reminderDismissals" },
-    { key: "person-registry.json", status: "included", module: "registry" },
-    { key: "interaction-templates.json", status: "included", module: "templates" },
-    { key: EXCHANGE_STORAGE_KEY, status: "included", module: "exchanges" },
-    { key: PERSON_ALIAS_STORAGE_KEY, status: "included", module: "aliases" },
-    { key: SELF_IDENTITY_STORAGE_KEY, status: "included", module: "selfIdentity" },
-    { key: ORG_MEMBERSHIP_STORAGE_KEY, status: "included", module: "orgMemberships" },
-    { key: ORGANIZATION_PROFILES_STORAGE_KEY, status: "included", module: "organizationProfiles" },
-    { key: RELATIONSHIP_LABEL_STORAGE_KEY, status: "included", module: "relationshipLabels" },
-    { key: TOPICS_STORAGE_KEY, status: "included", module: "topics" },
-    { key: GIFT_IDEAS_STORAGE_KEY, status: "included", module: "giftIdeas" },
-    { key: OCCASIONS_STORAGE_KEY, status: "included", module: "occasions" },
-    { key: ANNIVERSARIES_STORAGE_KEY, status: "included", module: "anniversaries" },
-    { key: PERSON_PROMISES_STORAGE_KEY, status: "included", module: "promises" },
-    { key: PERSON_KINSHIP_STORAGE_KEY, status: "included", module: "kinships" },
-    { key: PERSON_PROJECTS_STORAGE_KEY, status: "included", module: "projects" },
-    { key: ITINERARIES_STORAGE_KEY, status: "included", module: "itineraries" },
-    { key: PERSON_SCRATCHPAD_STORAGE_KEY, status: "included", module: "scratchpads" },
-    { key: PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, status: "included", module: "socialPreferences" },
-    { key: PERSON_LIFECYCLE_STORAGE_KEY, status: "included", module: "lifecycleStage" },
-    { key: PERSON_ORIGIN_STORAGE_KEY, status: "included", module: "personOrigins" },
-    { key: SECTION_HASHES_STORAGE_KEY, status: "included", module: "sectionHashes" },
-    { key: "org-projection-checkpoints.json", status: "excluded", reason: "本工作区未完成文档投影请求，不跨库重放" },
-    { key: "organization-operations.json", status: "excluded", reason: "本工作区组织创建/改名操作断点，不跨库重放" },
-    { key: "bridge-requests.json", status: "excluded", reason: "本工作区外部桥请求断点，不跨库重放" },
-    { key: "view-preferences.json", status: "excluded", reason: "个人界面配置" },
-    { key: TRASH_STORAGE_KEY, status: "excluded", reason: "本工作区软删除缓冲，跨库重放会误恢复已在新库重建的联系人" },
-    { key: SETTINGS_STORAGE_KEY, status: "excluded", reason: "数据库锚点需显式重绑" },
-] as const;
 
 interface BundleModules {
     interactions?: { events?: unknown[]; tombstones?: unknown[]; rawStore?: unknown };
@@ -401,8 +370,12 @@ export function previewMigrationImport(text: string): MigrationModulePreview[] {
         push("scratchpads", "闪念速记便签", count);
     }
     if (modules.socialPreferences) {
-        const count = Object.values(modules.socialPreferences.preferences ?? {}).reduce((acc: number, l) => acc + (Array.isArray(l) ? l.length : 0), 0);
-        push("socialPreferences", "社交偏好与忌口", count);
+        const store = normalizeSocialPreferencesStoreForWrite(modules.socialPreferences);
+        const count = Object.values(store.preferences ?? {}).reduce((acc: number, l) => acc + (Array.isArray(l) ? l.length : 0), 0);
+        const tombstones = (store.deletedIds?.length ?? 0) + (store.deletedAll?.length ?? 0);
+        if (count > 0 || tombstones > 0) {
+            previews.push({ key: "socialPreferences", label: "社交偏好与忌口", count, ...(tombstones > 0 ? { tombstones } : {}) });
+        }
     }
     if (modules.lifecycleStage) {
         const count = Object.keys(modules.lifecycleStage.records ?? {}).length;
@@ -432,6 +405,8 @@ export interface MigrationImportResult {
     /** 跟进合并/互动合并各自的跳过数（现状优先未计入 merged） */
     skipped: { followUps: number; interactions: number };
     issues: (MigrationRecordIssue & { key: MigrationModulePreview["key"]; label: string })[];
+    /** RM4：本轮合并实际刷新过的受影响文档 ID（组织、人物），供 UI 精确通知逐篇刷新。 */
+    affectedDocIds: string[];
     retryBundle?: string;
 }
 
@@ -439,7 +414,10 @@ export interface MigrationImportResult {
 export async function importMigrationBundle(plugin: Plugin, text: string): Promise<MigrationImportResult> {
     previewMigrationImport(text); /* 合并前再校验一次包合法性 */
     const modules = parseBundle(text).modules as BundleModules;
-    const result: MigrationImportResult = { modules: [], failed: [], skipped: { followUps: 0, interactions: 0 }, issues: [] };
+    const result: MigrationImportResult = { modules: [], failed: [], skipped: { followUps: 0, interactions: 0 }, issues: [], affectedDocIds: [] };
+    const markAffected = (docIds: readonly string[]): void => {
+        for (const docId of docIds) if (!result.affectedDocIds.includes(docId)) result.affectedDocIds.push(docId);
+    };
     const runModule = async (key: MigrationModulePreview["key"], label: string, run: () => Promise<void>): Promise<void> => {
         try {
             await run();
@@ -582,11 +560,20 @@ export async function importMigrationBundle(plugin: Plugin, text: string): Promi
     if (modules.orgMemberships) {
         await runModule("orgMemberships", "组织成员", async () => {
             const incoming = normalizeOrgMembershipStoreForWrite(modules.orgMemberships);
+            const settings = normalizeSettings(await loadJsonStrict(plugin, SETTINGS_STORAGE_KEY));
+            if (!settings) {
+                if (incoming.memberships.length > 0) throw new Error("请先恢复原文档并重绑数据库，再恢复组织成员");
+                addSummary("orgMemberships", "组织成员", await mergeOrgMembershipStore(plugin, incoming, new Set(), new Set()));
+                return;
+            }
             const organizations = incoming.memberships.length > 0 ? await scanOrganizations() : [];
             const people = incoming.memberships.length > 0 ? await reachablePeople() : new Set<string>();
             const organizationIds = new Set(organizations.map((organization) => organization.docId));
             const personIds = new Set([...people].filter((docId) => !organizationIds.has(docId)));
-            addSummary("orgMemberships", "组织成员", await mergeOrgMembershipStore(plugin, incoming, personIds, organizationIds));
+            /* RM4：名册合并后按差异逐个修复组织/人物文档，杜绝「名册已删、文档还挂着」 */
+            const merged = await mergeOrganizationMembershipsWithRefresh(plugin, settings, incoming, personIds, organizationIds);
+            addSummary("orgMemberships", "组织成员", merged.summary);
+            markAffected(merged.docIds);
         });
     }
     if (modules.organizationProfiles) {
@@ -711,8 +698,10 @@ export async function importMigrationBundle(plugin: Plugin, text: string): Promi
     if (modules.socialPreferences) {
         await runModule("socialPreferences", "社交偏好与忌口", async () => {
             const incoming = normalizeSocialPreferencesStoreForWrite(modules.socialPreferences!);
-            const summary = await mergeSocialPreferencesStore(plugin, incoming);
-            result.modules.push({ key: "socialPreferences", label: "社交偏好与忌口", merged: summary.merged, skipped: summary.skipped });
+            /* RM4：墓碑合并后逐个刷新受影响人物详情区块，删除项不复活 */
+            const summary = await mergeSocialPreferencesWithDocRefresh(plugin, incoming);
+            result.modules.push({ key: "socialPreferences", label: "社交偏好与忌口", merged: summary.merged, skipped: summary.skipped, removed: summary.removed });
+            markAffected(summary.docIds);
         });
     }
     if (modules.lifecycleStage) {

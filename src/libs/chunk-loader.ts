@@ -20,6 +20,8 @@ export interface ContactsChunkMount {
         update?(nextProps: Record<string, unknown>): void;
         destroy(): void;
     };
+    /** 低频服务（主包按需调用）：目前为迁移包导出/预览/合并。 */
+    services?: unknown;
 }
 
 export interface ContactsChunkModuleMap {
@@ -54,7 +56,7 @@ export function buildContactsChunkBaseCandidates(): string[] {
 
 export function invalidateContactsChunk(name: ContactsChunkName): void {
     delete pending[name];
-    if (typeof document !== "undefined") {
+    if (typeof document !== "undefined" && typeof document.getElementById === "function") {
         document.getElementById(`lv-chunk-js-${name}`)?.remove();
         document.getElementById(`lv-chunk-css-${name}`)?.remove();
     }
@@ -156,8 +158,10 @@ export function loadContactsChunk<T extends ContactsChunkName>(
     name: T,
     options: LoadContactsChunkOptions = {},
 ): Promise<ContactsChunkModuleMap[T]> {
-    if (typeof window !== "undefined" && window.__lvChunks?.[name] && typeof window.__lvChunks[name] === "object") {
-        return Promise.resolve(window.__lvChunks[name] as ContactsChunkModuleMap[T]);
+    const registry = (typeof window !== "undefined" ? window.__lvChunks : undefined)
+        ?? (globalThis as { __lvChunks?: Partial<ContactsChunkModuleMap> }).__lvChunks;
+    if (registry?.[name] && typeof registry[name] === "object") {
+        return Promise.resolve(registry[name] as ContactsChunkModuleMap[T]);
     }
     return (pending[name] ??= (async () => {
         const version = resolveContactsChunkVersion(

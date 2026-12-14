@@ -1120,6 +1120,10 @@ const interactionWriteOptions = [
             const result = await facade.importMigrationBundle(bundlePreviewText);
             if (!selfAlive || request !== bundleRequest) return;
             bundleResult = result;
+            if (result.affectedDocIds?.length) {
+                /* RM4：把本轮恢复实际改动的组织/人物文档逐个通知刷新，不整库重载 */
+                emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: result.affectedDocIds });
+            }
             const summary = result.modules.map((module) => `${module.label} +${module.merged}`).join("、") || "没有可合并的模块";
             /* FUNC-01.6-b：失败模块必须可见（指名模块与原因），不把部分失败报成整包成功 */
             const failedNote = result.failed.length > 0

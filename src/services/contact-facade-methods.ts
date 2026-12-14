@@ -74,7 +74,7 @@ import {
     type HomeBridgeApi,
 } from "../libs/ecosystem-bridge-kit";
 import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
-import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "./migration-bundle";
+import { loadMigrationChunkServices } from "./migration-chunk-client";
 import {
     getContactsVaultStatus,
     openContactsVaultRestoreWizard,
@@ -173,6 +173,7 @@ import {
     addPersonSocialPreference,
     updatePersonSocialPreference,
     removePersonSocialPreference,
+    importPersonSocialPreferences,
 } from "../data/social-preferences.ts";
 import { loadPersonOrigin, savePersonOrigin, loadAllPersonOrigins } from "../data/person-origins.ts";
 import type { PersonOrigin } from "../domain/person-origin.ts";
@@ -568,14 +569,14 @@ export const contactFacadeMethods = {
     async updatePersonExchange(this: any, id: string, patch: ExchangePatch, expected?: Pick<any, "updatedAt">) {
         const token = this.lifecycleToken;
         const result = await updatePersonExchange(this, id, patch, expected);
-        emitDataChanged({ topics: ["people"] }, token);
+        emitDataChanged({ topics: ["people"], docIds: [result.personDocId] }, token);
         return result;
     },
 
     async changePersonExchangeStatus(this: any, id: string, status: any, settledOn?: string, expected?: Pick<any, "updatedAt">) {
         const token = this.lifecycleToken;
         const result = await changePersonExchangeStatus(this, id, status, settledOn, expected);
-        emitDataChanged({ topics: ["people"] }, token);
+        emitDataChanged({ topics: ["people"], docIds: [result.personDocId] }, token);
         return result;
     },
 
@@ -594,8 +595,8 @@ export const contactFacadeMethods = {
 
     async removePersonAlias(this: any, id: string) {
         const token = this.lifecycleToken;
-        await removePersonAlias(this, id);
-        emitDataChanged({ topics: ["people"] }, token);
+        const personDocId = await removePersonAlias(this, id);
+        emitDataChanged({ topics: ["people"], ...(personDocId ? { docIds: [personDocId] } : {}) }, token);
     },
 
     async resolvePersonAlias(this: any, alias: string) {
@@ -1009,15 +1010,15 @@ export const contactFacadeMethods = {
     },
 
     async exportMigrationBundle(this: any) {
-        return exportMigrationBundle(this);
+        return (await loadMigrationChunkServices()).exportMigrationBundle(this);
     },
 
     async previewMigrationImport(this: any, text: string) {
-        return previewMigrationImport(text);
+        return (await loadMigrationChunkServices()).previewMigrationImport(text);
     },
 
     async importMigrationBundle(this: any, text: string) {
-        return importMigrationBundle(this, text);
+        return (await loadMigrationChunkServices()).importMigrationBundle(this, text);
     },
 
     async getVaultStatus(this: any) {
@@ -1548,10 +1549,8 @@ export const contactFacadeMethods = {
         try {
             const fromDoc = await loadSocialPreferencesFromDoc(personDocId);
             if (fromDoc.length > 0) {
-                for (const item of fromDoc) {
-                    await addPersonSocialPreference(this, item).catch(() => {});
-                }
-                return fromDoc;
+                /* RM4：只回填仍未被墓碑删除的项；已删除项即使正文残留也不复活。 */
+                return await importPersonSocialPreferences(this, personDocId, fromDoc);
             }
         } catch {}
         return [];
@@ -1560,7 +1559,7 @@ export const contactFacadeMethods = {
     async addPersonSocialPreference(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonSocialPreference(this, item);
-        void syncSocialPreferencesDocSection(this, item.personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, item.personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1568,7 +1567,7 @@ export const contactFacadeMethods = {
     async updatePersonSocialPreference(this: any, personDocId: string, prefId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonSocialPreference(this, personDocId, prefId, patch);
-        void syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1576,7 +1575,7 @@ export const contactFacadeMethods = {
     async removePersonSocialPreference(this: any, personDocId: string, prefId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonSocialPreference(this, personDocId, prefId);
-        void syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
