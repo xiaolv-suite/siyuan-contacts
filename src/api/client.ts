@@ -8,10 +8,11 @@ import * as siyuanSdk from "siyuan";
 import { AsyncAbortError, AsyncTimeoutError, withTimeout } from "../shared/async";
 import { newNodeId, validateDocumentTitle } from "../domain/format.ts";
 import {
-    createEncryptedNotebookGate,
     EncryptedNotebookError,
     formatEncryptedNotebookBlocked,
+    isEncryptedNotebookBlocked,
 } from "../libs/lv-encrypted-notebook.ts";
+import { parseAvIdFromBlockMarkdown } from "../domain/init-plan.ts";
 import {
     assertKernelArray,
     assertKernelRecord,
@@ -50,7 +51,26 @@ const SAFE_READ_ROUTES = new Set([
     "/api/av/getAttributeView",
     "/api/av/getAttributeViewItemIDsByBoundIDs",
 ]);
+/** Non-content routes still used through kernelPost, explicitly kept outside notebook write admission. */
+const NON_CONTENT_WRITE_ROUTES = new Set([
+    "/api/ai/chat",
+    "/api/ai/chatGPT",
+    "/api/attr/getBlockAttrs",
+    "/api/block/getBlockDOM",
+    "/api/block/getBlockKramdown",
+    "/api/block/getBlockInfo",
+    "/api/block/getChildBlocks",
+    "/api/export/exportMdContent",
+    "/api/filetree/getIDsByHPath",
+    "/api/filetree/listDocsByPath",
+    "/api/notebook/createNotebook",
+    "/api/notebook/getNotebookConf",
+    "/api/notebook/openNotebook",
+    "/api/sqlite/flushTransaction",
+    "/api/template/renderSprig",
+]);
 const MAX_READ_TRANSPORT_RETRIES = 1;
+const NODE_ID_RE = /^\d{14}-[a-z0-9]{7}$/;
 const READ_RETRY_DELAY_MS = 80;
 const SYNC_LOCK_RETRY_DELAYS_MS = [600, 1400] as const;
 const SYNC_LOCK_MSG_RE = /正在应用同步改动|处理或取消恢复结束后可继续编辑|applying\s*sync|sync\s*(?:lock|in\s*progress)/i;
@@ -162,7 +182,15 @@ function kernelPost<T>(
             }
         });
 
+    // SDK transport shims used by unit tests and isolated previews do not expose
+    // the live SiYuan websocket. The production host does, and always runs the
+    // admission check before sending any non-read request.
+    const writeAdmission = isSafeRead(route, body) || !hasSiYuanRuntime()
+        ? Promise.resolve()
+        : assertWriteAdmission(route, body);
+
     const sendWithPolicy = async (): Promise<unknown> => {
+        await writeAdmission;
         const deadline = Date.now() + timeoutMs;
         let attempt = 0;
         let syncLockAttempt = 0;
@@ -282,7 +310,7 @@ export interface NotebookMeta {
     name: string;
     /** 思源加密笔记本在重启后处于 closed=true（密码未输入则锁定），内核不索引其块到 SQL。 */
     closed?: boolean;
-    /** 3.9 起 lsNotebooks 返回的加密标记（未加密时不返回）。 */
+    /** 3.9 起 lsNotebooks 返回的加密标记；保留 false 以确认普通笔记本。 */
     encrypted?: boolean;
     /** 3.9 起 lsNotebooks 返回的解锁标记；仅在明确为 true 时保留。 */
     unlocked?: boolean;
@@ -294,14 +322,16 @@ export interface NotebookMeta {
 export function toNotebookMeta(raw: Record<string, unknown>): NotebookMeta {
     const notebook: NotebookMeta = { id: String(raw.id), name: String(raw.name) };
     if (typeof raw.closed === "boolean") notebook.closed = raw.closed;
-    if (raw.encrypted === true) notebook.encrypted = true;
-    if (raw.unlocked === true) notebook.unlocked = true;
+    if (typeof raw.encrypted === "boolean") notebook.encrypted = raw.encrypted;
+    if (typeof raw.unlocked === "boolean") notebook.unlocked = raw.unlocked;
     if (typeof raw.state === "string" && raw.state.trim()) notebook.state = raw.state.trim();
     return notebook;
 }
 
-export async function listNotebooks(): Promise<NotebookMeta[]> {
-    return kernelPost("/api/notebook/lsNotebooks", {}, { decode: (data) => decodeNotebookList("/api/notebook/lsNotebooks", data) });
+export async function listNotebooks(
+    options: Pick<KernelPostOptions<NotebookMeta[]>, "dedupe" | "signal" | "timeoutMs"> = {},
+): Promise<NotebookMeta[]> {
+    return kernelPost("/api/notebook/lsNotebooks", {}, { ...options, decode: (data) => decodeNotebookList("/api/notebook/lsNotebooks", data) });
 }
 
 /** 打开关闭的笔记本（加密笔记本输入密码后由内核自动解锁并开始索引）。 */
@@ -365,38 +395,297 @@ export async function retryWhileDocMetadataNotReady<T>(
     }
 }
 
-/** 中央写入准入：所有经 createDocWithMd 的文档落点先过加密本 gate（3.9）。 */
-const encryptedWriteGate = createEncryptedNotebookGate({
-    listNotebooks: () => listNotebooks(),
-    blockNotebooks: async () => new Map(),
-});
-
-/** 取不到笔记本清单时放行给内核兜底，绝不让加密准入把正常写入挂死。 */
+/** 写入前的每项准入读最多等待 1.2 秒；超时停止写入，调用方可显式重试。 */
 const ENCRYPTED_WRITE_CHECK_TIMEOUT_MS = 1200;
 
-async function assertNotebookWritableForWrite(notebookId: string, action: string): Promise<void> {
-    if (!notebookId?.trim()) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+export class ContactWriteAdmissionError extends Error {
+    constructor(action: string, detail: string, options?: ErrorOptions) {
+        super(`${action}前未能核实目标笔记本（${detail}），已停止写入，请检查后重试。`, options);
+        this.name = "ContactWriteAdmissionError";
+    }
+}
+
+export { EncryptedNotebookError };
+
+function isKernel38ForWriteAdmission(): boolean {
+    const version = typeof window !== "undefined"
+        ? (window as unknown as { siyuan?: { config?: { system?: { kernelVersion?: unknown } } } }).siyuan?.config?.system?.kernelVersion
+        : undefined;
+    return typeof version === "string" && /^3\.8(?:\.|$)/.test(version.trim());
+}
+
+function hasSiYuanRuntime(): boolean {
+    if (typeof window === "undefined") return false;
+    const runtime = (window as unknown as { siyuan?: unknown }).siyuan;
+    return typeof runtime === "object" && runtime !== null
+        && (typeof siyuanSdk.fetchPost === "function" || typeof siyuanSdk.fetchSyncPost === "function");
+}
+
+export function isKernel38WriteCompatibilityMode(): boolean {
+    return isKernel38ForWriteAdmission();
+}
+
+function writeAdmissionFailure(action: string, detail: string, cause?: unknown): ContactWriteAdmissionError {
+    return new ContactWriteAdmissionError(action, detail, cause === undefined ? undefined : { cause });
+}
+
+async function readNotebooksForWrite(action: string): Promise<NotebookMeta[]> {
     try {
-        const hit = await Promise.race([
-            encryptedWriteGate.checkNotebook(notebookId),
-            new Promise<null>((resolve) => {
-                timer = setTimeout(() => resolve(null), ENCRYPTED_WRITE_CHECK_TIMEOUT_MS);
-            }),
-        ]);
-        if (!hit || hit.ok) return;
-        const name = hit.names[0] || hit.notebookIDs[0];
-        throw new EncryptedNotebookError(name, formatEncryptedNotebookBlocked(name, { action }));
+        return await listNotebooks({ dedupe: false, timeoutMs: ENCRYPTED_WRITE_CHECK_TIMEOUT_MS });
     } catch (error) {
-        if (error instanceof EncryptedNotebookError) throw error;
-        // 读不到清单 / 超时：保持旧行为放行，写入结果由内核兜底。
-    } finally {
-        if (timer) clearTimeout(timer);
+        throw writeAdmissionFailure(action, "清单读取失败或超时", error);
+    }
+}
+
+async function assertNotebooksWritableForWrite(notebookIDs: readonly string[], action: string): Promise<void> {
+    const ids = [...new Set(notebookIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
+    if (ids.length === 0) throw writeAdmissionFailure(action, "目标笔记本 ID 缺失");
+    const notebooks = await readNotebooksForWrite(action);
+    for (const notebookID of ids) {
+        const matches = notebooks.filter((notebook) => notebook.id === notebookID);
+        if (matches.length !== 1) throw writeAdmissionFailure(action, `笔记本 ${notebookID} 不存在或身份重复`);
+        const notebook = matches[0];
+        if (isEncryptedNotebookBlocked(notebook)) {
+            const name = notebook.name || notebookID;
+            throw new EncryptedNotebookError(name, formatEncryptedNotebookBlocked(name, { action }));
+        }
+        const explicitlyPlain = notebook.encrypted === false || notebook.state?.toLowerCase() === "normal";
+        if (!explicitlyPlain && !isKernel38ForWriteAdmission()) {
+            throw writeAdmissionFailure(action, `笔记本 ${notebook.name || notebookID} 的加密状态未确认`);
+        }
+    }
+}
+
+type AdmissionBlock = { id: string; box: string; type: string; parent_id?: string; markdown?: string };
+
+async function readBlocksForWrite(stmt: string, action: string): Promise<AdmissionBlock[]> {
+    try {
+        const rows = await querySql<unknown>(stmt, { dedupe: false, timeoutMs: ENCRYPTED_WRITE_CHECK_TIMEOUT_MS });
+        return rows.map((raw) => {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.id !== "string" || !NODE_ID_RE.test(row.id)
+                || typeof row.box !== "string" || !row.box.trim() || typeof row.type !== "string" || !row.type) {
+                throw new KernelProtocolError("/api/query/sql", "写入目标的块归属信息异常");
+            }
+            return {
+                id: row.id,
+                box: row.box,
+                type: row.type,
+                ...(typeof row.parent_id === "string" ? { parent_id: row.parent_id } : {}),
+                ...(typeof row.markdown === "string" ? { markdown: row.markdown } : {}),
+            };
+        });
+    } catch (error) {
+        throw writeAdmissionFailure(action, "块归属读取失败或超时", error);
+    }
+}
+
+/**
+ * 刚创建的块可能尚未进入 blocks 索引；以 flushTransaction 为栅栏做有界重试，
+ * 但最终仍要求每个块唯一命中，绝不放宽归属核实。
+ */
+async function readBlocksWithIndexRetry(
+    stmt: string,
+    requiredIDs: readonly string[],
+    action: string,
+): Promise<AdmissionBlock[]> {
+    const ids = [...new Set(requiredIDs)];
+    let rows = await readBlocksForWrite(stmt, action);
+    for (let attempt = 0; attempt < 3; attempt++) {
+        if (ids.every((id) => rows.filter((row) => row.id === id).length === 1)) return rows;
+        await new Promise((resolve) => setTimeout(resolve, 120 * (attempt + 1)));
+        await kernelPost("/api/sqlite/flushTransaction").catch(() => undefined);
+        rows = await readBlocksForWrite(stmt, action);
+    }
+    return rows;
+}
+
+export async function assertBlocksWritableForWrite(blockIDs: readonly string[], action: string, requiredType?: string): Promise<void> {
+    if (!hasSiYuanRuntime()) return;
+    const ids = [...new Set(blockIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
+    if (ids.length === 0 || ids.some((id) => !NODE_ID_RE.test(id))) {
+        throw writeAdmissionFailure(action, "块 ID 缺失或格式异常");
+    }
+    const rows = await readBlocksWithIndexRetry(
+        `SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`,
+        ids,
+        action,
+    );
+    const notebooks: string[] = [];
+    for (const id of ids) {
+        const matches = rows.filter((row) => row.id === id);
+        if (matches.length !== 1 || (requiredType && matches[0].type !== requiredType)) {
+            throw writeAdmissionFailure(action, `块 ${id} 不存在、身份重复或类型不符`);
+        }
+        notebooks.push(matches[0].box);
+    }
+    await assertNotebooksWritableForWrite(notebooks, action);
+}
+
+export async function assertNotebookWritableForWrite(notebookID: string, action: string): Promise<void> {
+    if (!hasSiYuanRuntime()) return;
+    await assertNotebooksWritableForWrite([notebookID], action);
+}
+
+async function lookupAttributeViewNotebook(avID: string, expectedCarrierID: string | undefined, action: string): Promise<string> {
+    if (!NODE_ID_RE.test(avID)) throw writeAdmissionFailure(action, "AV ID 格式异常");
+    const carrierStatement = `SELECT id, box, type, parent_id, markdown FROM blocks WHERE type = 'av' AND markdown LIKE '%data-av-id="${avID}"%'`;
+    let rows = await readBlocksForWrite(carrierStatement, action);
+    // 新建数据库块时 markdown 可能晚于事务提交才进入索引；只对“暂时查不到”做有界等待，
+    // 一旦出现多个载体立即按身份不明拒绝。
+    for (let attempt = 0; attempt < 3 && rows.length === 0; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 120 * (attempt + 1)));
+        await kernelPost("/api/sqlite/flushTransaction").catch(() => undefined);
+        rows = await readBlocksForWrite(carrierStatement, action);
+    }
+    const carriers = rows.filter((row) => row.type === "av" && row.parent_id
+        && parseAvIdFromBlockMarkdown(row.markdown) === avID
+        && (!expectedCarrierID || row.id === expectedCarrierID));
+    if (carriers.length !== 1 || !carriers[0].parent_id) {
+        throw writeAdmissionFailure(action, "AV 载体或宿主身份未核实");
+    }
+    const carrier = carriers[0];
+    const hostID = carrier.parent_id;
+    if (!hostID) throw writeAdmissionFailure(action, "AV 载体或宿主身份未核实");
+    const hosts = await readBlocksWithIndexRetry(
+        `SELECT id, box, type FROM blocks WHERE id = '${hostID}'`,
+        [hostID],
+        action,
+    );
+    if (hosts.length !== 1 || hosts[0].type !== "d" || hosts[0].box !== carrier.box) {
+        throw writeAdmissionFailure(action, "AV 宿主与载体笔记本不一致");
+    }
+    return carrier.box;
+}
+
+async function assertAttributeViewRowsWritable(body: Record<string, unknown>, action: string): Promise<void> {
+    const srcs = body.srcs;
+    if (!Array.isArray(srcs) || srcs.length === 0) throw writeAdmissionFailure(action, "待绑定文档列表缺失");
+    const ids = srcs.map((source) => {
+        if (typeof source !== "object" || source === null || Array.isArray(source)) return "";
+        return String((source as Record<string, unknown>).id ?? "").trim();
+    });
+    await assertBlocksWritableForWrite(ids, action, "d");
+}
+
+async function assertWriteAdmission(route: string, body: Record<string, unknown>): Promise<void> {
+    const action = "写入";
+    switch (route) {
+        case "/api/filetree/createDocWithMd":
+        case "/api/filetree/createDailyNote":
+            await assertNotebooksWritableForWrite([String(body.notebook ?? "")], route.includes("createDailyNote") ? "创建日记" : "创建文档");
+            return;
+        case "/api/filetree/renameDoc": {
+            const notebookID = String(body.notebook ?? "");
+            const physicalPath = String(body.path ?? "");
+            const docID = /(?:^|\/)(\d{14}-[a-z0-9]{7})\.sy$/.exec(physicalPath)?.[1] ?? "";
+            if (!docID) throw writeAdmissionFailure("改名文档", "文档路径未核实");
+            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${docID}'`, [docID], "改名文档");
+            if (rows.length !== 1 || rows[0].type !== "d" || rows[0].box !== notebookID) {
+                throw writeAdmissionFailure("改名文档", "文档与目标笔记本归属不一致");
+            }
+            await assertNotebooksWritableForWrite([notebookID], "改名文档");
+            return;
+        }
+        case "/api/filetree/moveDocs": {
+            const paths = body.fromPaths;
+            if (!Array.isArray(paths) || paths.length === 0) throw writeAdmissionFailure("移动文档", "来源文档缺失");
+            const ids = paths.map((value) => typeof value === "string" ? /(?:^|\/)(\d{14}-[a-z0-9]{7})\.sy$/.exec(value)?.[1] ?? "" : "");
+            if (ids.some((id) => !id)) throw writeAdmissionFailure("移动文档", "来源文档路径未核实");
+            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`, ids, "移动文档");
+            if (ids.some((id) => rows.filter((row) => row.id === id).length !== 1 || rows.find((row) => row.id === id)?.type !== "d")) {
+                throw writeAdmissionFailure("移动文档", "来源文档归属未核实");
+            }
+            const toNotebook = String(body.toNotebook ?? "").trim();
+            const toPath = String(body.toPath ?? "").trim();
+            if (toPath !== "/") {
+                const parentID = /^\/(?:\d{14}-[a-z0-9]{7}\/)*(\d{14}-[a-z0-9]{7})\.sy$/.exec(toPath)?.[1] ?? "";
+                if (!parentID) throw writeAdmissionFailure("移动文档", "目标父文档路径未核实");
+                const parents = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${parentID}'`, [parentID], "移动文档");
+                if (parents.length !== 1 || parents[0].type !== "d" || parents[0].box !== toNotebook) {
+                    throw writeAdmissionFailure("移动文档", "目标父文档与目标笔记本归属不一致");
+                }
+            }
+            await assertNotebooksWritableForWrite([...rows.map((row) => row.box), toNotebook], "移动文档");
+            return;
+        }
+        case "/api/block/insertBlock":
+        case "/api/block/appendBlock": {
+            const parentID = String(body.parentID ?? "").trim();
+            const previousID = String(body.previousID ?? "").trim();
+            if (!previousID) {
+                await assertBlocksWritableForWrite([parentID], "追加内容块");
+                return;
+            }
+            if (parentID === previousID || !NODE_ID_RE.test(parentID) || !NODE_ID_RE.test(previousID)) {
+                throw writeAdmissionFailure("追加内容块", "父块或前置块身份未核实");
+            }
+            const rows = await readBlocksWithIndexRetry(
+                `SELECT id, box, type, parent_id FROM blocks WHERE id IN ('${parentID}', '${previousID}')`,
+                [parentID, previousID],
+                "追加内容块",
+            );
+            const parent = rows.filter((row) => row.id === parentID);
+            const previous = rows.filter((row) => row.id === previousID);
+            if (parent.length !== 1 || previous.length !== 1 || previous[0].parent_id !== parentID || previous[0].box !== parent[0].box) {
+                throw writeAdmissionFailure("追加内容块", "前置块与目标父块不属于同一位置");
+            }
+            await assertNotebooksWritableForWrite([parent[0].box, previous[0].box], "追加内容块");
+            return;
+        }
+        case "/api/block/updateBlock":
+        case "/api/block/deleteBlock":
+        case "/api/block/updateTaskListItemMarker":
+        case "/api/attr/setBlockAttrs":
+            await assertBlocksWritableForWrite([String(body.id ?? "")], "修改内容块");
+            return;
+        case "/api/av/addAttributeViewKey":
+        case "/api/av/removeAttributeViewBlocks":
+        case "/api/av/setAttributeViewBlockAttr":
+            await assertNotebooksWritableForWrite([await lookupAttributeViewNotebook(String(body.avID ?? ""), undefined, action)], action);
+            return;
+        case "/api/av/addAttributeViewBlocks":
+            await assertNotebooksWritableForWrite([await lookupAttributeViewNotebook(String(body.avID ?? ""), String(body.blockID ?? ""), action)], action);
+            await assertAttributeViewRowsWritable(body, action);
+            return;
+        case "/api/transactions": {
+            const transactions = body.transactions;
+            const avIDs: string[] = [];
+            if (!Array.isArray(transactions) || transactions.length === 0) {
+                throw writeAdmissionFailure("AV 事务", "事务目标未核实");
+            }
+            for (const transaction of transactions) {
+                if (typeof transaction !== "object" || transaction === null || Array.isArray(transaction)) {
+                    throw writeAdmissionFailure("AV 事务", "事务结构未核实");
+                }
+                const operations = (transaction as Record<string, unknown>).doOperations;
+                if (!Array.isArray(operations) || operations.length === 0) {
+                    throw writeAdmissionFailure("AV 事务", "事务操作未核实");
+                }
+                for (const operation of operations) {
+                    if (typeof operation !== "object" || operation === null || Array.isArray(operation)) {
+                        throw writeAdmissionFailure("AV 事务", "事务操作结构未核实");
+                    }
+                    const item = operation as Record<string, unknown>;
+                    const avID = String(item.avID ?? "").trim();
+                    if (item.action !== "updateAttrViewColRelation" || !avID) {
+                        throw writeAdmissionFailure("AV 事务", "存在未识别的写入操作");
+                    }
+                    avIDs.push(avID);
+                }
+            }
+            if (avIDs.length === 0) throw writeAdmissionFailure("AV 事务", "事务目标未核实");
+            const notebookIDs = await Promise.all([...new Set(avIDs)].map((avID) => lookupAttributeViewNotebook(avID, undefined, "AV 事务")));
+            await assertNotebooksWritableForWrite(notebookIDs, "AV 事务");
+            return;
+        }
+        default:
+            if (NON_CONTENT_WRITE_ROUTES.has(route)) return;
+            throw writeAdmissionFailure(action, `路由 ${route} 没有明确的写入准入规则`);
     }
 }
 
 export async function createDocWithMd(notebookId: string, hPath: string, markdown: string): Promise<string> {
-    await assertNotebookWritableForWrite(notebookId, "创建文档");
     let ancestorsEnsured = false;
     return retryWhileDocMetadataNotReady(
         () => kernelPost("/api/filetree/createDocWithMd", { notebook: notebookId, path: hPath, markdown }, {

@@ -8,16 +8,19 @@
  *
  * 判定与缓存内核统一委托 `src/libs/lv-encrypted-notebook.ts`（doc#139 v2 契约 A 唯一事实源），
  * 本文件只保留人脉的 `kernelPost` / SQL / 异常文案适配，避免五仓继续分叉：
- * - 只拦「已确认属于加密笔记本」的写入口；取不到清单或块归属时放行给内核兜底，
- *   并且不缓存坏结果（下一次入口仍会重试）。
+ * - 服务层写入卫兵委托 API 边界的严格准入；清单、超时或归属异常时拒绝本次写入。
  * - 读 / 搜索不受影响：本模块只提供写入口卫兵。
  * - 加密本即使已解锁也一律拒绝写入：跨接口读写与 `?box=` 资源语义不稳定。
  */
-import { listNotebooks, querySql } from "../api/client.ts";
+import {
+    assertBlocksWritableForWrite as assertBlocksWritableAtApiBoundary,
+    assertNotebookWritableForWrite as assertNotebookWritableAtApiBoundary,
+    listNotebooks,
+    querySql,
+} from "../api/client.ts";
 import {
     createBlockNotebookLookup,
     createEncryptedNotebookGate,
-    EncryptedNotebookError,
     formatEncryptedNotebookBlocked,
 } from "../libs/lv-encrypted-notebook.ts";
 
@@ -59,18 +62,12 @@ export function encryptedNotebookBlockedText(notebookName: string): string {
     return formatEncryptedNotebookBlocked(notebookName, { action: "生成闪卡文档" });
 }
 
-/** 写入口卫兵：目标笔记本是加密本时抛 EncryptedNotebookError。 */
+/** 写入口卫兵委托 API 层严格准入，避免服务层在检查失败后继续执行。 */
 export async function assertNotebookWritable(notebookID: string, action?: string): Promise<void> {
-    const hit = await contactEncryptedNotebooks.checkNotebook(notebookID);
-    if (hit.ok) return;
-    const name = hit.names[0] || hit.notebookIDs[0];
-    throw new EncryptedNotebookError(name, formatEncryptedNotebookBlocked(name, { action }));
+    await assertNotebookWritableAtApiBoundary(notebookID, action ?? "写入");
 }
 
-/** 写入口卫兵：文档 / 块落在加密本内时抛 EncryptedNotebookError。 */
+/** 写入口卫兵委托 API 层先确认每个块唯一映射到实际笔记本。 */
 export async function assertBlocksWritable(blockIDs: readonly string[], action?: string): Promise<void> {
-    const hit = await contactEncryptedNotebooks.checkBlocks(blockIDs);
-    if (hit.ok) return;
-    const name = hit.names[0] || hit.notebookIDs[0];
-    throw new EncryptedNotebookError(name, formatEncryptedNotebookBlocked(name, { action }));
+    await assertBlocksWritableAtApiBoundary(blockIDs, action ?? "写入");
 }

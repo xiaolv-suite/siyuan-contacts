@@ -41,6 +41,7 @@ import { lvEcosystem, lvSnapshotVault, getLvEcosystemToggles } from "../libs/lv-
 import { isLvPluginSharedKeyAllowed } from "../libs/lv-ai-gate";
 import { getWorkspaceWriteBanner } from "../libs/lv-encrypted-notebook";
 import { contactEncryptedNotebooks } from "../services/encrypted-notebook";
+import { isKernel38WriteCompatibilityMode } from "../api/client";
 import type { ContactsVaultStatus } from "../services/snapshot-vault";
 import type { InteractionDocRebuildPreview } from "../services/interaction-doc-rebuild";
 import { attachDialogRootClass } from "../shared/modal-host";
@@ -1583,6 +1584,9 @@ const interactionWriteOptions = [
                     </div>
                     {#if notebookWriteBanner.show}
                         <div class="lvct-settings__inline-hint" role="status">{notebookWriteBanner.text}</div>
+                    {/if}
+                    {#if isKernel38WriteCompatibilityMode()}
+                        <div class="lvct-settings__inline-hint" role="status">思源 3.8 兼容模式不提供加密状态标记，无法可靠识别加密笔记本；建议升级到 3.9 或更新版本。</div>
                     {/if}
                     <div class="lvct-settings__row">
                         <div><b>联系人总表</b><small>数据库宿主文档</small></div>

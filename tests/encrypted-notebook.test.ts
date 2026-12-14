@@ -17,6 +17,11 @@ interface KernelCall {
 
 const kernelCalls: KernelCall[] = [];
 let kernelHandler: (route: string, body: Record<string, any>) => any = () => ({ code: 0, msg: "", data: null });
+const originalWindow = (globalThis as any).window;
+
+function setKernelVersion(version: string): void {
+    (globalThis as any).window = { siyuan: { ws: {}, config: { system: { kernelVersion: version } } } };
+}
 
 registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -101,7 +106,13 @@ function resetKernel(handler: (route: string, body: Record<string, any>) => any)
     kernelCalls.length = 0;
     kernelHandler = handler;
     contactEncryptedNotebooks.invalidate();
+    setKernelVersion("3.9.0");
 }
+
+test.after(() => {
+    if (originalWindow === undefined) Reflect.deleteProperty(globalThis, "window");
+    else (globalThis as any).window = originalWindow;
+});
 
 const ENCRYPTED_ID = "20261101000000-box0001";
 const NORMAL_NB = "20261101000000-box0002";
@@ -145,6 +156,9 @@ test("加密判定：encrypted / unlocked / state 任一命中都视为加密本
 
 test("lsNotebooks 原始条目归一化：只保留布尔/非空字符串形态", () => {
     assert.deepEqual(toNotebookMeta({ id: "nb", name: "工作" }), { id: "nb", name: "工作" });
+    assert.deepEqual(toNotebookMeta({ id: "nb", name: "普通本", encrypted: false, unlocked: false }), {
+        id: "nb", name: "普通本", encrypted: false, unlocked: false,
+    });
     assert.deepEqual(
         toNotebookMeta({ id: "nb", name: "私密", closed: true, encrypted: true, unlocked: "yes", state: " Locked " }),
         { id: "nb", name: "私密", closed: true, encrypted: true, state: "Locked" },
@@ -240,8 +254,9 @@ test("闪卡入口：加密本拒绝且不发 createDocWithMd", async () => {
 test("闪卡入口：普通本照常创建并写 custom-riff-decks；读路径不受影响", async () => {
     resetKernel((route) => {
         if (route === "/api/notebook/lsNotebooks") {
-            return { code: 0, msg: "", data: { notebooks: [{ id: "box-normal", name: "工作" }] } };
+            return { code: 0, msg: "", data: { notebooks: [{ id: "box-normal", name: "工作", encrypted: false }] } };
         }
+        if (route === "/api/query/sql") return { code: 0, msg: "", data: [{ id: "20261210000001-card001", box: "box-normal", type: "d" }] };
         if (route === "/api/filetree/getIDsByHPath") return { code: 0, msg: "", data: [] };
         if (route === "/api/filetree/createDocWithMd") return { code: 0, msg: "", data: "20261210000001-card001" };
         return { code: 0, msg: "", data: null };
@@ -276,7 +291,7 @@ test("写入口卫兵：普通本放行；加密本 fail-closed 且零写入", a
                 msg: "",
                 data: {
                     notebooks: [
-                        { id: "box-normal", name: "工作" },
+                        { id: "box-normal", name: "工作", encrypted: false },
                         { id: ENCRYPTED_ID, name: "私密本", encrypted: true },
                     ],
                 },
@@ -285,15 +300,15 @@ test("写入口卫兵：普通本放行；加密本 fail-closed 且零写入", a
         if (route === "/api/query/sql") {
             const stmt = String(body?.stmt ?? "");
             const rows = [];
-            if (stmt.includes("block-normal")) rows.push({ id: "block-normal", box: "box-normal" });
-            if (stmt.includes("block-enc")) rows.push({ id: "block-enc", box: ENCRYPTED_ID });
+            if (stmt.includes("20261101000000-blknorm")) rows.push({ id: "20261101000000-blknorm", box: "box-normal", type: "p" });
+            if (stmt.includes("20261101000000-blkenc0")) rows.push({ id: "20261101000000-blkenc0", box: ENCRYPTED_ID, type: "p" });
             return { code: 0, msg: "", data: rows };
         }
         return { code: 0, msg: "", data: null };
     });
 
     await assert.doesNotReject(() => assertNotebookWritable("box-normal"), "普通本必须放行");
-    await assert.doesNotReject(() => assertBlocksWritable(["block-normal"]), "普通本块必须放行");
+    await assert.doesNotReject(() => assertBlocksWritable(["20261101000000-blknorm"]), "普通本块必须放行");
 
     await assert.rejects(
         () => assertNotebookWritable(ENCRYPTED_ID),
@@ -304,7 +319,7 @@ test("写入口卫兵：普通本放行；加密本 fail-closed 且零写入", a
         },
     );
     await assert.rejects(
-        () => assertBlocksWritable(["block-enc"]),
+        () => assertBlocksWritable(["20261101000000-blkenc0"]),
         (error: unknown) => {
             assert.ok(isEncryptedNotebookError(error));
             assert.equal((error as any).notebookName, "私密本");
@@ -356,7 +371,7 @@ test("人脉新建：普通本放行且只发一次 createDocWithMd", async () =
     const createBodies: Array<Record<string, any>> = [];
     resetKernel((route, body) => {
         if (route === "/api/notebook/lsNotebooks") {
-            return { code: 0, msg: "", data: { notebooks: [{ id: NORMAL_NB, name: "人脉" }] } };
+            return { code: 0, msg: "", data: { notebooks: [{ id: NORMAL_NB, name: "人脉", encrypted: false }] } };
         }
         if (route === "/api/query/sql") {
             const stmt = String(body?.stmt ?? "");
@@ -388,7 +403,7 @@ test("人脉新建：普通本放行且只发一次 createDocWithMd", async () =
     assert.match(String(createBodies[0].path), /普通本新人/);
 });
 
-test("人脉写入口 3.8/未知 fail-open：无加密标记或 lsNotebooks 失败仍放行", async () => {
+test("人脉写入口 3.8 兼容，3.9 缺少加密状态或读取失败时 fail-closed", async () => {
     // 3.8 形态：lsNotebooks 无 encrypted/unlocked/state 字段 → 视为普通本
     resetKernel((route) => {
         if (route === "/api/notebook/lsNotebooks") {
@@ -397,15 +412,26 @@ test("人脉写入口 3.8/未知 fail-open：无加密标记或 lsNotebooks 失�
         if (route === "/api/av/renderAttributeView") return avRenderOk();
         return { code: 0, msg: "", data: null };
     });
+    setKernelVersion("3.8.9");
     await assert.doesNotReject(() => assertContactWriteReady(contactSettings(NORMAL_NB)));
 
-    // 未知：笔记本清单读取失败 → fail-open 交给内核兜底
+    // 3.9 缺少加密能力状态：不确定目标时停止写入
+    resetKernel((route) => {
+        if (route === "/api/notebook/lsNotebooks") {
+            return { code: 0, msg: "", data: { notebooks: [{ id: NORMAL_NB, name: "人脉" }] } };
+        }
+        if (route === "/api/av/renderAttributeView") return avRenderOk();
+        return { code: 0, msg: "", data: null };
+    });
+    await assert.rejects(() => assertContactWriteReady(contactSettings(NORMAL_NB)), /未能核实目标笔记本/);
+
+    // 清单读取失败同样保持零写入并向调用方返回可读检查错误
     resetKernel((route) => {
         if (route === "/api/notebook/lsNotebooks") return { code: -1, msg: "lsNotebooks failed", data: null };
         if (route === "/api/av/renderAttributeView") return avRenderOk();
         return { code: 0, msg: "", data: null };
     });
-    await assert.doesNotReject(() => assertContactWriteReady(contactSettings(NORMAL_NB)));
+    await assert.rejects(() => assertContactWriteReady(contactSettings(NORMAL_NB)), /未能核实目标笔记本/);
 
     assert.equal(kernelCalls.some((call) => call.route === "/api/filetree/createDocWithMd"), false);
 });

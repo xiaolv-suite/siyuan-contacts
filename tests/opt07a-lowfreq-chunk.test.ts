@@ -85,7 +85,7 @@ test("低频分包：主包相对拆包前基线至少下降 300 KB", () => {
 
 test("加密/日记/门户/标题与死开关的源码回归", () => {
     const client = read("src/api/client.ts");
-    assert.match(client, /assertNotebookWritableForWrite\(notebookId, "创建文档"\)/);
+    assert.match(client, /assertWriteAdmission\(route, body\)/);
     assert.match(client, /ENCRYPTED_WRITE_CHECK_TIMEOUT_MS/);
 
     const diary = read("src/services/diary.ts");

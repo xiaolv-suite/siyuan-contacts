@@ -758,7 +758,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
             invalidateTodayDailyNoteCache();
             kernelCalls.length = 0;
             (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": dailyNbId } } };
-            kernelHandler = (route) => {
+            kernelHandler = (route, body) => {
                 if (route === "/api/notebook/lsNotebooks") {
                     return {
                         code: 0,
@@ -766,7 +766,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
                         data: {
                             notebooks: [
                                 { id: contactsNbId, name: "小驴人脉", closed: false },
-                                { id: dailyNbId, name: allowedNbName, closed: false },
+                                { id: dailyNbId, name: allowedNbName, closed: false, encrypted: false },
                             ],
                         },
                     };
@@ -781,12 +781,24 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
                     return { code: 0, msg: "", data: [existingDailyDocId] };
                 }
                 if (route === "/api/block/getChildBlocks") {
-                    return { code: 0, msg: "", data: [{ id: "20261201090001-zone01", type: "h", subtype: "h4", ial: '{: custom-lv-diary-zone="1"}' }] };
+                    return { code: 0, msg: "", data: [{ id: "20261201090001-zone001", type: "h", subtype: "h4", ial: '{: custom-lv-diary-zone="1"}' }] };
                 }
                 if (route === "/api/block/insertBlock") {
                     return { code: 0, msg: "", data: [{ doOperations: [{ id: "20261201090002-blk002", action: "insert" }] }] };
                 }
-                if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
+                if (route === "/api/query/sql") {
+                    if (String(body?.stmt ?? "").includes(existingDailyDocId)) {
+                        return {
+                            code: 0,
+                            msg: "",
+                            data: [
+                                { id: existingDailyDocId, box: dailyNbId, type: "d" },
+                                { id: "20261201090001-zone001", box: dailyNbId, type: "h", parent_id: existingDailyDocId },
+                            ],
+                        };
+                    }
+                    return { code: 0, msg: "", data: [] };
+                }
                 return { code: 0, msg: "", data: null };
             };
             const userNbRes = await appendInteractionToDailyNote(contactsNbId, {
@@ -810,7 +822,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
                     data: {
                         notebooks: [
                             { id: contactsNbId, name: "小驴人脉", closed: false },
-                            { id: dailyNbId, name: "Homework", closed: false },
+                            { id: dailyNbId, name: "Homework", closed: false, encrypted: false },
                         ],
                     },
                 };
@@ -1142,7 +1154,7 @@ test("日记写入失败可区分原因：创建失败 / 写入失败，不再�
     const todayPath = `/daily/${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`;
     const common = (route: string) => {
         if (route === "/api/notebook/lsNotebooks") {
-            return { code: 0, msg: "", data: { notebooks: [{ id: dailyNbId, name: "我的日记", closed: false }] } };
+            return { code: 0, msg: "", data: { notebooks: [{ id: dailyNbId, name: "我的日记", closed: false, encrypted: false }] } };
         }
         if (route === "/api/notebook/getNotebookConf") {
             return { code: 0, msg: "", data: { conf: { dailyNoteSavePath: '/daily/{{now | date "2006/1/2"}}' } } };
