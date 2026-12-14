@@ -41,6 +41,15 @@ jobs:
         with:
           install-dependencies: true
 
+      # GH5：setup-chrome 只装 Chrome 运行库，不保证 CJK 字体；显式补齐并记录实际命中。
+      - name: Install Noto CJK fonts (GH5 browser font parity)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: Record CJK font evidence (GH5)
+        run: node scripts/e2e/gh5-font-evidence.cjs
+        env:
+          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
       # 必须先出 dist：单元测试里有对 dist/index.js 分包体积与自包含的产物断言。
       - name: Build
         run: pnpm build
@@ -94,6 +103,15 @@ jobs:
         with:
           install-dependencies: true
 
+      # GH5：桌面与移动 UI 回归共用同一套 CJK 字体，并记录实际命中与 390×844 截图。
+      - name: Install Noto CJK fonts (GH5 browser font parity)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: Record CJK font evidence (GH5)
+        run: node scripts/e2e/gh5-font-evidence.cjs
+        env:
+          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
       - name: Desktop UI regression (blocking)
         run: pnpm test:ui
         env:
@@ -105,3 +123,11 @@ jobs:
         run: pnpm test:ui:mobile
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
+      - name: Upload CJK font evidence (GH5)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gh5-font-evidence
+          path: ${{ runner.temp }}/gh5-font-evidence
+          retention-days: 7
