@@ -47,6 +47,7 @@ import { OCCASIONS_STORAGE_KEY, loadOccasionStoreStrict } from "../data/occasion
 import { setBlockAttrs } from "../api/blocks.ts";
 import { queryBlockIal } from "../api/sql-coalescer.ts";
 import { organizationIalAttributes } from "../domain/organization-operations.ts";
+import { readMediaAttributesFromIal } from "../domain/media-reference.ts";
 import { normalizeChannels, type ContactChannel } from "../domain/person-channels.ts";
 import { normalizePhoneKey } from "../domain/duplicate-check.ts";
 import {
@@ -736,7 +737,7 @@ export async function executeContactMerge(
         };
         const parseAttrs = (ialStr: string | null | undefined): Record<string, string> => {
             if (!ialStr) return {};
-            try { return organizationIalAttributes(ialStr); } catch { return {}; }
+            try { return organizationIalAttributes(ialStr); } catch { return readMediaAttributesFromIal(ialStr); }
         };
 
         const [priIal, secIal] = await Promise.all([

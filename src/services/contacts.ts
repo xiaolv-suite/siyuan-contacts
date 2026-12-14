@@ -3,7 +3,7 @@
  * 语义决策见 docs/DATA-CONTRACT.md §1.3 与 D-0007。
  */
 import { KernelPermissionError, KernelResponseError, listNotebooks, newNodeId, querySql, assertKernelRecord } from "../api/client";
-import { organizationIalAttributes } from "../domain/organization-operations";
+import { readMediaAttributesFromIal } from "../domain/media-reference";
 import { personDocumentHPath } from "../domain/format";
 import { ATTRIBUTE_VIEW_BATCH_SIZE, bindDocsAsRows, mapBoundDocIds, renderView, renderViewPage, setCell, unbindRows } from "../api/av";
 import type { AvRenderResult, CellValue } from "../api/av";
@@ -99,7 +99,7 @@ export async function enrichContactAvatars(people: ContactSummary[]): Promise<Co
             try {
                 const rec = assertKernelRecord("/api/query/sql", r);
                 if (typeof rec.id === "string" && typeof rec.ial === "string") {
-                    const attrs = organizationIalAttributes(rec.ial);
+                    const attrs = readMediaAttributesFromIal(rec.ial);
                     const av = attrs["custom-lvct-avatar"] || attrs["icon"];
                     if (av) avatarMap.set(rec.id, av);
                 }

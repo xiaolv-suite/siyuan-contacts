@@ -45,6 +45,8 @@ import { loadOrganizationProfiles, saveOrganizationProfile, ORGANIZATION_PROFILE
 import { validateOrganizationProfile } from "../domain/organization-profile";
 import type { OrganizationProfileDraft } from "../domain/organization-profile";
 import { capturePeopleProfileLifetime, verifyRelationshipLabelReferences } from "./people-profiles";
+import { isManagedAssetAvailable } from "./media-resources";
+import { isManagedAssetPath } from "../domain/media-reference";
 import { loadTopicsStoreStrict, mergeTopicsStore, TOPICS_STORAGE_KEY } from "../data/topics";
 import { loadGiftIdeaStoreStrict, mergeGiftIdeasStore, GIFT_IDEAS_STORAGE_KEY } from "../data/gift-ideas";
 import { normalizeGiftIdeaStoreForWrite, type GiftIdeaStore } from "../domain/gift-ideas";
@@ -407,6 +409,8 @@ export interface MigrationImportResult {
     issues: (MigrationRecordIssue & { key: MigrationModulePreview["key"]; label: string })[];
     /** RM4：本轮合并实际刷新过的受影响文档 ID（组织、人物），供 UI 精确通知逐篇刷新。 */
     affectedDocIds: string[];
+    /** RM6：迁移包引用的工作区资源（assets/…）在目标工作区缺失；不静默裂图，供 UI 明确提示。 */
+    missingAssets: { path: string; docId: string; label: string }[];
     retryBundle?: string;
 }
 
@@ -414,7 +418,7 @@ export interface MigrationImportResult {
 export async function importMigrationBundle(plugin: Plugin, text: string): Promise<MigrationImportResult> {
     previewMigrationImport(text); /* 合并前再校验一次包合法性 */
     const modules = parseBundle(text).modules as BundleModules;
-    const result: MigrationImportResult = { modules: [], failed: [], skipped: { followUps: 0, interactions: 0 }, issues: [], affectedDocIds: [] };
+    const result: MigrationImportResult = { modules: [], failed: [], skipped: { followUps: 0, interactions: 0 }, issues: [], affectedDocIds: [], missingAssets: [] };
     const markAffected = (docIds: readonly string[]): void => {
         for (const docId of docIds) if (!result.affectedDocIds.includes(docId)) result.affectedDocIds.push(docId);
     };
@@ -585,10 +589,21 @@ export async function importMigrationBundle(plugin: Plugin, text: string): Promi
             const organizations = await scanOrganizations();
             const reachable = new Set(organizations.map((organization) => organization.docId));
             const current = await loadOrganizationProfiles(plugin);
+            const checkedAssets = new Map<string, boolean>();
             let merged = 0;
             let skipped = 0;
             for (const [docId, profile] of Object.entries(modules.organizationProfiles!.profiles)) {
                 if (!reachable.has(docId) || current[docId]) { skipped += 1; continue; }
+                /* RM6：迁移包不含 assets 二进制；引用的资源在新工作区可能不存在，先核实并如实提示。 */
+                const logo = typeof profile.logoDataUrl === "string" ? profile.logoDataUrl.trim() : "";
+                if (isManagedAssetPath(logo)) {
+                    let available = checkedAssets.get(logo);
+                    if (available === undefined) {
+                        available = await isManagedAssetAvailable(logo);
+                        checkedAssets.set(logo, available);
+                    }
+                    if (!available) result.missingAssets.push({ path: logo, docId, label: "组织资料" });
+                }
                 await saveOrganizationProfile(plugin, docId, profile);
                 merged += 1;
             }

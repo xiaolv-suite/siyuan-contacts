@@ -219,6 +219,7 @@ import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bri
 import { detectChangedCities } from "../domain/city-topic";
 import { autoRebaseCityTopics } from "./city-topic";
 import { assertBlocksWritable } from "./encrypted-notebook.ts";
+import { readMediaAttributesFromIal } from "../domain/media-reference";
 import {
     planAvatarMediaReference,
     planBusinessCardMediaReference,
@@ -633,7 +634,13 @@ export const contactFacadeMethods = {
         try {
             await setBlockAttrs(personDocId, plan.attrs);
         } catch (error) {
-            await rollbackMediaReference(personDocId, plan).catch(() => undefined);
+            try {
+                await rollbackMediaReference(personDocId, plan);
+            } catch (rollbackError) {
+                const writeMessage = error instanceof Error ? error.message : String(error);
+                const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+                throw new Error(`头像写入失败且回滚未完成，请刷新后核对：${writeMessage}；回滚错误：${rollbackMessage}`, { cause: error });
+            }
             throw error;
         }
         await verifyMediaReference(personDocId, plan);
@@ -647,7 +654,7 @@ export const contactFacadeMethods = {
         await flushBlockIndex();
         const ial = await queryBlockIal(personDocId);
         if (!ial) return "";
-        const attrs = organizationIalAttributes(ial);
+        const attrs = readMediaAttributesFromIal(ial);
         return attrs["custom-lvct-avatar"] || attrs["icon"] || "";
     },
 
@@ -824,7 +831,13 @@ export const contactFacadeMethods = {
         try {
             await setBlockAttrs(personDocId, plan.attrs);
         } catch (error) {
-            await rollbackMediaReference(personDocId, plan).catch(() => undefined);
+            try {
+                await rollbackMediaReference(personDocId, plan);
+            } catch (rollbackError) {
+                const writeMessage = error instanceof Error ? error.message : String(error);
+                const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+                throw new Error(`名片写入失败且回滚未完成，请刷新后核对：${writeMessage}；回滚错误：${rollbackMessage}`, { cause: error });
+            }
             throw error;
         }
         await verifyMediaReference(personDocId, plan);
@@ -839,14 +852,8 @@ export const contactFacadeMethods = {
         const rows = await querySql<unknown>(`SELECT ial FROM blocks WHERE id = '${safeDocId}' AND type = 'd' LIMIT 1`);
         if (!rows.length) return "";
         const row = assertKernelRecord("/api/query/sql", rows[0]);
-        let attrs: Record<string, string> = {};
-        try {
-            attrs = organizationIalAttributes(typeof row.ial === "string" ? row.ial : "");
-        } catch {
-            const ialStr = typeof row.ial === "string" ? row.ial : "";
-            const m = ialStr.match(/custom-lvct-business-card="([^"]*)"/);
-            if (m) attrs["custom-lvct-business-card"] = m[1];
-        }
+        /* 读路径与写路径共用宽容读取：转义引号/换行的合法 IAL 不再让名片读取抛错。 */
+        const attrs = readMediaAttributesFromIal(typeof row.ial === "string" ? row.ial : "");
         return attrs["custom-lvct-business-card"] || "";
     },
 

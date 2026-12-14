@@ -73,6 +73,8 @@ type ReadbackMode = "ok" | "404" | "empty" | "short";
 
 interface MediaHarness {
     attrs: Map<string, Record<string, string>>;
+    /** 每个文档额外的“思源转义”IAL 片段：模拟严格解析失败但宽松读取可用的合法 IAL。 */
+    hostileSuffix: Map<string, string>;
     assets: Map<string, Uint8Array>;
     kernelRoutes: string[];
     uploads: Array<{ name: string; size: number; mime: string }>;
@@ -80,6 +82,9 @@ interface MediaHarness {
     uploadMode: UploadMode;
     readbackMode: ReadbackMode;
     failNextWrite: boolean;
+    /** 第 N 次 setBlockAttrs 调用失败（1 起；用于区分写入与回滚）。 */
+    failWriteOnCalls: Set<number>;
+    writeCalls: number;
     ignoreWrite: boolean;
 }
 
@@ -88,6 +93,7 @@ let harness: MediaHarness;
 function installHarness(): MediaHarness {
     const state: MediaHarness = {
         attrs: new Map(),
+        hostileSuffix: new Map(),
         assets: new Map(),
         kernelRoutes: [],
         uploads: [],
@@ -95,6 +101,8 @@ function installHarness(): MediaHarness {
         uploadMode: "ok",
         readbackMode: "ok",
         failNextWrite: false,
+        failWriteOnCalls: new Set(),
+        writeCalls: 0,
         ignoreWrite: false,
     };
     harness = state;
@@ -110,13 +118,14 @@ function installHarness(): MediaHarness {
                     msg: "",
                     data: ids.filter((id) => state.attrs.has(id)).map((id) => {
                         const attrs = state.attrs.get(id) ?? {};
-                        const ial = `{: ${Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(" ")} }`;
+                        const ial = `{: ${Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(" ")}${state.hostileSuffix.get(id) ? ` ${state.hostileSuffix.get(id)}` : ""} }`;
                         return { id, ial, content: "", updated: "", created: "" };
                     }),
                 };
             }
             if (route === "/api/attr/setBlockAttrs") {
-                if (state.failNextWrite) {
+                state.writeCalls += 1;
+                if (state.failNextWrite || state.failWriteOnCalls.has(state.writeCalls)) {
                     state.failNextWrite = false;
                     return { code: -1, msg: "模拟引用写入失败", data: null };
                 }
@@ -167,12 +176,26 @@ function seedAttrs(docId: string, attrs: Record<string, string>): void {
     harness.attrs.set(docId, { ...attrs });
 }
 
+/** 当前文档的模拟 IAL（含“思源转义”片段），用于断言其它属性未被误改。 */
+function ialOf(docId: string): string {
+    const attrs = harness.attrs.get(docId) ?? {};
+    const body = Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(" ");
+    const suffix = harness.hostileSuffix.get(docId) ?? "";
+    return `{: ${body}${suffix ? ` ${suffix}` : ""} }`;
+}
+
 /** 与门面 savePersonAvatar/savePersonBusinessCard 相同的落盘顺序：guard → plan → write → verify/rollback。 */
 async function persistLikeFacade(blockId: string, plan: Awaited<ReturnType<typeof planAvatarMediaReference>>): Promise<void> {
     try {
         await setBlockAttrs(blockId, plan.attrs);
     } catch (error) {
-        await rollbackMediaReference(blockId, plan).catch(() => undefined);
+        try {
+            await rollbackMediaReference(blockId, plan);
+        } catch (rollbackError) {
+            const writeMessage = error instanceof Error ? error.message : String(error);
+            const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+            throw new Error(`${plan.label}写入失败且回滚未完成，请刷新后核对：${writeMessage}；回滚错误：${rollbackMessage}`, { cause: error });
+        }
         throw error;
     }
     await verifyMediaReference(blockId, plan);
@@ -357,6 +380,75 @@ test("RM6 负向：非法图片内容不发起上传", async () => {
     await assert.rejects(planAvatarMediaReference(DOC, "not-an-image"), /不是受支持的图片/);
 });
 
+test("RM6 必修①：思源转义引号/换行的 IAL 下名片保存与清空成功，且其它属性原样保留", async () => {
+    const state = installHarness();
+    seedAttrs(DOC, { [BUSINESS_CARD_ATTR]: LEGACY_CARD });
+    const hostile = 'custom-note="他说\\"你好\\"\n第二行"';
+    state.hostileSuffix.set(DOC, hostile);
+
+    const saved = await planBusinessCardMediaReference(DOC, IMAGE_DATA_URL);
+    assert.equal(saved.previous[BUSINESS_CARD_ATTR], LEGACY_CARD, "宽松读取仍须取到旧名片");
+    await persistLikeFacade(DOC, saved);
+    assert.equal(state.attrs.get(DOC)?.[BUSINESS_CARD_ATTR], saved.reference, "转义 IAL 不得阻断保存");
+    assert.ok(ialOf(DOC).includes(hostile), "保存不得改写其它属性");
+
+    const cleared = await planBusinessCardMediaReference(DOC, "");
+    assert.equal(cleared.previous[BUSINESS_CARD_ATTR], saved.reference);
+    await persistLikeFacade(DOC, cleared);
+    assert.equal(state.attrs.get(DOC)?.[BUSINESS_CARD_ATTR], "", "转义 IAL 不得阻断清空");
+    assert.ok(ialOf(DOC).includes(hostile), "清空不得改写其它属性");
+});
+
+test("RM6 必修①：写路径与读路径共用宽松 IAL 读取，头像保存/清空同样不再中断", async () => {
+    const state = installHarness();
+    seedAttrs(DOC, { [AVATAR_ATTR]: LEGACY_AVATAR, [AVATAR_ICON_ATTR]: LEGACY_AVATAR });
+    const hostile = 'custom-remark="(( 20261214000000-per0001 \'旧名\' )) custom-note="a\\"b"';
+    state.hostileSuffix.set(DOC, hostile);
+
+    const saved = await planAvatarMediaReference(DOC, IMAGE_DATA_URL);
+    assert.equal(saved.previous[AVATAR_ATTR], LEGACY_AVATAR);
+    await persistLikeFacade(DOC, saved);
+    assert.equal(state.attrs.get(DOC)?.[AVATAR_ATTR], saved.reference);
+    assert.ok(ialOf(DOC).includes(hostile));
+
+    const cleared = await planAvatarMediaReference(DOC, "");
+    await persistLikeFacade(DOC, cleared);
+    assert.equal(state.attrs.get(DOC)?.[AVATAR_ATTR], "");
+    assert.equal(state.attrs.get(DOC)?.[AVATAR_ICON_ATTR], "");
+    assert.ok(ialOf(DOC).includes(hostile));
+
+    const { readIalAttributeLoose, readMediaAttributesFromIal } = await import("../src/domain/media-reference.ts");
+    assert.equal(readIalAttributeLoose(ialOf(DOC), "custom-lvct-avatar"), "");
+    assert.equal(readIalAttributeLoose('{: custom-lvct-avatar="a\\"b" }', "custom-lvct-avatar"), 'a\\"b');
+    assert.equal(readMediaAttributesFromIal(ialOf(DOC))[BUSINESS_CARD_ATTR], "");
+});
+
+test("RM6 低①：回滚失败如实提示，不谎报已恢复", async () => {
+    const state = installHarness();
+    seedAttrs(DOC, { [AVATAR_ATTR]: LEGACY_AVATAR, [AVATAR_ICON_ATTR]: LEGACY_AVATAR });
+    const plan = await planAvatarMediaReference(DOC, IMAGE_DATA_URL);
+    state.ignoreWrite = true;
+    state.failWriteOnCalls.add(2); // 第 1 次是写入（被内核忽略），第 2 次是回滚，令其失败
+
+    await assert.rejects(persistLikeFacade(DOC, plan), (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        assert.match(message, /回滚失败/);
+        assert.equal(/已回滚|已恢复/.test(message), false, "回滚失败不得提示已恢复");
+        return true;
+    });
+});
+
+test("RM6 低①：写入与回滚都失败时提示回滚未完成", async () => {
+    const state = installHarness();
+    seedAttrs(DOC, { [AVATAR_ATTR]: LEGACY_AVATAR, [AVATAR_ICON_ATTR]: LEGACY_AVATAR });
+    const plan = await planAvatarMediaReference(DOC, IMAGE_DATA_URL);
+    state.failWriteOnCalls.add(1);
+    state.failWriteOnCalls.add(2);
+
+    await assert.rejects(persistLikeFacade(DOC, plan), /写入失败且回滚未完成/);
+    assert.deepEqual(state.attrs.get(DOC), { [AVATAR_ATTR]: LEGACY_AVATAR, [AVATAR_ICON_ATTR]: LEGACY_AVATAR });
+});
+
 test("RM6 接线：门面头像/名片写入前先过加密本准入，并复用资源化实现", () => {
     const facadePath = path.resolve(import.meta.dirname, "..", "src", "services", "contact-facade-methods.ts");
     const facade = readFileSync(facadePath, "utf8");
@@ -372,10 +464,13 @@ test("RM6 接线：门面头像/名片写入前先过加密本准入，并复用
     assert.match(avatarBlock, /await verifyMediaReference\(personDocId, plan\)/);
     assert.equal(/avatarDataUrl/.test(avatarBlock), false, "头像不得再直接写原始 data URL");
 
-    const cardBlock = facade.slice(cardAt, cardAt + 900);
+    const cardBlock = facade.slice(cardAt, facade.indexOf("async loadPersonBusinessCard", cardAt));
     assert.match(cardBlock, /await assertBlocksWritable\(\[personDocId\], "写入联系人名片"\);/);
     assert.ok(cardBlock.indexOf("await assertBlocksWritable([personDocId]") < cardBlock.indexOf("await planBusinessCardMediaReference(personDocId"), "准入必须早于上传/回读");
     assert.ok(cardBlock.indexOf("await planBusinessCardMediaReference(personDocId") < cardBlock.indexOf("await setBlockAttrs(personDocId"));
     assert.match(cardBlock, /await rollbackMediaReference\(personDocId, plan\)/);
     assert.match(cardBlock, /await verifyMediaReference\(personDocId, plan\)/);
+    assert.match(cardBlock, /回滚未完成/, "回滚失败必须如实提示");
+    assert.match(avatarBlock, /回滚未完成/, "回滚失败必须如实提示");
+    assert.match(facade, /readMediaAttributesFromIal/, "读路径必须复用宽容 IAL 读取");
 });

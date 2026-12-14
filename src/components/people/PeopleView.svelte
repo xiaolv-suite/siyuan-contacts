@@ -1,7 +1,7 @@
 <script lang="ts">
     /** 联系人视图：未过滤名册渐进读取，搜索与筛选共用本地投影；详情弹窗由 Workbench 统一承载 */
     import { queryBlocksMeta } from "../../api/sql-coalescer";
-    import { organizationIalAttributes } from "../../domain/organization-operations";
+    import { readMediaAttributesFromIal } from "../../domain/media-reference";
     import { mergeContactDocMeta, parseContactTimestamp, shouldPersistManualSortChange, sortPeopleList, type ContactDocMetaPatch } from "../../domain/sort-modes";
     import { PeoplePreferenceSync } from "../../domain/preferences-concurrency";
     import { lvNotify } from "../../libs/lv-notice-kit";
@@ -1473,7 +1473,7 @@
                 const patch: ContactDocMetaPatch = {};
                 if (rec.ial) {
                     try {
-                        const attrs = organizationIalAttributes(rec.ial);
+                        const attrs = readMediaAttributesFromIal(rec.ial);
                         const av = attrs["custom-lvct-avatar"] || attrs["icon"];
                         if (av) patch.avatar = av;
                     } catch {}

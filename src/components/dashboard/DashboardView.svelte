@@ -31,7 +31,7 @@
     import { attachPopover } from "../../libs/popover";
     import { lvTicker, lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
     import { formatBirthdayDisplay } from "../../domain/occasions";
-    import { organizationIalAttributes } from "../../domain/organization-operations";
+    import { readMediaAttributesFromIal } from "../../domain/media-reference";
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
     import { pickActions } from "../../services/dashboard";
     import { newFollowUpRequestId } from "../../services/followups";
@@ -794,7 +794,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             const map = new Map<string, string>();
             for (const [id, ial] of ialMap) {
                 try {
-                    const attrs = organizationIalAttributes(ial);
+                    const attrs = readMediaAttributesFromIal(ial);
                     const av = attrs["custom-lvct-avatar"] || attrs["icon"];
                     if (av) map.set(id, av);
                 } catch {}

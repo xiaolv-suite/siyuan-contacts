@@ -1132,12 +1132,17 @@ const interactionWriteOptions = [
             const issuesNote = result.issues.length > 0
                 ? `；待处理：${result.issues.map((entry) => `${entry.label} ${entry.id}（人物 ${entry.personDocId}${entry.orgDocId ? `，组织 ${entry.orgDocId}` : ""}${entry.selfDocId ? `，本人 ${entry.selfDocId}` : ""}；${entry.message}）`).join("、")}`
                 : "";
+            /* RM6：迁移包不含 assets 二进制；目标工作区缺资源时明确提示，不把裂图当成功。 */
+            const missingAssets = result.missingAssets ?? [];
+            const missingAssetsNote = missingAssets.length > 0
+                ? `；缺失资源 ${missingAssets.length} 个（${missingAssets.slice(0, 3).map((asset) => `${asset.label} ${asset.docId}：${asset.path}`).join("、")}${missingAssets.length > 3 ? " 等" : ""}），对应图片暂时无法显示；请从原工作区复制 assets 文件后重新打开`
+                : "";
             const skipped = result.modules.reduce((total, module) => total + (module.skipped
                 ?? (module.key === "interactions" ? result.skipped.interactions : module.key === "followUps" ? result.skipped.followUps : 0)), 0);
             const removed = result.modules.reduce((total, module) => total + (module.removed ?? 0), 0);
             const tombstonesAdded = result.modules.reduce((total, module) => total + (module.tombstonesAdded ?? 0), 0);
-            const prefix = result.failed.length > 0 || result.issues.length > 0 ? "迁移恢复待核实" : "迁移恢复完成";
-            bundleMessage = `${prefix}：${summary}${skipped > 0 ? `（跳过 ${skipped} 条）` : ""}${removed > 0 ? `；删除标记移除 ${removed} 条` : ""}${tombstonesAdded > 0 ? `；新增删除标记 ${tombstonesAdded} 条` : ""}${failedNote}${issuesNote}`;
+            const prefix = result.failed.length > 0 || result.issues.length > 0 || (result.missingAssets?.length ?? 0) > 0 ? "迁移恢复待核实" : "迁移恢复完成";
+            bundleMessage = `${prefix}：${summary}${skipped > 0 ? `（跳过 ${skipped} 条）` : ""}${removed > 0 ? `；删除标记移除 ${removed} 条` : ""}${tombstonesAdded > 0 ? `；新增删除标记 ${tombstonesAdded} 条` : ""}${failedNote}${issuesNote}${missingAssetsNote}`;
             bundlePreviewText = result.retryBundle ?? "";
             const next = result.retryBundle ? await facade.previewMigrationImport(result.retryBundle) : null;
             if (!selfAlive || request !== bundleRequest) return;
@@ -2264,6 +2269,11 @@ const interactionWriteOptions = [
                             {#if bundleResult.issues.length > 0}<details><summary>逐项冲突与不可达（{bundleResult.issues.length} 条）</summary>
                                 <ul>{#each bundleResult.issues as issue (issue.key + issue.id)}
                                     <li>{issue.label} · {issue.id} · 人物 {issue.personDocId}{issue.selfDocId ? ` · 本人 ${issue.selfDocId}` : ""}{issue.orgDocId ? ` · 组织 ${issue.orgDocId}` : ""}：{issue.message}</li>
+                                {/each}</ul>
+                            </details>{/if}
+                            {#if (bundleResult.missingAssets ?? []).length > 0}<details open><summary>缺失资源文件（{(bundleResult.missingAssets ?? []).length} 个，图片暂不可显示）</summary>
+                                <ul aria-label="缺失资源文件">{#each bundleResult.missingAssets ?? [] as asset (asset.docId + asset.path)}
+                                    <li>{asset.label} · {asset.docId} · {asset.path}：目标工作区没有该资源，请从原工作区复制 assets 文件</li>
                                 {/each}</ul>
                             </details>{/if}
                         {/if}

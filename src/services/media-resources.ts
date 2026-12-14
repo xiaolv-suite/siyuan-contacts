@@ -12,8 +12,7 @@
 import { flushBlockIndex, setBlockAttrs } from "../api/blocks.ts";
 import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer.ts";
 import { uploadImageAsset, verifyManagedAssetReadable } from "../api/assets.ts";
-import { isEmbeddedImageDataUrl, isManagedAssetPath } from "../domain/media-reference.ts";
-import { organizationIalAttributes } from "../domain/organization-operations.ts";
+import { isEmbeddedImageDataUrl, isManagedAssetPath, readMediaAttributesFromIal } from "../domain/media-reference.ts";
 import type { OrganizationProfileDraft } from "../domain/organization-profile.ts";
 
 export const AVATAR_ATTR = "custom-lvct-avatar";
@@ -50,12 +49,8 @@ async function readMediaAttrs(blockId: string): Promise<Record<string, string>> 
     await flushBlockIndex();
     sqlCoalescer.clearCache(blockId);
     const ial = await queryBlockIal(blockId);
-    if (!ial || !ial.trim()) return {};
-    try {
-        return organizationIalAttributes(ial);
-    } catch (error) {
-        throw new Error(`原图片属性无法核实，已停止写入：${errorMessage(error)}`, { cause: error });
-    }
+    /* 与读路径同一兜底：严格解析失败时按宽松正则取媒体属性，绝不让转义 IAL 阻断保存/清空。 */
+    return readMediaAttributesFromIal(ial);
 }
 
 function isRemoteImageUrl(value: string): boolean {
@@ -133,13 +128,28 @@ export async function verifyMediaReference(blockId: string, plan: MediaReference
     }
     const mismatched = Object.keys(plan.attrs).filter((key) => (typeof current[key] === "string" ? current[key] : "") !== plan.attrs[key]);
     if (mismatched.length === 0) return;
-    await rollbackMediaReference(blockId, plan).catch(() => undefined);
+    try {
+        await rollbackMediaReference(blockId, plan);
+    } catch (error) {
+        throw new Error(`${plan.label}写入未核实，回滚失败，请刷新后手动核对：${errorMessage(error)}`, { cause: error });
+    }
     throw new Error(`${plan.label}写入未核实，已回滚并保留原${plan.label}`);
 }
 
 /** 引用写入失败/未核实时的回滚：恢复写入前的属性快照。 */
 export async function rollbackMediaReference(blockId: string, plan: MediaReferencePlan): Promise<void> {
     await setBlockAttrs(blockId, plan.previous);
+}
+
+/** 目标工作区里资源文件是否存在（供跨工作区恢复做存在性检查，不抛错）。 */
+export async function isManagedAssetAvailable(path: string): Promise<boolean> {
+    if (!isManagedAssetPath(path)) return false;
+    try {
+        await verifyManagedAssetReadable(path);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**
