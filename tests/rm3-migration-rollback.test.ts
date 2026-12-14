@@ -96,6 +96,9 @@ const {
 const { SECTION_HASHES_STORAGE_KEY, loadManagedSectionHashes, sectionHashKey } = await import("../src/data/section-hashes.ts");
 const { invalidateRoster } = await import("../src/services/roster.ts");
 const { sqlCoalescer } = await import("../src/api/sql-coalescer.ts");
+const { loadRelationshipLabelStore } = await import("../src/data/person-relationship-labels.ts");
+const { loadReminderDismissalsStrict } = await import("../src/data/reminder-dismissals.ts");
+const { loadPersonAliasStore } = await import("../src/data/person-aliases.ts");
 
 const DOC = "20261214000000-per0001";
 const DOC2 = "20261214000000-per0002";
@@ -619,4 +622,65 @@ test("RM3 中断残留：区块已删除但指纹未清理时，重复回滚应�
     const again = await rollbackOneDocMigration(plugin, settings());
     assert.equal(again.restoredCount, 0);
     assert.equal(kernel.writes.length, writes);
+});
+
+test("RM3 回滚 JSON 业务键：称谓换 id / 暂缓改 until / 别名冲突均现状优先", async () => {
+    const kernel = new Kernel();
+    GENERATIONS[4].kernel(kernel);
+    install(kernel);
+    const plugin = makePlugin(kernel);
+
+    const migrated = await executeOneDocMigration(plugin, settings());
+    assert.equal(migrated.failed, 0);
+
+    // 迁移后用户删旧重建：同业务键、新 id/新内容；回滚不得追加旧记录。
+    kernel.data.set("person-relationship-labels.json", {
+        schemaVersion: 1,
+        labels: [{ id: "20261214000000-rl99999", selfDocId: SELF, personDocId: DOC, labels: ["新称谓"], createdAt: 2, updatedAt: 2 }],
+    });
+    kernel.data.set("reminder-dismissals.json", {
+        schemaVersion: 1,
+        dismissals: [{ personDocId: DOC, kind: "stale", until: "2027-01-31" }],
+    });
+    kernel.data.set("person-aliases.json", {
+        schemaVersion: 1,
+        aliases: [{ id: "20261214000000-al99999", personDocId: DOC, alias: "小G", createdAt: 2, updatedAt: 2 }],
+        tombstones: [],
+    });
+
+    const rollback = await rollbackOneDocMigration(plugin, settings());
+    assert.equal(rollback.state, "ROLLBACK_RESTORED");
+    const labels = await loadRelationshipLabelStore(plugin);
+    assert.equal(labels.labels.length, 1, "同 selfDocId:personDocId 不得追加旧称谓");
+    assert.equal(labels.labels[0].id, "20261214000000-rl99999");
+    assert.deepEqual(labels.labels[0].labels, ["新称谓"]);
+    const dismissals = await loadReminderDismissalsStrict(plugin);
+    assert.equal(dismissals.length, 1, "同 personDocId:kind 不得追加旧暂缓");
+    assert.equal(dismissals[0].until, "2027-01-31", "暂缓应保留用户新值");
+    const aliases = await loadPersonAliasStore(plugin);
+    assert.equal(aliases.aliases.length, 1, "同规范化别名不得追加旧别名");
+    assert.equal(aliases.aliases[0].id, "20261214000000-al99999");
+});
+
+test("RM3 回滚 JSON 缺字段/非数组：落盘仍保留数组字段", async () => {
+    const kernel = new Kernel();
+    GENERATIONS[4].kernel(kernel);
+    install(kernel);
+    const plugin = makePlugin(kernel);
+
+    const migrated = await executeOneDocMigration(plugin, settings());
+    assert.equal(migrated.failed, 0);
+    kernel.data.set("person-aliases.json", { schemaVersion: 1 });
+    kernel.data.set("person-relationship-labels.json", { schemaVersion: 1, labels: {} });
+    kernel.data.set("reminder-dismissals.json", { schemaVersion: 1, dismissals: {} });
+
+    const rollback = await rollbackOneDocMigration(plugin, settings());
+    assert.equal(rollback.state, "ROLLBACK_RESTORED");
+    assert.ok(rollback.restoredJsonRecords >= 3);
+    const aliasStore = kernel.data.get("person-aliases.json") as any;
+    const labelStore = kernel.data.get("person-relationship-labels.json") as any;
+    const dismissalStore = kernel.data.get("reminder-dismissals.json") as any;
+    assert.ok(Array.isArray(aliasStore.aliases) && aliasStore.aliases.length === 1, "缺 aliases 字段时应落盘数组并补回旧记录");
+    assert.ok(Array.isArray(labelStore.labels) && labelStore.labels.length === 1, "labels 非数组时应替换为数组并补回旧记录");
+    assert.ok(Array.isArray(dismissalStore.dismissals) && dismissalStore.dismissals.length === 1, "dismissals 非数组时应替换为数组并补回旧记录");
 });

@@ -237,9 +237,6 @@ export interface IWorkspaceManagementContext {
     openVaultRestoreWizard?(): Promise<void>;
     previewRebuildInteractionsFromDocs?(): Promise<any>;
     executeRebuildInteractionsFromDocs?(scannedCandidates?: readonly any[]): Promise<any>;
-    previewOneDocMigration?(): Promise<any>;
-    executeOneDocMigration?(options?: any): Promise<any>;
-    rollbackOneDocMigration?(): Promise<any>;
     dumpData?(): Promise<Record<string, unknown>>;
     restoreData?(data: Record<string, unknown> | string): Promise<boolean>;
     loadExportSummary(): Promise<any>;

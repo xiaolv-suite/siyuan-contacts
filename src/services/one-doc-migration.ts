@@ -34,6 +34,7 @@ import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
 import { PERSON_SOCIAL_PREFERENCES_STORAGE_KEY } from "../data/social-preferences.ts";
 import { loadPromisesStore } from "../data/promises.ts";
 import { PERSON_PROMISES_STORAGE_KEY } from "../data/promises.ts";
+import { normalizeAliasKey } from "../domain/alias-core.ts";
 import { PERSON_PROJECTS_STORAGE_KEY } from "../data/projects.ts";
 import { TOPICS_STORAGE_KEY } from "../data/topics.ts";
 import { GIFT_IDEAS_STORAGE_KEY } from "../data/gift-ideas.ts";
@@ -160,10 +161,17 @@ type MigrationJsonStoreSpec =
         kind: "map-array";
         field: string;
         deletedAllField?: string;
-        directSource?: boolean;
     }
     | { key: string; payloadKey: keyof OneDocMigrationBackupPayload; kind: "map-object"; field: string; directSource?: boolean }
-    | { key: string; payloadKey: keyof OneDocMigrationBackupPayload; kind: "global-array"; field: string; directSource?: boolean };
+    | {
+        key: string;
+        payloadKey: keyof OneDocMigrationBackupPayload;
+        kind: "global-array";
+        field: string;
+        directSource?: boolean;
+        /** 业务唯一键：现状已有同键记录时跳过旧快照，绝不追加第二份。 */
+        businessKey?: (record: Record<string, unknown>) => string;
+    };
 
 const MIGRATION_JSON_STORE_SPECS: readonly MigrationJsonStoreSpec[] = [
     { key: PERSON_PROJECTS_STORAGE_KEY, payloadKey: "projectsStore", kind: "map-array", field: "projects", deletedAllField: "deletedAll" },
@@ -173,9 +181,9 @@ const MIGRATION_JSON_STORE_SPECS: readonly MigrationJsonStoreSpec[] = [
     { key: CADENCE_STORAGE_KEY, payloadKey: "cadencesStore", kind: "map-object", field: "cadences", directSource: true },
     { key: ITINERARIES_STORAGE_KEY, payloadKey: "itinerariesStore", kind: "map-array", field: "itineraries" },
     { key: PERSON_LIFECYCLE_STORAGE_KEY, payloadKey: "lifecycleStore", kind: "map-object", field: "records" },
-    { key: PERSON_ALIAS_STORAGE_KEY, payloadKey: "aliasesStore", kind: "global-array", field: "aliases" },
-    { key: RELATIONSHIP_LABEL_STORAGE_KEY, payloadKey: "relationshipLabelsStore", kind: "global-array", field: "labels" },
-    { key: REMINDER_DISMISSALS_STORAGE_KEY, payloadKey: "dismissalsStore", kind: "global-array", field: "dismissals", directSource: true },
+    { key: PERSON_ALIAS_STORAGE_KEY, payloadKey: "aliasesStore", kind: "global-array", field: "aliases", businessKey: (record) => normalizeAliasKey(String(record.alias ?? "")) },
+    { key: RELATIONSHIP_LABEL_STORAGE_KEY, payloadKey: "relationshipLabelsStore", kind: "global-array", field: "labels", businessKey: (record) => `${String(record.selfDocId ?? "")}:${String(record.personDocId ?? "")}` },
+    { key: REMINDER_DISMISSALS_STORAGE_KEY, payloadKey: "dismissalsStore", kind: "global-array", field: "dismissals", directSource: true, businessKey: (record) => `${String(record.personDocId ?? "")}:${String(record.kind ?? "")}` },
     { key: REGISTRY_STORAGE_KEY, payloadKey: "registryStore", kind: "map-object", field: "registeredAt" },
     { key: EXCHANGE_STORAGE_KEY, payloadKey: "exchangesStore", kind: "global-array", field: "records" },
     { key: ANNIVERSARIES_STORAGE_KEY, payloadKey: "anniversariesStore", kind: "map-array", field: "anniversaries" },
@@ -210,6 +218,8 @@ async function restoreMigrationJsonStores(
         let current: Record<string, unknown> | unknown[] = base[spec.field] as Record<string, unknown> | unknown[];
         if (spec.kind === "global-array") {
             if (!Array.isArray(current)) current = [];
+            // 关键：字段缺失/非数组时也必须挂回 base，否则 push 写入孤立数组，落盘成功却丢字段。
+            base[spec.field] = current;
         } else if (!current || typeof current !== "object" || Array.isArray(current)) {
             current = {};
             base[spec.field] = current;
@@ -242,15 +252,21 @@ async function restoreMigrationJsonStores(
             const target = current as Array<Record<string, unknown>>;
             const source = spec.directSource ? incoming : incoming[spec.field];
             const tombstones = new Set((Array.isArray(base.tombstones) ? base.tombstones : []).map(String));
-            const ids = new Set(target.map((item) => String(item?.id ?? "") || JSON.stringify(item)));
+            const ids = new Set(target.map((item) => String(item?.id ?? "")).filter(Boolean));
+            const businessKeys = new Set<string>();
+            if (spec.businessKey) {
+                for (const item of target) businessKeys.add(spec.businessKey(item));
+            }
             for (const item of Array.isArray(source) ? source : []) {
                 if (!item || typeof item !== "object") continue;
                 const record = item as Record<string, unknown>;
                 const docId = String(record.personDocId ?? "");
-                const id = String(record.id ?? "") || JSON.stringify(record);
-                if (!docIds.has(docId) || !id || ids.has(id) || tombstones.has(id)) continue;
+                const id = String(record.id ?? "");
+                const businessKey = spec.businessKey?.(record);
+                if (!docIds.has(docId) || !id && !businessKey || (id && ids.has(id)) || (businessKey && businessKeys.has(businessKey)) || (id && tombstones.has(id))) continue;
                 target.push(record);
-                ids.add(id);
+                if (id) ids.add(id);
+                if (businessKey) businessKeys.add(businessKey);
                 added += 1;
             }
         }
