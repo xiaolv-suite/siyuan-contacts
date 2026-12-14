@@ -7,8 +7,11 @@ import type { Plugin } from "siyuan";
 import { loadJson, loadJsonStrict, saveJsonVerified, withStoreLock } from "./storage.ts";
 import {
     addSocialPreference,
+    filterDeletedSocialPreferences,
+    mergeSocialPreferencesStoreData,
     normalizeSocialPreferencesStore,
     normalizeSocialPreferencesStoreForWrite,
+    purgePersonSocialPreferencesStore,
     removeSocialPreference,
     updateSocialPreference,
     type PersonSocialPreferenceItem,
@@ -64,19 +67,19 @@ export async function updatePersonSocialPreference(
     });
 }
 
-/** 彻底清理指定联系人的社交偏好与忌口记录，防孤儿数据残留 */
+/** 彻底清理指定联系人的社交偏好与忌口记录，防孤儿数据残留；保留整人删除墓碑阻止旧备份复活 */
 export async function purgePersonSocialPreferences(plugin: Plugin, personDocId: string): Promise<void> {
     if (!personDocId) return;
     return withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
         const store = normalizeSocialPreferencesStoreForWrite(await loadJsonStrict(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY));
-        if (store.preferences && personDocId in store.preferences) {
-            delete store.preferences[personDocId];
-            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, store);
+        const next = purgePersonSocialPreferencesStore(store, personDocId);
+        if (JSON.stringify(next) !== JSON.stringify(store)) {
+            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, next);
         }
     });
 }
 
-/** 移除指定偏好忌口并落盘 */
+/** 移除指定偏好忌口并落盘；同时留下单项删除墓碑，合并旧备份时不复活 */
 export async function removePersonSocialPreference(
     plugin: Plugin,
     personDocId: string,
@@ -85,40 +88,51 @@ export async function removePersonSocialPreference(
     return withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
         const store = normalizeSocialPreferencesStoreForWrite(await loadJsonStrict(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY));
         const updated = removeSocialPreference(store, personDocId, prefId);
-        await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, updated);
+        if (JSON.stringify(updated) !== JSON.stringify(store)) {
+            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, updated);
+        }
         return updated.preferences[personDocId] ? [...updated.preferences[personDocId]] : [];
     });
 }
 
-/** 迁移恢复合并：现状优先合并社交偏好与忌口 */
+/**
+ * 受控回填：只把正文里仍存在、且未被墓碑删除的偏好补回存储；
+ * 已删除项（单项墓碑/整人墓碑）一律忽略，读路径不再复活它们。
+ */
+export async function importPersonSocialPreferences(
+    plugin: Plugin,
+    personDocId: string,
+    items: readonly PersonSocialPreferenceItem[],
+): Promise<PersonSocialPreferenceItem[]> {
+    if (!personDocId || items.length === 0) {
+        return personDocId ? loadPersonSocialPreferences(plugin, personDocId) : [];
+    }
+    return withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
+        const store = normalizeSocialPreferencesStoreForWrite(await loadJsonStrict(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY));
+        const visible = filterDeletedSocialPreferences(store, personDocId, items);
+        let next = store;
+        for (const item of visible) {
+            try { next = addSocialPreference(next, { ...item, personDocId }); }
+            catch { /* 单项墓碑/坏条目：保持不复活 */ }
+        }
+        if (JSON.stringify(next) !== JSON.stringify(store)) {
+            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, next);
+        }
+        return next.preferences[personDocId] ? [...next.preferences[personDocId]] : [];
+    });
+}
+
+/** 迁移恢复合并：墓碑取并集、删除优先，返回受影响人物供逐人刷新详情区块 */
 export async function mergeSocialPreferencesStore(
     plugin: Plugin,
     incoming: PersonSocialPreferencesStore,
-): Promise<{ merged: number; skipped: number }> {
+): Promise<{ merged: number; skipped: number; removed: number; personDocIds: string[] }> {
     return withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
         const current = normalizeSocialPreferencesStoreForWrite(await loadJsonStrict(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY));
-        let merged = 0;
-        let skipped = 0;
-        const mergedMap: Record<string, PersonSocialPreferenceItem[]> = { ...current.preferences };
-        for (const [docId, incomingList] of Object.entries(incoming.preferences ?? {})) {
-            if (!Array.isArray(incomingList)) continue;
-            const currentList = mergedMap[docId] ? [...mergedMap[docId]] : [];
-            for (const item of incomingList) {
-                if (!currentList.some((existing) => existing.id === item.id || existing.content === item.content)) {
-                    currentList.push(item);
-                    merged += 1;
-                } else {
-                    skipped += 1;
-                }
-            }
-            mergedMap[docId] = currentList;
+        const result = mergeSocialPreferencesStoreData(current, normalizeSocialPreferencesStoreForWrite(incoming));
+        if (JSON.stringify(result.store) !== JSON.stringify(current)) {
+            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, result.store);
         }
-        if (merged > 0) {
-            await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, {
-                schemaVersion: 1,
-                preferences: mergedMap,
-            });
-        }
-        return { merged, skipped };
+        return { merged: result.merged, skipped: result.skipped, removed: result.removed, personDocIds: result.personDocIds };
     });
 }

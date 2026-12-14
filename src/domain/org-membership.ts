@@ -38,6 +38,29 @@ export interface OrgMembershipStore {
     tombstones?: string[];
 }
 
+/**
+ * RM4：比较合并前后的成员快照，列出所有受影响文档 ID（组织与人物）。
+ * 新增、删除、字段变化、调动（组织变化）都会进入结果；未变化的记录不触发刷新。
+ */
+export function collectAffectedMembershipDocIds(before: OrgMembershipStore, after: OrgMembershipStore): string[] {
+    const beforeById = new Map(before.memberships.map((membership) => [membership.id, membership]));
+    const afterById = new Map(after.memberships.map((membership) => [membership.id, membership]));
+    const docIds = new Set<string>();
+    for (const id of new Set([...beforeById.keys(), ...afterById.keys()])) {
+        const previous = beforeById.get(id);
+        const next = afterById.get(id);
+        if (!previous && !next) continue;
+        if (previous && next && JSON.stringify(previous) === JSON.stringify(next)) continue;
+        for (const membership of [previous, next]) {
+            if (!membership) continue;
+            docIds.add(membership.orgDocId);
+            docIds.add(membership.personDocId);
+        }
+    }
+    return [...docIds];
+}
+
+
 export type OrgMembershipStatusFilter = "all" | "active" | "former";
 
 /**

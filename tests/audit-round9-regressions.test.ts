@@ -79,6 +79,14 @@ const {
 } = await import("../src/domain/duplicate-merge.ts");
 const { executeContactMerge } = await import("../src/services/duplicate-merge.ts");
 const { contactFacadeMethods } = await import("../src/services/contact-facade-methods.ts");
+const { exportMigrationBundle, importMigrationBundle, previewMigrationImport } = await import("../src/services/migration-bundle.ts");
+/* RM4：迁移实现已下沉到 contacts-lowfreq 分包；Node 侧用同一注册表模拟分包已加载。 */
+(globalThis as { __lvChunks?: Record<string, unknown> }).__lvChunks = {
+    "contacts-lowfreq": {
+        mount: () => ({ destroy() {} }),
+        services: { exportMigrationBundle, importMigrationBundle, previewMigrationImport },
+    },
+};
 const { lvBackup } = await import("../src/libs/lv-notice-kit.ts");
 const { buildContactWritePlan } = await import("../src/domain/contact-write.ts");
 const { birthdayToMs, emptyDraft } = await import("../src/domain/person.ts");

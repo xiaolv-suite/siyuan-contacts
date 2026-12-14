@@ -13,6 +13,20 @@ import type { MigrationRecordSummary } from "../domain/migration-records";
 
 export const ORG_MEMBERSHIP_STORAGE_KEY = "org-membership.json";
 
+/**
+ * RM4：成员写入事务共用锁。
+ * 成员名册（org-membership.json）、组织文档成员区与人物文档组织归属区会从
+ * UI、轻量组织升级、迁移恢复等多处改动；所有入口先拿同一把事务锁，避免
+ * 「校验通过 → 文档投影/详情刷新」过程被另一笔成员写入穿插，导致名册与详情不一致。
+ * 注意：这是跨入口的串行锁，不是 org-membership.json 的存储锁（后者在数据层内部）。
+ */
+export const ORG_MEMBER_WRITE_LOCK_KEY = "org-member-writes";
+
+export function withOrgMemberWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    return withStoreLock(ORG_MEMBER_WRITE_LOCK_KEY, fn);
+}
+
+
 function assertMembershipSnapshot(current: OrgMembership | undefined, expected?: OrgMembership): void {
     if (!expected) return;
     const normalized = normalizeOrgMembershipStoreForWrite({ schemaVersion: 1, memberships: [expected] }).memberships[0];

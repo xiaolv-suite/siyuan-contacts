@@ -7,8 +7,13 @@ import { mount, unmount } from "svelte";
 import ContactsLowFreqChunkHost from "./ContactsLowFreqChunkHost.svelte";
 import type { ContactsLowFreqChunkHostProps } from "./contacts-lowfreq-types";
 import type { ContactsChunkMount } from "../libs/chunk-loader";
+import type { MigrationChunkServices } from "../services/migration-chunk-types";
+import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "../services/migration-bundle";
 
-const lowFreqModule: ContactsChunkMount = {
+const services: MigrationChunkServices = { exportMigrationBundle, importMigrationBundle, previewMigrationImport };
+
+const lowFreqModule: ContactsChunkMount & { services: MigrationChunkServices } = {
+    services,
     mount(target: HTMLElement, props: Record<string, unknown>) {
         const app = mount(ContactsLowFreqChunkHost, {
             target,

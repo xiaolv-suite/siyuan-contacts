@@ -44,7 +44,7 @@ export async function addPersonAlias(plugin: Plugin, personDocId: string, alias:
     return record;
 }
 
-export async function removePersonAlias(plugin: Plugin, id: string): Promise<void> {
+export async function removePersonAlias(plugin: Plugin, id: string): Promise<string> {
     const store = await loadPersonAliasStore(plugin);
     const target = store.aliases.find((a) => a.id === id);
     await deletePersonAlias(plugin, id);
@@ -57,6 +57,7 @@ export async function removePersonAlias(plugin: Plugin, id: string): Promise<voi
             console.warn("[LvContacts] 移除人物别名同步至思源原生属性未完成:", e);
         }
     }
+    return target?.personDocId ?? "";
 }
 
 export async function resolveAlias(plugin: Plugin, alias: string, settings?: ContactsSettings): Promise<PersonIdentityResolution> {

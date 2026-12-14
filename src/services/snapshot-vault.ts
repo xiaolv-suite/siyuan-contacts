@@ -18,11 +18,10 @@ import {
     VAULT_SCHEMA_VERSION,
 } from "../domain/snapshot-vault";
 import {
-    exportMigrationBundle,
-    importMigrationBundle,
     MIGRATION_BUNDLE_STORAGE_KEY,
     MIGRATION_COVERAGE,
-} from "./migration-bundle";
+} from "../domain/migration-bundle-meta";
+import { loadMigrationChunkServices } from "./migration-chunk-client";
 import { invalidateRoster } from "./roster";
 
 export interface ContactsVaultStatus {
@@ -69,7 +68,7 @@ export function createContactsVaultAdapter(
     options: { onMerged?: () => void } = {},
 ): LvVaultPluginAdapter {
     const exportSanitizedSnapshot = async (): Promise<Record<string, unknown>> => {
-        const rawText = await exportMigrationBundle(plugin);
+        const rawText = await (await loadMigrationChunkServices()).exportMigrationBundle(plugin);
         const parsed = JSON.parse(rawText) as Record<string, unknown>;
         const sanitized = sanitizeSnapshotForVault(parsed);
         if (!sanitized || typeof sanitized !== "object" || Array.isArray(sanitized)) {
@@ -106,7 +105,7 @@ export function createContactsVaultAdapter(
             const bundleText = normalizeVaultSnapshotToBundleText(incoming);
             vaultMergeInProgress = true;
             try {
-                const result = await importMigrationBundle(plugin, bundleText);
+                const result = await (await loadMigrationChunkServices()).importMigrationBundle(plugin, bundleText);
                 invalidateRoster();
                 options.onMerged?.();
                 return Array.isArray(result.failed) && result.failed.length === 0;
@@ -151,7 +150,7 @@ export async function getContactsVaultStatus(plugin?: Plugin): Promise<ContactsV
 
     if (plugin) {
         try {
-            const rawText = await exportMigrationBundle(plugin);
+            const rawText = await (await loadMigrationChunkServices()).exportMigrationBundle(plugin);
             localRecordCount = countSnapshotRecords(JSON.parse(rawText) as Record<string, unknown>);
         } catch { /* fallback to meta */ }
     }

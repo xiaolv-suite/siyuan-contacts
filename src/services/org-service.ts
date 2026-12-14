@@ -97,7 +97,7 @@ export class OrganizationService {
         if (!settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.host.lifecycleToken;
         const result = await createOrganization(settings, name, this.host.plugin, profile);
-        emitDataChanged({ topics: ["organizations"] }, token);
+        emitDataChanged({ topics: ["organizations"], docIds: [result.docId] }, token);
         return result;
     }
 
@@ -117,7 +117,7 @@ export class OrganizationService {
         const result = await updateOrganizationProfile(this.host.plugin, orgDocId, profile, expected);
         if (!this.host.isLifecycleActive()) return result;
         await syncOrganizationDocSection(this.host.plugin, orgDocId).catch(() => {});
-        emitDataChanged({ topics: ["organizations"] }, this.host.lifecycleToken);
+        emitDataChanged({ topics: ["organizations"], docIds: [orgDocId] }, this.host.lifecycleToken);
         return result;
     }
 
@@ -161,8 +161,7 @@ export class OrganizationService {
             orgDocId,
             personDocId,
         });
-        await syncOrganizationDocSection(this.host.plugin, orgDocId).catch(() => {});
-        emitDataChanged({}, token);
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: report.docIds }, token);
         return report;
     }
 
@@ -175,10 +174,7 @@ export class OrganizationService {
         if (!settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.host.lifecycleToken;
         const report = await deleteOrganizationMember(this.host.plugin, settings, id, expected);
-        if (expected?.orgDocId) {
-            await syncOrganizationDocSection(this.host.plugin, expected.orgDocId).catch(() => {});
-        }
-        emitDataChanged({}, token);
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: report.docIds }, token);
         return report;
     }
 
@@ -192,10 +188,7 @@ export class OrganizationService {
         if (!settings) throw new Error("人脉工作空间尚未初始化");
         const token = this.host.lifecycleToken;
         const report = await editOrganizationMember(this.host.plugin, settings, id, patch, expected);
-        if (expected?.orgDocId) {
-            await syncOrganizationDocSection(this.host.plugin, expected.orgDocId).catch(() => {});
-        }
-        emitDataChanged({}, token);
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: report.docIds }, token);
         return report;
     }
 
@@ -215,7 +208,7 @@ export class OrganizationService {
             targetOrgDocId,
             expected,
         );
-        emitDataChanged({}, token);
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: report.docIds }, token);
         return report;
     }
 
@@ -241,7 +234,7 @@ export class OrganizationService {
             { ...extra, formerId: formerMembershipId, personDocId: successorPersonDocId },
             expected,
         );
-        emitDataChanged({}, token);
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: report.docIds }, token);
         return report;
     }
 
