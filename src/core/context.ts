@@ -112,9 +112,9 @@ export interface IPersonInteractionContext {
     loadPersonLocations?(personDocId: string): Promise<any>;
     savePersonLocations?(personDocId: string, locations: any): Promise<void>;
     loadPersonAvatar?(personDocId: string): Promise<string>;
-    savePersonAvatar?(personDocId: string, avatarDataUrl: string): Promise<void>;
+    savePersonAvatar?(personDocId: string, avatar: string): Promise<string>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
-    savePersonBusinessCard?(personDocId: string, cardDataUrl: string): Promise<void>;
+    savePersonBusinessCard?(personDocId: string, card: string): Promise<string>;
     loadPersonLightweightOrgs?(personDocId: string): Promise<import("../domain/lightweight-org").LightweightAffiliation[]>;
     savePersonLightweightOrgs?(personDocId: string, items: readonly import("../domain/lightweight-org").LightweightAffiliation[]): Promise<import("../domain/lightweight-org").LightweightAffiliation[]>;
     upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("../services/lightweight-org").UpgradeLightweightOrgResult>;

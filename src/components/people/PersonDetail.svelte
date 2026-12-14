@@ -330,13 +330,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onDetachLegacyPersonNote?: (docId: string, expected: LegacyPersonNoteSnapshot) => Promise<void>;
         onSyncDocProfile?: (person: ContactSummary, options?: { forceAdoptHash?: boolean }) => Promise<void>;
         onScheduleDocSync?: (personDocId: string, delayMs?: number) => void;
-	        onSaveAvatar?: (personDocId: string, avatarDataUrl: string) => Promise<void>;
+	        onSaveAvatar?: (personDocId: string, avatar: string) => Promise<string>;
 	        onLoadAvatar?: (personDocId: string) => Promise<string>;
 	        onSaveChannels?: (personDocId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
 	        onLoadChannels?: (personDocId: string) => Promise<import("../../domain/person-channels").ContactChannel[]>;
 	        onSaveLocations?: (personDocId: string, locations: ContactLocations) => Promise<void>;
 	        onLoadLocations?: (personDocId: string) => Promise<ContactLocations>;
-	        onSaveBusinessCard?: (personDocId: string, cardDataUrl: string) => Promise<void>;
+	        onSaveBusinessCard?: (personDocId: string, card: string) => Promise<string>;
 	        onLoadBusinessCard?: (personDocId: string) => Promise<string>;
 	        onLoadPersonFields?: (docId: string) => Promise<PersonFieldsState>;
         onSavePersonFields?: (docId: string, snapshot: PersonFieldsSnapshot, expected: PersonFieldsState) => Promise<PersonFieldsState>;
@@ -1471,8 +1471,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         cardError = "";
         try {
             const processed = await processBusinessCardFile(file, 1200);
-            await onSaveBusinessCard(current.docId, processed.dataUrl);
-            businessCardUrl = processed.dataUrl;
+            // RM6：新名片先写资源文件并回读成功，插件返回实际引用（资源路径）。
+            const stored = await onSaveBusinessCard(current.docId, processed.dataUrl);
+            businessCardUrl = stored || processed.dataUrl;
             onChanged();
         } catch (err) {
             cardError = `上传名片失败：${requestErrorMessage(err)}`;
@@ -4487,10 +4488,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         avatarError = "";
         try {
             const processed = await processAvatarFile(file, 160);
-            if (onSaveAvatar) {
-                await onSaveAvatar(current.docId, processed.dataUrl);
-            }
-            current = { ...current, avatar: processed.dataUrl };
+            const stored = onSaveAvatar ? await onSaveAvatar(current.docId, processed.dataUrl) : "";
+            // RM6：插件把新头像写成资源文件并回读成功后才返回引用；显示优先用实际引用。
+            current = { ...current, avatar: stored || processed.dataUrl };
             onChanged();
         } catch (err) {
             avatarError = requestErrorMessage(err);
@@ -4525,10 +4525,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             const res = await openNativeAssetPicker({ exts: ["png", "jpg", "jpeg", "webp", "gif"] });
             if (res?.path) {
                 const assetPath = res.path.trim();
-                if (onSaveAvatar) {
-                    await onSaveAvatar(current.docId, assetPath);
-                }
-                current = { ...current, avatar: assetPath };
+                const stored = onSaveAvatar ? await onSaveAvatar(current.docId, assetPath) : "";
+                current = { ...current, avatar: stored || assetPath };
                 onChanged();
             }
         } catch (err) {
@@ -7788,7 +7786,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </div>
             </div>
             <div class="lvct-card-viewer-body">
-                <img src={businessCardUrl} alt={`${current.name} 的实体名片`} class="lvct-card-viewer-img" />
+                <img src={resolveAvatarUrl(businessCardUrl)} alt={`${current.name} 的实体名片`} class="lvct-card-viewer-img" />
             </div>
         </div>
     </div>

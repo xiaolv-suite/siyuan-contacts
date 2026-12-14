@@ -219,6 +219,12 @@ import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bri
 import { detectChangedCities } from "../domain/city-topic";
 import { autoRebaseCityTopics } from "./city-topic";
 import { assertBlocksWritable } from "./encrypted-notebook.ts";
+import {
+    planAvatarMediaReference,
+    planBusinessCardMediaReference,
+    rollbackMediaReference,
+    verifyMediaReference,
+} from "./media-resources";
 import type { ContactsSettings } from "../domain/model";
 
 const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
@@ -620,15 +626,21 @@ export const contactFacadeMethods = {
         return report;
     },
 
-    async savePersonAvatar(this: any, personDocId: string, avatarDataUrl: string): Promise<void> {
+    async savePersonAvatar(this: any, personDocId: string, avatar: string): Promise<string> {
         await assertBlocksWritable([personDocId], "写入联系人头像");
-        await setBlockAttrs(personDocId, {
-            "custom-lvct-avatar": avatarDataUrl,
-            icon: avatarDataUrl,
-        });
+        // RM6：内嵌 Base64 先写资源文件并回读成功，才切换引用；失败保留原头像。
+        const plan = await planAvatarMediaReference(personDocId, avatar);
+        try {
+            await setBlockAttrs(personDocId, plan.attrs);
+        } catch (error) {
+            await rollbackMediaReference(personDocId, plan).catch(() => undefined);
+            throw error;
+        }
+        await verifyMediaReference(personDocId, plan);
         await flushBlockIndex();
         invalidateRoster();
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
+        return plan.reference;
     },
 
     async loadPersonAvatar(this: any, personDocId: string): Promise<string> {
@@ -805,13 +817,20 @@ export const contactFacadeMethods = {
         return parseContactLocationsAttr(raw);
     },
 
-    async savePersonBusinessCard(this: any, personDocId: string, cardDataUrl: string): Promise<void> {
+    async savePersonBusinessCard(this: any, personDocId: string, card: string): Promise<string> {
         await assertBlocksWritable([personDocId], "写入联系人名片");
-        await setBlockAttrs(personDocId, {
-            "custom-lvct-business-card": cardDataUrl || "",
-        });
+        // RM6：名片图片先写资源文件并回读成功，才切换引用；失败保留原名片。
+        const plan = await planBusinessCardMediaReference(personDocId, card);
+        try {
+            await setBlockAttrs(personDocId, plan.attrs);
+        } catch (error) {
+            await rollbackMediaReference(personDocId, plan).catch(() => undefined);
+            throw error;
+        }
+        await verifyMediaReference(personDocId, plan);
         await flushBlockIndex();
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
+        return plan.reference;
     },
 
     async loadPersonBusinessCard(this: any, personDocId: string): Promise<string> {

@@ -32,6 +32,7 @@ import { listOrganizationMarkerPage, readOrganizationDocuments } from "../api/or
 import { loadOrganizationProfile, loadOrganizationProfiles, saveOrganizationProfile } from "../data/organization-profiles";
 import { organizationTemplateDraft } from "../domain/organization-profile";
 import type { OrganizationProfileDraft } from "../domain/organization-profile";
+import { adoptOrganizationLogoReference } from "./media-resources";
 import { loadDefaultOrganizationSeeds, saveDefaultOrganizationSeeds, ORGANIZATION_DEFAULT_SEEDS_STORAGE_KEY } from "../data/organization-default-seeds";
 
 export const ORG_SECTION_ATTR = "custom-lvct-org";
@@ -373,7 +374,9 @@ export async function createOrganization(
     invalidateOrganizationScan();
     if (!profile) return { docId: result.docId };
     try {
-        await saveOrganizationProfile(plugin ?? plugin0(), result.docId, { ...profile, name });
+        // RM6：新 Logo 先写资源文件并回读成功，再落 organization-profiles.json；失败保留原资料。
+        const resolvedProfile = await adoptOrganizationLogoReference(profile, { verifyExisting: true });
+        await saveOrganizationProfile(plugin ?? plugin0(), result.docId, { ...resolvedProfile, name });
         return { docId: result.docId, profileSaved: true };
     } catch (error) {
         return { docId: result.docId, profileSaved: false, profileError: error instanceof Error ? error.message : String(error) };
@@ -437,7 +440,13 @@ export async function updateOrganizationProfile(
         }
     }
 
-    return saveOrganizationProfile(plugin, docId, profile, expected);
+    // RM6：新增 Logo 先写资源文件并回读成功，才切换 organization-profiles.json 中的引用。
+    // 只改了其他资料、Logo 引用未变时保持存量 Base64 原样（不批量迁移）；新建记录总是迁移新图。
+    const logoChanged = !expected || (expected.logoDataUrl ?? "").trim() !== (profile.logoDataUrl ?? "").trim();
+    const resolvedProfile = logoChanged
+        ? await adoptOrganizationLogoReference(profile, { verifyExisting: Boolean(expected) })
+        : profile;
+    return saveOrganizationProfile(plugin, docId, resolvedProfile, expected);
 }
 
 /** 家庭是一次性新工作空间种子。普通启动只登记迁移，不补种被用户改名或移除的组织。 */

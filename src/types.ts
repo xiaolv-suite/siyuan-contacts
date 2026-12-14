@@ -64,8 +64,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 人物独立备注：写入对应人物文档的 custom-lvct-person-note 标记块，不计入互动统计 */
     loadPersonNote(personDocId: string): Promise<string>;
     savePersonNote(personDocId: string, note: string, expected?: string): Promise<string>;
-    /** 联系人头像与照片：保存至思源文档属性（带尺寸压缩） */
-    savePersonAvatar?(personDocId: string, avatarDataUrl: string): Promise<void>;
+    /** 联系人头像与照片：新图存工作区资源文件（回读成功才切换），存量 Base64 兼容 */
+    savePersonAvatar?(personDocId: string, avatar: string): Promise<string>;
     loadPersonAvatar?(personDocId: string): Promise<string>;
     /** 联系人多通讯条目与多维度资料条目：保存至思源文档属性 custom-lvct-channels */
     savePersonChannels?(personDocId: string, channels: import("./domain/person-channels").ContactChannel[]): Promise<void>;
@@ -73,8 +73,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 联系人结构化常住地与籍贯：保存至思源文档属性 custom-lv-locations 并同步正文基本档案 */
     savePersonLocations?(personDocId: string, locations: import("./domain/china-regions").ContactLocations): Promise<void>;
     loadPersonLocations?(personDocId: string): Promise<import("./domain/china-regions").ContactLocations>;
-    /** 联系人实体名片照片：保存至思源文档属性 custom-lvct-business-card */
-    savePersonBusinessCard?(personDocId: string, cardDataUrl: string): Promise<void>;
+    /** 联系人实体名片照片：新图存工作区资源文件（回读成功才切换），存量 Base64 兼容 */
+    savePersonBusinessCard?(personDocId: string, card: string): Promise<string>;
     loadPersonBusinessCard?(personDocId: string): Promise<string>;
     /** 人物轻量单位与职务：无需新建独立机构文档，存人物文档 IAL 与受控区 */
     loadPersonLightweightOrgs?(personDocId: string): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;

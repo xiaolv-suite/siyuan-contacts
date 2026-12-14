@@ -1,5 +1,6 @@
 <script lang="ts">
     import { CreditCard, Maximize2, Upload, Trash2 } from "@lucide/svelte";
+    import { resolveAvatarUrl } from "../../../shared/avatar-processor.ts";
 
     let {
         businessCardUrl,
@@ -91,7 +92,7 @@
                 onclick={onViewLarge}
                 title="点击放大查看名片大图"
             >
-                <img src={businessCardUrl} alt="纸质名片" class="lvct-card-preview-img" />
+                <img src={resolveAvatarUrl(businessCardUrl)} alt="纸质名片" class="lvct-card-preview-img" />
                 <div class="lvct-card-preview-overlay">
                     <Maximize2 size={16} />
                     <span>点击放大查看名片</span>

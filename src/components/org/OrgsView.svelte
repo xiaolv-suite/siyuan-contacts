@@ -9,6 +9,7 @@
     import { filterOrganizations, type OrganizationStatusFilter } from "../../domain/organization-scan";
     import { getContext, onDestroy, untrack, tick } from "svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
 
     let {
         revision = 0,
@@ -154,7 +155,8 @@
     const organizationFilterActive = $derived(organizationQuery.trim().length > 0 || organizationStatus !== "all");
     const activeCountOf = (org: OrganizationWithMembers) => org.memberships.filter((membership) => membership.status === "active").length;
     const formerCountOf = (org: OrganizationWithMembers) => org.memberships.filter((membership) => membership.status === "former").length;
-    const logoUrlOf = (org: OrganizationWithMembers) => org.profile?.logoDataUrl || org.profile?.logoUrl || "";
+    // 资源文件（assets/…）在插件页面里是相对路径，展示前统一解析为宿主可加载的绝对地址。
+    const logoUrlOf = (org: OrganizationWithMembers) => resolveAvatarUrl(org.profile?.logoDataUrl || org.profile?.logoUrl || "");
 
     function markLogoFailed(docId: string, url: string) {
         failedLogoUrls = { ...failedLogoUrls, [docId]: url };

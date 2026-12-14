@@ -4,6 +4,7 @@
  * 组织文档/成员关系仍由 B13 既有服务维护；本模块只描述组织自身的
  * 可编辑资料，供新建组织页、组织详情和组织选择器共用。
  */
+import { isManagedAssetPath } from "./media-reference.ts";
 
 export interface OrganizationDepartment {
     /** 稳定的本地标识；新建表单可用随机 ID，持久化后不得按名称推断身份。 */
@@ -26,9 +27,9 @@ export interface OrganizationProfileDraft {
     shortName: string;
     /** 企查查组织主页链接。 */
     qccUrl: string;
-    /** 外部图片地址；与 logoDataUrl 二选一或同时保存（展示时优先 data URL）。 */
+    /** 外部图片地址；与 logoDataUrl 二选一或同时保存（展示时优先 logoDataUrl）。 */
     logoUrl: string;
-    /** 上传图片的 data URL；只接受 image/* 的 base64 data URL。 */
+    /** 上传图片：新增保存为工作区资源文件（assets/…），老库存量 data URL 原样兼容。 */
     logoDataUrl: string;
     description: string;
     departments: OrganizationDepartment[];
@@ -113,6 +114,14 @@ function isLogoDataUrl(value: string): boolean {
         && value.length <= 2_800_000;
 }
 
+/**
+ * RM6：Logo 既可以是存量内嵌 Base64（老库兼容），也可以是新写入的工作区资源文件
+ * （`assets/<文件名>`，上传并回读成功后才会落库）。
+ */
+function isLogoReference(value: string): boolean {
+    return isLogoDataUrl(value) || isManagedAssetPath(value);
+}
+
 function validateDepartments(departments: readonly OrganizationDepartment[], errors: string[]): void {
     const ids = new Set<string>();
     for (const department of departments) {
@@ -164,7 +173,7 @@ export function validateOrganizationProfile(value: OrganizationProfileDraft): Or
     const logoUrl = typeof value.logoUrl === "string" ? value.logoUrl.trim() : "";
     if (logoUrl && !isHttpUrl(logoUrl)) errors.push("Logo 链接应为 http(s) 地址");
     const logoDataUrl = typeof value.logoDataUrl === "string" ? value.logoDataUrl.trim() : "";
-    if (logoDataUrl && !isLogoDataUrl(logoDataUrl)) errors.push("Logo 上传内容必须是受支持的图片 data URL");
+    if (logoDataUrl && !isLogoReference(logoDataUrl)) errors.push("Logo 上传内容必须是受支持的图片（data URL 或工作区资源文件）");
     if (typeof value.description !== "string") errors.push("组织介绍格式不正确");
     else if (value.description.length > 10_000) errors.push("组织介绍不能超过 10000 个字符");
     if (!Array.isArray(value.departments)) errors.push("部门列表格式不正确");

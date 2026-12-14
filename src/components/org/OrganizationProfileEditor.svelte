@@ -6,6 +6,7 @@
     import { emptyOrganizationProfileDraft, ORGANIZATION_TEMPLATES, organizationTemplateDraft, validateOrganizationProfile } from "../../domain/organization-profile";
     import { useCloseGuard } from "../close-guard";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
 
     const PRESETS = ORGANIZATION_TEMPLATES.map((item) => ({
         id: item.key,
@@ -249,7 +250,7 @@
     function handleLogoPreviewError(): void {
         logoPreviewError = "Logo 暂时无法加载，保存后仍会保留链接。";
     }
-    function logoPreview(): string { return draft.logoDataUrl || draft.logoUrl; }
+    function logoPreview(): string { return resolveAvatarUrl(draft.logoDataUrl || draft.logoUrl); }
     async function showFieldError(field: "name" | "qccUrl" | "logoUrl", message: string): Promise<void> {
         validationError = message;
         validationErrorField = field;
