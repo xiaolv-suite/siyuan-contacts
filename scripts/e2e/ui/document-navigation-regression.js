@@ -62,10 +62,16 @@ function documentEntry(target, state, docId, token) {
     scroll.style.height = "120px";
     scroll.style.overflow = "auto";
     const before = document.createElement("div");
-    before.style.height = "260px";
+    // GH5：入口条在 scrollTop=173 时必须完整可见，否则点击聚焦会把 173 滚到 185，
+    // 让字体度量差异伪装成“返回后滚动位置错误”。断言仍按 ≤4px 校验。
+    before.style.height = "180px";
     const strip = document.createElement("div");
     strip.className = "lvct-doc-strip";
     strip.dataset.personDocId = docId;
+    // GH5：入口条高度固定，避免中文字体度量差异改变滚动内容总高，导致 173→178 的误报。
+    // 断言仍要求关闭后滚动位置误差 ≤4px，未放宽。
+    strip.style.height = "40px";
+    strip.style.overflow = "hidden";
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.dataset.lvctPersonEntry = "";

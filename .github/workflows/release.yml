@@ -35,6 +35,15 @@ jobs:
         with:
           install-dependencies: true
 
+      # GH5：发版任务与 CI 安装同一套 CJK 字体，并记录实际命中；缺字体直接失败。
+      - name: Install Noto CJK fonts (GH5 browser font parity)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: Record CJK font evidence (GH5)
+        run: node scripts/e2e/gh5-font-evidence.cjs
+        env:
+          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
       # 必须先出 dist：单元测试里含对 dist/index.js 分包体积与自包含的产物断言。
       # Build 先于 Test/Check：EN-06 release-gate 要求同 job 内 Build 在 Test/Check 之前。
       - name: Build
@@ -86,6 +95,14 @@ jobs:
             const body = (out.join("\n").trim() || `### 小驴人脉 ${tag}`) + (sha ? `\n\n- **package.zip SHA-256**: \`${sha}\`` : "");
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `body<<RELEASE_NOTES_EOF\n${body}\nRELEASE_NOTES_EOF\n`);
           '
+
+      - name: Upload CJK font evidence (GH5)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gh5-font-evidence
+          path: ${{ runner.temp }}/gh5-font-evidence
+          retention-days: 7
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
