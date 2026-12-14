@@ -83,10 +83,6 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     syncPersonDocument?(person: ContactSummary, options?: { forceAdoptHash?: boolean }): Promise<void>;
     schedulePersonDocumentSync?(personDocId: string, delayMs?: number): void;
     backfillDataSovereignty?(options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }>;
-    /** 老数据一键迁入「一人一档」思源文档（Dry-Run 预检 / 分批幂等执行 / 30 天备份回滚） */
-    previewOneDocMigration?(): Promise<import("./domain/one-doc-migration").OneDocMigrationDryRun>;
-    executeOneDocMigration?(options?: { chunkSize?: number; onProgress?: (current: number, total: number, docId: string) => void }): Promise<import("./domain/one-doc-migration").OneDocMigrationResult>;
-    rollbackOneDocMigration?(): Promise<import("./domain/one-doc-migration").OneDocMigrationRollbackResult>;
     inspectLegacyPersonNote(personDocId: string): Promise<import("./domain/person-note").LegacyPersonNoteSnapshot>;
     detachLegacyPersonNote(personDocId: string, expected: import("./domain/person-note").LegacyPersonNoteSnapshot): Promise<void>;
     /** 原生人物文档中的可重复资料条目与两层分组；不投影主联系方式。 */

@@ -203,11 +203,6 @@ import { organizationIalAttributes } from "../domain/organization-operations";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { backfillAllPersonDocuments } from "./data-sovereignty-backfill";
 import {
-    previewOneDocMigration,
-    executeOneDocMigration,
-    rollbackOneDocMigration,
-} from "./one-doc-migration";
-import {
     LOCATIONS_ATTR,
     LEGACY_LOCATIONS_ATTR,
     normalizeContactLocations,
@@ -807,26 +802,6 @@ export const contactFacadeMethods = {
         }
         const raw = attrs[LOCATIONS_ATTR] || attrs[LEGACY_LOCATIONS_ATTR];
         return parseContactLocationsAttr(raw);
-    },
-
-    async previewOneDocMigration(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        return previewOneDocMigration(this, this.settings);
-    },
-
-    async executeOneDocMigration(this: any, options?: { chunkSize?: number; onProgress?: (current: number, total: number, docId: string) => void }) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
-        const token = this.lifecycleToken;
-        const result = await executeOneDocMigration(this, this.settings, options);
-        emitDataChanged({ topics: ["people", "all"] }, token);
-        return result;
-    },
-
-    async rollbackOneDocMigration(this: any) {
-        const token = this.lifecycleToken;
-        const result = await rollbackOneDocMigration(this, this.settings);
-        emitDataChanged({ topics: ["people", "all"] }, token);
-        return result;
     },
 
     async savePersonBusinessCard(this: any, personDocId: string, cardDataUrl: string): Promise<void> {

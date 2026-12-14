@@ -59,6 +59,7 @@ import { updateStrip } from "../../../src/panels/person-panel";
 import "../../../src/index.scss";
 import englishMessages from "../../../public/i18n/en.json";
 import { runMigrationRegression } from "./migration-regression.js";
+import { runOneDocMigrationRegression } from "./one-doc-migration-regression.js";
 import { runPeopleProfileRegression } from "./people-profile-regression.js";
 import { runProfileCardRegression } from "./profile-card-regression.js";
 import { runReturnFocusRegression } from "./return-focus-regression.js";
@@ -7536,6 +7537,7 @@ await openRecordGroups(fixture);
 });
 
 await runMigrationRegression({ test, assert, person, settings, kernel, fixture, until, button });
+await runOneDocMigrationRegression({ test, assert, person, settings, kernel, fixture, until, button });
 await runPeopleProfileRegression({ test, assert, kernel, settings, fixture, until, button });
 await runProfileCardRegression({ test, assert, fixture });
 await runReturnFocusRegression({ test, assert, fixture, settings, kernel, until, button });

@@ -3,7 +3,7 @@
  */
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
-import { clearManagedSectionHash } from "../data/section-hashes.ts";
+import { clearManagedSectionHash, getManagedSectionHash, loadManagedSectionHashes, restoreManagedSectionHashes } from "../data/section-hashes.ts";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage.ts";
 import {
     deleteBlock,
@@ -31,7 +31,23 @@ import { loadSelfIdentity } from "../data/self-identity.ts";
 import { loadExchangeStore } from "../data/exchanges.ts";
 import { loadAnniversaryStore } from "../data/anniversaries.ts";
 import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
+import { PERSON_SOCIAL_PREFERENCES_STORAGE_KEY } from "../data/social-preferences.ts";
 import { loadPromisesStore } from "../data/promises.ts";
+import { PERSON_PROMISES_STORAGE_KEY } from "../data/promises.ts";
+import { normalizeAliasKey } from "../domain/alias-core.ts";
+import { PERSON_PROJECTS_STORAGE_KEY } from "../data/projects.ts";
+import { TOPICS_STORAGE_KEY } from "../data/topics.ts";
+import { GIFT_IDEAS_STORAGE_KEY } from "../data/gift-ideas.ts";
+import { PERSON_SCRATCHPAD_STORAGE_KEY } from "../data/person-scratchpad.ts";
+import { CADENCE_STORAGE_KEY } from "../data/cadences.ts";
+import { ITINERARIES_STORAGE_KEY } from "../data/itineraries.ts";
+import { PERSON_LIFECYCLE_STORAGE_KEY } from "../data/lifecycle-stage.ts";
+import { PERSON_ALIAS_STORAGE_KEY } from "../data/person-aliases.ts";
+import { RELATIONSHIP_LABEL_STORAGE_KEY } from "../data/person-relationship-labels.ts";
+import { REMINDER_DISMISSALS_STORAGE_KEY } from "../data/reminder-dismissals.ts";
+import { REGISTRY_STORAGE_KEY } from "../data/registry.ts";
+import { EXCHANGE_STORAGE_KEY } from "../data/exchanges.ts";
+import { ANNIVERSARIES_STORAGE_KEY } from "../data/anniversaries.ts";
 import {
     PROFILE_SECTION_ATTR,
     PROJECTS_SECTION_ATTR,
@@ -65,9 +81,11 @@ import {
     syncAnniversariesDocSection,
     syncSocialPreferencesDocSection,
     syncPromisesDocSection,
+    computeManagedSectionHash,
 } from "./doc-section.ts";
 import {
     formatContactLocation,
+    LEGACY_LOCATIONS_ATTR,
     LOCATIONS_ATTR,
     serializeContactLocationsAttr,
 } from "../domain/china-regions.ts";
@@ -86,6 +104,7 @@ import {
     type MigrationReconciliationModuleRow,
     type MigrationReconciliationSummary,
     type OneDocMigrationBackupEnvelope,
+    type OneDocMigrationBackupPayload,
     type OneDocMigrationDryRun,
     type OneDocMigrationManifest,
     type OneDocMigrationPlanItem,
@@ -130,6 +149,134 @@ const RECONCILE_MODULE_DEFS = [
     { module: "socialPreferences", label: "社交偏好忌口", sectionAttr: SOCIAL_PREFERENCES_SECTION_ATTR },
     { module: "promises", label: "信诺约定", sectionAttr: PROMISES_SECTION_ATTR },
 ] as const;
+
+/**
+ * 30 天回滚的 JSON 安全网：迁移本身不改写 JSON，但早期版本/跨端操作可能清空旧库。
+ * 只补当前缺失的人物记录，绝不覆盖当前已有事实（现状优先），重复执行零新增。
+ */
+type MigrationJsonStoreSpec =
+    | {
+        key: string;
+        payloadKey: keyof OneDocMigrationBackupPayload;
+        kind: "map-array";
+        field: string;
+        deletedAllField?: string;
+    }
+    | { key: string; payloadKey: keyof OneDocMigrationBackupPayload; kind: "map-object"; field: string; directSource?: boolean }
+    | {
+        key: string;
+        payloadKey: keyof OneDocMigrationBackupPayload;
+        kind: "global-array";
+        field: string;
+        directSource?: boolean;
+        /** 业务唯一键：现状已有同键记录时跳过旧快照，绝不追加第二份。 */
+        businessKey?: (record: Record<string, unknown>) => string;
+    };
+
+const MIGRATION_JSON_STORE_SPECS: readonly MigrationJsonStoreSpec[] = [
+    { key: PERSON_PROJECTS_STORAGE_KEY, payloadKey: "projectsStore", kind: "map-array", field: "projects", deletedAllField: "deletedAll" },
+    { key: TOPICS_STORAGE_KEY, payloadKey: "topicsStore", kind: "map-array", field: "topics" },
+    { key: GIFT_IDEAS_STORAGE_KEY, payloadKey: "giftIdeasStore", kind: "map-array", field: "ideas" },
+    { key: PERSON_SCRATCHPAD_STORAGE_KEY, payloadKey: "scratchpadStore", kind: "map-array", field: "notes" },
+    { key: CADENCE_STORAGE_KEY, payloadKey: "cadencesStore", kind: "map-object", field: "cadences", directSource: true },
+    { key: ITINERARIES_STORAGE_KEY, payloadKey: "itinerariesStore", kind: "map-array", field: "itineraries" },
+    { key: PERSON_LIFECYCLE_STORAGE_KEY, payloadKey: "lifecycleStore", kind: "map-object", field: "records" },
+    { key: PERSON_ALIAS_STORAGE_KEY, payloadKey: "aliasesStore", kind: "global-array", field: "aliases", businessKey: (record) => normalizeAliasKey(String(record.alias ?? "")) },
+    { key: RELATIONSHIP_LABEL_STORAGE_KEY, payloadKey: "relationshipLabelsStore", kind: "global-array", field: "labels", businessKey: (record) => `${String(record.selfDocId ?? "")}:${String(record.personDocId ?? "")}` },
+    { key: REMINDER_DISMISSALS_STORAGE_KEY, payloadKey: "dismissalsStore", kind: "global-array", field: "dismissals", directSource: true, businessKey: (record) => `${String(record.personDocId ?? "")}:${String(record.kind ?? "")}` },
+    { key: REGISTRY_STORAGE_KEY, payloadKey: "registryStore", kind: "map-object", field: "registeredAt" },
+    { key: EXCHANGE_STORAGE_KEY, payloadKey: "exchangesStore", kind: "global-array", field: "records" },
+    { key: ANNIVERSARIES_STORAGE_KEY, payloadKey: "anniversariesStore", kind: "map-array", field: "anniversaries" },
+    { key: PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, payloadKey: "socialPreferencesStore", kind: "map-array", field: "preferences" },
+    { key: PERSON_PROMISES_STORAGE_KEY, payloadKey: "promisesStore", kind: "map-array", field: "promises" },
+];
+
+async function restoreMigrationJsonStores(
+    plugin: Plugin,
+    payload: OneDocMigrationBackupPayload,
+    docIds: ReadonlySet<string>,
+): Promise<number> {
+    let restored = 0;
+    for (const spec of MIGRATION_JSON_STORE_SPECS) {
+        const incoming = payload[spec.payloadKey] as Record<string, unknown> | undefined;
+        if (!incoming || typeof incoming !== "object") continue;
+        let raw: unknown;
+        try {
+            raw = await loadJsonStrict(plugin, spec.key);
+        } catch {
+            // 现状库损坏时保留原文件，不用备份覆盖可能仍可人工恢复的数据。
+            continue;
+        }
+        const base: Record<string, unknown> = raw && typeof raw === "object" && !Array.isArray(raw)
+            ? raw as Record<string, unknown>
+            : {
+                schemaVersion: 1,
+                [spec.field]: spec.kind === "global-array" ? [] : {},
+                ...(spec.kind === "global-array" && Array.isArray(incoming.tombstones) ? { tombstones: [...incoming.tombstones] } : {}),
+            };
+        if (base.schemaVersion !== 1) continue;
+        let current: Record<string, unknown> | unknown[] = base[spec.field] as Record<string, unknown> | unknown[];
+        if (spec.kind === "global-array") {
+            if (!Array.isArray(current)) current = [];
+            // 关键：字段缺失/非数组时也必须挂回 base，否则 push 写入孤立数组，落盘成功却丢字段。
+            base[spec.field] = current;
+        } else if (!current || typeof current !== "object" || Array.isArray(current)) {
+            current = {};
+            base[spec.field] = current;
+        }
+        let added = 0;
+        if (spec.kind === "map-array") {
+            const target = current as Record<string, unknown>;
+            const source = incoming[spec.field] as Record<string, unknown> | undefined;
+            const deletedAll = spec.deletedAllField ? base[spec.deletedAllField] as Record<string, unknown> | undefined : undefined;
+            for (const docId of docIds) {
+                const items = source?.[docId];
+                if (!Array.isArray(items) || items.length === 0) continue;
+                const existing = target[docId];
+                if (Array.isArray(existing) && existing.length > 0) continue;
+                if (deletedAll?.[docId] === true) continue;
+                target[docId] = items;
+                added += items.length;
+            }
+        } else if (spec.kind === "map-object") {
+            const target = current as Record<string, unknown>;
+            const source = (spec.directSource ? incoming : incoming[spec.field]) as Record<string, unknown> | undefined;
+            for (const docId of docIds) {
+                const value = source?.[docId];
+                if (value === undefined || value === null) continue;
+                if (target[docId] !== undefined && target[docId] !== null) continue;
+                target[docId] = value;
+                added += 1;
+            }
+        } else {
+            const target = current as Array<Record<string, unknown>>;
+            const source = spec.directSource ? incoming : incoming[spec.field];
+            const tombstones = new Set((Array.isArray(base.tombstones) ? base.tombstones : []).map(String));
+            const ids = new Set(target.map((item) => String(item?.id ?? "")).filter(Boolean));
+            const businessKeys = new Set<string>();
+            if (spec.businessKey) {
+                for (const item of target) businessKeys.add(spec.businessKey(item));
+            }
+            for (const item of Array.isArray(source) ? source : []) {
+                if (!item || typeof item !== "object") continue;
+                const record = item as Record<string, unknown>;
+                const docId = String(record.personDocId ?? "");
+                const id = String(record.id ?? "");
+                const businessKey = spec.businessKey?.(record);
+                if (!docIds.has(docId) || !id && !businessKey || (id && ids.has(id)) || (businessKey && businessKeys.has(businessKey)) || (id && tombstones.has(id))) continue;
+                target.push(record);
+                if (id) ids.add(id);
+                if (businessKey) businessKeys.add(businessKey);
+                added += 1;
+            }
+        }
+        if (added > 0) {
+            await saveJsonVerified(plugin, spec.key, base);
+            restored += added;
+        }
+    }
+    return restored;
+}
 
 async function loadMigrationModuleStores(plugin: Plugin) {
     const [
@@ -230,9 +377,9 @@ function getPersonModuleCounts(
     };
 }
 
-function extractLocationAttrFromIal(ial: string | null | undefined): string {
+function extractLocationAttrFromIal(ial: string | null | undefined, attrName: string = LOCATIONS_ATTR): string {
     if (!ial) return "";
-    const m = ial.match(/custom-lv-locations="([^"]*)"/);
+    const m = ial.match(new RegExp(`${attrName}="([^"]*)"`));
     return m?.[1] ?? "";
 }
 
@@ -527,14 +674,23 @@ export async function executeOneDocMigration(
 
         if (!backupEnvelope) {
             const peopleBackups: Record<string, PersonLegacyBackupSnapshot> = {};
+            const managedHashes = await loadManagedSectionHashes(plugin).catch(() => ({ schemaVersion: 1 as const, hashes: {} as Record<string, string> }));
             for (const person of people) {
                 if (!person.docId) continue;
                 const ial = await queryBlockIal(person.docId).catch(() => null);
+                const existingSectionHashes: Record<string, string> = {};
+                const prefix = `${person.docId}::`;
+                for (const [hashKey, hash] of Object.entries(managedHashes.hashes)) {
+                    if (!hashKey.startsWith(prefix) || !/^[0-9a-f]{64}$/i.test(hash)) continue;
+                    existingSectionHashes[hashKey.slice(prefix.length)] = hash;
+                }
                 peopleBackups[person.docId] = {
                     docId: person.docId,
                     name: person.name,
                     previousLocationsAttr: extractLocationAttrFromIal(ial),
+                    previousLegacyLocationsAttr: extractLocationAttrFromIal(ial, LEGACY_LOCATIONS_ATTR),
                     existingSectionAttrs: [...(existingAttrsByDoc[person.docId] ?? [])],
+                    ...(Object.keys(existingSectionHashes).length > 0 ? { existingSectionHashes } : {}),
                 };
             }
             backupEnvelope = buildMigrationBackupEnvelope({
@@ -716,9 +872,11 @@ export async function executeOneDocMigration(
                         if (blocks.length !== 1) {
                             throw new Error(`写后回读未核实唯一区块 (${attr})`);
                         }
-                        const actualHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                        // 与 R5 托管哈希同一规范化口径；同时兼容旧清单里的原始 markedBlockContent 哈希。
+                        const actualHash = computeManagedSectionHash(blocks[0].markdown);
+                        const legacyHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
                         const expectedHash = partialRecord.expectedBlockHashes?.[attr];
-                        if (expectedHash && actualHash !== expectedHash) {
+                        if (expectedHash && actualHash !== expectedHash && legacyHash !== expectedHash) {
                             throw new Error(`写后回读内容与预期哈希不符 (${attr})`);
                         }
                         partialRecord.blockHashes[attr] = actualHash;
@@ -742,7 +900,7 @@ export async function executeOneDocMigration(
                         let intendedMarkdown = "";
                         const onIntent = async (markdown: string) => {
                             intendedMarkdown = markdown;
-                            const expectedHash = sha256Hex(markedBlockContent(markdown));
+                            const expectedHash = computeManagedSectionHash(markdown);
                             if (!partialRecord.intendedSectionAttrs!.includes(attr)) {
                                 partialRecord.intendedSectionAttrs!.push(attr);
                             }
@@ -941,14 +1099,44 @@ export async function rollbackOneDocMigration(
     _settings?: ContactsSettings,
 ): Promise<OneDocMigrationRollbackResult> {
     return withStoreLock(MIGRATION_MANIFEST_KEY, async () => {
+        const manifest = normalizeMigrationManifestForWrite(await loadJsonStrict(plugin, MIGRATION_MANIFEST_KEY));
+        // 幂等：已成功回滚后再次执行必须零新增、零写入、零删除。
+        if (manifest.state === "ROLLBACK_RESTORED") {
+            return {
+                state: "ROLLBACK_RESTORED" as const,
+                restoredCount: 0,
+                removedBlocksCount: 0,
+                userModifiedPreserved: [],
+                restoredJsonRecords: 0,
+                restoredSectionHashes: 0,
+            };
+        }
+
         const rawBackup = await loadJsonStrict(plugin, MIGRATION_BACKUP_KEY);
         const envelope = verifyMigrationBackupEnvelope(rawBackup);
-        const manifest = normalizeMigrationManifestForWrite(await loadJsonStrict(plugin, MIGRATION_MANIFEST_KEY));
 
         let restoredCount = 0;
         let removedBlocksCount = 0;
+        let restoredSectionHashes = 0;
         const userModifiedPreserved: Array<{ docId: string; name: string; attr: string; reason: string }> = [];
         const rollbackErrors: string[] = [];
+
+        // 先补 JSON 安全网：迁移不改写 JSON，但早期版本/跨端可能已清空旧库；只补缺失、不覆盖现状。
+        const rollbackDocIds = new Set(Object.keys(envelope.payload.people).filter((docId) =>
+            Boolean(manifest.completedDocIds[docId] ?? manifest.partialDocIds?.[docId]),
+        ));
+        let restoredJsonRecords = 0;
+        if (rollbackDocIds.size > 0) {
+            try {
+                restoredJsonRecords = await restoreMigrationJsonStores(plugin, envelope.payload, rollbackDocIds);
+            } catch (err) {
+                manifest.state = "VERIFIED";
+                manifest.updatedAt = Date.now();
+                await saveJsonVerified(plugin, MIGRATION_MANIFEST_KEY, manifest).catch(() => {});
+                const msg = err instanceof Error ? err.message : String(err);
+                throw new Error(`回滚未完成（Fail-Closed，旧 JSON 未能安全补回）：${msg}`);
+            }
+        }
 
         for (const snapshot of Object.values(envelope.payload.people)) {
             const migratedRec = manifest.completedDocIds[snapshot.docId] ?? manifest.partialDocIds?.[snapshot.docId];
@@ -993,6 +1181,18 @@ export async function rollbackOneDocMigration(
                         throw new Error(`发现未知归属且与旧值/拟写值均不符的地区属性 (${LOCATIONS_ATTR})，已保留当前值并拒绝宣称 ROLLBACK_RESTORED`);
                     }
                 }
+                // G3 老库：旧版 custom-lvct-locations 只核对不覆盖；迁移从不写该属性，变更一律视为用户后改。
+                if (snapshot.previousLegacyLocationsAttr !== undefined) {
+                    const currentLegacyAttr = extractLocationAttrFromIal(docRecord.ial, LEGACY_LOCATIONS_ATTR);
+                    if (currentLegacyAttr !== snapshot.previousLegacyLocationsAttr) {
+                        userModifiedPreserved.push({
+                            docId: snapshot.docId,
+                            name: snapshot.name,
+                            attr: LEGACY_LOCATIONS_ATTR,
+                            reason: "迁移后旧版地区属性已被用户修改，已保留当前值未覆盖",
+                        });
+                    }
+                }
 
                 // 2. 严格按已核实写入 + 写前拟写意图 + 未知结果并集逐区块核实内容指纹并回滚（严禁靠扩扫删除无归属正文）
                 if (migratedRec) {
@@ -1007,21 +1207,35 @@ export async function rollbackOneDocMigration(
                     for (const attr of targetAttrs) {
                         if (existedSet.has(attr)) continue;
                         const blocks = await readMarkedBlocks(snapshot.docId, attr);
-                        if (blocks.length === 0) continue;
+                        const verifiedHash = migratedRec.blockHashes[attr];
+                        const expectedHash = migratedRec.expectedBlockHashes?.[attr];
+                        if (blocks.length === 0) {
+                            // 写入中断/上次已删块但未清指纹：仅清理本插件确证拥有的孤儿指纹。
+                            if (verifiedHash || expectedHash) {
+                                const recorded = await getManagedSectionHash(plugin, snapshot.docId, attr);
+                                if (recorded && (recorded === verifiedHash || recorded === expectedHash)) {
+                                    await clearManagedSectionHash(plugin, snapshot.docId, attr);
+                                }
+                            }
+                            continue;
+                        }
                         if (blocks.length > 1) {
                             throw new Error(`存在多个迁移标记块 (${attr})，未自动删除`);
                         }
-                        const currentHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
-                        const verifiedHash = migratedRec.blockHashes[attr];
-                        const expectedHash = migratedRec.expectedBlockHashes?.[attr];
-                        if ((verifiedHash && currentHash === verifiedHash) || (expectedHash && currentHash === expectedHash)) {
+                        const currentHash = computeManagedSectionHash(blocks[0].markdown);
+                        const legacyHash = sha256Hex(markedBlockContent(blocks[0].markdown, attr));
+                        const owned = Boolean(
+                            (verifiedHash && (currentHash === verifiedHash || legacyHash === verifiedHash))
+                            || (expectedHash && (currentHash === expectedHash || legacyHash === expectedHash)),
+                        );
+                        if (owned) {
                             await deleteBlock(blocks[0].id);
-                            await clearManagedSectionHash(plugin, snapshot.docId, attr).catch(() => {});
+                            await clearManagedSectionHash(plugin, snapshot.docId, attr);
                             removedBlocksCount += 1;
                         } else if (migratedRec.writtenSectionAttrs?.includes(attr)) {
                             // 已核实属本插件写入，后被用户手工编辑：保留正文，仅剥离迁移属性标记并列入冲突清单
                             await setBlockAttrs(blocks[0].id, { [attr]: "" });
-                            await clearManagedSectionHash(plugin, snapshot.docId, attr).catch(() => {});
+                            await clearManagedSectionHash(plugin, snapshot.docId, attr);
                             userModifiedPreserved.push({
                                 docId: snapshot.docId,
                                 name: snapshot.name,
@@ -1036,6 +1250,21 @@ export async function rollbackOneDocMigration(
                     delete manifest.completedDocIds[snapshot.docId];
                     if (manifest.partialDocIds) delete manifest.partialDocIds[snapshot.docId];
                 }
+
+                // 3. 还原迁移前的 R5 指纹：仅当对应受控区块仍在且内容与快照一致时补缺失键。
+                const restoreCandidates: Record<string, string> = {};
+                for (const [attr, hash] of Object.entries(snapshot.existingSectionHashes ?? {})) {
+                    if (!/^custom-[a-z0-9-]+$/.test(attr) || !/^[0-9a-f]{64}$/i.test(hash)) continue;
+                    if (await getManagedSectionHash(plugin, snapshot.docId, attr)) continue;
+                    const blocks = await readMarkedBlocks(snapshot.docId, attr).catch(() => []);
+                    if (blocks.length === 1 && computeManagedSectionHash(blocks[0].markdown) === hash) {
+                        restoreCandidates[attr] = hash;
+                    }
+                }
+                if (Object.keys(restoreCandidates).length > 0) {
+                    restoredSectionHashes += await restoreManagedSectionHashes(plugin, snapshot.docId, restoreCandidates);
+                }
+
                 delete manifest.pendingCursor.failedDocIds[snapshot.docId];
                 restoredCount += 1;
             } catch (err) {
@@ -1064,6 +1293,8 @@ export async function rollbackOneDocMigration(
             restoredCount,
             removedBlocksCount,
             userModifiedPreserved,
+            restoredJsonRecords,
+            restoredSectionHashes,
         };
     });
 }
