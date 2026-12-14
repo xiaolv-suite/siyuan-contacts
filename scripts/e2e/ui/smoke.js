@@ -3464,7 +3464,7 @@ await test("英文工作台导航与标题跟随语言资源，缺失文案回�
     mounted = mount(WorkbenchHost, { target: fixture, props: {
         settings, preferences: DEFAULT_VIEW_PREFERENCES, isMobile: window.innerWidth <= 640,
         onPreferencesUpdated() {}, onOpenPersonDoc() {},
-        facade: { settings, i18n: { ...englishMessages, navOrganizations: "" },
+        facade: { settings, i18n: { ...englishMessages, navOrganizations: "", navGraphShort: "" },
             loadDashboard: async () => ({ people: 1, relations: 0, birthdays: [], birthdaysThisWeek: 0,
                 stale: [{ person }], neverContacted: 1, neverContactedItemIds: [person.itemId] }),
             loadPersonInsights: async () => emptyInsights(),
@@ -3473,12 +3473,19 @@ await test("英文工作台导航与标题跟随语言资源，缺失文案回�
     } });
     await until(() => fixture.querySelector("h1")?.textContent === "Home", "英文标题未显示");
     assert(fixture.querySelector("aside").getAttribute("aria-label") === "Lv Contacts navigation", "导航无障碍标签未翻译");
-    assert(fixture.querySelector("aside").textContent.includes("组织"), "空翻译未回退");
+    if (window.innerWidth <= 640) {
+        /* 移动底栏只保留今日/人脉/图谱三项，组织入口不在底栏；
+           图谱短标签同样置空，验证底栏实际渲染项的空值回退。 */
+        assert(fixture.querySelector("aside").textContent.includes("图谱"), "移动端空翻译未回退");
+    } else {
+        assert(fixture.querySelector("aside").textContent.includes("组织"), "空翻译未回退");
+    }
     button("Settings").click();
     await until(() => fixture.querySelector("h1")?.textContent === "Settings", "英文设置导航未切换");
     window.dispatchEvent(new CustomEvent("lvct-workbench-view", { detail: { view: "home" } }));
-    await until(() => fixture.querySelector(".lvct-dash__stats"), "英文首页未恢复");
-    navButton(["Relationships", "Graph"]).click();
+    /* 视图可能保留在 DOM 中（仅隐藏），必须等标题真正回到 Home 再切图谱，避免迟到的 home 选择覆盖后续导航。 */
+    await until(() => fixture.querySelector("h1")?.textContent === "Home", "英文首页未恢复");
+    navButton(["Relationships", "Graph", "图谱"]).click();
     await until(() => fixture.querySelector("h1")?.textContent === "Relationships", "英文关系导航未切换");
     button("Contacts").click();
     await until(() => fixture.querySelector("h1")?.textContent === "Contacts", "英文联系人导航未切换");
@@ -3625,8 +3632,15 @@ await test("R54 视觉基线：工作台尺度、白色内容面与设置页单�
     const actionPanel = fixture.querySelector(".lvct-dash__actions");
     if (window.innerWidth <= 640) {
         const nav = sidebar.querySelector(".lvct-workbench__nav");
-        const sidebarStyle = getComputedStyle(sidebar);
-        assert(sidebarStyle.position === "fixed" && sidebarStyle.bottom === "0px", "移动端导航未固定在视口底部");
+        const workbench = fixture.querySelector(".lvct-workbench");
+        const main = fixture.querySelector(".lvct-workbench__main");
+        const sidebarRect = sidebar.getBoundingClientRect();
+        const mainRect = main.getBoundingClientRect();
+        const workbenchRect = workbench.getBoundingClientRect();
+        /* 2026-11 起移动工作台改为纵向 flex 流式布局（src/index.scss 移动端块）：
+           底栏不再是 fixed，而是 order:2 的流内页脚；这里验证它仍位于主内容之后并贴合工作台底边。 */
+        assert(sidebarRect.top >= mainRect.bottom - 1, `移动端底部导航未位于主内容之后：navTop=${sidebarRect.top}, mainBottom=${mainRect.bottom}`);
+        assert(Math.abs(sidebarRect.bottom - workbenchRect.bottom) <= 1, `移动端底部导航未贴合工作台底边：navBottom=${sidebarRect.bottom}, workbenchBottom=${workbenchRect.bottom}`);
         assert(nav.getBoundingClientRect().width > 0 && getComputedStyle(nav).display === "grid", "移动端底部导航结构未挂载");
         assert(getComputedStyle(body).maxWidth === "none", "移动端工作区未铺满可用宽度");
     } else {
@@ -3801,17 +3815,28 @@ if (window.innerWidth <= 640) {
         await tick();
         assert(Math.abs(sidebar.getBoundingClientRect().bottom - navBottomBeforeScroll) <= 1,
             "移动内容滚动将导航移出底部");
-        const peopleNav = [...fixture.querySelectorAll(".lvct-workbench__nav-item")].find((node) => node.textContent.includes("联系人"));
-        assert(peopleNav, "未找到移动端联系人导航");
+        const peopleNav = [...fixture.querySelectorAll(".lvct-workbench__nav-item")]
+            .find((node) => node.textContent.includes("人脉") || node.textContent.includes("联系人"));
+        assert(peopleNav, "未找到移动端联系人导航（短标签应为「人脉」）");
         peopleNav.click();
         await until(() => fixture.querySelector("h1")?.textContent === "联系人", "底部导航未切换联系人");
         fixture.querySelector(".lvct-person-card")?.click();
         await until(() => fixture.querySelector(".lvct-dialog-panel--wide"), "移动端人物详情窗口未打开");
         const panel = fixture.querySelector(".lvct-dialog-panel--wide");
-        await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+        /* 仅等待有限时长的入场动画；无限循环/被暂停的动画不应让 UI 回归永久挂起。 */
+        await Promise.race([
+            Promise.allSettled(panel.getAnimations().map((animation) => animation.finished)),
+            new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]);
         assert(panel.getAttribute("aria-modal") === "true", "移动端人物详情没有声明模态窗口");
         assert(panel.getBoundingClientRect().width >= window.innerWidth - 20, `移动端人物详情没有占满视口：${getComputedStyle(panel).width} / ${window.innerWidth}px`);
-        assert(Number.parseFloat(getComputedStyle(panel).paddingBottom) > 0, "移动端人物详情没有底部内距");
+        /* 2026-11 起移动详情面板自身 padding 归零，正文独立滚动；
+           安全区底部内距由 .lvct-dialog-panel__body 的 env(safe-area-inset-bottom) 承担，
+           无安全区的桌面浏览器计算值为 0，因此改验全屏 + 正文独立滚动 + 后续固定头栏。 */
+        const detailBody = panel.querySelector(".lvct-dialog-panel__body");
+        assert(detailBody, "移动端人物详情缺少正文滚动容器");
+        assert(getComputedStyle(detailBody).overflowY === "auto", "移动端人物详情正文未独立滚动");
+        assert(panel.getBoundingClientRect().height >= window.innerHeight - 20, "移动端人物详情没有占满视口高度");
 
         const closeButton = panel.querySelector(".lvct-dialog-panel__close");
         assert(closeButton, "移动端人物详情没有可见的关闭按钮");

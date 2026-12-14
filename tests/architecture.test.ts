@@ -142,7 +142,17 @@ test("全 src 禁运行期动态 import（v0.4.0 事故防线：CJS 产物会拆
 test("测试套件完整性守门：tests/ 目录下的全部测试文件必须在 package.json 的 test 脚本中覆盖（防静默遗漏）", () => {
     const pkgPath = path.resolve(import.meta.dirname, "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-    const testScript = pkg.scripts?.test ?? "";
+    /* test 脚本可以拆成 run-s 子脚本（test:unit / test:ecosystem:reliability），
+       这里递归展开一层层引用的 npm script，再按原有 glob/清单两种方式守门。 */
+    const resolveTestScript = (name: string, seen = new Set<string>()): string => {
+        if (seen.has(name)) return "";
+        seen.add(name);
+        const command = pkg.scripts?.[name] ?? "";
+        const parts = command.split(/\s+/);
+        if (parts[0] !== "run-s") return command;
+        return parts.slice(1).map((child: string) => resolveTestScript(child, seen)).join(" ");
+    };
+    const testScript = resolveTestScript("test");
 
     const testsDir = path.resolve(import.meta.dirname, "..", "tests");
     const actualTestFiles = fs.readdirSync(testsDir)
