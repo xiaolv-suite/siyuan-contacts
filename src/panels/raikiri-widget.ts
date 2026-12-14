@@ -2,6 +2,8 @@ import { registerRaikiriModuleSafely } from "../libs/ecosystem-bridge-kit";
 import type { ContactsPluginFacade } from "../types";
 
 export function registerRaikiriWidget(facade: ContactsPluginFacade): () => void {
+    // GH3：registerRaikiriModuleSafely 内部先协商雷切能力（homeModule.retired 不注册、
+    // 同一 moduleId 只注册一次），因此新雷切退役后不再靠 catch 吞 HOME_SURFACE_RETIRED。
     return registerRaikiriModuleSafely({
         moduleId: "contacts-upcoming",
         title: "人脉动态",
