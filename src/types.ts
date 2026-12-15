@@ -54,6 +54,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     ): Promise<void | { recorded: boolean; eventId?: string }>;
     /** 切换新互动记录的落点：diary/profile/off；旧记录不迁移 */
     setInteractionWriteTarget?(target: "diary" | "profile" | "off"): Promise<import("./domain/model").ContactsSettings>;
+    /** 显式开启/关闭外部服务桥扩展资料读取与写入权限（默认均关闭） */
+    setExternalBridgeGate?(patch: import("./domain/model").ExternalBridgeGatePatch): Promise<import("./domain/model").ContactsSettings>;
     deleteInteraction(personDocId: string, eventId: string): Promise<void>;
     /** 修改一条互动（墓碑旧事件 + 追加修正事件），同步人物文档互动区块 */
     amendInteraction(personDocId: string, eventId: string, amendment: import("./domain/interactions").InteractionAmendment): Promise<void>;

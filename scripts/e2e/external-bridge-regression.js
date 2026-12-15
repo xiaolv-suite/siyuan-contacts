@@ -10,11 +10,16 @@ const secondId = "20261004000000-bridge2";
 
 export function configureBridgeKernel(kernel, originalSettings) {
     invalidateRoster();
-    const settings = { ...originalSettings, fieldMap: Object.fromEntries(FIELD_SPECS.map((field) => [field.key, field.key])) };
+    const settings = {
+        ...originalSettings,
+        fieldMap: Object.fromEntries(FIELD_SPECS.map((field) => [field.key, field.key])),
+        externalBridgeProfileEnabled: true,
+        externalBridgeWriteEnabled: true,
+    };
     const state = {
         docs: new Map(), rows: new Map(), files: new Map(), creates: [], binds: [], eventWrites: 0,
         loseCreate: false, hideMarker: false, rejectCreate: false, failEventRead: false,
-        failEventReadAfterSave: false, failRequestSave: false, failRoster: false,
+        failEventReadAfterSave: false, failRequestSave: false, failRoster: false, settings,
     };
     state.addPerson = (docId, itemId, name) => {
         state.docs.set(docId, { id: docId, name });
@@ -111,8 +116,9 @@ export async function runExternalBridgeRegression({ test, assert, kernel, settin
     try {
         kernelConfig.timeoutMs = 80;
         await isolated("AG-P0-010 桥 v2 精确能力，同名稳定 ID 消歧", async (state, bridge) => {
-            assert(bridge.protocol === 2 && bridge.capabilities.length === 5
-                && bridge.capabilities.includes("getUpcomingAnniversaries"), "协议或能力不准确");
+            assert(bridge.protocol === 2 && bridge.capabilities.length >= 5
+                && bridge.capabilities.includes("getUpcomingAnniversaries")
+                && bridge.capabilities.every((capability) => bridge.hasCapability(capability)), "协议或能力不准确");
             const candidates = await bridge.searchPeople("桥同名");
             assert(candidates.length === 2 && candidates.every((person) => /^\d{14}-[0-9a-z]{7}$/.test(person.itemId)), "候选没有稳定行 ID");
             const error = await failure(() => bridge.ensurePerson("桥同名"));
@@ -193,6 +199,26 @@ export async function runExternalBridgeRegression({ test, assert, kernel, settin
             disposeExternalBridge();
             const stale = await failure(() => bridge.getPerson(firstId));
             assert(stale.code === "disposed" && !window.LvContacts, "旧桥引用仍可调用");
+        });
+        await isolated("M-02 默认门控：真实桥只回摘要，扩展资料与写方法拒绝且零副作用", async (state) => {
+            disposeExternalBridge();
+            const defaultSettings = {
+                ...state.settings,
+                externalBridgeProfileEnabled: false,
+                externalBridgeWriteEnabled: false,
+            };
+            initExternalBridge(state.plugin, () => defaultSettings);
+            const bridge = window.LvContacts;
+            const people = await bridge.searchPeople("桥同名");
+            assert(people.length === 2 && people.every((person) =>
+                Object.keys(person).sort().join(",") === "docId,group,itemId,name,tags"), "默认搜索结果泄露扩展字段");
+            const profileError = await failure(() => bridge.getPersonProfile(firstId, ["phone"]));
+            assert(profileError.code === "bridge_disabled" && profileError.writeState === "not_sent", "默认扩展资料读取未门控");
+            const writeError = await failure(() => bridge.ensurePerson("未授权新人", { ref: "fixture:denied:1" }));
+            assert(writeError.code === "bridge_disabled" && state.creates.length === 0 && state.eventWrites === 0,
+                "默认写方法未门控或产生副作用");
+            const overview = bridge.getOverview();
+            assert(overview.writable === false && overview.profileReadable === false, "概览未反映真实权限");
         });
     } finally {
         kernel.handler = originalHandler;

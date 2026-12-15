@@ -152,7 +152,7 @@ Deep Native Document & Daily Note Synchronization, Xiaolv Federation SDK Integra
   - **Department Tree Cascade**: Stable ID cascading across organizational departments (`cascadeRenameDepartmentMembers`);
   - **Editor Float Strip**: Native protyle top strip (`.lvct-doc-strip`) with full editing callbacks.
 - **Xiaolv Federation SDK Ecosystem Linkages (IDEA-15 ~ IDEA-18)**:
-  - **Lv Launchpad & Ecosystem Commands**: Registered the `siyuan-contacts` Launchpad hub entry (quick lookup, due follow-ups, new contact, pre-meeting brief) and ecosystem `executeCommand` actions (`rm <name>` and `rm+ <name> <note>`);
+  - **Lv Launchpad & Ecosystem Commands**: Registered the `siyuan-contacts` Launchpad hub entry (quick lookup, due follow-ups, new contact, pre-meeting brief); the legacy undocumented `executeCommand` bridge entry was removed in favor of stable-ref calls to `ensurePerson`/`recordInteraction`;
   - **LvCards Review Deck Push (IDEA-15)**: 1-click flashcard generation for client preferences and taboos via `CardsBridgeApi.createCard`;
   - **Home Calendar Sync (IDEA-17)**: Automatic synchronization of anniversaries and birthdays to `siyuan-home` schedule;
   - **Raikiri Dynamic Widget (IDEA-18)**: Real-time action counts, upcoming birthdays, and overdue alerts in desktop dynamic widgets.

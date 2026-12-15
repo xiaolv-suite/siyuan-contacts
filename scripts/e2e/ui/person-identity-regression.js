@@ -178,7 +178,9 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
         state.rows.set("20261004000000-brow002", { id: "20261004000000-brow002", cells: [{ valueType: "block", value: {
             type: "block", keyID: "name", block: { id: "20261004000000-other02", content: "桥同名" },
         } }] });
-        initExternalBridge({ loadData: async () => "", saveData: async () => {} }, () => settings);
+        initExternalBridge({ loadData: async () => "", saveData: async () => {} }, () => ({
+            ...settings, externalBridgeProfileEnabled: true, externalBridgeWriteEnabled: true,
+        }));
         try {
             const error = await failure(() => window.LvContacts.ensurePerson("桥同名"));
             assert(error.code === "person_ambiguous" && error.candidates.length === 2, "桥仍按名返回第一人");

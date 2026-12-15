@@ -51,6 +51,8 @@ export function parseRepairSettings(raw: unknown): ContactsSettings {
         ...(typeof source.checkinItemId === "string" && source.checkinItemId.trim() ? { checkinItemId: source.checkinItemId } : {}),
         ...(typeof source.rootPath === "string" && source.rootPath.trim() ? { rootPath: source.rootPath } : {}),
         ...(source.interactionWriteTarget === "profile" || source.interactionWriteTarget === "off" ? { interactionWriteTarget: source.interactionWriteTarget } : source.interactionWriteTarget === "diary" ? { interactionWriteTarget: "diary" as const } : {}),
+        ...(source.externalBridgeProfileEnabled === true ? { externalBridgeProfileEnabled: true } : {}),
+        ...(source.externalBridgeWriteEnabled === true ? { externalBridgeWriteEnabled: true } : {}),
     };
 }
 

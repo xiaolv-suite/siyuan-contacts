@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     BRIDGE_PROTOCOL, BRIDGE_STORAGE_KEY, BridgeError, BridgePersonAmbiguityError, bridgeEventEvidence,
-    normalizeBridgeEnsure, normalizeBridgeInteraction, normalizeBridgeRequestStore, resolveBridgePerson,
+    getBridgeCapabilities, normalizeBridgeEnsure, normalizeBridgeInteraction, normalizeBridgeRequestStore, resolveBridgePerson,
 } from "../src/domain/external-bridge.ts";
 import {
     createExternalBridgeApi,
@@ -42,7 +42,7 @@ function fixture() {
         failEvent: false, failEventFor: "", loseRecord: false, loseRecordBeforeApply: false,
         rejectRecord: false, loseCreate: false, hideCreated: false, rejectCreate: false,
         encryptedCreate: false,
-        anchorSettings: settings,
+        anchorSettings: { ...settings, externalBridgeProfileEnabled: true, externalBridgeWriteEnabled: true },
         created: undefined as BridgePerson | undefined,
         missingDocuments: new Set<string>(),
     };
@@ -130,7 +130,8 @@ test("桥声明既有能力与只读纪念日能力，版本精确匹配且声�
     const { api } = fixture();
     assert.equal(BRIDGE_PROTOCOL, 2);
     assert.equal(BRIDGE_STORAGE_KEY, "bridge-requests.json");
-    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"]);
+    assert.deepEqual(api.capabilities, getBridgeCapabilities());
+    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "getPersonProfile", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries", "getFacts", "appendFact", "recordExchange", "openContactPicker", "whenReady", "getOverview", "hasCapability", "profile.read", "anniversaries.read", "facts.read", "facts.append", "exchanges.write", "picker.open"]);
     assert.equal(api.safety.unknownWrites, "verify_first");
     assert.ok(Object.isFrozen(api) && Object.isFrozen(api.capabilities) && Object.isFrozen(api.safety));
 });
@@ -207,9 +208,9 @@ test("成功建档同键换输入或锚点拒绝，解绑不创建替代", async
     const { api, state, restart } = fixture();
     const created = await api.ensurePerson("新人", { ref: "plugin:person:1" });
     await assert.rejects(api.ensurePerson("另一人", { ref: "plugin:person:1" }), { code: "idempotency_conflict" });
-    state.anchorSettings = { ...settings, avId: "20261004000000-av00002" };
+    state.anchorSettings = { ...settings, avId: "20261004000000-av00002", externalBridgeProfileEnabled: true, externalBridgeWriteEnabled: true };
     await assert.rejects(restart().ensurePerson("新人", { ref: "plugin:person:1" }), { code: "idempotency_conflict" });
-    state.anchorSettings = settings;
+    state.anchorSettings = { ...settings, externalBridgeProfileEnabled: true, externalBridgeWriteEnabled: true };
     state.roster = state.roster.filter((entry) => entry.docId !== created.docId);
     await assert.rejects(api.ensurePerson("新人", { ref: "plugin:person:1" }), { code: "identity_unknown" });
     assert.equal(state.creates, 1);
@@ -482,7 +483,7 @@ test("Epoch 6: whenReady、hasCapability 和 getOverview 契约自证且不泄�
     assert.equal(overview.protocol, 2);
     assert.equal(overview.apiVersion, 1);
     assert.equal(overview.version, LVCONTACTS_BRIDGE_VERSION);
-    assert.deepEqual(overview.capabilities, ["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"]);
+    assert.deepEqual(overview.capabilities, getBridgeCapabilities());
     assert.equal(overview.safety.stableDocIds, true);
     assert.equal(overview.safety.persistentRequests, true);
     assert.equal(overview.safety.itemResults, true);
@@ -718,37 +719,12 @@ test("外部服务桥：支持 appendFact 与 getFacts 扩展能力（联动小�
     assert.equal(facts[0].id, fact.id);
 });
 
-test("IDEA-16 小驴快门指令支持：executeCommand 执行 rm 搜人与 rm+ 记互动", async () => {
+test("未文档化的 executeCommand 已移除，能力账本不含一次性时间戳 ref 写入口", async () => {
     const { api } = fixture();
-    assert.equal(typeof api.executeCommand, "function");
-
-    // 1. rm 搜人
-    const searchRes = await api.executeCommand!("rm", ["甲"]);
-    assert.equal(searchRes.ok, true);
-    assert.ok(Array.isArray(searchRes.data));
-
-    // 2. rm+ 快捷记交往
-    const recordRes = await api.executeCommand!("rm+", ["甲", "电话讨论技术方案"]);
-    assert.equal(recordRes.ok, true);
-    assert.equal((recordRes.data as any).name, "甲");
-    assert.equal((recordRes.data as any).recorded, true);
-
-    // 2b. 无附言默认提示走快捷指令文案，ref 前缀为 quickcmd，绝不泄出思源外骨骼
-    const { api: cleanApi, state: cleanState } = fixture();
-    const defaultNoteRes = await cleanApi.executeCommand!("rm+", ["乙"]);
-    assert.equal(defaultNoteRes.ok, true);
-    assert.ok(cleanState.store.requests.some((r) => r.kind === "ensurePerson" && r.ref.startsWith("quickcmd:")));
-    const recReq = cleanState.store.requests.find((r) => r.kind === "recordInteraction");
-    assert.ok(recReq && recReq.kind === "recordInteraction");
-    assert.ok(recReq.ref.startsWith("quickcmd-record:"));
-    assert.equal(recReq.note, "通过快捷指令记录互动");
-    assert.equal(JSON.stringify(cleanState.store).includes("exoskeleton"), false);
-    assert.equal(JSON.stringify(cleanState.store).includes("外骨骼"), false);
-
-    // 3. 缺少人名报错
-    const failRes = await api.executeCommand!("rm+", []);
-    assert.equal(failRes.ok, false);
-    assert.equal(failRes.message, "请输入联系人姓名");
+    assert.equal((api as any).executeCommand, undefined);
+    assert.equal(api.hasCapability("executeCommand"), false);
+    assert.equal((getBridgeCapabilities() as readonly string[]).includes("executeCommand"), false);
+    assert.equal(JSON.stringify(getBridgeCapabilities()).includes("quickcmd"), false);
 });
 
 test("只读纪念日桥：capability 别名、窗口钳制且不扩大 getPerson 隐私面", async () => {

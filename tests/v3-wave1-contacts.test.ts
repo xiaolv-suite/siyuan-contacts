@@ -268,6 +268,8 @@ test("v3-Bridge: LvContacts.recordExchange 按 externalRef 幂等写入且支持
             schemaVersion: 1, notebookId: "20261129000000-nb00001", notebookName: "主", hostDocId: "20261129000000-hd00001",
             avId: "20261129000000-av00001", dbBlockId: "20261129000000-db00001",
             fieldMap: { name: "k1", phone: "k2", wechat: "k3", email: "k4", website: "k5", birthday: "k6", lunarBirthday: "k7", group: "k8", tags: "k9", related: "k10" },
+            externalBridgeProfileEnabled: true,
+            externalBridgeWriteEnabled: true,
         }),
         guard: () => {},
         lock: (fn) => fn(),

@@ -5,7 +5,42 @@ import { isValidDateKey } from "./date-key.ts";
 import type { VcfDocumentCheckpoint } from "./vcard.ts";
 
 export const BRIDGE_PROTOCOL = 2;
-export const BRIDGE_CAPABILITIES = Object.freeze(["searchPeople", "getPerson", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries"] as const);
+/** 对外能力唯一账本：方法名与语义别名同源，hasCapability / getOverview / 文档均引用它。 */
+export const BRIDGE_CAPABILITIES = Object.freeze([
+    "searchPeople",
+    "getPerson",
+    "getPersonProfile",
+    "ensurePerson",
+    "recordInteraction",
+    "getUpcomingAnniversaries",
+    "getFacts",
+    "appendFact",
+    "recordExchange",
+    "openContactPicker",
+    "whenReady",
+    "getOverview",
+    "hasCapability",
+    "profile.read",
+    "anniversaries.read",
+    "facts.read",
+    "facts.append",
+    "exchanges.write",
+    "picker.open",
+] as const);
+export function getBridgeCapabilities(): readonly string[] {
+    return BRIDGE_CAPABILITIES;
+}
+/** 扩展资料只允许以下白名单字段；默认不随 searchPeople/getPerson 返回。 */
+export const BRIDGE_PROFILE_FIELDS = Object.freeze([
+    "birthday",
+    "isLunar",
+    "lunarLeap",
+    "phone",
+    "email",
+    "organization",
+    "role",
+] as const);
+export type BridgeProfileField = typeof BRIDGE_PROFILE_FIELDS[number];
 export const BRIDGE_STORAGE_KEY = "bridge-requests.json";
 
 export interface BridgeFactInput {
@@ -45,6 +80,18 @@ export interface BridgePerson {
     role?: string;
 }
 
+/** 显式门控的扩展资料投影；仅包含 docId 与请求的白名单字段。 */
+export interface BridgePersonProfile {
+    docId: string;
+    birthday?: string;
+    isLunar?: boolean;
+    lunarLeap?: boolean;
+    phone?: string;
+    email?: string;
+    organization?: string;
+    role?: string;
+}
+
 /** 只读纪念日摘要（供管家/打卡联邦排程，不含电话/地址等隐私字段）。 */
 export interface BridgeUpcomingAnniversary {
     id: string;
@@ -64,14 +111,15 @@ export type BridgeOperation = typeof BRIDGE_CAPABILITIES[number];
 export type BridgeWriteState = "not_sent" | "rejected" | "unknown" | "verified";
 export type BridgeErrorCode = "invalid_input" | "not_initialized" | "unavailable" | "disposed"
     | "configuration_changed" | "person_ambiguous" | "person_not_found" | "identity_unknown"
-    | "idempotency_conflict" | "storage_unknown" | "write_failed" | "write_unknown";
+    | "idempotency_conflict" | "storage_unknown" | "write_failed" | "write_unknown" | "bridge_disabled";
 
 const messages: Record<BridgeErrorCode, string> = {
     invalid_input: "桥接参数不符合协议，未发送业务写入",
     not_initialized: "人脉工作空间尚未初始化",
     unavailable: "人脉来源暂不可读，请重新核实",
     disposed: "人员服务桥已卸载，请重新获取当前桥",
-    configuration_changed: "人脉锚点已变化，原请求未迁移到新目标",
+    configuration_changed: "人脉锚点或服务桥权限已变化，原请求未迁移到新目标",
+    bridge_disabled: "服务桥该能力未开启，请在小驴人脉「设置 → 服务桥」中由用户显式开启",
     person_ambiguous: "姓名只提供候选，请选择稳定 docId 后调用 getPerson 或 ensurePerson",
     person_not_found: "目标文档未登记为唯一联系人，未写入",
     identity_unknown: "人物或绑定行身份尚未核实，未自动选择",
@@ -242,13 +290,33 @@ export function bridgeKeyword(value: unknown): string {
     return textInput(value === undefined ? "" : value, 512, "searchPeople");
 }
 
-export function bridgePerson(person: BridgePerson): BridgePerson {
-    return {
+export function normalizeBridgeProfileFields(fields: unknown): BridgeProfileField[] {
+    if (fields === undefined) return [...BRIDGE_PROFILE_FIELDS];
+    if (!Array.isArray(fields)) throw new BridgeError("invalid_input", "getPersonProfile");
+    const allowed = new Set<string>(BRIDGE_PROFILE_FIELDS);
+    const result: BridgeProfileField[] = [];
+    const seen = new Set<string>();
+    for (const field of fields) {
+        if (typeof field !== "string" || !allowed.has(field)) throw new BridgeError("invalid_input", "getPersonProfile");
+        if (seen.has(field)) continue;
+        seen.add(field);
+        result.push(field as BridgeProfileField);
+    }
+    return result;
+}
+
+/** 默认只输出五个摘要字段；只有用户显式开启扩展资料读取时才附带白名单资料。 */
+export function bridgePerson(person: BridgePerson, includeProfile = false): BridgePerson {
+    const summary: BridgePerson = {
         docId: person.docId,
         itemId: person.itemId,
         name: person.name,
         group: person.group,
         tags: [...person.tags],
+    };
+    if (!includeProfile) return summary;
+    return {
+        ...summary,
         ...(person.birthday ? { birthday: person.birthday } : {}),
         ...(typeof person.isLunar === "boolean" ? { isLunar: person.isLunar } : {}),
         ...(person.isLunar && person.lunarLeap ? { lunarLeap: true } : {}),
@@ -259,7 +327,21 @@ export function bridgePerson(person: BridgePerson): BridgePerson {
     };
 }
 
-export function resolveBridgePerson(people: readonly BridgePerson[], docId: string, operation: BridgeOperation): BridgePerson | null {
+export function projectBridgeProfile(person: BridgePerson, fields: readonly BridgeProfileField[]): BridgePersonProfile {
+    const profile: BridgePersonProfile = { docId: person.docId };
+    for (const field of fields) {
+        if (field === "birthday" && person.birthday) profile.birthday = person.birthday;
+        else if (field === "isLunar" && typeof person.isLunar === "boolean") profile.isLunar = person.isLunar;
+        else if (field === "lunarLeap" && person.isLunar && person.lunarLeap) profile.lunarLeap = true;
+        else if (field === "phone" && person.phone) profile.phone = person.phone;
+        else if (field === "email" && person.email) profile.email = person.email;
+        else if (field === "organization" && person.organization) profile.organization = person.organization;
+        else if (field === "role" && person.role) profile.role = person.role;
+    }
+    return profile;
+}
+
+export function resolveBridgePerson(people: readonly BridgePerson[], docId: string, operation: BridgeOperation, includeProfile = false): BridgePerson | null {
     const matches = people.filter((person) => person.docId === docId);
     if (!matches.length) return null;
     const person = matches[0];
@@ -267,7 +349,7 @@ export function resolveBridgePerson(people: readonly BridgePerson[], docId: stri
         || people.filter((candidate) => candidate.itemId === person.itemId).length !== 1) {
         throw new BridgeError("identity_unknown", operation);
     }
-    return bridgePerson(person);
+    return bridgePerson(person, includeProfile);
 }
 
 export function summarizeBridgeInteraction(results: BridgeItemResult[], recorded: number): BridgeInteractionResult {

@@ -7,6 +7,7 @@
 
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
 import { saveInteractionWriteTarget } from "./interaction-write-target";
+import { saveExternalBridgeGate } from "./external-bridge-settings";
 import { resolveInteractionWritePlan } from "../domain/interaction-write-target";
 import { toLocalDateKey, type InteractionAmendment, type InteractionDirection, type InteractionSource, type InteractionType } from "../domain/interactions";
 import { captureFromDoc, previewCapture } from "./capture";
@@ -226,7 +227,7 @@ import {
     rollbackMediaReference,
     verifyMediaReference,
 } from "./media-resources";
-import type { ContactsSettings } from "../domain/model";
+import type { ContactsSettings, ExternalBridgeGatePatch } from "../domain/model";
 
 const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
 const interactionCheckinWrites = new WeakMap<object, Map<string, Promise<boolean>>>();
@@ -462,6 +463,15 @@ export const contactFacadeMethods = {
     async setInteractionWriteTarget(this: any, target: "diary" | "profile" | "off"): Promise<ContactsSettings> {
         const token = this.lifecycleToken;
         const updated = await saveInteractionWriteTarget(this, target);
+        if (this.isLifecycleActive(token)) this.settings = updated;
+        emitDataChanged({ topics: ["all"] }, token);
+        return updated;
+    },
+
+    /** 显式开启/关闭外部服务桥的扩展资料读取与写入授权（默认均关闭）。 */
+    async setExternalBridgeGate(this: any, patch: ExternalBridgeGatePatch): Promise<ContactsSettings> {
+        const token = this.lifecycleToken;
+        const updated = await saveExternalBridgeGate(this, patch);
         if (this.isLifecycleActive(token)) this.settings = updated;
         emitDataChanged({ topics: ["all"] }, token);
         return updated;

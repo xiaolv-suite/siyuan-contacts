@@ -624,7 +624,7 @@ const interactionWriteOptions = [
     const guardedClose = useCloseGuard({
         /* CODE-02.1：全部挂起类操作（偏好/重绑/映射/互动与迁移导入导出/扫描/字段重建/体检/提醒恢复）期间不关 */
         busy: () => identityLoading || selfBusy || checking || auditBusy || orgProjectionBusy || dismissalsLoading || dismissalsBusy
-            || savingPreferences || rebinding || mappingBusy || importingInteractions || previewingImport
+            || bridgeGateBusy || savingPreferences || rebinding || mappingBusy || importingInteractions || previewingImport
             || scanningAnchors || rebuilding
             || loadingSummary || exportingInteractions || exportingRoster || exportingIcs || exportingFollowUps || exportingBundle
             || previewingBundle || importingBundle || fuPreviewing || fuImporting
@@ -737,6 +737,38 @@ const interactionWriteOptions = [
             interactionWriteMessage = requestErrorMessage(error);
         } finally {
             interactionWriteBusy = false;
+        }
+    }
+
+    let bridgeGateBusy = $state(false);
+    let bridgeGateMessage = $state("");
+    const bridgeProfileEnabled = $derived(settings.externalBridgeProfileEnabled === true);
+    const bridgeWriteEnabled = $derived(settings.externalBridgeWriteEnabled === true);
+
+    async function toggleBridgeGate(kind: "profile" | "write") {
+        if (bridgeGateBusy) return;
+        const enabled = kind === "profile" ? bridgeProfileEnabled : bridgeWriteEnabled;
+        const label = kind === "profile" ? "读取扩展资料" : "写入人脉数据";
+        const scope = kind === "profile"
+            ? "开启后，同窗口内的其他插件可读取联系人的电话、邮箱、生日、组织与角色；searchPeople/getPerson 也会恢复返回这些字段。"
+            : "开启后，同窗口内的其他插件可新建联系人、记录互动、追加事实与往来账。";
+        const confirmed = await confirmDialog({
+            title: `${enabled ? "关闭" : "开启"}服务桥「${label}」权限`,
+            message: `${scope}${enabled ? "关闭后相关桥调用将以 bridge_disabled 拒绝。" : "仅在你信任同窗口内运行的插件时开启。"}`,
+            confirmLabel: enabled ? "确认关闭" : "确认开启",
+        });
+        if (!confirmed) return;
+        bridgeGateBusy = true;
+        bridgeGateMessage = "";
+        try {
+            if (!facade.setExternalBridgeGate) throw new Error("当前版本不支持设置服务桥权限");
+            const updated = await facade.setExternalBridgeGate(kind === "profile" ? { profileEnabled: !enabled } : { writeEnabled: !enabled });
+            onSettingsUpdated(updated);
+            bridgeGateMessage = `服务桥「${label}」已${enabled ? "关闭" : "开启"}。`;
+        } catch (error) {
+            bridgeGateMessage = requestErrorMessage(error);
+        } finally {
+            bridgeGateBusy = false;
         }
     }
 
@@ -2603,7 +2635,7 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-bridge" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-bridge" tabindex="0">
                     <h2 tabindex="-1">{text("settingsBridge", "服务桥")}</h2>
-                    <p class="lvct-settings__desc">供其他插件搜索、创建联系人和记录互动。</p>
+                    <p class="lvct-settings__desc">{text("settingsBridgeDesc", "供其他插件搜索联系人、记录互动；默认只返回姓名/分组/标签等最小摘要，扩展资料读取与写入须由你显式开启。")}</p>
 
                     <div class="lvct-settings__row">
                         <div><b>window.LvContacts</b><small>跨插件人员服务协议</small></div>
@@ -2612,6 +2644,44 @@ const interactionWriteOptions = [
                     <p class="lvct-settings__inline-hint">
                         能力：{window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。"}
                     </p>
+
+                    <div class="lvct-settings__row" data-testid="bridge-profile-gate">
+                        <div>
+                            <b>{text("settingsBridgeProfileTitle", "允许读取扩展资料")}</b>
+                            <small>{text("settingsBridgeProfileDesc", "电话、邮箱、生日、组织与角色；默认关闭，开启后其他插件可读取这些字段。")}</small>
+                        </div>
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline"
+                            disabled={bridgeGateBusy}
+                            aria-pressed={bridgeProfileEnabled}
+                            onclick={() => toggleBridgeGate("profile")}
+                        >{bridgeProfileEnabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启")}</button>
+                    </div>
+                    <p class="lvct-settings__inline-hint" role="status">
+                        {text("settingsBridgeProfileState", "当前状态")}：{bridgeProfileEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（仅最小摘要字段）")}
+                    </p>
+
+                    <div class="lvct-settings__row" data-testid="bridge-write-gate">
+                        <div>
+                            <b>{text("settingsBridgeWriteTitle", "允许写入人脉数据")}</b>
+                            <small>{text("settingsBridgeWriteDesc", "新建联系人、记录互动、追加事实与往来账；默认关闭。")}</small>
+                        </div>
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline"
+                            disabled={bridgeGateBusy}
+                            aria-pressed={bridgeWriteEnabled}
+                            onclick={() => toggleBridgeGate("write")}
+                        >{bridgeWriteEnabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启")}</button>
+                    </div>
+                    <p class="lvct-settings__inline-hint" role="status">
+                        {text("settingsBridgeWriteState", "当前状态")}：{bridgeWriteEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（写方法返回 bridge_disabled）")}
+                    </p>
+                    {#if bridgeGateMessage}
+                        <StatusNotice message={bridgeGateMessage} onDismiss={() => (bridgeGateMessage = "")} />
+                    {/if}
+
                     {#if facade.syncOccasionsToCheckin}
                         <div class="lvct-settings__actions" style="margin-top: 10px;">
                             <button

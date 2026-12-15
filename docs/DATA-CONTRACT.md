@@ -812,7 +812,9 @@ lvct-data-changed 增加兼容版本 `version:1`、窗口来源 `sourceId`；rev
 
 ## 12. 外部桥最小安全协议（AG-P0-010）
 
-`window.LvContacts.protocol=2`，能力仍仅 searchPeople/getPerson/ensurePerson/recordInteraction。v1 按名复用与只返回计数不足以表达安全边界，故安全语义升主版本；调用方必须检查精确支持的版本与能力，不用 `>=1` 猜测兼容。AG-BRIDGE-001 只形成最小草案与兼容建议，不增加业务或承诺完整跨插件协议。
+`window.LvContacts.protocol=2`，能力账本以域层 `getBridgeCapabilities()`（`BRIDGE_CAPABILITIES`）为唯一事实源，包含 searchPeople/getPerson/getPersonProfile/ensurePerson/recordInteraction/getUpcomingAnniversaries/getFacts/appendFact/recordExchange/openContactPicker/whenReady/getOverview/hasCapability 及语义别名 profile.read/anniversaries.read/facts.read/facts.append/exchanges.write/picker.open；未文档化的 executeCommand 已移除。v1 按名复用与只返回计数不足以表达安全边界，故安全语义升主版本；调用方必须检查精确支持的版本与能力，不用 `>=1` 猜测兼容。AG-BRIDGE-001 只形成最小草案与兼容建议，不增加业务或承诺完整跨插件协议。
+
+M-02 默认最小暴露与显式门控：`contacts-settings.json` 新增可选布尔字段 `externalBridgeProfileEnabled` 与 `externalBridgeWriteEnabled`，缺失或 false 一律关闭。默认 searchPeople/getPerson/openContactPicker 只返回 `{docId,itemId,name,group,tags}` 五个摘要字段；电话/邮箱/生日/农历/组织/角色与 getFacts 需用户开启 `externalBridgeProfileEnabled`（推荐用 `getPersonProfile(docId, fields?)` 按白名单投影，省略 fields 返回全部白名单字段；开启后 searchPeople/getPerson 为兼容旧管家/打卡调用方恢复返回扩展字段，写方法与选人响应仍只给摘要）；ensurePerson/recordInteraction/appendFact/recordExchange 需用户开启 `externalBridgeWriteEnabled`，未开启时在读取名册、持久化请求与业务写入前返回固定 `bridge_disabled`。`getOverview()` 的 `writable` 反映锚点与写门控真实状态，`profileReadable` 反映扩展资料读取状态；`hasCapability` 只表示能力账本是否声明。关闭立即生效，进行中的桥调用经 guard 复核报 `configuration_changed`；设置修复 `parseRepairSettings` 保留这两项授权。升级不自动开启，兼容路径由用户在「小驴人脉 → 设置 → 服务桥」显式确认开启，详见 docs/BRIDGE.md。
 
 姓名只产生候选，单个候选也不自动选中。ensurePerson(name,{docId}) 按稳定文档 ID 取已登记人物，姓名不改变该 ID 身份；无目标创建须提供非空稳定 ref，候选存在则停止，由调用方选择 ID。docId/itemId 必须为合法思源 ID，唯一人物/唯一绑定行经新鲜名册核实；未知或未登记文档不写互动，不把 itemId 当 docId，不收编未绑定文档。
 

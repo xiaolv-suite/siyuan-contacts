@@ -36,6 +36,23 @@ export interface ContactsSettings {
     readonly rootPath?: string;
     /** 新互动记录写到哪里：日记（默认）/ 联系人档案静态区 / 仅插件 store。旧记录不迁移。 */
     readonly interactionWriteTarget?: InteractionWriteTarget;
+    /** 是否允许外部服务桥读取电话/邮箱/生日等扩展资料；缺省视为关闭。 */
+    readonly externalBridgeProfileEnabled?: boolean;
+    /** 是否允许外部服务桥写入人脉（建人/互动/事实/往来账）；缺省视为关闭。 */
+    readonly externalBridgeWriteEnabled?: boolean;
+}
+
+export interface ExternalBridgeGatePatch {
+    readonly profileEnabled?: boolean;
+    readonly writeEnabled?: boolean;
+}
+
+export function isExternalBridgeProfileEnabled(settings: Pick<ContactsSettings, "externalBridgeProfileEnabled"> | null | undefined): boolean {
+    return settings?.externalBridgeProfileEnabled === true;
+}
+
+export function isExternalBridgeWriteEnabled(settings: Pick<ContactsSettings, "externalBridgeWriteEnabled"> | null | undefined): boolean {
+    return settings?.externalBridgeWriteEnabled === true;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -79,5 +96,7 @@ export function normalizeSettings(raw: unknown): ContactsSettings | null {
         ...(typeof record.interactionWriteTarget === "string" && (INTERACTION_WRITE_TARGETS as readonly string[]).includes(record.interactionWriteTarget)
             ? { interactionWriteTarget: record.interactionWriteTarget as InteractionWriteTarget }
             : {}),
+        ...(record.externalBridgeProfileEnabled === true ? { externalBridgeProfileEnabled: true } : {}),
+        ...(record.externalBridgeWriteEnabled === true ? { externalBridgeWriteEnabled: true } : {}),
     };
 }

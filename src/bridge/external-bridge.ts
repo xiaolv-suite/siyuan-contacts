@@ -24,7 +24,7 @@ import { personDocumentHPath } from "../domain/format.ts";
 import { emptyDraft } from "../domain/person.ts";
 import { invalidateRoster } from "../services/roster";
 import type { ContactsSettings } from "../domain/model.ts";
-import { PLUGIN_VERSION } from "../domain/model.ts";
+import { isExternalBridgeProfileEnabled, isExternalBridgeWriteEnabled, PLUGIN_VERSION } from "../domain/model.ts";
 import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 
 function findEncryptedNotebookError(error: unknown): Error | null {
@@ -75,7 +75,9 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
         const current = requireSettings();
         if (original && (original.notebookId !== current.notebookId || original.avId !== current.avId
             || original.dbBlockId !== current.dbBlockId || original.hostDocId !== current.hostDocId
-            || original.notebookName !== current.notebookName || JSON.stringify(original.fieldMap) !== JSON.stringify(current.fieldMap))) {
+            || original.notebookName !== current.notebookName || JSON.stringify(original.fieldMap) !== JSON.stringify(current.fieldMap)
+            || isExternalBridgeProfileEnabled(original) !== isExternalBridgeProfileEnabled(current)
+            || isExternalBridgeWriteEnabled(original) !== isExternalBridgeWriteEnabled(current))) {
             throw new BridgeError("configuration_changed", "getPerson");
         }
     };
@@ -94,7 +96,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
         search: async (settings, keyword) => {
             const roster = await people(settings);
             for (const person of roster) resolveBridgePerson(roster, person.docId, "searchPeople");
-            return filterContacts(roster, keyword).map(bridgePerson);
+            return filterContacts(roster, keyword);
         },
         newRequest: (settings, name) => ({
             checkpoint: { requestId: newNodeId(), notebookId: settings.notebookId, avId: settings.avId, dbBlockId: settings.dbBlockId,
@@ -108,7 +110,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                 if (request.checkpoint.state === "new") {
                     const preview = await previewContactCreation(settings, name);
                     guard(settings);
-                    if (preview.existing.length || preview.unbound.length) throw new BridgePersonAmbiguityError(preview.existing.map(bridgePerson),
+                    if (preview.existing.length || preview.unbound.length) throw new BridgePersonAmbiguityError(preview.existing.map((person) => bridgePerson(person)),
                         preview.unbound.map((candidate) => ({ docId: candidate.docId, name: candidate.name })));
                 }
                 const person = await createContact(settings, request.draft, { request });
@@ -116,7 +118,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                 return bridgePerson(person);
             } catch (error) {
                 if (error instanceof BridgePersonAmbiguityError) throw error;
-                if (error instanceof ContactNameAmbiguityError) throw new BridgePersonAmbiguityError(error.preview.existing.map(bridgePerson),
+                if (error instanceof ContactNameAmbiguityError) throw new BridgePersonAmbiguityError(error.preview.existing.map((person) => bridgePerson(person)),
                     error.preview.unbound.map((candidate) => ({ docId: candidate.docId, name: candidate.name })));
                 const encrypted = findEncryptedNotebookError(error);
                 if (encrypted) throw encrypted;
