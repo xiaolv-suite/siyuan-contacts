@@ -813,3 +813,10 @@ body[data-theme-mode="dark"] [data-lvct-theme="cognac"] :is(.lvct-tab-root, .lvc
     --lv-accent-cyan-hover: #7DD3FC;
 }
 
+/* topic 116: desktop tab root above notice host z=10; mobile <=640 unchanged. */
+@media (min-width: 641px) {
+    .lvct-tab-root {
+        position: relative;
+        z-index: 11;
+    }
+}
