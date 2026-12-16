@@ -188,7 +188,7 @@ export interface ViewPreferences {
     readonly themeScheme: ThemeScheme;
     /** 名片私密信息离席隐私保护盾默认开启偏好（为 false 时不默认遮挡，需要保护的用户可自由开启） */
     readonly privacyShieldEnabled: boolean;
-    /** 是否将联系人生日与纪念日主动推送到小驴打卡（能力探测 + 幂等） */
+    /** 是否将联系人生日与纪念日主动推送到小驴打卡（能力探测 + 幂等）；新装默认关闭（opt-in），老用户显式取值原样保留 */
     readonly syncOccasionsToCheckin: boolean;
     /** Phase 2B：是否启用高德地址搜索补全与精准选点（默认彻底关闭，关闭时零外网请求） */
     readonly amapAddressSearchEnabled: boolean;
@@ -222,7 +222,7 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
     pinStarredFirst: false,
     themeScheme: "cognac",
     privacyShieldEnabled: false,
-    syncOccasionsToCheckin: true,
+    syncOccasionsToCheckin: false,
     amapAddressSearchEnabled: false,
 };
 
@@ -280,8 +280,17 @@ export function normalizeCardFields(raw: unknown): readonly PersonCardField[] {
     return result.length > 0 ? result : [...DEFAULT_CARD_FIELDS];
 }
 
-export function normalizeViewPreferences(raw: unknown): ViewPreferences {
-    if (raw === null || typeof raw !== "object") return DEFAULT_VIEW_PREFERENCES;
+/** 兼容解码选项：老安装/旧偏好文件缺字段时沿用旧隐式默认 true，新装走安全默认 false。 */
+export interface DecodeViewPreferencesOptions {
+    readonly legacyImplicitSyncOptIn?: boolean;
+}
+
+export function normalizeViewPreferences(raw: unknown, options?: DecodeViewPreferencesOptions): ViewPreferences {
+    if (raw === null || typeof raw !== "object") {
+        return options?.legacyImplicitSyncOptIn
+            ? { ...DEFAULT_VIEW_PREFERENCES, syncOccasionsToCheckin: true }
+            : DEFAULT_VIEW_PREFERENCES;
+    }
     const record = raw as Record<string, unknown>;
     return {
         schemaVersion: VIEW_PREFERENCES_VERSION,
@@ -326,7 +335,9 @@ export function normalizeViewPreferences(raw: unknown): ViewPreferences {
             : DEFAULT_VIEW_PREFERENCES.pinStarredFirst,
         themeScheme: isThemeScheme(record.themeScheme) ? record.themeScheme : DEFAULT_VIEW_PREFERENCES.themeScheme,
         privacyShieldEnabled: typeof record.privacyShieldEnabled === "boolean" ? record.privacyShieldEnabled : DEFAULT_VIEW_PREFERENCES.privacyShieldEnabled,
-        syncOccasionsToCheckin: typeof record.syncOccasionsToCheckin === "boolean" ? record.syncOccasionsToCheckin : DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin,
+        syncOccasionsToCheckin: typeof record.syncOccasionsToCheckin === "boolean"
+            ? record.syncOccasionsToCheckin
+            : (options?.legacyImplicitSyncOptIn ? true : DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin),
         // Phase 2B 安全默认：缺字段/脏值一律视为关闭；Key 存设备本地 localStorage，不进入偏好文件。
         amapAddressSearchEnabled: record.amapAddressSearchEnabled === true,
     };

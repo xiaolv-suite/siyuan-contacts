@@ -293,6 +293,8 @@ export interface PushOccasionsToCheckinResult {
     ok: boolean;
     birthdaysSynced: number;
     anniversariesPushed: number;
+    /** 实际推送失败的条目/接口调用数；失败时 ok 为 false，不再把 0 条成功当成功。 */
+    failed?: number;
     skipped?: string;
 }
 
@@ -330,10 +332,11 @@ export async function pushOccasionsToCheckin(
 
     let birthdaysSynced = 0;
     let anniversariesPushed = 0;
+    let failed = 0;
     const baseDate = options.baseDateKey || toLocalDateKey(new Date());
     const registry = options.syncedKeys ?? sessionSyncedOccasionKeys;
 
-    // 1. 读取小驴打卡已有事项列表，用于跨重启幂等去重
+    // 1. 读取小驴打卡已有事项列表，用于跨重启幂等去重；读取失败终止推送，避免重复建项
     let existingOccasions: CheckinOccasionRecord[] = [];
     if (status.canReadOccasions) {
         try {
@@ -342,7 +345,7 @@ export async function pushOccasionsToCheckin(
                 : (typeof api.getOccasions === "function" ? api.getOccasions() : []);
             if (!Array.isArray(existingOccasions)) existingOccasions = [];
         } catch {
-            existingOccasions = [];
+            return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, failed: 0, skipped: "read_failed" };
         }
     }
 
@@ -359,8 +362,11 @@ export async function pushOccasionsToCheckin(
             const res = await api.syncBirthdaysFromContacts();
             if (res?.ok) {
                 birthdaysSynced = Number(res.count ?? 0);
+            } else {
+                failed += 1;
             }
         } catch (err) {
+            failed += 1;
             console.warn("[LvContacts] 调用小驴打卡 syncBirthdaysFromContacts 失败:", err);
         }
     } else if (status.canWriteOccasions && typeof api.addOccasionQuick === "function" && Array.isArray(options.contacts)) {
@@ -379,8 +385,11 @@ export async function pushOccasionsToCheckin(
                     if (res?.ok) {
                         registry.add(key);
                         birthdaysSynced += 1;
+                    } else {
+                        failed += 1;
                     }
                 } catch (err) {
+                    failed += 1;
                     console.warn("[LvContacts] 推送农历生日到小驴打卡失败:", err);
                 }
             } else if (person.birthday) {
@@ -397,8 +406,11 @@ export async function pushOccasionsToCheckin(
                     if (res?.ok) {
                         registry.add(key);
                         birthdaysSynced += 1;
+                    } else {
+                        failed += 1;
                     }
                 } catch (err) {
+                    failed += 1;
                     console.warn("[LvContacts] 推送公历生日到小驴打卡失败:", err);
                 }
             }
@@ -427,8 +439,11 @@ export async function pushOccasionsToCheckin(
                     registry.add(key);
                     existingOccasions.push({ contextBlockId: item.personDocId, title: `${safeName}·${item.title}` });
                     anniversariesPushed += 1;
+                } else {
+                    failed += 1;
                 }
             } catch (err) {
+                failed += 1;
                 console.warn("[LvContacts] 推送纪念日到小驴打卡失败:", err);
             }
         }
@@ -437,11 +452,14 @@ export async function pushOccasionsToCheckin(
     const hasCap = Boolean(
         typeof api.syncBirthdaysFromContacts === "function" || (status.canWriteOccasions && typeof api.addOccasionQuick === "function"),
     );
+    if (!hasCap) {
+        return { ok: false, birthdaysSynced, anniversariesPushed, failed, skipped: "unsupported_capability" };
+    }
     return {
-        ok: hasCap,
+        ok: failed === 0,
         birthdaysSynced,
         anniversariesPushed,
-        ...(hasCap ? {} : { skipped: "unsupported_capability" }),
+        failed,
     };
 }
 

@@ -4,7 +4,6 @@
     import {
         type AnniversaryCategory,
         type AnniversaryProjection,
-        type AnniversaryItem,
         ANNIVERSARY_CATEGORY_LABELS,
     } from "../../domain/anniversaries.ts";
     import {
@@ -13,12 +12,12 @@
         type MilestoneWindowFilter,
         type AnniversaryHubItem,
     } from "../../domain/anniversary-milestones.ts";
-    import { serializeBatchAnniversariesToIcs, buildBatchIcsFilename } from "../../domain/ical-export.ts";
     import { toLocalDateKey } from "../../domain/interactions.ts";
     import { translateText } from "../../domain/translation.ts";
     import { copyPlainText } from "../../shared/clipboard.ts";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
     import ViewState from "../ViewState.svelte";
+    import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
     import { onDestroy } from "svelte";
     import {
         Search,
@@ -26,7 +25,6 @@
         Check,
         ExternalLink,
         MessageSquarePlus,
-        Download,
         Sparkles,
         Bell,
     } from "@lucide/svelte";
@@ -62,9 +60,6 @@
     let copyErrorTimer: ReturnType<typeof setTimeout> | null = null;
     let syncedItemId = $state<string | null>(null);
     let syncedTimer: ReturnType<typeof setTimeout> | null = null;
-    let syncingAll = $state(false);
-    let syncMessage = $state("");
-    let exportingIcs = $state(false);
 
     $effect(() => {
         if (!facade.listUpcomingAnniversaries) {
@@ -172,24 +167,6 @@
         }
     }
 
-    async function handleSyncAllToHome() {
-        if (!facade.syncUpcomingAnniversariesToHome || syncingAll) return;
-        syncingAll = true;
-        syncMessage = "";
-        try {
-            const res = await facade.syncUpcomingAnniversariesToHome(90);
-            if (alive) {
-                syncMessage = res.failed > 0
-                    ? `已同步 ${res.synced} 条到管家，${res.failed} 条失败`
-                    : `已同步 ${res.synced} 条近期纪念日到管家`;
-            }
-        } catch (err) {
-            if (alive) syncMessage = `批量同步失败：${err instanceof Error ? err.message : String(err)}`;
-        } finally {
-            if (alive) syncingAll = false;
-        }
-    }
-
     function handleLog(item: AnniversaryHubItem) {
         const person = peopleByDocId.get(item.personDocId);
         if (!person) return;
@@ -198,37 +175,6 @@
             onLogInteraction(person, defaultNote);
         } else {
             onOpenPerson(item.personDocId);
-        }
-    }
-
-    function handleExportIcs() {
-        if (allHubItems.length === 0 || exportingIcs) return;
-        exportingIcs = true;
-        try {
-            const peopleMap = new Map<string, { person: ContactSummary; anniversaries: AnniversaryItem[] }>();
-            for (const item of allHubItems) {
-                const p = peopleByDocId.get(item.personDocId);
-                if (!p) continue;
-                let entry = peopleMap.get(item.personDocId);
-                if (!entry) {
-                    entry = { person: p, anniversaries: [] };
-                    peopleMap.set(item.personDocId, entry);
-                }
-                entry.anniversaries.push(item.anniversary);
-            }
-            const icsContent = serializeBatchAnniversariesToIcs(Array.from(peopleMap.values()));
-            const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            const todayStr = toLocalDateKey(new Date());
-            a.download = buildBatchIcsFilename(text("annivExportFileLabel", "近期纪念日里程碑"), todayStr);
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 0);
-        } finally {
-            exportingIcs = false;
         }
     }
 
@@ -244,6 +190,13 @@
 </script>
 
 <div class="lvct-anniv-hub">
+    <!-- D6：同步与提醒一屏卡（打卡/管家/ICS 状态、开关、上次结果与立即同步） -->
+    <LazyContactsLowFreq
+        name="sync-reminders"
+        loadingTitle={text("syncRemindersLoading", "正在加载同步与提醒…")}
+        props={{ facade, i18n }}
+    />
+
     <!-- 顶部指标概览 -->
     <div class="anniv-metrics-bar">
         <div class="metric-card">
@@ -323,33 +276,7 @@
                 <option value="other">🎉 {ANNIVERSARY_CATEGORY_LABELS.other}</option>
             </select>
 
-            <!-- 导出日历 -->
-            <button
-                type="button"
-                class="b3-button b3-button--outline lvct-export-ics-btn"
-                onclick={handleExportIcs}
-                disabled={allHubItems.length === 0}
-                title={text("annivExportIcsTitle", "导出近期全量纪念日到 iCalendar 日历文件 (.ics)，支持一键导入手机或日历应用")}
-            >
-                <Download size={13} style="margin-right: 3px;" />
-                {text("annivExportIcs", "导出日历")}
-            </button>
-            {#if facade.syncUpcomingAnniversariesToHome}
-                <button
-                    type="button"
-                    class="b3-button b3-button--outline"
-                    onclick={() => void handleSyncAllToHome()}
-                    disabled={syncingAll || allHubItems.length === 0}
-                    title="把近期纪念日按真实下次日期批量同步到小驴管家日程"
-                >
-                    <Bell size={13} style="margin-right: 3px;" />
-                    {syncingAll ? "同步中…" : "批量同步管家"}
-                </button>
-            {/if}
         </div>
-        {#if syncMessage}
-            <p class="ft__smaller ft__on-surface" role="status">{syncMessage}</p>
-        {/if}
     </div>
 
     <!-- 纪念日列表 -->
@@ -821,13 +748,6 @@
         .b3-button {
             border-radius: var(--lv-r-pill, 9999px);
         }
-    }
-
-    .lvct-export-ics-btn {
-        display: inline-flex;
-        align-items: center;
-        white-space: nowrap;
-        border-radius: var(--lv-r-pill, 9999px);
     }
 
     .anniv-footer {

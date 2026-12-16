@@ -1,5 +1,5 @@
 import { DEFAULT_VIEW_PREFERENCES, normalizeViewPreferences, normalizeViewPreferencesForWrite, VIEW_PREFERENCES_VERSION } from "./preferences.ts";
-import type { PeopleViewMode, ViewPreferences } from "./preferences";
+import type { DecodeViewPreferencesOptions, PeopleViewMode, ViewPreferences } from "./preferences";
 import type { PeopleSortMode } from "./sort-modes";
 
 export type PreferencePatch = Partial<Omit<ViewPreferences, "schemaVersion" | "revision">>;
@@ -236,8 +236,8 @@ export class PeoplePreferenceSync {
     }
 }
 
-export function decodeViewPreferences(raw: unknown): ViewPreferences {
-    if (raw === null || raw === "") return normalizeViewPreferences({});
+export function decodeViewPreferences(raw: unknown, options?: DecodeViewPreferencesOptions): ViewPreferences {
+    if (raw === null || raw === "") return normalizeViewPreferences({}, options);
     if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("偏好存储损坏，请先核实原文件");
     const record = raw as Record<string, unknown>;
     if (record.schemaVersion !== undefined && record.schemaVersion !== VIEW_PREFERENCES_VERSION) {
@@ -246,7 +246,7 @@ export function decodeViewPreferences(raw: unknown): ViewPreferences {
     if (record.revision !== undefined && (typeof record.revision !== "number" || !Number.isSafeInteger(record.revision) || record.revision < 0)) {
         throw new Error("偏好存储 revision 非法，请先核实原文件");
     }
-    return normalizeViewPreferences(record);
+    return normalizeViewPreferences(record, options);
 }
 
 export function diffViewPreferences(baseline: ViewPreferences, next: ViewPreferences): PreferencePatch {

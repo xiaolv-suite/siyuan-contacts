@@ -262,9 +262,10 @@ test("v3.1-04: 冷启跟进提醒跳转走 requestPersonNavigation 队列，清�
         assert.ok(!facadeSrc.includes('new CustomEvent("lvct-workbench-person"'));
         assert.ok(facadeSrc.includes("requestPersonNavigation("));
 
-        // 偏好开关默认 true，显式 false 保留
-        assert.equal(DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin, true);
-        assert.equal(normalizeViewPreferences({}).syncOccasionsToCheckin, true);
+        // D6：新装默认 opt-in 关闭；老用户显式 true/false 原值保留
+        assert.equal(DEFAULT_VIEW_PREFERENCES.syncOccasionsToCheckin, false);
+        assert.equal(normalizeViewPreferences({}).syncOccasionsToCheckin, false);
+        assert.equal(normalizeViewPreferences({ syncOccasionsToCheckin: true }).syncOccasionsToCheckin, true);
         assert.equal(normalizeViewPreferences({ syncOccasionsToCheckin: false }).syncOccasionsToCheckin, false);
     } finally {
         (globalThis as any).window = origWindow;

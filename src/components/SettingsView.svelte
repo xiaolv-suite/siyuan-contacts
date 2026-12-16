@@ -108,6 +108,14 @@ import { attachDialogRootClass } from "../shared/modal-host";
         activeSection = next;
     }
 
+    function openSyncRemindersCard(): void {
+        if (typeof facade.openSyncReminders === "function") {
+            facade.openSyncReminders();
+        } else {
+            preferencesMessage = "请在纪念日中心打开「同步与提醒」";
+        }
+    }
+
     function handleNavKeydown(event: KeyboardEvent) {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
         if (auditBusy || orgProjectionBusy) return;
@@ -2578,10 +2586,13 @@ const interactionWriteOptions = [
                         </label>
                     </div>
 
-                    <label class="lvct-settings__switch-row">
-                        <div><b>{text("settingsSyncCheckinOccasionsLabel", "同步生日与纪念日到小驴打卡")}</b><small>{text("settingsSyncCheckinOccasionsDesc", "开启后，检测到小驴打卡就绪时自动幂等推送联系人生日与纪念日提醒")}</small></div>
-                        <span class="lvct-switch"><input type="checkbox" bind:checked={draft.syncOccasionsToCheckin} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
-                    </label>
+                    <div class="lvct-settings__row lvct-settings__row--status" data-testid="reminder-sync-summary">
+                        <div>
+                            <b>{text("syncRemindersTitle", "同步与提醒")}</b>
+                            <small>{text("settingsSyncSummaryDesc", "生日/纪念日 → 小驴打卡（新装默认关闭，当前{state}）、小驴管家日程与日历 .ics 导出已收拢到一屏卡管理。", { state: preferences.syncOccasionsToCheckin ? "已开启（原有设置已保留）" : "已关闭" })}</small>
+                        </div>
+                        <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
+                    </div>
 
                     <div class="lvct-settings__actions">
                         <button
@@ -2635,20 +2646,12 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-bridge" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-bridge" tabindex="0">
                     <h2 tabindex="-1">{text("settingsBridge", "服务桥")}</h2>
-                    <p class="lvct-settings__desc">{text("settingsBridgeDesc", "供其他插件搜索联系人、记录互动；默认只返回姓名/分组/标签等最小摘要，扩展资料读取与写入须由你显式开启。")}</p>
-
-                    <div class="lvct-settings__row">
-                        <div><b>window.LvContacts</b><small>跨插件人员服务协议</small></div>
-                        <span class="lvct-settings__status">{window.LvContacts ? `协议 v${window.LvContacts.protocol}` : "未挂载"}</span>
-                    </div>
-                    <p class="lvct-settings__inline-hint">
-                        能力：{window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。"}
-                    </p>
+                    <p class="lvct-settings__desc">{text("settingsBridgeDescHuman", "供小驴管家、小驴打卡、块助手等已安装的小驴插件读取联系人摘要或写入互动；默认只共享姓名/分组/标签，读取生日、电话等扩展资料与写入人脉数据都须由你显式开启。")}</p>
 
                     <div class="lvct-settings__row" data-testid="bridge-profile-gate">
                         <div>
-                            <b>{text("settingsBridgeProfileTitle", "允许读取扩展资料")}</b>
-                            <small>{text("settingsBridgeProfileDesc", "电话、邮箱、生日、组织与角色；默认关闭，开启后其他插件可读取这些字段。")}</small>
+                            <b>{text("settingsBridgeProfileTitleHuman", "允许其他小驴插件读取生日、电话等扩展资料")}</b>
+                            <small>{text("settingsBridgeProfileDescHuman", "包含电话、邮箱、生日、组织和角色；默认关闭。开启后，小驴管家等插件可读取这些字段用于生日/纪念日提醒。")}</small>
                         </div>
                         <button
                             type="button"
@@ -2659,13 +2662,13 @@ const interactionWriteOptions = [
                         >{bridgeProfileEnabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启")}</button>
                     </div>
                     <p class="lvct-settings__inline-hint" role="status">
-                        {text("settingsBridgeProfileState", "当前状态")}：{bridgeProfileEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（仅最小摘要字段）")}
+                        {text("settingsBridgeProfileState", "当前状态")}：{bridgeProfileEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（仅共享姓名/分组/标签摘要）")}
                     </p>
 
                     <div class="lvct-settings__row" data-testid="bridge-write-gate">
                         <div>
-                            <b>{text("settingsBridgeWriteTitle", "允许写入人脉数据")}</b>
-                            <small>{text("settingsBridgeWriteDesc", "新建联系人、记录互动、追加事实与往来账；默认关闭。")}</small>
+                            <b>{text("settingsBridgeWriteTitleHuman", "允许其他小驴插件写入人脉数据")}</b>
+                            <small>{text("settingsBridgeWriteDescHuman", "包含新建联系人、记录互动、追加事实与往来账；默认关闭。开启后写入仍会校验来源与幂等。")}</small>
                         </div>
                         <button
                             type="button"
@@ -2676,31 +2679,31 @@ const interactionWriteOptions = [
                         >{bridgeWriteEnabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启")}</button>
                     </div>
                     <p class="lvct-settings__inline-hint" role="status">
-                        {text("settingsBridgeWriteState", "当前状态")}：{bridgeWriteEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（写方法返回 bridge_disabled）")}
+                        {text("settingsBridgeWriteState", "当前状态")}：{bridgeWriteEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（写入类请求会被拒绝）")}
                     </p>
                     {#if bridgeGateMessage}
                         <StatusNotice message={bridgeGateMessage} onDismiss={() => (bridgeGateMessage = "")} />
                     {/if}
 
-                    {#if facade.syncOccasionsToCheckin}
-                        <div class="lvct-settings__actions" style="margin-top: 10px;">
-                            <button
-                                type="button"
-                                class="b3-button b3-button--outline"
-                                onclick={async () => {
-                                    const res = await facade.syncOccasionsToCheckin?.({ force: true });
-                                    if (res?.ok) {
-                                        preferencesMessage = `已同步到小驴打卡（生日 ${res.birthdaysSynced} 条 · 纪念日 ${res.anniversariesPushed} 条）`;
-                                    } else {
-                                        preferencesMessage = `小驴打卡当前未就绪（${res?.skipped ?? "unsupported"}）`;
-                                    }
-                                }}
-                            >
-                                {text("settingsSyncCheckinNowBtn", "立即同步生日与纪念日到小驴打卡")}
-                            </button>
-                            <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} />
+                    <div class="lvct-settings__row lvct-settings__row--status" data-testid="bridge-sync-summary">
+                        <div>
+                            <b>{text("syncRemindersTitle", "同步与提醒")}</b>
+                            <small>{text("settingsBridgeSyncSummary", "生日/纪念日推送到小驴打卡、同步小驴管家与日历 .ics 导出已收拢到「同步与提醒」一屏卡（当前打卡同步：{state}）。", { state: preferences.syncOccasionsToCheckin ? "已开启" : "已关闭" })}</small>
                         </div>
-                    {/if}
+                        <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
+                    </div>
+
+                    <details class="lvct-settings__developer-info" data-testid="bridge-developer-info" style="margin-top: 14px; padding: 8px 12px; border: 1px solid var(--lvct-border-subtle, rgba(44, 28, 16, 0.1)); border-radius: 10px;">
+                        <summary style="cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 12px; color: var(--lvct-text-3, var(--b3-theme-on-surface-variant));">{text("settingsBridgeDeveloperInfo", "开发者信息（协议与能力）")}</summary>
+                        <div class="lvct-settings__row">
+                            <div><b>window.LvContacts</b><small>跨插件人员服务桥协议</small></div>
+                            <span class="lvct-settings__status">{window.LvContacts ? `协议 v${window.LvContacts.protocol}` : "未挂载"}</span>
+                        </div>
+                        <p class="lvct-settings__inline-hint">
+                            能力：{window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。"}
+                        </p>
+                        <p class="lvct-settings__inline-hint">写入/扩展资料门控关闭时，对应调用固定返回 bridge_disabled，供排查联动问题参考；日常使用无需关注。</p>
+                    </details>
                 </section>
             {:else if activeSection === "about"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->

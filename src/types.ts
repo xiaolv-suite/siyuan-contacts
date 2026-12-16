@@ -250,9 +250,9 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** IDEA-17：将重要相识/相聚纪念日及生日自动同步至小驴管家日历日程 */
     syncAnniversariesToHome?(title: string, dueDate: string): Promise<boolean>;
     /** 将窗口内近期纪念日按真实下次日期批量同步到小驴管家 */
-    syncUpcomingAnniversariesToHome?(windowDays?: number): Promise<{ synced: number; failed: number }>;
-    /** 主动向小驴打卡推送联系人生日与纪念日事项 */
-    syncOccasionsToCheckin?(options?: { force?: boolean; docIds?: string[] }): Promise<{ ok: boolean; birthdaysSynced: number; anniversariesPushed: number; skipped?: string }>;
+    syncUpcomingAnniversariesToHome?(windowDays?: number): Promise<{ synced: number; failed: number; skipped?: string }>;
+    /** 主动向小驴打卡推送联系人生日与纪念日事项（ok 反映真实结果，失败计数见 failed） */
+    syncOccasionsToCheckin?(options?: { force?: boolean; docIds?: string[] }): Promise<{ ok: boolean; birthdaysSynced: number; anniversariesPushed: number; failed?: number; skipped?: string }>;
     /** RF-09 / Issue #135：谈资备忘与关键事实画像（Person Facts & Quotes） */
     loadPersonFacts?(personDocId: string): Promise<import("./domain/doc-section").PersonFactItem[]>;
     savePersonFacts?(personDocId: string, items: readonly import("./domain/doc-section").PersonFactItem[]): Promise<void>;
@@ -382,4 +382,6 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 打开人物文档（联系人详情页 = 人物文档，支持子块级高亮精准滚动定位） */
     openPersonDoc(docId: string, options?: import("./libs/open-document").OpenDocOptions): void | Promise<void>;
     openSettings(): void;
+    /** D6：打开「同步与提醒」一屏卡（生日/纪念日 → 小驴打卡/小驴管家/日历 .ics） */
+    openSyncReminders?(): void;
 }

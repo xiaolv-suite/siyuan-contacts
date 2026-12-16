@@ -5,6 +5,7 @@
     import VCardDialog from "../components/people/VCardDialog.svelte";
     import OccasionDialog from "../components/OccasionDialog.svelte";
     import RegionExplorerDialog from "../components/people/RegionExplorerDialog.svelte";
+    import SyncRemindersCard from "../components/SyncRemindersCard.svelte";
     import type { ContactsLowFreqChunkHostProps } from "./contacts-lowfreq-types";
 
     let { initialProps }: { initialProps: ContactsLowFreqChunkHostProps } = $props();
@@ -34,4 +35,7 @@
 {:else if current.name === "region-explorer"}
     {@const chunkProps = current.props as any}
     <RegionExplorerDialog {...chunkProps} />
+{:else if current.name === "sync-reminders"}
+    {@const chunkProps = current.props as any}
+    <SyncRemindersCard {...chunkProps} />
 {/if}

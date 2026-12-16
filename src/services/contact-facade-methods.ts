@@ -10,6 +10,7 @@ import { saveInteractionWriteTarget } from "./interaction-write-target";
 import { saveExternalBridgeGate } from "./external-bridge-settings";
 import { resolveInteractionWritePlan } from "../domain/interaction-write-target";
 import { toLocalDateKey, type InteractionAmendment, type InteractionDirection, type InteractionSource, type InteractionType } from "../domain/interactions";
+import { recordCheckinSyncResult, recordHomeSyncResult } from "../data/sync-reminder-log";
 import { captureFromDoc, previewCapture } from "./capture";
 import { extractFromDoc, prepareAiExtraction } from "./ai-extract";
 import { AiExtractionError } from "../domain/ai-preflight";
@@ -137,7 +138,7 @@ import {
     updatePersonAnniversary,
     removePersonAnniversary,
     listUpcomingAnniversaries,
-    loadAnniversaryStore,
+    loadAnniversaryStoreStrict,
 } from "../data/anniversaries.ts";
 import { upcomingAnniversaries } from "../domain/anniversaries.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
@@ -1634,26 +1635,37 @@ export const contactFacadeMethods = {
     },
 
     async syncOccasionsToCheckin(this: any, options?: { force?: boolean; docIds?: string[] }) {
-        const enabled = options?.force === true || this.viewPreferences?.syncOccasionsToCheckin !== false;
+        const enabled = options?.force === true || this.viewPreferences?.syncOccasionsToCheckin === true;
         if (!enabled) {
             return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "disabled" };
         }
         if (!this.settings) {
             return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "uninitialized" };
         }
-        const [contacts, annivStore] = await Promise.all([
-            this.listContacts().catch(() => [] as ContactSummary[]),
-            loadAnniversaryStore(this).catch(() => ({ anniversaries: {} as Record<string, any[]> })),
-        ]);
+        let contacts: ContactSummary[];
+        let annivStore: { anniversaries?: Record<string, any[]> };
+        try {
+            [contacts, annivStore] = await Promise.all([
+                this.listContacts(),
+                loadAnniversaryStoreStrict(this),
+            ]);
+        } catch (err) {
+            console.warn("[LvContacts] 读取联系人或纪念日失败，本次未推送小驴打卡:", err);
+            const readFail = { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, failed: 0, skipped: "read_failed" };
+            recordCheckinSyncResult(readFail);
+            return readFail;
+        }
         const filterSet = options?.docIds?.length ? new Set(options.docIds) : null;
         const allAnnivs = Object.entries(annivStore?.anniversaries ?? {})
             .filter(([docId]) => !filterSet || filterSet.has(docId))
             .flatMap(([, list]) => (Array.isArray(list) ? list : []));
-        return pushOccasionsToCheckin({
+        const result = await pushOccasionsToCheckin({
             enabled,
             contacts: filterSet ? contacts.filter((c: ContactSummary) => filterSet.has(c.docId)) : contacts,
             anniversaries: allAnnivs,
         });
+        recordCheckinSyncResult(result);
+        return result;
     },
 
     async sendGreetingReminderToHome(this: any, personName: string, daysOverdue: number): Promise<boolean> {
@@ -1685,8 +1697,16 @@ export const contactFacadeMethods = {
         );
     },
 
-    async syncUpcomingAnniversariesToHome(this: any, windowDays = 90): Promise<{ synced: number; failed: number }> {
-        const store = await loadAnniversaryStore(this).catch(() => ({ anniversaries: {} as Record<string, any[]> }));
+    async syncUpcomingAnniversariesToHome(this: any, windowDays = 90): Promise<{ synced: number; failed: number; skipped?: string }> {
+        let store: { anniversaries?: Record<string, any[]> };
+        try {
+            store = await loadAnniversaryStoreStrict(this);
+        } catch (err) {
+            console.warn("[LvContacts] 读取纪念日失败，未同步到小驴管家:", err);
+            const readFail = { synced: 0, failed: 0, skipped: "read_failed" };
+            recordHomeSyncResult(readFail);
+            return readFail;
+        }
         const items = Object.values(store.anniversaries ?? {}).flat().filter(Boolean);
         const projections = upcomingAnniversaries(items, Math.max(0, Math.min(365, Math.floor(windowDays))));
         let synced = 0;
@@ -1699,7 +1719,9 @@ export const contactFacadeMethods = {
             if (ok) synced += 1;
             else failed += 1;
         }
-        return { synced, failed };
+        const result = { synced, failed };
+        recordHomeSyncResult(result);
+        return result;
     },
 
     async loadPersonFacts(this: any, personDocId: string) {

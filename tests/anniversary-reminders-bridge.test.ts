@@ -177,14 +177,17 @@ test("多档偏移归一：排序去重、范围钳制并兼容旧单值", () =>
     assert.ok(validateAnniversary(anniversary({ remindOffsets: [999] })).some((error) => error.includes("0 到 365")));
 });
 
-test("管家同步与批量：Hub 使用 nextDateKey，facade 提供批量近期同步", () => {
+test("管家同步与批量：Hub 使用 nextDateKey，同步与提醒一屏卡承接批量同步与入口", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const hub = readFileSync(path.join(root, "src/components/dashboard/AnniversariesHubDialog.svelte"), "utf8");
+    const card = readFileSync(path.join(root, "src/components/SyncRemindersCard.svelte"), "utf8");
     const facade = readFileSync(path.join(root, "src/services/contact-facade-methods.ts"), "utf8");
     assert.match(hub, /nextDateKey: toLocalDateKey\(proj\.nextDate\)/);
     assert.match(hub, /syncAnniversariesToHome\(item\.title, item\.nextDateKey\)/);
-    assert.match(hub, /handleSyncAllToHome/);
-    assert.match(hub, /批量同步管家/);
+    assert.match(hub, /name="sync-reminders"/);
+    assert.match(card, /runHomeSync/);
+    assert.match(card, /批量同步管家/);
+    assert.match(card, /syncUpcomingAnniversariesToHome\(90\)/);
     assert.match(facade, /async syncUpcomingAnniversariesToHome/);
     assert.match(facade, /toLocalDateKey\(projection\.nextDate\)/);
     const bridge = readFileSync(path.join(root, "src/bridge/external-bridge.ts"), "utf8");

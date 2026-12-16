@@ -193,7 +193,7 @@ export interface IPersonRelationContext {
     loadAllPersonOrigins?(): Promise<any>;
     sendGreetingReminderToHome?(personName: string, daysOverdue: number): Promise<boolean>;
     syncAnniversariesToHome?(title: string, dueDate: string): Promise<boolean>;
-    syncUpcomingAnniversariesToHome?(windowDays?: number): Promise<{ synced: number; failed: number }>;
+    syncUpcomingAnniversariesToHome?(windowDays?: number): Promise<{ synced: number; failed: number; skipped?: string }>;
     discoverPotentialConnections?(options?: any): Promise<any>;
     establishPotentialConnection?(firstPersonDocId: string, secondPersonDocId: string): Promise<any>;
 }
@@ -268,6 +268,7 @@ export interface IWorkspaceManagementContext {
     previewOrganizationProjections?(docIds?: readonly string[]): Promise<any>;
     repairOrganizationProjection?(preview: any, retryKey: string): Promise<any>;
     openSettings(): void;
+    openSyncReminders?(): void;
     openContactsView?(): void;
     openWorkbench?(view?: any): void;
     handleQuickAction?(action: string): void;

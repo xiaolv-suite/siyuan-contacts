@@ -1041,6 +1041,31 @@ export const uiCoordinatorMethods = {
         });
     },
 
+    /** D6：从设置页/罗盘等处深链打开「同步与提醒」一屏卡（低频分包组件）。 */
+    openSyncReminders(this: any): void {
+        if (!this.isLifecycleActive()) return;
+        if (!this.settings) {
+            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            return;
+        }
+        let closeOwned = () => {};
+        const dispose = this.openOwnedDialog({
+            title: this.i18n?.syncRemindersTitle ?? "同步与提醒",
+            width: "min(680px, 94vw)",
+            component: LazyContactsLowFreq,
+            props: {
+                name: "sync-reminders",
+                loadingTitle: "正在加载同步与提醒…",
+                props: {
+                    facade: this,
+                    i18n: this.i18n,
+                    onClose: () => closeOwned(),
+                },
+            },
+        });
+        closeOwned = dispose;
+    },
+
     openWorkbenchDelegated(this: any, view?: WorkbenchView) {
         if (!this.isLifecycleActive()) return;
         window.clearTimeout(this.viewRequestTimer);
