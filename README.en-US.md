@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.19** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.19) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.19.1** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.19.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,14 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.19 (Wave 2: Occasion Sync Opt-In, Bridge Gates & Single-Writer Person Facts)
+## 🚀 What's New in v2026.12.19.1 (Map Content Enhancements & Optional AMap Online Base Map)
+
+> A single-repository point release following v2026.12.19 (no other plugin versions changed), focused on the contacts map.
+
+- **Offline Map P0 content enhancements**: unified "1 person = 1 primary anchor, never double-counted" definition with per-perspective descriptions and stats; optional overlay role layers (work / home / school / hometown, off by default, deduplicated per city and role without changing main bubble counts); selected multi-location contacts show all role addresses and cross-city arcs (short in-map labels with full tooltips; same-city multi-address lists addresses with no fake cross-city arc); bidirectional city ↔ drawer ↔ person ↔ detail/roster linkage (roster region filter returns the map focus to that city / hometown perspective); three-level map privacy (default city-level / district / precise-points this-device-only; local UI-only state not exported, backed up or synced; exports stay city-level; no street/raw address or coordinate numbers); same-city precise points only in precise mode + selected city + manually saved GCJ-02 coordinates, aggregated into warm/cool markers with no automatic geocoding or network requests.
+- **Optional AMap JS API 2.0 online base map (off by default)**: loads the official loader dynamically only after an explicit user opt-in with a user-supplied Web-side JS API Key (security code optional, usually required for keys issued after 2021-12-02); no bundled SDK/tiles and no automatic loading. The key/security code is stored in plaintext only in this device's localStorage and is never exported, backed up, or synced. Main city (one anchor per city), role layers, and precise-point markers match the offline privacy rules; light/dark theme switching and online zoom/reset controls are supported; load failures, timeouts or offline states fall back automatically to the offline schematic map with a generic message. The online map is used only for the base map and local markers, never sends names, phones, notes or full addresses to AMap, and calls no geocoding, routing or search services; AMap logo/copyright are preserved and no approval number is fabricated; the UI states personal-developer quotas are limited and commercial use requires an AMap license.
+
+## 🚀 Previous Release · v2026.12.19 (Wave 2: Occasion Sync Opt-In, Bridge Gates & Single-Writer Person Facts)
 
 > Builds on 2026.12.18 with opt-in occasion sync and a one-stop Sync & Reminders card, least-privilege bridge gates, lock-and-dedupe person facts with a quick-record action, and Lv Compass D4 sync.
 
@@ -33,7 +40,7 @@ English | [简体中文](README.md)
 - **M-12/D4 single-writer facts & quick record**: person facts are written inside the document lock with `id`/`sourceRef` dedupe and read-back verification (`savePersonFacts` kept for compatibility only); bridge `appendFact` replays idempotently with zero writes; quick record is reachable from Launchpad/mobile.
 - **Base sync**: syncs Lv Compass D4 (quick-bar confirmation, notice-count clear confirmation, search-scope truncation notes).
 
-## 🚀 Previous Release · v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
+## 🚀 Earlier Release · v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
 
 > Builds on 2026.12.17 and closes out large-library retest, write admission, migration snapshot/rollback, organization sync, test wiring, media resources and missing-asset notices. LP5 remains blocked and is not part of this release.
 
@@ -45,7 +52,7 @@ English | [简体中文](README.md)
 - **RM6 media resources**: new avatars/business cards/org logos upload to `assets/…` and are read back before switching, with rollback on failure; legacy Base64 stays compatible; loose IAL parsing fixes escaped-character save/clear failures; migration restore surfaces missing assets (real-host upload/leading-slash limits are documented in `docs/DATA-CONTRACT.md`).
 - **GH3/GH5 and base**: capability negotiation prevents duplicate registration of the retired Raikiri surface; CI/release share Noto CJK font evidence and fix font-metric false positives; lv-kit and LP3 back/dialog/focus fixes are synced. The 390px graph 6px horizontal overflow remains a follow-up.
 
-## 🚀 Earlier Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
+## 🚀 Historical Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
 
 > This is the unified 8-plugin stable release with a feature freeze: it adds the Wave 1b EN-wire wiring (health probes, pre-migration snapshots, encryption banner), the OPT-11a mobile interaction polish and OPT-11b i18n compatibility, and restores the desktop UI regression gate at 528/528.
 
@@ -275,7 +282,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest).
+1. Download `package.zip` from the [latest stable Release v2026.12.19.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.19.1).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
