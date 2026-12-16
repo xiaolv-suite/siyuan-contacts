@@ -215,7 +215,7 @@ async function main() {
 
         const desktopUrl = `${baseURL}/stage/build/desktop/`;
         await page.goto(desktopUrl, { waitUntil: "domcontentloaded", timeout: 35000 });
-        await page.addStyleTag({ content: "#message, #tempMessage { pointer-events: none !important; }" });
+        await page.addStyleTag({ content: "#message, #tempMessage, #message *, #tempMessage * { pointer-events: none !important; }" });
 
         // 等待思源主工具栏与插件加载完成
         await page.locator("#toolbar").first().waitFor({ state: "attached", timeout: 25000 });
@@ -241,6 +241,17 @@ async function main() {
         // Step 1: 桌面0态纯 Playwright 真点罗盘与「人脉」磁贴开工作台
         // -------------------------------------------------------------
         console.log("📍 [3/4] 执行 Step 1: 桌面0态纯 Playwright 真点罗盘与「人脉」磁贴打开工作台...");
+
+        // 先在插件工作台打开前关闭思源首次启动外观引导，避免宿主引导被插件全屏面板覆盖后 Playwright 点击被拦截。
+        const earlyHostOnboarding = page.locator("section.onboarding.onboarding--appearance");
+        if (await earlyHostOnboarding.count() > 0) {
+            const earlySkip = earlyHostOnboarding.getByText("跳过，开始使用", { exact: true }).first();
+            if (await earlySkip.isVisible().catch(() => false)) {
+                console.log("  🧭 预先关闭思源首次启动外观引导，继续隔离插件验收...");
+                await earlySkip.evaluate((el) => el.click());
+                await earlyHostOnboarding.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+            }
+        }
 
         // 验证初始0态下工作台未打开
         const initialWorkbenchCount = await page.locator(".lvct-tab-root, .lvct-workbench").count();
@@ -518,6 +529,13 @@ async function main() {
         await waitUntil(async () => (await commSection.innerText().catch(() => "")).includes(TEST_ADDRESS), "虚构工作地址保存并回显", 15000);
 
         await personDetail.locator("#lvct-detail-tab-overview").click();
+        // UI-12：地址与位置默认折叠进 details，先展开再断言地址隐藏/显示流程。
+        const addressDetails = personDetail.locator("details.lvct-org-add-details").filter({ hasText: "地址与位置" }).first();
+        if (await addressDetails.count()) {
+            const addressDetailsOpen = await addressDetails.evaluate((el) => el.hasAttribute("open")).catch(() => false);
+            if (!addressDetailsOpen) await addressDetails.locator("summary").first().click();
+            await addressDetails.locator(".lvct-detail__contact-row--address").first().waitFor({ state: "visible", timeout: 5000 });
+        }
         const addressRow = personDetail.locator(".lvct-detail__contact-row--address").filter({ hasText: "工作地址" }).first();
         await addressRow.waitFor({ state: "visible", timeout: 10000 });
         assert.equal((await addressRow.innerText()).includes(TEST_ADDRESS), false, "地址默认折叠时不应显示原文");
@@ -598,7 +616,8 @@ async function main() {
         assert.equal(await detailDialogPanels.count(), 1, "应存在唯一包含人物详情的 .lvct-dialog-panel");
         const detailCloseBtn = detailDialogPanels.first().locator('.lvct-dialog-panel__close').first();
         await detailCloseBtn.waitFor({ state: "visible", timeout: 5000 });
-        await detailCloseBtn.click();
+        // 思源底部 snackbar 可能临时盖住视觉点击区域；直接触发关闭钮自身 click 事件，避免误点宿主提示。
+        await detailCloseBtn.evaluate((el) => el.click());
         try {
             await personDetail.waitFor({ state: "detached", timeout: 10000 });
         } catch (closeWaitErr) {
@@ -618,6 +637,36 @@ async function main() {
         const offlineMap = page.locator(".lvct-offline-map").first();
         await offlineMap.waitFor({ state: "visible", timeout: 15000 });
         assert.equal((await offlineMap.innerText()).includes(TEST_ADDRESS), false, "离线地图视图不得显示详细街道地址");
+        // P0/P1 真宿主走查：四视角/三级隐私/角色图层存在且默认关；在线底图开启前零脚本注入、未配 Key 只开本机设置面板。
+        const mapOnlineState = await page.evaluate(() => ({
+            perspectiveButtons: document.querySelectorAll(".lvct-offline-map [role='group'][aria-label*='地图位置视角'] button").length,
+            privacyButtons: document.querySelectorAll(".lvct-offline-map [role='group'][aria-label*='显示级别'] button").length,
+            roleButtons: document.querySelectorAll(".lvct-offline-map [role='group'][aria-label*='角色图层'] button").length,
+            onlineTogglePressed: document.querySelector(".lvct-offline-map__online-toggle")?.getAttribute("aria-pressed"),
+            onlineLayers: document.querySelectorAll(".lvct-amap-online").length,
+            amapScripts: [...document.querySelectorAll("script[src]")].map((s) => s.getAttribute("src") || "").filter((src) => /amap\.com/i.test(src)),
+            securityConfig: typeof window._AMapSecurityConfig,
+            noteText: document.querySelector(".lvct-offline-map__online-note")?.textContent || "",
+        }));
+        assert.equal(mapOnlineState.perspectiveButtons, 4, "离线地图必须有 4 个视角按钮");
+        assert.equal(mapOnlineState.privacyButtons, 3, "离线地图必须有 3 个隐私显示级别按钮");
+        assert.equal(mapOnlineState.roleButtons, 4, "离线地图必须有 4 个角色叠加图层按钮");
+        assert.equal(mapOnlineState.onlineTogglePressed, "false", "高德在线底图默认关闭");
+        assert.equal(mapOnlineState.onlineLayers, 0, "默认不在线渲染高德地图覆盖层");
+        assert.deepEqual(mapOnlineState.amapScripts, [], "未开启在线底图前不得预加载任何高德脚本");
+        assert.equal(mapOnlineState.securityConfig, "undefined", "未开启在线底图前不得设置高德安全密钥配置");
+        assert.ok(mapOnlineState.noteText.includes("默认关闭") && mapOnlineState.noteText.includes("联网") && mapOnlineState.noteText.includes("高德授权"), "在线底图默认关闭/联网/授权提示必须可见");
+        await offlineMap.locator(".lvct-offline-map__online-toggle").click();
+        await offlineMap.locator(".lvct-offline-map__online-panel").waitFor({ state: "visible", timeout: 5000 });
+        const keyPanelState = await page.evaluate(() => ({
+            inputTypes: [...document.querySelectorAll(".lvct-offline-map__online-input")].map((i) => i.getAttribute("type")),
+            amapScripts: [...document.querySelectorAll("script[src]")].map((s) => s.getAttribute("src") || "").filter((src) => /amap\.com/i.test(src)),
+            onlineLayers: document.querySelectorAll(".lvct-amap-online").length,
+        }));
+        assert.deepEqual(keyPanelState.inputTypes, ["password", "password"], "未配置 Key 点击开启应显示本机 Key/安全密钥输入框");
+        assert.deepEqual(keyPanelState.amapScripts, [], "未保存 Key 前不得注入高德 Loader 脚本");
+        assert.equal(keyPanelState.onlineLayers, 0, "未保存 Key 前不得渲染在线地图层");
+        await offlineMap.locator(".lvct-offline-map__online-panel button").filter({ hasText: "取消" }).click();
         await page.screenshot({ path: path.join(ARTIFACT_DIR, "03e-offline-map-address-redacted.png") });
         // 5. 逐一点击其余顶层页签与设置子页签
         console.log("  🧭 走查其余工作台页签（首页/关系图谱/设置全子页签）...");
@@ -704,7 +753,7 @@ async function main() {
 
         const mobileUrl = `${baseURL}/stage/build/mobile/`;
         await mobilePage.goto(mobileUrl, { waitUntil: "domcontentloaded", timeout: 35000 });
-        await mobilePage.addStyleTag({ content: "#message, #tempMessage { pointer-events: none !important; }" });
+        await mobilePage.addStyleTag({ content: "#message, #tempMessage, #message *, #tempMessage * { pointer-events: none !important; }" });
 
         // 等待移动端插件就绪
         await pause(2000);
