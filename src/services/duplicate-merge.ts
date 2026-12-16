@@ -58,7 +58,7 @@ import {
     serializeContactLocationsAttr,
     type ContactLocations,
 } from "../domain/china-regions.ts";
-import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, savePersonFactsToDoc, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
+import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, updatePersonFacts, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
 import { loadPersonFields, savePersonFields } from "./person-fields.ts";
 import { syncOrganizationDocSection } from "./org-dossier.ts";
 import { syncPersonOrgLinksSection } from "./org.ts";
@@ -845,28 +845,26 @@ export async function executeContactMerge(
         console.warn("[LvContacts] 合并迁移文档 IAL 资产时出现异常:", assetErr);
     }
 
-    // 20.7 迁移文档事实要点（custom-lvct-facts）
+    // 20.7 迁移文档事实要点（custom-lvct-facts）：在主档文档锁内与当前事实合并，避免覆盖并发追加
     try {
-        const [priFacts, secFacts] = await Promise.all([
-            loadPersonFactsFromDoc(primary.docId).catch(() => []),
-            loadPersonFactsFromDoc(secondary.docId).catch(() => []),
-        ]);
+        const secFacts = await loadPersonFactsFromDoc(secondary.docId).catch(() => []);
         if (secFacts.length > 0) {
-            const seenFactKeys = new Set(priFacts.map((f) => `${f.category}:${f.text.trim().toLowerCase()}`));
-            const mergedFacts = [...priFacts];
             let addedFacts = 0;
-            for (const f of secFacts) {
-                const key = `${f.category}:${f.text.trim().toLowerCase()}`;
-                if (!priFacts.some((pf) => pf.id === f.id) && !seenFactKeys.has(key)) {
-                    seenFactKeys.add(key);
-                    mergedFacts.push(f);
-                    addedFacts += 1;
+            await updatePersonFacts(plugin, primary.docId, (priFacts) => {
+                const seenFactKeys = new Set(priFacts.map((f) => `${f.category}:${f.text.trim().toLowerCase()}`));
+                const mergedFacts = [...priFacts];
+                addedFacts = 0;
+                for (const f of secFacts) {
+                    const key = `${f.category}:${f.text.trim().toLowerCase()}`;
+                    if (!priFacts.some((pf) => pf.id === f.id) && !seenFactKeys.has(key)) {
+                        seenFactKeys.add(key);
+                        mergedFacts.push(f);
+                        addedFacts += 1;
+                    }
                 }
-            }
-            if (addedFacts > 0) {
-                await savePersonFactsToDoc(primary.docId, mergedFacts);
-                migrated.facts += addedFacts;
-            }
+                return addedFacts > 0 ? mergedFacts : priFacts;
+            });
+            migrated.facts += addedFacts;
         }
     } catch (factsErr) {
         console.warn("[LvContacts] 合并迁移文档事实要点时出现异常:", factsErr);

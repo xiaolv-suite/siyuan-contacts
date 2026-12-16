@@ -232,6 +232,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onSavePersonFields,
         onLoadPersonFacts,
         onSavePersonFacts,
+        onUpdatePersonFacts,
         onOpenPersonDoc,
         onOpenGraphPerson,
         onOpenPeople,
@@ -342,6 +343,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onSavePersonFields?: (docId: string, snapshot: PersonFieldsSnapshot, expected: PersonFieldsState) => Promise<PersonFieldsState>;
         onLoadPersonFacts?: (docId: string) => Promise<import("../../domain/doc-section").PersonFactItem[]>;
         onSavePersonFacts?: (docId: string, items: readonly import("../../domain/doc-section").PersonFactItem[]) => Promise<void>;
+        onUpdatePersonFacts?: (
+            docId: string,
+            mutator: (current: readonly import("../../domain/doc-section").PersonFactItem[]) => readonly import("../../domain/doc-section").PersonFactItem[],
+        ) => Promise<import("../../domain/doc-section").PersonFactItem[]>;
         /** B12：组织归属投影（可选：未接线时隐藏该区） */
         onLoadOrgMemberships?: (docId: string) => Promise<import("../../services/org").PersonOrgMembershipView[]>;
         /** B13.5 双向编辑（可选）：打开组织管理弹窗维护归属；未接线时隐藏按钮 */
@@ -562,7 +567,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             await onRecord(targetDocId, note || undefined, recordType, { occurredAt, ...(direction ? { direction } : {}) });
             recorded = true;
         }
-        if (detailSaveAsFact && note && onSavePersonFacts) {
+        if (detailSaveAsFact && note && (typeof onUpdatePersonFacts === "function" || onSavePersonFacts)) {
             const newItem: PersonFactItem = {
                 id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 text: note,
@@ -570,9 +575,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 date: toLocalDateKey(new Date()),
             };
             try {
-                const baseline = factsReadVerified ? facts : (onLoadPersonFacts ? await onLoadPersonFacts(targetDocId) : []);
-                const next = [newItem, ...baseline];
-                await onSavePersonFacts(targetDocId, next);
+                let next: PersonFactItem[];
+                if (typeof onUpdatePersonFacts === "function") {
+                    next = await onUpdatePersonFacts(targetDocId, (current) => [newItem, ...current]);
+                } else if (typeof onSavePersonFacts === "function") {
+                    const baseline = factsReadVerified ? facts : (onLoadPersonFacts ? await onLoadPersonFacts(targetDocId) : []);
+                    next = [newItem, ...baseline];
+                    await onSavePersonFacts(targetDocId, next);
+                } else {
+                    throw new Error("事实保存接口未接入");
+                }
                 if (detailAlive && current.docId === targetDocId) {
                     facts = next;
                     factsReadVerified = true;
@@ -1777,16 +1789,28 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         return loaded;
     }
 
+    /** M-12：优先走文档锁内原子更新；旧 onSavePersonFacts 仅在未接线新方法时兜底。 */
+    async function commitFactsUpdate(
+        targetDocId: string,
+        mutate: (current: readonly PersonFactItem[]) => readonly PersonFactItem[],
+    ): Promise<PersonFactItem[]> {
+        if (onUpdatePersonFacts) return await onUpdatePersonFacts(targetDocId, mutate);
+        if (!onSavePersonFacts) throw new Error("事实保存接口未接入");
+        const baseline = await ensureVerifiedFactsBaseline(targetDocId);
+        const next = [...mutate(baseline)];
+        await onSavePersonFacts(targetDocId, next);
+        return next;
+    }
+
     async function adoptExtractedFact(fact: PersonFactItem): Promise<void> {
-        if (!onSavePersonFacts || !current?.docId || factsSaving) return;
+        if ((!onUpdatePersonFacts && !onSavePersonFacts) || !current?.docId || factsSaving) return;
         const targetDocId = current.docId;
         factsSaving = true;
         factsSaveError = "";
         try {
-            const baseline = await ensureVerifiedFactsBaseline(targetDocId);
-            const next = [fact, ...baseline];
-            await onSavePersonFacts(targetDocId, next);
+            const next = await commitFactsUpdate(targetDocId, (current) => [fact, ...current]);
             facts = next;
+            factsReadVerified = true;
             extractedFactsPreview = extractedFactsPreview.filter((f) => f.id !== fact.id);
         } catch (err) {
             factsSaveError = `保存事实失败：${requestErrorMessage(err)}`;
@@ -1796,15 +1820,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function adoptAllExtractedFacts(): Promise<void> {
-        if (!onSavePersonFacts || !current?.docId || extractedFactsPreview.length === 0 || factsSaving) return;
+        if ((!onUpdatePersonFacts && !onSavePersonFacts) || !current?.docId || extractedFactsPreview.length === 0 || factsSaving) return;
         const targetDocId = current.docId;
         factsSaving = true;
         factsSaveError = "";
         try {
-            const baseline = await ensureVerifiedFactsBaseline(targetDocId);
-            const next = [...extractedFactsPreview, ...baseline];
-            await onSavePersonFacts(targetDocId, next);
+            const preview = extractedFactsPreview.map((item) => ({ ...item }));
+            const next = await commitFactsUpdate(targetDocId, (current) => [...preview, ...current]);
             facts = next;
+            factsReadVerified = true;
             extractedFactsPreview = [];
         } catch (err) {
             factsSaveError = `保存事实失败：${requestErrorMessage(err)}`;
@@ -1838,12 +1862,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleAddFact(): Promise<void> {
-        if (!onSavePersonFacts || !current?.docId || !newFactText.trim() || factsSaving) return;
+        if ((!onUpdatePersonFacts && !onSavePersonFacts) || !current?.docId || !newFactText.trim() || factsSaving) return;
         const targetDocId = current.docId;
         factsSaving = true;
         factsSaveError = "";
         try {
-            const baseline = await ensureVerifiedFactsBaseline(targetDocId);
             const newItem: PersonFactItem = {
                 id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 text: newFactText.trim(),
@@ -1852,9 +1875,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 ...(newFactSource.trim() ? { sourceRef: newFactSource.trim() } : {}),
                 ...(newFactCategory === "preference" && newFactIsTaboo ? { isTaboo: true } : {}),
             };
-            const next = [newItem, ...baseline];
-            await onSavePersonFacts(targetDocId, next);
+            const next = await commitFactsUpdate(targetDocId, (current) => [newItem, ...current]);
             facts = next;
+            factsReadVerified = true;
             newFactText = "";
             newFactSource = "";
             newFactIsTaboo = false;
@@ -1866,15 +1889,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function handleRemoveFact(id: string): Promise<void> {
-        if (!onSavePersonFacts || !current?.docId || factsSaving) return;
+        if ((!onUpdatePersonFacts && !onSavePersonFacts) || !current?.docId || factsSaving) return;
         const targetDocId = current.docId;
         factsSaving = true;
         factsSaveError = "";
         try {
-            const baseline = await ensureVerifiedFactsBaseline(targetDocId);
-            const next = baseline.filter((f) => f.id !== id);
-            await onSavePersonFacts(targetDocId, next);
+            const next = await commitFactsUpdate(targetDocId, (current) => current.filter((f) => f.id !== id));
             facts = next;
+            factsReadVerified = true;
         } catch (err) {
             factsSaveError = `删除事实失败：${requestErrorMessage(err)}`;
         } finally {
@@ -6908,7 +6930,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <div class="lvct-form__error" role="alert">{factsError} <button type="button" class="b3-button b3-button--text b3-button--small" onclick={loadFacts}>重试</button></div>
             {/if}
 
-            {#if onLoadPersonFacts && onSavePersonFacts && showFactComposer}
+            {#if onLoadPersonFacts && (onSavePersonFacts || onUpdatePersonFacts) && showFactComposer}
                 <div class="lvct-facts-form">
                     {#if factsSaveError}<div class="lvct-form__error" role="alert">{factsSaveError}</div>{/if}
                     <div class="lvct-facts-form__cats">
@@ -6942,7 +6964,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
 
             <div class="lvct-detail__enable-bar">
-                {#if onLoadPersonFacts && onSavePersonFacts}
+                {#if onLoadPersonFacts && (onSavePersonFacts || onUpdatePersonFacts)}
                     <button type="button" class="b3-chip" onclick={() => (showFactComposer = !showFactComposer)}>
                         {showFactComposer ? "收起要点录入" : "+ 记录要点"}
                     </button>

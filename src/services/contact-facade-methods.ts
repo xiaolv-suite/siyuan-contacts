@@ -23,6 +23,8 @@ import {
     syncPersonProfileDocSection,
     loadPersonFactsFromDoc,
     savePersonFactsToDoc,
+    appendPersonFact as appendPersonFactToDoc,
+    updatePersonFacts as updatePersonFactsInDoc,
     syncChannelsDocSection,
     channelsSectionMarkdown,
     computeManagedSectionHash,
@@ -1708,6 +1710,24 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         await savePersonFactsToDoc(personDocId, items);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+    },
+
+    async appendPersonFact(this: any, personDocId: string, fact: import("../domain/doc-section").PersonFactDraft) {
+        const token = this.lifecycleToken;
+        const result = await appendPersonFactToDoc(this, personDocId, fact);
+        if (result.appended) emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+        return result;
+    },
+
+    async updatePersonFacts(
+        this: any,
+        personDocId: string,
+        mutator: (current: readonly import("../domain/doc-section").PersonFactItem[]) => readonly import("../domain/doc-section").PersonFactItem[] | Promise<readonly import("../domain/doc-section").PersonFactItem[]>,
+    ) {
+        const token = this.lifecycleToken;
+        const items = await updatePersonFactsInDoc(this, personDocId, mutator);
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+        return items;
     },
 
     async discoverPotentialConnections(this: any, options?: any) {

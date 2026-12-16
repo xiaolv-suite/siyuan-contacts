@@ -8,6 +8,7 @@ import type { LvContactsBridgeApi } from "../services/external-bridge.ts";
 import { recordInteractionWithResult, INTERACTION_STORAGE_KEY } from "../data/interactions";
 import { createExchangeRecord, EXCHANGE_STORAGE_KEY } from "../data/exchanges";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
+import { updatePersonFacts } from "../services/doc-section.ts";
 import { toLocalDateKey } from "../domain/interactions.ts";
 import { anniversaryRemindOffsets, nextAnniversary } from "../domain/anniversaries.ts";
 import { loadAnniversaryStore } from "../data/anniversaries.ts";
@@ -154,8 +155,8 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
         loadFacts: async (docId) => {
             return (plugin as unknown as { loadPersonFacts?: (id: string) => Promise<import("../domain/doc-section").PersonFactItem[]> }).loadPersonFacts?.(docId) ?? [];
         },
-        saveFacts: async (docId, items) => {
-            await (plugin as unknown as { savePersonFacts?: (id: string, items: readonly import("../domain/doc-section").PersonFactItem[]) => Promise<void> }).savePersonFacts?.(docId, items);
+        mutateFacts: async (docId, mutator) => {
+            return await updatePersonFacts(plugin, docId, mutator);
         },
         upcomingAnniversaries: async (windowDays = 90) => {
             const [roster, store] = await Promise.all([

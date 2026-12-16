@@ -32,8 +32,8 @@ if (!overview.writable) { /* 用户尚未开启写权限，改用本地手动流
 | `ensurePerson` | — | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 明确 docId 选人或按稳定 ref 建人 |
 | `recordInteraction` | — | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 批量记录互动 |
 | `getUpcomingAnniversaries` | `anniversaries.read` | 默认只读 | 只读纪念日摘要，不含电话/地址 |
-| `getFacts` | `facts.read` | 需 `externalBridgeProfileEnabled`，否则 `bridge_disabled` | 读取联系人事实项 |
-| `appendFact` | `facts.append` | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 追加事实项 |
+| `getFacts` | `facts.read` | 需 `externalBridgeProfileEnabled`，否则 `bridge_disabled` | 校验联系人身份与可达性后读取事实项 |
+| `appendFact` | `facts.append` | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 文档锁内幂等追加事实项（同 `id`/`sourceRef` 去重） |
 | `recordExchange` | `exchanges.write` | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 按 externalRef 记录往来账 |
 | `openContactPicker` | `picker.open` | 默认只读 | 手动选人器；返回值仅 5 摘要字段 |
 | `whenReady` | — | 始终可用 | 就绪探针；卸载后 `disposed` |
@@ -171,9 +171,10 @@ const result = await bridge.recordInteraction([selected.docId, otherSelectedDocI
 
 ## 事实项与往来账（扩展写入口）
 
-- `appendFact(personDocId, {text, category?, sourceRef?})` 需 `externalBridgeWriteEnabled`；成功返回新增事实项，但仍需核实联系人唯一且可达。
-- `getFacts(personDocId)` 需 `externalBridgeProfileEnabled`（属于扩展资料读取）；未开启返回 `bridge_disabled`。
+- `appendFact(personDocId, {text, category?, sourceRef?})` 需 `externalBridgeWriteEnabled`；在桥 `locked()` 与人物文档 `withDocLock` 内读→按 `id`/非空 `sourceRef` 去重→写入→回读核验。调用方提供稳定 `sourceRef` 时重试/并发重放幂等，返回已有事实项且不重复写入；仍需核实联系人唯一且可达。未提供 `sourceRef` 的追加只按服务生成的唯一 id 落盘，无法跨调用去重，调用方需自行避免自动重试。
+- `getFacts(personDocId)` 需 `externalBridgeProfileEnabled`（属于扩展资料读取）；未开启返回 `bridge_disabled`；docId 非法返回 `invalid_input`，未登记或文档不可达返回 `person_not_found`。
 - `recordExchange(input)` 需 `externalBridgeWriteEnabled`；`externalRef` 必填，同 ref 重复调用由既有往来账存储去重返回 `{recorded:false, record}`。
+- 所有事实写入口（`appendFact` 与小驴人脉 UI/合并迁移）统一走 `updatePersonFacts/appendPersonFact` 单写服务，不在锁外读取旧数组整段覆盖；历史 `savePersonFacts` 仅保留兼容。
 
 以上方法若能力依赖未接入返回 `unavailable`，输入非法返回 `invalid_input`，不会绕过写门控。
 

@@ -818,6 +818,8 @@ M-02 默认最小暴露与显式门控：`contacts-settings.json` 新增可选�
 
 姓名只产生候选，单个候选也不自动选中。ensurePerson(name,{docId}) 按稳定文档 ID 取已登记人物，姓名不改变该 ID 身份；无目标创建须提供非空稳定 ref，候选存在则停止，由调用方选择 ID。docId/itemId 必须为合法思源 ID，唯一人物/唯一绑定行经新鲜名册核实；未知或未登记文档不写互动，不把 itemId 当 docId，不收编未绑定文档。
 
+M-12 事实画像单写：人物文档 `custom-lvct-facts` 受控区块的追加/变更统一走 `updatePersonFacts(plugin, personDocId, mutator)` 与 `appendPersonFact(plugin, personDocId, draft)`，在 `withDocLock(personDocId)` 内读→变更→按 `id`/非空 `sourceRef` 去重→写入→回读核验，内容无变化不写；旧 `savePersonFacts` 仅保留兼容。桥 `appendFact` 在 `locked()` 与文档锁内调用该服务，同 `id`/`sourceRef` 重放返回已有事实且零写入；`getFacts` 与 `appendFact` 均校验 docId 格式、人物唯一登记与文档可达，非法报 `invalid_input`，未登记/不可达报 `person_not_found`。事实 id、Markdown 格式与旧数据保持兼容。
+
 新增工作区本地 `bridge-requests.json` schema 1：请求按 kind+ref 唯一，冻结 notebookId/avId/dbBlockId、建档姓名或互动人员集合/本地日期/备注，建档复用 ContactCreationRequest 的原请求 checkpoint 与 bindingState。互动逐人保存原 itemId、pending/applied/skipped/failed/unknown 状态；建档保存 pending/applied/rejected/unknown。全部 JSON 经 storage.ts 严格读取、规范化、排他锁和写后回读，缺文件为空，损坏/版本未知停止，不能覆盖成空库。记录不随业务迁移包导出，不读取其他插件存储。幂等身份不得删除以允许重放；用户手动移除该文件会失去去重保护，不属于支持的恢复途径。
 
 业务请求发送前持久 pending；未核实持久化不发业务写。相同 ref 改输入或锚点报冲突，成功重放零业务写；并发桥请求在同一排他锁内重读请求库和名册，建档继续复用现有联系人创建锁与原子请求标记，互动复用现有事件存储锁及 personDocId+source=api+externalRef 身份。未知互动只严格读取事件库核实，不因暂未发现而重发；未知建档复用原请求安全核实/续做，不产生新的创建请求。明确拒绝与未发出的项可在同请求下重试。无 Web Locks 时仅本窗口排他，不能宣称跨窗口保证；原生编辑与多端点之间无 CAS，真实宿主竞争仍待验。

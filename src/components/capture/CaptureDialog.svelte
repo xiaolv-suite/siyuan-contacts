@@ -365,19 +365,16 @@
                 await applyAiExtras();
                 aiExtrasApplied = !extrasError;
             }
-            if (factText.trim() && facade.savePersonFacts && facade.loadPersonFacts) {
+            if (factText.trim() && facade.appendPersonFact) {
                 const targetDocIds = checkedIds;
                 for (const targetId of targetDocIds) {
                     try {
-                        const existing = await facade.loadPersonFacts(targetId);
-                        const newFact: import("../../domain/doc-section").PersonFactItem = {
-                            id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        await facade.appendPersonFact(targetId, {
                             text: factText.trim(),
                             category: factCategory,
                             date: date || toLocalDateKey(),
                             sourceRef: `siyuan://blocks/${docId}`,
-                        };
-                        await facade.savePersonFacts(targetId, [newFact, ...existing]);
+                        });
                         factsWrittenCount += 1;
                     } catch (e) {
                         console.warn("[LvContacts] 随路沉淀事实失败：", targetId, e);

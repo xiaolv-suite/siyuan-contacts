@@ -28,6 +28,7 @@ import { emptyDraft } from "../domain/person";
 import { upsertAddressChannel } from "../domain/person-channels";
 import { channelPreciseCoords } from "../domain/amap-search";
 import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../domain/contact-search";
+import { pickDefaultQuickRecordPerson } from "../domain/quick-record-default";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
 import { inspectSelectionSourceContext } from "../api/blocks";
@@ -642,6 +643,7 @@ export const uiCoordinatorMethods = {
 
     openQuickRecordDialog(this: any, options: {
         currentPerson?: ContactSummary;
+        people?: readonly ContactSummary[];
         defaultType?: any;
         defaultNote?: string;
         onSaved?: () => void;
@@ -656,6 +658,7 @@ export const uiCoordinatorMethods = {
             props: {
                 plugin: this,
                 person: options.currentPerson,
+                people: options.people,
                 i18n: this.i18n,
                 defaultType: options.defaultType,
                 defaultNote: options.defaultNote,
@@ -666,6 +669,53 @@ export const uiCoordinatorMethods = {
             },
         });
         closeOwned = dispose;
+    },
+
+    /** D4：罗盘快捷栏「记人脉互动」直达快速记录弹层（默认选今日待联络/最近联系人，可搜索切换）。 */
+    openLaunchpadQuickRecord(this: any): void {
+        const lifecycleToken = this.lifecycleToken;
+        if (!this.isLifecycleActive(lifecycleToken) || !this.settings) {
+            this.openWorkbench();
+            return;
+        }
+        void (async () => {
+            let roster: ContactSummary[] = [];
+            try {
+                roster = await this.listContacts();
+            } catch {
+                roster = [];
+            }
+            if (!this.isLifecycleActive(lifecycleToken)) return;
+            if (!roster.length) {
+                lvNotify.capsule({
+                    source: "小驴人脉",
+                    message: "暂无可选联系人，请先新增联系人后再记互动",
+                    level: "info",
+                });
+                this.openNewContactDialog();
+                return;
+            }
+            let preferredDocIds: string[] = [];
+            try {
+                const data = await this.loadDashboard({ birthdayWindowDays: 7 });
+                const actions = Array.isArray(data?.actions) ? data.actions : [];
+                preferredDocIds = actions
+                    .map((entry: any) => entry?.person?.docId)
+                    .filter((docId: unknown): docId is string => typeof docId === "string" && docId.length > 0);
+            } catch {
+                preferredDocIds = [];
+            }
+            let recentInteractions: Record<string, { occurredAt?: number }> = {};
+            try {
+                recentInteractions = await this.loadRecentInteractions();
+            } catch {
+                recentInteractions = {};
+            }
+            if (!this.isLifecycleActive(lifecycleToken)) return;
+            const defaultPerson = pickDefaultQuickRecordPerson(roster, preferredDocIds, recentInteractions);
+            if (!defaultPerson) return;
+            this.openQuickRecordDialog({ currentPerson: defaultPerson, people: roster });
+        })();
     },
 
     openOrgManagerDialog(this: any, initialOrgDocId?: string, onCreated?: (docId: string) => void, onDone?: () => void): void {
@@ -793,7 +843,8 @@ export const uiCoordinatorMethods = {
                 this.openPreMeetingDialog();
                 break;
             case "快速记录一次人际互动":
-                this.openWorkbench("home");
+            case "openQuickRecordDialog":
+                this.openLaunchpadQuickRecord();
                 break;
             case "会前30秒关系档案速览卡":
                 this.openPreMeetingDialog();
@@ -828,7 +879,7 @@ export const uiCoordinatorMethods = {
                 const n = this.getFollowupDueCount();
                 return n > 0 ? `${n} 位需联络` : "已就绪";
             },
-            actions: ["速查联系人", "今日待联络", "新增联系人", "会前速览"],
+            actions: ["速查联系人", "今日待联络", "新增联系人", "会前速览", "快速记录一次人际互动", "openQuickRecordDialog"],
             onAction: (act: string) => this.handleQuickAction(act),
             onClick: () => {
                 this.openWorkbench();

@@ -66,6 +66,16 @@ export interface PersonFactItem {
     isTaboo?: boolean;
 }
 
+/** 追加事实时的输入草稿：id/date 缺省由服务生成，category 非法时收敛为 fact。 */
+export interface PersonFactDraft {
+    id?: string;
+    text: string;
+    category?: FactCategory | string;
+    date?: string;
+    sourceRef?: string;
+    isTaboo?: boolean;
+}
+
 export const FACT_CATEGORY_META: Record<FactCategory, { label: string; icon: string }> = {
     quote: { label: "观点", icon: "💡" },
     preference: { label: "喜好/忌口", icon: "❤️" },
@@ -321,6 +331,68 @@ export function parseFactsSectionMarkdown(markdown: string): PersonFactItem[] {
         }
     }
     return items;
+}
+
+const PERSON_FACT_CATEGORIES: readonly FactCategory[] = ["quote", "preference", "background", "fact"];
+
+export function normalizePersonFactCategory(value: unknown): FactCategory {
+    return typeof value === "string" && (PERSON_FACT_CATEGORIES as readonly string[]).includes(value)
+        ? value as FactCategory
+        : "fact";
+}
+
+export function normalizePersonFactSourceRef(value: unknown): string {
+    return typeof value === "string" ? value.trim() : "";
+}
+
+/** 事实幂等键：稳定 id 相同，或非空 sourceRef 相同（后者供拾遗/闪卡等重试去重）。 */
+export function findDuplicatePersonFact(
+    items: readonly PersonFactItem[],
+    candidate: Pick<PersonFactItem, "id" | "sourceRef">,
+): PersonFactItem | null {
+    const id = (candidate.id ?? "").trim();
+    const sourceRef = normalizePersonFactSourceRef(candidate.sourceRef);
+    for (const item of items) {
+        if (id && item.id === id) return item;
+        if (sourceRef && normalizePersonFactSourceRef(item.sourceRef) === sourceRef) return item;
+    }
+    return null;
+}
+
+/** 按 id 与非空 sourceRef 去重，保留首次出现顺序（新事实在前时保留最新那条）。 */
+export function dedupePersonFacts(items: readonly PersonFactItem[]): PersonFactItem[] {
+    const ids = new Set<string>();
+    const sourceRefs = new Set<string>();
+    const result: PersonFactItem[] = [];
+    for (const item of items) {
+        if (!item || typeof item.text !== "string" || !item.text.trim()) continue;
+        const id = (item.id ?? "").trim();
+        const sourceRef = normalizePersonFactSourceRef(item.sourceRef);
+        if (id && ids.has(id)) continue;
+        if (sourceRef && sourceRefs.has(sourceRef)) continue;
+        if (id) ids.add(id);
+        if (sourceRef) sourceRefs.add(sourceRef);
+        result.push(item);
+    }
+    return result;
+}
+
+/** 与受控 Markdown 往返后的事实序列一致（用于跳过无变化写入与写后回读核验）。 */
+export function canonicalizePersonFacts(items: readonly PersonFactItem[]): PersonFactItem[] {
+    return parseFactsSectionMarkdown(buildFactsSectionMarkdown(items));
+}
+
+export function samePersonFacts(a: readonly PersonFactItem[], b: readonly PersonFactItem[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+        const left = a[i];
+        const right = b[i];
+        if (!left || !right) return false;
+        if (left.id !== right.id || left.text !== right.text || left.category !== right.category
+            || left.date !== right.date || normalizePersonFactSourceRef(left.sourceRef) !== normalizePersonFactSourceRef(right.sourceRef)
+            || Boolean(left.isTaboo) !== Boolean(right.isTaboo)) return false;
+    }
+    return true;
 }
 
 const CHANNEL_ICON_FALLBACK: Record<ChannelType, string> = {

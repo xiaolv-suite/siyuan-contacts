@@ -256,6 +256,17 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** RF-09 / Issue #135：谈资备忘与关键事实画像（Person Facts & Quotes） */
     loadPersonFacts?(personDocId: string): Promise<import("./domain/doc-section").PersonFactItem[]>;
     savePersonFacts?(personDocId: string, items: readonly import("./domain/doc-section").PersonFactItem[]): Promise<void>;
+    /** M-12：文档锁内幂等追加事实（同 id/sourceRef 去重并回读核验） */
+    appendPersonFact?(personDocId: string, fact: import("./domain/doc-section").PersonFactDraft): Promise<{
+        item: import("./domain/doc-section").PersonFactItem;
+        appended: boolean;
+        items: import("./domain/doc-section").PersonFactItem[];
+    }>;
+    /** M-12：文档锁内原子更新事实（读→mutator→去重→写→回读） */
+    updatePersonFacts?(
+        personDocId: string,
+        mutator: (current: readonly import("./domain/doc-section").PersonFactItem[]) => readonly import("./domain/doc-section").PersonFactItem[] | Promise<readonly import("./domain/doc-section").PersonFactItem[]>,
+    ): Promise<import("./domain/doc-section").PersonFactItem[]>;
     /** RF-10 / 3.2：潜在人脉关联智能挖掘（Potential Connection Discovery） */
     discoverPotentialConnections?(options?: import("./domain/connections-discovery").DiscoverConnectionsOptions): Promise<import("./domain/connections-discovery").PotentialConnection[]>;
     establishPotentialConnection?(firstPersonDocId: string, secondPersonDocId: string): Promise<import("./domain/relations").RelationMutationReport>;

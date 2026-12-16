@@ -107,6 +107,8 @@ export interface IPersonInteractionContext {
     savePersonFields(personDocId: string, snapshot: any, expected: any): Promise<any>;
     loadPersonFacts?(personDocId: string): Promise<any>;
     savePersonFacts?(personDocId: string, items: readonly any[]): Promise<void>;
+    appendPersonFact?(personDocId: string, fact: any): Promise<any>;
+    updatePersonFacts?(personDocId: string, mutator: (current: readonly any[]) => readonly any[] | Promise<readonly any[]>): Promise<any[]>;
     loadPersonChannels?(personDocId: string): Promise<any>;
     savePersonChannels?(personDocId: string, channels: any): Promise<void>;
     loadPersonLocations?(personDocId: string): Promise<any>;

@@ -1213,6 +1213,7 @@
             onSavePersonFields={facade.savePersonFields ? (docId, snapshot, expected) => facade.savePersonFields(docId, snapshot, expected) : undefined}
             onLoadPersonFacts={facade.loadPersonFacts ? (docId) => facade.loadPersonFacts!(docId) : undefined}
             onSavePersonFacts={facade.savePersonFacts ? (docId, items) => facade.savePersonFacts!(docId, items) : undefined}
+            onUpdatePersonFacts={facade.updatePersonFacts ? (docId, mutator) => facade.updatePersonFacts!(docId, mutator) : undefined}
             onLoadExchanges={(docId) => facade.listPersonExchanges(docId)}
             onCreateExchange={(input) => facade.createPersonExchange(input)}
             onChangeExchangeStatus={(id, status, settledOn, expected) => facade.changePersonExchangeStatus(id, status, settledOn, expected)}

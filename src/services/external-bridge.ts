@@ -15,6 +15,8 @@ import { toLocalDateKey } from "../domain/interactions.ts";
 import { lvActivity } from "../libs/lv-notice-kit.ts";
 import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 import type { ExchangeRecord } from "../domain/exchanges.ts";
+import type { PersonFactItem } from "../domain/doc-section.ts";
+import { dedupePersonFacts, findDuplicatePersonFact, normalizePersonFactCategory } from "../domain/doc-section.ts";
 
 function encryptedNotebookCause(error: unknown): Error | null {
     let current: unknown = error;
@@ -40,8 +42,10 @@ export interface BridgeDependencies {
     record(docId: string, ref: string, occurredAt: number, note: string): Promise<{ recorded: boolean }>;
     recordExchange?(input: BridgeExchangeInput): Promise<{ recorded: boolean; record: ExchangeRecord }>;
     pickContact?(settings: ContactsSettings, options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
-    loadFacts?(docId: string): Promise<import("../domain/doc-section").PersonFactItem[]>;
-    saveFacts?(docId: string, items: readonly import("../domain/doc-section").PersonFactItem[]): Promise<void>;
+    loadFacts?(docId: string): Promise<PersonFactItem[]>;
+    saveFacts?(docId: string, items: readonly PersonFactItem[]): Promise<void>;
+    /** M-12：跨窗口/跨入口原子事实变更；真实接线指向 updatePersonFacts（withDocLock 内读改写+回读）。 */
+    mutateFacts?(docId: string, mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>): Promise<PersonFactItem[]>;
     upcomingAnniversaries?(windowDays?: number): Promise<BridgeUpcomingAnniversary[]>;
     /** 运行期插件版本（来自 manifest）；缺省时回退到编译期常量 */
     version?(): string;
@@ -429,27 +433,66 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
             if (!input || typeof input.text !== "string" || !input.text.trim()) {
                 throw new BridgeError("invalid_input", "appendFact");
             }
-            if (!deps.loadFacts || !deps.saveFacts) {
+            const canMutate = typeof deps.mutateFacts === "function"
+                || (typeof deps.loadFacts === "function" && typeof deps.saveFacts === "function");
+            if (!canMutate) {
                 throw new BridgeError("unavailable", "appendFact");
             }
-            const existing = await deps.loadFacts(personDocId);
-            const newItem: import("../domain/doc-section").PersonFactItem = {
-                id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                text: input.text.trim(),
-                category: input.category || "quote",
-                date: toLocalDateKey(new Date()),
-                ...(input.sourceRef?.trim() ? { sourceRef: input.sourceRef.trim() } : {}),
-            };
-            const next = [newItem, ...existing];
-            await deps.saveFacts(personDocId, next);
-            if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(new CustomEvent("lv-contacts:data-changed", { detail: { v: 1, type: "data-changed", docId: personDocId } }));
-            }
-            return newItem;
+            const sourceRef = typeof input.sourceRef === "string" ? input.sourceRef.trim() : "";
+            const category = normalizePersonFactCategory(input.category ?? "quote");
+            return locked("appendFact", async () => {
+                deps.guard(settings);
+                const candidate: PersonFactItem = {
+                    id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    text: input.text.trim(),
+                    category,
+                    date: toLocalDateKey(new Date()),
+                    ...(sourceRef ? { sourceRef } : {}),
+                };
+                let existing: PersonFactItem | null = null;
+                let appended = false;
+                const mutate = (current: readonly PersonFactItem[]) => {
+                    const duplicate = findDuplicatePersonFact(current, candidate);
+                    if (duplicate) {
+                        existing = duplicate;
+                        return current;
+                    }
+                    appended = true;
+                    return [candidate, ...current];
+                };
+                let items: PersonFactItem[];
+                if (deps.mutateFacts) {
+                    items = await deps.mutateFacts(personDocId, mutate);
+                } else {
+                    const current = await deps.loadFacts!(personDocId);
+                    deps.guard(settings);
+                    const next = mutate(current);
+                    if (appended) {
+                        const deduped = dedupePersonFacts(next);
+                        await deps.saveFacts!(personDocId, deduped);
+                        items = deduped;
+                    } else {
+                        items = current;
+                    }
+                }
+                deps.guard(settings);
+                if (appended) {
+                    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+                        window.dispatchEvent(new CustomEvent("lv-contacts:data-changed", { detail: { v: 1, type: "data-changed", docId: personDocId } }));
+                    }
+                    return items.find((entry) => entry.id === candidate.id) ?? existing ?? candidate;
+                }
+                return existing ?? items.find((entry) => entry.id === candidate.id) ?? items[0] ?? candidate;
+            });
         },
         getFacts: async (personDocId: string) => {
             const settings = settingsFor("getFacts");
             requireProfileGate(settings, "getFacts");
+            if (!isBridgeId(personDocId)) throw new BridgeError("invalid_input", "getFacts");
+            const person = resolveBridgePerson(await freshPeople(settings, "getFacts"), personDocId, "getFacts");
+            if (!person || !await reachable(settings, personDocId, "getFacts")) {
+                throw new BridgeError("person_not_found", "getFacts");
+            }
             if (!deps.loadFacts) return [];
             return deps.loadFacts(personDocId);
         },

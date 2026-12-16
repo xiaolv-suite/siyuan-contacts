@@ -65,6 +65,12 @@ import {
     relatedSectionMarkdown,
     buildFactsSectionMarkdown,
     parseFactsSectionMarkdown,
+    canonicalizePersonFacts,
+    dedupePersonFacts,
+    findDuplicatePersonFact,
+    normalizePersonFactCategory,
+    normalizePersonFactSourceRef,
+    samePersonFacts,
     channelsSectionMarkdown,
     parseChannelsSectionMarkdown,
     socialPreferencesSectionMarkdown,
@@ -92,9 +98,11 @@ import {
     parseRegistrySectionMarkdown,
     lightweightOrgsSectionMarkdown,
     parseLightweightOrgsSectionMarkdown,
+    type PersonFactDraft,
     type PersonFactItem,
     type ProfileSectionDetails,
 } from "../domain/doc-section.ts";
+import { toLocalDateKey } from "../domain/interactions.ts";
 import type { LightweightAffiliation } from "../domain/lightweight-org.ts";
 import type { ContactChannel } from "../domain/person-channels.ts";
 import type { PersonSocialPreferenceItem } from "../domain/social-preferences.ts";
@@ -139,6 +147,12 @@ export {
     relatedSectionMarkdown,
     buildFactsSectionMarkdown,
     parseFactsSectionMarkdown,
+    canonicalizePersonFacts,
+    dedupePersonFacts,
+    findDuplicatePersonFact,
+    normalizePersonFactCategory,
+    normalizePersonFactSourceRef,
+    samePersonFacts,
     channelsSectionMarkdown,
     parseChannelsSectionMarkdown,
     socialPreferencesSectionMarkdown,
@@ -166,6 +180,7 @@ export {
     parseRegistrySectionMarkdown,
     lightweightOrgsSectionMarkdown,
     parseLightweightOrgsSectionMarkdown,
+    type PersonFactDraft,
     type PersonFactItem,
 };
 
@@ -1261,17 +1276,104 @@ export async function loadPersonFactsFromDoc(personDocId: string): Promise<Perso
     return parseFactsSectionMarkdown(blocks[0].markdown);
 }
 
-/** 保存/更新人物文档中的谈资与关键事实区块（受 withDocLock 互斥排队保护） */
+/** 调用方已持有 withDocLock 时使用：读改写事务内不得再次申请同一人物文档锁。 */
+async function savePersonFactsToDocUnlocked(personDocId: string, items: readonly PersonFactItem[]): Promise<void> {
+    const existing = await readMarkedBlocks(personDocId, FACTS_SECTION_ATTR);
+    if (existing.length > 1) throw new Error("存在多个事实画像标记区块，未自动覆盖；请先核对文档");
+    const markdown = buildFactsSectionMarkdown(items);
+    if (existing.length === 0 && !markdown) return;
+    if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
+    await upsertMarkedBlock(personDocId, FACTS_SECTION_ATTR, markdown, existing[0]?.id);
+}
+
+/** 保存/更新人物文档中的谈资与关键事实区块（受 withDocLock 互斥排队保护；旧整段覆盖入口，保留兼容） */
 export async function savePersonFactsToDoc(personDocId: string, items: readonly PersonFactItem[]): Promise<void> {
     if (!personDocId) return;
+    return withDocLock(personDocId, () => savePersonFactsToDocUnlocked(personDocId, items));
+}
+
+/**
+ * M-12 事实画像单写服务：在 withDocLock 内完成读→变更→按 id/sourceRef 去重→写→回读。
+ * 所有 UI / 服务桥 / 合并迁移的事实写入统一走此入口，避免锁外读旧数组整段写回丢更新。
+ */
+export async function updatePersonFacts(
+    _plugin: unknown,
+    personDocId: string,
+    mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>,
+): Promise<PersonFactItem[]> {
+    if (!personDocId) throw new Error("人物文档 ID 为空，事实未更新");
+    if (typeof mutator !== "function") throw new Error("缺少事实更新函数");
     return withDocLock(personDocId, async () => {
-        const existing = await readMarkedBlocks(personDocId, FACTS_SECTION_ATTR);
-        if (existing.length > 1) throw new Error("存在多个事实画像标记区块，未自动覆盖；请先核对文档");
-        const markdown = buildFactsSectionMarkdown(items);
-        if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
-        await upsertMarkedBlock(personDocId, FACTS_SECTION_ATTR, markdown, existing[0]?.id);
+        const current = await loadPersonFactsFromDoc(personDocId);
+        const proposed = await mutator(current.map((item) => ({ ...item })));
+        if (!Array.isArray(proposed)) throw new Error("事实更新结果无效");
+        const deduped = dedupePersonFacts(proposed);
+        const expected = canonicalizePersonFacts(deduped);
+        if (samePersonFacts(canonicalizePersonFacts(current), expected)) return current;
+        await savePersonFactsToDocUnlocked(personDocId, deduped);
+        const verified = await loadPersonFactsFromDoc(personDocId);
+        if (!samePersonFacts(expected, verified)) {
+            throw new Error("事实写入后回读与预期不一致，请先核对人物文档事实区块");
+        }
+        return verified;
     });
+}
+
+export interface AppendPersonFactResult {
+    item: PersonFactItem;
+    appended: boolean;
+    items: PersonFactItem[];
+}
+
+/**
+ * M-12 幂等追加事实：同一 id 或同一非空 sourceRef 视为同一次写入，重试/并发只保留一条并返回原事实。
+ * 读改写与写后回读均在 updatePersonFacts 的文档锁事务内完成。
+ */
+export async function appendPersonFact(
+    plugin: unknown,
+    personDocId: string,
+    input: PersonFactDraft,
+): Promise<AppendPersonFactResult> {
+    if (!personDocId) throw new Error("人物文档 ID 为空，事实未追加");
+    const text = input && typeof input.text === "string" ? input.text.trim() : "";
+    if (!text) throw new Error("事实内容不能为空");
+    const sourceRef = normalizePersonFactSourceRef(input.sourceRef);
+    const rawDate = typeof input.date === "string" ? input.date.trim() : "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : toLocalDateKey(new Date());
+    const category = normalizePersonFactCategory(input.category ?? "quote");
+    const rawId = typeof input.id === "string" ? input.id.trim() : "";
+    const id = /^[a-zA-Z0-9_-]+$/.test(rawId) ? rawId : `fact-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const candidate: PersonFactItem = {
+        id,
+        text,
+        category,
+        date,
+        ...(sourceRef ? { sourceRef } : {}),
+        ...(category === "preference" && input.isTaboo ? { isTaboo: true } : {}),
+    };
+    let existing: PersonFactItem | null = null;
+    let appended = false;
+    const items = await updatePersonFacts(plugin, personDocId, (current) => {
+        const duplicate = findDuplicatePersonFact(current, candidate);
+        if (duplicate) {
+            existing = duplicate;
+            return current;
+        }
+        appended = true;
+        return [candidate, ...current];
+    });
+    if (!appended) {
+        return {
+            item: existing ?? items.find((entry) => entry.id === candidate.id) ?? items[0] ?? candidate,
+            appended: false,
+            items,
+        };
+    }
+    return {
+        item: items.find((entry) => entry.id === candidate.id) ?? items[0] ?? candidate,
+        appended: true,
+        items,
+    };
 }
 
 /** 同步人物文档的补充资料受控区块（由 savePersonFields 直接维护于文档内，此处仅核实可达与无损读取） */

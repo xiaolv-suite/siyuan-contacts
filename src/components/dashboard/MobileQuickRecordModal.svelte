@@ -11,7 +11,7 @@
         type InteractionType,
     } from "../../domain/interactions";
     import PersonPicker from "../people/PersonPicker.svelte";
-    import { FACT_CATEGORY_META, type FactCategory, type PersonFactItem } from "../../domain/doc-section";
+    import { FACT_CATEGORY_META, type FactCategory } from "../../domain/doc-section";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { FileText, Mail, MessageCircle, Phone, Users, Utensils, Gift } from "@lucide/svelte";
     import { onMount } from "svelte";
@@ -107,16 +107,13 @@
                 });
                 interactionRecorded = true;
             }
-            if (saveAsFact && note.trim() && facade.loadPersonFacts && facade.savePersonFacts) {
-                const existing = await facade.loadPersonFacts(selectedPerson.docId);
-                const newFact: PersonFactItem = {
-                    id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            if (saveAsFact && note.trim() && facade.appendPersonFact) {
+                await facade.appendPersonFact(selectedPerson.docId, {
                     text: note.trim(),
                     category: factCategory,
                     ...(factCategory === "preference" && isTaboo ? { isTaboo: true } : {}),
                     date: targetDate,
-                };
-                await facade.savePersonFacts(selectedPerson.docId, [newFact, ...existing]);
+                });
             }
             await onSaved();
             onClose();
@@ -232,7 +229,7 @@
             disabled={busy}
             onkeydown={handleTextareaKeydown}
         ></textarea>
-        {#if facade.loadPersonFacts && facade.savePersonFacts}
+        {#if facade.appendPersonFact}
             <label style="display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; cursor: pointer;">
                 <input type="checkbox" bind:checked={saveAsFact} disabled={busy} />
                 <span>顺带存为「记住的事 / 忌口偏好」</span>
