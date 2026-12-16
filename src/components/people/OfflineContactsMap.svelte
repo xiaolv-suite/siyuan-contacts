@@ -42,6 +42,14 @@
     import { upsertAddressChannelMatching, type ContactChannel } from "../../domain/person-channels";
     import LvctDialog from "../LvctDialog.svelte";
     import AmapAddressAssist from "./AmapAddressAssist.svelte";
+    import AmapOnlineMap from "./AmapOnlineMap.svelte";
+    import {
+        clearAmapJsCredentials,
+        normalizeAmapJsKey,
+        normalizeAmapJsSecurityCode,
+        readAmapJsCredentials,
+        writeAmapJsCredentials,
+    } from "../../data/amap-js-key-storage";
     import { findNearbyOrSameProvinceCities, generateTripPlanMarkdown } from "../../domain/region";
     import { extractCityOrganizations } from "../../domain/city-topic";
     import { createTripItineraryDoc, syncCityTopicDocument } from "../../services/city-topic";
@@ -124,6 +132,20 @@
         school: false,
         hometown: false,
     });
+    // 可选高德 JS API 2.0 在线底图：默认关闭，不提前加载任何高德脚本；Key/安全密钥只在用户保存后存本机 localStorage。
+    const ONLINE_FAILURE_MESSAGE = "高德在线底图加载失败，已自动回退离线示意底图。请检查网络连接、Key/安全密钥或浏览器限制后重试。";
+    let hasStoredOnlineKey = $state(false);
+    let onlineRequested = $state(false);
+    let onlineStatus = $state<"idle" | "loading" | "ready" | "fallback">("idle");
+    let onlineError = $state("");
+    let onlineAttempt = $state(0);
+    let onlineSession = $state<{ key: string; securityCode: string } | null>(null);
+    let onlineKeyPanelOpen = $state(false);
+    let onlineKeyDraft = $state("");
+    let onlineSecurityDraft = $state("");
+    let onlineKeyMessage = $state("");
+    let onlineKeyError = $state("");
+    const onlineActive = $derived(onlineRequested && onlineSession !== null);
     let selectedCityCode = $state("");
     let selectedCityName = $state(untrack(() => initialCity.trim()));
     let selectedPersonDocId = $state("");
@@ -229,7 +251,170 @@
         }
     }
 
+    function storedOnlineCredentials(): { key: string; securityCode: string } {
+        try {
+            return readAmapJsCredentials();
+        } catch {
+            return { key: "", securityCode: "" };
+        }
+    }
+
+    function refreshStoredOnlineKey(): void {
+        hasStoredOnlineKey = Boolean(storedOnlineCredentials().key);
+    }
+
+    function openOnlineKeyPanel(message = ""): void {
+        onlineKeyPanelOpen = true;
+        onlineKeyDraft = "";
+        onlineSecurityDraft = "";
+        onlineKeyError = "";
+        onlineKeyMessage = message;
+    }
+
+    function toggleOnlineSettings(): void {
+        if (onlineKeyPanelOpen) {
+            onlineKeyPanelOpen = false;
+            onlineKeyDraft = "";
+            onlineSecurityDraft = "";
+            onlineKeyError = "";
+            onlineKeyMessage = "";
+            return;
+        }
+        openOnlineKeyPanel();
+    }
+
+    function startOnlineMap(): boolean {
+        const credentials = storedOnlineCredentials();
+        if (!credentials.key) {
+            hasStoredOnlineKey = false;
+            onlineRequested = false;
+            onlineStatus = "idle";
+            onlineSession = null;
+            onlineError = "";
+            openOnlineKeyPanel("尚未配置 Web 端 JS API Key：请先填写并保存；本机保存前不会加载高德脚本或发起网络请求。");
+            return false;
+        }
+        hasStoredOnlineKey = true;
+        onlineRequested = true;
+        onlineStatus = "loading";
+        onlineError = "";
+        onlineSession = { key: credentials.key, securityCode: credentials.securityCode };
+        onlineAttempt += 1;
+        return true;
+    }
+
+    function disableOnlineMap(): void {
+        onlineRequested = false;
+        onlineStatus = "idle";
+        onlineError = "";
+        onlineSession = null;
+    }
+
+    function toggleOnlineMap(): void {
+        if (onlineActive) {
+            disableOnlineMap();
+            return;
+        }
+        onlineKeyError = "";
+        onlineKeyMessage = "";
+        startOnlineMap();
+    }
+
+    function retryOnlineMap(): void {
+        onlineKeyError = "";
+        startOnlineMap();
+    }
+
+    function handleOnlineReady(): void {
+        if (!onlineRequested) return;
+        onlineStatus = "ready";
+    }
+
+    function handleOnlineError(_message: string): void {
+        void _message;
+        onlineRequested = false;
+        onlineStatus = "fallback";
+        onlineSession = null;
+        onlineError = ONLINE_FAILURE_MESSAGE;
+    }
+
+    function handleSaveOnlineCredentials(): void {
+        const rawKey = onlineKeyDraft.trim();
+        const rawSecurity = onlineSecurityDraft.trim();
+        const existing = storedOnlineCredentials();
+        if (!rawKey && !existing.key) {
+            onlineKeyError = "请填写 Web 端 JS API Key（必填）；尚未保存，不会加载任何在线底图或高德脚本。";
+            onlineKeyMessage = "";
+            return;
+        }
+        let nextKey = existing.key;
+        if (rawKey) {
+            const normalizedKey = normalizeAmapJsKey(rawKey);
+            if (!normalizedKey) {
+                onlineKeyError = "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyMessage = "";
+                return;
+            }
+            nextKey = normalizedKey;
+        }
+        let nextSecurity = existing.securityCode;
+        if (rawSecurity) {
+            const normalizedSecurity = normalizeAmapJsSecurityCode(rawSecurity);
+            if (!normalizedSecurity) {
+                onlineKeyError = "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyMessage = "";
+                return;
+            }
+            nextSecurity = normalizedSecurity;
+        }
+        const saved = writeAmapJsCredentials(nextKey, nextSecurity);
+        if (!saved.ok) {
+            onlineKeyMessage = "";
+            if (saved.error === "unavailable") {
+                onlineKeyError = "当前环境不支持本机存储（localStorage 不可用），未保存任何内容。";
+            } else if (saved.error === "invalid-key") {
+                onlineKeyError = "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+            } else if (saved.error === "invalid-security-code") {
+                onlineKeyError = "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+            } else {
+                onlineKeyError = "保存本机 Key 失败，请检查浏览器存储权限后重试。";
+            }
+            return;
+        }
+        onlineKeyError = "";
+        onlineKeyDraft = "";
+        onlineSecurityDraft = "";
+        onlineKeyMessage = "";
+        onlineKeyPanelOpen = false;
+        hasStoredOnlineKey = true;
+        startOnlineMap();
+    }
+
+    function handleClearOnlineCredentials(): void {
+        if (onlineRequested) disableOnlineMap();
+        clearAmapJsCredentials();
+        hasStoredOnlineKey = false;
+        onlineKeyDraft = "";
+        onlineSecurityDraft = "";
+        onlineKeyError = "";
+        onlineKeyMessage = "已清除本机保存的 Web 端 JS API Key 与安全密钥（已回退离线示意底图）。";
+    }
+
+    function handleCancelOnlineSettings(): void {
+        onlineKeyPanelOpen = false;
+        onlineKeyDraft = "";
+        onlineSecurityDraft = "";
+        onlineKeyError = "";
+        onlineKeyMessage = "";
+    }
+
+    function selectCityByCode(cityCode: string): void {
+        const hit = allClusters.find((cluster) => cluster.cityCode === cityCode);
+        if (hit) selectCluster(hit);
+    }
+
     onMount(() => {
+        refreshStoredOnlineKey();
         void fetchMapData();
     });
 
@@ -273,8 +458,9 @@
             lastDaysAgoByDocId,
         });
     });
+    const enabledRoleKeys = $derived(MAP_ROLE_ORDER.filter((role) => activeRoleLayers[role]));
     const enabledRoleLayers = $derived(
-        MAP_ROLE_ORDER.filter((role) => activeRoleLayers[role]).map((role) => roleOverlays.byRole[role]),
+        enabledRoleKeys.map((role) => roleOverlays.byRole[role]),
     );
     const hasEnabledRoleLayers = $derived(enabledRoleLayers.length > 0);
     const allEnabledLayersEmpty = $derived(hasEnabledRoleLayers && enabledRoleLayers.every((layer) => layer.count === 0));
@@ -395,6 +581,7 @@
 
     /** role=application 键盘可达：方向键平移、+/-/= 缩放、0 重置 */
     function handleMapCanvasKeydown(event: KeyboardEvent) {
+        if (onlineActive) return;
         if (event.isComposing || event.keyCode === 229) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const target = event.target as HTMLElement | null;
@@ -432,12 +619,14 @@
     }
 
     function handleWheel(event: WheelEvent) {
+        if (onlineActive) return;
         event.preventDefault();
         const step = event.deltaY < 0 ? 0.18 : -0.18;
         adjustZoom(step);
     }
 
     function handlePointerDown(event: PointerEvent) {
+        if (onlineActive) return;
         if (event.button !== 0 && event.pointerType === "mouse") return;
         const target = event.target as HTMLElement | null;
         if (target?.closest("[data-map-bubble='true']")) return;
@@ -453,6 +642,7 @@
     }
 
     function handlePointerMove(event: PointerEvent) {
+        if (onlineActive) return;
         if (!dragging) return;
         const dx = event.clientX - dragStartX;
         const dy = event.clientY - dragStartY;
@@ -462,6 +652,7 @@
     }
 
     function handlePointerUp(event: PointerEvent) {
+        if (onlineActive) return;
         if (!dragging) return;
         dragging = false;
         try {
@@ -804,6 +995,97 @@
         </p>
     </div>
 
+    <!-- 可选高德在线底图（默认关；BYO Key 仅本机 localStorage；失败自动回退离线示意底图） -->
+    <div class="lvct-offline-map__online">
+        <div class="lvct-offline-map__online-row">
+            <button
+                type="button"
+                class="lvct-offline-map__online-toggle"
+                aria-pressed={onlineActive}
+                onclick={toggleOnlineMap}
+                title="默认关闭；开启后联网加载高德官方 JS API 2.0 与在线底图，失败自动回退离线示意底图"
+            >
+                <i class="lvct-offline-map__online-dot" aria-hidden="true"></i>
+                <span>高德在线底图</span>
+                <span class="lvct-offline-map__online-state" role="status">
+                    {onlineActive ? (onlineStatus === "loading" ? "加载中…" : "已开启") : "默认关闭"}
+                </span>
+            </button>
+            <button
+                type="button"
+                class="lvct-offline-map__online-settings"
+                aria-expanded={onlineKeyPanelOpen}
+                onclick={toggleOnlineSettings}
+            >
+                {hasStoredOnlineKey ? "本机 Key 已保存 · 设置" : "设置本机 Key"}
+            </button>
+            {#if hasStoredOnlineKey}
+                <span class="lvct-offline-map__online-badge">仅本机</span>
+            {/if}
+        </div>
+        <p class="lvct-offline-map__online-note">
+            默认关闭；开启需联网加载高德官方 JS API 2.0 及底图。自备 Web 端 Key/安全密钥仅明文存本机 localStorage；个人配额有限，商用须获高德授权；版权/审图号以底图标注为准；失败自动回退离线。
+        </p>
+        {#if onlineKeyPanelOpen}
+            <div class="lvct-offline-map__online-panel" role="group" aria-label="高德在线底图本机 Key 设置">
+                <p class="lvct-offline-map__online-panel-note">
+                    Key/安全密钥仅明文保存在本机 localStorage，不进导出/备份/云同步；请勿在共用电脑保存；保存前不会加载高德脚本或发起网络请求。
+                </p>
+                <label class="lvct-offline-map__online-field">
+                    <span>Web 端 JS API Key（必填{hasStoredOnlineKey ? "；已保存，留空保持原值" : ""}）</span>
+                    <input
+                        class="lvct-offline-map__online-input"
+                        type="password"
+                        autocomplete="off"
+                        spellcheck="false"
+                        maxlength="128"
+                        placeholder={hasStoredOnlineKey ? "已保存（不回显），留空保持原值" : "粘贴 Web 端 JS API Key"}
+                        value={onlineKeyDraft}
+                        oninput={(event) => (onlineKeyDraft = event.currentTarget.value)}
+                    />
+                </label>
+                <label class="lvct-offline-map__online-field">
+                    <span>安全密钥（可选；2021-12-02 后申请的 Key 通常必填{hasStoredOnlineKey ? "；已保存时留空保持原值" : ""}）</span>
+                    <input
+                        class="lvct-offline-map__online-input"
+                        type="password"
+                        autocomplete="off"
+                        spellcheck="false"
+                        maxlength="128"
+                        placeholder={hasStoredOnlineKey ? "已保存（不回显），留空保持原值" : "可选：填写安全密钥"}
+                        value={onlineSecurityDraft}
+                        oninput={(event) => (onlineSecurityDraft = event.currentTarget.value)}
+                    />
+                </label>
+                <div class="lvct-offline-map__online-panel-actions">
+                    <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={handleSaveOnlineCredentials}>
+                        保存并启用
+                    </button>
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={handleClearOnlineCredentials}>
+                        清除本机 Key
+                    </button>
+                    <button type="button" class="b3-button b3-button--cancel b3-button--small" onclick={handleCancelOnlineSettings}>
+                        取消
+                    </button>
+                </div>
+                {#if onlineKeyError}
+                    <p class="lvct-offline-map__online-feedback lvct-offline-map__online-feedback--error" role="alert">{onlineKeyError}</p>
+                {/if}
+                {#if onlineKeyMessage}
+                    <p class="lvct-offline-map__online-feedback" role="status">{onlineKeyMessage}</p>
+                {/if}
+            </div>
+        {/if}
+        {#if onlineError}
+            <div class="lvct-offline-map__online-alert" role="alert">
+                <span>{onlineError}</span>
+                <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={retryOnlineMap}>
+                    重试在线底图
+                </button>
+            </div>
+        {/if}
+    </div>
+
     <!-- 可叠加角色图层 + 图例（默认全关） -->
     <div class="lvct-offline-map__layers">
         <span class="lvct-offline-map__control-label">叠加图层</span>
@@ -872,9 +1154,10 @@
                 <div
                     class="lvct-map-canvas"
                     class:is-dragging={dragging}
+                    class:lvct-map-canvas--online={onlineActive}
                     role="application"
                     tabindex="0"
-                    aria-label="离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"
+                    aria-label={onlineActive ? "高德在线底图；联系人标记本地绘制，正文按钮可操作" : "离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"}
                     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - = 0"
                     onwheel={handleWheel}
                     onpointerdown={handlePointerDown}
@@ -883,6 +1166,24 @@
                     onpointercancel={handlePointerUp}
                     onkeydown={handleMapCanvasKeydown}
                 >
+                    {#if onlineActive && onlineSession}
+                        {#key onlineAttempt}
+                            <AmapOnlineMap
+                                clusters={summary.clusters}
+                                selectedCityCode={selectedCityCode}
+                                roleOverlays={roleOverlays}
+                                enabledRoles={enabledRoleKeys}
+                                privacyLevel={privacyLevel}
+                                preciseCityCode={activeCluster?.cityCode ?? ""}
+                                preciseGroups={preciseGroups}
+                                apiKey={onlineSession.key}
+                                securityCode={onlineSession.securityCode}
+                                onSelectCity={selectCityByCode}
+                                onReady={handleOnlineReady}
+                                onError={handleOnlineError}
+                            />
+                        {/key}
+                    {:else}
                     <svg
                         viewBox={`0 0 ${dataset.projection.width} ${dataset.projection.height}`}
                         class="lvct-map-svg"
@@ -1073,7 +1374,12 @@
                             </button>
                         {/if}
                     </div>
+                    {/if}
                 </div>
+
+                {#if onlineActive}
+                    <p class="lvct-offline-map__online-attribution">在线底图 © 高德地图（版权/审图号以底图标注为准）</p>
+                {/if}
 
                 {#if summary.overseasClusters.length > 0}
                     <div class="lvct-offline-map__overseas">

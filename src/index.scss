@@ -19117,6 +19117,440 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     overflow-wrap: anywhere;
 }
 
+/* 可选高德在线底图（默认关闭；样式全部限定 lvct-* 自有类与 --lvct-* token） */
+.lvct-offline-map__online {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 8px;
+    background: var(--lvct-bg-surface);
+    box-sizing: border-box;
+}
+
+.lvct-offline-map__online-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.lvct-offline-map__online-toggle,
+.lvct-offline-map__online-settings {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 3px 10px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--lvct-text-2);
+    background: var(--lvct-bg-canvas);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lv-r-pill, 9999px);
+    cursor: pointer;
+    box-sizing: border-box;
+    max-width: 100%;
+    white-space: nowrap;
+
+    &:hover {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+}
+
+.lvct-offline-map__online-toggle[aria-pressed="true"] {
+    border-color: var(--lvct-accent);
+    background: color-mix(in srgb, var(--lvct-accent) 12%, var(--lvct-bg-surface));
+    color: var(--lvct-accent);
+    font-weight: 600;
+}
+
+.lvct-offline-map__online-dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lvct-text-3);
+}
+
+.lvct-offline-map__online-toggle[aria-pressed="true"] .lvct-offline-map__online-dot {
+    background: var(--lvct-success);
+}
+
+.lvct-offline-map__online-state {
+    font-size: 12px;
+    color: var(--lvct-text-3);
+}
+
+.lvct-offline-map__online-toggle[aria-pressed="true"] .lvct-offline-map__online-state {
+    color: var(--lvct-accent);
+}
+
+.lvct-offline-map__online-badge {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: var(--lv-r-pill, 9999px);
+    background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
+    color: var(--lvct-accent);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.lvct-offline-map__online-note {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--lvct-text-3);
+    overflow-wrap: anywhere;
+}
+
+.lvct-offline-map__online-panel {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    padding-top: 6px;
+    border-top: 1px solid var(--lvct-border-hairline);
+    box-sizing: border-box;
+}
+
+.lvct-offline-map__online-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-2);
+    overflow-wrap: anywhere;
+}
+
+.lvct-offline-map__online-input {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 6px;
+    background: var(--lvct-bg-canvas);
+    color: var(--lvct-text-1);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    box-sizing: border-box;
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 1px;
+    }
+}
+
+.lvct-offline-map__online-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.lvct-offline-map__online-panel-note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--lvct-text-3);
+    overflow-wrap: anywhere;
+}
+
+.lvct-offline-map__online-feedback {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--lvct-success);
+    overflow-wrap: anywhere;
+}
+
+.lvct-offline-map__online-feedback--error {
+    color: var(--lvct-danger);
+}
+
+.lvct-offline-map__online-alert {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, var(--lvct-warn) 45%, var(--lvct-border-subtle));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--lvct-warn) 10%, var(--lvct-bg-surface));
+    color: var(--lvct-warn);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+
+    > span {
+        flex: 1 1 160px;
+        min-width: 0;
+    }
+}
+
+.lvct-offline-map__online-attribution {
+    margin: 0;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--lvct-text-3);
+    overflow-wrap: anywhere;
+}
+
+.lvct-map-canvas--online {
+    cursor: default;
+}
+
+/* 在线高德 JS API 2.0 覆盖层：绝对占满现有 .lvct-map-canvas（桌面 440 / 移动 300 高度不变） */
+.lvct-amap-online {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--lvct-bg-canvas);
+    color: var(--lvct-text-1);
+    font-size: 12px;
+}
+
+.lvct-amap-online__map {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.lvct-amap-online__loading,
+.lvct-amap-online__error {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--lvct-text-2);
+    background: color-mix(in srgb, var(--lvct-bg-canvas) 88%, transparent);
+    pointer-events: none;
+}
+
+.lvct-amap-online__error {
+    color: var(--lvct-warn);
+}
+
+.lvct-amap-online__zoom-ctrls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lvct-amap-online__zoom-btn {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 8px;
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-1);
+    box-shadow: var(--lvct-shadow-2);
+    cursor: pointer;
+    box-sizing: border-box;
+
+    &:hover:not(:disabled) {
+        background: var(--lvct-bg-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+}
+
+/* AMap 自定义 DOM Marker（JavaScript DOM API 构建；不隐藏底图 Logo/版权标注） */
+.lvct-amap-marker {
+    box-sizing: border-box;
+    font-family: var(--lvct-font-family);
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.lvct-amap-marker--city {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 1px solid var(--lvct-border-strong);
+    border-radius: var(--lv-r-pill, 9999px);
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-1);
+    box-shadow: var(--lvct-shadow-2);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+
+    &.is-selected {
+        border-color: var(--lvct-accent);
+        background: var(--lvct-accent);
+        color: var(--lvct-on-accent);
+    }
+
+    &.is-overdue:not(.is-selected) {
+        border-color: var(--lvct-warn);
+        color: var(--lvct-warn);
+    }
+}
+
+.lvct-amap-marker__count {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.lvct-amap-marker__city {
+    max-width: 84px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.lvct-amap-marker--role {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    min-height: 24px;
+    padding: 2px 6px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lv-r-pill, 9999px);
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-1);
+    box-shadow: var(--lvct-shadow-2);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.lvct-amap-marker--role[data-role="work"] {
+    border-color: var(--lvct-map-role-work);
+    background: color-mix(in srgb, var(--lvct-map-role-work) 14%, var(--lvct-bg-surface));
+    color: var(--lvct-map-role-work);
+}
+
+.lvct-amap-marker--role[data-role="home"] {
+    border-color: var(--lvct-map-role-home);
+    background: color-mix(in srgb, var(--lvct-map-role-home) 14%, var(--lvct-bg-surface));
+    color: var(--lvct-map-role-home);
+}
+
+.lvct-amap-marker--role[data-role="school"] {
+    border-color: var(--lvct-map-role-school);
+    background: color-mix(in srgb, var(--lvct-map-role-school) 14%, var(--lvct-bg-surface));
+    color: var(--lvct-map-role-school);
+}
+
+.lvct-amap-marker--role[data-role="hometown"] {
+    border-color: var(--lvct-map-role-hometown);
+    background: color-mix(in srgb, var(--lvct-map-role-hometown) 14%, var(--lvct-bg-surface));
+    color: var(--lvct-map-role-hometown);
+}
+
+.lvct-amap-marker--precise {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 26px;
+    padding: 2px 7px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lv-r-pill, 9999px);
+    background: var(--lvct-bg-surface);
+    color: var(--lvct-text-1);
+    box-shadow: var(--lvct-shadow-2);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.lvct-amap-marker__dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid var(--lvct-bg-surface);
+    background: var(--lvct-text-3);
+}
+
+.lvct-amap-marker__dot[data-role="home"] {
+    background: var(--lvct-map-precise-home);
+}
+
+.lvct-amap-marker__dot[data-role="work"] {
+    background: var(--lvct-map-precise-work);
+}
+
+/* 角色与精确点 marker 仅作装饰展示，不拦截主气泡/地图的指针点击；城市主气泡保留真实 button 可聚焦可点 */
+.lvct-amap-marker--role,
+.lvct-amap-marker--precise {
+    pointer-events: none;
+}
+
 @media (max-width: 640px), (pointer: coarse) {
     .lvct-offline-map__pill {
         height: 34px;
@@ -19138,6 +19572,31 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-offline-map__layer-chip {
         min-height: 44px;
         padding: 6px 12px;
+    }
+
+    .lvct-offline-map__online-toggle,
+    .lvct-offline-map__online-settings,
+    .lvct-offline-map__online-panel-actions :is(.b3-button, button),
+    .lvct-offline-map__online-alert :is(.b3-button, button) {
+        min-height: 44px;
+        padding: 6px 12px;
+    }
+
+    .lvct-offline-map__online-input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .lvct-amap-online__zoom-btn {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .lvct-amap-marker--city {
+        min-width: 44px;
+        min-height: 44px;
     }
 }
 
@@ -19564,6 +20023,31 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-offline-map__layer-chip {
         padding: 6px 12px;
     }
+
+    .lvct-offline-map__online-toggle,
+    .lvct-offline-map__online-settings,
+    .lvct-offline-map__online-panel-actions :is(.b3-button, button),
+    .lvct-offline-map__online-alert :is(.b3-button, button) {
+        min-height: 44px;
+        padding: 6px 12px;
+    }
+
+    .lvct-offline-map__online-input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .lvct-amap-online__zoom-btn {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .lvct-amap-marker--city {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 /* 原生移动前端即使容器较宽也保持单列；无容器查询的旧内核兜底 */
@@ -19585,7 +20069,28 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-offline-map__nearby-chip,
     .lvct-offline-map__role-chip,
     .lvct-offline-map__person-actions :is(.b3-button, button),
-    .lvct-offline-map__drawer-actions :is(.b3-button, button) {
+    .lvct-offline-map__drawer-actions :is(.b3-button, button),
+    .lvct-offline-map__online-toggle,
+    .lvct-offline-map__online-settings,
+    .lvct-offline-map__online-panel-actions :is(.b3-button, button),
+    .lvct-offline-map__online-alert :is(.b3-button, button) {
+        min-height: 44px;
+    }
+
+    .lvct-offline-map__online-input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .lvct-amap-online__zoom-btn {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .lvct-amap-marker--city {
+        min-width: 44px;
         min-height: 44px;
     }
 }
