@@ -103,6 +103,13 @@
     --lvct-bg-selected: var(--lvct-bg-active);
     --lvct-map-land: #E8EDF6;
     --lvct-map-stroke: #C7D1E2;
+    /* 离线地图叠加角色图层与同城精确点（浅色底对比度均 >= 4.5:1） */
+    --lvct-map-role-work: #3F51B5;
+    --lvct-map-role-home: #8A5612;
+    --lvct-map-role-school: #0B7285;
+    --lvct-map-role-hometown: #2B7A4B;
+    --lvct-map-precise-home: #A24A0A;
+    --lvct-map-precise-work: #1D4ED8;
 
     /* ---------- 3. 语义色：文字三级 ---------- */
     --lvct-text-1: var(--lvct-color-ink-900);
@@ -415,6 +422,12 @@ body[data-theme-mode="dark"] .lvct-popover-portal,
     --lvct-bg-active: #2E3442;
     --lvct-map-land: #242A36;
     --lvct-map-stroke: #3C4558;
+    --lvct-map-role-work: #9BA8F2;
+    --lvct-map-role-home: #E6B35C;
+    --lvct-map-role-school: #6FCBDD;
+    --lvct-map-role-hometown: #6FCF9B;
+    --lvct-map-precise-home: #F0B45F;
+    --lvct-map-precise-work: #8FB4FF;
     --lvct-text-1: #ECEFF4;
     --lvct-text-2: #B9C0CE;
     --lvct-text-3: #939BAD;

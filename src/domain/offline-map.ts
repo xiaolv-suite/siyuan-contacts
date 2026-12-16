@@ -23,6 +23,17 @@ import { extractCityFromAddress } from "./region.ts";
 
 export type { MapAddressRole };
 export type MapPerspective = "smart" | "work" | "home" | "hometown";
+export type MapPrivacyLevel = "city" | "district" | "precise";
+export type PreciseMapRole = "home" | "work";
+
+export const DEFAULT_MAP_PRIVACY_LEVEL: MapPrivacyLevel = "city";
+export const MAP_PRIVACY_LEVELS: readonly { id: MapPrivacyLevel; label: string; hint: string }[] = [
+    { id: "city", label: "城市级（默认）", hint: "只显示城市/省，不显示区县、街道、门牌或精确点位，不渲染同城精确点层" },
+    { id: "district", label: "区县级", hint: "仅对结构化地址显示到区县，不拼街道/原文；仍不渲染精确点层" },
+    { id: "precise", label: "精确点 · 仅本机", hint: "仅本机当前视图启用同城手动选点层；不回显街道门牌、原文或坐标数字" },
+];
+export const MAP_ROLE_ORDER: readonly MapAddressRole[] = ["work", "home", "school", "hometown"];
+export const PRECISE_POINT_ROLES: readonly PreciseMapRole[] = ["home", "work"];
 
 export interface MapProjectionConfig {
     minLng: number;
@@ -71,7 +82,71 @@ export interface PersonRoleLocation {
     y: number;
     isOverseas: boolean;
     sourceText: string;
+    /** 结构化的安全区县名（仅 locations.resident / locations.hometown 的 districtName，不含街道门牌/自由原文） */
+    districtName?: string;
     isStarred?: boolean;
+}
+
+export interface MapRoleOverlayMarker {
+    role: MapAddressRole;
+    city: string;
+    province: string;
+    cityCode: string;
+    lng: number;
+    lat: number;
+    x: number;
+    y: number;
+    isOverseas: boolean;
+    count: number;
+    docIds: string[];
+}
+
+export interface MapRoleOverlayLayer {
+    role: MapAddressRole;
+    label: string;
+    count: number;
+    cityCount: number;
+    markers: MapRoleOverlayMarker[];
+}
+
+export interface OfflineMapRoleOverlays {
+    totalPeople: number;
+    layers: MapRoleOverlayLayer[];
+    byRole: Record<MapAddressRole, MapRoleOverlayLayer>;
+}
+
+export interface MapPersonLocationView {
+    role: MapAddressRole;
+    roleLabel: string;
+    city: string;
+    province: string;
+    district?: string;
+    text: string;
+    isPrimary: boolean;
+}
+
+export interface CityPrecisePointPerson {
+    docId: string;
+    name: string;
+    role: PreciseMapRole;
+}
+
+export interface CityPrecisePointGroup {
+    key: string;
+    lng: number;
+    lat: number;
+    x: number;
+    y: number;
+    roles: PreciseMapRole[];
+    points: CityPrecisePointPerson[];
+    people: CityPrecisePointPerson[];
+    count: number;
+    personCount: number;
+}
+
+export interface MapRegionFocus {
+    city: string;
+    perspective: MapPerspective;
 }
 
 export interface MapPersonAnchor {
@@ -118,6 +193,16 @@ export interface MapTrajectorySegment {
     to: PersonRoleLocation;
 }
 
+export interface MapTrajectoryArc extends MapTrajectorySegment {
+    path: string;
+    /** 完整起终点文案（如「工作·北京 → 居住·深圳」），用于 tooltip/无障碍信息 */
+    label: string;
+    /** 图上短标签（仅角色转移，如「工作→居住」），避免多条弧线文字互相叠压 */
+    shortLabel: string;
+    midX: number;
+    midY: number;
+}
+
 export interface OfflineMapSummary {
     clusters: MapCityCluster[];
     overseasClusters: MapCityCluster[];
@@ -131,6 +216,13 @@ export const ROLE_LABELS: Record<MapAddressRole, string> = {
     home: "居住",
     school: "求学",
     hometown: "籍贯",
+};
+
+export const ROLE_SHORT_LABELS: Record<MapAddressRole, string> = {
+    work: "工",
+    home: "住",
+    school: "学",
+    hometown: "籍",
 };
 
 const WORK_LABEL_RE = /公司|工作|办公|企业|商务|单位|职场|office|work|company/i;
@@ -286,8 +378,10 @@ function makeRoleLocation(
     sourceText: string,
     proj: MapProjectionConfig,
     isStarred = false,
+    districtName?: string,
 ): PersonRoleLocation {
     const pt = projectChinaLngLat(geo.lng, geo.lat, proj);
+    const safeDistrict = districtName?.trim() || undefined;
     return {
         role,
         city: geo.city,
@@ -299,6 +393,7 @@ function makeRoleLocation(
         y: pt.y,
         isOverseas: geo.isOverseas,
         sourceText,
+        ...(safeDistrict ? { districtName: safeDistrict } : {}),
         ...(isStarred ? { isStarred: true } : {}),
     };
 }
@@ -315,6 +410,7 @@ export function extractPersonRoleLocations(
         text: string | undefined,
         isStarred = false,
         precise?: { lng: number; lat: number },
+        districtName?: string,
     ) => {
         if (!text || !text.trim()) return;
         const geo = resolveCityGeo(text, dataset);
@@ -323,7 +419,7 @@ export function extractPersonRoleLocations(
         const existing = byRole.get(role);
         if (!existing || (isStarred && !existing.isStarred)) {
             // 默认只落到城市名，避免把街道门牌写入地图数据层；结构化地址随后用更细的安全展示覆盖。
-            byRole.set(role, makeRoleLocation(role, preciseGeo, geo.city || geo.province, proj, isStarred));
+            byRole.set(role, makeRoleLocation(role, preciseGeo, geo.city || geo.province, proj, isStarred, districtName));
         }
     };
 
@@ -343,7 +439,8 @@ export function extractPersonRoleLocations(
         const resQuery = res.cityCode || res.cityName || res.rawText;
         const resDisplay = safeDisplay(res, "") || res.cityName || res.provinceName || resolveCityGeo(resQuery ?? "", dataset)?.city || "";
         const resPrecise = normalizePreciseCoords(res.lng, res.lat) ?? undefined;
-        put("home", resQuery, manualPrimaryRole === "home", resPrecise);
+        const resDistrict = res.districtName?.trim() || undefined;
+        put("home", resQuery, manualPrimaryRole === "home", resPrecise, resDistrict);
         const homeLoc = byRole.get("home");
         if (homeLoc && resDisplay) {
             homeLoc.sourceText = resDisplay;
@@ -354,7 +451,8 @@ export function extractPersonRoleLocations(
         const htQuery = ht.cityCode || ht.cityName || ht.rawText;
         const htDisplay = safeDisplay(ht, "") || ht.cityName || ht.provinceName || resolveCityGeo(htQuery ?? "", dataset)?.city || "";
         const htPrecise = normalizePreciseCoords(ht.lng, ht.lat) ?? undefined;
-        put("hometown", htQuery, manualPrimaryRole === "hometown", htPrecise);
+        const htDistrict = ht.districtName?.trim() || undefined;
+        put("hometown", htQuery, manualPrimaryRole === "hometown", htPrecise, htDistrict);
         const htLoc = byRole.get("hometown");
         if (htLoc && htDisplay) {
             htLoc.sourceText = htDisplay;
@@ -574,6 +672,180 @@ export function buildOfflineMapClusters(
     };
 }
 
+function createRoleOverlayLayer(role: MapAddressRole, markers: MapRoleOverlayMarker[]): MapRoleOverlayLayer {
+    const sorted = [...markers].sort((a, b) => b.count - a.count || a.city.localeCompare(b.city, "zh-CN"));
+    const docIds = new Set<string>();
+    for (const marker of sorted) {
+        for (const docId of marker.docIds) docIds.add(docId);
+    }
+    return {
+        role,
+        label: ROLE_LABELS[role],
+        count: docIds.size,
+        cityCount: sorted.length,
+        markers: sorted,
+    };
+}
+
+/** 空叠加图层结构（默认全关时使用，保持统计与口径不变） */
+export function emptyOfflineMapRoleOverlays(): OfflineMapRoleOverlays {
+    const layers = MAP_ROLE_ORDER.map((role) => createRoleOverlayLayer(role, []));
+    const byRole = Object.fromEntries(layers.map((layer) => [layer.role, layer])) as Record<MapAddressRole, MapRoleOverlayLayer>;
+    return { totalPeople: 0, layers, byRole };
+}
+
+/**
+ * 构建可叠加的角色图层（工作 / 居住 / 求学 / 籍贯）：
+ * - 仅作为叠加层，绝不改变主气泡人数与「1 人 = 1 主锚点」统计；
+ * - 与主气泡使用同一筛选范围（排除本人、分组、60 天+待重联）；
+ * - 同一人同一角色只计 1 次；每城每角色按 personDocId 去重计数；
+ * - 覆盖主锚点在其它视角城市、但该角色有位置的人。
+ */
+export function buildOfflineMapRoleOverlays(
+    people: readonly ContactSummary[],
+    dataset: OfflineMapDataset,
+    options: BuildMapClustersOptions = {},
+): OfflineMapRoleOverlays {
+    const groupFilter = (options.groupFilter ?? "").trim();
+    const overdueOnly = Boolean(options.overdueOnly);
+    const daysMap = options.lastDaysAgoByDocId;
+    const markersByRole = new Map<MapAddressRole, Map<string, {
+        role: MapAddressRole;
+        city: string;
+        province: string;
+        cityCode: string;
+        lng: number;
+        lat: number;
+        x: number;
+        y: number;
+        isOverseas: boolean;
+        docIds: Set<string>;
+    }>>();
+    for (const role of MAP_ROLE_ORDER) markersByRole.set(role, new Map());
+
+    let scopedTotal = 0;
+    for (const person of people) {
+        if (person.isSelf) continue;
+        if (groupFilter && person.group !== groupFilter) continue;
+        const daysAgo = daysMap?.get(person.docId);
+        if (overdueOnly && (daysAgo === undefined || daysAgo < 60)) continue;
+        scopedTotal += 1;
+
+        const seenRoles = new Set<MapAddressRole>();
+        for (const loc of extractPersonRoleLocations(person, dataset)) {
+            if (seenRoles.has(loc.role)) continue;
+            seenRoles.add(loc.role);
+            const roleMarkers = markersByRole.get(loc.role);
+            if (!roleMarkers) continue;
+            const cityKey = loc.cityCode || loc.city;
+            let marker = roleMarkers.get(cityKey);
+            if (!marker) {
+                marker = {
+                    role: loc.role,
+                    city: loc.city,
+                    province: loc.province,
+                    cityCode: loc.cityCode,
+                    lng: loc.lng,
+                    lat: loc.lat,
+                    x: loc.x,
+                    y: loc.y,
+                    isOverseas: loc.isOverseas,
+                    docIds: new Set<string>(),
+                };
+                roleMarkers.set(cityKey, marker);
+            }
+            marker.docIds.add(person.docId);
+        }
+    }
+
+    const layers = MAP_ROLE_ORDER.map((role) => {
+        const roleMarkers = markersByRole.get(role)!;
+        const markers: MapRoleOverlayMarker[] = [...roleMarkers.values()].map((marker) => ({
+            ...marker,
+            count: marker.docIds.size,
+            docIds: [...marker.docIds],
+        }));
+        return createRoleOverlayLayer(role, markers);
+    });
+    const byRole = Object.fromEntries(layers.map((layer) => [layer.role, layer])) as Record<MapAddressRole, MapRoleOverlayLayer>;
+    return { totalPeople: scopedTotal, layers, byRole };
+}
+
+export function normalizeMapPrivacyLevel(value: unknown): MapPrivacyLevel {
+    return value === "district" || value === "precise" ? value : DEFAULT_MAP_PRIVACY_LEVEL;
+}
+
+export function normalizeMapPerspective(value: unknown): MapPerspective {
+    return value === "work" || value === "home" || value === "hometown" || value === "smart" ? value : "smart";
+}
+
+/**
+ * 按隐私级别格式化安全地址文本：
+ * - city（默认）：只输出城市/省（及海外国家），绝不输出区县、街道门牌、坐标；
+ * - district / precise：仅当结构化角色地址带安全 districtName 时追加区县，不读取原文/坐标。
+ */
+export function formatMapRoleLocationText(
+    location: Pick<PersonRoleLocation, "province" | "city" | "districtName"> & { isOverseas?: boolean },
+    privacyLevel: MapPrivacyLevel = DEFAULT_MAP_PRIVACY_LEVEL,
+): string {
+    const level = normalizeMapPrivacyLevel(privacyLevel);
+    const province = String(location.province ?? "").trim();
+    const city = String(location.city ?? "").trim();
+    const district = level === "city" ? "" : String(location.districtName ?? "").trim();
+    const parts: string[] = [];
+    if (province && province !== city) parts.push(province);
+    if (city) parts.push(city);
+    if (district && district !== city && district !== province) parts.push(district);
+    return parts.join(" · ");
+}
+
+/** 投影某人的全部角色地址（按 work/home/school/hometown 排序，同角色去重；只含安全字段） */
+export function buildMapPersonLocationViews(
+    anchor: MapPersonAnchor | null | undefined,
+    privacyLevel: MapPrivacyLevel = DEFAULT_MAP_PRIVACY_LEVEL,
+): MapPersonLocationView[] {
+    if (!anchor) return [];
+    const level = normalizeMapPrivacyLevel(privacyLevel);
+    const seenRoles = new Set<MapAddressRole>();
+    const ordered = [...anchor.allLocations].sort(
+        (a, b) => MAP_ROLE_ORDER.indexOf(a.role) - MAP_ROLE_ORDER.indexOf(b.role),
+    );
+    const views: MapPersonLocationView[] = [];
+    for (const loc of ordered) {
+        if (seenRoles.has(loc.role)) continue;
+        seenRoles.add(loc.role);
+        const district = level !== "city" ? String(loc.districtName ?? "").trim() || undefined : undefined;
+        const primaryCityKey = anchor.primary.cityCode || anchor.primary.city;
+        const locCityKey = loc.cityCode || loc.city;
+        views.push({
+            role: loc.role,
+            roleLabel: ROLE_LABELS[loc.role] ?? loc.role,
+            city: String(loc.city ?? "").trim(),
+            province: String(loc.province ?? "").trim(),
+            ...(district ? { district } : {}),
+            text: formatMapRoleLocationText(loc, level),
+            isPrimary: loc.role === anchor.primary.role && locCityKey === primaryCityKey,
+        });
+    }
+    return views;
+}
+
+/** 多址联系人连线文案：同城多址不画跨城连线；跨城按角色顺序连接，不改变主气泡人数 */
+export function formatPersonMultiLocationNote(anchor: MapPersonAnchor | null | undefined): string {
+    if (!anchor || anchor.allLocations.length < 2) return "";
+    const cityKeys = new Set(anchor.allLocations.map((loc) => loc.cityCode || loc.city));
+    if (cityKeys.size <= 1) {
+        const roles = MAP_ROLE_ORDER
+            .filter((role) => anchor.allLocations.some((loc) => loc.role === role))
+            .map((role) => ROLE_LABELS[role])
+            .join("、");
+        return `同城多址（${roles || "多角色"}）：不画跨城连线，已在下方列清各角色地址。`;
+    }
+    const segments = buildPersonTrajectory(anchor);
+    if (segments.length === 0) return "多址联系人：当前没有可连接的国内跨城线段（海外地址不绘制）。";
+    return `跨城多址：按 工作→居住→求学→籍贯 连接不同城市（共 ${segments.length} 段），不改变主气泡人数。`;
+}
+
 /** 选中多址联系人时计算跨城虚线轨迹段（工作地 ↔ 居住地 ↔ 求学地 ↔ 籍贯） */
 export function buildPersonTrajectory(anchor: MapPersonAnchor | null | undefined): MapTrajectorySegment[] {
     if (!anchor || anchor.allLocations.length < 2) return [];
@@ -595,6 +867,232 @@ export function buildPersonTrajectory(anchor: MapPersonAnchor | null | undefined
         segments.push({ from: distinct[i], to: distinct[i + 1] });
     }
     return segments;
+}
+
+/** 计算两点间弧形连线 SVG 路径与标签锚点（纯函数，保护 NaN/重合点） */
+export function buildTrajectoryArcGeometry(
+    from: Pick<PersonRoleLocation, "x" | "y">,
+    to: Pick<PersonRoleLocation, "x" | "y">,
+): { path: string; midX: number; midY: number } {
+    const round1 = (value: number) => Math.round(value * 10) / 10;
+    const x1 = Number.isFinite(from.x) ? from.x : 0;
+    const y1 = Number.isFinite(from.y) ? from.y : 0;
+    const x2 = Number.isFinite(to.x) ? to.x : 0;
+    const y2 = Number.isFinite(to.y) ? to.y : 0;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.001) {
+        return { path: `M ${round1(x1)} ${round1(y1)}`, midX: round1(x1), midY: round1(y1) };
+    }
+    const curve = Math.min(58, Math.max(22, dist * 0.16));
+    let nx = -dy / dist;
+    let ny = dx / dist;
+    // 优先向画布上方弯曲，避免弧线压住城市气泡与下方标签。
+    if (ny > 0) {
+        nx = -nx;
+        ny = -ny;
+    }
+    const cx = (x1 + x2) / 2 + nx * curve;
+    const cy = (y1 + y2) / 2 + ny * curve;
+    const midX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+    const midY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+    return {
+        path: `M ${round1(x1)} ${round1(y1)} Q ${round1(cx)} ${round1(cy)} ${round1(x2)} ${round1(y2)}`,
+        midX: round1(midX),
+        midY: round1(midY),
+    };
+}
+
+/** 多址联系人角色间弧形连线（复用 buildPersonTrajectory 的跨城去重语义，不改变计数） */
+export function buildPersonTrajectoryArcs(anchor: MapPersonAnchor | null | undefined): MapTrajectoryArc[] {
+    return buildPersonTrajectory(anchor).map((segment) => {
+        const geometry = buildTrajectoryArcGeometry(segment.from, segment.to);
+        return {
+            ...segment,
+            ...geometry,
+            label: `${ROLE_LABELS[segment.from.role]}·${segment.from.city} → ${ROLE_LABELS[segment.to.role]}·${segment.to.city}`,
+            shortLabel: `${ROLE_LABELS[segment.from.role]}→${ROLE_LABELS[segment.to.role]}`,
+        };
+    });
+}
+
+/** 名册区域筛选 → 地图聚焦：地区/常住模式用智能视角，籍贯模式切到籍贯视角 */
+export function resolveMapRegionFocus(
+    region: string | null | undefined,
+    regionMode: "resident" | "hometown" | null | undefined,
+): MapRegionFocus {
+    const raw = String(region ?? "").trim();
+    const city = raw === "未知" || raw === "未填写" ? "" : raw;
+    return { city, perspective: regionMode === "hometown" ? "hometown" : "smart" };
+}
+
+/** 在图集群中查找聚焦城市（支持城市名、带“市”后缀、城市码；优先精确匹配） */
+export function findMapClusterByCity<T extends Pick<MapCityCluster, "city" | "cityCode">>(
+    clusters: readonly T[],
+    requestedCity: string,
+): T | null {
+    const query = String(requestedCity ?? "").trim();
+    if (!query) return null;
+    const byCode = clusters.find((cluster) => cluster.cityCode === query);
+    if (byCode) return byCode;
+    const exact = clusters.find(
+        (cluster) => cluster.city === query || `${cluster.city}市` === query || cluster.city === `${query}市`,
+    );
+    if (exact) return exact;
+    const normalized = normalizeChinaCityName(query);
+    if (normalized) {
+        const byNormalized = clusters.find((cluster) => (normalizeChinaCityName(cluster.city) || cluster.city) === normalized);
+        if (byNormalized) return byNormalized;
+    }
+    return clusters.find((cluster) => cluster.city.includes(query) || query.includes(cluster.city)) ?? null;
+}
+
+function resolveStructuredLocationCity(
+    location: ContactLocation,
+    dataset: OfflineMapDataset,
+): ResolvedCityGeo | null {
+    const cityCode = location.cityCode?.trim();
+    if (cityCode) {
+        const byCode = resolveCityGeo(cityCode, dataset);
+        if (byCode) return byCode;
+    }
+    const cityName = location.cityName?.trim();
+    if (cityName) {
+        const byName = resolveCityGeo(cityName, dataset);
+        if (byName) return byName;
+    }
+    // 结构无城市字段时，才允许从地址文本解析城市；仍不读取/不输出街道门牌。
+    if (!cityCode && !cityName) {
+        const rawText = location.rawText?.trim();
+        if (rawText) {
+            const parsed = resolveCityGeo(rawText, dataset);
+            if (parsed) return parsed;
+            const fromAddr = extractCityFromAddress(rawText);
+            if (fromAddr?.city) return resolveCityGeo(fromAddr.city, dataset);
+        }
+    }
+    return null;
+}
+
+/**
+ * 同城精确点层（仅手动已有 GCJ-02 坐标，零自动解析、零网络）：
+ * - 仅提取当前筛选范围内、属于选中城市的 home / work 手动选点；
+ * - home：locations.resident 的有效 lng/lat，且结构化城市/城市码（缺城市时地址解析）匹配选中城市；
+ * - work：address 渠道中 WORK_LABEL_RE 语义匹配的工作/公司 label 且有有效 lng/lat，渠道城市匹配选中城市；
+ * - 同城按坐标 6 位小数聚合，同人同角色同址去重；无坐标者忽略，绝不把城市中心当精确点；
+ * - x/y 为相对城市中心的本地小图示意坐标（240x160 画布内），不含街道门牌底图。
+ */
+export function buildCityPrecisePoints(
+    people: readonly ContactSummary[],
+    dataset: OfflineMapDataset,
+    options: BuildMapClustersOptions & { city: string },
+): CityPrecisePointGroup[] {
+    const selectedCity = options.city?.trim();
+    if (!selectedCity) return [];
+    const target = resolveCityGeo(selectedCity, dataset);
+    if (!target) return [];
+
+    const groupFilter = (options.groupFilter ?? "").trim();
+    const overdueOnly = Boolean(options.overdueOnly);
+    const daysMap = options.lastDaysAgoByDocId;
+    const sameCity = (candidate: ResolvedCityGeo | null | undefined): boolean => {
+        if (!candidate) return false;
+        if (candidate.cityCode && target.cityCode && candidate.cityCode === target.cityCode) return true;
+        const a = normalizeChinaCityName(candidate.city);
+        const b = normalizeChinaCityName(target.city);
+        return Boolean(a && b && a === b);
+    };
+
+    const buckets = new Map<string, {
+        lng: number;
+        lat: number;
+        people: CityPrecisePointPerson[];
+        seen: Set<string>;
+    }>();
+    const addPoint = (lng: number, lat: number, person: ContactSummary, role: PreciseMapRole) => {
+        const docId = String(person.docId ?? "").trim();
+        if (!docId) return;
+        const key = `${target.cityCode}:${lng.toFixed(6)},${lat.toFixed(6)}`;
+        let bucket = buckets.get(key);
+        if (!bucket) {
+            bucket = { lng, lat, people: [], seen: new Set<string>() };
+            buckets.set(key, bucket);
+        }
+        const dedupeKey = `${docId}:${role}`;
+        if (bucket.seen.has(dedupeKey)) return;
+        bucket.seen.add(dedupeKey);
+        bucket.people.push({ docId, name: String(person.name ?? "").trim(), role });
+    };
+
+    for (const person of people) {
+        if (!person || person.isSelf) continue;
+        if (groupFilter && person.group !== groupFilter) continue;
+        const daysAgo = daysMap?.get(person.docId);
+        if (overdueOnly && (daysAgo === undefined || daysAgo < 60)) continue;
+
+        const resident = person.locations?.resident;
+        if (resident) {
+            const coords = normalizePreciseCoords(resident.lng, resident.lat);
+            if (coords) {
+                const cityGeo = resolveStructuredLocationCity(resident, dataset);
+                if (sameCity(cityGeo)) addPoint(coords.lng, coords.lat, person, "home");
+            }
+        }
+
+        if (Array.isArray(person.channels)) {
+            for (const channel of person.channels) {
+                if (channel.type !== "address" || !channel.value?.trim()) continue;
+                const label = channel.label || "";
+                if (HOMETOWN_LABEL_RE.test(label) || HOMETOWN_LABEL_RE.test(channel.value)) continue;
+                if (!WORK_LABEL_RE.test(label)) continue;
+                const coords = normalizePreciseCoords(channel.lng, channel.lat);
+                if (!coords) continue;
+                const cityGeo = resolveCityGeo(channel.value, dataset);
+                if (sameCity(cityGeo)) addPoint(coords.lng, coords.lat, person, "work");
+            }
+        }
+    }
+
+    if (buckets.size === 0) return [];
+    const width = 240;
+    const height = 160;
+    const pad = 20;
+    let maxDx = 0;
+    let maxDy = 0;
+    for (const bucket of buckets.values()) {
+        maxDx = Math.max(maxDx, Math.abs(bucket.lng - target.lng));
+        maxDy = Math.max(maxDy, Math.abs(bucket.lat - target.lat));
+    }
+    // 最小跨度避免同点/贴近城市中心时放大噪声；两侧独立归一保证点位落在小图内。
+    const spanDx = Math.max(maxDx, 0.06);
+    const spanDy = Math.max(maxDy, 0.05);
+    const round1 = (value: number) => Math.round(value * 10) / 10;
+    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+    const groups: CityPrecisePointGroup[] = [];
+    for (const [key, bucket] of buckets.entries()) {
+        const dx = bucket.lng - target.lng;
+        const dy = bucket.lat - target.lat;
+        const x = round1(clamp(width / 2 + (dx / spanDx) * (width / 2 - pad), pad, width - pad));
+        const y = round1(clamp(height / 2 - (dy / spanDy) * (height / 2 - pad), pad, height - pad));
+        const people = bucket.people;
+        const roles = PRECISE_POINT_ROLES.filter((role) => people.some((point) => point.role === role));
+        const personCount = new Set(people.map((point) => point.docId)).size;
+        groups.push({
+            key,
+            lng: bucket.lng,
+            lat: bucket.lat,
+            x,
+            y,
+            roles,
+            points: people,
+            people,
+            count: people.length,
+            personCount,
+        });
+    }
+    return groups.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
 /**

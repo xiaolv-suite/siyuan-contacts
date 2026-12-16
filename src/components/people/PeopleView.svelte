@@ -863,6 +863,9 @@
 
     const searchSplit = $derived(splitContactSearchResults(people, searchText, groupFilter));
     const relatedOnlyNeighbors = $derived(searchSplit.relatedOnly);
+    // 名册区域筛选 → 地图聚焦闭环：常住/地区模式聚焦该城并回到智能视角；籍贯模式聚焦该城并切到籍贯视角。
+    const mapFocusCity = $derived(extraFilter.region?.trim() ?? "");
+    const mapFocusPerspective = $derived<"smart" | "hometown">(extraFilter.regionMode === "hometown" ? "hometown" : "smart");
     const filtered = $derived.by(() => {
         const focus = new Set(focusIds);
         const isOrgFocus = focusLabel.startsWith("组织 · ");
@@ -3101,6 +3104,8 @@
             {lastDaysAgoByDocId}
             notebookId={settings.notebookId}
             {settings}
+            initialCity={mapFocusCity}
+            initialPerspective={mapFocusPerspective}
             {isMobile}
             {onSaveLocations}
             {onLoadChannels}

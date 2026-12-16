@@ -7,19 +7,33 @@
     import type { ContactSummary } from "../../domain/person";
     import {
         buildAmapNavigationUri,
+        buildCityPrecisePoints,
+        buildMapPersonLocationViews,
         buildOfflineMapClusters,
+        buildOfflineMapRoleOverlays,
         buildPersonTrajectory,
+        buildPersonTrajectoryArcs,
         addressChannelPatternForRole,
-        nonHomeAddressChannelPattern,
+        DEFAULT_MAP_PRIVACY_LEVEL,
+        emptyOfflineMapRoleOverlays,
+        findMapClusterByCity,
+        formatMapRoleLocationText,
+        formatPersonMultiLocationNote,
+        MAP_PRIVACY_LEVELS,
+        MAP_ROLE_ORDER,
         NAV_ROLE_CHANNEL_LABEL,
+        nonHomeAddressChannelPattern,
+        normalizeMapPerspective,
         provincePolygonPath,
         resolvePersonNavigationTarget,
         ROLE_LABELS,
+        ROLE_SHORT_LABELS,
         toggleMapPrimaryRole,
         type MapAddressRole,
         type MapCityCluster,
         type MapPersonAnchor,
         type MapPerspective,
+        type MapPrivacyLevel,
         type OfflineMapDataset,
     } from "../../domain/offline-map";
     import { buildAmapAddressUri } from "../../domain/amap-uri";
@@ -59,6 +73,7 @@
         notebookId = "",
         settings = null,
         initialCity = "",
+        initialPerspective = "smart",
         isMobile = false,
         onOpenDetail,
         onOpenDoc,
@@ -76,6 +91,7 @@
         notebookId?: string;
         settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
+        initialPerspective?: MapPerspective;
         isMobile?: boolean;
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
@@ -96,12 +112,31 @@
     let loadError = $state("");
     let dataset = $state<OfflineMapDataset | null>(null);
 
-    let perspective = $state<MapPerspective>("smart");
+    let perspective = $state<MapPerspective>(untrack(() => normalizeMapPerspective(initialPerspective)));
     let groupFilter = $state("");
     let overdueOnly = $state(false);
+    // 隐私显示级别仅是本机当前视图 UI 状态：不写入联系人数据、不持久化、不进导出/备份/云同步。
+    let privacyLevel = $state<MapPrivacyLevel>(DEFAULT_MAP_PRIVACY_LEVEL);
+    // 叠加角色图层：默认全关，开启后只叠加显示，不改变主气泡人数与 1 人 1 锚点统计。
+    let activeRoleLayers = $state<Record<MapAddressRole, boolean>>({
+        work: false,
+        home: false,
+        school: false,
+        hometown: false,
+    });
     let selectedCityCode = $state("");
     let selectedCityName = $state(untrack(() => initialCity.trim()));
     let selectedPersonDocId = $state("");
+    let appliedInitialCity = "";
+    let appliedInitialPerspective = untrack(() => normalizeMapPerspective(initialPerspective));
+
+    $effect(() => {
+        const next = normalizeMapPerspective(initialPerspective);
+        if (next === appliedInitialPerspective) return;
+        appliedInitialPerspective = next;
+        perspective = next;
+        selectedPersonDocId = "";
+    });
 
     // 平移与缩放状态
     let zoom = $state(1);
@@ -203,6 +238,13 @@
         if (copyTimer) clearTimeout(copyTimer);
     });
 
+    const PERSPECTIVE_INFO: Record<MapPerspective, { label: string; hint: string }> = {
+        smart: { label: "智能主位置", hint: "1 人 = 1 主锚点，不重复计人；智能视角职场优先公司、亲友优先住址" },
+        work: { label: "工作与组织", hint: "1 人 = 1 主锚点，不重复计人；按工作单位/公司所在地定位" },
+        home: { label: "家庭与常住", hint: "1 人 = 1 主锚点，不重复计人；按家庭住址/常住地定位" },
+        hometown: { label: "籍贯与老家", hint: "1 人 = 1 主锚点，不重复计人；按籍贯故乡定位" },
+    };
+
     const derivedGroups = $derived.by(() => {
         if (groups.length > 0) return groups;
         return [...new Set(contacts.map((c) => c.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -221,9 +263,41 @@
     });
 
     const allClusters = $derived([...summary.clusters, ...summary.overseasClusters]);
+    const activePerspective = $derived({ id: perspective, ...PERSPECTIVE_INFO[perspective] });
 
-    // 选中城市自动落位（优先匹配传入 initialCity，其次选中人数最多城市）
+    const roleOverlays = $derived.by(() => {
+        if (!dataset) return emptyOfflineMapRoleOverlays();
+        return buildOfflineMapRoleOverlays(contacts, dataset, {
+            groupFilter,
+            overdueOnly,
+            lastDaysAgoByDocId,
+        });
+    });
+    const enabledRoleLayers = $derived(
+        MAP_ROLE_ORDER.filter((role) => activeRoleLayers[role]).map((role) => roleOverlays.byRole[role]),
+    );
+    const hasEnabledRoleLayers = $derived(enabledRoleLayers.length > 0);
+    const allEnabledLayersEmpty = $derived(hasEnabledRoleLayers && enabledRoleLayers.every((layer) => layer.count === 0));
+
+    // 选中城市自动落位：传入 initialCity 变化/首次数据就绪时聚焦该城，其次保留当前选中或选人数最多城市
     $effect(() => {
+        if (!dataset) return;
+        const requested = initialCity.trim();
+        if (requested && requested !== appliedInitialCity) {
+            const hit = findMapClusterByCity(allClusters, requested);
+            if (hit) {
+                appliedInitialCity = requested;
+                selectedCityCode = hit.cityCode;
+                selectedCityName = hit.city;
+                showUnlocated = false;
+                selectedPersonDocId = "";
+                lastTripDocId = "";
+                lastCityDocId = "";
+                return;
+            }
+            // 数据已就绪但该城在当前视角下没有主气泡：记录已处理，避免后续筛选变化时突然跳城
+            appliedInitialCity = requested;
+        }
         if (allClusters.length === 0) {
             selectedCityCode = "";
             return;
@@ -232,9 +306,7 @@
             return;
         }
         if (selectedCityName) {
-            const hit = allClusters.find(
-                (c) => c.city === selectedCityName || `${c.city}市` === selectedCityName || selectedCityName.includes(c.city),
-            );
+            const hit = findMapClusterByCity(allClusters, selectedCityName);
             if (hit) {
                 selectedCityCode = hit.cityCode;
                 return;
@@ -256,7 +328,24 @@
             : null,
     );
 
-    const trajectorySegments = $derived(buildPersonTrajectory(activeAnchor));
+    const trajectoryArcs = $derived(buildPersonTrajectoryArcs(activeAnchor));
+
+    const preciseGroups = $derived.by(() => {
+        if (privacyLevel !== "precise" || !dataset || !activeCluster) return [];
+        return buildCityPrecisePoints(contacts, dataset, {
+            city: activeCluster.city,
+            groupFilter,
+            overdueOnly,
+            lastDaysAgoByDocId,
+        });
+    });
+    const preciseTotalPoints = $derived(preciseGroups.reduce((sum, group) => sum + group.count, 0));
+    const preciseHomePoints = $derived(
+        preciseGroups.reduce((sum, group) => sum + group.people.filter((point) => point.role === "home").length, 0),
+    );
+    const preciseWorkPoints = $derived(
+        preciseGroups.reduce((sum, group) => sum + group.people.filter((point) => point.role === "work").length, 0),
+    );
 
     const nearbyClusterCities = $derived.by(() => {
         if (!activeCluster || activeCluster.isOverseas) return [];
@@ -637,12 +726,9 @@
         openExternalUri(buildAmapNavigationUri(city, lng, lat));
     }
 
-    const PERSPECTIVES: readonly { id: MapPerspective; label: string; hint: string }[] = [
-        { id: "smart", label: "智能主位置", hint: "1人=1主锚点（职场优先公司/亲友优先住址）" },
-        { id: "work", label: "工作与组织", hint: "按工作单位/公司所在地分布" },
-        { id: "home", label: "家庭与常住", hint: "按家庭住址/常住地分布" },
-        { id: "hometown", label: "籍贯与老家", hint: "按籍贯故乡分布" },
-    ];
+    const PERSPECTIVES: readonly { id: MapPerspective; label: string; hint: string }[] = (
+        ["smart", "work", "home", "hometown"] as const
+    ).map((id) => ({ id, ...PERSPECTIVE_INFO[id] }));
 </script>
 
 <div class="lvct-offline-map" class:lvct-offline-map--mobile={isMobile}>
@@ -683,6 +769,7 @@
             </select>
             <span class="lvct-offline-map__stats-text">
                 已定位 {summary.locatedCount}/{summary.totalPeople} 人 · {allClusters.length} 城
+                <span class="lvct-offline-map__stats-scope">口径：1 人 = 1 主锚点，不重复计人</span>
                 {#if summary.unlocatedPeople.length > 0}
                     <button
                         type="button"
@@ -693,6 +780,76 @@
             </span>
         </div>
     </div>
+
+    <!-- 视角说明 + 显示级别（仅本机 UI 状态） -->
+    <div class="lvct-offline-map__meta">
+        <p class="lvct-offline-map__perspective-hint">
+            <strong>{activePerspective.label}</strong>：{activePerspective.hint}
+        </p>
+        <div class="lvct-offline-map__privacy" role="group" aria-label="地图地址显示级别（单选）">
+            <span class="lvct-offline-map__control-label">显示级别</span>
+            {#each MAP_PRIVACY_LEVELS as level (level.id)}
+                <button
+                    type="button"
+                    class="lvct-offline-map__privacy-btn"
+                    class:is-active={privacyLevel === level.id}
+                    aria-pressed={privacyLevel === level.id}
+                    title={level.hint}
+                    onclick={() => (privacyLevel = level.id)}
+                >{level.label}</button>
+            {/each}
+        </div>
+        <p class="lvct-offline-map__privacy-note">
+            默认城市级；精确点仅本机选中城市显示（仅本机当前视图状态，不写入联系人数据、不持久化、不进导出/备份/云同步）。
+        </p>
+    </div>
+
+    <!-- 可叠加角色图层 + 图例（默认全关） -->
+    <div class="lvct-offline-map__layers">
+        <span class="lvct-offline-map__control-label">叠加图层</span>
+        <div class="lvct-offline-map__layer-chips" role="group" aria-label="叠加角色图层（可多选）">
+            {#each MAP_ROLE_ORDER as role (role)}
+                {@const layer = roleOverlays.byRole[role]}
+                <button
+                    type="button"
+                    class="lvct-offline-map__layer-chip"
+                    class:is-active={activeRoleLayers[role]}
+                    data-role={role}
+                    aria-pressed={activeRoleLayers[role]}
+                    title={`${ROLE_LABELS[role]}叠加图层：当前筛选下 ${layer.count} 人、${layer.cityCount} 城；默认关闭，不改变主气泡人数`}
+                    onclick={() => (activeRoleLayers = { ...activeRoleLayers, [role]: !activeRoleLayers[role] })}
+                >
+                    <i class="lvct-map-role-swatch" data-role={role} aria-hidden="true"></i>
+                    <span>{ROLE_LABELS[role]}</span>
+                    <span class="lvct-offline-map__layer-count">{layer.count} 人</span>
+                </button>
+            {/each}
+        </div>
+        <p class="lvct-offline-map__layers-note">
+            默认全关；开启后按当前筛选每城每角色去重人数叠加显示，不改变主气泡人数与「1 人 = 1 主锚点」统计。
+        </p>
+        {#if allEnabledLayersEmpty}
+            <p class="lvct-offline-map__layers-empty" role="status">
+                已开启的叠加图层在当前筛选下暂无可用城市位置；主气泡与统计不受影响。
+            </p>
+        {/if}
+    </div>
+
+    {#if hasEnabledRoleLayers}
+        <div class="lvct-offline-map__legend" role="group" aria-label="叠加角色图层图例">
+            <span class="lvct-offline-map__control-label">叠加图例</span>
+            {#each enabledRoleLayers as layer (layer.role)}
+                <span class="lvct-offline-map__legend-item">
+                    <i class="lvct-map-role-swatch" data-role={layer.role} aria-hidden="true"></i>
+                    {layer.label} · {layer.count} 人 / {layer.cityCount} 城
+                </span>
+            {/each}
+        </div>
+    {:else}
+        <p class="lvct-offline-map__legend-empty">
+            叠加图例：开启上方角色图层后按颜色显示各城去重人数；默认关闭，不改变主气泡。
+        </p>
+    {/if}
 
     <div class="lvct-offline-map__body">
         <!-- 左侧：离线中国矢量地图画布 -->
@@ -754,21 +911,39 @@
                                 <text x="42" y="89" text-anchor="middle" fill="var(--lvct-text-3)" font-size="8.5">南海诸岛</text>
                             </g>
 
-                            <!-- 跨城轨迹虚线（选中多址联系人时按需绘制，不改变城市人数） -->
-                            {#if trajectorySegments.length > 0}
-                                <g class="lvct-map-trajectory">
-                                    {#each trajectorySegments as seg, idx (idx)}
-                                        <line
-                                            x1={seg.from.x}
-                                            y1={seg.from.y}
-                                            x2={seg.to.x}
-                                            y2={seg.to.y}
+                            <!-- 多址角色间弧形连线（选中联系人时按需绘制；pointer-events:none 不拦截气泡点击、不改变城市人数） -->
+                            {#if trajectoryArcs.length > 0}
+                                <g class="lvct-map-trajectory" pointer-events="none">
+                                    {#each trajectoryArcs as arc, idx (idx)}
+                                        {@const arcLabelY = arc.midY + (idx - (trajectoryArcs.length - 1) / 2) * (16 / Math.pow(zoom, 0.45))}
+                                        <path
+                                            class="lvct-map-trajectory__line"
+                                            d={arc.path}
                                             stroke="var(--lvct-accent)"
-                                            stroke-width={2 / zoom}
-                                            stroke-dasharray={`${5 / zoom} ${4 / zoom}`}
+                                            stroke-width={2.2 / zoom}
+                                            stroke-dasharray={`${6 / zoom} ${4 / zoom}`}
+                                            stroke-linecap="round"
                                             fill="none"
-                                            opacity="0.88"
-                                        />
+                                            opacity="0.9"
+                                        >
+                                            <title>{arc.label}</title>
+                                        </path>
+                                        <text
+                                            class="lvct-map-trajectory__arc-label"
+                                            x={arc.midX}
+                                            y={arcLabelY}
+                                            text-anchor="middle"
+                                            fill="var(--lvct-accent)"
+                                            font-size={10.5 / Math.pow(zoom, 0.45)}
+                                            font-weight="650"
+                                            paint-order="stroke"
+                                            stroke="var(--lvct-bg-surface)"
+                                            stroke-width={3.5 / Math.pow(zoom, 0.45)}
+                                            stroke-linejoin="round"
+                                        >
+                                            <title>{arc.label}</title>
+                                            {arc.shortLabel}
+                                        </text>
                                     {/each}
                                     {#if activeAnchor}
                                         {#each activeAnchor.allLocations.filter((l) => !l.isOverseas) as loc (loc.role + loc.cityCode)}
@@ -780,20 +955,56 @@
                                                     y={tagOffsetY}
                                                     text-anchor="middle"
                                                     fill="var(--lvct-accent)"
-                                                    font-size={9.5 / Math.pow(zoom, 0.45)}
+                                                    font-size={10 / Math.pow(zoom, 0.45)}
                                                     font-weight="650"
                                                     paint-order="stroke"
                                                     stroke="var(--lvct-bg-surface)"
                                                     stroke-width={3.5 / Math.pow(zoom, 0.45)}
                                                     stroke-linejoin="round"
                                                 >
-                                                    {ROLE_LABELS[loc.role]}·{loc.city}
+                                                    {ROLE_LABELS[loc.role]}·{formatMapRoleLocationText(loc, privacyLevel)}
                                                 </text>
                                             </g>
                                         {/each}
                                     {/if}
                                 </g>
                             {/if}
+
+                            <!-- 可叠加角色图层（默认关闭；pointer-events:none 不拦截气泡点击、不改变主气泡计数） -->
+                            <g class="lvct-map-role-layers" pointer-events="none" aria-hidden="true">
+                                {#each MAP_ROLE_ORDER as role, roleIndex (role)}
+                                    {#if activeRoleLayers[role]}
+                                        {#each roleOverlays.byRole[role].markers.filter((marker) => !marker.isOverseas) as marker (role + ":" + marker.cityCode)}
+                                            {@const markerScale = Math.pow(zoom, 0.45)}
+                                            {@const markerX = marker.x + (roleIndex % 2 === 0 ? -19 : 19) / markerScale}
+                                            {@const markerY = marker.y + (-22 - Math.floor(roleIndex / 2) * 22) / markerScale}
+                                            <g
+                                                class="lvct-map-role-marker"
+                                                data-role={role}
+                                                transform={`translate(${markerX}, ${markerY})`}
+                                            >
+                                                <rect
+                                                    class="lvct-map-role-marker__bg"
+                                                    x={-19 / markerScale}
+                                                    y={-10 / markerScale}
+                                                    width={38 / markerScale}
+                                                    height={20 / markerScale}
+                                                    rx={10 / markerScale}
+                                                    stroke-width={1.4 / markerScale}
+                                                />
+                                                <text
+                                                    class="lvct-map-role-marker__text"
+                                                    y={4.3 / markerScale}
+                                                    text-anchor="middle"
+                                                    font-size={12.5 / markerScale}
+                                                    font-weight="700"
+                                                >{ROLE_SHORT_LABELS[role]}{marker.count}</text>
+                                                <title>{ROLE_LABELS[role]}叠加图层 · {marker.city} · {marker.count} 人（不改变主气泡人数）</title>
+                                            </g>
+                                        {/each}
+                                    {/if}
+                                {/each}
+                            </g>
 
                             <!-- 城市聚合气泡 -->
                             <g class="lvct-map-bubbles">
@@ -856,7 +1067,7 @@
 
                     <div class="lvct-map-hint">
                         <span>底图本地绘制，不自动上传通讯录 · 点击「高德导航」会将所选城市/坐标发送给高德 · 示意底图（不作导航/边界依据），滚轮缩放/拖拽平移</span>
-                        {#if activeAnchor && trajectorySegments.length > 0}
+                        {#if activeAnchor && trajectoryArcs.length > 0}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (selectedPersonDocId = "")}>
                                 清除「{activeAnchor.person.name}」跨城轨迹 ×
                             </button>
@@ -941,11 +1152,92 @@
                     </div>
                 {/if}
 
+                <!-- 同城精确点层：仅精确模式 + 当前选中城市 + 已手动选点者渲染；城市级/区县级完全不渲染此面板 DOM -->
+                {#if privacyLevel === "precise"}
+                    <section class="lvct-offline-map__precise-panel" aria-label="同城精确点（仅本机）">
+                        <div class="lvct-offline-map__precise-head">
+                            <strong>同城精确点 · 仅本机</strong>
+                            <span class="lvct-offline-map__precise-badge">仅本机</span>
+                        </div>
+                        <p class="lvct-offline-map__precise-note">
+                            仅显示 {activeCluster.city} 内已手动选点的居住/工作坐标；不自动解析，不回显门牌或坐标数字。
+                        </p>
+                        {#if preciseGroups.length === 0}
+                            <p class="lvct-offline-map__precise-empty">
+                                该城暂无手动选点坐标，可从联系人详情补充/导航选点；不会自动解析。
+                            </p>
+                        {:else}
+                            <div class="lvct-offline-map__precise-legend" role="group" aria-label="同城精确点图例">
+                                <span class="lvct-offline-map__precise-legend-item">
+                                    <i class="lvct-map-point-dot" data-role="home" aria-hidden="true"></i>
+                                    居住（家）{preciseHomePoints} 点
+                                </span>
+                                <span class="lvct-offline-map__precise-legend-item">
+                                    <i class="lvct-map-point-dot" data-role="work" aria-hidden="true"></i>
+                                    工作（公司）{preciseWorkPoints} 点
+                                </span>
+                                <span class="lvct-offline-map__precise-legend-item">
+                                    同址合并 {preciseGroups.length} 处 · {preciseTotalPoints} 点
+                                </span>
+                            </div>
+                            <svg
+                                class="lvct-offline-map__precise-svg"
+                                viewBox="0 0 240 160"
+                                role="img"
+                                aria-label={`${activeCluster.city}同城精确点示意，仅本机显示`}
+                            >
+                                <rect x="0" y="0" width="240" height="160" rx="8" class="lvct-offline-map__precise-bg" />
+                                <line x1="120" y1="12" x2="120" y2="148" class="lvct-offline-map__precise-grid" />
+                                <line x1="12" y1="80" x2="228" y2="80" class="lvct-offline-map__precise-grid" />
+                                <text x="230" y="152" text-anchor="end" class="lvct-offline-map__precise-axis">相对城市中心示意 · 无街道底图</text>
+                                {#each preciseGroups as group (group.key)}
+                                    {@const hasHomePoint = group.roles.includes("home")}
+                                    {@const hasWorkPoint = group.roles.includes("work")}
+                                    <g class="lvct-offline-map__precise-point" transform={`translate(${group.x}, ${group.y})`}>
+                                        {#if hasHomePoint}
+                                            <circle cx={hasWorkPoint ? -5 : 0} cy="0" r="5.5" class="lvct-map-point-home" />
+                                        {/if}
+                                        {#if hasWorkPoint}
+                                            <circle cx={hasHomePoint ? 5 : 0} cy="0" r="5.5" class="lvct-map-point-work" />
+                                        {/if}
+                                        <text x="0" y="-10" text-anchor="middle" class="lvct-offline-map__precise-point-count">{group.personCount}人</text>
+                                        <title>{group.people.map((point) => `${point.name}（${ROLE_LABELS[point.role]}）`).join("、")} · {group.personCount} 人 / {group.count} 点</title>
+                                    </g>
+                                {/each}
+                            </svg>
+                            <ul class="lvct-offline-map__precise-list">
+                                {#each preciseGroups as group, idx (group.key)}
+                                    <li class="lvct-offline-map__precise-item">
+                                        <div class="lvct-offline-map__precise-item-head">
+                                            <span class="lvct-offline-map__precise-item-title">同址 #{idx + 1}</span>
+                                            <span class="lvct-offline-map__precise-item-count">{group.personCount} 人 · {group.count} 点</span>
+                                        </div>
+                                        <div class="lvct-offline-map__precise-item-roles">
+                                            {#each group.roles as role (role)}
+                                                <span class="lvct-offline-map__precise-role">
+                                                    <i class="lvct-map-point-dot" data-role={role} aria-hidden="true"></i>
+                                                    {ROLE_LABELS[role]}
+                                                </span>
+                                            {/each}
+                                        </div>
+                                        <div class="lvct-offline-map__precise-people">
+                                            {group.people.map((point) => `${point.name}（${ROLE_LABELS[point.role]}）`).join("、")}
+                                        </div>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </section>
+                {/if}
+
                 <div class="lvct-offline-map__people">
                     {#each activeCluster.entries as entry (entry.person.docId)}
                         {@const work = profileText(entry.person.profile, "work")}
                         {@const isTrajectoryActive = selectedPersonDocId === entry.person.docId}
                         {@const hasMultiCity = buildPersonTrajectory(entry).length > 0}
+                        {@const locationViews = buildMapPersonLocationViews(entry, privacyLevel)}
+                        {@const multiLocationNote = formatPersonMultiLocationNote(entry)}
+                        {@const hasMultiLocation = locationViews.length > 1}
                         <div
                             class="lvct-offline-map__person-card"
                             class:is-active={isTrajectoryActive}
@@ -998,6 +1290,27 @@
                                     {/each}
                                 </div>
                             {/if}
+                            {#if isTrajectoryActive && hasMultiLocation}
+                                <div class="lvct-offline-map__person-locations" aria-label={`${entry.person.name} 的全部角色地址`}>
+                                    {#if multiLocationNote}
+                                        <p class="lvct-offline-map__person-locations-note">{multiLocationNote}</p>
+                                    {/if}
+                                    <ul class="lvct-offline-map__location-list">
+                                        {#each locationViews as view (view.role)}
+                                            <li class="lvct-offline-map__location-item" class:is-primary={view.isPrimary}>
+                                                {#if view.isPrimary}
+                                                    <span class="lvct-offline-map__location-star" title="当前主锚点" aria-label="当前主锚点">★</span>
+                                                {/if}
+                                                <span class="lvct-offline-map__location-role">{view.roleLabel}</span>
+                                                <span class="lvct-offline-map__location-text">{view.text}</span>
+                                                {#if view.isPrimary}
+                                                    <span class="lvct-offline-map__location-primary-tag">主锚点</span>
+                                                {/if}
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                </div>
+                            {/if}
                             {#if redlinesByDocId[entry.person.docId]}
                                 <div class="lvct-offline-map__person-redline" title={redlinesByDocId[entry.person.docId]} style="font-size: 11px; color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                     {redlinesByDocId[entry.person.docId]}
@@ -1006,19 +1319,22 @@
                             <div class="lvct-offline-map__person-actions">
                                 <button
                                     type="button"
-                                    class="b3-button b3-button--text b3-button--small"
+                                    class="b3-button b3-button--text b3-button--small lvct-offline-map__select-link"
                                     aria-pressed={isTrajectoryActive}
+                                    title="选中后在图上绘制角色连线并高亮名片，同时作为高德导航的默认联系人"
                                     onclick={() => selectNavigationPerson(entry)}
                                 >
-                                    {isTrajectoryActive ? "已选导航" : "选中导航"}
+                                    {isTrajectoryActive ? "取消选中（已连线）" : hasMultiLocation ? "多址连线" : "选中连线"}
                                 </button>
-                                {#if hasMultiCity}
+                                {#if hasMultiLocation}
                                     <button
                                         type="button"
-                                        class="b3-button b3-button--text b3-button--small"
+                                        class="b3-button b3-button--text b3-button--small lvct-offline-map__multi-link"
+                                        aria-pressed={isTrajectoryActive}
+                                        title={hasMultiCity ? "绘制跨城角色连线，不改变主气泡人数" : "同城多址不画跨城连线，在名片内列清全部角色地址"}
                                         onclick={() => (selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId)}
                                     >
-                                        {isTrajectoryActive ? "收起轨迹" : `跨城轨迹 (${entry.allLocations.length})`}
+                                        {isTrajectoryActive ? "收起连线" : hasMultiCity ? `跨城轨迹 (${entry.allLocations.length})` : `同城多址 (${entry.allLocations.length})`}
                                     </button>
                                 {/if}
                                 <button

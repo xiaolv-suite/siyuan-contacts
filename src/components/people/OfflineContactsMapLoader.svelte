@@ -15,6 +15,7 @@
         notebookId = "",
         settings = null,
         initialCity = "",
+        initialPerspective = "smart",
         isMobile = false,
         onOpenDetail,
         onOpenDoc,
@@ -32,6 +33,7 @@
         notebookId?: string;
         settings?: { notebookName?: string; rootPath?: string } | null;
         initialCity?: string;
+        initialPerspective?: MapPerspective;
         isMobile?: boolean;
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
@@ -59,6 +61,7 @@
             notebookId,
             settings,
             initialCity,
+            initialPerspective,
             isMobile,
             onOpenDetail,
             onOpenDoc,
