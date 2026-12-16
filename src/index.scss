@@ -16058,6 +16058,16 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 }
 
+/* topic#116 RC：「同步与提醒」卡专用层级。
+   思源 3.9 的 Dialog DOM 为 .b3-dialog--open（外层 wrapper，拿 lvct-dialog-host）> .b3-dialog（内层 fixed，
+   携带宿主内联 z-index）；内层不会匹配 .b3-dialog.lvct-dialog-host，故在移动端工作台宿主（固定为
+   --lvct-z-dialog=100）之上打开时会被盖住。仅给该卡的内层 .b3-dialog 打专用作用域类并抬到对话框层之上
+   （101 = calc(var(--lvct-z-dialog) + 1)，与 .lvct-sheet 高于对话框层的约定一致），不改其它 .b3-dialog。 */
+.b3-dialog.lvct-sync-reminders-layer,
+.b3-dialog--open > .b3-dialog.lvct-sync-reminders-layer {
+    z-index: calc(var(--lvct-z-dialog, 100) + 1) !important;
+}
+
 /* ══════════ 主权自洽抗污染重置 (Scoped Box-Sizing & SVG Immunity) ══════════ */
 .lvct-workbench,
 .lvct-dialog-root {

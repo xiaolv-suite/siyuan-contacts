@@ -20,6 +20,7 @@ import {
     SYNC_REMINDER_LOG_STORAGE_KEY,
 } from "../src/data/sync-reminder-log.ts";
 import { normalizeSyncReminderLog } from "../src/domain/sync-reminders.ts";
+import { attachDialogLayerClass, resolveDialogLayerElement } from "../src/shared/modal-host.ts";
 import type { ContactSummary } from "../src/domain/person.ts";
 import type { Plugin } from "siyuan";
 
@@ -254,4 +255,74 @@ test("D6 UI 结构契约：设置页只留摘要+深链，服务桥收进开发�
     assert.match(card, /syncUpcomingAnniversariesToHome\(90\)/);
     assert.match(coordinator, /openSyncReminders\(this: any\)/);
     assert.match(coordinator, /name: "sync-reminders"/);
+});
+
+test("D6 同步卡弹窗层级：思源 3.9 双层 Dialog DOM 下把专用层类挂到内层 .b3-dialog，兼容单层 mock", () => {
+    type FakeLayer = {
+        classes: Set<string>;
+        classList: {
+            contains(name: string): boolean;
+            add(name: string): void;
+            remove(name: string): void;
+        };
+        querySelector(selector: string): FakeLayer | null;
+    };
+    const makeLayer = (initial: string[], inner: FakeLayer | null = null): FakeLayer => {
+        const classes = new Set(initial);
+        return {
+            classes,
+            classList: {
+                contains: (name) => classes.has(name),
+                add: (name) => { classes.add(name); },
+                remove: (name) => { classes.delete(name); },
+            },
+            querySelector: (selector) => selector === ".b3-dialog" ? inner : null,
+        };
+    };
+
+    // 真实思源 3.9：dialog.element 是外层 .b3-dialog--open（static wrapper），内层 .b3-dialog 才承载内联 z-index。
+    const inner = makeLayer(["b3-dialog"]);
+    const outer = makeLayer(["lvct-dialog-host"], inner);
+    assert.equal(resolveDialogLayerElement(outer as unknown as HTMLElement), inner);
+    const attached = attachDialogLayerClass(outer as unknown as HTMLElement, "lvct-sync-reminders-layer");
+    assert.equal(attached, inner);
+    assert.equal(inner.classes.has("lvct-sync-reminders-layer"), true);
+    assert.equal(outer.classes.has("lvct-sync-reminders-layer"), false, "外层 static wrapper 不应拿层类");
+
+    // 旧版宿主/隔离 mock：dialog.element 自身即 .b3-dialog。
+    const single = makeLayer(["test-native-dialog", "b3-dialog", "b3-dialog--open"]);
+    assert.equal(resolveDialogLayerElement(single as unknown as HTMLElement), single);
+    assert.equal(attachDialogLayerClass(single as unknown as HTMLElement, "lvct-sync-reminders-layer"), single);
+    assert.equal(single.classes.has("lvct-sync-reminders-layer"), true);
+
+    // 未指定层类或空白时不改任何类。
+    assert.equal(attachDialogLayerClass(outer as unknown as HTMLElement, undefined), null);
+    assert.equal(attachDialogLayerClass(outer as unknown as HTMLElement, "   "), null);
+    assert.equal(inner.classes.size, 2);
+});
+
+test("D6 同步卡弹窗层级契约：仅同步卡内层 .b3-dialog 抬到工作台宿主（--lvct-z-dialog=100）之上，焦点/Esc 逻辑不动", () => {
+    const indexScss = fs.readFileSync(path.join(ROOT, "src/index.scss"), "utf8");
+    const tokensScss = fs.readFileSync(path.join(ROOT, "src/style/_tokens.scss"), "utf8");
+    const dialogTs = fs.readFileSync(path.join(ROOT, "src/libs/dialog.ts"), "utf8");
+    const coordinator = fs.readFileSync(path.join(ROOT, "src/panels/ui-coordinator.ts"), "utf8");
+
+    assert.match(tokensScss, /--lvct-z-dialog:\s*100;/);
+    // 专用作用域规则：仅匹配同步卡层类，101 = calc(100 + 1) > 工作台宿主 100；不是全局 .b3-dialog 改写。
+    assert.match(
+        indexScss,
+        /\.b3-dialog\.lvct-sync-reminders-layer,\s*\.b3-dialog--open\s*>\s*\.b3-dialog\.lvct-sync-reminders-layer\s*\{\s*z-index:\s*calc\(var\(--lvct-z-dialog,\s*100\)\s*\+\s*1\)\s*!important;\s*\}/,
+    );
+    assert.doesNotMatch(indexScss, /(^|[,}\s])\.b3-dialog\s*\{\s*z-index:/m, "不得新增全局 .b3-dialog z-index 规则");
+
+    // openSyncReminders 仅对该卡传入专用层类；simpleDialog/svelteDialog 透传并挂到真实层级元素。
+    const start = coordinator.indexOf("openSyncReminders(this: any)");
+    const end = coordinator.indexOf("openWorkbenchDelegated", start);
+    const syncBlock = coordinator.slice(start, end);
+    assert.match(syncBlock, /layerClassName:\s*"lvct-sync-reminders-layer"/);
+    assert.match(dialogTs, /attachDialogLayerClass\(dialog\.element,\s*args\.layerClassName\)/);
+    assert.match(dialogTs, /layerClassName\?:\s*string/);
+    assert.match(dialogTs, /dialog\.element\.classList\.add\("lvct-dialog-host"\)/);
+    assert.match(dialogTs, /focusTrap = createFocusTrap\(dialog\.element,/);
+    assert.match(dialogTs, /popSurface\(\)/);
 });

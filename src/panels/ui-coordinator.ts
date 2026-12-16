@@ -1052,6 +1052,7 @@ export const uiCoordinatorMethods = {
         const dispose = this.openOwnedDialog({
             title: this.i18n?.syncRemindersTitle ?? "同步与提醒",
             width: "min(680px, 94vw)",
+            layerClassName: "lvct-sync-reminders-layer",
             component: LazyContactsLowFreq,
             props: {
                 name: "sync-reminders",

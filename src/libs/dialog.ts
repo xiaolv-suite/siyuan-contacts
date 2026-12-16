@@ -7,6 +7,7 @@ import type { Component } from "svelte";
 import { dialogEscapeScope } from "./dialog-escape-scope";
 import { createFocusTrap, type FocusTrapInstance } from "./lv-focus-trap";
 import { lvLaunchpad, lvSurfaceStack } from "./lv-notice-kit";
+import { attachDialogLayerClass } from "../shared/modal-host";
 
 /**
  * D-40：宿主关闭通道守卫。
@@ -33,6 +34,8 @@ export const simpleDialog = (args: {
     width?: string, height?: string,
     disableClose?: boolean,
     canDismiss?: () => boolean,
+    /** 可选：追加到真实层级元素（内层 .b3-dialog）的专用作用域类，用于显式层级约定，不影响其它弹窗。 */
+    layerClassName?: string,
     callback?: () => void;
 }) => {
     let closed = false;
@@ -113,6 +116,7 @@ export const simpleDialog = (args: {
     });
     dialog.element.querySelector(".dialog-content")?.appendChild(args.ele);
     dialog.element.classList.add("lvct-dialog-host");
+    attachDialogLayerClass(dialog.element, args.layerClassName);
     dialog.element.querySelector(".b3-dialog__container")?.classList.add("lvct-dialog");
 
     const outerClose = dialog.element.querySelector<HTMLElement | SVGElement>(".b3-dialog__container > .b3-dialog__close");
@@ -158,6 +162,7 @@ export const svelteDialog = (args: {
     width?: string,
     height?: string,
     disableClose?: boolean,
+    layerClassName?: string,
     callback?: () => void;
 }) => {
     let container = document.createElement("div");
