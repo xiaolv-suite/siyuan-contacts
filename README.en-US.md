@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.18** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.18) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.19** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.19) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,16 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
+## 🚀 What's New in v2026.12.19 (Wave 2: Occasion Sync Opt-In, Bridge Gates & Single-Writer Person Facts)
+
+> Builds on 2026.12.18 with opt-in occasion sync and a one-stop Sync & Reminders card, least-privilege bridge gates, lock-and-dedupe person facts with a quick-record action, and Lv Compass D4 sync.
+
+- **D6 opt-in occasion sync**: new installs no longer push occasions to Check-in by default; existing values are preserved with a dismissible migration notice; Check-in pushes, Home batch sync and full `.ics` export consolidate into the Sync & Reminders card in the anniversaries hub, with truthful failure reporting instead of false success.
+- **M-02 bridge gates by default**: search/picker return only 5 summary fields; extended profile reads and every write method are rejected with `bridge_disabled` until the user enables them in Settings → Service Bridge (off by default, revocations take effect immediately); the undocumented `executeCommand` entry is removed.
+- **M-12/D4 single-writer facts & quick record**: person facts are written inside the document lock with `id`/`sourceRef` dedupe and read-back verification (`savePersonFacts` kept for compatibility only); bridge `appendFact` replays idempotently with zero writes; quick record is reachable from Launchpad/mobile.
+- **Base sync**: syncs Lv Compass D4 (quick-bar confirmation, notice-count clear confirmation, search-scope truncation notes).
+
+## 🚀 Previous Release · v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
 
 > Builds on 2026.12.17 and closes out large-library retest, write admission, migration snapshot/rollback, organization sync, test wiring, media resources and missing-asset notices. LP5 remains blocked and is not part of this release.
 
@@ -36,7 +45,7 @@ English | [简体中文](README.md)
 - **RM6 media resources**: new avatars/business cards/org logos upload to `assets/…` and are read back before switching, with rollback on failure; legacy Base64 stays compatible; loose IAL parsing fixes escaped-character save/clear failures; migration restore surfaces missing assets (real-host upload/leading-slash limits are documented in `docs/DATA-CONTRACT.md`).
 - **GH3/GH5 and base**: capability negotiation prevents duplicate registration of the retired Raikiri surface; CI/release share Noto CJK font evidence and fix font-metric false positives; lv-kit and LP3 back/dialog/focus fixes are synced. The 390px graph 6px horizontal overflow remains a follow-up.
 
-## 🚀 Previous Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
+## 🚀 Earlier Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
 
 > This is the unified 8-plugin stable release with a feature freeze: it adds the Wave 1b EN-wire wiring (health probes, pre-migration snapshots, encryption banner), the OPT-11a mobile interaction polish and OPT-11b i18n compatibility, and restores the desktop UI regression gate at 528/528.
 

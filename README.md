@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.18** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
+**当前版本：v2026.12.19** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,16 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.18 · 数据安全收尾：RM1–RM6、GH3/GH5 与底座同步）
+## 🚀 本次更新要点（v2026.12.19 · 波次 2：纪念日同步 opt-in、服务桥门控与人物事实单写）
+
+> 本版承接 2026.12.18，完成纪念日同步 opt-in 与「同步与提醒」一屏卡、服务桥默认最小暴露与显式门控、人物事实加锁去重与快速记录入口，并同步小驴罗盘 D4。
+
+- **D6 纪念日同步 opt-in**：新装默认不自动推送纪念日到打卡；老用户原值保留并给一次可关闭的迁移提示；打卡/管家/ICS 导出收拢到纪念日中心「同步与提醒」一屏卡，同步失败如实显示原因，不再误报成功。
+- **M-02 服务桥默认门控**：搜索/选人默认只返回 5 个摘要字段；扩展资料读取与全部写方法默认拒绝，需在「设置 → 服务桥」显式开启对应开关（默认关闭，关闭立即生效）；移除未文档化的 `executeCommand` 入口。
+- **M-12/D4 事实单写与快速记录**：人物事实统一在文档锁内去重写入并回读核验，旧 `savePersonFacts` 仅兼容；桥 `appendFact` 幂等重放零写入；罗盘/移动端快速记录入口可用。
+- **底座同步**：同步小驴罗盘 D4（快捷栏确认、通知条数清空确认、搜索范围截断说明）。
+
+## 🚀 上一版要点（v2026.12.18 · 数据安全收尾：RM1–RM6、GH3/GH5 与底座同步）
 
 > 本版承接 2026.12.17，补齐人脉大库复测、写前准入、迁移快照与回滚、组织同步、测试接线、媒体资源化与迁移缺失资源提示；LP5 仍 blocked，不在本版。
 
@@ -38,7 +47,7 @@
 - **RM6 媒体资源化**：新头像/名片/Logo 写入 `assets/…` 并回读核实，失败回滚；存量 Base64 兼容；IAL 宽松兜底修复转义字符阻断；迁移恢复对缺失资源给出可见提示（真机上传/前导斜杠等已知限制见 `docs/DATA-CONTRACT.md`）。
 - **GH3/GH5 与底座**：雷切退役表面先协商能力不重复注册；CI/发版统一 Noto CJK 字体证据并修复字体度量误报；同步 lv-kit 与 LP3 返回/对话框/焦点修复。390px 图谱 6px 横向滚动留后续。
 
-## 🚀 上一版要点（v2026.12.17 · 生态稳定版：EN-wire、交互精修与 i18n 兼容）
+## 🚀 更早版本要点（v2026.12.17 · 生态稳定版：EN-wire、交互精修与 i18n 兼容）
 
 > 本版为 8 仓统一稳定版，功能冻结：补齐生态 EN-wire（体检探针、修复前快照、加密横幅），完成 OPT-11a 移动交互精修与 OPT-11b i18n 兼容；桌面 UI 回归恢复 528/528。
 

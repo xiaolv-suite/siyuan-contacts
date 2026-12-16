@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.19 - 2026-12-16
+
+### 生态 2026.12.19 · 人脉波次 2：D6 纪念日同步 opt-in、M-02 服务桥默认门控、M-12/D4 人物事实锁与快速记录
+
+> 承接 `v2026.12.18`。本版完成纪念日同步默认 opt-in 与「同步与提醒」一屏卡（D6）、服务桥最小暴露/写入门控（M-02）、人物事实单写加锁去重与快速记录入口（M-12/D4），并同步小驴罗盘 D4（lv-kit）。
+
+- **D6 纪念日同步 opt-in 与「同步与提醒」卡**：新装 `syncOccasionsToCheckin` 默认 `false`；老用户已落盘的 `true`/`false` 原值保留，旧偏好缺字段或旧安装按旧隐式默认 `true` 迁移并给一次可关闭的迁移提示（设备本地种子区分首装，后续初始化不被误判）；打卡推送、管家批量同步与全量 `.ics` 导出收拢到纪念日中心低频分包中的「同步与提醒」一屏卡（开关、立即同步、上次结果、深链、导出），设置页只保留摘要与打开卡片；同步/导出失败如实返回 `read_failed` / `unsupported_capability` 并累计失败，不再误报成功；上次结果只记计数/时间/文件名于设备本地 `localStorage`（`lvct:sync-reminder-log:v1`），不含联系人明文；服务桥协议号/能力数组折叠进「开发者信息」，两门控及默认关闭语义不变。
+- **M-02 服务桥最小暴露与默认门控**：搜索/选人默认只返回 5 个摘要字段；电话/邮箱/生日/组织等扩展资料读取（`getPersonProfile` / `getFacts`）与全部写方法（`ensurePerson` / `recordInteraction` / `appendFact` / `recordExchange`）默认拒绝 `bridge_disabled`，需用户在「设置 → 服务桥」分别显式开启「允许读取扩展资料」「允许写入人脉数据」（存于 `contacts-settings.json`，设置修复流程保留该授权，关闭立即生效）；移除未文档化的 `executeCommand`（`rm`/`rm+`）入口，改由稳定 ref 调用 `ensurePerson`/`recordInteraction`。
+- **M-12/D4 人物事实单写与快速记录**：人物事实写入统一走 `updatePersonFacts` / `appendPersonFact`，在 `withDocLock` 内读→按 `id`/非空 `sourceRef` 去重→写入→回读核验，内容无变化不写；桥 `appendFact` 在双重锁内幂等重放返回已有事实且零写入，`getFacts`/`appendFact` 均校验 docId 格式、唯一登记与文档可达；快速记录入口在罗盘/移动端可达，并补并发与入口回归测试。
+- **罗盘 D4（lv-kit 同步）**：同步 `public/lv-kit-compass.js` 与 `public/lv-kit-compass-dock.js`（快捷栏确认、通知条数清空确认、搜索范围截断说明）；本仓业务代码不变。
+- **门禁**：`pnpm check` 0 error / 0 warning、`pnpm build`、`pnpm check:bundle`（gzip 677,202 B ≤ ratchet 700,486 B，raw 2,211,454 B）、`pnpm check:release`、全量 unit 与 ecosystem 72/72 通过。
+
 ## v2026.12.18 - 2026-12-15
 
 ### 生态 2026.12.18 · 人脉数据安全收尾：RM1–RM6、GH3/GH5 与 lv-kit 同步
