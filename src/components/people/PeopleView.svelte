@@ -2450,7 +2450,7 @@
                     onclick={openMobileSheet}
                 >
                     <SlidersHorizontal size={15} strokeWidth={1.6} />
-                    <span aria-hidden="true">筛选{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""}{isExtraFilterActive(extraFilter) || duplicatePairs.length > 0 ? " ·" : ""} ▾</span>
+                    <span aria-hidden="true">{text("peopleFilterShort", "筛选")}{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""}{isExtraFilterActive(extraFilter) || duplicatePairs.length > 0 ? " ·" : ""} ▾</span>
                     <span class="lvct-sr-only">{text("peopleMobileTools", "筛选与整理")}</span>
                 </button>
                 <button
@@ -2610,19 +2610,19 @@
 
     <!-- 手机端人脉子视图切换条：卡片 / 表格 / 地图 / 组织 -->
     {#if isMobile}
-        <div class="lvct-people__mobile-subnav" role="tablist" aria-label="人脉子视图">
+        <div class="lvct-people__mobile-subnav" role="tablist" aria-label={text("peopleMobileSubnavAria", "人脉子视图")}>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "cards"} aria-selected={viewMode === "cards"} onclick={() => setViewMode("cards")}>
-                <LayoutGrid size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 卡片
+                <LayoutGrid size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleCards", "卡片")}
             </button>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "table"} aria-selected={viewMode === "table"} onclick={() => setViewMode("table")}>
-                <List size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 表格
+                <List size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleTable", "表格")}
             </button>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "map"} aria-selected={viewMode === "map"} onclick={() => setViewMode("map")}>
-                <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 地图
+                <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMap", "地图")}
             </button>
             {#if onOpenOrgs}
                 <button type="button" class="lvct-people__group-tab" onclick={() => onOpenOrgs?.()}>
-                    <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 组织
+                    <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMobileOrgs", "组织")}
                 </button>
             {/if}
         </div>

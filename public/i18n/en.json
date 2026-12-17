@@ -2059,5 +2059,11 @@
   "offlineMapOnlineFailure": "Failed to load the AMap online base map; fell back to the offline schematic map automatically. Check the network connection, Key/security code or browser restrictions and try again.",
   "amapOnlineMapGenericError": "Failed to load the AMap online base map; check the network, Key/security code or browser restrictions and try again",
   "offlineMapProfileUnknown": "Unverified",
-  "offlineMapOrgAffiliationUnknown": "Affiliation unverified"
+  "offlineMapOrgAffiliationUnknown": "Affiliation unverified",
+  "peopleMap": "Map",
+  "peopleFilterShort": "Filter",
+  "peopleMobileSubnavAria": "People sub-views",
+  "peopleMobileOrgs": "Orgs",
+  "offlineMapFiltersLabel": "Filters",
+  "offlineMapFiltersGroupLabel": "Map filters (follow-up & group)"
 }

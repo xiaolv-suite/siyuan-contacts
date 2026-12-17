@@ -18770,6 +18770,23 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     max-width: 100%;
 }
 
+.lvct-offline-map__drawer-filters {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.lvct-offline-map__drawer-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
 /* 地图视角说明 / 显示级别 / 叠加角色图层 / 图例（全部限定 lvct-* 自有类，不污染宿主） */
 .lvct-offline-map__meta,
 .lvct-offline-map__layers,
@@ -20204,8 +20221,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-offline-map__bar {
         flex-direction: column;
         align-items: stretch;
-        gap: 6px;
-        padding: 6px 8px;
+        gap: 4px;
+        padding: 4px 8px;
     }
 
     .lvct-offline-map__perspectives {
@@ -20225,33 +20242,42 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         text-overflow: ellipsis;
     }
 
+    /* 首屏只保留一行统计；重联/分组/未定位移入「图层与底图」抽屉的筛选行 */
     .lvct-offline-map__filters {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        align-items: center;
+        display: block;
         width: 100%;
-        gap: 4px 6px;
     }
 
-    .lvct-offline-map__filters > .lvct-offline-map__pill {
-        height: 44px;
-        min-height: 44px;
+    .lvct-offline-map__filters > .lvct-offline-map__pill,
+    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select,
+    .lvct-offline-map__filters > .lvct-offline-map__stats-text > .b3-button--small {
+        display: none;
     }
 
-    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
-        width: 100%;
+    .lvct-offline-map__stats-text {
+        display: block;
+        min-height: 0;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .lvct-offline-map__drawer-filters {
+        display: flex;
+    }
+
+    .lvct-offline-map__drawer-filters .lvct-offline-map__group-select {
+        flex: 1 1 120px;
         min-width: 0;
         height: 44px;
         min-height: 44px;
         max-height: 44px;
         line-height: 42px;
+        font-size: 12px;
+        box-sizing: border-box;
     }
 
-    .lvct-offline-map__stats-text {
-        grid-column: 1 / -1;
-        min-height: 0;
-        font-size: 12px;
-        line-height: 1.4;
+    .lvct-offline-map__drawer-filter-row :is(.b3-button, button) {
+        min-height: 44px;
     }
 
     .lvct-offline-map__stats-scope {
@@ -20318,6 +20344,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
 /* 原生移动前端即使容器较宽也保持单列；无容器查询的旧内核兜底 */
 .lvct-offline-map--mobile {
+    gap: 6px;
+
     .lvct-offline-map__body {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -20341,8 +20369,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-offline-map__bar {
         flex-direction: column;
         align-items: stretch;
-        gap: 6px;
-        padding: 6px 8px;
+        gap: 4px;
+        padding: 4px 8px;
     }
 
     .lvct-offline-map__perspectives {
@@ -20362,33 +20390,42 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         text-overflow: ellipsis;
     }
 
+    /* 首屏只保留一行统计；重联/分组/未定位移入「图层与底图」抽屉的筛选行 */
     .lvct-offline-map__filters {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        align-items: center;
+        display: block;
         width: 100%;
-        gap: 4px 6px;
     }
 
-    .lvct-offline-map__filters > .lvct-offline-map__pill {
-        height: 44px;
-        min-height: 44px;
+    .lvct-offline-map__filters > .lvct-offline-map__pill,
+    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select,
+    .lvct-offline-map__filters > .lvct-offline-map__stats-text > .b3-button--small {
+        display: none;
     }
 
-    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
-        width: 100%;
+    .lvct-offline-map__stats-text {
+        display: block;
+        min-height: 0;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .lvct-offline-map__drawer-filters {
+        display: flex;
+    }
+
+    .lvct-offline-map__drawer-filters .lvct-offline-map__group-select {
+        flex: 1 1 120px;
         min-width: 0;
         height: 44px;
         min-height: 44px;
         max-height: 44px;
         line-height: 42px;
+        font-size: 12px;
+        box-sizing: border-box;
     }
 
-    .lvct-offline-map__stats-text {
-        grid-column: 1 / -1;
-        min-height: 0;
-        font-size: 12px;
-        line-height: 1.4;
+    .lvct-offline-map__drawer-filter-row :is(.b3-button, button) {
+        min-height: 44px;
     }
 
     .lvct-offline-map__stats-scope {

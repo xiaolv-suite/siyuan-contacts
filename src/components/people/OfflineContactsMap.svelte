@@ -1113,6 +1113,39 @@
         class:is-open={layersDrawerOpen}
         data-testid="offline-map-controls-drawer"
     >
+    <!-- 移动端/窄容器：首屏收拢的重联与分组筛选；桌面由顶部 bar 直接显示，本块隐藏 -->
+    <div class="lvct-offline-map__drawer-filters" data-testid="offline-map-drawer-filters" role="group" aria-label={tr("offlineMapFiltersGroupLabel", "地图筛选（待重联与分组）")}>
+        <span class="lvct-offline-map__control-label">{tr("offlineMapFiltersLabel", "筛选")}</span>
+        <div class="lvct-offline-map__drawer-filter-row">
+            <button
+                type="button"
+                class="lvct-offline-map__pill"
+                class:is-warn={overdueOnly}
+                aria-pressed={overdueOnly}
+                onclick={() => (overdueOnly = !overdueOnly)}
+            >
+                <Clock size={12} strokeWidth={1.6} />
+                <span>{tr("offlineMapOverdueFilter", "60天+待重联")}</span>
+            </button>
+            <select
+                class="b3-select lvct-offline-map__group-select"
+                aria-label={tr("offlineMapGroupFilterLabel", "按分组筛选地图")}
+                bind:value={groupFilter}
+            >
+                <option value="">{tr("offlineMapAllGroups", "全部分组")}</option>
+                {#each derivedGroups as g (g)}
+                    <option value={g}>{g}</option>
+                {/each}
+            </select>
+            {#if summary.unlocatedPeople.length > 0}
+                <button
+                    type="button"
+                    class="b3-button b3-button--text b3-button--small"
+                    onclick={() => (showUnlocated = !showUnlocated)}
+                >{tr("offlineMapUnlocatedCount", "未定位 {count}", { count: summary.unlocatedPeople.length })}</button>
+            {/if}
+        </div>
+    </div>
     <!-- 视角说明 + 显示级别（仅本机 UI 状态） -->
     <div class="lvct-offline-map__meta">
         <p class="lvct-offline-map__perspective-hint">

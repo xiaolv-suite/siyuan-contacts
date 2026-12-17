@@ -86,13 +86,41 @@ test("CT-B2 地图 i18n：离线地图/在线覆盖层/分包 Loader 全部文�
     assert.match(onlineSrc, /tr\("amapOnlineMapZoomInAria", "放大地图"\)/);
 });
 
-test("CT-B1 移动地图首屏收拢：图层与底图抽屉默认关闭，移动/窄容器只留视角、筛选统计、图层按钮与画布", () => {
+test("CT-B2b PeopleView 移动子导航与筛选按钮走 i18n：英文页地图入口不再残留中文「卡片/筛选/表格/地图/组织」", () => {
+    const peopleSrc = read("src/components/people/PeopleView.svelte");
+    const zh = loadLocale("zh-CN");
+    const en = loadLocale("en");
+    const subnavStart = peopleSrc.indexOf('class="lvct-people__mobile-subnav"');
+    const subnavEnd = peopleSrc.indexOf("</div>", subnavStart);
+    assert.ok(subnavStart > 0 && subnavEnd > subnavStart);
+    const subnav = peopleSrc.slice(subnavStart, subnavEnd);
+    assert.match(subnav, /aria-label=\{text\("peopleMobileSubnavAria", "人脉子视图"\)\}/);
+    assert.match(subnav, /text\("peopleCards", "卡片"\)/);
+    assert.match(subnav, /text\("peopleTable", "表格"\)/);
+    assert.match(subnav, /text\("peopleMap", "地图"\)/);
+    assert.match(subnav, /text\("peopleMobileOrgs", "组织"\)/);
+    assert.doesNotMatch(subnav, />\s*(?:卡片|表格|地图|组织)\s*</, "移动子导航不应再硬编码中文");
+    assert.match(peopleSrc, /<span aria-hidden="true">\{text\("peopleFilterShort", "筛选"\)\}/);
+    for (const [key, zhText, enText] of [
+        ["peopleMap", "地图", "Map"],
+        ["peopleFilterShort", "筛选", "Filter"],
+        ["peopleMobileSubnavAria", "人脉子视图", "People sub-views"],
+        ["peopleMobileOrgs", "组织", "Orgs"],
+    ] as const) {
+        assert.equal(zh[key], zhText);
+        assert.equal(en[key], enText);
+        assert.doesNotMatch(en[key], /[\u4e00-\u9fff]/);
+    }
+});
+
+test("CT-B1 移动地图首屏收拢：图层与底图抽屉默认关闭，移动/窄容器只留视角、统计、图层按钮与画布；筛选随抽屉展开", () => {
     const mapSrc = read(MAP_FILES[0]);
     const scss = read("src/index.scss");
     assert.match(mapSrc, /let layersDrawerOpen = \$state\(false\);/);
     assert.match(mapSrc, /class="lvct-offline-map__layers-toggle"[\s\S]*?data-testid="offline-map-layers-toggle"[\s\S]*?aria-expanded=\{layersDrawerOpen\}[\s\S]*?aria-controls="lvct-offline-map-controls"[\s\S]*?onclick=\{\(\) => \(layersDrawerOpen = !layersDrawerOpen\)\}/);
     assert.match(mapSrc, /tr\("offlineMapLayersToggle", "图层与底图"\)/);
     assert.match(mapSrc, /class="lvct-offline-map__controls-drawer"[\s\S]*?class:is-open=\{layersDrawerOpen\}/);
+    assert.match(mapSrc, /class="lvct-offline-map__drawer-filters" data-testid="offline-map-drawer-filters"[\s\S]*?tr\("offlineMapFiltersLabel", "筛选"\)[\s\S]*?tr\("offlineMapOverdueFilter", "60天\+待重联"\)[\s\S]*?tr\("offlineMapAllGroups", "全部分组"\)/);
     // 抽屉包裹显示级别/在线底图/叠加图层/图例，且地图 body 在其后
     const barIndex = mapSrc.indexOf('<div class="lvct-offline-map__bar">');
     const toggleIndex = mapSrc.indexOf('class="lvct-offline-map__layers-toggle"');
@@ -126,6 +154,8 @@ test("CT-B1 移动地图首屏收拢：图层与底图抽屉默认关闭，移�
         assert.match(body, /grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/, "视角胶囊单行四等分，避免折两行占用首屏");
         assert.match(body, /\.lvct-offline-map__stats-scope\s*\{\s*display:\s*none;/, "长口径移入抽屉，首屏统计只留一行");
         assert.match(body, /\.lvct-offline-map__pill[\s\S]*?height:\s*44px;/, "移动端视角/筛选按钮触控高度");
+        assert.match(body, /\.lvct-offline-map__filters\s*>\s*\.lvct-offline-map__pill,\s*\.lvct-offline-map__filters\s*>\s*\.b3-select\.lvct-offline-map__group-select,\s*\.lvct-offline-map__filters\s*>\s*\.lvct-offline-map__stats-text\s*>\s*\.b3-button--small\s*\{\s*display:\s*none;/, "首屏隐藏重联/分组/未定位按钮，移入抽屉筛选行");
+        assert.match(body, /\.lvct-offline-map__drawer-filters\s*\{\s*display:\s*flex;/, "抽屉展开后显示筛选行");
     }
 });
 

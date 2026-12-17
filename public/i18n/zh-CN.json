@@ -2059,5 +2059,11 @@
   "offlineMapPrivacyPrecise": "精确点 · 仅本机",
   "offlineMapPrivacyPreciseHint": "仅本机当前视图启用同城手动选点层；不回显街道门牌、原文或坐标数字",
   "offlineMapProfileUnknown": "尚未核实",
-  "offlineMapOrgAffiliationUnknown": "组织归属尚未核实"
+  "offlineMapOrgAffiliationUnknown": "组织归属尚未核实",
+  "peopleMap": "地图",
+  "peopleFilterShort": "筛选",
+  "peopleMobileSubnavAria": "人脉子视图",
+  "peopleMobileOrgs": "组织",
+  "offlineMapFiltersLabel": "筛选",
+  "offlineMapFiltersGroupLabel": "地图筛选（待重联与分组）"
 }
