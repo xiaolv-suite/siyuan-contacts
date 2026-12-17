@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.21** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.21) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.22** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,17 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.21 (Shared Base Sync: Safe Confirm Keyboard, Notice/Search/Settings/Recovery/AI Honest Copy & Block Assistant Fixes)
+## 🚀 What's New in v2026.12.22 (Mobile Map First-Screen Layers Drawer, Full i18n & Key Setup Guidance)
+
+> Follows v2026.12.21. This release closes out mobile Contacts map polish: the mobile first screen moves perspective/privacy/online base map/layer settings into a "Layers & Base Map" drawer so the canvas starts much higher, new map copy is fully localized in English, the Key panel explains how to get a key without auto-opening links, and the 390px graph horizontal overflow is fixed; user Markdown is unchanged and the real AMap Key is still not validated online.
+
+- **CT-B1 mobile first-screen consolidation**: `layersDrawerOpen` defaults to false with a new 44px "Layers & Base Map" toggle; meta/online base map/layers/legend controls move into an expandable inline drawer; mobile hides the drawer by default, uses single-row 44px perspective buttons and compact filters/stats while long copy moves into the drawer; desktop keeps the fully expanded layout.
+- **CT-B2 full map i18n**: map components, online overlay, loader, PeopleView and region explorer pass `i18n` through, adding 200 `offlineMap*` / `amapOnlineMap*` keys in zh/en (2061-key parity, Chinese fallback preserved); 390 en dark visible UI copy is English.
+- **CT-B3 Key guidance**: the Key panel always shows that the Web service Key and Web-side JS API Key are not interchangeable plus a collapsible 3-step guide, with no automatic links or `<a href>`/`window.open`.
+- **CT-B5 overflow and font sizes**: `.lvct-graph-mode` adds `box-sizing:border-box;max-width:100%` to fix ~6px horizontal overflow at 390px; map hints/counts/roles/primary labels are raised to at least 12px.
+- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` results per release record.
+
+## 🚀 Previous Release · v2026.12.21 (Shared Base Sync: Safe Confirm Keyboard, Notice/Search/Settings/Recovery/AI Honest Copy & Block Assistant Fixes)
 
 > Follows v2026.12.19.1. This release includes the shared lv-kit base sync; it also includes Contacts mobile home UI fixes (44px touch targets and unified neutral hairline hierarchy for primary/secondary action buttons and the `⋯` more button, 16px bottom sidebar safe area); user Markdown is unchanged. Other per-repo business UX refinements are deferred to the next release.
 
@@ -294,7 +304,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.21](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.21).
+1. Download `package.zip` from the [latest stable Release v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

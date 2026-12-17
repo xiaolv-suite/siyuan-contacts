@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.22 - 2026-12-17
+
+### 地图移动首屏图层抽屉、全量 i18n 与 Key 获取引导
+> 承接 `v2026.12.21`。本版聚焦人脉地图移动端体验收口：移动首屏把视角/隐私/在线底图/图层设置收进「图层与底图」抽屉让画布顶部明显前置，地图新增文案补全英文 i18n，Key 面板补充获取说明（不自动外链），并修复 390 图谱横向溢出；不改用户 Markdown，不调用真实高德 Key 在线验证。
+
+- **CT-B1 移动首屏收拢**：`layersDrawerOpen` 默认 false，新增 44px「图层与底图」开关，meta/在线底图/图层/图例控件移入可展开行内抽屉；移动默认隐藏抽屉、四视角单行 44px、筛选/统计紧凑，长口径移入抽屉；桌面保持原全展开布局。
+- **CT-B2 地图全量 i18n**：地图组件、在线覆盖层、加载器、PeopleView 与区域浏览透传 i18n，中英各新增 200 个 `offlineMap*` / `amapOnlineMap*` 词条（键数 parity 2061，中文兜底保留）；390 en dark 可见 UI 文案全英文。
+- **CT-B3 Key 获取说明**：Key 面板常显「Web 服务 Key vs Web 端（JS API）Key 不通用」说明 + 折叠三步获取指引，不自动外链、无 `<a href>`/`window.open`。
+- **CT-B5 横向溢出与字号**：`.lvct-graph-mode` 补 `box-sizing:border-box;max-width:100%` 修 390 图谱约 6px 横溢；地图提示/计数/角色/主标签等字号提升至 ≥12px。
+- **测试**：新增 `tests/v2026-12-22-map-ux-i18n.test.ts`，更新 5 个既有地图/i18n 源码断言与版本契约 `tests/v3-wave1-contacts.test.ts`。
+- **验证**：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录。
+
 ## v2026.12.21 - 2026-12-17
 
 ### 共享底座同步 · 确认框键盘安全、通知/搜索/设置/恢复/AI 诚实文案与块助手修复

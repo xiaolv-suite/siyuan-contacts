@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.21** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.21](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.21)
+**当前版本：v2026.12.22** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,17 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.21 · 共享底座同步：确认框键盘安全、通知/搜索/设置/恢复/AI 诚实文案与块助手修复）
+## 🚀 本次更新要点（v2026.12.22 · 地图移动首屏图层抽屉、全量 i18n 与 Key 获取引导）
+
+> 承接 v2026.12.21。本版聚焦人脉地图移动端体验收口：移动首屏把视角/隐私/在线底图/图层设置收进「图层与底图」抽屉让画布顶部明显前置，地图新增文案补全英文 i18n，Key 面板补充获取说明（不自动外链），并修复 390 图谱横向溢出；不改用户 Markdown，真实高德 Key 在线效果仍不实测。
+
+- **CT-B1 移动首屏收拢**：`layersDrawerOpen` 默认 false，新增 44px「图层与底图」开关，meta/在线底图/图层/图例控件移入可展开行内抽屉；移动默认隐藏抽屉、四视角单行 44px、筛选/统计紧凑，长口径移入抽屉；桌面保持原全展开布局。
+- **CT-B2 地图全量 i18n**：地图组件、在线覆盖层、加载器、PeopleView 与区域浏览透传 i18n，中英各新增 200 个 `offlineMap*` / `amapOnlineMap*` 词条（键数 parity 2061，中文兜底保留）；390 en dark 可见 UI 文案全英文。
+- **CT-B3 Key 获取说明**：Key 面板常显「Web 服务 Key vs Web 端（JS API）Key 不通用」说明 + 折叠三步获取指引，不自动外链、无 `<a href>`/`window.open`。
+- **CT-B5 横向溢出与字号**：`.lvct-graph-mode` 补 `box-sizing:border-box;max-width:100%` 修 390 图谱约 6px 横溢；地图提示/计数/角色/主标签等字号提升至 ≥12px。
+- **验证**：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录。
+
+## 🚀 上一版要点（v2026.12.21 · 共享底座同步：确认框键盘安全、通知/搜索/设置/恢复/AI 诚实文案与块助手修复）
 
 > 承接 v2026.12.19.1。本版含共享 lv-kit 底座同步（P0 确认框键盘安全与「完成全部今日待办」诚实口径/回执；通知/搜索/速记/设置 9 分区/恢复校验与结果面板/AI 诚实文案与清除 Key；块助手多候选与冲突处理/Alt+B 改绑；治理门禁与全产物基线），同时包含人脉手机首页 UI 修复（移动行动区主/次按钮与 `⋯` 的 44px 触控与统一中性细边层级、底部侧栏 16px 安全区）；不改用户 Markdown。
 
@@ -199,7 +209,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.21](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.21) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。
