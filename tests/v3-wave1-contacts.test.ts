@@ -745,7 +745,7 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
 
     // P1-2 & P1-3 & P1-4 & P2-1 & P2-3: CSS 与组件/脚本契约核验
     const indexScss = readFileSync(path.join(SRC, "index.scss"), "utf8");
-    assert.match(indexScss, /\.lvct-dash__action-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*40px;/);
+    assert.match(indexScss, /\.lvct-dash__action-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*44px;/);
     assert.match(indexScss, /\.lvct-workbench\[data-narrow="true"\]\s*\.lvct-workbench__nav\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(50px,\s*1fr\)\)/);
     assert.match(indexScss, /\.lvct-detail__section-label-row\s*\{[\s\S]*?flex-wrap:\s*wrap;/);
     assert.match(indexScss, /\.lvct-detail__link-action\s*\{[\s\S]*?white-space:\s*nowrap;/);

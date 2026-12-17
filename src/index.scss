@@ -11969,7 +11969,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
     .lvct-dash__action-row {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto 40px;
+        grid-template-columns: minmax(0, 1fr) auto 44px;
         align-items: center;
         gap: var(--lvct-sp-2);
         min-width: 0;
@@ -12039,16 +12039,70 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
             background: var(--lvct-accent-soft);
             color: var(--lvct-accent-text);
 
-            &:hover:not(:disabled) { background: var(--lvct-bg-active); border-color: transparent; color: var(--lvct-accent-text); }
+            box-shadow: none;
+
+            &:hover:not(:disabled) { background: var(--lvct-bg-active); border-color: transparent; color: var(--lvct-accent-text); box-shadow: none; }
+            &:active:not(:disabled) { box-shadow: none; }
         }
 
         > .lvct-dash__quick-button--more {
             font-size: var(--lvct-fs-body);
             background: transparent;
             color: var(--lvct-text-2);
-            border-color: var(--lvct-border-hairline);
+            border: 1px solid var(--lvct-border-hairline);
+            border-radius: var(--lvct-r-sm);
+            box-shadow: none;
 
-            &:hover:not(:disabled) { background: var(--lvct-bg-hover); color: var(--lvct-text-1); }
+            &:hover:not(:disabled) { background: var(--lvct-bg-hover); color: var(--lvct-text-1); box-shadow: none; }
+            &:active:not(:disabled) { box-shadow: none; }
+        }
+
+        // 行动项快捷按钮：收编 quick-ops 里的宿主 b3-button--outline/--text 修饰类，统一高度/圆角/层级（主题 #132）
+        .lvct-dash__row-quick-ops {
+            gap: var(--lvct-sp-2);
+            align-items: center;
+
+            // 主动作（记一笔/已微信问候/完成）：tonal accent 软填充，无描边
+            .lvct-dash__quick-button {
+                box-sizing: border-box;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 0;
+                min-height: 44px; // 移动域始终保留 44px 触控
+                height: auto;
+                padding: 0 10px;
+                border: 0;
+                border-radius: var(--lvct-r-sm);
+                background: var(--lvct-accent-soft);
+                color: var(--lvct-accent-text);
+                box-shadow: none;
+                font-size: var(--lvct-fs-caption);
+                font-weight: 550;
+                white-space: nowrap;
+
+                &:hover:not(:disabled),
+                &:active:not(:disabled) {
+                    border: 0;
+                    background: var(--lvct-bg-active);
+                    color: var(--lvct-accent-text);
+                    box-shadow: none;
+                }
+
+                // 次动作（延后 7 天/今天先跳过等）：与 ⋯ 同款中性细边
+                & + .lvct-dash__quick-button {
+                    background: transparent;
+                    color: var(--lvct-text-2);
+                    border: 1px solid var(--lvct-border-hairline);
+
+                    &:hover:not(:disabled),
+                    &:active:not(:disabled) {
+                        background: var(--lvct-bg-hover);
+                        color: var(--lvct-text-1);
+                        border-color: var(--lvct-border-hairline);
+                    }
+                }
+            }
         }
     }
 
@@ -12087,7 +12141,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     .lvct-dash__actions > .lvct-dash__groups { padding-inline: var(--lvct-sp-4); }
 
     .lvct-dash__actions .lvct-dash__action-row {
-        grid-template-columns: minmax(0, 1fr) auto 40px;
+        grid-template-columns: minmax(0, 1fr) auto 44px;
         align-items: center;
         gap: var(--lvct-sp-2);
 
@@ -14621,7 +14675,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
         flex: 0 0 auto !important;
         height: auto !important;
         max-height: none !important;
-        padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 4px 8px max(calc(4px + env(safe-area-inset-bottom, 0px)), 16px) !important;
         border-right: 0 !important;
         border-top: 1px solid color-mix(in srgb, var(--lvct-border-subtle) 85%, transparent) !important;
 
