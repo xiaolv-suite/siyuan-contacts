@@ -17,6 +17,7 @@
         type AmapOnlineMarkerModel,
         type AmapOnlineTheme,
     } from "../../domain/amap-js";
+    import { translateText } from "../../domain/translation";
     import type {
         CityPrecisePointGroup,
         MapAddressRole,
@@ -35,6 +36,7 @@
         preciseGroups = [],
         apiKey = "",
         securityCode = "",
+        i18n,
         onSelectCity,
         onReady,
         onError,
@@ -48,10 +50,14 @@
         preciseGroups?: readonly CityPrecisePointGroup[];
         apiKey: string;
         securityCode?: string;
+        i18n?: Readonly<Record<string, string>>;
         onSelectCity?: (cityCode: string) => void;
         onReady?: () => void;
         onError?: (message: string) => void;
     } = $props();
+
+    const tr = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let loading = $state(true);
     let localError = $state("");
@@ -269,7 +275,7 @@
             markers = next;
         } catch {
             if (!destroyed) {
-                localError = AMAP_JS_GENERIC_ERROR;
+                localError = tr("amapOnlineMapGenericError", AMAP_JS_GENERIC_ERROR);
                 onError?.(AMAP_JS_GENERIC_ERROR);
             }
         }
@@ -278,7 +284,7 @@
     function failLoad(generation: number, message: string): void {
         if (destroyed || generation !== loadGeneration) return;
         loading = false;
-        localError = message;
+        localError = tr("amapOnlineMapGenericError", message);
         teardownMap();
         releaseSecurityConfig();
         onError?.(message);
@@ -396,19 +402,19 @@
 >
     <div class="lvct-amap-online__map" bind:this={mapEl}></div>
     {#if loading}
-        <div class="lvct-amap-online__loading" role="status">正在加载高德在线底图…</div>
+        <div class="lvct-amap-online__loading" role="status">{tr("amapOnlineMapLoading", "正在加载高德在线底图…")}</div>
     {/if}
     {#if localError}
         <div class="lvct-amap-online__error" role="alert">{localError}</div>
     {/if}
     <div class="lvct-amap-online__zoom-ctrls" data-amap-online-control="true">
-        <button type="button" class="lvct-amap-online__zoom-btn" title="放大地图" aria-label="放大地图" onclick={zoomInMap} disabled={loading}>
+        <button type="button" class="lvct-amap-online__zoom-btn" title={tr("amapOnlineMapZoomInAria", "放大地图")} aria-label={tr("amapOnlineMapZoomInAria", "放大地图")} onclick={zoomInMap} disabled={loading}>
             <ZoomIn size={15} strokeWidth={1.6} />
         </button>
-        <button type="button" class="lvct-amap-online__zoom-btn" title="缩小地图" aria-label="缩小地图" onclick={zoomOutMap} disabled={loading}>
+        <button type="button" class="lvct-amap-online__zoom-btn" title={tr("amapOnlineMapZoomOutAria", "缩小地图")} aria-label={tr("amapOnlineMapZoomOutAria", "缩小地图")} onclick={zoomOutMap} disabled={loading}>
             <ZoomOut size={15} strokeWidth={1.6} />
         </button>
-        <button type="button" class="lvct-amap-online__zoom-btn" title="全国视图" aria-label="重置为全国视图" onclick={resetMapView} disabled={loading}>
+        <button type="button" class="lvct-amap-online__zoom-btn" title={tr("amapOnlineMapResetTitle", "全国视图")} aria-label={tr("amapOnlineMapResetAria", "重置为全国视图")} onclick={resetMapView} disabled={loading}>
             <RotateCcw size={14} strokeWidth={1.6} />
         </button>
     </div>

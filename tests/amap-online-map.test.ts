@@ -607,7 +607,7 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(mapSrc, /let onlineSession = \$state<\{ key: string; securityCode: string \} \| null>\(null\)/);
     assert.match(mapSrc, /const onlineActive = \$derived\(onlineRequested && onlineSession !== null\)/);
     assert.match(mapSrc, /aria-pressed=\{onlineActive\}/);
-    assert.match(mapSrc, /<span>高德在线底图<\/span>/);
+    assert.match(mapSrc, /<span>\{tr\("offlineMapOnlineTitle", "高德在线底图"\)\}<\/span>/);
     assert.match(mapSrc, /aria-expanded=\{onlineKeyPanelOpen\}/);
     assert.match(mapSrc, /保存并启用/);
     assert.match(mapSrc, /清除本机 Key/);
@@ -623,8 +623,8 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(mapSrc, /readAmapJsCredentials\(/);
     assert.match(mapSrc, /writeAmapJsCredentials\(/);
     assert.match(mapSrc, /clearAmapJsCredentials\(/);
-    // 常显说明压缩为简短一条，关键披露仍可读；详细本机存储提示放入设置面板
-    const onlineNoteMatch = mapSrc.match(/<p class="lvct-offline-map__online-note">\s*([\s\S]*?)\s*<\/p>/);
+    // 常显说明压缩为简短一条，关键披露仍可读；详细本机存储提示放入设置面板（文案走 i18n key，中文兜底保持原文）
+    const onlineNoteMatch = mapSrc.match(/<p class="lvct-offline-map__online-note">\s*\{tr\("offlineMapOnlineNote", "([\s\S]*?)"\)\}\s*<\/p>/);
     assert.ok(onlineNoteMatch, "应存在常显在线底图说明");
     const onlineNoteText = onlineNoteMatch[1].replace(/\s+/g, " ").trim();
     assert.ok([...onlineNoteText].length >= 80 && [...onlineNoteText].length <= 120, `常显说明应约 90-110 字，实际 ${[...onlineNoteText].length}`);
@@ -654,8 +654,8 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.equal((saveFn.match(/onlineKeyPanelOpen = false;/g) ?? []).length, 1);
     assert.match(saveFn, /onlineKeyDraft = "";[\s\S]*?onlineSecurityDraft = "";[\s\S]*?onlineKeyMessage = "";[\s\S]*?onlineKeyPanelOpen = false;[\s\S]*?hasStoredOnlineKey = true;[\s\S]*?startOnlineMap\(\);/);
     assert.doesNotMatch(saveFn, /已保存到本机 localStorage|正在启用在线底图/);
-    // 在线激活时 aria-label 切换到在线说明，保留 role=application / aria-keyshortcuts 字面量
-    assert.ok(mapSrc.includes('aria-label={onlineActive ? "高德在线底图；联系人标记本地绘制，正文按钮可操作" : "离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"}'));
+    // 在线激活时 aria-label 切换到在线说明（走 i18n key + 中文兜底），保留 role=application / aria-keyshortcuts 字面量
+    assert.match(mapSrc, /aria-label=\{onlineActive\s*\?\s*tr\("offlineMapCanvasAriaOnline", "高德在线底图；联系人标记本地绘制，正文按钮可操作"\)\s*:\s*tr\("offlineMapCanvasAriaOffline", "离线中国省市人脉分布矢量地图；方向键平移，\+ 或 - 缩放，0 重置"\)\}/);
     assert.match(mapSrc, /role="application"/);
     assert.match(mapSrc, /aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"/);
 
@@ -706,8 +706,8 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.doesNotMatch(onlineSrc, /localStorage|sessionStorage/);
     assert.doesNotMatch(onlineSrc, /console\./);
     assert.doesNotMatch(onlineSrc, /geocode|regeo|inputtips|direction|restapi|\btiles?\b/i);
-    assert.match(onlineSrc, /role="status"[\s\S]*?正在加载高德在线底图/);
-    assert.match(onlineSrc, /aria-label="放大地图"[\s\S]*?aria-label="缩小地图"[\s\S]*?aria-label="重置为全国视图"/);
+    assert.match(onlineSrc, /role="status"[\s\S]*?tr\("amapOnlineMapLoading", "正在加载高德在线底图…"\)/);
+    assert.match(onlineSrc, /tr\("amapOnlineMapZoomInAria", "放大地图"\)[\s\S]*?tr\("amapOnlineMapZoomOutAria", "缩小地图"\)[\s\S]*?tr\("amapOnlineMapResetAria", "重置为全国视图"\)/);
 
     // 主入口/其它组件不得引用新在线组件或 loader；只有离线 chunk 的 OfflineContactsMap 引用 AmapOnlineMap
     assert.doesNotMatch(loaderHostSrc, /AmapOnlineMap|amap-js-loader|amap-js-key-storage|webapi\.amap\.com/);

@@ -28,6 +28,7 @@
         initialCity = "",
         initialMode = "map",
         isMobile = false,
+        i18n,
         redlinesByDocId: initialRedlinesByDocId = {},
         onLoadPreMeetingDossiers,
         onOpenDetail,
@@ -360,6 +361,7 @@
             {contacts}
             {settings}
             {isMobile}
+            {i18n}
             {redlinesByDocId}
             notebookId={notebookId ?? ""}
             initialCity={selectedCity && selectedCity !== "未知" ? selectedCity : initialCity}

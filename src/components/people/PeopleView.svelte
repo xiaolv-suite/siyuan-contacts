@@ -3107,6 +3107,7 @@
             initialCity={mapFocusCity}
             initialPerspective={mapFocusPerspective}
             {isMobile}
+            {i18n}
             {onSaveLocations}
             {onLoadChannels}
             {onSaveChannels}

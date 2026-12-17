@@ -740,7 +740,7 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
     }
 
     const mapSvelte = readFileSync(path.join(SRC, "components", "people", "OfflineContactsMap.svelte"), "utf8");
-    assert.match(mapSvelte, /actionError\s*=\s*`同步城市专题/);
+    assert.match(mapSvelte, /actionError\s*=\s*tr\("offlineMapSyncCityIncomplete", "同步城市专题/);
     assert.match(mapSvelte, /paint-order="stroke"/);
 
     // P1-2 & P1-3 & P1-4 & P2-1 & P2-3: CSS 与组件/脚本契约核验

@@ -5,6 +5,7 @@
     import type { ContactLocations } from "../../domain/china-regions";
     import { loadContactsChunk } from "../../libs/chunk-loader";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
     import ViewState from "../ViewState.svelte";
 
     let {
@@ -17,6 +18,7 @@
         initialCity = "",
         initialPerspective = "smart",
         isMobile = false,
+        i18n,
         onOpenDetail,
         onOpenDoc,
         onFilterCity,
@@ -35,6 +37,7 @@
         initialCity?: string;
         initialPerspective?: MapPerspective;
         isMobile?: boolean;
+        i18n?: Readonly<Record<string, string>>;
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
@@ -44,6 +47,9 @@
         amapEnabled?: boolean;
         onShowCityList?: () => void;
     } = $props();
+
+    const tr = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let mountTarget: HTMLDivElement | undefined = $state();
     let chunkLoading = $state(true);
@@ -63,6 +69,7 @@
             initialCity,
             initialPerspective,
             isMobile,
+            i18n,
             onOpenDetail,
             onOpenDoc,
             onFilterCity,
@@ -88,7 +95,7 @@
             mountedHandle = mod.mount(mountTarget, buildChunkProps());
         } catch (err) {
             if (!alive || seq !== loadSeq) return;
-            chunkError = `离线地图分包加载失败：${requestErrorMessage(err)}。请确认插件 chunks/offline-map.js 完整后重试。`;
+            chunkError = tr("offlineMapLoaderErrorDesc", "离线地图分包加载失败：{error}。请确认插件 chunks/offline-map.js 完整后重试。", { error: requestErrorMessage(err) });
             chunkLoading = false;
         }
     }
@@ -113,10 +120,10 @@
 </script>
 
 {#if chunkLoading}
-    <ViewState loading={true} title="正在按需加载离线人脉地图…" description="首次打开地图视图时加载省市矢量与路径组件。" />
+    <ViewState loading={true} title={tr("offlineMapLoaderLoadingTitle", "正在按需加载离线人脉地图…")} description={tr("offlineMapLoaderLoadingDesc", "首次打开地图视图时加载省市矢量与路径组件。")} />
 {:else if chunkError}
-    <ViewState error={true} title="离线人脉地图加载失败" description={chunkError}>
-        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>重试加载</button>
+    <ViewState error={true} title={tr("offlineMapLoaderErrorTitle", "离线人脉地图加载失败")} description={chunkError}>
+        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>{tr("offlineMapLoaderRetry", "重试加载")}</button>
     </ViewState>
 {:else}
     <div class="lvct-map-chunk-host" style="display:contents" bind:this={mountTarget}></div>

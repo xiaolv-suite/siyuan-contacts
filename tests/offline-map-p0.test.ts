@@ -694,7 +694,7 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.doesNotMatch(src, /role="tab(list)?"/);
     assert.doesNotMatch(src, /localStorage\s*[.[]|sessionStorage\s*[.[]/);
     assert.doesNotMatch(src, /privacyLevel[^\n]*(?:localStorage|sessionStorage)|(?:localStorage|sessionStorage)[^\n]*privacyLevel/i);
-    assert.match(src, /role="group" aria-label="地图位置视角（单选）"/);
+    assert.match(src, /role="group" aria-label=\{tr\("offlineMapPerspectiveGroupLabel", "地图位置视角（单选）"\)\}/);
     assert.match(src, /aria-pressed=\{perspective === p\.id\}/);
     assert.match(src, /role="application"/);
     assert.match(src, /aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"/);
@@ -705,21 +705,21 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.match(src, /1 人 = 1 主锚点，不重复计人/);
     assert.match(src, /activePerspective\.hint/);
     assert.match(src, /口径：1 人 = 1 主锚点，不重复计人/);
-    assert.match(src, /已定位 \{summary\.locatedCount\}\/\{summary\.totalPeople\} 人 · \{allClusters\.length\} 城/);
+    assert.match(src, /tr\("offlineMapStatsSummary", "已定位 \{located\}\/\{total\} 人 · \{cities\} 城", \{ located: summary\.locatedCount, total: summary\.totalPeople, cities: allClusters\.length \}\)/);
 
     // 叠加角色图层：默认全关、group+aria-pressed、每城去重计数、图例与空态
     assert.match(src, /let activeRoleLayers = \$state<Record<MapAddressRole, boolean>>\(\{\s*work: false,\s*home: false,\s*school: false,\s*hometown: false,?\s*\}\)/);
-    assert.match(src, /role="group" aria-label="叠加角色图层（可多选）"/);
+    assert.match(src, /role="group" aria-label=\{tr\("offlineMapLayersGroupLabel", "叠加角色图层（可多选）"\)\}/);
     assert.match(src, /aria-pressed=\{activeRoleLayers\[role\]\}/);
     assert.match(src, /buildOfflineMapRoleOverlays\(contacts, dataset/);
-    assert.match(src, /role="group" aria-label="叠加角色图层图例"/);
+    assert.match(src, /role="group" aria-label=\{tr\("offlineMapLegendGroupLabel", "叠加角色图层图例"\)\}/);
     assert.match(src, /class="lvct-map-role-layers" pointer-events="none"/);
     assert.match(src, /已开启的叠加图层在当前筛选下暂无可用城市位置/);
     assert.match(src, /不改变主气泡人数与「1 人 = 1 主锚点」统计/);
 
     // 隐私显示级别：仅本机 UI 状态，默认城市级，group+aria-pressed
     assert.match(src, /let privacyLevel = \$state<MapPrivacyLevel>\(DEFAULT_MAP_PRIVACY_LEVEL\)/);
-    assert.match(src, /role="group" aria-label="地图地址显示级别（单选）"/);
+    assert.match(src, /role="group" aria-label=\{tr\("offlineMapPrivacyGroupLabel", "地图地址显示级别（单选）"\)\}/);
     assert.match(src, /aria-pressed=\{privacyLevel === level\.id\}/);
     assert.match(src, /默认城市级；精确点仅本机选中城市显示/);
     assert.match(src, /不写入联系人数据、不持久化/);
@@ -760,9 +760,9 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     // 姓名仍稳定打开详情；抽屉无嵌套弹窗；会前卡/详情直接回调
     const btnStart = src.indexOf('class="lvct-offline-map__person-name"');
     assert.ok(btnStart > 0);
-    const btnBlock = src.slice(btnStart, btnStart + 600);
+    const btnBlock = src.slice(btnStart, btnStart + 900);
     assert.match(btnBlock, /if\s*\(onOpenDetail\)\s*\{\s*onOpenDetail\(entry\.person\);/);
-    assert.match(btnBlock, /title=\{`查看 \$\{entry\.person\.name\} 详情`\}/);
+    assert.match(btnBlock, /title=\{tr\("offlineMapViewDetailTitle", "查看 \{name\} 详情", \{ name: entry\.person\.name \}\)\}/);
     const drawerStart = src.indexOf('<aside class="lvct-offline-map__drawer"');
     const drawerEnd = src.indexOf("</aside>", drawerStart);
     assert.ok(drawerStart > 0 && drawerEnd > drawerStart);
@@ -773,11 +773,11 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
 
     // 选中连线/多址连线按钮与跨城轨迹 toggle
     assert.match(src, /aria-pressed=\{isTrajectoryActive\}[\s\S]*?selectNavigationPerson\(entry\)/);
-    assert.match(src, /hasMultiLocation \? "多址连线" : "选中连线"/);
+    assert.match(src, /hasMultiLocation \? tr\("offlineMapMultiLink", "多址连线"\) : tr\("offlineMapSelectLink", "选中连线"\)/);
     assert.match(src, /#if hasMultiLocation/);
     assert.match(src, /\(selectedPersonDocId = isTrajectoryActive \? "" : entry\.person\.docId\)/);
-    assert.match(src, /跨城轨迹 \(\$\{entry\.allLocations\.length\}\)/);
-    assert.match(src, /同城多址 \(\$\{entry\.allLocations\.length\}\)/);
+    assert.match(src, /tr\("offlineMapCrossCityTrajectory", "跨城轨迹 \(\{count\}\)", \{ count: entry\.allLocations\.length \}\)/);
+    assert.match(src, /tr\("offlineMapSameCityMulti", "同城多址 \(\{count\}\)", \{ count: entry\.allLocations\.length \}\)/);
 
     // 地图挂载/聚焦城市变化自动选中该城；Loader→Map 透传 initialCity/initialPerspective；PeopleView 不把地图域拉入主包
     assert.match(src, /if \(requested && requested !== appliedInitialCity\)/);

@@ -511,7 +511,7 @@ test("Phase1 地图：加载失败有城市列表兜底、空态有说明，视�
     assert.match(mapSrc, /onShowCityList/);
     assert.match(mapSrc, /改为城市列表/);
     assert.match(mapSrc, /当前筛选下没有联系人/);
-    assert.match(mapSrc, /当前筛选下的 \{summary\.totalPeople\} 位联系人都还没有可用城市/);
+    assert.match(mapSrc, /tr\("offlineMapEmptyNoLocated", "当前筛选下的 \{count\} 位联系人都还没有可用城市[^"]*", \{ count: summary\.totalPeople \}\)/);
     assert.match(loaderSrc, /onShowCityList/);
     assert.match(regionSrc, /onShowCityList=\{\(\) => \(explorerMode = "list"\)\}/);
     assert.match(regionSrc, /initialMode/);
@@ -520,7 +520,7 @@ test("Phase1 地图：加载失败有城市列表兜底、空态有说明，视�
     // 轻量无障碍：视角/视图切换不再伪装成 tablist+tab
     assert.doesNotMatch(mapSrc, /role="tab(list)?"/);
     assert.doesNotMatch(regionSrc, /role="tab(list)?"/);
-    assert.match(mapSrc, /role="group" aria-label="地图位置视角（单选）"/);
+    assert.match(mapSrc, /role="group" aria-label=\{tr\("offlineMapPerspectiveGroupLabel", "地图位置视角（单选）"\)\}/);
     assert.match(mapSrc, /aria-pressed=\{perspective === p\.id\}/);
     assert.match(regionSrc, /role="group" aria-label="探索模式切换（单选）"/);
     assert.match(regionSrc, /aria-pressed=\{explorerMode === "map"\}/);

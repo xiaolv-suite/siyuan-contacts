@@ -58,6 +58,7 @@
     import { toLocalDateKey } from "../../domain/interactions";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { profileText } from "../../domain/people-profiles";
+    import { translateText } from "../../domain/translation";
     import {
         Compass,
         Copy,
@@ -71,6 +72,8 @@
         ZoomOut,
         User,
         Clock,
+        Layers,
+        ChevronDown,
     } from "@lucide/svelte";
 
     let {
@@ -83,6 +86,7 @@
         initialCity = "",
         initialPerspective = "smart",
         isMobile = false,
+        i18n,
         onOpenDetail,
         onOpenDoc,
         onFilterCity,
@@ -101,6 +105,8 @@
         initialCity?: string;
         initialPerspective?: MapPerspective;
         isMobile?: boolean;
+        /** 词条字典（zh-CN/en）；缺省回退组件内中文兜底文案 */
+        i18n?: Readonly<Record<string, string>>;
         onOpenDetail?: (person: ContactSummary) => void;
         onOpenDoc?: (docId: string) => void;
         onFilterCity?: (city: string, perspective?: MapPerspective) => void;
@@ -114,6 +120,24 @@
         /** 地图数据加载失败时的列表兜底入口（未提供时仅保留重试） */
         onShowCityList?: () => void;
     } = $props();
+
+    const tr = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
+
+    const ROLE_KEY_SUFFIX: Record<MapAddressRole, string> = {
+        work: "Work",
+        home: "Home",
+        school: "School",
+        hometown: "Hometown",
+    };
+
+    function roleLabel(role: MapAddressRole): string {
+        return tr(`offlineMapRole${ROLE_KEY_SUFFIX[role] ?? "Work"}`, ROLE_LABELS[role] ?? role);
+    }
+
+    function roleShortLabel(role: MapAddressRole): string {
+        return tr(`offlineMapRoleShort${ROLE_KEY_SUFFIX[role] ?? "Work"}`, ROLE_SHORT_LABELS[role] ?? role);
+    }
 
     let alive = true;
     let loading = $state(true);
@@ -141,6 +165,8 @@
     let onlineAttempt = $state(0);
     let onlineSession = $state<{ key: string; securityCode: string } | null>(null);
     let onlineKeyPanelOpen = $state(false);
+    // 移动端/窄容器默认收起「图层与底图」抽屉，首屏优先露出地图画布
+    let layersDrawerOpen = $state(false);
     let onlineKeyDraft = $state("");
     let onlineSecurityDraft = $state("");
     let onlineKeyMessage = $state("");
@@ -229,7 +255,7 @@
                 if (previous === undefined) delete rolledBack[docId];
                 else rolledBack[docId] = previous;
                 optimisticLocationsByDocId = rolledBack;
-                actionError = `保存地图主位置失败：${requestErrorMessage(err)}`;
+                actionError = tr("offlineMapSavePrimaryFailed", "保存地图主位置失败：{error}", { error: requestErrorMessage(err) });
             }
         } finally {
             if (alive) savingPrimaryDocId = "";
@@ -291,7 +317,7 @@
             onlineStatus = "idle";
             onlineSession = null;
             onlineError = "";
-            openOnlineKeyPanel("尚未配置 Web 端 JS API Key：请先填写并保存；本机保存前不会加载高德脚本或发起网络请求。");
+            openOnlineKeyPanel(tr("offlineMapKeyNotConfigured", "尚未配置 Web 端 JS API Key：请先填写并保存；本机保存前不会加载高德脚本或发起网络请求。"));
             return false;
         }
         hasStoredOnlineKey = true;
@@ -335,7 +361,7 @@
         onlineRequested = false;
         onlineStatus = "fallback";
         onlineSession = null;
-        onlineError = ONLINE_FAILURE_MESSAGE;
+        onlineError = tr("offlineMapOnlineFailure", ONLINE_FAILURE_MESSAGE);
     }
 
     function handleSaveOnlineCredentials(): void {
@@ -343,7 +369,7 @@
         const rawSecurity = onlineSecurityDraft.trim();
         const existing = storedOnlineCredentials();
         if (!rawKey && !existing.key) {
-            onlineKeyError = "请填写 Web 端 JS API Key（必填）；尚未保存，不会加载任何在线底图或高德脚本。";
+            onlineKeyError = tr("offlineMapKeyRequired", "请填写 Web 端 JS API Key（必填）；尚未保存，不会加载任何在线底图或高德脚本。");
             onlineKeyMessage = "";
             return;
         }
@@ -351,7 +377,7 @@
         if (rawKey) {
             const normalizedKey = normalizeAmapJsKey(rawKey);
             if (!normalizedKey) {
-                onlineKeyError = "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyError = tr("offlineMapKeyInvalid", "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。");
                 onlineKeyMessage = "";
                 return;
             }
@@ -361,7 +387,7 @@
         if (rawSecurity) {
             const normalizedSecurity = normalizeAmapJsSecurityCode(rawSecurity);
             if (!normalizedSecurity) {
-                onlineKeyError = "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyError = tr("offlineMapSecurityInvalid", "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。");
                 onlineKeyMessage = "";
                 return;
             }
@@ -371,13 +397,13 @@
         if (!saved.ok) {
             onlineKeyMessage = "";
             if (saved.error === "unavailable") {
-                onlineKeyError = "当前环境不支持本机存储（localStorage 不可用），未保存任何内容。";
+                onlineKeyError = tr("offlineMapStorageUnavailable", "当前环境不支持本机存储（localStorage 不可用），未保存任何内容。");
             } else if (saved.error === "invalid-key") {
-                onlineKeyError = "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyError = tr("offlineMapKeyInvalid", "Web 端 JS API Key 格式非法：仅支持 1-128 位字母、数字、下划线或连字符。");
             } else if (saved.error === "invalid-security-code") {
-                onlineKeyError = "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。";
+                onlineKeyError = tr("offlineMapSecurityInvalid", "安全密钥格式非法：仅支持 1-128 位字母、数字、下划线或连字符。");
             } else {
-                onlineKeyError = "保存本机 Key 失败，请检查浏览器存储权限后重试。";
+                onlineKeyError = tr("offlineMapKeySaveFailed", "保存本机 Key 失败，请检查浏览器存储权限后重试。");
             }
             return;
         }
@@ -397,7 +423,7 @@
         onlineKeyDraft = "";
         onlineSecurityDraft = "";
         onlineKeyError = "";
-        onlineKeyMessage = "已清除本机保存的 Web 端 JS API Key 与安全密钥（已回退离线示意底图）。";
+        onlineKeyMessage = tr("offlineMapKeyCleared", "已清除本机保存的 Web 端 JS API Key 与安全密钥（已回退离线示意底图）。");
     }
 
     function handleCancelOnlineSettings(): void {
@@ -423,12 +449,56 @@
         if (copyTimer) clearTimeout(copyTimer);
     });
 
-    const PERSPECTIVE_INFO: Record<MapPerspective, { label: string; hint: string }> = {
-        smart: { label: "智能主位置", hint: "1 人 = 1 主锚点，不重复计人；智能视角职场优先公司、亲友优先住址" },
-        work: { label: "工作与组织", hint: "1 人 = 1 主锚点，不重复计人；按工作单位/公司所在地定位" },
-        home: { label: "家庭与常住", hint: "1 人 = 1 主锚点，不重复计人；按家庭住址/常住地定位" },
-        hometown: { label: "籍贯与老家", hint: "1 人 = 1 主锚点，不重复计人；按籍贯故乡定位" },
+    const PERSPECTIVE_INFO = $derived<Record<MapPerspective, { label: string; hint: string }>>({
+        smart: {
+            label: tr("offlineMapPerspectiveSmart", "智能主位置"),
+            hint: tr("offlineMapPerspectiveSmartHint", "1 人 = 1 主锚点，不重复计人；智能视角职场优先公司、亲友优先住址"),
+        },
+        work: {
+            label: tr("offlineMapPerspectiveWork", "工作与组织"),
+            hint: tr("offlineMapPerspectiveWorkHint", "1 人 = 1 主锚点，不重复计人；按工作单位/公司所在地定位"),
+        },
+        home: {
+            label: tr("offlineMapPerspectiveHome", "家庭与常住"),
+            hint: tr("offlineMapPerspectiveHomeHint", "1 人 = 1 主锚点，不重复计人；按家庭住址/常住地定位"),
+        },
+        hometown: {
+            label: tr("offlineMapPerspectiveHometown", "籍贯与老家"),
+            hint: tr("offlineMapPerspectiveHometownHint", "1 人 = 1 主锚点，不重复计人；按籍贯故乡定位"),
+        },
+    });
+
+    const PRIVACY_META: Record<MapPrivacyLevel, { labelKey: string; labelFallback: string; hintKey: string; hintFallback: string }> = {
+        city: {
+            labelKey: "offlineMapPrivacyCity",
+            labelFallback: "城市级（默认）",
+            hintKey: "offlineMapPrivacyCityHint",
+            hintFallback: "只显示城市/省，不显示区县、街道、门牌或精确点位，不渲染同城精确点层",
+        },
+        district: {
+            labelKey: "offlineMapPrivacyDistrict",
+            labelFallback: "区县级",
+            hintKey: "offlineMapPrivacyDistrictHint",
+            hintFallback: "仅对结构化地址显示到区县，不拼街道/原文；仍不渲染精确点层",
+        },
+        precise: {
+            labelKey: "offlineMapPrivacyPrecise",
+            labelFallback: "精确点 · 仅本机",
+            hintKey: "offlineMapPrivacyPreciseHint",
+            hintFallback: "仅本机当前视图启用同城手动选点层；不回显街道门牌、原文或坐标数字",
+        },
     };
+
+    const privacyLevels = $derived(
+        MAP_PRIVACY_LEVELS.map((level) => {
+            const meta = PRIVACY_META[level.id];
+            return {
+                ...level,
+                label: tr(meta.labelKey, meta.labelFallback),
+                hint: tr(meta.hintKey, meta.hintFallback),
+            };
+        }),
+    );
 
     const derivedGroups = $derived.by(() => {
         if (groups.length > 0) return groups;
@@ -514,7 +584,21 @@
             : null,
     );
 
-    const trajectoryArcs = $derived(buildPersonTrajectoryArcs(activeAnchor));
+    const trajectoryArcs = $derived(
+        buildPersonTrajectoryArcs(activeAnchor).map((arc) => ({
+            ...arc,
+            label: tr("offlineMapArcLabel", "{fromRole}·{fromCity} → {toRole}·{toCity}", {
+                fromRole: roleLabel(arc.from.role),
+                fromCity: arc.from.city,
+                toRole: roleLabel(arc.to.role),
+                toCity: arc.to.city,
+            }),
+            shortLabel: tr("offlineMapArcShortLabel", "{fromRole}→{toRole}", {
+                fromRole: roleLabel(arc.from.role),
+                toRole: roleLabel(arc.to.role),
+            }),
+        })),
+    );
 
     const preciseGroups = $derived.by(() => {
         if (privacyLevel !== "precise" || !dataset || !activeCluster) return [];
@@ -562,6 +646,40 @@
 
     function bubbleRadius(count: number): number {
         return Math.min(24, Math.max(9, Math.round(7.5 + Math.sqrt(count) * 3.4)));
+    }
+
+    function localizedMultiLocationNote(entry: MapPersonAnchor): string {
+        if (!formatPersonMultiLocationNote(entry)) return "";
+        const cityKeys = new Set(entry.allLocations.map((loc) => loc.cityCode || loc.city));
+        if (cityKeys.size <= 1) {
+            const roles = MAP_ROLE_ORDER
+                .filter((role) => entry.allLocations.some((loc) => loc.role === role))
+                .map((role) => roleLabel(role))
+                .join(tr("offlineMapListSeparator", "、"));
+            return tr("offlineMapMultiLocationNoteSameCity", "同城多址（{roles}）：不画跨城连线，已在下方列清各角色地址。", {
+                roles: roles || tr("offlineMapMultiLocationRoleFallback", "多角色"),
+            });
+        }
+        const segments = buildPersonTrajectory(entry);
+        if (segments.length === 0) {
+            return tr("offlineMapMultiLocationNoteNoSegments", "多址联系人：当前没有可连接的国内跨城线段（海外地址不绘制）。");
+        }
+        return tr("offlineMapMultiLocationNoteCrossCity", "跨城多址：按 工作→居住→求学→籍贯 连接不同城市（共 {count} 段），不改变主气泡人数。", {
+            count: segments.length,
+        });
+    }
+
+    function localizedPrecisePeopleList(people: readonly { name: string; role: MapAddressRole }[]): string {
+        return people
+            .map((point) => tr("offlineMapPrecisePersonItem", "{name}（{role}）", { name: point.name, role: roleLabel(point.role) }))
+            .join(tr("offlineMapListSeparator", "、"));
+    }
+
+    function localizedLocationViews(entry: MapPersonAnchor) {
+        return buildMapPersonLocationViews(entry, privacyLevel).map((view) => ({
+            ...view,
+            roleLabel: roleLabel(view.role),
+        }));
     }
 
     function resetViewport() {
@@ -708,12 +826,12 @@
     async function handleSyncCityTopic() {
         if (!notebookId || !activeCluster || activeCluster.entries.length === 0 || syncingCityDoc) return;
         if (perspective === "hometown") {
-            actionError = "「籍贯与老家」视角仅展示籍贯分布，不会将外地老乡写入《城市》常驻专题；请切回工作/常住或智能视角后再同步。";
+            actionError = tr("offlineMapSyncHometownBlocked", "「籍贯与老家」视角仅展示籍贯分布，不会将外地老乡写入《城市》常驻专题；请切回工作/常住或智能视角后再同步。");
             return;
         }
         const people = activeCluster.entries.filter((e) => !e.isHometownOnly).map((e) => e.person);
         if (people.length === 0) {
-            actionError = "当前城市暂无常驻联系人，未写入《城市》常驻专题。";
+            actionError = tr("offlineMapSyncNoResidents", "当前城市暂无常驻联系人，未写入《城市》常驻专题。");
             return;
         }
         syncingCityDoc = true;
@@ -730,7 +848,7 @@
             if (res?.docId) {
                 lastCityDocId = res.docId;
             } else {
-                actionError = `同步城市专题「${activeCluster.city}」未完成，请稍后重试`;
+                actionError = tr("offlineMapSyncCityIncomplete", "同步城市专题「{city}」未完成，请稍后重试", { city: activeCluster.city });
             }
         } catch (err) {
             if (alive) actionError = requestErrorMessage(err);
@@ -803,7 +921,7 @@
             requestPersonNavigation(selected);
             return;
         }
-        navHint = `同城有 ${activeCluster.entries.length} 位联系人，请先在卡片上选择要导航的人，或点卡片里的「高德导航」。`;
+        navHint = tr("offlineMapNavPickPerson", "同城有 {count} 位联系人，请先在卡片上选择要导航的人，或点卡片里的「高德导航」。", { count: activeCluster.entries.length });
     }
 
     function selectNavigationPerson(entry: MapPersonAnchor): void {
@@ -846,11 +964,11 @@
         if (!entry || navDialogSaving) return;
         const address = navDialogAddress.trim();
         if (!address) {
-            navDialogError = "请先填写详细地址，或选择「进入市区地图」。";
+            navDialogError = tr("offlineMapNavAddressRequired", "请先填写详细地址，或选择「进入市区地图」。");
             return;
         }
         if (!onLoadChannels || !onSaveChannels) {
-            navDialogError = "当前入口无法写回地址，请到人物详情页补充后再导航。";
+            navDialogError = tr("offlineMapNavWriteUnsupported", "当前入口无法写回地址，请到人物详情页补充后再导航。");
             return;
         }
         const token = navDialogToken;
@@ -902,7 +1020,7 @@
             closeNavigationDialog();
             openExternalUri(buildAmapAddressUri(address, coords));
         } catch (err) {
-            if (navigationSessionAlive(token, docId)) navDialogError = `地址保存失败：${requestErrorMessage(err)}`;
+            if (navigationSessionAlive(token, docId)) navDialogError = tr("offlineMapNavAddressSaveFailed", "地址保存失败：{error}", { error: requestErrorMessage(err) });
         } finally {
             if (navigationSessionAlive(token, docId)) navDialogSaving = false;
         }
@@ -917,15 +1035,15 @@
         openExternalUri(buildAmapNavigationUri(city, lng, lat));
     }
 
-    const PERSPECTIVES: readonly { id: MapPerspective; label: string; hint: string }[] = (
-        ["smart", "work", "home", "hometown"] as const
-    ).map((id) => ({ id, ...PERSPECTIVE_INFO[id] }));
+    const PERSPECTIVES = $derived(
+        (["smart", "work", "home", "hometown"] as const).map((id) => ({ id, ...PERSPECTIVE_INFO[id] })),
+    );
 </script>
 
 <div class="lvct-offline-map" class:lvct-offline-map--mobile={isMobile}>
     <!-- 顶部 4 视角与筛选条 -->
     <div class="lvct-offline-map__bar">
-        <div class="lvct-offline-map__perspectives" role="group" aria-label="地图位置视角（单选）">
+        <div class="lvct-offline-map__perspectives" role="group" aria-label={tr("offlineMapPerspectiveGroupLabel", "地图位置视角（单选）")}>
             {#each PERSPECTIVES as p (p.id)}
                 <button
                     type="button"
@@ -946,40 +1064,63 @@
                 onclick={() => (overdueOnly = !overdueOnly)}
             >
                 <Clock size={12} strokeWidth={1.6} />
-                <span>60天+待重联</span>
+                <span>{tr("offlineMapOverdueFilter", "60天+待重联")}</span>
             </button>
             <select
                 class="b3-select lvct-offline-map__group-select"
-                aria-label="按分组筛选地图"
+                aria-label={tr("offlineMapGroupFilterLabel", "按分组筛选地图")}
                 bind:value={groupFilter}
             >
-                <option value="">全部分组</option>
+                <option value="">{tr("offlineMapAllGroups", "全部分组")}</option>
                 {#each derivedGroups as g (g)}
                     <option value={g}>{g}</option>
                 {/each}
             </select>
             <span class="lvct-offline-map__stats-text">
-                已定位 {summary.locatedCount}/{summary.totalPeople} 人 · {allClusters.length} 城
-                <span class="lvct-offline-map__stats-scope">口径：1 人 = 1 主锚点，不重复计人</span>
+                {tr("offlineMapStatsSummary", "已定位 {located}/{total} 人 · {cities} 城", { located: summary.locatedCount, total: summary.totalPeople, cities: allClusters.length })}
+                <span class="lvct-offline-map__stats-scope">{tr("offlineMapStatsScope", "口径：1 人 = 1 主锚点，不重复计人")}</span>
                 {#if summary.unlocatedPeople.length > 0}
                     <button
                         type="button"
                         class="b3-button b3-button--text b3-button--small"
                         onclick={() => (showUnlocated = !showUnlocated)}
-                    >未定位 {summary.unlocatedPeople.length}</button>
+                    >{tr("offlineMapUnlocatedCount", "未定位 {count}", { count: summary.unlocatedPeople.length })}</button>
                 {/if}
             </span>
         </div>
     </div>
 
+    <!-- 移动端/窄容器：一行「图层与底图」开关，默认收起显示级别/在线底图/叠加图层/图例，首屏优先露出地图画布 -->
+    <button
+        type="button"
+        class="lvct-offline-map__layers-toggle"
+        data-testid="offline-map-layers-toggle"
+        aria-expanded={layersDrawerOpen}
+        aria-controls="lvct-offline-map-controls"
+        onclick={() => (layersDrawerOpen = !layersDrawerOpen)}
+    >
+        <span class="lvct-offline-map__layers-toggle-main">
+            <Layers size={15} strokeWidth={1.6} aria-hidden="true" />
+            <span class="lvct-offline-map__layers-toggle-label">{tr("offlineMapLayersToggle", "图层与底图")}</span>
+            <span class="lvct-offline-map__layers-toggle-summary">{tr("offlineMapLayersToggleSummary", "显示级别 · 在线底图 · 叠加图层")}</span>
+        </span>
+        <ChevronDown size={15} strokeWidth={1.6} class="lvct-offline-map__layers-toggle-chevron" aria-hidden="true" />
+    </button>
+
+    <div
+        id="lvct-offline-map-controls"
+        class="lvct-offline-map__controls-drawer"
+        class:is-open={layersDrawerOpen}
+        data-testid="offline-map-controls-drawer"
+    >
     <!-- 视角说明 + 显示级别（仅本机 UI 状态） -->
     <div class="lvct-offline-map__meta">
         <p class="lvct-offline-map__perspective-hint">
             <strong>{activePerspective.label}</strong>：{activePerspective.hint}
         </p>
-        <div class="lvct-offline-map__privacy" role="group" aria-label="地图地址显示级别（单选）">
-            <span class="lvct-offline-map__control-label">显示级别</span>
-            {#each MAP_PRIVACY_LEVELS as level (level.id)}
+        <div class="lvct-offline-map__privacy" role="group" aria-label={tr("offlineMapPrivacyGroupLabel", "地图地址显示级别（单选）")}>
+            <span class="lvct-offline-map__control-label">{tr("offlineMapPrivacyLevelLabel", "显示级别")}</span>
+            {#each privacyLevels as level (level.id)}
                 <button
                     type="button"
                     class="lvct-offline-map__privacy-btn"
@@ -991,8 +1132,9 @@
             {/each}
         </div>
         <p class="lvct-offline-map__privacy-note">
-            默认城市级；精确点仅本机选中城市显示（仅本机当前视图状态，不写入联系人数据、不持久化、不进导出/备份/云同步）。
+            {tr("offlineMapPrivacyNote", "默认城市级；精确点仅本机选中城市显示（仅本机当前视图状态，不写入联系人数据、不持久化、不进导出/备份/云同步）。")}
         </p>
+        <p class="lvct-offline-map__meta-scope">{tr("offlineMapStatsScope", "口径：1 人 = 1 主锚点，不重复计人")}</p>
     </div>
 
     <!-- 可选高德在线底图（默认关；BYO Key 仅本机 localStorage；失败自动回退离线示意底图） -->
@@ -1003,12 +1145,14 @@
                 class="lvct-offline-map__online-toggle"
                 aria-pressed={onlineActive}
                 onclick={toggleOnlineMap}
-                title="默认关闭；开启后联网加载高德官方 JS API 2.0 与在线底图，失败自动回退离线示意底图"
+                title={tr("offlineMapOnlineToggleTitle", "默认关闭；开启后联网加载高德官方 JS API 2.0 与在线底图，失败自动回退离线示意底图")}
             >
                 <i class="lvct-offline-map__online-dot" aria-hidden="true"></i>
-                <span>高德在线底图</span>
+                <span>{tr("offlineMapOnlineTitle", "高德在线底图")}</span>
                 <span class="lvct-offline-map__online-state" role="status">
-                    {onlineActive ? (onlineStatus === "loading" ? "加载中…" : "已开启") : "默认关闭"}
+                    {onlineActive
+                        ? (onlineStatus === "loading" ? tr("offlineMapOnlineLoading", "加载中…") : tr("offlineMapOnlineEnabled", "已开启"))
+                        : tr("offlineMapOnlineDefaultOff", "默认关闭")}
                 </span>
             </button>
             <button
@@ -1017,55 +1161,71 @@
                 aria-expanded={onlineKeyPanelOpen}
                 onclick={toggleOnlineSettings}
             >
-                {hasStoredOnlineKey ? "本机 Key 已保存 · 设置" : "设置本机 Key"}
+                {hasStoredOnlineKey ? tr("offlineMapOnlineKeySavedSettings", "本机 Key 已保存 · 设置") : tr("offlineMapOnlineSetKey", "设置本机 Key")}
             </button>
             {#if hasStoredOnlineKey}
-                <span class="lvct-offline-map__online-badge">仅本机</span>
+                <span class="lvct-offline-map__online-badge">{tr("offlineMapOnlineLocalOnly", "仅本机")}</span>
             {/if}
         </div>
         <p class="lvct-offline-map__online-note">
-            默认关闭；开启需联网加载高德官方 JS API 2.0 及底图。自备 Web 端 Key/安全密钥仅明文存本机 localStorage；个人配额有限，商用须获高德授权；版权/审图号以底图标注为准；失败自动回退离线。
+            {tr("offlineMapOnlineNote", "默认关闭；开启需联网加载高德官方 JS API 2.0 及底图。自备 Web 端 Key/安全密钥仅明文存本机 localStorage；个人配额有限，商用须获高德授权；版权/审图号以底图标注为准；失败自动回退离线。")}
         </p>
         {#if onlineKeyPanelOpen}
-            <div class="lvct-offline-map__online-panel" role="group" aria-label="高德在线底图本机 Key 设置">
+            <div class="lvct-offline-map__online-panel" role="group" aria-label={tr("offlineMapOnlinePanelLabel", "高德在线底图本机 Key 设置")}>
                 <p class="lvct-offline-map__online-panel-note">
-                    Key/安全密钥仅明文保存在本机 localStorage，不进导出/备份/云同步；请勿在共用电脑保存；保存前不会加载高德脚本或发起网络请求。
+                    {tr("offlineMapOnlinePanelNote", "Key/安全密钥仅明文保存在本机 localStorage，不进导出/备份/云同步；请勿在共用电脑保存；保存前不会加载高德脚本或发起网络请求。")}
                 </p>
+                <div class="lvct-offline-map__online-guide" data-testid="offline-map-key-guide">
+                    <p class="lvct-offline-map__online-guide-diff" role="note">
+                        {tr("offlineMapOnlineHowToDifference", "注意：地址搜索使用「Web 服务 Key」，在线底图使用「Web 端（JS API）Key」，两者不通用，请勿混填。")}
+                    </p>
+                    <details class="lvct-offline-map__online-guide-details">
+                        <summary>{tr("offlineMapOnlineHowToTitle", "如何获取高德 Web 端 JS API Key")}</summary>
+                        <ol class="lvct-offline-map__online-guide-steps">
+                            <li>{tr("offlineMapOnlineHowToStep1", "登录高德开放平台控制台（console.amap.com），在「应用管理 → 我的应用」创建应用。")}</li>
+                            <li>{tr("offlineMapOnlineHowToStep2", "在应用下添加 Key，服务平台选择「Web 端（JS API）」，不要选择「Web 服务」。")}</li>
+                            <li>{tr("offlineMapOnlineHowToStep3", "2021-12-02 后申请的 Key 通常需要同时配置安全密钥；复制 Key 与安全密钥后粘贴到上方输入框。")}</li>
+                        </ol>
+                        <p class="lvct-offline-map__online-guide-footnote">
+                            {tr("offlineMapOnlineHowToFootnote", "本插件不会自动打开外部网站；请自行在浏览器访问高德开放平台。Key 与安全密钥仅保存在本机。")}
+                        </p>
+                    </details>
+                </div>
                 <label class="lvct-offline-map__online-field">
-                    <span>Web 端 JS API Key（必填{hasStoredOnlineKey ? "；已保存，留空保持原值" : ""}）</span>
+                    <span>{tr("offlineMapOnlineKeyLabel", "Web 端 JS API Key（必填{suffix}）", { suffix: hasStoredOnlineKey ? tr("offlineMapOnlineKeySavedSuffix", "；已保存，留空保持原值") : "" })}</span>
                     <input
                         class="lvct-offline-map__online-input"
                         type="password"
                         autocomplete="off"
                         spellcheck="false"
                         maxlength="128"
-                        placeholder={hasStoredOnlineKey ? "已保存（不回显），留空保持原值" : "粘贴 Web 端 JS API Key"}
+                        placeholder={hasStoredOnlineKey ? tr("offlineMapOnlineKeySavedPlaceholder", "已保存（不回显），留空保持原值") : tr("offlineMapOnlineKeyPlaceholder", "粘贴 Web 端 JS API Key")}
                         value={onlineKeyDraft}
                         oninput={(event) => (onlineKeyDraft = event.currentTarget.value)}
                     />
                 </label>
                 <label class="lvct-offline-map__online-field">
-                    <span>安全密钥（可选；2021-12-02 后申请的 Key 通常必填{hasStoredOnlineKey ? "；已保存时留空保持原值" : ""}）</span>
+                    <span>{tr("offlineMapOnlineSecurityLabel", "安全密钥（可选；2021-12-02 后申请的 Key 通常必填{suffix}）", { suffix: hasStoredOnlineKey ? tr("offlineMapOnlineSecuritySavedSuffix", "；已保存时留空保持原值") : "" })}</span>
                     <input
                         class="lvct-offline-map__online-input"
                         type="password"
                         autocomplete="off"
                         spellcheck="false"
                         maxlength="128"
-                        placeholder={hasStoredOnlineKey ? "已保存（不回显），留空保持原值" : "可选：填写安全密钥"}
+                        placeholder={hasStoredOnlineKey ? tr("offlineMapOnlineKeySavedPlaceholder", "已保存（不回显），留空保持原值") : tr("offlineMapOnlineSecurityPlaceholder", "可选：填写安全密钥")}
                         value={onlineSecurityDraft}
                         oninput={(event) => (onlineSecurityDraft = event.currentTarget.value)}
                     />
                 </label>
                 <div class="lvct-offline-map__online-panel-actions">
                     <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={handleSaveOnlineCredentials}>
-                        保存并启用
+                        {tr("offlineMapOnlineSaveEnable", "保存并启用")}
                     </button>
                     <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={handleClearOnlineCredentials}>
-                        清除本机 Key
+                        {tr("offlineMapOnlineClearKey", "清除本机 Key")}
                     </button>
                     <button type="button" class="b3-button b3-button--cancel b3-button--small" onclick={handleCancelOnlineSettings}>
-                        取消
+                        {tr("offlineMapCancel", "取消")}
                     </button>
                 </div>
                 {#if onlineKeyError}
@@ -1080,7 +1240,7 @@
             <div class="lvct-offline-map__online-alert" role="alert">
                 <span>{onlineError}</span>
                 <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={retryOnlineMap}>
-                    重试在线底图
+                    {tr("offlineMapOnlineRetry", "重试在线底图")}
                 </button>
             </div>
         {/if}
@@ -1088,8 +1248,8 @@
 
     <!-- 可叠加角色图层 + 图例（默认全关） -->
     <div class="lvct-offline-map__layers">
-        <span class="lvct-offline-map__control-label">叠加图层</span>
-        <div class="lvct-offline-map__layer-chips" role="group" aria-label="叠加角色图层（可多选）">
+        <span class="lvct-offline-map__control-label">{tr("offlineMapLayersLabel", "叠加图层")}</span>
+        <div class="lvct-offline-map__layer-chips" role="group" aria-label={tr("offlineMapLayersGroupLabel", "叠加角色图层（可多选）")}>
             {#each MAP_ROLE_ORDER as role (role)}
                 {@const layer = roleOverlays.byRole[role]}
                 <button
@@ -1098,53 +1258,54 @@
                     class:is-active={activeRoleLayers[role]}
                     data-role={role}
                     aria-pressed={activeRoleLayers[role]}
-                    title={`${ROLE_LABELS[role]}叠加图层：当前筛选下 ${layer.count} 人、${layer.cityCount} 城；默认关闭，不改变主气泡人数`}
+                    title={tr("offlineMapLayerChipTitle", "{role}叠加图层：当前筛选下 {count} 人、{cities} 城；默认关闭，不改变主气泡人数", { role: roleLabel(role), count: layer.count, cities: layer.cityCount })}
                     onclick={() => (activeRoleLayers = { ...activeRoleLayers, [role]: !activeRoleLayers[role] })}
                 >
                     <i class="lvct-map-role-swatch" data-role={role} aria-hidden="true"></i>
-                    <span>{ROLE_LABELS[role]}</span>
-                    <span class="lvct-offline-map__layer-count">{layer.count} 人</span>
+                    <span>{roleLabel(role)}</span>
+                    <span class="lvct-offline-map__layer-count">{tr("offlineMapPeopleCount", "{count} 人", { count: layer.count })}</span>
                 </button>
             {/each}
         </div>
         <p class="lvct-offline-map__layers-note">
-            默认全关；开启后按当前筛选每城每角色去重人数叠加显示，不改变主气泡人数与「1 人 = 1 主锚点」统计。
+            {tr("offlineMapLayersNote", "默认全关；开启后按当前筛选每城每角色去重人数叠加显示，不改变主气泡人数与「1 人 = 1 主锚点」统计。")}
         </p>
         {#if allEnabledLayersEmpty}
             <p class="lvct-offline-map__layers-empty" role="status">
-                已开启的叠加图层在当前筛选下暂无可用城市位置；主气泡与统计不受影响。
+                {tr("offlineMapLayersEmpty", "已开启的叠加图层在当前筛选下暂无可用城市位置；主气泡与统计不受影响。")}
             </p>
         {/if}
     </div>
 
     {#if hasEnabledRoleLayers}
-        <div class="lvct-offline-map__legend" role="group" aria-label="叠加角色图层图例">
-            <span class="lvct-offline-map__control-label">叠加图例</span>
+        <div class="lvct-offline-map__legend" role="group" aria-label={tr("offlineMapLegendGroupLabel", "叠加角色图层图例")}>
+            <span class="lvct-offline-map__control-label">{tr("offlineMapLegendLabel", "叠加图例")}</span>
             {#each enabledRoleLayers as layer (layer.role)}
                 <span class="lvct-offline-map__legend-item">
                     <i class="lvct-map-role-swatch" data-role={layer.role} aria-hidden="true"></i>
-                    {layer.label} · {layer.count} 人 / {layer.cityCount} 城
+                    {tr("offlineMapLegendItem", "{role} · {count} 人 / {cities} 城", { role: roleLabel(layer.role), count: layer.count, cities: layer.cityCount })}
                 </span>
             {/each}
         </div>
     {:else}
         <p class="lvct-offline-map__legend-empty">
-            叠加图例：开启上方角色图层后按颜色显示各城去重人数；默认关闭，不改变主气泡。
+            {tr("offlineMapLegendEmpty", "叠加图例：开启上方角色图层后按颜色显示各城去重人数；默认关闭，不改变主气泡。")}
         </p>
     {/if}
+    </div>
 
     <div class="lvct-offline-map__body">
         <!-- 左侧：离线中国矢量地图画布 -->
         <div class="lvct-offline-map__stage">
             {#if loading}
-                <div class="lvct-offline-map__state">正在按需加载离线中国省市地图…</div>
+                <div class="lvct-offline-map__state">{tr("offlineMapLoading", "正在按需加载离线中国省市地图…")}</div>
             {:else if loadError}
                 <div class="lvct-offline-map__state lvct-offline-map__state--error">
-                    <p>离线地图加载失败：{loadError}</p>
+                    <p>{tr("offlineMapLoadFailed", "离线地图加载失败：{error}", { error: loadError })}</p>
                     <div class="lvct-offline-map__state-actions">
-                        <button type="button" class="b3-button b3-button--outline" onclick={() => void fetchMapData()}>重新加载</button>
+                        <button type="button" class="b3-button b3-button--outline" onclick={() => void fetchMapData()}>{tr("offlineMapReload", "重新加载")}</button>
                         {#if onShowCityList}
-                            <button type="button" class="b3-button b3-button--text" onclick={onShowCityList}>改为城市列表</button>
+                            <button type="button" class="b3-button b3-button--text" onclick={onShowCityList}>{tr("offlineMapUseCityList", "改为城市列表")}</button>
                         {/if}
                     </div>
                 </div>
@@ -1157,7 +1318,9 @@
                     class:lvct-map-canvas--online={onlineActive}
                     role="application"
                     tabindex="0"
-                    aria-label={onlineActive ? "高德在线底图；联系人标记本地绘制，正文按钮可操作" : "离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置"}
+                    aria-label={onlineActive
+                        ? tr("offlineMapCanvasAriaOnline", "高德在线底图；联系人标记本地绘制，正文按钮可操作")
+                        : tr("offlineMapCanvasAriaOffline", "离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置")}
                     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - = 0"
                     onwheel={handleWheel}
                     onpointerdown={handlePointerDown}
@@ -1178,6 +1341,7 @@
                                 preciseGroups={preciseGroups}
                                 apiKey={onlineSession.key}
                                 securityCode={onlineSession.securityCode}
+                                i18n={i18n}
                                 onSelectCity={selectCityByCode}
                                 onReady={handleOnlineReady}
                                 onError={handleOnlineError}
@@ -1209,7 +1373,7 @@
                             <g transform={`translate(${dataset.projection.width - 96}, ${dataset.projection.height - 108})`}>
                                 <rect x="0" y="0" width="84" height="96" rx="4" fill="var(--lvct-bg-surface)" stroke="var(--lvct-border-subtle)" stroke-width={1 / zoom} opacity="0.88" />
                                 <path d="M22,22 L28,36 M48,18 L54,32 M64,40 L60,56 M46,66 L36,78 M20,58 L16,46" stroke="var(--lvct-text-3)" stroke-width={1 / zoom} stroke-dasharray="3 3" fill="none" />
-                                <text x="42" y="89" text-anchor="middle" fill="var(--lvct-text-3)" font-size="8.5">南海诸岛</text>
+                                <text x="42" y="89" text-anchor="middle" fill="var(--lvct-text-3)" font-size="8.5">{tr("offlineMapSouthSeaIslands", "南海诸岛")}</text>
                             </g>
 
                             <!-- 多址角色间弧形连线（选中联系人时按需绘制；pointer-events:none 不拦截气泡点击、不改变城市人数） -->
@@ -1263,7 +1427,7 @@
                                                     stroke-width={3.5 / Math.pow(zoom, 0.45)}
                                                     stroke-linejoin="round"
                                                 >
-                                                    {ROLE_LABELS[loc.role]}·{formatMapRoleLocationText(loc, privacyLevel)}
+                                                    {roleLabel(loc.role)}·{formatMapRoleLocationText(loc, privacyLevel)}
                                                 </text>
                                             </g>
                                         {/each}
@@ -1299,8 +1463,8 @@
                                                     text-anchor="middle"
                                                     font-size={12.5 / markerScale}
                                                     font-weight="700"
-                                                >{ROLE_SHORT_LABELS[role]}{marker.count}</text>
-                                                <title>{ROLE_LABELS[role]}叠加图层 · {marker.city} · {marker.count} 人（不改变主气泡人数）</title>
+                                                >{roleShortLabel(role)}{marker.count}</text>
+                                                <title>{tr("offlineMapRoleMarkerTitle", "{role}叠加图层 · {city} · {count} 人（不改变主气泡人数）", { role: roleLabel(role), city: marker.city, count: marker.count })}</title>
                                             </g>
                                         {/each}
                                     {/if}
@@ -1319,7 +1483,7 @@
                                         data-map-bubble="true"
                                         role="button"
                                         tabindex="0"
-                                        aria-label={`${cluster.city} ${cluster.totalCount} 位联系人`}
+                                        aria-label={tr("offlineMapCityBubbleAria", "{city} {count} 位联系人", { city: cluster.city, count: cluster.totalCount })}
                                         transform={`translate(${cluster.x}, ${cluster.y})`}
                                         onclick={(e) => { e.stopPropagation(); if (!dragMoved) selectCluster(cluster); }}
                                         onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectCluster(cluster); } }}
@@ -1355,22 +1519,22 @@
 
                     <!-- 右上角缩放按钮 -->
                     <div class="lvct-map-zoom-ctrls" data-map-bubble="true">
-                        <button type="button" class="lvct-map-zoom-btn" title="放大" aria-label="放大地图" onclick={() => adjustZoom(0.35)}>
+                        <button type="button" class="lvct-map-zoom-btn" title={tr("offlineMapZoomInTitle", "放大")} aria-label={tr("offlineMapZoomInAria", "放大地图")} onclick={() => adjustZoom(0.35)}>
                             <ZoomIn size={14} strokeWidth={1.6} />
                         </button>
-                        <button type="button" class="lvct-map-zoom-btn" title="缩小" aria-label="缩小地图" onclick={() => adjustZoom(-0.35)}>
+                        <button type="button" class="lvct-map-zoom-btn" title={tr("offlineMapZoomOutTitle", "缩小")} aria-label={tr("offlineMapZoomOutAria", "缩小地图")} onclick={() => adjustZoom(-0.35)}>
                             <ZoomOut size={14} strokeWidth={1.6} />
                         </button>
-                        <button type="button" class="lvct-map-zoom-btn" title="重置视图" aria-label="重置地图视图" onclick={resetViewport}>
+                        <button type="button" class="lvct-map-zoom-btn" title={tr("offlineMapResetViewTitle", "重置视图")} aria-label={tr("offlineMapResetViewAria", "重置地图视图")} onclick={resetViewport}>
                             <RotateCcw size={13} strokeWidth={1.6} />
                         </button>
                     </div>
 
                     <div class="lvct-map-hint">
-                        <span>底图本地绘制，不自动上传通讯录 · 点击「高德导航」会将所选城市/坐标发送给高德 · 示意底图（不作导航/边界依据），滚轮缩放/拖拽平移</span>
+                        <span>{tr("offlineMapHint", "底图本地绘制，不自动上传通讯录 · 点击「高德导航」会将所选城市/坐标发送给高德 · 示意底图（不作导航/边界依据），滚轮缩放/拖拽平移")}</span>
                         {#if activeAnchor && trajectoryArcs.length > 0}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (selectedPersonDocId = "")}>
-                                清除「{activeAnchor.person.name}」跨城轨迹 ×
+                                {tr("offlineMapClearTrajectory", "清除「{name}」跨城轨迹 ×", { name: activeAnchor.person.name })}
                             </button>
                         {/if}
                     </div>
@@ -1378,12 +1542,12 @@
                 </div>
 
                 {#if onlineActive}
-                    <p class="lvct-offline-map__online-attribution">在线底图 © 高德地图（版权/审图号以底图标注为准）</p>
+                    <p class="lvct-offline-map__online-attribution">{tr("offlineMapOnlineAttribution", "在线底图 © 高德地图（版权/审图号以底图标注为准）")}</p>
                 {/if}
 
                 {#if summary.overseasClusters.length > 0}
                     <div class="lvct-offline-map__overseas">
-                        <span class="lvct-offline-map__overseas-label">海外城市：</span>
+                        <span class="lvct-offline-map__overseas-label">{tr("offlineMapOverseasLabel", "海外城市：")}</span>
                         {#each summary.overseasClusters as oc (oc.cityCode)}
                             <button
                                 type="button"
@@ -1396,22 +1560,22 @@
                 {/if}
 
                 {#if summary.totalPeople === 0}
-                    <p class="lvct-offline-map__empty-note">当前筛选下没有联系人。可关闭「60天+待重联」、切换分组，或改用城市列表查看全部城市。</p>
+                    <p class="lvct-offline-map__empty-note">{tr("offlineMapEmptyNoContacts", "当前筛选下没有联系人。可关闭「60天+待重联」、切换分组，或改用城市列表查看全部城市。")}</p>
                 {:else if summary.locatedCount === 0}
-                    <p class="lvct-offline-map__empty-note">当前筛选下的 {summary.totalPeople} 位联系人都还没有可用城市，已在右侧「未定位」列出，可点开补充地址或组织。</p>
+                    <p class="lvct-offline-map__empty-note">{tr("offlineMapEmptyNoLocated", "当前筛选下的 {count} 位联系人都还没有可用城市，已在右侧「未定位」列出，可点开补充地址或组织。", { count: summary.totalPeople })}</p>
                 {/if}
             {/if}
         </div>
 
         <!-- 右侧/下方：选中城市人脉与差旅闭环抽屉 -->
-        <aside class="lvct-offline-map__drawer" aria-label="城市人脉详情">
+        <aside class="lvct-offline-map__drawer" aria-label={tr("offlineMapDrawerAria", "城市人脉详情")}>
             {#if showUnlocated}
                 <div class="lvct-offline-map__drawer-head">
                     <div>
-                        <h4>未定位联系人 ({summary.unlocatedPeople.length})</h4>
-                        <p class="ft__smaller ft__on-surface">在当前视角下暂未解析到有效城市；点开可补充地址或组织。</p>
+                        <h4>{tr("offlineMapUnlocatedTitle", "未定位联系人 ({count})", { count: summary.unlocatedPeople.length })}</h4>
+                        <p class="ft__smaller ft__on-surface">{tr("offlineMapUnlocatedDesc", "在当前视角下暂未解析到有效城市；点开可补充地址或组织。")}</p>
                     </div>
-                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (showUnlocated = false)}>返回地图选中</button>
+                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (showUnlocated = false)}>{tr("offlineMapBackToMapSelection", "返回地图选中")}</button>
                 </div>
                 <div class="lvct-offline-map__people">
                     {#each summary.unlocatedPeople as p (p.docId)}
@@ -1421,7 +1585,7 @@
                                 {#if p.group}<span class="lvct-chip lvct-chip--group font-size-10">{p.group}</span>{/if}
                             </div>
                             {#if onOpenDetail}
-                                <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => onOpenDetail?.(p)}>补充资料</button>
+                                <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => onOpenDetail?.(p)}>{tr("offlineMapAddInfo", "补充资料")}</button>
                             {/if}
                         </div>
                     {/each}
@@ -1432,24 +1596,24 @@
                         <h4>
                             <MapPin size={15} strokeWidth={1.6} />
                             <span>{activeCluster.city}</span>
-                            <span class="lvct-offline-map__count-badge">{activeCluster.totalCount} 人</span>
+                            <span class="lvct-offline-map__count-badge">{tr("offlineMapPeopleCount", "{count} 人", { count: activeCluster.totalCount })}</span>
                         </h4>
                         <p class="ft__smaller ft__on-surface">
                             {activeCluster.province}
-                            {#if activeCluster.hometownOnlyCount > 0} · 含 {activeCluster.hometownOnlyCount} 位仅籍贯{/if}
-                            {#if activeCluster.overdueCount > 0} · <span class="lvct-text-warn">{activeCluster.overdueCount} 位 60天+未联</span>{/if}
+                            {#if activeCluster.hometownOnlyCount > 0}{tr("offlineMapHometownOnlyCount", " · 含 {count} 位仅籍贯", { count: activeCluster.hometownOnlyCount })}{/if}
+                            {#if activeCluster.overdueCount > 0} · <span class="lvct-text-warn">{tr("offlineMapOverdueCount", "{count} 位 60天+未联", { count: activeCluster.overdueCount })}</span>{/if}
                         </p>
                     </div>
                     {#if onFilterCity}
                         <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onFilterCity?.(activeCluster.city, perspective)}>
-                            {perspective === "hometown" ? "仅看同乡 ›" : "仅看此城 ›"}
+                            {perspective === "hometown" ? tr("offlineMapViewSameHometown", "仅看同乡 ›") : tr("offlineMapViewSameCity", "仅看此城 ›")}
                         </button>
                     {/if}
                 </div>
 
                 {#if nearbyClusterCities.length > 0}
                     <div class="lvct-offline-map__nearby">
-                        <span class="ft__smaller ft__on-surface">同省周边：</span>
+                        <span class="ft__smaller ft__on-surface">{tr("offlineMapNearbyLabel", "同省周边：")}</span>
                         {#each nearbyClusterCities as nb (nb.cityCode)}
                             <button type="button" class="lvct-offline-map__nearby-chip" onclick={() => selectCluster(nb)}>
                                 {nb.city} ({nb.totalCount})
@@ -1460,42 +1624,42 @@
 
                 <!-- 同城精确点层：仅精确模式 + 当前选中城市 + 已手动选点者渲染；城市级/区县级完全不渲染此面板 DOM -->
                 {#if privacyLevel === "precise"}
-                    <section class="lvct-offline-map__precise-panel" aria-label="同城精确点（仅本机）">
+                    <section class="lvct-offline-map__precise-panel" aria-label={tr("offlineMapPrecisePanelAria", "同城精确点（仅本机）")}>
                         <div class="lvct-offline-map__precise-head">
-                            <strong>同城精确点 · 仅本机</strong>
-                            <span class="lvct-offline-map__precise-badge">仅本机</span>
+                            <strong>{tr("offlineMapPreciseTitle", "同城精确点 · 仅本机")}</strong>
+                            <span class="lvct-offline-map__precise-badge">{tr("offlineMapLocalOnly", "仅本机")}</span>
                         </div>
                         <p class="lvct-offline-map__precise-note">
-                            仅显示 {activeCluster.city} 内已手动选点的居住/工作坐标；不自动解析，不回显门牌或坐标数字。
+                            {tr("offlineMapPreciseNote", "仅显示 {city} 内已手动选点的居住/工作坐标；不自动解析，不回显门牌或坐标数字。", { city: activeCluster.city })}
                         </p>
                         {#if preciseGroups.length === 0}
                             <p class="lvct-offline-map__precise-empty">
-                                该城暂无手动选点坐标，可从联系人详情补充/导航选点；不会自动解析。
+                                {tr("offlineMapPreciseEmpty", "该城暂无手动选点坐标，可从联系人详情补充/导航选点；不会自动解析。")}
                             </p>
                         {:else}
-                            <div class="lvct-offline-map__precise-legend" role="group" aria-label="同城精确点图例">
+                            <div class="lvct-offline-map__precise-legend" role="group" aria-label={tr("offlineMapPreciseLegendAria", "同城精确点图例")}>
                                 <span class="lvct-offline-map__precise-legend-item">
                                     <i class="lvct-map-point-dot" data-role="home" aria-hidden="true"></i>
-                                    居住（家）{preciseHomePoints} 点
+                                    {tr("offlineMapPreciseHomeCount", "居住（家）{count} 点", { count: preciseHomePoints })}
                                 </span>
                                 <span class="lvct-offline-map__precise-legend-item">
                                     <i class="lvct-map-point-dot" data-role="work" aria-hidden="true"></i>
-                                    工作（公司）{preciseWorkPoints} 点
+                                    {tr("offlineMapPreciseWorkCount", "工作（公司）{count} 点", { count: preciseWorkPoints })}
                                 </span>
                                 <span class="lvct-offline-map__precise-legend-item">
-                                    同址合并 {preciseGroups.length} 处 · {preciseTotalPoints} 点
+                                    {tr("offlineMapPreciseMerged", "同址合并 {groups} 处 · {points} 点", { groups: preciseGroups.length, points: preciseTotalPoints })}
                                 </span>
                             </div>
                             <svg
                                 class="lvct-offline-map__precise-svg"
                                 viewBox="0 0 240 160"
                                 role="img"
-                                aria-label={`${activeCluster.city}同城精确点示意，仅本机显示`}
+                                aria-label={tr("offlineMapPreciseSvgAria", "{city}同城精确点示意，仅本机显示", { city: activeCluster.city })}
                             >
                                 <rect x="0" y="0" width="240" height="160" rx="8" class="lvct-offline-map__precise-bg" />
                                 <line x1="120" y1="12" x2="120" y2="148" class="lvct-offline-map__precise-grid" />
                                 <line x1="12" y1="80" x2="228" y2="80" class="lvct-offline-map__precise-grid" />
-                                <text x="230" y="152" text-anchor="end" class="lvct-offline-map__precise-axis">相对城市中心示意 · 无街道底图</text>
+                                <text x="230" y="152" text-anchor="end" class="lvct-offline-map__precise-axis">{tr("offlineMapPreciseAxis", "相对城市中心示意 · 无街道底图")}</text>
                                 {#each preciseGroups as group (group.key)}
                                     {@const hasHomePoint = group.roles.includes("home")}
                                     {@const hasWorkPoint = group.roles.includes("work")}
@@ -1506,8 +1670,8 @@
                                         {#if hasWorkPoint}
                                             <circle cx={hasHomePoint ? 5 : 0} cy="0" r="5.5" class="lvct-map-point-work" />
                                         {/if}
-                                        <text x="0" y="-10" text-anchor="middle" class="lvct-offline-map__precise-point-count">{group.personCount}人</text>
-                                        <title>{group.people.map((point) => `${point.name}（${ROLE_LABELS[point.role]}）`).join("、")} · {group.personCount} 人 / {group.count} 点</title>
+                                        <text x="0" y="-10" text-anchor="middle" class="lvct-offline-map__precise-point-count">{tr("offlineMapPrecisePointCount", "{count}人", { count: group.personCount })}</text>
+                                        <title>{tr("offlineMapPrecisePointTitle", "{people} · {persons} 人 / {points} 点", { people: localizedPrecisePeopleList(group.people), persons: group.personCount, points: group.count })}</title>
                                     </g>
                                 {/each}
                             </svg>
@@ -1515,19 +1679,19 @@
                                 {#each preciseGroups as group, idx (group.key)}
                                     <li class="lvct-offline-map__precise-item">
                                         <div class="lvct-offline-map__precise-item-head">
-                                            <span class="lvct-offline-map__precise-item-title">同址 #{idx + 1}</span>
-                                            <span class="lvct-offline-map__precise-item-count">{group.personCount} 人 · {group.count} 点</span>
+                                            <span class="lvct-offline-map__precise-item-title">{tr("offlineMapPreciseItemTitle", "同址 #{index}", { index: idx + 1 })}</span>
+                                            <span class="lvct-offline-map__precise-item-count">{tr("offlineMapPreciseItemCount", "{persons} 人 · {points} 点", { persons: group.personCount, points: group.count })}</span>
                                         </div>
                                         <div class="lvct-offline-map__precise-item-roles">
                                             {#each group.roles as role (role)}
                                                 <span class="lvct-offline-map__precise-role">
                                                     <i class="lvct-map-point-dot" data-role={role} aria-hidden="true"></i>
-                                                    {ROLE_LABELS[role]}
+                                                    {roleLabel(role)}
                                                 </span>
                                             {/each}
                                         </div>
                                         <div class="lvct-offline-map__precise-people">
-                                            {group.people.map((point) => `${point.name}（${ROLE_LABELS[point.role]}）`).join("、")}
+                                            {localizedPrecisePeopleList(group.people)}
                                         </div>
                                     </li>
                                 {/each}
@@ -1538,11 +1702,18 @@
 
                 <div class="lvct-offline-map__people">
                     {#each activeCluster.entries as entry (entry.person.docId)}
-                        {@const work = profileText(entry.person.profile, "work")}
+                        {@const workRaw = profileText(entry.person.profile, "work")}
+                        {@const work = workRaw === "未填写"
+                            ? ""
+                            : workRaw === "尚未核实"
+                                ? tr("offlineMapProfileUnknown", "尚未核实")
+                                : workRaw === "组织归属尚未核实"
+                                    ? tr("offlineMapOrgAffiliationUnknown", "组织归属尚未核实")
+                                    : workRaw}
                         {@const isTrajectoryActive = selectedPersonDocId === entry.person.docId}
                         {@const hasMultiCity = buildPersonTrajectory(entry).length > 0}
-                        {@const locationViews = buildMapPersonLocationViews(entry, privacyLevel)}
-                        {@const multiLocationNote = formatPersonMultiLocationNote(entry)}
+                        {@const locationViews = localizedLocationViews(entry)}
+                        {@const multiLocationNote = localizedMultiLocationNote(entry)}
                         {@const hasMultiLocation = locationViews.length > 1}
                         <div
                             class="lvct-offline-map__person-card"
@@ -1559,28 +1730,28 @@
                                             selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId;
                                         }
                                     }}
-                                    title={`查看 ${entry.person.name} 详情`}
+                                    title={tr("offlineMapViewDetailTitle", "查看 {name} 详情", { name: entry.person.name })}
                                 >
                                     <User size={13} strokeWidth={1.6} />
                                     <span>{entry.person.name}</span>
                                 </button>
                                 <div class="lvct-offline-map__person-badges">
                                     <span class="lvct-chip font-size-10">
-                                        {entry.isHometownOnly ? "仅籍贯" : ROLE_LABELS[entry.primary.role]}
+                                        {entry.isHometownOnly ? tr("offlineMapHometownOnly", "仅籍贯") : roleLabel(entry.primary.role)}
                                     </span>
                                     {#if entry.isOverdue}
-                                        <span class="lvct-chip lvct-bucket--stale font-size-10">{entry.overdueDays}天未联</span>
+                                        <span class="lvct-chip lvct-bucket--stale font-size-10">{tr("offlineMapDaysUncontacted", "{days}天未联", { days: entry.overdueDays ?? 0 })}</span>
                                     {/if}
                                 </div>
                             </div>
                             <div class="lvct-offline-map__person-sub">
-                                {[entry.person.group, work && work !== "未填写" ? work : ""].filter(Boolean).join(" · ") || "已定位"}
+                                {[entry.person.group, work].filter(Boolean).join(" · ") || tr("offlineMapLocated", "已定位")}
                             </div>
                             {#if onSaveLocations && entry.allLocations.length > 1}
                                 {@const effectiveLocations = effectiveLocationsFor(entry)}
                                 {@const starredRole = effectiveLocations?.mapPrimaryRole}
                                 <div class="lvct-offline-map__primary-row">
-                                    <span class="lvct-offline-map__primary-label" title="智能视角下优先按此角色定位；再次点击已选项恢复智能选点">地图主位置</span>
+                                    <span class="lvct-offline-map__primary-label" title={tr("offlineMapPrimaryLocationTitle", "智能视角下优先按此角色定位；再次点击已选项恢复智能选点")}>{tr("offlineMapPrimaryLocationLabel", "地图主位置")}</span>
                                     {#each orderedLocations(entry) as loc (loc.role)}
                                         <button
                                             type="button"
@@ -1588,16 +1759,18 @@
                                             class:is-active={starredRole === loc.role}
                                             aria-pressed={starredRole === loc.role}
                                             disabled={savingPrimaryDocId === entry.person.docId}
-                                            title={`${ROLE_LABELS[loc.role]} · ${loc.city}${starredRole === loc.role ? "（再次点击恢复智能选点）" : "（点击设为地图主位置）"}`}
+                                            title={starredRole === loc.role
+                                                ? tr("offlineMapRoleChipTitleActive", "{role} · {city}（再次点击恢复智能选点）", { role: roleLabel(loc.role), city: loc.city })
+                                                : tr("offlineMapRoleChipTitleInactive", "{role} · {city}（点击设为地图主位置）", { role: roleLabel(loc.role), city: loc.city })}
                                             onclick={() => void handleTogglePrimaryRole(entry, loc.role)}
                                         >
-                                            {ROLE_LABELS[loc.role]}
+                                            {roleLabel(loc.role)}
                                         </button>
                                     {/each}
                                 </div>
                             {/if}
                             {#if isTrajectoryActive && hasMultiLocation}
-                                <div class="lvct-offline-map__person-locations" aria-label={`${entry.person.name} 的全部角色地址`}>
+                                <div class="lvct-offline-map__person-locations" aria-label={tr("offlineMapAllLocationsAria", "{name} 的全部角色地址", { name: entry.person.name })}>
                                     {#if multiLocationNote}
                                         <p class="lvct-offline-map__person-locations-note">{multiLocationNote}</p>
                                     {/if}
@@ -1605,12 +1778,12 @@
                                         {#each locationViews as view (view.role)}
                                             <li class="lvct-offline-map__location-item" class:is-primary={view.isPrimary}>
                                                 {#if view.isPrimary}
-                                                    <span class="lvct-offline-map__location-star" title="当前主锚点" aria-label="当前主锚点">★</span>
+                                                    <span class="lvct-offline-map__location-star" title={tr("offlineMapCurrentPrimaryAnchorTitle", "当前主锚点")} aria-label={tr("offlineMapCurrentPrimaryAnchorTitle", "当前主锚点")}>★</span>
                                                 {/if}
                                                 <span class="lvct-offline-map__location-role">{view.roleLabel}</span>
                                                 <span class="lvct-offline-map__location-text">{view.text}</span>
                                                 {#if view.isPrimary}
-                                                    <span class="lvct-offline-map__location-primary-tag">主锚点</span>
+                                                    <span class="lvct-offline-map__location-primary-tag">{tr("offlineMapPrimaryTag", "主锚点")}</span>
                                                 {/if}
                                             </li>
                                         {/each}
@@ -1627,36 +1800,36 @@
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small lvct-offline-map__select-link"
                                     aria-pressed={isTrajectoryActive}
-                                    title="选中后在图上绘制角色连线并高亮名片，同时作为高德导航的默认联系人"
+                                    title={tr("offlineMapSelectLinkTitle", "选中后在图上绘制角色连线并高亮名片，同时作为高德导航的默认联系人")}
                                     onclick={() => selectNavigationPerson(entry)}
                                 >
-                                    {isTrajectoryActive ? "取消选中（已连线）" : hasMultiLocation ? "多址连线" : "选中连线"}
+                                    {isTrajectoryActive ? tr("offlineMapCancelSelectedTrajectory", "取消选中（已连线）") : hasMultiLocation ? tr("offlineMapMultiLink", "多址连线") : tr("offlineMapSelectLink", "选中连线")}
                                 </button>
                                 {#if hasMultiLocation}
                                     <button
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small lvct-offline-map__multi-link"
                                         aria-pressed={isTrajectoryActive}
-                                        title={hasMultiCity ? "绘制跨城角色连线，不改变主气泡人数" : "同城多址不画跨城连线，在名片内列清全部角色地址"}
+                                        title={hasMultiCity ? tr("offlineMapMultiLinkTitleMulti", "绘制跨城角色连线，不改变主气泡人数") : tr("offlineMapMultiLinkTitleSameCity", "同城多址不画跨城连线，在名片内列清全部角色地址")}
                                         onclick={() => (selectedPersonDocId = isTrajectoryActive ? "" : entry.person.docId)}
                                     >
-                                        {isTrajectoryActive ? "收起连线" : hasMultiCity ? `跨城轨迹 (${entry.allLocations.length})` : `同城多址 (${entry.allLocations.length})`}
+                                        {isTrajectoryActive ? tr("offlineMapCollapseLink", "收起连线") : hasMultiCity ? tr("offlineMapCrossCityTrajectory", "跨城轨迹 ({count})", { count: entry.allLocations.length }) : tr("offlineMapSameCityMulti", "同城多址 ({count})", { count: entry.allLocations.length })}
                                     </button>
                                 {/if}
                                 <button
                                     type="button"
                                     class="b3-button b3-button--outline b3-button--small"
                                     onclick={() => requestPersonNavigation(entry)}
-                                    title="仅为该联系人打开高德；不包含姓名/电话"
+                                    title={tr("offlineMapAmapNavPersonTitle", "仅为该联系人打开高德；不包含姓名/电话")}
                                 >
-                                    <Navigation size={12} strokeWidth={1.6} /> 高德导航
+                                    <Navigation size={12} strokeWidth={1.6} /> {tr("offlineMapAmapNav", "高德导航")}
                                 </button>
                                 {#if onOpenDetail}
                                     <button
                                         type="button"
                                         class="b3-button b3-button--outline b3-button--small"
                                         onclick={() => onOpenDetail?.(entry.person)}
-                                    >会前卡 / 详情</button>
+                                    >{tr("offlineMapPreMeetingCard", "会前卡 / 详情")}</button>
                                 {/if}
                             </div>
                         </div>
@@ -1677,9 +1850,9 @@
                         onclick={handleCopyVisitPlan}
                     >
                         {#if copiedList}
-                            <Check size={13} strokeWidth={1.6} /> 已复制拜访清单
+                            <Check size={13} strokeWidth={1.6} /> {tr("offlineMapCopiedVisitList", "已复制拜访清单")}
                         {:else}
-                            <Copy size={13} strokeWidth={1.6} /> 复制拜访清单
+                            <Copy size={13} strokeWidth={1.6} /> {tr("offlineMapCopyVisitList", "复制拜访清单")}
                         {/if}
                     </button>
                     {#if notebookId}
@@ -1689,25 +1862,25 @@
                             disabled={creatingTripDoc}
                             onclick={handleCreateTripDoc}
                         >
-                            <FileText size={13} strokeWidth={1.6} /> {creatingTripDoc ? "生成中…" : "生成行程笔记"}
+                            <FileText size={13} strokeWidth={1.6} /> {creatingTripDoc ? tr("offlineMapGenerating", "生成中…") : tr("offlineMapGenerateTripNote", "生成行程笔记")}
                         </button>
                         <button
                             type="button"
                             class="b3-button b3-button--outline b3-button--small"
                             disabled={syncingCityDoc || perspective === "hometown"}
-                            title={perspective === "hometown" ? "籍贯与老家视角不同步常驻城市专题" : undefined}
+                            title={perspective === "hometown" ? tr("offlineMapHometownSyncTitle", "籍贯与老家视角不同步常驻城市专题") : undefined}
                             onclick={handleSyncCityTopic}
                         >
-                            <Compass size={13} strokeWidth={1.6} /> {syncingCityDoc ? "同步中…" : "同步城市专题"}
+                            <Compass size={13} strokeWidth={1.6} /> {syncingCityDoc ? tr("offlineMapSyncing", "同步中…") : tr("offlineMapSyncCityTopic", "同步城市专题")}
                         </button>
                     {/if}
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={openAmapNavigation}
-                        title="同城多人请先选择具体联系人；仅为所选联系人打开高德，不包含姓名/电话"
+                        title={tr("offlineMapAmapNavBottomTitle", "同城多人请先选择具体联系人；仅为所选联系人打开高德，不包含姓名/电话")}
                     >
-                        <Navigation size={13} strokeWidth={1.6} /> 高德导航 ↗
+                        <Navigation size={13} strokeWidth={1.6} /> {tr("offlineMapAmapNavArrow", "高德导航 ↗")}
                     </button>
                 </div>
 
@@ -1715,22 +1888,22 @@
                     <div class="lvct-offline-map__doc-links">
                         {#if lastTripDocId}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(lastTripDocId)}>
-                                <ExternalLink size={12} strokeWidth={1.6} /> 打开已生成的行程文档
+                                <ExternalLink size={12} strokeWidth={1.6} /> {tr("offlineMapOpenTripDoc", "打开已生成的行程文档")}
                             </button>
                         {/if}
                         {#if lastCityDocId}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(lastCityDocId)}>
-                                <ExternalLink size={12} strokeWidth={1.6} /> 打开《{activeCluster.city}》专题文档
+                                <ExternalLink size={12} strokeWidth={1.6} /> {tr("offlineMapOpenCityTopicDoc", "打开《{city}》专题文档", { city: activeCluster.city })}
                             </button>
                         {/if}
                     </div>
                 {/if}
             {:else}
                 <div class="lvct-offline-map__state">
-                    <p>当前筛选下暂无已定位的城市联系人</p>
+                    <p>{tr("offlineMapNoLocatedCity", "当前筛选下暂无已定位的城市联系人")}</p>
                     {#if summary.unlocatedPeople.length > 0}
                         <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => (showUnlocated = true)}>
-                            查看 {summary.unlocatedPeople.length} 位未定位联系人
+                            {tr("offlineMapViewUnlocated", "查看 {count} 位未定位联系人", { count: summary.unlocatedPeople.length })}
                         </button>
                     {/if}
                 </div>
@@ -1740,24 +1913,25 @@
 </div>
 
 {#if navDialogEntry}
-    <LvctDialog title={`导航到 ${navDialogEntry.person.name}`} beforeClose={async () => !navDialogSaving} onClose={closeNavigationDialog}>
+    <LvctDialog title={tr("offlineMapNavDialogTitle", "导航到 {name}", { name: navDialogEntry.person.name })} beforeClose={async () => !navDialogSaving} onClose={closeNavigationDialog}>
         <div class="lvct-map-nav-dialog">
             <p class="ft__smaller ft__on-surface">
-                该联系人当前「{ROLE_LABELS[navDialogRole]}」只有城市/区域信息。补充详细地址后可打开高德精确点位；仅本次发送地址，不包含姓名、电话。
+                {tr("offlineMapNavDialogIntro", "该联系人当前「{role}」只有城市/区域信息。补充详细地址后可打开高德精确点位；仅本次发送地址，不包含姓名、电话。", { role: roleLabel(navDialogRole) })}
             </p>
             <label class="lvct-form__item">
-                <span>详细地址（街道 / 门牌 / 地点名）</span>
+                <span>{tr("offlineMapNavDetailLabel", "详细地址（街道 / 门牌 / 地点名）")}</span>
                 <input
                     class="b3-text-field fn__block"
                     type="text"
                     maxlength="200"
-                    placeholder={`例如：${navDialogCity || navDialogEntry.primary.city}市 … 路 1 号`}
+                    placeholder={tr("offlineMapNavDetailPlaceholder", "例如：{city}市 … 路 1 号", { city: navDialogCity || navDialogEntry.primary.city })}
                     value={navDialogAddress}
                     oninput={(event) => handleNavigationAddressInput(event.currentTarget.value)}
                     disabled={navDialogSaving}
                 />
             </label>
             <AmapAddressAssist
+                i18n={i18n}
                 enabled={amapEnabled}
                 city={navDialogCity}
                 disabled={navDialogSaving}
@@ -1768,17 +1942,17 @@
             {/if}
             <div class="lvct-map-nav-dialog__actions">
                 <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={navDialogSaving} onclick={() => void saveNavigationAddressAndOpen()}>
-                    {navDialogSaving ? "保存中…" : "保存并导航"}
+                    {navDialogSaving ? tr("offlineMapSaving", "保存中…") : tr("offlineMapSaveAndNavigate", "保存并导航")}
                 </button>
                 <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={navDialogSaving} onclick={openCityMapInstead}>
-                    暂无详细地址，进入市区地图
+                    {tr("offlineMapNoDetailUseCityMap", "暂无详细地址，进入市区地图")}
                 </button>
                 <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={navDialogSaving} onclick={closeNavigationDialog}>
-                    取消
+                    {tr("offlineMapCancel", "取消")}
                 </button>
             </div>
             <p class="ft__smaller ft__on-surface">
-                保存会按当前视角对应角色写回地址/坐标；取消不写任何数据、不打开外链。
+                {tr("offlineMapNavDialogFootnote", "保存会按当前视角对应角色写回地址/坐标；取消不写任何数据、不打开外链。")}
             </p>
         </div>
     </LvctDialog>

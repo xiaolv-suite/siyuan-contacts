@@ -10,9 +10,9 @@ test("doc#68 小驴人脉 (1): OfflineContactsMap 点击联系人姓名无论是
     const mapSrc = read("src/components/people/OfflineContactsMap.svelte");
     const btnStart = mapSrc.indexOf('class="lvct-offline-map__person-name"');
     assert.ok(btnStart > 0);
-    const btnBlock = mapSrc.slice(btnStart, btnStart + 600);
+    const btnBlock = mapSrc.slice(btnStart, btnStart + 900);
     assert.match(btnBlock, /if\s*\(onOpenDetail\)\s*\{\s*onOpenDetail\(entry\.person\);/);
-    assert.match(btnBlock, /title=\{`查看 \$\{entry\.person\.name\} 详情`\}/);
+    assert.match(btnBlock, /title=\{tr\("offlineMapViewDetailTitle", "查看 \{name\} 详情", \{ name: entry\.person\.name \}\)\}/);
 });
 
 test("doc#68 小驴人脉 (2): PeopleView 支持 Ctrl/Cmd+F 与 / 聚焦搜索、↑/↓ 选人、Enter 打开详情", () => {
