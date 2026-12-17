@@ -26,13 +26,15 @@ English | [简体中文](README.md)
 
 ## 🚀 What's New in v2026.12.21 (Shared Base Sync: Safe Confirm Keyboard, Notice/Search/Settings/Recovery/AI Honest Copy & Block Assistant Fixes)
 
-> Follows v2026.12.19.1. Mainly a shared lv-kit base sync; no new contacts business features and user Markdown is unchanged. Per-repo business UX fixes are deferred to the next release.
+> Follows v2026.12.19.1. This release includes the shared lv-kit base sync; it also includes Contacts mobile home UI fixes (44px touch targets and unified neutral hairline hierarchy for primary/secondary action buttons and the `⋯` more button, 16px bottom sidebar safe area); user Markdown is unchanged. Other per-repo business UX refinements are deferred to the next release.
 
 - **Safe confirm keyboard (P0)**: danger confirmations focus Cancel first; Enter on Cancel/Close/outside the dialog does not confirm and Esc cancels.
 - **Honest "complete all today's tasks" copy/receipt**: the badge count (which may include make-up chances) is no longer presented as the number to complete; zero pending skips the continue confirmation; success offers a real "open check-in" action, failures give an error receipt and no batch undo is promised.
 - **Notices/search/quick actions/settings/recovery**: dynamic notice source filters and clear-read (keeping unread), action button font/touch sizes; clickable search relay with query restore; renamed and routed quick actions keeping legacy aliases; 9 settings sections with deduped mobile entry; M-23 restore checksum fix, export failure list entry and restore result panel.
 - **AI & block assistant**: honest AI copy on key storage/clear-key, public-pool masking scope and custom-channel masking limits; contacts multi-candidate/conflict status dispatch, de-gleaned read-only AI companion and Alt+B rebind yielding to native backlinks.
 - **Governance gates**: release-gate truth fixes, real dist-chunk smoke in check-kit, down-only artifact baselines and artifact-meta version checks.
+
+- **Contacts mobile home UI fixes**: the mobile (≤640px) quick-action `⋯` column is 44px wide and uses a unified transparent neutral-hairline style; the primary quick action overrides host outline styles with tonal accent without border/shadow, secondary actions use neutral hairline, with 44px min height and 12px nowrap text; workbench sidebar bottom padding gains a `max(..., 16px)` safe-area floor (desktop/templates unchanged).
 
 ## 🚀 Previous Release · v2026.12.19.1 (Map Content Enhancements & Optional AMap Online Base Map)
 
