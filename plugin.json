@@ -22,7 +22,8 @@
       "lv-kit-reconcile.js",
       "lv-kit-vault.js",
       "lv-sponsor-card.png",
-      "lv-kit-compass-settings.js"
+      "lv-kit-compass-settings.js",
+      "lv-kit-capture.js"
     ]
   },
   "backends": [
