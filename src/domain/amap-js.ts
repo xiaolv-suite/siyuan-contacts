@@ -1,10 +1,12 @@
 /**
  * 高德 JS API 2.0 在线底图纯函数层（P1）：
- * - 仅做本地数据 → 在线 marker 视图模型、主题 → 底图样式映射；
+ * - 仅做本地数据 → 在线 marker 视图模型、主题 → 底图样式映射、结构化文案格式化；
  * - 不发起网络请求、不读取 Key、不包含任何高德 SDK/URL；
  * - 主城市仍严格沿用「1 人 = 1 主锚点」：每城一个 marker，不重复计人；
- * - 角色叠加层只在启用时输出；精确点只在 precise + 当前选中城市 + 已手动选点才输出；
- * - 所有展示文案不含街道门牌/rawText/坐标数字，DOM 构建由组件用 textContent 安全写入。
+ * - 角色叠加层只在启用时输出；精确点只在 precise + 当前选中城市 + 已手动选点才输出
+ *   （在线组件已按方案 A 不再传入精确点数据；纯函数能力保留给离线/单测）；
+ * - 所有展示文案不含街道门牌/rawText/坐标数字，DOM 构建由组件用 textContent 安全写入；
+ * - title / ariaLabel / 短标签 / 计数文案由 formatAmapOnlineMarkerText(model, tr) 按 i18n 生成。
  */
 import type {
     CityPrecisePointGroup,
@@ -37,6 +39,16 @@ export const AMAP_MARKER_Z_INDEX = {
 } as const;
 
 export type AmapOnlineTheme = "light" | "dark";
+
+export type AmapOnlineFailureCode =
+    | "network"
+    | "timeout"
+    | "key-type"
+    | "security-code"
+    | "domain"
+    | "quota"
+    | "load-failed"
+    | "environment";
 
 export interface AmapThemeSignals {
     htmlMode?: string | null;
@@ -77,8 +89,6 @@ export interface AmapOnlineMarkerBase {
     offsetY: number;
     /** 图层叠放：选中城市 > 普通城市 > 精确点 > 角色叠加 */
     zIndex: number;
-    title: string;
-    ariaLabel: string;
 }
 
 export interface AmapCityMarkerModel extends AmapOnlineMarkerBase {
@@ -94,23 +104,45 @@ export interface AmapCityMarkerModel extends AmapOnlineMarkerBase {
 export interface AmapRoleMarkerModel extends AmapOnlineMarkerBase {
     kind: "role";
     role: MapAddressRole;
-    roleLabel: string;
-    shortLabel: string;
     city: string;
     cityCode: string;
     count: number;
 }
 
+export interface AmapPrecisePersonModel {
+    name: string;
+    role: "home" | "work";
+}
+
 export interface AmapPreciseMarkerModel extends AmapOnlineMarkerBase {
     kind: "precise";
     roles: ("home" | "work")[];
-    roleLabels: string[];
     personCount: number;
     pointCount: number;
-    countLabel: string;
+    people: AmapPrecisePersonModel[];
 }
 
 export type AmapOnlineMarkerModel = AmapCityMarkerModel | AmapRoleMarkerModel | AmapPreciseMarkerModel;
+
+export interface AmapOnlineMarkerText {
+    title: string;
+    ariaLabel: string;
+    shortLabel: string;
+    countLabel: string;
+}
+
+export type AmapMarkerTranslate = (
+    key: string,
+    fallback: string,
+    values?: Record<string, string | number>,
+) => string;
+
+const ROLE_KEY_SUFFIX: Record<MapAddressRole, string> = {
+    work: "Work",
+    home: "Home",
+    school: "School",
+    hometown: "Hometown",
+};
 
 export interface BuildAmapOnlineMarkersInput {
     clusters: readonly MapCityCluster[];
@@ -128,11 +160,11 @@ function finiteCoords(lng: number, lat: number): boolean {
 }
 
 /**
- * 构建在线地图标记模型：
+ * 构建在线地图标记模型（只输出结构化字段，不内嵌中文文案）：
  * - 主城市：只取国内集群，每城 1 个 marker（沿用 summary 的 1 人 1 锚点结果）；
  * - 角色叠加：只有 enabledRoles 包含的角色才输出，颜色/计数沿用离线叠加层；
  * - 精确点：仅 privacyLevel === "precise"、selectedCityCode === preciseCityCode、
- *   且 group.key 属于该城已手动选点组时输出；其他情况一律不生成。
+ *   且 group.key 属于该城已手动选点组时输出；在线组件按方案 A 不再传入精确点数据。
  */
 export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): AmapOnlineMarkerModel[] {
     const markers: AmapOnlineMarkerModel[] = [];
@@ -148,8 +180,6 @@ export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): Amap
         citySeen.add(cityCode);
         const selected = Boolean(selectedCityCode && cityCode === selectedCityCode);
         const overdue = cluster.overdueCount > 0;
-        const overdueNote = overdue ? `，其中 ${cluster.overdueCount} 位 60 天+未联` : "";
-        const selectedNote = selected ? "，当前已选中" : "";
         markers.push({
             id: `city:${cityCode}`,
             kind: "city",
@@ -164,8 +194,6 @@ export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): Amap
             offsetX: 0,
             offsetY: 0,
             zIndex: selected ? AMAP_MARKER_Z_INDEX.citySelected : AMAP_MARKER_Z_INDEX.city,
-            title: `${cluster.city} · ${cluster.totalCount} 位联系人${overdueNote}${selected ? "（已选中）" : ""}`,
-            ariaLabel: `${cluster.city} ${cluster.totalCount} 位联系人${overdueNote}${selectedNote}；点击选中该城`,
         });
     }
 
@@ -185,14 +213,11 @@ export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): Amap
                 const cityCode = String(marker.cityCode || marker.city || "").trim();
                 if (!cityCode || seenCities.has(cityCode)) continue;
                 seenCities.add(cityCode);
-                const roleLabel = ROLE_LABELS[role];
                 const roleOffset = AMAP_MARKER_ROLE_OFFSETS[role];
                 markers.push({
                     id: `role:${role}:${cityCode}`,
                     kind: "role",
                     role,
-                    roleLabel,
-                    shortLabel: `${ROLE_SHORT_LABELS[role]}${marker.count}`,
                     city: String(marker.city ?? "").trim(),
                     cityCode,
                     count: marker.count,
@@ -201,8 +226,6 @@ export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): Amap
                     offsetX: roleOffset.offsetX,
                     offsetY: roleOffset.offsetY,
                     zIndex: AMAP_MARKER_Z_INDEX.role,
-                    title: `${roleLabel}叠加图层 · ${marker.city} · ${marker.count} 人（不改变主气泡人数）`,
-                    ariaLabel: `${roleLabel}叠加图层，${marker.city}，${marker.count} 人；不改变主气泡人数`,
                 });
             }
         }
@@ -222,30 +245,104 @@ export function buildAmapOnlineMarkers(input: BuildAmapOnlineMarkersInput): Amap
             if (!String(group.key ?? "").startsWith(expectedPrefix)) continue;
             const roles = (group.roles ?? []).filter((role): role is "home" | "work" => role === "home" || role === "work");
             if (roles.length === 0) continue;
-            const roleLabels = roles.map((role) => ROLE_LABELS[role]);
-            const peopleText = (group.people ?? [])
-                .map((point) => `${point.name}（${ROLE_LABELS[point.role]}）`)
-                .join("、");
-            const summaryText = `${roleLabels.join(" / ")} · ${group.personCount} 人 / ${group.count} 点`;
-            const detailText = `${summaryText}（仅本机精确点）${peopleText ? ` · ${peopleText}` : ""}`;
+            const people: AmapPrecisePersonModel[] = (group.people ?? []).map((point) => ({
+                name: String(point.name ?? "").trim(),
+                role: point.role,
+            }));
             markers.push({
                 id: `precise:${group.key}`,
                 kind: "precise",
                 roles,
-                roleLabels,
                 personCount: group.personCount,
                 pointCount: group.count,
-                countLabel: `${group.personCount}人`,
+                people,
                 lng: group.lng,
                 lat: group.lat,
                 offsetX: AMAP_MARKER_PRECISE_OFFSET.offsetX,
                 offsetY: AMAP_MARKER_PRECISE_OFFSET.offsetY,
                 zIndex: AMAP_MARKER_Z_INDEX.precise,
-                title: detailText,
-                ariaLabel: detailText,
             });
         }
     }
 
     return markers;
+}
+
+/**
+ * 按 i18n 字典生成在线 marker 的 title / ariaLabel / 短标签 / 计数文案；
+ * 域层保持纯函数：调用方传入 tr(key, fallback, values)。
+ */
+export function formatAmapOnlineMarkerText(
+    model: AmapOnlineMarkerModel,
+    tr: AmapMarkerTranslate,
+): AmapOnlineMarkerText {
+    const roleLabel = (role: MapAddressRole): string =>
+        tr(`offlineMapRole${ROLE_KEY_SUFFIX[role] ?? "Work"}`, ROLE_LABELS[role] ?? role);
+    const roleShortLabel = (role: MapAddressRole): string =>
+        tr(`offlineMapRoleShort${ROLE_KEY_SUFFIX[role] ?? "Work"}`, ROLE_SHORT_LABELS[role] ?? role);
+
+    if (model.kind === "city") {
+        const overdueTitle = model.overdue
+            ? tr("amapOnlineMarkerOverdueTitle", " · 其中 {count} 位 60 天+未联", { count: model.overdueCount })
+            : "";
+        const overdueAria = model.overdue
+            ? tr("amapOnlineMarkerOverdueAria", "，其中 {count} 位 60 天+未联", { count: model.overdueCount })
+            : "";
+        const selectedTitle = model.selected
+            ? tr("amapOnlineMarkerSelectedTitle", "（已选中）")
+            : "";
+        const selectedAria = model.selected
+            ? tr("amapOnlineMarkerSelectedAria", "，当前已选中")
+            : "";
+        return {
+            title: tr("amapOnlineCityMarkerTitle", "{city} · {count} 位联系人", {
+                city: model.city,
+                count: model.count,
+            }) + overdueTitle + selectedTitle,
+            ariaLabel: tr("amapOnlineCityMarkerAria", "{city} {count} 位联系人", {
+                city: model.city,
+                count: model.count,
+            }) + overdueAria + selectedAria + tr("amapOnlineCityMarkerActionAria", "；点击选中该城"),
+            shortLabel: "",
+            countLabel: String(model.count),
+        };
+    }
+
+    if (model.kind === "role") {
+        const label = roleLabel(model.role);
+        return {
+            title: tr("amapOnlineRoleMarkerTitle", "{role}叠加图层 · {city} · {count} 人（不改变主气泡人数）", {
+                role: label,
+                city: model.city,
+                count: model.count,
+            }),
+            ariaLabel: tr("amapOnlineRoleMarkerAria", "{role}叠加图层，{city}，{count} 人；不改变主气泡人数", {
+                role: label,
+                city: model.city,
+                count: model.count,
+            }),
+            shortLabel: `${roleShortLabel(model.role)}${model.count}`,
+            countLabel: String(model.count),
+        };
+    }
+
+    const rolesText = model.roles.map(roleLabel).join(" / ");
+    const peopleText = model.people
+        .map((point) => tr("offlineMapPrecisePersonItem", "{name}（{role}）", {
+            name: point.name,
+            role: roleLabel(point.role),
+        }))
+        .join(tr("offlineMapListSeparator", "、"));
+    const baseTitle = tr("amapOnlinePreciseMarkerTitle", "{roles} · {persons} 人 / {points} 点（仅本机精确点）", {
+        roles: rolesText,
+        persons: model.personCount,
+        points: model.pointCount,
+    });
+    const title = baseTitle + (peopleText ? tr("amapOnlinePrecisePeople", " · {people}", { people: peopleText }) : "");
+    return {
+        title,
+        ariaLabel: title,
+        shortLabel: "",
+        countLabel: tr("offlineMapPrecisePointCount", "{count}人", { count: model.personCount }),
+    };
 }

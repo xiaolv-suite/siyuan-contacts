@@ -697,7 +697,7 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.match(src, /role="group" aria-label=\{tr\("offlineMapPerspectiveGroupLabel", "地图位置视角（单选）"\)\}/);
     assert.match(src, /aria-pressed=\{perspective === p\.id\}/);
     assert.match(src, /role="application"/);
-    assert.match(src, /aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"/);
+    assert.match(src, /aria-keyshortcuts=\{onlineActive \? undefined : "ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"\}/);
     assert.match(src, /onFilterCity\?\.\(activeCluster\.city, perspective\)/);
     assert.match(src, /buildAmapAddressUri\(target\.address/);
 
@@ -724,10 +724,13 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.match(src, /默认城市级；精确点仅本机选中城市显示/);
     assert.match(src, /不写入联系人数据、不持久化/);
 
-    // 精确点：只精确模式 + 当前选中城市；其它模式无面板 DOM；面板不回显坐标/原文/门牌
-    assert.match(src, /if \(privacyLevel !== "precise" \|\| !dataset \|\| !activeCluster\) return \[\];/);
+    // 精确点：只精确模式 + 当前选中城市；在线底图激活时禁用（方案 A）；其它模式无面板 DOM；面板不回显坐标/原文/门牌
+    assert.match(src, /const effectivePrivacyLevel = \$derived<MapPrivacyLevel>\(effectiveMapPrivacyLevel\(onlineActive, privacyLevel\)\)/);
+    assert.match(src, /if \(effectivePrivacyLevel !== "precise" \|\| !dataset \|\| !activeCluster\) return \[\];/);
     assert.match(src, /buildCityPrecisePoints\(contacts, dataset, \{/);
-    assert.match(src, /\{#if privacyLevel === "precise"\}[\s\S]*?<section class="lvct-offline-map__precise-panel"/);
+    assert.match(src, /\{#if effectivePrivacyLevel === "precise"\}[\s\S]*?<section class="lvct-offline-map__precise-panel"/);
+    assert.match(src, /disabled=\{preciseDisabledOnline\}/);
+    assert.match(src, /在线底图开启时精确点仅离线可用/);
     assert.match(src, /该城暂无手动选点坐标，可从联系人详情补充\/导航选点；不会自动解析。/);
     assert.match(src, /仅本机/);
     const panelStart = src.indexOf('<section class="lvct-offline-map__precise-panel"');
@@ -738,7 +741,7 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.doesNotMatch(panel, /window\.open|fetch\(|buildAmapNavigationUri/);
 
     // 多址地址列表、主锚点星标、弧线、同城多址说明、不拦截气泡
-    assert.match(src, /buildMapPersonLocationViews\(entry, privacyLevel\)/);
+    assert.match(src, /buildMapPersonLocationViews\(entry, effectivePrivacyLevel\)/);
     assert.match(src, /formatPersonMultiLocationNote\(entry\)/);
     assert.match(src, /isTrajectoryActive && hasMultiLocation/);
     assert.match(src, /当前主锚点/);

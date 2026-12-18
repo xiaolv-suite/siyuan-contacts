@@ -587,7 +587,7 @@ test("Phase2B 地图：role=application 支持方向键平移、+/− 缩放与 
     assert.match(mapSrc, /role="application"/);
     assert.match(mapSrc, /tabindex="0"/);
     assert.match(mapSrc, /onkeydown=\{handleMapCanvasKeydown\}/);
-    assert.match(mapSrc, /aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"/);
+    assert.match(mapSrc, /aria-keyshortcuts=\{onlineActive \? undefined : "ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"\}/);
     assert.match(mapSrc, /case "ArrowLeft":[\s\S]*?nudgePan\(step, 0\)/);
     assert.match(mapSrc, /case "ArrowRight":[\s\S]*?nudgePan\(-step, 0\)/);
     assert.match(mapSrc, /case "ArrowUp":[\s\S]*?nudgePan\(0, step\)/);

@@ -533,13 +533,13 @@ const interactionWriteOptions = [
         const saved = writeAmapWebServiceKey(amapKeyDraft);
         amapKeyDraft = saved;
         amapKeyMessage = saved
-            ? text("settingsAmapKeySaved", "高德 Key 已保存到本机设备（不会随思源云同步）")
-            : text("settingsAmapKeyUnavailable", "高德 Key 已清空或本机存储不可用");
+            ? text("settingsAmapKeySaved", "地址搜索 Key 已保存到本机设备（不会随思源云同步）")
+            : text("settingsAmapKeyUnavailable", "地址搜索 Key 已清空或本机存储不可用");
     }
     function clearAmapKey() {
         clearAmapWebServiceKey();
         amapKeyDraft = "";
-        amapKeyMessage = text("settingsAmapKeyCleared", "高德 Key 已从本机清除");
+        amapKeyMessage = text("settingsAmapKeyCleared", "地址搜索 Key 已从本机清除");
     }
     let preferencesAlive = true;
     let preferencesRequest = 0;
@@ -1846,16 +1846,17 @@ const interactionWriteOptions = [
                     </label>
 
                     <label class="lvct-settings__switch-row">
-                        <div><b>{text("settingsAmapAddressTitle", "启用高德地址搜索补全与精准选点")}</b><small>{text("settingsAmapAddressDesc", "默认彻底关闭。开启并配置 Web 服务 Key 后，编辑弹窗/详情页的详细地址旁提供高德选点搜索：只发送你主动输入的地址关键词与可选城市，绝不携带姓名、电话、公司或备注；选点结果仅回填本地地址与坐标。关闭或未配置 Key 时零外网请求。")}</small></div>
+                        <div><b>{text("settingsAmapAddressTitle", "启用高德地址搜索补全与精准选点（地址搜索 Key · Web 服务）")}</b><small>{text("settingsAmapAddressDesc", "默认彻底关闭。开启并配置地址搜索 Key（Web 服务 Key）后，编辑弹窗/详情页的详细地址旁提供高德选点搜索：只发送你主动输入的地址关键词与可选城市，绝不携带姓名、电话、公司或备注；选点结果仅回填本地地址与坐标。关闭或未配置 Key 时零外网请求。")}</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.amapAddressSearchEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
                     <div class="lvct-settings__row">
                         <div>
-                            <b>{text("settingsAmapKeyTitle", "高德 Web 服务 API Key")}</b>
-                            <small>{text("settingsAmapKeyDesc", "仅保存在本机设备 localStorage（不进入 view-preferences、云同步目录、迁移包、正文或日志）。可随时清空；Key 只用于你主动搜索的地址关键词。")}</small>
+                            <b>{text("settingsAmapKeyTitle", "地址搜索 Key（Web 服务 Key）")}</b>
+                            <small>{text("settingsAmapKeyDesc", "地址搜索 Key（Web 服务 Key）仅保存在本机设备 localStorage（不进入 view-preferences、云同步目录、迁移包、正文或日志）。可随时清空；Key 只用于你主动搜索的地址关键词，不用于在线底图。")}</small>
+                            <p class="ft__smaller ft__on-surface lvct-settings__amap-online-hint" role="note">{text("settingsAmapKeyOnlineHint", "在线底图需使用「在线底图 Key（Web 端 JS API Key）」，请到 联系人 → 地图 → 高德在线底图 → 配置 中填写；两枚 Key 不通用，请勿混填。")}</p>
                             {#if draft.amapAddressSearchEnabled && !amapKeyDraft.trim()}
-                                <div class="ft__smaller lvct-settings__amap-warning" role="status">{text("settingsAmapKeyMissing", "尚未配置 Key，地址搜索不会发起任何网络请求。")}</div>
+                                <div class="ft__smaller lvct-settings__amap-warning" role="status">{text("settingsAmapKeyMissing", "尚未配置地址搜索 Key，地址搜索不会发起任何网络请求。")}</div>
                             {/if}
                             {#if amapKeyMessage}
                                 <div class="ft__smaller ft__on-surface" role="status">{amapKeyMessage}</div>
@@ -1868,11 +1869,11 @@ const interactionWriteOptions = [
                                 autocomplete="off"
                                 spellcheck="false"
                                 maxlength={128}
-                                placeholder={text("settingsAmapKeyPlaceholder", "粘贴高德 Web 服务 Key")}
-                                aria-label={text("settingsAmapKeyTitle", "高德 Web 服务 API Key")}
+                                placeholder={text("settingsAmapKeyPlaceholder", "粘贴地址搜索 Key（Web 服务 Key）")}
+                                aria-label={text("settingsAmapKeyTitle", "地址搜索 Key（Web 服务 Key）")}
                                 bind:value={amapKeyDraft}
                             />
-                            <button type="button" class="b3-button b3-button--outline" onclick={saveAmapKey}>{text("settingsAmapKeySave", "保存 Key")}</button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={saveAmapKey}>{text("settingsAmapKeySave", "保存地址搜索 Key")}</button>
                             {#if amapKeyDraft}
                                 <button type="button" class="b3-button b3-button--outline" onclick={clearAmapKey}>{text("clear", "清空")}</button>
                             {/if}

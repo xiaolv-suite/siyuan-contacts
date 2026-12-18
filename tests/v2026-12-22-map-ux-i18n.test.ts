@@ -10,6 +10,7 @@ const MAP_FILES = [
     "src/components/people/OfflineContactsMap.svelte",
     "src/components/people/AmapOnlineMap.svelte",
     "src/components/people/OfflineContactsMapLoader.svelte",
+    "src/domain/amap-js.ts",
 ];
 
 function loadLocale(name: string): Record<string, string> {
@@ -179,14 +180,30 @@ test("CT-B3 Key 面板说明：区分地址搜索 Web 服务 Key 与在线底图
     assert.match(en.offlineMapOnlineHowToDifference, /Web-side \(JS API\) Key/);
     assert.match(en.offlineMapOnlineHowToDifference, /not interchangeable/i);
 
-    // 引导位于 Key 设置面板内，纯文本 details，无 <a href> / 自动外链
-    const panelStart = mapSrc.indexOf('class="lvct-offline-map__online-panel"');
-    const panelEnd = mapSrc.indexOf("{#if onlineError}", panelStart);
+    // 引导位于配置弹窗内，纯文本 details，无 <a href> / 自动外链；摘要态不包含输入框/指引
+    const panelStart = mapSrc.indexOf('data-testid="offline-map-online-config"');
+    const panelEnd = mapSrc.indexOf("</LvctDialog>", panelStart);
     const panel = mapSrc.slice(panelStart, panelEnd);
     assert.ok(panelStart > 0 && panelEnd > panelStart);
     assert.match(panel, /data-testid="offline-map-key-guide"/);
     assert.match(panel, /<details class="lvct-offline-map__online-guide-details">/);
     assert.doesNotMatch(panel, /<a\b|href=|window\.open|openExternalUri|target="_blank"/i);
+    assert.match(panel, /tr\("offlineMapOnlineAddressKeyWhere", "地址搜索 Key（Web 服务 Key）在「设置 → 通用」中配置；两枚 Key 互不通用，请勿混填。"\)/);
+    const summaryStart = mapSrc.indexOf('data-testid="offline-map-online-summary"');
+    const summary = mapSrc.slice(summaryStart, mapSrc.indexOf("<!-- 可叠加角色图层", summaryStart));
+    assert.ok(summaryStart > 0);
+    assert.doesNotMatch(summary, /<input|data-testid="offline-map-key-guide"|offline-guide-details/);
+    // 设置页互链：明确「地址搜索 Key（Web 服务 Key）」并指引到地图配置在线底图 Key
+    const settingsSrc = read("src/components/SettingsView.svelte");
+    assert.match(settingsSrc, /settingsAmapKeyOnlineHint/);
+    assert.match(settingsSrc, /联系人 → 地图 → 高德在线底图 → 配置/);
+    assert.match(settingsSrc, /地址搜索 Key（Web 服务 Key）/);
+    assert.match(zh.settingsAmapKeyTitle, /地址搜索 Key.*Web 服务 Key/);
+    assert.match(en.settingsAmapKeyTitle, /Address search Key.*Web Service Key/);
+    assert.match(zh.settingsAmapKeyOnlineHint, /在线底图 Key（Web 端 JS API Key）/);
+    assert.match(zh.settingsAmapKeyOnlineHint, /不通用/);
+    assert.match(en.settingsAmapKeyOnlineHint, /Web-side JS API Key/);
+    assert.match(en.settingsAmapKeyOnlineHint, /not interchangeable/i);
     const guideScssStart = read("src/index.scss").indexOf(".lvct-offline-map__online-guide {");
     const guideScss = read("src/index.scss").slice(guideScssStart, guideScssStart + 2200);
     assert.ok(guideScssStart > 0);
@@ -216,6 +233,14 @@ test("CT-B5 图谱模式补 box-sizing:border-box；地图说明/辅助小字全
         "lvct-offline-map__online-panel-note",
         "lvct-offline-map__online-guide-diff",
         "lvct-offline-map__online-guide-steps",
+        "lvct-offline-map__online-guide-where",
+        "lvct-offline-map__online-field-help",
+        "lvct-offline-map__online-field-error",
+        "lvct-offline-map__online-saved-mask",
+        "lvct-offline-map__online-clear-confirm",
+        "lvct-offline-map__online-error-details",
+        "lvct-offline-map__person-redline",
+        "lvct-offline-map__precise-paused",
         "lvct-offline-map__person-sub",
         "lvct-offline-map__primary-label",
         "lvct-offline-map__role-chip",
@@ -223,4 +248,11 @@ test("CT-B5 图谱模式补 box-sizing:border-box；地图说明/辅助小字全
         const rule = mapCss.match(new RegExp(`\\.${selector}[^{]*\\{([^}]*)\\}`))?.[1] ?? "";
         assert.match(rule, /font-size:\s*(?:1[2-9]|[2-9][0-9])px;/, `${selector} 字号应 ≥12px`);
     }
+    // 组件内联不再出现 11px 小字；redline 由 class + 12px token 样式承担
+    const mapSrc = read(MAP_FILES[0]);
+    assert.doesNotMatch(mapSrc, /font-size:\s*1[01]px/);
+    assert.match(mapSrc, /<div class="lvct-offline-map__person-redline" title=\{redlinesByDocId\[entry\.person\.docId\]\}>/);
+    const redlineRule = mapCss.match(/\.lvct-offline-map__person-redline\s*\{([^}]*)\}/)?.[1] ?? "";
+    assert.match(redlineRule, /font-size:\s*12px;/);
+    assert.match(redlineRule, /color:\s*var\(--lvct-warn\);/);
 });

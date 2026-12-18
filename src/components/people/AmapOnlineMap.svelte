@@ -3,26 +3,28 @@
      * 可选高德 JS API 2.0 在线底图（P1，仅 offline-map 懒加载 chunk 引用）。
      * 默认不会挂载；只有用户主动开启且已有本机凭据时，由父级挂载并在本组件内加载官方 Loader。
      * 不在本组件内写入 Key/安全密钥到 DOM；错误统一使用通用文案并通过 onError 回退离线底图。
+     * 方案 A 隐私边界：本组件不接收精确点坐标/分组，精确点层仅离线显示。
      */
     import { onDestroy, onMount } from "svelte";
     import { RotateCcw, ZoomIn, ZoomOut } from "@lucide/svelte";
     import {
         AMAP_JS_GENERIC_ERROR,
         loadAmapJs,
+        type AmapJsFailureInfo,
     } from "../../libs/amap-js-loader";
     import {
         amapMapStyleForTheme,
         buildAmapOnlineMarkers,
+        formatAmapOnlineMarkerText,
         resolveAmapThemeMode,
         type AmapOnlineMarkerModel,
+        type AmapOnlineMarkerText,
         type AmapOnlineTheme,
     } from "../../domain/amap-js";
     import { translateText } from "../../domain/translation";
     import type {
-        CityPrecisePointGroup,
         MapAddressRole,
         MapCityCluster,
-        MapPrivacyLevel,
         OfflineMapRoleOverlays,
     } from "../../domain/offline-map";
 
@@ -31,9 +33,6 @@
         selectedCityCode = "",
         roleOverlays = null,
         enabledRoles = [],
-        privacyLevel = "city",
-        preciseCityCode = "",
-        preciseGroups = [],
         apiKey = "",
         securityCode = "",
         i18n,
@@ -45,19 +44,23 @@
         selectedCityCode?: string;
         roleOverlays?: OfflineMapRoleOverlays | null;
         enabledRoles?: readonly MapAddressRole[];
-        privacyLevel?: MapPrivacyLevel;
-        preciseCityCode?: string;
-        preciseGroups?: readonly CityPrecisePointGroup[];
         apiKey: string;
         securityCode?: string;
         i18n?: Readonly<Record<string, string>>;
         onSelectCity?: (cityCode: string) => void;
         onReady?: () => void;
-        onError?: (message: string) => void;
+        onError?: (message: string, info?: AmapJsFailureInfo) => void;
     } = $props();
 
     const tr = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
+
+    interface MarkerEntry {
+        marker: any;
+        element: HTMLElement;
+        signature: string;
+        model: AmapOnlineMarkerModel;
+    }
 
     let loading = $state(true);
     let localError = $state("");
@@ -65,7 +68,7 @@
 
     let map: any = null;
     let AMapRef: any = null;
-    let markers: any[] = [];
+    let markerEntries = new Map<string, MarkerEntry>();
     let destroyed = false;
     let loadGeneration = 0;
     let releaseSecurity: (() => void) | null = null;
@@ -77,9 +80,6 @@
         selectedCityCode,
         roleOverlays,
         enabledRoles,
-        privacyLevel,
-        preciseCityCode,
-        preciseGroups,
     }));
 
     function releaseSecurityConfig(): void {
@@ -104,7 +104,7 @@
 
     function teardownMap(): void {
         removeThemeObserver();
-        markers = [];
+        markerEntries = new Map();
         if (map) {
             try {
                 if (typeof map.clearMap === "function") map.clearMap();
@@ -167,14 +167,30 @@
         }
     }
 
-    function buildMarkerElement(doc: Document, model: AmapOnlineMarkerModel): HTMLElement {
+    function markerTextFor(model: AmapOnlineMarkerModel): AmapOnlineMarkerText {
+        return formatAmapOnlineMarkerText(model, (key, fallback, values) => tr(key, fallback, values));
+    }
+
+    /** 除选中态与城市 zIndex 外影响 DOM/几何的签名；相同签名复用 marker。 */
+    function contentSignature(model: AmapOnlineMarkerModel): string {
+        const base = `${model.kind}|${model.id}|${model.lng}|${model.lat}|${model.offsetX}|${model.offsetY}`;
+        if (model.kind === "city") {
+            return `${base}|${model.city}|${model.count}|${model.overdueCount}`;
+        }
+        if (model.kind === "role") {
+            return `${base}|${model.role}|${model.city}|${model.count}|${model.zIndex}`;
+        }
+        return `${base}|${model.roles.join(",")}|${model.personCount}|${model.pointCount}|${model.people.map((p) => `${p.name}:${p.role}`).join(",")}|${model.zIndex}`;
+    }
+
+    function buildMarkerElement(doc: Document, model: AmapOnlineMarkerModel, text: AmapOnlineMarkerText): HTMLElement {
         if (model.kind === "city") {
             const button = doc.createElement("button");
             button.type = "button";
             button.className = `lvct-amap-marker lvct-amap-marker--city${model.selected ? " is-selected" : ""}${model.overdue ? " is-overdue" : ""}`;
             button.dataset.cityCode = model.cityCode;
-            button.setAttribute("aria-label", model.ariaLabel);
-            button.title = model.title;
+            button.setAttribute("aria-label", text.ariaLabel);
+            button.title = text.title;
             const countEl = doc.createElement("span");
             countEl.className = "lvct-amap-marker__count";
             countEl.textContent = String(model.count);
@@ -196,17 +212,17 @@
             el.className = "lvct-amap-marker lvct-amap-marker--role";
             el.dataset.role = model.role;
             el.setAttribute("role", "img");
-            el.setAttribute("aria-label", model.ariaLabel);
-            el.title = model.title;
-            el.textContent = model.shortLabel;
+            el.setAttribute("aria-label", text.ariaLabel);
+            el.title = text.title;
+            el.textContent = text.shortLabel;
             el.addEventListener("pointerdown", (event) => event.stopPropagation());
             return el;
         }
         const el = doc.createElement("div");
         el.className = "lvct-amap-marker lvct-amap-marker--precise";
         el.setAttribute("role", "img");
-        el.setAttribute("aria-label", model.ariaLabel);
-        el.title = model.title;
+        el.setAttribute("aria-label", text.ariaLabel);
+        el.title = text.title;
         for (const role of model.roles) {
             const dot = doc.createElement("span");
             dot.className = "lvct-amap-marker__dot";
@@ -216,7 +232,7 @@
         }
         const countEl = doc.createElement("span");
         countEl.className = "lvct-amap-marker__count";
-        countEl.textContent = model.countLabel;
+        countEl.textContent = text.countLabel;
         el.appendChild(countEl);
         el.addEventListener("pointerdown", (event) => event.stopPropagation());
         return el;
@@ -233,61 +249,152 @@
         return { x: offsetX, y: offsetY };
     }
 
+    function removeMarkers(list: any[]): void {
+        if (!map || list.length === 0) return;
+        if (typeof map.remove !== "function") return;
+        try {
+            map.remove(list);
+        } catch {
+            for (const marker of list) {
+                try {
+                    map.remove(marker);
+                } catch {
+                    // 单个移除失败不阻断其它 marker
+                }
+            }
+        }
+    }
+
+    function addMarkers(list: any[]): void {
+        if (!map || list.length === 0 || typeof map.add !== "function") return;
+        try {
+            map.add(list);
+        } catch {
+            for (const marker of list) {
+                try {
+                    map.add(marker);
+                } catch {
+                    // 单个 marker 失败不泄露数据
+                }
+            }
+        }
+    }
+
+    /** 点击/选中态变化：原地更新 class / aria / title / zIndex，不重建 marker。 */
+    function updateCitySelection(entry: MarkerEntry, model: AmapOnlineMarkerModel, text: AmapOnlineMarkerText): boolean {
+        const selected = model.kind === "city" && model.selected;
+        entry.element.classList.toggle("is-selected", selected);
+        entry.element.setAttribute("aria-label", text.ariaLabel);
+        entry.element.title = text.title;
+        try {
+            if (typeof entry.marker.setTitle === "function") entry.marker.setTitle(text.title);
+        } catch {
+            // 忽略
+        }
+        if (typeof entry.marker.setzIndex === "function") {
+            try {
+                entry.marker.setzIndex(model.zIndex);
+            } catch {
+                // 忽略
+            }
+            entry.model = model;
+            return true;
+        }
+        if (typeof entry.marker.setZIndex === "function") {
+            try {
+                entry.marker.setZIndex(model.zIndex);
+            } catch {
+                // 忽略
+            }
+            entry.model = model;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 增量更新在线 marker：
+     * - 按 id 复用已存在 marker；仅对新增/几何或文案变化的条目创建新 Marker；
+     * - 选中态变化只改 class / aria / title / zIndex，不重建；
+     * - 不再全量 clearMap，避免闪烁和 DOM 焦点丢失。
+     */
     function applyMarkers(models: readonly AmapOnlineMarkerModel[]): void {
         if (!map || !AMapRef || destroyed) return;
         const MarkerCtor = AMapRef.Marker;
         if (typeof MarkerCtor !== "function") return;
         try {
-            if (typeof map.clearMap === "function") map.clearMap();
-            else if (markers.length && typeof map.remove === "function") map.remove(markers);
-            markers = [];
-            if (models.length === 0) return;
             const doc = typeof document !== "undefined" ? document : mapEl?.ownerDocument;
             if (!doc) return;
             // 低 zIndex 先加入、城市主气泡最后加入：即使 mock 不实现 zIndex 也能保证主气泡位于上层可点。
             const orderedModels = [...models].sort((a, b) => a.zIndex - b.zIndex);
-            const next = orderedModels.map((model) => {
-                const content = buildMarkerElement(doc, model);
-                return new MarkerCtor({
+            const nextIds = new Set(orderedModels.map((model) => model.id));
+            const removals: any[] = [];
+            for (const [id, entry] of [...markerEntries.entries()]) {
+                if (!nextIds.has(id)) {
+                    removals.push(entry.marker);
+                    markerEntries.delete(id);
+                }
+            }
+            removeMarkers(removals);
+
+            const additions: any[] = [];
+            for (const model of orderedModels) {
+                const text = markerTextFor(model);
+                const signature = contentSignature(model);
+                const existing = markerEntries.get(model.id);
+                if (existing && existing.signature === signature) {
+                    const selectionChanged = model.kind === "city"
+                        && existing.model.kind === "city"
+                        && existing.model.selected !== model.selected;
+                    if (!selectionChanged) {
+                        existing.model = model;
+                        continue;
+                    }
+                    if (updateCitySelection(existing, model, text)) continue;
+                    removeMarkers([existing.marker]);
+                    markerEntries.delete(model.id);
+                } else if (existing) {
+                    removeMarkers([existing.marker]);
+                    markerEntries.delete(model.id);
+                }
+                const element = buildMarkerElement(doc, model, text);
+                const marker = new MarkerCtor({
                     position: [model.lng, model.lat],
-                    content,
+                    content: element,
                     anchor: "center",
                     offset: markerPixelOffset(AMapRef, model.offsetX, model.offsetY),
                     zIndex: model.zIndex,
                     clickable: model.kind === "city",
-                    title: model.title,
+                    title: text.title,
                     extData: { kind: model.kind, id: model.id },
                 });
-            });
-            if (typeof map.add === "function") {
-                try {
-                    map.add(next);
-                } catch {
-                    for (const marker of next) {
-                        try {
-                            map.add(marker);
-                        } catch {
-                            // 单个 marker 失败不泄露数据
-                        }
-                    }
-                }
+                markerEntries.set(model.id, { marker, element, signature, model });
+                additions.push(marker);
             }
-            markers = next;
+            addMarkers(additions);
         } catch {
             if (!destroyed) {
                 localError = tr("amapOnlineMapGenericError", AMAP_JS_GENERIC_ERROR);
-                onError?.(AMAP_JS_GENERIC_ERROR);
+                onError?.(AMAP_JS_GENERIC_ERROR, { code: "load-failed" });
             }
         }
     }
 
-    function failLoad(generation: number, message: string): void {
+    function readFailureInfo(error: unknown): AmapJsFailureInfo {
+        if (!error || typeof error !== "object") return { code: "load-failed" };
+        const raw = error as { code?: unknown; detail?: unknown };
+        const code = typeof raw.code === "string" ? raw.code as AmapJsFailureInfo["code"] : "load-failed";
+        const detail = typeof raw.detail === "string" && raw.detail ? raw.detail : undefined;
+        return detail ? { code, detail } : { code };
+    }
+
+    function failLoad(generation: number, message: string, error?: unknown): void {
         if (destroyed || generation !== loadGeneration) return;
         loading = false;
         localError = tr("amapOnlineMapGenericError", message);
         teardownMap();
         releaseSecurityConfig();
-        onError?.(message);
+        onError?.(message, readFailureInfo(error));
     }
 
     async function initOnlineMap(): Promise<void> {
@@ -296,14 +403,14 @@
         localError = "";
         const key = String(apiKey ?? "").trim();
         if (!key) {
-            failLoad(generation, AMAP_JS_GENERIC_ERROR);
+            failLoad(generation, AMAP_JS_GENERIC_ERROR, { code: "environment" });
             return;
         }
         let loaded: Awaited<ReturnType<typeof loadAmapJs>>;
         try {
             loaded = await loadAmapJs({ key, securityCode: securityCode || undefined });
-        } catch {
-            failLoad(generation, AMAP_JS_GENERIC_ERROR);
+        } catch (err) {
+            failLoad(generation, AMAP_JS_GENERIC_ERROR, err);
             return;
         }
         if (destroyed || generation !== loadGeneration) {
@@ -343,7 +450,7 @@
             loading = false;
             onReady?.();
         } catch {
-            failLoad(generation, AMAP_JS_GENERIC_ERROR);
+            failLoad(generation, AMAP_JS_GENERIC_ERROR, { code: "load-failed" });
         }
     }
 

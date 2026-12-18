@@ -38,8 +38,10 @@ import {
     AMAP_ONLINE_DEFAULT_ZOOM,
     amapMapStyleForTheme,
     buildAmapOnlineMarkers,
+    formatAmapOnlineMarkerText,
     resolveAmapThemeMode,
 } from "../src/domain/amap-js.ts";
+import { translateText } from "../src/domain/translation.ts";
 import type {
     CityPrecisePointGroup,
     MapCityCluster,
@@ -48,6 +50,12 @@ import type {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
+const zhLocale = JSON.parse(read("public/i18n/zh-CN.json")) as Record<string, string>;
+const enLocale = JSON.parse(read("public/i18n/en.json")) as Record<string, string>;
+const zhTr = (key: string, fallback: string, values?: Record<string, string | number>) =>
+    translateText(zhLocale, key, fallback, values);
+const enTr = (key: string, fallback: string, values?: Record<string, string | number>) =>
+    translateText(enLocale, key, fallback, values);
 
 function memoryStorage(initial: Record<string, string> = {}): AmapJsKeyStorage & { dump(): Record<string, string> } {
     const map = new Map(Object.entries(initial));
@@ -482,9 +490,19 @@ test("P1-3 纯 marker 模型：主城市 1 城 1 锚点、角色仅启用输出�
     assert.equal(shanghai.zIndex, AMAP_MARKER_Z_INDEX.citySelected);
     assert.equal(shanghai.zIndex, 140);
     assert.equal(cityMarkers.find((marker) => marker.cityCode === "320500")?.zIndex, 130);
-    assert.match(shanghai.title, /上海 · 2 位联系人/);
-    assert.match(shanghai.title, /1 位 60 天\+未联/);
-    assert.match(shanghai.ariaLabel, /点击选中该城/);
+    // 域层只输出结构化字段，不内嵌中文标题/读屏文案
+    assert.equal("title" in shanghai, false);
+    assert.equal("ariaLabel" in shanghai, false);
+    const shanghaiText = formatAmapOnlineMarkerText(shanghai, zhTr);
+    assert.match(shanghaiText.title, /上海 · 2 位联系人/);
+    assert.match(shanghaiText.title, /1 位 60 天\+未联/);
+    assert.match(shanghaiText.ariaLabel, /点击选中该城/);
+    const shanghaiEn = formatAmapOnlineMarkerText(shanghai, enTr);
+    assert.match(shanghaiEn.title, /contacts/);
+    assert.match(shanghaiEn.title, /not contacted for 60\+ days/);
+    assert.match(shanghaiEn.title, /\(selected\)/);
+    assert.match(shanghaiEn.ariaLabel, /click to select this city/);
+    assert.doesNotMatch(`${shanghaiEn.title} ${shanghaiEn.ariaLabel}`, /联系人|位|未联|已选中|点击/);
     assert.equal(base.some((marker) => marker.kind === "city" && marker.cityCode.startsWith("overseas")), false);
     assert.deepEqual(AMAP_MARKER_ROLE_OFFSETS, {
         work: { offsetX: -22, offsetY: -24 },
@@ -512,17 +530,27 @@ test("P1-3 纯 marker 模型：主城市 1 城 1 锚点、角色仅启用输出�
     const workMarker = roleMarkers.find((marker) => marker.role === "work");
     assert.ok(workMarker);
     assert.equal(workMarker.kind, "role");
-    assert.equal(workMarker.shortLabel, "工2");
+    assert.equal("shortLabel" in workMarker, false);
+    assert.equal("title" in workMarker, false);
     assert.equal(workMarker.count, 2);
     assert.equal(workMarker.offsetX, -22);
     assert.equal(workMarker.offsetY, -24);
     assert.equal(workMarker.zIndex, 120);
+    const workTextZh = formatAmapOnlineMarkerText(workMarker, zhTr);
+    assert.equal(workTextZh.shortLabel, "工2");
+    assert.match(workTextZh.title, /工作叠加图层 · 上海 · 2 人/);
+    const workTextEn = formatAmapOnlineMarkerText(workMarker, enTr);
+    assert.equal(workTextEn.shortLabel, "W2");
+    assert.match(workTextEn.title, /Work overlay/);
+    assert.match(workTextEn.ariaLabel, /overlay/);
+    assert.doesNotMatch(`${workTextEn.title} ${workTextEn.ariaLabel}`, /叠加|联系人|不改变|上海.*人/);
     const schoolMarker = roleMarkers.find((marker) => marker.role === "school");
     assert.ok(schoolMarker);
     assert.equal(schoolMarker.offsetX, -22);
     assert.equal(schoolMarker.offsetY, -46);
     assert.equal(schoolMarker.zIndex, 120);
-    assert.match(workMarker.title, /工作叠加图层 · 上海 · 2 人/);
+    assert.equal(formatAmapOnlineMarkerText(schoolMarker, zhTr).shortLabel, "学1");
+    assert.equal(formatAmapOnlineMarkerText(schoolMarker, enTr).shortLabel, "S1");
     assert.equal(roleMarkers.some((marker) => marker.role === "home" || marker.role === "hometown"), false);
     assert.equal(withRoles.some((marker) => marker.kind === "role" && marker.id.includes("overseas")), false);
 
@@ -558,18 +586,28 @@ test("P1-3 纯 marker 模型：主城市 1 城 1 锚点、角色仅启用输出�
     assert.deepEqual(precise.roles, ["home", "work"]);
     assert.equal(precise.personCount, 2);
     assert.equal(precise.pointCount, 2);
-    assert.equal(precise.countLabel, "2人");
+    assert.equal("countLabel" in precise, false);
+    assert.equal("title" in precise, false);
     assert.equal(precise.offsetX, 0);
     assert.equal(precise.offsetY, 18);
     assert.equal(precise.zIndex, 125);
     assert.ok(shanghai.zIndex > cityMarkers.find((marker) => marker.cityCode === "320500")!.zIndex);
     assert.ok(cityMarkers.find((marker) => marker.cityCode === "320500")!.zIndex > precise.zIndex);
     assert.ok(precise.zIndex > workMarker.zIndex);
-    assert.match(precise.title, /张三（居住）/);
-    assert.match(precise.title, /李四（工作）/);
-    assert.match(precise.title, /2 人 \/ 2 点/);
-    for (const marker of [...withRoles, ...preciseMarkers]) {
-        const text = `${marker.title} ${marker.ariaLabel}`;
+    const preciseZh = formatAmapOnlineMarkerText(precise, zhTr);
+    assert.equal(preciseZh.countLabel, "2人");
+    assert.match(preciseZh.title, /张三（居住）/);
+    assert.match(preciseZh.title, /李四（工作）/);
+    assert.match(preciseZh.title, /2 人 \/ 2 点/);
+    const preciseEn = formatAmapOnlineMarkerText(precise, enTr);
+    assert.match(preciseEn.title, /Home \/ Work/);
+    assert.match(preciseEn.title, /2 people \/ 2 points/);
+    assert.doesNotMatch(preciseEn.title, /居住|工作|仅本机精确点/);
+    assert.doesNotMatch(preciseEn.title.replaceAll("张三", "").replaceAll("李四", ""), /[\u4e00-\u9fff]/);
+    for (const marker of [...base, ...withRoles, ...preciseMarkers]) {
+        const textZh = formatAmapOnlineMarkerText(marker, zhTr);
+        const textEn = formatAmapOnlineMarkerText(marker, enTr);
+        const text = `${textZh.title} ${textZh.ariaLabel} ${textEn.title} ${textEn.ariaLabel}`;
         assert.doesNotMatch(text, /\b121\.\d+\b|\b31\.\d+\b|世纪大道|南京西路|rawText|sourceText/);
         if (marker.kind === "precise") assert.equal(text.includes(marker.lng + ""), false);
     }
@@ -600,64 +638,119 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(loaderSrc, /loader\.load\(\{ key, version: AMAP_JS_VERSION \}\)/);
     assert.doesNotMatch(loaderSrc, /\b(?:fetch|fetchPost|fetchSync)\s*\(|XMLHttpRequest|geocode|regeo|inputtips|direction|restapi|tile/i);
 
-    // 地图组件：默认关闭、设置面板、清除/取消、回退 alert 与重试、在线覆盖层、守卫与归属提示
+    // 地图组件：默认关闭、摘要态 + 配置弹窗、字段校验/显隐/清除确认、回退 alert 与重试、在线覆盖层、守卫与归属提示
     assert.match(mapSrc, /import AmapOnlineMap from "\.\/AmapOnlineMap\.svelte"/);
     assert.doesNotMatch(mapSrc, /from "\.\.\/\.\.\/libs\/amap-js-loader"/);
     assert.match(mapSrc, /let onlineRequested = \$state\(false\)/);
     assert.match(mapSrc, /let onlineSession = \$state<\{ key: string; securityCode: string \} \| null>\(null\)/);
     assert.match(mapSrc, /const onlineActive = \$derived\(onlineRequested && onlineSession !== null\)/);
-    assert.match(mapSrc, /aria-pressed=\{onlineActive\}/);
+    assert.doesNotMatch(mapSrc, /onlineKeyPanelOpen/, "旧内联 Key 面板状态应已移除");
+    // 摘要态：状态点 + 名称 + 状态徽标（独立 role=status，不在 button 内）+ 开启/关闭 + 配置动作；不含输入框与获取步骤
+    assert.match(mapSrc, /data-testid="offline-map-online-summary"/);
     assert.match(mapSrc, /<span>\{tr\("offlineMapOnlineTitle", "高德在线底图"\)\}<\/span>/);
-    assert.match(mapSrc, /aria-expanded=\{onlineKeyPanelOpen\}/);
+    assert.match(mapSrc, /class="lvct-offline-map__online-state" role="status" aria-live="polite" data-state=\{onlineUiState\}/);
+    assert.match(mapSrc, /class="lvct-offline-map__online-dot" data-state=\{onlineUiState\}/);
+    assert.match(mapSrc, /aria-pressed=\{onlineActive\}/);
+    assert.match(mapSrc, /disabled=\{onlineToggleDisabled\}/);
+    assert.match(mapSrc, /aria-haspopup="dialog"/);
+    assert.match(mapSrc, /tr\("offlineMapOnlineNoteShort", "在线底图 Key（Web 端 JS API）默认关闭/);
+    const summaryStart = mapSrc.indexOf('data-testid="offline-map-online-summary"');
+    const summaryEnd = mapSrc.indexOf("<!-- 可叠加角色图层", summaryStart);
+    assert.ok(summaryStart > 0 && summaryEnd > summaryStart);
+    const summary = mapSrc.slice(summaryStart, summaryEnd);
+    assert.doesNotMatch(summary, /<input|offline-map-key-guide|<details class="lvct-offline-map__online-guide-details"/);
+    // 状态 5 态：未配置/已关闭/加载中/已开启/已回退离线；不再用成功绿色做未配置警告
+    for (const key of [
+        "offlineMapOnlineStateUnconfigured",
+        "offlineMapOnlineStateDisabled",
+        "offlineMapOnlineStateLoading",
+        "offlineMapOnlineStateReady",
+        "offlineMapOnlineStateFallback",
+    ]) {
+        assert.ok(mapSrc.includes(key), `缺少状态文案 key ${key}`);
+    }
+    assert.match(mapSrc, /tone: "warn",\s*text: tr\("offlineMapKeyNotConfigured"/);
+    assert.match(mapSrc, /lvct-offline-map__online-feedback--\$\{onlineSummaryMessage\.tone\}/);
+    // 配置弹窗：复用 LvctDialog，打开/关闭清草稿；字段逐项校验 + 显隐 + 已存掩码尾号 + 单独清安全密钥 + 换 Key 清旧安全密钥 + 二次确认清除
+    assert.match(mapSrc, /\{#if onlineConfigOpen\}\s*<LvctDialog\s+title=\{tr\("offlineMapOnlineConfigTitle", "在线底图配置（Web 端 JS API）"\)\}[\s\S]*?panelClass="lvct-offline-map__online-dialog"[\s\S]*?onClose=\{closeOnlineConfig\}/);
+    assert.match(mapSrc, /data-testid="offline-map-online-config"/);
+    assert.match(mapSrc, /class="lvct-offline-map__online-panel-note"/);
+    assert.match(mapSrc, /class="lvct-offline-map__online-note lvct-offline-map__online-config-fullnote"/);
     assert.match(mapSrc, /保存并启用/);
+    assert.match(mapSrc, /offlineMapOnlineSaveOnly", "仅保存"/);
     assert.match(mapSrc, /清除本机 Key/);
+    assert.match(mapSrc, /确认清除/);
     assert.match(mapSrc, /取消/);
     assert.match(mapSrc, /重试在线底图/);
     assert.match(mapSrc, /role="alert"/);
     assert.match(mapSrc, /role="status"/);
-    assert.match(mapSrc, /type="password"[\s\S]*?autocomplete="off"[\s\S]*?spellcheck="false"[\s\S]*?maxlength="128"/);
-    assert.match(mapSrc, /Web 端 JS API Key/);
+    // 显隐切换 + 输入辅助属性 + 逐字段 aria-invalid / aria-describedby
+    for (const id of ["lvct-amap-online-key-input", "lvct-amap-online-security-input"]) {
+        assert.ok(mapSrc.includes(`id="${id}"`));
+    }
+    assert.match(mapSrc, /type=\{showOnlineKey \? "text" : "password"\}/);
+    assert.match(mapSrc, /type=\{showOnlineSecurity \? "text" : "password"\}/);
+    assert.match(mapSrc, /aria-invalid=\{onlineKeyError \? "true" : undefined\}/);
+    assert.match(mapSrc, /aria-invalid=\{onlineSecurityError \? "true" : undefined\}/);
+    assert.match(mapSrc, /aria-describedby="lvct-amap-online-key-help lvct-amap-online-key-error"/);
+    assert.match(mapSrc, /aria-describedby="lvct-amap-online-security-help lvct-amap-online-security-error"/);
+    assert.match(mapSrc, /aria-pressed=\{showOnlineKey\}/);
+    assert.match(mapSrc, /aria-pressed=\{showOnlineSecurity\}/);
+    assert.match(mapSrc, /autocomplete="off"[\s\S]*?autocapitalize="off"[\s\S]*?autocorrect="off"[\s\S]*?inputmode="text"[\s\S]*?spellcheck="false"[\s\S]*?maxlength="128"/);
+    assert.match(mapSrc, /maxlength="128"[\s\S]*?aria-invalid=\{onlineKeyError/);
+    assert.match(mapSrc, /Web 端 JS API/);
     assert.match(mapSrc, /安全密钥/);
     assert.match(mapSrc, /2021-12-02 后申请的 Key 通常必填/);
-    assert.match(mapSrc, /已保存（不回显），留空保持原值/);
+    assert.match(mapSrc, /安全密钥已保存在本机（不回显）/);
+    assert.match(mapSrc, /offlineMapOnlineKeySavedMaskedAria/);
+    assert.match(mapSrc, /••••••••\{storedOnlineKeyTail\}/);
+    assert.match(mapSrc, /替换 Key/);
+    assert.match(mapSrc, /offlineMapOnlineClearStoredSecurity", "清除已存安全密钥"/);
     assert.match(mapSrc, /readAmapJsCredentials\(/);
     assert.match(mapSrc, /writeAmapJsCredentials\(/);
     assert.match(mapSrc, /clearAmapJsCredentials\(/);
-    // 常显说明压缩为简短一条，关键披露仍可读；详细本机存储提示放入设置面板（文案走 i18n key，中文兜底保持原文）
-    const onlineNoteMatch = mapSrc.match(/<p class="lvct-offline-map__online-note">\s*\{tr\("offlineMapOnlineNote", "([\s\S]*?)"\)\}\s*<\/p>/);
-    assert.ok(onlineNoteMatch, "应存在常显在线底图说明");
-    const onlineNoteText = onlineNoteMatch[1].replace(/\s+/g, " ").trim();
-    assert.ok([...onlineNoteText].length >= 80 && [...onlineNoteText].length <= 120, `常显说明应约 90-110 字，实际 ${[...onlineNoteText].length}`);
-    assert.match(onlineNoteText, /默认关闭/);
-    assert.match(onlineNoteText, /开启需联网加载高德官方 JS API 2\.0 及底图/);
-    assert.match(onlineNoteText, /自备 Web 端 Key\/安全密钥仅明文存本机 localStorage/);
-    assert.match(onlineNoteText, /个人配额有限/);
-    assert.match(onlineNoteText, /商用须获高德授权/);
-    assert.match(onlineNoteText, /版权\/审图号以底图标注为准/);
-    assert.match(onlineNoteText, /失败自动回退离线/);
-    assert.match(mapSrc, /class="lvct-offline-map__online-panel-note"/);
+    assert.match(mapSrc, /function cleanCredentialDraft\(raw: string\): string \{\s*return String\(raw \?\? ""\)\.replace\(\/\[\\u200B-\\u200D\\uFEFF\]\/g, ""\)\.trim\(\);/);
+    assert.match(mapSrc, /function handleClearStoredOnlineSecurity/);
+    assert.match(mapSrc, /const saved = writeAmapJsCredentials\(existing\.key, ""\);/);
+    // 完整披露移入弹窗（原中文保持不变），摘要只留一行短句
+    assert.match(mapSrc, /tr\("offlineMapOnlineNote", "默认关闭；开启需联网加载高德官方 JS API 2\.0 及底图。自备 Web 端 Key\/安全密钥仅明文存本机 localStorage；个人配额有限，商用须获高德授权；版权\/审图号以底图标注为准；失败自动回退离线。"\)/);
     assert.match(mapSrc, /请勿在共用电脑保存/);
     assert.match(mapSrc, /不进导出\/备份\/云同步/);
     assert.match(mapSrc, /在线底图 © 高德地图（版权\/审图号以底图标注为准）/);
-    assert.match(mapSrc, /class="lvct-offline-map__online-state" role="status"/);
     assert.match(mapSrc, /onlineKeyDraft/);
     assert.match(mapSrc, /onlineSecurityDraft/);
     // 输入框不把已保存 Key 写入 DOM 文本（初始值为空草稿状态）
     assert.match(mapSrc, /value=\{onlineKeyDraft\}/);
     assert.match(mapSrc, /value=\{onlineSecurityDraft\}/);
     assert.doesNotMatch(mapSrc, /value=\{[^}]*readAmapJs|value=\{[^}]*credentials/);
-    // 保存并启用成功后：关闭面板、清空草稿与成功文案；错误/非法分支提前 return 保持面板打开
+    // 保存：先校验、失败保留弹窗并显示原因、成功刷新本机状态并关闭弹窗；换 Key 时默认清除旧安全密钥
     const saveStart = mapSrc.indexOf("function handleSaveOnlineCredentials");
-    const saveEnd = mapSrc.indexOf("function handleClearOnlineCredentials", saveStart);
+    const saveEnd = mapSrc.indexOf("function handleClearStoredOnlineSecurity", saveStart);
     const saveFn = mapSrc.slice(saveStart, saveEnd);
     assert.ok(saveStart > 0 && saveEnd > saveStart);
-    assert.equal((saveFn.match(/onlineKeyPanelOpen = false;/g) ?? []).length, 1);
-    assert.match(saveFn, /onlineKeyDraft = "";[\s\S]*?onlineSecurityDraft = "";[\s\S]*?onlineKeyMessage = "";[\s\S]*?onlineKeyPanelOpen = false;[\s\S]*?hasStoredOnlineKey = true;[\s\S]*?startOnlineMap\(\);/);
+    assert.match(saveFn, /function handleSaveOnlineCredentials\(enableAfter: boolean\)/);
+    assert.match(saveFn, /else if \(rawKey && nextKey !== existing\.key\)[\s\S]*?if \(existing\.securityCode\) securityClearedByKeyChange = true;\s*nextSecurity = "";/);
+    assert.match(saveFn, /if \(!saved\.ok\) \{[\s\S]*?return;\s*\}/);
+    assert.match(saveFn, /refreshStoredOnlineKey\(\);\s*closeOnlineConfig\(\);\s*if \(enableAfter\) \{/);
+    assert.match(saveFn, /startOnlineMap\(\);/);
     assert.doesNotMatch(saveFn, /已保存到本机 localStorage|正在启用在线底图/);
-    // 在线激活时 aria-label 切换到在线说明（走 i18n key + 中文兜底），保留 role=application / aria-keyshortcuts 字面量
+    // 清除本机 Key 二次确认：首次只置 confirmClearOnline，确认后才 clear + 关闭在线底图
+    assert.match(mapSrc, /onclick=\{\(\) => \(confirmClearOnline = true\)\}/);
+    const clearStart = mapSrc.indexOf("function handleConfirmClearOnlineCredentials");
+    const clearEnd = mapSrc.indexOf("function selectCityByCode", clearStart);
+    const clearFn = mapSrc.slice(clearStart, clearEnd);
+    assert.match(clearFn, /if \(onlineRequested\) disableOnlineMap\(\);\s*clearAmapJsCredentials\(\);\s*refreshStoredOnlineKey\(\);\s*closeOnlineConfig\(\);/);
+    // 错误分类提示 + 原始错误码折叠区
+    assert.match(mapSrc, /const ONLINE_FAILURE_HINTS: Record<OnlineFailureCode/);
+    for (const code of ["network", "timeout", "key-type", "security-code", "domain", "quota", "load-failed", "environment"]) {
+        assert.ok(mapSrc.includes(`"${code}"`) || mapSrc.includes(`${code}:`), `缺少错误分类 ${code}`);
+    }
+    assert.match(mapSrc, /class="lvct-offline-map__online-alert-hint">\{onlineErrorHint\}/);
+    assert.match(mapSrc, /<details class="lvct-offline-map__online-error-details">\s*<summary>\{tr\("offlineMapOnlineErrorDetailToggle"/);
+    // 在线激活时 aria-label 切换到在线说明；aria-keyshortcuts 仅离线输出
     assert.match(mapSrc, /aria-label=\{onlineActive\s*\?\s*tr\("offlineMapCanvasAriaOnline", "高德在线底图；联系人标记本地绘制，正文按钮可操作"\)\s*:\s*tr\("offlineMapCanvasAriaOffline", "离线中国省市人脉分布矢量地图；方向键平移，\+ 或 - 缩放，0 重置"\)\}/);
     assert.match(mapSrc, /role="application"/);
-    assert.match(mapSrc, /aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"/);
+    assert.match(mapSrc, /aria-keyshortcuts=\{onlineActive \? undefined : "ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"\}/);
 
     // 离线画布处理器 online active 守卫
     const keydownStart = mapSrc.indexOf("function handleMapCanvasKeydown");
@@ -668,14 +761,22 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(mapSrc.slice(wheelStart, wheelStart + 180), /if \(onlineActive\) return;/);
     assert.match(mapSrc.slice(pointerStart, pointerStart + 180), /if \(onlineActive\) return;/);
 
-    // 在线覆盖层挂在现有 .lvct-map-canvas 内，在线时离线 SVG/缩放/提示不渲染，失败回退离线
+    // 在线覆盖层挂在现有 .lvct-map-canvas 内，在线时离线 SVG/缩放/提示不渲染，失败回退离线；方案 A 不向 AmapOnlineMap 传精确点数据
     assert.match(mapSrc, /class:lvct-map-canvas--online=\{onlineActive\}/);
-    assert.match(mapSrc, /\{#if onlineActive && onlineSession\}[\s\S]*?<AmapOnlineMap[\s\S]*?apiKey=\{onlineSession\.key\}[\s\S]*?onSelectCity=\{selectCityByCode\}[\s\S]*?onReady=\{handleOnlineReady\}[\s\S]*?onError=\{handleOnlineError\}[\s\S]*?\{:else\}[\s\S]*?<svg/);
+    assert.match(mapSrc, /\{#if onlineActive && onlineSession\}[\s\S]*?<AmapOnlineMap[\s\S]*?clusters=\{summary\.clusters\}[\s\S]*?selectedCityCode=\{selectedCityCode\}[\s\S]*?apiKey=\{onlineSession\.key\}[\s\S]*?onSelectCity=\{selectCityByCode\}[\s\S]*?onReady=\{handleOnlineReady\}[\s\S]*?onError=\{handleOnlineError\}[\s\S]*?\{:else\}[\s\S]*?<svg/);
+    const onlineCallStart = mapSrc.indexOf("<AmapOnlineMap");
+    const onlineCall = mapSrc.slice(onlineCallStart, mapSrc.indexOf("/>", onlineCallStart));
+    assert.ok(onlineCallStart > 0);
+    assert.doesNotMatch(onlineCall, /preciseGroups|preciseCityCode|privacyLevel/, "在线组件不得接收精确点分组/城市/隐私级别");
+    assert.match(mapSrc, /const effectivePrivacyLevel = \$derived<MapPrivacyLevel>\(effectiveMapPrivacyLevel\(onlineActive, privacyLevel\)\)/);
+    assert.match(mapSrc, /if \(effectivePrivacyLevel !== "precise" \|\| !dataset \|\| !activeCluster\) return \[\];/);
+    assert.match(mapSrc, /disabled=\{preciseDisabledOnline\}/);
+    assert.match(mapSrc, /tr\("offlineMapPrivacyPreciseOnlineOfflineOnly", "在线底图开启时精确点仅离线可用/);
     assert.match(mapSrc, /const ONLINE_FAILURE_MESSAGE = "高德在线底图加载失败，已自动回退离线示意底图/);
     assert.match(mapSrc, /onlineStatus = "fallback"/);
     assert.match(mapSrc, /onlineSession = null/);
 
-    // 在线组件：AMap.Map 选项/主题监听/marker 增量重建/清理/缩放控件/阻止冒泡
+    // 在线组件：AMap.Map 选项/主题监听/增量 marker/清理/缩放控件/阻止冒泡/i18n 文案/错误分类透传
     assert.match(onlineSrc, /import \{[\s\S]*?loadAmapJs[\s\S]*?\} from "\.\.\/\.\.\/libs\/amap-js-loader"/);
     assert.match(onlineSrc, /new AMap\.Map\(mapEl, \{[\s\S]*?zoom: 4,[\s\S]*?center: \[104\.2, 35\.8\][\s\S]*?viewMode: "2D"[\s\S]*?mapStyle: amapMapStyleForTheme\(theme\)[\s\S]*?resizeEnable: true/);
     assert.match(onlineSrc, /new MutationObserver\(\(\) => applyTheme\(\)\)/);
@@ -688,8 +789,23 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(onlineSrc, /zIndex: model\.zIndex/);
     assert.match(onlineSrc, /clickable: model\.kind === "city"/);
     assert.match(onlineSrc, /const orderedModels = \[\.\.\.models\]\.sort\(\(a, b\) => a\.zIndex - b\.zIndex\)/);
-    assert.match(onlineSrc, /map\.clearMap\(\)/);
-    assert.match(onlineSrc, /map\.add\(next\)/);
+    // 增量更新：按 id 复用 marker、仅增删差异；选中态只改 class/aria/zIndex，不再全量 clearMap
+    assert.match(onlineSrc, /interface MarkerEntry/);
+    assert.match(onlineSrc, /let markerEntries = new Map<string, MarkerEntry>\(\)/);
+    assert.match(onlineSrc, /function contentSignature\(model: AmapOnlineMarkerModel\): string/);
+    assert.match(onlineSrc, /function updateCitySelection/);
+    assert.match(onlineSrc, /setzIndex/);
+    const applyStart = onlineSrc.indexOf("function applyMarkers");
+    const applyEnd = onlineSrc.indexOf("function readFailureInfo", applyStart);
+    const applyFn = onlineSrc.slice(applyStart, applyEnd);
+    assert.ok(applyStart > 0 && applyEnd > applyStart);
+    assert.doesNotMatch(applyFn, /clearMap|\.destroy\(/, "增量更新不得全量 clearMap/destroy");
+    assert.match(applyFn, /markerEntries\.get\(model\.id\)/);
+    assert.match(applyFn, /removeMarkers\(removals\)/);
+    assert.match(applyFn, /addMarkers\(additions\)/);
+    assert.match(onlineSrc, /function teardownMap\(\): void \{[\s\S]*?map\.clearMap\(\)[\s\S]*?map\.destroy\(\)/);
+    assert.match(onlineSrc, /map\.remove\(list\)/);
+    assert.match(onlineSrc, /map\.add\(list\)/);
     assert.match(onlineSrc, /map\.destroy\(\)/);
     assert.match(onlineSrc, /map\.zoomIn\(\)/);
     assert.match(onlineSrc, /map\.zoomOut\(\)/);
@@ -702,6 +818,15 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
     assert.match(onlineSrc, /event\.stopPropagation\(\)/);
     assert.match(onlineSrc, /onSelectCity\?\.\(model\.cityCode\)/);
     assert.match(onlineSrc, /textContent/);
+    // marker 文案走 i18n 格式化；在线组件不再接收精确点/隐私级别 props
+    assert.match(onlineSrc, /formatAmapOnlineMarkerText,\s*\n\s*resolveAmapThemeMode/);
+    assert.match(onlineSrc, /function markerTextFor\(model: AmapOnlineMarkerModel\): AmapOnlineMarkerText \{[\s\S]*?formatAmapOnlineMarkerText\(model/);
+    assert.doesNotMatch(onlineSrc, /preciseCityCode|preciseGroups|privacyLevel/);
+    assert.match(onlineSrc, /const markerModels = \$derived\(buildAmapOnlineMarkers\(\{\s*clusters,\s*selectedCityCode,\s*roleOverlays,\s*enabledRoles,\s*\}\)\)/);
+    assert.match(onlineSrc, /el\.textContent = text\.shortLabel/);
+    assert.match(onlineSrc, /countEl\.textContent = text\.countLabel/);
+    assert.match(onlineSrc, /onError\?: \(message: string, info\?: AmapJsFailureInfo\) => void/);
+    assert.match(onlineSrc, /onError\?\.\(message, readFailureInfo\(error\)\)/);
     assert.doesNotMatch(onlineSrc, /innerHTML|insertAdjacentHTML|document\.write/);
     assert.doesNotMatch(onlineSrc, /localStorage|sessionStorage/);
     assert.doesNotMatch(onlineSrc, /console\./);
@@ -735,6 +860,25 @@ test("P1-4 样式/离线 tokens：新在线样式仅用 lvct 类与 --lvct-* tok
         ".lvct-offline-map__online-input {",
         ".lvct-offline-map__online-alert {",
         ".lvct-offline-map__online-attribution {",
+        ".lvct-offline-map__online-name {",
+        ".lvct-offline-map__online-actions {",
+        ".lvct-offline-map__online-guide-where {",
+        ".lvct-offline-map__online-feedback--warn {",
+        ".lvct-offline-map__online-dialog {",
+        ".lvct-offline-map__online-config {",
+        ".lvct-offline-map__online-config-fullnote {",
+        ".lvct-offline-map__online-field-label {",
+        ".lvct-offline-map__online-field-badge {",
+        ".lvct-offline-map__online-input-row {",
+        ".lvct-offline-map__online-eye-btn {",
+        ".lvct-offline-map__online-saved-row {",
+        ".lvct-offline-map__online-saved-mask {",
+        ".lvct-offline-map__online-field-error {",
+        ".lvct-offline-map__online-clear-confirm {",
+        ".lvct-offline-map__online-error-details {",
+        ".lvct-offline-map__privacy-note--online {",
+        ".lvct-offline-map__precise-paused {",
+        ".lvct-offline-map__person-redline {",
         ".lvct-amap-online {",
         ".lvct-amap-online__map {",
         ".lvct-amap-online__loading",
@@ -748,6 +892,12 @@ test("P1-4 样式/离线 tokens：新在线样式仅用 lvct 类与 --lvct-* tok
     }
     assert.match(onlineCss, /\.lvct-offline-map__online\s*\{[\s\S]*?flex:\s*0 0 auto;[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?min-width:\s*0;[\s\S]*?max-width:\s*100%;/);
     assert.match(onlineCss, /\.lvct-offline-map__online-note\s*\{[\s\S]*?font-size:\s*12px;[\s\S]*?overflow-wrap:\s*anywhere;/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-feedback\s*\{[\s\S]*?color:\s*var\(--lvct-text-2\);/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-feedback--warn\s*\{\s*color:\s*var\(--lvct-warn\);/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-feedback--error\s*\{\s*color:\s*var\(--lvct-danger\);/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-actions\s*\{[\s\S]*?margin-left:\s*auto;/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-dot\[data-state="fallback"\]\s*\{\s*background:\s*var\(--lvct-warn\);/);
+    assert.match(onlineCss, /\.lvct-offline-map__online-dialog\s*\{\s*width:\s*min\(560px,\s*92vw\);/);
     assert.match(onlineCss, /\.lvct-amap-online\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/);
     assert.match(onlineCss, /\.lvct-amap-online__zoom-ctrls\s*\{[\s\S]*?top:\s*10px;[\s\S]*?right:\s*10px;/);
     // 角色/精确点 marker 仅装饰不拦截指针；城市真实 button 仍可聚焦可点
@@ -758,6 +908,11 @@ test("P1-4 样式/离线 tokens：新在线样式仅用 lvct 类与 --lvct-* tok
     assert.match(styles, /@media \(max-width: 640px\), \(pointer: coarse\)[\s\S]*?\.lvct-amap-online__zoom-btn\s*\{[\s\S]*?min-height:\s*44px;[\s\S]*?width:\s*44px;[\s\S]*?height:\s*44px;/);
     assert.match(styles, /@container lvct-offline-map \(max-width: 760px\)[\s\S]*?\.lvct-offline-map__online-toggle,[\s\S]*?min-height:\s*44px/);
     assert.match(styles, /\.lvct-offline-map--mobile\s*\{[\s\S]*?\.lvct-offline-map__online-input\s*\{[\s\S]*?min-height:\s*44px/);
+    // 获取步骤/错误码 summary 与显隐/内联动作按钮三套触控规则均 ≥44px
+    const summaryTouchRules = styles.match(/\.lvct-offline-map__online-guide-details > summary,\s*\.lvct-offline-map__online-error-details > summary\s*\{\s*min-height:\s*44px;/g) ?? [];
+    assert.ok(summaryTouchRules.length >= 3, `获取步骤/错误码 summary 三套触控规则都应 ≥44px，实际 ${summaryTouchRules.length}`);
+    const eyeTouchRules = styles.match(/\.lvct-offline-map__online-eye-btn,/g) ?? [];
+    assert.ok(eyeTouchRules.length >= 3, `显隐按钮三套触控规则都应存在，实际 ${eyeTouchRules.length}`);
     // 新模块没有瓦片抓取/缓存或网络请求
     for (const file of ["src/libs/amap-js-loader.ts", "src/components/people/AmapOnlineMap.svelte", "src/domain/amap-js.ts"]) {
         const src = read(file);
@@ -776,6 +931,13 @@ test("P1-5 README 合规/隐私声明同步且保留既有地图外链边界断�
     assert.match(zh, /版权\/审图号以高德底图标注为准/);
     assert.match(zh, /加载失败.*自动回退离线示意底图/);
     assert.match(zh, /不向高德发送姓名、电话、备注或完整地址/);
+    assert.match(zh, /在线底图激活时「精确点 · 仅本机」层禁用（仅离线可用）/);
+    assert.match(zh, /不会把精确点坐标交给高德 JS SDK/);
+    assert.match(zh, /在线底图 Key（Web 端 JS API Key）/);
+    assert.match(zh, /地址搜索 Key（Web 服务 Key）/);
+    assert.match(zh, /两处互相指引并明确说明不通用/);
+    assert.match(zh, /更换 Key 时旧安全密钥不会静默沿用/);
+    assert.match(zh, /清除本机 Key 需二次确认/);
     assert.match(en, /Optional AMap JS API 2\.0 online base map \(off by default\)/);
     assert.match(en, /localStorage/);
     assert.match(en, /personal developer quota is limited/i);
@@ -783,6 +945,13 @@ test("P1-5 README 合规/隐私声明同步且保留既有地图外链边界断�
     assert.match(en, /approval number follow the AMap base map/i);
     assert.match(en, /failures\/timeouts fall back automatically to the offline schematic map/i);
     assert.match(en, /sends no names, phones, notes, or full addresses/);
+    assert.match(en, /While the online base map is active, the "Precise points · this device only" layer is disabled \(offline only\)/);
+    assert.match(en, /precise-point coordinates are never handed to the AMap JS SDK/);
+    assert.match(en, /online base map Key \(Web-side JS API Key\)/i);
+    assert.match(en, /address search Key \(Web service Key\)/i);
+    assert.match(en, /not interchangeable/i);
+    assert.match(en, /replacing the Key does not silently carry over the old security code/i);
+    assert.match(en, /clearing the local Key requires a second confirmation/i);
     // 既有边界断言仍保留
     assert.match(zh, /仅发送这一条地址 keyword/);
     assert.match(zh, /不包含姓名、电话、联系人列表或其他地址/);
@@ -790,4 +959,60 @@ test("P1-5 README 合规/隐私声明同步且保留既有地图外链边界断�
     assert.match(en, /no name, phone, contact list or other addresses/);
     assert.doesNotMatch(zh, /全国 3,237 区县纯离线地图/);
     assert.doesNotMatch(en, /3,237 districts\/counties geojson/);
+});
+
+test("P1-2b Loader 错误分类：脚本失败/超时/Key 类型/安全密钥/域名白名单/配额可区分，detail 仅含大写错误码且不含 Key/URL", async () => {
+    // 脚本加载失败 → network
+    resetAmapJsLoaderStateForTest();
+    const scriptFail = makeFakeEnv();
+    const pScript = loadAmapJs({ key: "script-key-secret", securityCode: "sec-script-secret", env: scriptFail.env });
+    scriptFail.head.children[0].onerror?.(new Error("failed to load https://webapi.amap.com/loader.js"));
+    await assert.rejects(pScript, (error: any) => {
+        assert.equal(error instanceof Error, true);
+        assert.equal(error.message, AMAP_JS_GENERIC_ERROR);
+        assert.equal(error.code, "network");
+        assert.doesNotMatch(`${error.message} ${error.detail ?? ""}`, /script-key-secret|sec-script-secret/);
+        assert.doesNotMatch(`${error.message} ${error.detail ?? ""}`, /https?:|webapi\.amap/i);
+        return true;
+    });
+
+    // 脚本超时 → timeout
+    resetAmapJsLoaderStateForTest();
+    const slow = makeFakeEnv();
+    const pTimeout = loadAmapJs({ key: "slow-key-secret", timeoutMs: 20, env: slow.env });
+    await assert.rejects(pTimeout, (error: any) => {
+        assert.equal(error.message, AMAP_JS_GENERIC_ERROR);
+        assert.equal(error.code, "timeout");
+        return true;
+    });
+
+    const cases: Array<{ raw: string; code: string; detail?: string }> = [
+        { raw: "INVALID_USER_KEY for key TOPSECRETKEY", code: "key-type", detail: "INVALID_USER_KEY" },
+        { raw: "USERKEY_PLAT_NOMATCH key TOPSECRETKEY", code: "key-type", detail: "USERKEY_PLAT_NOMATCH" },
+        { raw: "INVALID_USER_SCODE security TOPSECRETKEY", code: "security-code", detail: "INVALID_USER_SCODE" },
+        { raw: "INVALID_USER_DOMAIN https://example.com", code: "domain", detail: "INVALID_USER_DOMAIN" },
+        { raw: "DAILY_QUERY_OVER_LIMIT", code: "quota", detail: "DAILY_QUERY_OVER_LIMIT" },
+        { raw: "ERR_NETWORK while loading TOPSECRETKEY", code: "network", detail: "ERR_NETWORK" },
+        { raw: "request TIMEOUT", code: "timeout", detail: "TIMEOUT" },
+        { raw: "unknown failure TOPSECRETKEY https://webapi.amap.com/loader.js", code: "load-failed", detail: undefined },
+    ];
+    for (const item of cases) {
+        resetAmapJsLoaderStateForTest();
+        const { env, win, head } = makeFakeEnv();
+        const pending = loadAmapJs({ key: "TOPSECRETKEY", securityCode: "TOPSECRETSEC", env });
+        win.AMapLoader = { load: () => Promise.reject(new Error(item.raw)) };
+        head.children[0].onload?.();
+        await assert.rejects(pending, (error: any) => {
+            assert.equal(error instanceof Error, true);
+            assert.equal(error.message, AMAP_JS_GENERIC_ERROR, `失败必须统一通用文案: ${item.raw}`);
+            assert.equal(error.code, item.code, `分类错误: ${item.raw}`);
+            if (item.detail) assert.equal(error.detail, item.detail, `错误码应为 ${item.detail}: ${item.raw}`);
+            else assert.equal(error.detail, undefined);
+            const exposed = `${error.message} ${error.detail ?? ""}`;
+            assert.doesNotMatch(exposed, /TOPSECRETKEY|TOPSECRETSEC/);
+            assert.doesNotMatch(exposed, /https?:|webapi\.amap|loader\.js/i);
+            return true;
+        });
+    }
+    resetAmapJsLoaderStateForTest();
 });

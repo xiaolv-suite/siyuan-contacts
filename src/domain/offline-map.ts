@@ -779,6 +779,28 @@ export function normalizeMapPerspective(value: unknown): MapPerspective {
     return value === "work" || value === "home" || value === "hometown" || value === "smart" ? value : "smart";
 }
 
+export const OFFLINE_MAP_MIN_ZOOM = 0.8;
+export const OFFLINE_MAP_MAX_ZOOM = 3.4;
+
+/** 方案 A：在线底图激活时精确点层禁用（仅离线可用）；其余级别原样保留，离线时自动恢复精确点。 */
+export function effectiveMapPrivacyLevel(onlineActive: boolean, level: MapPrivacyLevel): MapPrivacyLevel {
+    return onlineActive && level === "precise" ? "city" : level;
+}
+
+/** 离线地图缩放钳制：0.8–3.4，保留两位小数；非有限值回退 1。 */
+export function clampOfflineMapZoom(value: number): number {
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(OFFLINE_MAP_MAX_ZOOM, Math.max(OFFLINE_MAP_MIN_ZOOM, Math.round(value * 100) / 100));
+}
+
+/** 双指缩放：按两指距离比例从起始缩放换算新缩放并钳制；非法距离返回起始缩放。 */
+export function pinchZoomFromScale(startZoom: number, startDistance: number, currentDistance: number): number {
+    if (!Number.isFinite(startDistance) || startDistance <= 0 || !Number.isFinite(currentDistance) || currentDistance <= 0) {
+        return clampOfflineMapZoom(startZoom);
+    }
+    return clampOfflineMapZoom(startZoom * (currentDistance / startDistance));
+}
+
 /**
  * 按隐私级别格式化安全地址文本：
  * - city（默认）：只输出城市/省（及海外国家），绝不输出区县、街道门牌、坐标；
