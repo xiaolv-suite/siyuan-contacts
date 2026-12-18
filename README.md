@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.22** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22)
+**当前版本：v2026.12.28** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,14 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.22 · 地图移动首屏图层抽屉、全量 i18n 与 Key 获取引导）
+## 🚀 本次更新要点（v2026.12.28 · 共享底座 K-01/K-02 分包同步与发布门禁白名单对齐）
+
+> 承接 v2026.12.22。本版不新增功能：同步共享 lv-kit 的 K-01 通知套件零行为瘦身与 K-02 罗盘 `lv-kit-capture.js` 懒分包（备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单同步登记新分包；不改用户 Markdown，阶段 1 项按 cut line 顺延。
+
+- **共享底座（K-01/K-02）**：`lv-notice-kit` 零行为瘦身；罗盘拆出 `lv-kit-capture.js` 懒分包、备份/恢复族并入 `lv-kit-vault.js`；`publish.resources` 与 `scripts/check-release.mjs` 白名单同步登记。
+- **验证**：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录。
+
+## 🚀 上一版要点（v2026.12.22 · 地图移动首屏图层抽屉、全量 i18n 与 Key 获取引导）
 
 > 承接 v2026.12.21。本版聚焦人脉地图移动端体验收口：移动首屏把视角/隐私/在线底图/图层设置收进「图层与底图」抽屉让画布顶部明显前置，地图新增文案补全英文 i18n，Key 面板补充获取说明（不自动外链），并修复 390 图谱横向溢出；不改用户 Markdown，真实高德 Key 在线效果仍不实测。
 
@@ -209,7 +216,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

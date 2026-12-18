@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.22** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.28** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,7 +24,14 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.22 (Mobile Map First-Screen Layers Drawer, Full i18n & Key Setup Guidance)
+## 🚀 What's New in v2026.12.28 (Shared Base K-01/K-02 Chunk Sync & Release Gate Whitelist Alignment)
+
+> Follows v2026.12.22. No new features: syncs the shared lv-kit K-01 notice-kit zero-behavior slimming and the K-02 Compass `lv-kit-capture.js` lazy chunk (backup/restore moved into `lv-kit-vault.js`), and registers the new chunk in the release gate whitelist; user Markdown is unchanged and Stage 1 items are deferred by the cut line.
+
+- **Shared base (K-01/K-02)**: zero-behavior slimming of `lv-notice-kit`; Compass splits out `lv-kit-capture.js` with backup/restore in `lv-kit-vault.js`; `publish.resources` and `scripts/check-release.mjs` whitelist updated.
+- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` results per release record.
+
+## 🚀 Previous Release (v2026.12.22 · Mobile Map First-Screen Layers Drawer, Full i18n & Key Setup Guidance)
 
 > Follows v2026.12.21. This release closes out mobile Contacts map polish: the mobile first screen moves perspective/privacy/online base map/layer settings into a "Layers & Base Map" drawer so the canvas starts much higher, new map copy is fully localized in English, the Key panel explains how to get a key without auto-opening links, and the 390px graph horizontal overflow is fixed; user Markdown is unchanged and the real AMap Key is still not validated online.
 
@@ -304,7 +311,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.22](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.22).
+1. Download `package.zip` from the [latest stable Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

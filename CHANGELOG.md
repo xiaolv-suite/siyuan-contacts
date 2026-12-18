@@ -1,5 +1,14 @@
 # 更新日志 / Changelog
 
+## v2026.12.28 - 2026-12-18
+
+### 共享底座 K-01/K-02 分包同步与发布门禁白名单对齐
+> 承接 `v2026.12.22`。本版不新增功能：同步共享 lv-kit 本轮 K-01（通知套件零行为瘦身）与 K-02（罗盘拆出 `lv-kit-capture.js` 懒分包，备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单补 `lv-kit-capture.js`；不改用户 Markdown，阶段 1 项按 cut line 顺延。
+
+- **共享底座（K-01/K-02）**：`lv-notice-kit` 零行为瘦身（minified 184,122→178,050 B）；罗盘拆出 `lv-kit-capture.js` 懒分包，备份/恢复族并入 `lv-kit-vault.js`；`plugin.json publish.resources` 与 `scripts/check-release.mjs` 白名单同步登记 `lv-kit-capture.js`，K-01 类型谓词同步。
+- **测试**：版本契约字面量更新到 `2026.12.28`。
+- **验证**：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录。
+
 ## v2026.12.22 - 2026-12-17
 
 ### 地图移动首屏图层抽屉、全量 i18n 与 Key 获取引导
