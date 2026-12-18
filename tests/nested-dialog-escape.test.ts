@@ -111,3 +111,83 @@ test("必填/未配置/非法 Key 错误文案与字段标签「在线底图 Key
     }
     assert.doesNotMatch(mapSrc, /Web 端 JS API Key（(?:必填|；|格式非法)/);
 });
+
+test("跨 chunk 单例：主包与懒分包独立模块实例共享同一 escape-scope 注册表（globalThis Symbol.for）", async () => {
+    // 同一路径带不同 query 强制 Node 加载两份独立模块实例，模拟主包与 offline-map 分包各自打包一份本模块
+    const mainBundle = await import("../src/libs/dialog-escape-scope.ts");
+    const offlineChunk = await import("../src/libs/dialog-escape-scope.ts?chunk=offline-map");
+    assert.notEqual(
+        mainBundle.registerDialogEscapeScope,
+        offlineChunk.registerDialogEscapeScope,
+        "测试前提：两份模块实例必须是不同函数引用（模块级状态不共享）",
+    );
+    const registry = (globalThis as Record<symbol, unknown>)[Symbol.for("lvct.dialog-escape-scope.v1")] as {
+        scopes: WeakMap<unknown, () => void>;
+        scopeElements: Set<unknown>;
+    };
+    assert.ok(registry && registry.scopes instanceof WeakMap && registry.scopeElements instanceof Set, "应懒初始化 globalThis Symbol 单例注册表");
+
+    const workbench = fakeElement(null);
+    const panel = fakeElement(workbench);
+    const button = fakeElement(panel);
+    let innerClosed = 0;
+    let hostClosed = 0;
+
+    // 分包 LvctDialog 注册 → 主包 ui-coordinator 捕获监听查询：必须命中，只关内层不关工作台
+    const releaseInner = offlineChunk.registerDialogEscapeScope(panel as unknown as HTMLElement, () => {
+        innerClosed += 1;
+    });
+    const foundFromMain = mainBundle.dialogEscapeScope(button as unknown as HTMLElement);
+    if (foundFromMain) foundFromMain();
+    else hostClosed += 1;
+    assert.equal(innerClosed, 1, "主包应查到分包注册的 scope 并只关闭内层弹窗");
+    assert.equal(hostClosed, 0, "不得回落到外层工作台关闭");
+
+    // 反方向：主包注册 → 分包查询也共享同一注册表
+    let secondClosed = 0;
+    const releaseSecond = mainBundle.registerDialogEscapeScope(panel as unknown as HTMLElement, () => {
+        secondClosed += 1;
+    });
+    const foundFromChunk = offlineChunk.dialogEscapeScope(button as unknown as HTMLElement);
+    assert.ok(foundFromChunk, "分包应查到主包注册的 scope");
+    if (foundFromChunk) foundFromChunk();
+    assert.equal(secondClosed, 1);
+
+    // 清理：释放后注册表与可反查集合都不残留；旧回调不误删后来注册者
+    releaseInner();
+    const remaining = mainBundle.dialogEscapeScope(button as unknown as HTMLElement);
+    assert.ok(remaining, "覆盖注册的新回调仍应可查到");
+    assert.equal(remaining, foundFromChunk, "旧注册释放后应保留较新的注册回调");
+    assert.equal(registry.scopeElements.has(panel), true, "释放旧回调不得误删覆盖后的新注册");
+    releaseSecond();
+    assert.equal(mainBundle.dialogEscapeScope(button as unknown as HTMLElement), undefined);
+    assert.equal(offlineChunk.dialogEscapeScope(panel as unknown as HTMLElement), undefined);
+    assert.equal(registry.scopeElements.has(panel), false, "释放后元素从可反查集合移除，避免内存泄漏");
+
+    // 源码不得再声明模块级 WeakMap/Set 注册表
+    const scopeSrc = read("src/libs/dialog-escape-scope.ts");
+    assert.match(scopeSrc, /Symbol\.for\("lvct\.dialog-escape-scope\.v1"\)/);
+    assert.doesNotMatch(scopeSrc, /^const scopes = new WeakMap/m);
+    assert.doesNotMatch(scopeSrc, /^const scopeElements = new Set/m);
+});
+
+test("构建产物核对：dist 主包与 offline-map 等懒分包内均使用同一 Symbol.for 共享键（未构建时跳过）", (t) => {
+    const distDir = path.join(ROOT, "dist");
+    const mainFile = path.join(distDir, "index.js");
+    if (!fs.existsSync(mainFile)) {
+        t.skip("dist 尚未构建");
+        return;
+    }
+    const keyPattern = /Symbol\.for\(["'`]lvct\.dialog-escape-scope\.v1["'`]\)/;
+    const chunkFiles = [
+        "index.js",
+        "chunks/offline-map.js",
+        "chunks/contacts-lowfreq.js",
+        "chunks/relation-graph.js",
+    ].filter((rel) => fs.existsSync(path.join(distDir, rel)));
+    assert.ok(chunkFiles.includes("index.js") && chunkFiles.includes("chunks/offline-map.js"), "应存在主包与 offline-map 分包");
+    for (const rel of chunkFiles) {
+        const code = fs.readFileSync(path.join(distDir, rel), "utf8");
+        assert.match(code, keyPattern, `${rel} 应使用同一跨 chunk Symbol.for 共享键`);
+    }
+});
