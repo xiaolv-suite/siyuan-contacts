@@ -51,6 +51,8 @@ import { isKernel38WriteCompatibilityMode } from "../api/client";
 import type { ContactsVaultStatus } from "../services/snapshot-vault";
 import type { InteractionDocRebuildPreview } from "../services/interaction-doc-rebuild";
 import { attachDialogRootClass } from "../shared/modal-host";
+import type { PendingManagedSection } from "../data/section-review";
+import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../services/managed-section-review";
 
     let {
         facade,
@@ -63,6 +65,8 @@ import { attachDialogRootClass } from "../shared/modal-host";
         onInteractionsUpdated = () => {},
         onOpenPeople,
         onOpenDoc,
+        initialSection,
+        reviewRequest = 0,
     }: {
         facade: ContactsPluginFacade;
         i18n?: Readonly<Record<string, string>>;
@@ -75,6 +79,9 @@ import { attachDialogRootClass } from "../shared/modal-host";
         /** C03：体检「查看」跳转联系人页（按人物 itemIds 聚焦筛选） */
         onOpenPeople?: (focus: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label: string }) => void;
         onOpenDoc?: (docId: string) => void;
+        /** P-01：从通知卡/工作台事件进入时直接定位到数据分区并展开受控区块复核面板 */
+        initialSection?: "general" | "data" | "reminder" | "ai" | "bridge" | "about";
+        reviewRequest?: number;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
     /** 迁移服务需要真实插件存储能力；正式以 Plugin 类型收口，缺能力时整块隐藏。 */
@@ -100,7 +107,69 @@ import { attachDialogRootClass } from "../shared/modal-host";
         { id: "about", label: text("settingsAbout", "关于") },
     ]);
 
-    let activeSection: SectionId = $state("general");
+    let activeSection: SectionId = $state(untrack(() => initialSection ?? "general"));
+
+    // ---- P-01 受控区块批量复核 ----
+    let managedReviewItems = $state<PendingManagedSection[]>([]);
+    let managedReviewLoading = $state(false);
+    let managedReviewBusy = $state(false);
+    let managedReviewOpen = $state(false);
+    let managedReviewError = $state("");
+    let managedReviewMessage = $state("");
+    let managedReviewFeedback = $state<ManagedSectionReviewResult[]>([]);
+    let appliedReviewRequest = 0;
+
+    async function refreshManagedSectionReview(): Promise<void> {
+        if (!facade.listManagedSectionReview) return;
+        managedReviewLoading = true;
+        managedReviewError = "";
+        try {
+            const items = await facade.listManagedSectionReview();
+            if (selfAlive) managedReviewItems = items;
+        } catch (error) {
+            if (selfAlive) managedReviewError = requestErrorMessage(error);
+        } finally {
+            if (selfAlive) managedReviewLoading = false;
+        }
+    }
+
+    async function runManagedSectionReview(items: readonly PendingManagedSection[], action: ManagedSectionReviewAction): Promise<void> {
+        if (managedReviewBusy || items.length === 0) return;
+        managedReviewBusy = true;
+        managedReviewError = "";
+        managedReviewMessage = "";
+        try {
+            let results: ManagedSectionReviewResult[] = [];
+            if (facade.batchResolveManagedSections) {
+                results = await facade.batchResolveManagedSections(items, action);
+            } else if (facade.resolveManagedSectionReview) {
+                for (const item of items) {
+                    results.push(await facade.resolveManagedSectionReview(item, action));
+                }
+            } else {
+                throw new Error("当前版本未提供受控区块复核能力");
+            }
+            if (!selfAlive) return;
+            managedReviewFeedback = results;
+            const succeeded = results.filter((result) => result.ok).length;
+            managedReviewMessage = `复核完成：成功 ${succeeded} 项，失败 ${results.length - succeeded} 项（逐项结果见下方）。`;
+            await refreshManagedSectionReview();
+            emitDataChanged({ topics: ["people"] });
+        } catch (error) {
+            if (selfAlive) managedReviewError = requestErrorMessage(error);
+        } finally {
+            if (selfAlive) managedReviewBusy = false;
+        }
+    }
+
+    $effect(() => {
+        if (reviewRequest > appliedReviewRequest) {
+            appliedReviewRequest = reviewRequest;
+            activeSection = "data";
+            managedReviewOpen = true;
+            void refreshManagedSectionReview();
+        }
+    });
 
     function switchSection(next: SectionId): void {
         if (activeSection === next) return;
@@ -931,6 +1000,7 @@ const interactionWriteOptions = [
         if (activeSection === "data") {
             void refreshExportSummary();
             void refreshVaultStatus();
+            void refreshManagedSectionReview();
         }
     });
 
@@ -1909,6 +1979,77 @@ const interactionWriteOptions = [
                 <section id="lvct-settings-panel-data" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-data" tabindex="0">
                     <h2 tabindex="-1">{text("settingsData", "数据与字段")}</h2>
                     <p class="lvct-settings__desc">字段 ID 固化在设置中，列名可在思源里自由修改；若列被删除可在此恢复或补建。</p>
+
+                    <!-- P-01 受控区块批量复核：对照原文与最新模板，逐条/批量保留原文或采用模板，并保留逐项反馈 -->
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>受控区块复核</b>
+                            <small>同步时发现与最新模板不一致的受控区块会保留原文并登记待核对；在此逐条对照后选择「保留我的原文为基线」或「采用最新模板」</small>
+                        </div>
+                        <button
+                            class="b3-button b3-button--outline"
+                            data-testid="managed-section-review-toggle"
+                            disabled={!facade.listManagedSectionReview}
+                            onclick={() => {
+                                managedReviewOpen = !managedReviewOpen;
+                                if (managedReviewOpen) void refreshManagedSectionReview();
+                            }}
+                        >{managedReviewOpen ? "收起复核" : `打开复核（待核对 ${managedReviewItems.length}）`}</button>
+                    </div>
+                    {#if managedReviewOpen}
+                        <div class="lvct-settings__rebind" data-testid="managed-section-review-panel" role="region" aria-label="受控区块批量复核">
+                            <p class="lvct-settings__fine-print">
+                                逐条对照当前原文与插件最新模板。「保留我的原文为基线」只记录当前内容的托管指纹、不改动正文；「采用最新模板」会以插件模板重写该受控区块。批量操作逐项执行并保留每条结果。
+                            </p>
+                            <div class="lvct-settings__actions">
+                                <button class="b3-button b3-button--outline" onclick={() => void refreshManagedSectionReview()} disabled={managedReviewLoading || managedReviewBusy}>
+                                    {managedReviewLoading ? "读取中…" : "刷新待核对列表"}
+                                </button>
+                                <button class="b3-button b3-button--outline" onclick={() => void runManagedSectionReview(managedReviewItems, "keep")} disabled={managedReviewBusy || managedReviewItems.length === 0}>
+                                    全部保留我的原文为基线
+                                </button>
+                                <button class="b3-button b3-button--outline" onclick={() => void runManagedSectionReview(managedReviewItems, "adopt")} disabled={managedReviewBusy || managedReviewItems.length === 0}>
+                                    全部采用最新模板
+                                </button>
+                            </div>
+                            {#if managedReviewError}<div class="lvct-form__error" role="alert">{managedReviewError}</div>{/if}
+                            {#if managedReviewMessage}<StatusNotice message={managedReviewMessage} onDismiss={() => (managedReviewMessage = "")} />{/if}
+                            {#if managedReviewFeedback.length > 0}
+                                <ul class="lvct-settings__missing" data-testid="managed-section-review-feedback" aria-label="逐项复核结果">
+                                    {#each managedReviewFeedback as fb (`${fb.action}:${fb.key}`)}
+                                        <li>
+                                            <b>{fb.ok ? "成功" : "失败"}</b> · {fb.sectionLabel}（{fb.docId}）：{fb.message}
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                            {#if !managedReviewLoading && managedReviewItems.length === 0}
+                                <p class="lvct-settings__inline-hint" role="status">当前没有待核对的受控区块。</p>
+                            {/if}
+                            {#each managedReviewItems as item (item.key)}
+                                <section class="lvct-settings__rebind lvct-settings__managed-review-item" data-key={item.key}>
+                                    <div>
+                                        <b>{item.sectionLabel}</b>
+                                        <small class="ft__smaller ft__on-surface"> · 文档 {item.docId} · {item.reason === "unverifiable" ? "缺少托管指纹" : "检测到手工编辑"} · v{item.version}</small>
+                                    </div>
+                                    <div class="lvct-settings__review-diff">
+                                        <div>
+                                            <span>当前原文（只读）</span>
+                                            <pre>{item.actualMarkdown || "（空）"}</pre>
+                                        </div>
+                                        <div>
+                                            <span>插件最新模板（只读）</span>
+                                            <pre>{item.expectedMarkdown || "（空）"}</pre>
+                                        </div>
+                                    </div>
+                                    <div class="lvct-settings__actions">
+                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "keep")}>保留我的原文为基线</button>
+                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "adopt")}>采用最新模板</button>
+                                    </div>
+                                </section>
+                            {/each}
+                        </div>
+                    {/if}
 
                     <div class="lvct-settings__row">
                         <div><b>数据锚点</b><small>文档、数据库块和属性视图 ID</small></div>

@@ -3153,6 +3153,63 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     p { margin: 0 0 var(--lvct-sp-2); color: var(--lvct-text-3); font-size: var(--lvct-fs-caption); }
 }
 
+.lvct-settings__managed-review-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lvct-sp-2);
+    margin-top: var(--lvct-sp-2);
+}
+
+.lvct-settings__review-diff {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--lvct-sp-2);
+
+    > div {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        font-size: var(--lvct-fs-caption);
+        color: var(--lvct-text-3);
+    }
+
+    pre {
+        margin: 0;
+        padding: 8px;
+        max-height: 220px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--lvct-text-1);
+        background: var(--lvct-bg-app);
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: var(--lvct-r-sm);
+    }
+}
+
+@media (max-width: 640px) {
+    .lvct-settings__review-diff {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.lvct-privacy-shield-undo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lvct-sp-2);
+    margin-top: var(--lvct-sp-2);
+    padding: 6px 10px;
+    font-size: var(--lvct-fs-caption);
+    color: var(--lvct-text-2);
+    background: var(--lvct-bg-app);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-sm);
+}
+
 .lvct-settings__rebind-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -20252,6 +20309,14 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     gap: 4px 8px;
 }
 
+.lvct-offline-map__canvas-help {
+    margin: 6px 0 0;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--lvct-text-3);
+}
+
 .lvct-offline-map__overseas {
     display: flex;
     flex-wrap: wrap;
@@ -22294,8 +22359,46 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         }
 
         .lvct-person-card__select {
-            width: 20px !important;
-            height: 20px !important;
+            width: 44px !important;
+            height: 44px !important;
+            min-width: 44px;
+            min-height: 44px;
+        }
+
+        /* P-11：联系人列表（表格/卡片）多选框、手机号链接与隐私显形按钮有效热区 ≥44px */
+        .lvct-people__table-wrap input[type="checkbox"] {
+            width: 44px !important;
+            height: 44px !important;
+            min-width: 44px;
+            min-height: 44px;
+            margin: 0;
+            box-sizing: border-box;
+        }
+
+        .lvct-people__table-wrap table .lvct-people__select-cell {
+            width: 52px;
+            padding-left: 4px;
+            padding-right: 4px;
+        }
+
+        .lvct-people__table-wrap table th:nth-child(2),
+        .lvct-people__table-wrap table td:nth-child(2) {
+            left: 52px;
+        }
+
+        button.lvct-people__privacy-reveal,
+        button.lvct-person-card__privacy-reveal,
+        a.lvct-person-card__meta-value {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            min-width: 44px;
+            padding-block: 10px;
+            box-sizing: border-box;
+        }
+
+        .lvct-person-card__compact-phone.lvct-person-card__privacy-reveal {
+            min-height: 44px;
         }
 
         .lvct-person-card__open-doc,

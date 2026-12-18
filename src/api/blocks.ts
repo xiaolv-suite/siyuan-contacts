@@ -807,8 +807,8 @@ export { newNodeId };
 /** 任务块关联键：IAL custom-lvct-followup="<跟进 id>" */
 export const FOLLOW_UP_ATTR = "custom-lvct-followup";
 
-/** 写任务块关联键（官方 /api/attr/setBlockAttrs；勾选后存活，spike ③ 实证） */
-export async function setBlockAttrs(blockId: string, attrs: Record<string, string>): Promise<void> {
+/** 写/清块属性（官方 /api/attr/setBlockAttrs；清键统一传 null，空串与 null 内核结果等价但规范要求 null） */
+export async function setBlockAttrs(blockId: string, attrs: Record<string, string | null>): Promise<void> {
     if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
     await kernelPost<unknown>("/api/attr/setBlockAttrs", { id: blockId, attrs });
 }

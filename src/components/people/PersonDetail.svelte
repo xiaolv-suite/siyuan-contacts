@@ -65,7 +65,18 @@
     } from "../../domain/person-channels.ts";
     import { exportSinglePersonVcf } from "../../domain/vcard.ts";
     import { normalizePersonNote } from "../../domain/person-note.ts";
-    import { maskPhone, maskEmail, maskWechat } from "../../domain/privacy-mask.ts";
+    import {
+        maskPhone,
+        maskEmail,
+        maskWechat,
+        PRIVACY_SHIELD_LONG_PRESS_MS,
+        PRIVACY_SHIELD_UNDO_MS,
+        privacyShieldAfterClick,
+        privacyShieldAfterLongPress,
+        privacyShieldAfterTick,
+        privacyShieldAfterUndo,
+        type PrivacyShieldSnapshot,
+    } from "../../domain/privacy-mask.ts";
     import { inferPersonaTags, adoptSuggestedTags } from "../../domain/tag-inference.ts";
     import { extractFactsFromText } from "../../domain/fact-extraction.ts";
     import { profileText } from "../../domain/people-profiles.ts";
@@ -2333,10 +2344,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let privacyMaskActive = $state(preferences?.privacyShieldEnabled ?? false);
     let revealSeconds = $state(0);
     let revealInterval: ReturnType<typeof setInterval> | null = null;
+    let privacyUndoVisible = $state(false);
+    let privacyUndoTimer: ReturnType<typeof setTimeout> | null = null;
+    let privacyLongPressTimer: ReturnType<typeof setTimeout> | null = null;
+    let privacyLongPressFired = false;
+    let lastPreferencePrivacyShield: boolean | null = null;
 
     $effect(() => {
         if (preferences && typeof preferences.privacyShieldEnabled === "boolean") {
+            if (lastPreferencePrivacyShield === preferences.privacyShieldEnabled) return;
+            lastPreferencePrivacyShield = preferences.privacyShieldEnabled;
             privacyMaskActive = preferences.privacyShieldEnabled;
+            revealSeconds = 0;
+            if (revealInterval) {
+                clearInterval(revealInterval);
+                revealInterval = null;
+            }
         }
     });
 
@@ -2402,26 +2425,125 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    function togglePrivacyMask(): void {
-        if (privacyMaskActive) {
-            if (revealSeconds > 0) {
-                privacyMaskActive = false;
-                revealSeconds = 0;
-                if (revealInterval) clearInterval(revealInterval);
-            } else {
-                revealSeconds = 5;
-                if (revealInterval) clearInterval(revealInterval);
-                revealInterval = setInterval(() => {
-                    revealSeconds -= 1;
-                    if (revealSeconds <= 0) {
-                        if (revealInterval) clearInterval(revealInterval);
-                    }
-                }, 1000);
-            }
-        } else {
-            privacyMaskActive = true;
-            revealSeconds = 0;
+    function privacySnapshot(): PrivacyShieldSnapshot {
+        return { active: privacyMaskActive, revealSeconds, undoVisible: privacyUndoVisible };
+    }
+
+    function clearPrivacyRevealTimer(): void {
+        if (revealInterval) {
+            clearInterval(revealInterval);
+            revealInterval = null;
         }
+    }
+
+    function clearPrivacyLongPressTimer(): void {
+        if (privacyLongPressTimer) {
+            clearTimeout(privacyLongPressTimer);
+            privacyLongPressTimer = null;
+        }
+    }
+
+    function clearPrivacyUndoTimer(): void {
+        if (privacyUndoTimer) {
+            clearTimeout(privacyUndoTimer);
+            privacyUndoTimer = null;
+        }
+    }
+
+    function schedulePrivacyUndoAutoHide(): void {
+        clearPrivacyUndoTimer();
+        privacyUndoTimer = setTimeout(() => {
+            privacyUndoTimer = null;
+            privacyUndoVisible = false;
+        }, PRIVACY_SHIELD_UNDO_MS);
+    }
+
+    function ensurePrivacyRevealInterval(): void {
+        if (revealInterval) return;
+        revealInterval = setInterval(() => {
+            const next = privacyShieldAfterTick(privacySnapshot());
+            revealSeconds = next.revealSeconds;
+            if (revealSeconds <= 0) clearPrivacyRevealTimer();
+        }, 1000);
+    }
+
+    /** 点击：关闭→开启遮挡；遮挡→显形 5 秒；显形倒计时内点击→立即重新掩盖（绝不整体关闭遮挡）。 */
+    function togglePrivacyMask(): void {
+        const next = privacyShieldAfterClick(privacySnapshot());
+        privacyMaskActive = next.active;
+        revealSeconds = next.revealSeconds;
+        privacyUndoVisible = next.undoVisible;
+        if (next.revealSeconds > 0) ensurePrivacyRevealInterval();
+        else clearPrivacyRevealTimer();
+        if (!next.undoVisible) clearPrivacyUndoTimer();
+    }
+
+    function startPrivacyLongPress(): void {
+        clearPrivacyLongPressTimer();
+        privacyLongPressFired = false;
+        privacyLongPressTimer = setTimeout(() => {
+            privacyLongPressTimer = null;
+            privacyLongPressFired = true;
+            const next = privacyShieldAfterLongPress(privacySnapshot());
+            privacyMaskActive = next.active;
+            revealSeconds = next.revealSeconds;
+            privacyUndoVisible = next.undoVisible;
+            clearPrivacyRevealTimer();
+            if (next.undoVisible) schedulePrivacyUndoAutoHide();
+            else clearPrivacyUndoTimer();
+        }, PRIVACY_SHIELD_LONG_PRESS_MS);
+    }
+
+    function handlePrivacyPointerDown(event: PointerEvent): void {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        startPrivacyLongPress();
+    }
+
+    function handlePrivacyPointerUp(): void {
+        clearPrivacyLongPressTimer();
+        if (privacyLongPressFired) {
+            setTimeout(() => { privacyLongPressFired = false; }, 0);
+        }
+    }
+
+    function handlePrivacyClick(): void {
+        if (privacyLongPressFired) {
+            privacyLongPressFired = false;
+            return;
+        }
+        togglePrivacyMask();
+    }
+
+    function handlePrivacyKeyDown(event: KeyboardEvent): void {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (event.repeat) return;
+        startPrivacyLongPress();
+    }
+
+    function handlePrivacyKeyUp(event: KeyboardEvent): void {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        clearPrivacyLongPressTimer();
+        if (privacyLongPressFired) {
+            privacyLongPressFired = false;
+            return;
+        }
+        togglePrivacyMask();
+    }
+
+    function handlePrivacyKeyBlur(): void {
+        clearPrivacyLongPressTimer();
+        privacyLongPressFired = false;
+    }
+
+    function undoPrivacyMaskDisable(): void {
+        const next = privacyShieldAfterUndo(privacySnapshot());
+        privacyMaskActive = next.active;
+        revealSeconds = next.revealSeconds;
+        privacyUndoVisible = next.undoVisible;
+        clearPrivacyUndoTimer();
+        clearPrivacyRevealTimer();
     }
 
     async function handleCopyField(value: string, fieldKey: string) {
@@ -3319,6 +3441,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (copiedFieldTimer) clearTimeout(copiedFieldTimer);
         if (copyFieldErrorTimer) clearTimeout(copyFieldErrorTimer);
         if (revealInterval) clearInterval(revealInterval);
+        clearPrivacyLongPressTimer();
+        clearPrivacyUndoTimer();
         if (vcardCopiedTimer) clearTimeout(vcardCopiedTimer);
         if (vcfExportedTimer) clearTimeout(vcfExportedTimer);
         if (flashcardToastTimer) clearTimeout(flashcardToastTimer);
@@ -5494,8 +5618,26 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 type="button"
                                 class="lvct-detail__icon-toggle lvct-privacy-shield-btn"
                                 class:is-on={privacyMaskActive && revealSeconds === 0}
-                                title={privacyMaskActive ? (revealSeconds > 0 ? text("detailPrivacyRevealedTip", "已临时显形，将在 {seconds} 秒后重新自动掩盖", { seconds: revealSeconds }) : text("detailPrivacyClickToReveal", "点击暂时显形 5 秒")) : text("detailPrivacyMaskTip", "开启隐私遮挡")}
-                                onclick={togglePrivacyMask}
+                                aria-pressed={privacyMaskActive}
+                                aria-label={!privacyMaskActive
+                                    ? text("detailPrivacyMaskTip", "开启隐私遮挡")
+                                    : revealSeconds > 0
+                                        ? text("detailPrivacyClickToRemask", "点击立即重新遮挡，长按关闭遮挡")
+                                        : text("detailPrivacyLongPressHint", "点击暂时显形 5 秒，长按关闭遮挡")}
+                                title={!privacyMaskActive
+                                    ? text("detailPrivacyMaskTip", "开启隐私遮挡")
+                                    : revealSeconds > 0
+                                        ? text("detailPrivacyRevealedTip", "已临时显形，将在 {seconds} 秒后重新自动掩盖", { seconds: revealSeconds })
+                                        : text("detailPrivacyLongPressHint", "点击暂时显形 5 秒，长按关闭遮挡")}
+                                onpointerdown={handlePrivacyPointerDown}
+                                onpointerup={handlePrivacyPointerUp}
+                                onpointerleave={handlePrivacyPointerUp}
+                                onpointercancel={handlePrivacyPointerUp}
+                                onclick={handlePrivacyClick}
+                                onkeydown={handlePrivacyKeyDown}
+                                onkeyup={handlePrivacyKeyUp}
+                                onblur={handlePrivacyKeyBlur}
+                                oncontextmenu={(event) => event.preventDefault()}
                             >
                                 {#if privacyMaskActive && revealSeconds === 0}
                                     <EyeOff size={13} strokeWidth={1.6} />
@@ -5513,6 +5655,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             </button>
                         </div>
                     </div>
+                    {#if privacyUndoVisible}
+                        <div class="lvct-privacy-shield-undo" role="status" aria-live="polite">
+                            <span>{text("detailPrivacyOffUndoHint", "隐私遮挡已关闭（5 秒内可撤销）")}</span>
+                            <button type="button" class="lvct-detail__link-action" onclick={undoPrivacyMaskDisable}>
+                                {text("detailPrivacyUndo", "撤销")}
+                            </button>
+                        </div>
+                    {/if}
 
                     {#if quickChannels.length === 0 && addressChannels.length === 0 && !cityDisplay}
                         <p class="lvct-detail__quiet-hint">暂未登记联系方式，<button type="button" class="lvct-detail__inline-link" onclick={() => (editing = true)}>去补充</button></p>

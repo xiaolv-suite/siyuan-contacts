@@ -878,3 +878,9 @@ recordInteraction 返回 recorded/applied/skipped/failed/unknown/complete 与按
 - **迁移缺失资源**：迁移包不携带资源二进制；恢复时对 `assets/…` 引用只读回读，缺失项记入 `missingAssets[{path,docId,label}]` 并在设置页结果面板列出，提示从原工作区复制 `assets`。
 - **基准口径**：`rm6-media-bench` 为数据层基准（600 人含 120 名片 + 12 个组织 Logo）：人物 IAL 记录总字节 29,561,640 → 89,760 B、`organization-profiles.json` 8,391,226 → 2,794 B、首屏解析中位数 25.43 → 0.34 ms、GC 后堆 53.35 → 9.24 MiB；这不是 Electron 首次绘制耗时，不替代真机首屏。
 - **已知限制（P3，未在本版验证/修复）**：真机 `/api/asset/upload`、`GET /assets/…`、`flushTransaction` 与 IAL 转义路径尚未在真实 3.9 宿主逐项验证；原生资源选择器若返回带前导斜杠的 `/assets/…` 会被受管资源路径形状校验拒绝（仅接受 `assets/…`）；性能为数据层基准而非 Electron 首屏；`package.zip.sha256` 必须由发版实际产出的 zip 生成（本地构建 zip 的 mtime 不同、哈希不可复现，不能冒充发行 sidecar）。
+
+## 19. 受控区块待核对状态与隐私遮挡（2026-12-18）
+
+- **受控区块待核对本地状态**：`managed-section-review.json`（`schemaVersion: 1`，经 `data/storage.ts` 的 normalize + 写后回读 + Web Lock）只保存 `pending: Record<"${docId}::${attrName}", { key, docId, attrName, sectionLabel, reason, expectedMarkdown, actualMarkdown, detectedAt, version }>` 与 `notified: Record<docId, version>`。`pending` 用于批量复核面板逐条对照原文与最新模板；`notified` 记录每篇文档在当前插件版本是否已提醒，实现「每文档每插件版本只提醒一次」。该状态是本机提醒/复核缓存，不进入迁移包，不替代 `managed-section-hashes.json` 管理指纹，不改写任何用户 Markdown 原文；判定后清除对应 pending 条目。「保留我的原文为基线」只读当前受控区块并记录其规范化哈希；「采用最新模板」沿用 `forceAdoptHash` 受控写回并更新指纹。
+- **记账补写边界**：各受控区块同步在「内容一致提前返回」路径补记当前基线哈希（`saveManagedSectionHash`），仅在内容规范化后等价时写入，不触发任何正文写请求；早期版本已生成的缺哈希受控区块仍按原有 fail-closed 规则保留原文待人工核对。
+- **隐私遮挡**：人物详情的隐私盾点击状态机为：关闭→点击开启遮挡；遮挡→点击显形 5 秒；显形倒计时内点击立即重新掩盖，不再整体关闭遮挡。关闭遮挡仅保留长按并给出 5 秒撤销；该交互只影响当前视图状态，不写联系人数据。

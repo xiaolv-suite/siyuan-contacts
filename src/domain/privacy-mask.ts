@@ -81,6 +81,45 @@ export function maskWechat(wechat: string | null | undefined): string {
 /**
  * 通用文本信息隐私遮罩
  */
+export const PRIVACY_SHIELD_REVEAL_SECONDS = 5;
+export const PRIVACY_SHIELD_LONG_PRESS_MS = 550;
+export const PRIVACY_SHIELD_UNDO_MS = 5000;
+
+export interface PrivacyShieldSnapshot {
+    active: boolean;
+    revealSeconds: number;
+    undoVisible: boolean;
+}
+
+/**
+ * 隐私盾点击状态机：关闭→开启遮挡；遮挡→显形 5 秒；显形倒计时内再次点击→立即重新掩盖。
+ * 点击永远不关闭遮挡，关闭只允许经长按触发并给出撤销。
+ */
+export function privacyShieldAfterClick(state: PrivacyShieldSnapshot): PrivacyShieldSnapshot {
+    if (!state.active) {
+        return { active: true, revealSeconds: 0, undoVisible: false };
+    }
+    if (state.revealSeconds > 0) {
+        return { active: true, revealSeconds: 0, undoVisible: state.undoVisible };
+    }
+    return { active: true, revealSeconds: PRIVACY_SHIELD_REVEAL_SECONDS, undoVisible: false };
+}
+
+export function privacyShieldAfterLongPress(state: PrivacyShieldSnapshot): PrivacyShieldSnapshot {
+    if (!state.active) return state;
+    return { active: false, revealSeconds: 0, undoVisible: true };
+}
+
+export function privacyShieldAfterUndo(_state?: PrivacyShieldSnapshot): PrivacyShieldSnapshot {
+    return { active: true, revealSeconds: 0, undoVisible: false };
+}
+
+export function privacyShieldAfterTick(state: PrivacyShieldSnapshot): PrivacyShieldSnapshot {
+    if (state.revealSeconds <= 0) return { ...state, revealSeconds: 0 };
+    const next = state.revealSeconds - 1;
+    return { ...state, revealSeconds: next > 0 ? next : 0 };
+}
+
 export function maskGeneric(text: string | null | undefined): string {
     if (!text) return "";
     const clean = text.trim();

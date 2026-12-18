@@ -96,7 +96,7 @@ export async function detachLegacyPersonNote(docId: string, expected: LegacyPers
         }
         unknownLegacyDetachWrites.set(docId, baseline);
         try {
-            await setBlockAttrs(baseline.blockId, { [PERSON_NOTE_ATTR]: "", [PERSON_NOTE_DETACHED_ATTR]: "1" });
+            await setBlockAttrs(baseline.blockId, { [PERSON_NOTE_ATTR]: null, [PERSON_NOTE_DETACHED_ATTR]: "1" });
         } catch (cause) {
             if (cause instanceof KernelResponseError || cause instanceof KernelPermissionError) {
                 unknownLegacyDetachWrites.delete(docId);

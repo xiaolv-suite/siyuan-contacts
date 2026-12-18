@@ -3,7 +3,8 @@
      * 离线人脉地图组件（Phase 1：零外网、零 API Key、按需懒加载中国省市矢量图）
      * 支持：一人多址智能主锚点（1人=1点）、4视角切换、跨城虚线轨迹、出差拜访清单与免 Key 高德 URI 导航。
      */
-    import { onDestroy, onMount, untrack } from "svelte";
+    import { onDestroy, onMount, tick, untrack } from "svelte";
+    import { getFocusableElements } from "../../shared/focusable-elements";
     import type { ContactSummary } from "../../domain/person";
     import {
         buildAmapNavigationUri,
@@ -203,6 +204,9 @@
     let onlineConfigOpen = $state(false);
     // 移动端/窄容器默认收起「图层与底图」抽屉，首屏优先露出地图画布
     let layersDrawerOpen = $state(false);
+    let layersToggleEl: HTMLButtonElement | undefined = $state();
+    let controlsDrawerEl: HTMLElement | undefined = $state();
+    let layersDrawerWasOpen = false;
     let onlineKeyDraft = $state("");
     let onlineSecurityDraft = $state("");
     let showOnlineKey = $state(false);
@@ -572,9 +576,82 @@
         if (hit) selectCluster(hit);
     }
 
+    function hasBlockingOverlayAboveMap(): boolean {
+        if (typeof document === "undefined") return false;
+        const root = rootEl;
+        if (!root) return false;
+        const ownPanel = root.closest(".lvct-dialog-panel");
+        const panels = document.querySelectorAll<HTMLElement>(".lvct-dialog-panel");
+        if (panels.length > 0) {
+            const top = panels[panels.length - 1];
+            if (top !== ownPanel && !top.contains(root)) return true;
+        }
+        const blockers = document.querySelectorAll<HTMLElement>(
+            ".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal",
+        );
+        for (const blocker of blockers) {
+            if (blocker.contains(root)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    /** 图层/底图抽屉 Esc：只关闭抽屉并回焦开关；存在更高层弹窗/菜单时让位，避免嵌套浮层串关。 */
+    function handleMapWindowKeydown(event: KeyboardEvent): void {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (!layersDrawerOpen) return;
+        if (hasBlockingOverlayAboveMap()) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target?.closest(".lvct-dialog-panel, .lvct-dialog-mask, .b3-menu, #commonMenu, .protyle-hint, [role='menu'], [role='dialog']")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        layersDrawerOpen = false;
+    }
+
+    /** 抽屉展开期间将 Tab 焦点留在抽屉内，避免焦点陷阱泄漏到背后文档。 */
+    function handleControlsDrawerKeydown(event: KeyboardEvent): void {
+        if (event.key !== "Tab" || !layersDrawerOpen || !controlsDrawerEl) return;
+        const items = getFocusableElements(controlsDrawerEl);
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey && (active === first || active === controlsDrawerEl)) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && active === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    }
+
+    $effect(() => {
+        const open = layersDrawerOpen;
+        untrack(() => {
+            if (open === layersDrawerWasOpen) return;
+            layersDrawerWasOpen = open;
+            if (open) {
+                void tick().then(() => {
+                    if (!alive || !layersDrawerOpen || !controlsDrawerEl) return;
+                    const first = getFocusableElements(controlsDrawerEl)[0] ?? controlsDrawerEl;
+                    first.focus({ preventScroll: true });
+                });
+            } else if (layersToggleEl?.isConnected) {
+                layersToggleEl?.focus({ preventScroll: true });
+            }
+        });
+    });
+
     onMount(() => {
         refreshStoredOnlineKey();
         void fetchMapData();
+    });
+
+    onMount(() => {
+        if (typeof window === "undefined") return;
+        window.addEventListener("keydown", handleMapWindowKeydown);
+        return () => window.removeEventListener("keydown", handleMapWindowKeydown);
     });
 
     onDestroy(() => {
@@ -1290,6 +1367,7 @@
         type="button"
         class="lvct-offline-map__layers-toggle"
         data-testid="offline-map-layers-toggle"
+        bind:this={layersToggleEl}
         aria-expanded={layersDrawerOpen}
         aria-controls="lvct-offline-map-controls"
         onclick={() => (layersDrawerOpen = !layersDrawerOpen)}
@@ -1302,11 +1380,17 @@
         <ChevronDown size={15} strokeWidth={1.6} class="lvct-offline-map__layers-toggle-chevron" aria-hidden="true" />
     </button>
 
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- focus-managed drawer handles Tab wrap only -->
     <div
         id="lvct-offline-map-controls"
         class="lvct-offline-map__controls-drawer"
         class:is-open={layersDrawerOpen}
         data-testid="offline-map-controls-drawer"
+        role="region"
+        aria-label={tr("offlineMapLayersToggle", "图层与底图")}
+        tabindex="-1"
+        bind:this={controlsDrawerEl}
+        onkeydown={handleControlsDrawerKeydown}
     >
     <!-- 移动端/窄容器：首屏收拢的重联与分组筛选；桌面由顶部 bar 直接显示，本块隐藏 -->
     <div class="lvct-offline-map__drawer-filters" data-testid="offline-map-drawer-filters" role="group" aria-label={tr("offlineMapFiltersGroupLabel", "地图筛选（待重联与分组）")}>
@@ -1512,6 +1596,7 @@
                         ? tr("offlineMapCanvasAriaOnline", "高德在线底图；联系人标记本地绘制，正文按钮可操作")
                         : tr("offlineMapCanvasAriaOffline", "离线中国省市人脉分布矢量地图；方向键平移，+ 或 - 缩放，0 重置")}
                     aria-keyshortcuts={onlineActive ? undefined : "ArrowLeft ArrowRight ArrowUp ArrowDown + - = 0"}
+                    aria-describedby="lvct-map-canvas-help"
                     onwheel={handleWheel}
                     onpointerdown={handlePointerDown}
                     onpointermove={handlePointerMove}
@@ -1731,6 +1816,9 @@
                     </div>
                     {/if}
                 </div>
+                <p id="lvct-map-canvas-help" class="lvct-offline-map__canvas-help">
+                    {tr("offlineMapCanvasHelp", "键盘操作：Tab 聚焦画布后，方向键平移，+ / - 缩放，0 重置视图；Tab 切换到城市气泡后按 Enter 或空格选中城市。")}
+                </p>
 
                 {#if onlineActive}
                     <p class="lvct-offline-map__online-attribution">{tr("offlineMapOnlineAttribution", "在线底图 © 高德地图（版权/审图号以底图标注为准）")}</p>

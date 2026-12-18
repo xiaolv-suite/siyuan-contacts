@@ -208,6 +208,14 @@ import { organizationIalAttributes } from "../domain/organization-operations";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { backfillAllPersonDocuments } from "./data-sovereignty-backfill";
 import {
+    listPendingManagedSections,
+    resolveManagedSectionReviewItem,
+    batchResolveManagedSections,
+    type ManagedSectionReviewAction,
+    type ManagedSectionReviewResult,
+} from "./managed-section-review";
+import type { PendingManagedSection } from "../data/section-review";
+import {
     LOCATIONS_ATTR,
     LEGACY_LOCATIONS_ATTR,
     normalizeContactLocations,
@@ -787,6 +795,26 @@ export const contactFacadeMethods = {
     async backfillDataSovereignty(this: any, options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }> {
         if (!this.settings) return { total: 0, success: 0, failed: 0 };
         return backfillAllPersonDocuments(this, this.settings, options);
+    },
+
+    async listManagedSectionReview(this: any): Promise<PendingManagedSection[]> {
+        return listPendingManagedSections(this);
+    },
+
+    async resolveManagedSectionReview(
+        this: any,
+        item: PendingManagedSection,
+        action: ManagedSectionReviewAction,
+    ): Promise<ManagedSectionReviewResult> {
+        return resolveManagedSectionReviewItem(this, item, action);
+    },
+
+    async batchResolveManagedSections(
+        this: any,
+        items: readonly PendingManagedSection[],
+        action: ManagedSectionReviewAction,
+    ): Promise<ManagedSectionReviewResult[]> {
+        return batchResolveManagedSections(this, items, action);
     },
 
     async savePersonLocations(this: any, personDocId: string, locations: ContactLocations): Promise<void> {

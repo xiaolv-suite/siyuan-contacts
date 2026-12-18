@@ -85,6 +85,10 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     syncPersonDocument?(person: ContactSummary, options?: { forceAdoptHash?: boolean }): Promise<void>;
     schedulePersonDocumentSync?(personDocId: string, delayMs?: number): void;
     backfillDataSovereignty?(options?: { onProgress?: (current: number, total: number, docId: string) => void }): Promise<{ total: number; success: number; failed: number }>;
+    /** P-01 受控区块批量复核：列出待核对条目、单条复核与逐项反馈批量复核 */
+    listManagedSectionReview?(): Promise<import("./data/section-review").PendingManagedSection[]>;
+    resolveManagedSectionReview?(item: import("./data/section-review").PendingManagedSection, action: "keep" | "adopt"): Promise<import("./services/managed-section-review").ManagedSectionReviewResult>;
+    batchResolveManagedSections?(items: readonly import("./data/section-review").PendingManagedSection[], action: "keep" | "adopt"): Promise<import("./services/managed-section-review").ManagedSectionReviewResult[]>;
     inspectLegacyPersonNote(personDocId: string): Promise<import("./domain/person-note").LegacyPersonNoteSnapshot>;
     detachLegacyPersonNote(personDocId: string, expected: import("./domain/person-note").LegacyPersonNoteSnapshot): Promise<void>;
     /** 原生人物文档中的可重复资料条目与两层分组；不投影主联系方式。 */

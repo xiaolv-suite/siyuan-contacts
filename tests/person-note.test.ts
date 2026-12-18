@@ -141,11 +141,11 @@ function legacyFixture() {
         ]);
         if (route === "/api/attr/setBlockAttrs") {
             state.writes.push({ route, body: structuredClone(body) });
-            assert.deepEqual(body.attrs, { "custom-lvct-person-note": "", "custom-lvct-person-note-detached": "1" });
+            assert.deepEqual(body.attrs, { "custom-lvct-person-note": null, "custom-lvct-person-note-detached": "1" });
             if (state.rejectCode) return { code: state.rejectCode, msg: "明确拒绝", data: null };
             const target = state.blocks.find((item) => item.id === body.id)!;
             if (!state.ignoreDetach) for (const [key, value] of Object.entries(body.attrs)) {
-                if (value === "") delete target.attrs[key]; else target.attrs[key] = value as string;
+                if (value === null || value === "") delete target.attrs[key]; else target.attrs[key] = value as string;
             }
             if (state.mutateAfterDetach) target.content = "外部新值";
             if (state.loseResponse) throw new Error("响应断开");

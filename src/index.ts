@@ -221,6 +221,13 @@ export default class LvContactsPlugin extends Plugin {
         lifecycleToken.onDispose(bindContactKinshipStorage(this));
         lifecycleToken.onDispose(() => disposeDocMirrorScheduler());
 
+        const handleOpenManagedSectionReview = () => {
+            if (!this.isLifecycleActive(lifecycleToken)) return;
+            this.openWorkbench("settings");
+        };
+        window.addEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview);
+        lifecycleToken.onDispose(() => window.removeEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview));
+
         this.backupCleaner = lvBackup.register("siyuan-contacts", async () => this.dumpData(), async (data) => this.restoreData(data));
         lifecycleToken.onDispose(() => { this.backupCleaner?.(); this.backupCleaner = undefined; });
         this.vaultCleaner = registerContactsSnapshotVault(this, {

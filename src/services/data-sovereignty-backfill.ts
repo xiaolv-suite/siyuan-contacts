@@ -11,7 +11,7 @@ import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { readMarkedBlocks, readMarkedBlocksByRoots, setBlockAttrs } from "../api/blocks.ts";
-import { syncFullPersonDocument, syncChannelsDocSection, syncPersonProfileDocSection, profileSectionMarkdown, computeManagedSectionHash, ManagedSectionUserEditError, CHANNELS_SECTION_ATTR, PROJECTS_SECTION_ATTR, PROFILE_SECTION_ATTR } from "./doc-section.ts";
+import { syncFullPersonDocument, syncChannelsDocSection, syncPersonProfileDocSection, profileSectionMarkdown, computeManagedSectionHash, ManagedSectionUserEditError, runManagedSectionBlockedBatch, CHANNELS_SECTION_ATTR, PROJECTS_SECTION_ATTR, PROFILE_SECTION_ATTR } from "./doc-section.ts";
 import { querySql, assertKernelRecord } from "../api/client.ts";
 import { normalizeChannels } from "../domain/person-channels.ts";
 import { LOCATIONS_ATTR, serializeContactLocationsAttr } from "../domain/china-regions.ts";
@@ -193,6 +193,19 @@ export async function backfillKinshipNotes(
  * 全量联系人文档数据主权回写与自愈同步（支持进度反馈与分批排队）
  */
 export async function backfillAllPersonDocuments(
+    plugin: Plugin,
+    settings: ContactsSettings,
+    options?: {
+        onProgress?: (current: number, total: number, docId: string) => void;
+        docIds?: string[];
+        shouldAbort?: () => boolean;
+    },
+): Promise<{ total: number; success: number; failed: number }> {
+    // P-01：整批回填的受控区块阻塞事件在同一会话级聚合为一张卡，避免 N 人 × M 区块逐条刷屏。
+    return runManagedSectionBlockedBatch(plugin, () => backfillAllPersonDocumentsInBatch(plugin, settings, options));
+}
+
+async function backfillAllPersonDocumentsInBatch(
     plugin: Plugin,
     settings: ContactsSettings,
     options?: {

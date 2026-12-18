@@ -1234,7 +1234,7 @@ export async function rollbackOneDocMigration(
                             removedBlocksCount += 1;
                         } else if (migratedRec.writtenSectionAttrs?.includes(attr)) {
                             // 已核实属本插件写入，后被用户手工编辑：保留正文，仅剥离迁移属性标记并列入冲突清单
-                            await setBlockAttrs(blocks[0].id, { [attr]: "" });
+                            await setBlockAttrs(blocks[0].id, { [attr]: null });
                             await clearManagedSectionHash(plugin, snapshot.docId, attr);
                             userModifiedPreserved.push({
                                 docId: snapshot.docId,

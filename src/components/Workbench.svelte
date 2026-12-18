@@ -25,6 +25,7 @@
     import StatusNotice from "./StatusNotice.svelte";
     import { invalidateRoster } from "../services/roster";
     import { clearBlocksMetaCache } from "../api/sql-coalescer";
+    import { consumeManagedSectionReviewOpenRequest } from "../data/section-review";
     import type { ContactsSettings } from "../domain/model";
     import type { PeopleSortMode, ViewPreferences } from "../domain/preferences";
     import { normalizeViewPreferences } from "../domain/preferences";
@@ -254,6 +255,9 @@
     } | undefined = $state();
     let graphInitialCenterDocId = $state("");
     let graphInitialOrgDocId = $state("");
+    // P-01：通知卡/外部入口请求打开受控区块批量复核时，定位到设置-数据分区并展开复核面板。
+    let settingsReviewRequest = $state(0);
+    let settingsInitialSection = $state<"data" | undefined>(undefined);
     let navigationError = $state("");
     let navigationRequest = 0;
     type ReturnDom = { trigger: HTMLElement | null; personItemId: string | null; scrolls: Array<{ element: HTMLElement; top: number; left: number }> };
@@ -690,6 +694,19 @@
         };
         window.addEventListener("lvct-workbench-view", handleRequestedView);
         lifecycleToken.onDispose(() => window.removeEventListener("lvct-workbench-view", handleRequestedView));
+        const handleOpenManagedSectionReview = () => {
+            if (!lifecycleToken.isAlive()) return;
+            consumeManagedSectionReviewOpenRequest();
+            settingsInitialSection = "data";
+            settingsReviewRequest += 1;
+            void selectView("settings");
+        };
+        if (consumeManagedSectionReviewOpenRequest()) {
+            settingsInitialSection = "data";
+            settingsReviewRequest += 1;
+        }
+        window.addEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview);
+        lifecycleToken.onDispose(() => window.removeEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview));
         const handleRequestedOrganizationCreate = (event: Event) => {
             const detail = (event as CustomEvent<{ facade?: ContactsPluginFacade; returnToContact?: boolean; initialName?: string; completion?: (created?: { docId: string; name: string }) => void }>).detail;
             if (detail?.facade && detail.facade !== facade) return;
@@ -1142,6 +1159,8 @@
                         onInteractionsUpdated: () => (dataRevision += 1),
                         onOpenPeople: (focus: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label: string; sort?: PeopleSortMode }) => void openPeople(focus),
                         onOpenDoc: (docId: string) => onOpenPersonDoc(docId),
+                        initialSection: settingsInitialSection,
+                        reviewRequest: settingsReviewRequest,
                     }}
                 />
             {/if}
