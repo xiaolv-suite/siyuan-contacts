@@ -5,7 +5,7 @@
     import { createCloseScope } from "./close-guard";
     import { getFocusableElements } from "../shared/focusable-elements";
     import { acquireModalBodyClass } from "../shared/modal-host";
-    import { dialogEscapeScope } from "../libs/dialog-escape-scope";
+    import { dialogEscapeScope, registerDialogEscapeScope } from "../libs/dialog-escape-scope";
     import {
         applyResizeDelta,
         clampDialogSize,
@@ -58,6 +58,7 @@
     let viewportMarginBottom: string | undefined = $state();
     let viewportMaxHeight: string | undefined = $state();
     let activeResizeCleanup: (() => void) | null = null;
+    let releaseEscapeScope: (() => void) | null = null;
 
     const canClose = createCloseScope(() => panel);
     const titleId = `lvct-dialog-title-${Math.random().toString(36).slice(2)}`;
@@ -140,6 +141,9 @@
         window.addEventListener("pointercancel", finish);
     }
 
+    /** 供外层宿主（如移动端工作台捕获阶段 keydown）识别并只关闭本层弹窗；自身 handleKeydown 会排除该作用域。 */
+    const ownEscapeScope = () => { void requestClose(); };
+
     async function requestClose() {
         if (closing) return;
         const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -210,7 +214,7 @@
         if (event.key === "Escape") {
             const targetEl = event.target instanceof HTMLElement ? event.target : null;
             const closeScope = targetEl ? dialogEscapeScope(targetEl) : undefined;
-            if (closeScope) {
+            if (closeScope && closeScope !== ownEscapeScope) {
                 event.preventDefault();
                 event.stopPropagation();
                 closeScope();
@@ -278,6 +282,7 @@
             if (loaded) customSize = loaded;
         }
         void tick().then(() => focusables()[0]?.focus());
+        if (panel) releaseEscapeScope = registerDialogEscapeScope(panel, ownEscapeScope);
 
         const handleWindowResize = () => {
             isDesktop = detectDesktop();
@@ -318,6 +323,8 @@
         }
 
         return () => {
+            releaseEscapeScope?.();
+            releaseEscapeScope = null;
             releaseModalClass();
             activeResizeCleanup?.();
             if (typeof window !== "undefined") {
