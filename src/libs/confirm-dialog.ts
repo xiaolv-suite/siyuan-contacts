@@ -168,7 +168,8 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
                         if (dialogs.length > 0) {
                             const top = dialogs[dialogs.length - 1];
                             top.classList.add("lv-top-confirm");
-                            top.style.setProperty("z-index", "2000", "important");
+                            // Q-01：统一走确认层令牌（1350），不再用 2000 压过统一层级梯子。
+                            top.style.setProperty("z-index", "var(--lv-z-confirm, 1350)", "important");
                             if (options.confirmLabel) {
                                 const okBtn = top.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button--text");
                                 if (okBtn) okBtn.textContent = options.confirmLabel;

@@ -404,7 +404,8 @@ test("8. RegionPicker 开启 portalToBody 脱离 transformed Workbench 祖先，
         const cleanup = attachPopover(panel as any, wrap as any, () => { closed += 1; }, { portalToBody: true, disableOutsideClick: true });
         assert.equal(panel.parentNode, body, "开启 portalToBody 时必须把面板移至 document.body");
         assert.equal(panel.getAttribute("data-lvct-theme"), "ocean");
-        assert.ok(Number(panel.style.zIndex) >= 2500);
+        const portalZ = Number(panel.style.zIndex);
+        assert.ok(portalZ >= 200 && portalZ <= 1349, `portal 浮层动态层级应位于 popover 令牌与确认框 1350 之间，实际 ${portalZ}`);
         fakeWindow.dispatch("lvct:dismiss-popovers", {});
         assert.equal(closed, 1, "收到 lvct:dismiss-popovers 事件应关闭浮层");
         cleanup();

@@ -17,6 +17,14 @@ import { registerDialogEscapeScope } from "./dialog-escape-scope.ts";
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 4;
+/** Q-01：portal 浮层动态层级。基准沿用局部 --lvct-z-popover(200)，上限 1349 低于确认框 1350。 */
+export const POPOVER_Z_BASE = 200;
+export const POPOVER_Z_MAX = 1349;
+export const POPOVER_PORTAL_Z_OFFSET = 50;
+export function resolvePopoverZIndex(hostZIndex: unknown): number {
+    const hostZ = typeof hostZIndex === "number" && Number.isFinite(hostZIndex) ? Math.floor(hostZIndex) : 0;
+    return Math.min(POPOVER_Z_MAX, Math.max(POPOVER_Z_BASE, hostZ + POPOVER_PORTAL_Z_OFFSET));
+}
 
 export interface PopoverOptions {
     /** 定位锚点可以小于外部点击边界，例如带已选标签的选择器。 */
@@ -83,7 +91,7 @@ export function attachPopover(
         }
         prevZIndex = panel.style.zIndex;
         const hostZ = Number((window as unknown as { siyuan?: { zIndex?: number } })?.siyuan?.zIndex) || 0;
-        panel.style.zIndex = String(Math.max(2500, hostZ + 50));
+        panel.style.zIndex = String(resolvePopoverZIndex(hostZ));
         document.body.appendChild(panel);
     }
     // 面板可能被 portal 到 body，宿主 Esc 作用域从焦点向上找不到 wrap；

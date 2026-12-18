@@ -752,7 +752,7 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
     assert.match(indexScss, /\.lvct-offline-map__drawer-head\s*\{[\s\S]*?flex-shrink:\s*0;/);
     assert.match(indexScss, /\.lvct-offline-map__drawer-actions\s*\{[\s\S]*?flex-shrink:\s*0;/);
     assert.match(indexScss, /\.lvct-offline-map__doc-links\s*\{[\s\S]*?flex-shrink:\s*0;/);
-    assert.match(indexScss, /\.b3-dialog\.lvct-dialog-host\s*\{\s*z-index:\s*var\(--lvct-z-dialog,\s*2200\)\s*!important;/);
+    assert.match(indexScss, /\.b3-dialog\.lvct-dialog-host\s*\{[\s\S]{0,160}?z-index:\s*var\(--lvct-z-dialog,\s*100\)\s*!important;/);
 
     const tokensScss = readFileSync(path.join(SRC, "style", "_tokens.scss"), "utf8");
     assert.equal((tokensScss.match(/--lvct-map-land:/g) ?? []).length >= 2, true);

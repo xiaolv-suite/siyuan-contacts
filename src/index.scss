@@ -6364,7 +6364,8 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 /* ---------- 通用无障碍确认弹窗（K-10，alertdialog 直挂 body） ---------- */
 
 .lvct-confirm-dialog-root {
-    --lvct-z-confirm: calc(var(--lvct-z-popover) + 220);
+    // Q-01：统一确认层令牌（1350），不再跟随局部 popover 偏移。
+    --lvct-z-confirm: var(--lv-z-confirm, 1350);
     position: fixed;
     inset: 0;
     z-index: var(--lvct-z-confirm);
@@ -14478,9 +14479,10 @@ button.lvct-people__privacy-reveal:hover {
 .lvct-card-viewer-modal {
     position: fixed;
     inset: 0;
-    // 兜底层级 1000：实际由 PersonDetail.svelte 打开时按 window.siyuan.zIndex 动态内联提升，
+    // 兜底层级 1300：实际由 PersonDetail.svelte 打开时按 window.siyuan.zIndex 动态内联提升（上限 1349），
     // 保证盖过内容流且不被后续思源弹窗反盖（与 lv-notice-kit 通知层同策略）
-    z-index: 1000;
+    // Q-01：统一模态层令牌（1300）；PersonDetail.svelte 打开时仍按 window.siyuan.zIndex 动态内联提升（上限 1349）。
+    z-index: var(--lv-z-modal, 1300);
     background: rgba(0, 0, 0, 0.72);
     backdrop-filter: blur(4px);
     display: flex;
@@ -14616,7 +14618,8 @@ body.lvct-has-modal .lvct-workbench__sidebar {
 /* 手机端 Dialog 全屏化：dvh 动态视口（软键盘收展不残留空隙）；桌面不受影响 */
 @media (max-width: 760px) {
     .b3-dialog.lvct-dialog-host {
-        z-index: var(--lvct-z-dialog, 2200) !important;
+        /* Q-01：保留人脉局部 dialog 令牌梯子（100），仅把旧回退 2200 收回令牌值 */
+        z-index: var(--lvct-z-dialog, 100) !important;
     }
 
     .b3-dialog.lvct-dialog-host:not(.lvct-dialog-host--workbench) .b3-dialog__container {
@@ -15821,7 +15824,8 @@ body.lvct-has-modal .lvct-workbench__sidebar {
 .lvct-selection-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 999;
+    // Q-01：统一模态层令牌（1300），低于确认框 1350。
+    z-index: var(--lv-z-modal, 1300);
 }
 
 .lvct-selection-modal {

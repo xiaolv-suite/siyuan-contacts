@@ -172,7 +172,7 @@
         class="lvct-selection-modal"
         class:lvct-sheet={isMobile}
         class:lvct-selection-modal--mobile={isMobile}
-        style={isMobile ? "" : "position: fixed; width: 340px; max-height: calc(100dvh - 24px); overflow-y: auto; z-index: 1000;"}
+        style={isMobile ? "" : "position: fixed; width: 340px; max-height: calc(100dvh - 24px); overflow-y: auto; z-index: var(--lv-z-modal, 1300);"}
         bind:this={popoverPanel}
         role="dialog"
         aria-label="人脉：记一笔互动"

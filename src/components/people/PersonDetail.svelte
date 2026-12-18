@@ -1460,13 +1460,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let cardViewerOpen = $state(false);
     let cardFileInput: HTMLInputElement | undefined = $state();
 
-    /** 名片查看器动态层级：跟随思源递增的 window.siyuan.zIndex，避免长会话中被原生弹窗反盖 */
+    /** 名片查看器动态层级：跟随思源递增的 window.siyuan.zIndex，上限 1349 低于确认框 1350，避免长会话中被原生弹窗反盖 */
     function viewerZIndex(): number {
         try {
             const currentZ = (window as any).siyuan?.zIndex;
-            return typeof currentZ === "number" ? Math.max(1000, currentZ + 20) : 1000;
+            const base = typeof currentZ === "number" && Number.isFinite(currentZ) ? Math.max(1300, Math.floor(currentZ) + 20) : 1300;
+            return Math.min(1349, base);
         } catch {
-            return 1000;
+            return 1300;
         }
     }
 
