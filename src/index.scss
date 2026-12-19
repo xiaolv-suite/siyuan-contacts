@@ -23477,3 +23477,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         justify-content: center;
     }
 }
+
+/* ========================================================================= */
+/* 人脉-15（2026-12-19）：地图页桌面默认折叠控制台，首屏优先露出地图画布（≥400px） */
+/* ========================================================================= */
+.lvct-offline-map .lvct-offline-map__layers-toggle {
+    display: flex;
+}
+
+.lvct-offline-map .lvct-offline-map__controls-drawer {
+    display: none;
+}
+
+.lvct-offline-map .lvct-offline-map__controls-drawer.is-open {
+    display: flex;
+}
