@@ -144,7 +144,7 @@
         flex-wrap: wrap;
     }
     .lvct-org-membership-result__item-row code {
-        font-size: 11px;
+        font-size: 12px;
     }
     .lvct-org-membership-result__status-tag {
         display: inline-flex;
@@ -152,7 +152,7 @@
         gap: 4px;
         padding: 1px 6px;
         border-radius: var(--lv-r-pill, 9999px);
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 500;
     }
     .lvct-org-membership-result__status-tag::before {
@@ -173,7 +173,7 @@
         background: rgba(245, 158, 11, 0.08);
     }
     .lvct-org-membership-result__item-msg {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3, #888);
         margin: 2px 0 0;
     }

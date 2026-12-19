@@ -283,7 +283,7 @@
     }
 
     .btn-adopt-all {
-        font-size: 11px;
+        font-size: 12px;
         padding: 4px 12px;
         font-weight: 600;
         border-radius: var(--lv-r-pill, 9999px);
@@ -387,7 +387,7 @@
 
     .sugg-chip,
     .sugg-tag-chip {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 9px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -419,7 +419,7 @@
     }
 
     .btn-adopt-person {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
     }

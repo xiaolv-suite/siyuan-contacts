@@ -225,7 +225,7 @@
         margin-bottom: 8px;
     }
     .lvct-org-recovery__meta code {
-        font-size: 11px;
+        font-size: 12px;
         padding: 1px 4px;
         border-radius: 4px;
         background: var(--lvct-bg-app, rgba(0, 0, 0, 0.04));
@@ -252,7 +252,7 @@
         gap: 5px;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         background: var(--lvct-bg-canvas, rgba(0, 0, 0, 0.04));
     }

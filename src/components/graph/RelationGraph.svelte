@@ -2725,7 +2725,7 @@
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
-                                    style="padding: 1px 4px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;"
+                                    style="padding: 1px 4px; font-size: 12px; display: inline-flex; align-items: center; gap: 3px;"
                                     title={drawerPrivacyActive ? (drawerRevealSeconds > 0 ? `已临时显形 (${drawerRevealSeconds}s)` : "点击暂时显形 5 秒") : "开启离席隐私保护盾"}
                                     onclick={toggleDrawerPrivacy}
                                 >
@@ -2832,7 +2832,7 @@
                                             <button
                                                 type="button"
                                                 class="b3-button b3-button--text b3-button--small"
-                                                style="padding: 1px 4px; font-size: 11px; flex-shrink: 0;"
+                                                style="padding: 1px 4px; font-size: 12px; flex-shrink: 0;"
                                                 title={drawerFlashcardToastId === f.id ? "已复制常识闪卡 Q&A 文本" : "一键制成常识闪卡（复制问答至小驴闪卡复习）"}
                                                 onclick={() => makeDrawerFlashcard(f)}
                                             >

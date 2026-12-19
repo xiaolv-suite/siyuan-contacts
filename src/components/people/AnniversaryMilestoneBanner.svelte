@@ -180,7 +180,7 @@
     }
 
     .years-pill {
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
@@ -191,7 +191,7 @@
     }
 
     .countdown-badge {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-variant-numeric: tabular-nums;
         display: inline-flex;
@@ -245,7 +245,7 @@
 
     .btn-apply-greeting,
     .btn-copy-greeting {
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
     }

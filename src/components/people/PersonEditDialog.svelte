@@ -1056,7 +1056,7 @@
                     <button
                         type="button"
                         class="b3-button b3-button--text b3-button--small"
-                        style="padding: 0 8px; font-size: 11px; color: var(--lv-brand, #ea580c);"
+                        style="padding: 0 8px; font-size: 12px; color: var(--lv-brand, #ea580c);"
                         onclick={applyAllSuggestedTags}
                         title="一键追加全部推断画像标签"
                     >+ 采纳全部建议标签</button>

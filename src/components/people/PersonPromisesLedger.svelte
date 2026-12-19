@@ -516,7 +516,7 @@
     }
 
     .metric-label {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: 500;
     }
@@ -532,7 +532,7 @@
     }
 
     .metric-sub {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: normal;
         color: var(--lvct-text-3);
     }
@@ -553,7 +553,7 @@
         border: 1px solid var(--lvct-border-subtle);
         background: transparent;
         color: var(--lvct-text-2);
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -607,7 +607,7 @@
         display: flex;
         align-items: center;
         gap: 4px;
-        font-size: 11px;
+        font-size: 12px;
     }
 
     .sub-label {
@@ -687,7 +687,7 @@
     }
 
     .direction-tag {
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 600;
         padding: 1px 8px;
         border-radius: var(--lv-r-pill, 9999px);
@@ -714,7 +714,7 @@
     }
 
     .item-status-tag {
-        font-size: 11px;
+        font-size: 12px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
@@ -776,7 +776,7 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
@@ -794,7 +794,7 @@
     .action-btn {
         padding: 2px 6px;
         height: auto;
-        font-size: 11px;
+        font-size: 12px;
         display: flex;
         align-items: center;
     }

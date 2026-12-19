@@ -742,7 +742,7 @@
         color: var(--lvct-text-1, var(--lvct-text-1));
     }
     .lvct-region-dialog__city-meta {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3, var(--lvct-text-3));
     }
     .lvct-region-dialog__city-count {
@@ -818,7 +818,7 @@
         flex-wrap: wrap;
     }
     .lvct-region-dialog__trip-contexts-label {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3, var(--lvct-text-3));
     }
     .lvct-region-dialog__context-chip {
@@ -891,7 +891,7 @@
         display: flex;
         align-items: center;
         gap: 4px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-2);
         margin-top: 2px;
         overflow: hidden;
@@ -899,7 +899,7 @@
         white-space: nowrap;
     }
     .lvct-region-dialog__person-details {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-2);
         display: flex;
         flex-direction: column;
@@ -924,8 +924,8 @@
     :global(.lvct-empty-state__icon) {
         opacity: 0.4;
     }
-    .font-size-10 { font-size: 10px; }
-    .font-size-11 { font-size: 11px; }
+    .font-size-10 { font-size: 12px; }
+    .font-size-11 { font-size: 12px; }
     .font-size-12 { font-size: 12px; }
     :global(.lvct-text-primary) { color: var(--lvct-accent); }
     .lvct-text-muted { color: var(--lvct-text-2); }

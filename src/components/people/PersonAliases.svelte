@@ -212,7 +212,7 @@
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-bg-app);
         border: 1px solid var(--lvct-color-border-200);
-        font-size: 11.5px;
+        font-size: 12px;
         color: var(--lvct-text-1);
         transition: transform var(--lvct-dur-fast) var(--lvct-ease), background var(--lvct-dur-fast) var(--lvct-ease), border-color var(--lvct-dur-fast) var(--lvct-ease), box-shadow var(--lvct-dur-fast) var(--lvct-ease), color var(--lvct-dur-fast) var(--lvct-ease), opacity var(--lvct-dur-fast) var(--lvct-ease);
 
@@ -228,7 +228,7 @@
     .btn-remove-alias {
         padding: 0 4px !important;
         height: auto !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
         border-radius: var(--lv-r-pill, 9999px) !important;
         opacity: 0.6;
         display: inline-flex;

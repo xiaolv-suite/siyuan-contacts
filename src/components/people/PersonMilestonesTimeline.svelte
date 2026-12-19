@@ -264,7 +264,7 @@
     .filter-pill {
         border: 1px solid var(--lvct-color-border-200, rgba(44, 28, 16, 0.05));
         background: transparent;
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -403,7 +403,7 @@
     }
 
     .event-date {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         display: flex;
         align-items: center;
@@ -411,7 +411,7 @@
     }
 
     .event-badge {
-        font-size: 10.5px;
+        font-size: 12px;
         display: inline-flex;
         align-items: center;
         gap: 4px;

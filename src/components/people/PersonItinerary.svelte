@@ -636,7 +636,7 @@
     }
 
     .badge-planned {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lv-brand-soft);
@@ -646,7 +646,7 @@
     }
 
     .btn-add-itinerary {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 10px;
         border-radius: var(--lv-r-pill, 9999px) !important;
     }
@@ -665,7 +665,7 @@
     .filter-pill {
         border: 1px solid var(--lvct-border-subtle);
         background: transparent;
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 12px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -824,7 +824,7 @@
     }
 
     .status-badge {
-        font-size: 10px;
+        font-size: 12px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
@@ -861,7 +861,7 @@
     }
 
     .countdown-badge {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-variant-numeric: tabular-nums;
     }
@@ -876,7 +876,7 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 12px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-variant-numeric: tabular-nums;
     }
@@ -909,7 +909,7 @@
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-border-subtle);
         border: 1px solid var(--lvct-border-subtle);
-        font-size: 11px;
+        font-size: 12px;
         cursor: pointer;
         color: var(--lvct-text-2);
         transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
@@ -945,7 +945,7 @@
     }
 
     .btn-action {
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
     }

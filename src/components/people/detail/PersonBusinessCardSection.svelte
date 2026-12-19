@@ -110,7 +110,7 @@
             <div class="lvct-card-upload-inner">
                 <CreditCard size={14} style="color: var(--lvct-text-3);" />
                 <span class="lvct-card-upload-title" style="margin: 0; font-size: 12px;">上传纸质名片照片</span>
-                <span class="lvct-card-upload-desc" style="font-size: 11px;">（支持 PNG/JPG/WebP 高清压缩查阅）</span>
+                <span class="lvct-card-upload-desc" style="font-size: 12px;">（支持 PNG/JPG/WebP 高清压缩查阅）</span>
             </div>
         </div>
     {/if}

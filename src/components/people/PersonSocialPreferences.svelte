@@ -347,7 +347,7 @@
     }
 
     .cat-count {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: normal;
         font-variant-numeric: tabular-nums;
@@ -395,7 +395,7 @@
     }
 
     .taboo-badge {
-        font-size: 10px;
+        font-size: 12px;
         padding: 1px 8px;
         border-radius: var(--lv-r-pill, 9999px);
         background: transparent;
@@ -435,7 +435,7 @@
     .pref-action-btn {
         padding: 2px 8px;
         height: auto;
-        font-size: 11px;
+        font-size: 12px;
         display: inline-flex;
         align-items: center;
         border-radius: var(--lv-r-pill, 9999px);

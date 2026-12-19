@@ -37,7 +37,7 @@
     --lvct-color-ink-900: #16181D; /* 沉静石墨黑 */
     --lvct-color-ink-700: #4A505E; /* 次级深灰 */
     --lvct-color-ink-500: #5A6275; /* 静谧辅助灰 (WCAG >= 4.5:1) */
-    --lvct-color-ink-400: #A1A8B8; /* 弱化占位灰 */
+    --lvct-color-ink-400: #626A7A; /* 弱提示文字（WCAG >= 4.5:1） */
     --lvct-color-brand-500: var(--lv-brand);
     --lvct-color-brand-700: var(--lv-brand-hover);
     --lvct-color-brand-800: var(--lv-brand-hover);
@@ -431,7 +431,7 @@ body[data-theme-mode="dark"] .lvct-popover-portal,
     --lvct-text-1: #ECEFF4;
     --lvct-text-2: #B9C0CE;
     --lvct-text-3: #939BAD;
-    --lvct-text-faint: #5B6273;
+    --lvct-text-faint: #A3AAB8; /* 暗色弱提示文字（WCAG >= 4.5:1） */
     --lvct-border-subtle: rgba(236, 239, 244, 0.08);
     --lvct-border-strong: #323846;
     --lvct-border-hairline: #252A35;

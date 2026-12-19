@@ -53,7 +53,7 @@
             <div class="fn__flex" style="align-items: center; gap: 6px;">
                 <h4 style="margin: 0;">{text("orgCommonTitle", "共同背景")}</h4>
                 {#if totalPeers > 0}
-                    <span class="lvct-chip lvct-chip--neutral" style="font-size: 11px; padding: 1px 6px;">{totalPeers} 人</span>
+                    <span class="lvct-chip lvct-chip--neutral" style="font-size: 12px; padding: 1px 6px;">{totalPeers} 人</span>
                 {/if}
             </div>
             <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">

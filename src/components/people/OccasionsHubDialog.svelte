@@ -420,7 +420,7 @@
     }
 
     .metric-title {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: 500;
     }
@@ -533,7 +533,7 @@
     }
 
     .occ-date-badge {
-        font-size: 11.5px;
+        font-size: 12px;
         font-weight: 600;
         color: var(--lv-brand, #ea580c);
         background: var(--lv-brand-soft);
@@ -546,7 +546,7 @@
     }
 
     .occ-type-tag, .occ-place-tag {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-2);
         display: inline-flex;
         align-items: center;
@@ -666,7 +666,7 @@
         border-radius: 50%;
         background: var(--lvct-border-subtle);
         color: var(--lvct-text-2);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         display: flex;
         align-items: center;
@@ -679,7 +679,7 @@
     }
 
     .role-badge {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lv-brand, #ea580c);
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));
         padding: 2px 7px;

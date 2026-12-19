@@ -490,7 +490,7 @@
     }
 
     .metric-title {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3, var(--lvct-text-3));
         font-weight: 500;
     }
@@ -553,7 +553,7 @@
         background: transparent;
         border: none;
         padding: 4px 12px;
-        font-size: 11.5px;
+        font-size: 12px;
         border-radius: var(--lv-r-pill, 9999px);
         color: var(--lvct-text-2, var(--lvct-text-2));
         cursor: pointer;
@@ -669,7 +669,7 @@
     }
 
     .anniv-category-tag {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
@@ -704,12 +704,12 @@
     }
 
     .countdown-date {
-        font-size: 10px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
     .anniv-years-badge {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lv-data-amber, #d97706);
         background: var(--lv-data-amber-soft, rgba(217, 119, 6, 0.12));
         padding: 2px 9px;

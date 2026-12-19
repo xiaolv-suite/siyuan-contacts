@@ -431,7 +431,7 @@
         background: color-mix(in srgb, var(--lvct-border-subtle) 80%, transparent);
     }
     .lvct-exchange-stat__label {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-2);
         font-weight: 500;
     }

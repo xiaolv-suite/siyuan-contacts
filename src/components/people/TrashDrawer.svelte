@@ -590,7 +590,7 @@
     }
 
     .trash-days-pill {
-        font-size: 11px;
+        font-size: 12px;
         padding: 1px 6px;
         border-radius: 999px;
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));

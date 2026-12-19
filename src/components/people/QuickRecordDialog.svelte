@@ -594,7 +594,7 @@
             align-items: center;
             justify-content: center;
             padding: 2px 10px;
-            font-size: 11px;
+            font-size: 12px;
             cursor: pointer;
             touch-action: manipulation;
         }

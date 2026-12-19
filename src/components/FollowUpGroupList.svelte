@@ -152,7 +152,7 @@
 }
 .lvct-fu-group__pill {
     padding: 3px 10px;
-    font-size: 11px;
+    font-size: 12px;
     border-radius: var(--lv-r-pill, 9999px);
     color: var(--lvct-text-2);
     background: transparent;
@@ -182,7 +182,7 @@
     display: inline-block;
     min-width: 20px;
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     border-radius: var(--lv-r-pill, 9999px);
     background: color-mix(in srgb, var(--lv-brand) 12%, transparent);
@@ -201,7 +201,7 @@
     padding: 2px 0;
 }
 .lvct-fu-group__status {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     border-radius: var(--lv-r-pill, 9999px);
     padding: 1px 8px;

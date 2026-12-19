@@ -65,7 +65,7 @@
         background: var(--lv-dark-block-bg, #1E293B) !important;
         color: var(--lv-dark-block-text, #F8FAFC) !important;
         border-radius: var(--lv-r-pill, 9999px) !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
         font-weight: 500 !important;
         padding: 4px 10px !important;
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.24) !important;
@@ -189,7 +189,7 @@
         min-height: 24px;
         height: 24px;
         padding: 0 10px;
-        font-size: 11px;
+        font-size: 12px;
         border-radius: var(--lv-r-pill, 9999px);
     }
 
@@ -201,7 +201,7 @@
         height: 24px;
         padding: 0 10px;
         border-radius: var(--lv-r-pill, 9999px);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         background: color-mix(in srgb, var(--lvct-border-subtle) 40%, transparent);
         color: var(--lvct-text-2);
@@ -351,7 +351,7 @@
         align-items: center;
         justify-content: center;
         gap: var(--lvct-sp-1, 4px);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         line-height: 1.2;
         padding: 3px 8px;

@@ -345,7 +345,7 @@
     }
 
     .metric-title {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: 500;
     }
@@ -394,7 +394,7 @@
     .filter-pill {
         border: 1px solid var(--lvct-border-subtle);
         background: transparent;
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -472,7 +472,7 @@
     }
 
     .person-company {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -481,7 +481,7 @@
 
     .open-person-btn {
         padding: 1px 4px;
-        font-size: 11px;
+        font-size: 12px;
         display: flex;
         align-items: center;
     }
@@ -493,7 +493,7 @@
     }
 
     .section-label {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         display: flex;
         align-items: center;
@@ -507,7 +507,7 @@
     }
 
     .taboo-chip {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 9px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-danger-soft, rgba(235, 77, 75, 0.1));
@@ -517,7 +517,7 @@
     }
 
     .pref-chip {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 9px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-bg-canvas);
@@ -540,7 +540,7 @@
     }
 
     .promise-tag {
-        font-size: 10px;
+        font-size: 12px;
         padding: 1px 7px;
         border-radius: var(--lv-r-pill, 9999px);
         flex-shrink: 0;
@@ -558,7 +558,7 @@
     }
 
     .promise-due {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 

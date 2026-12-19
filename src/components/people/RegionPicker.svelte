@@ -592,7 +592,7 @@
         color: var(--lvct-text-2, var(--b3-theme-on-surface));
     }
     .lvct-region-picker__clear {
-        font-size: 11px;
+        font-size: 12px;
         padding: 1px 6px;
     }
     .lvct-region-picker__selects {
@@ -623,7 +623,7 @@
     }
     .lvct-region-picker__caret {
         flex-shrink: 0;
-        font-size: 11px;
+        font-size: 12px;
         opacity: 0.7;
     }
     .lvct-region-picker__panel {
@@ -645,7 +645,7 @@
     }
     .lvct-region-picker__group {
         padding: 4px 8px 2px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         color: var(--lvct-text-3, var(--b3-theme-on-surface-light));
     }
@@ -688,7 +688,7 @@
         border-radius: var(--lvct-r-sm, 6px);
         background: color-mix(in srgb, var(--b3-card-error-color, #d93025) 10%, var(--lvct-bg-surface, var(--b3-theme-surface)));
         color: var(--b3-card-error-color, #d93025);
-        font-size: 11.5px;
+        font-size: 12px;
     }
     @media (max-width: 520px) {
         .lvct-region-picker__selects {

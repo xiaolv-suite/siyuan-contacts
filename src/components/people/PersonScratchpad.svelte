@@ -453,7 +453,7 @@
     .action-icon-btn {
         padding: 1px 6px;
         height: auto;
-        font-size: 11px;
+        font-size: 12px;
         display: flex;
         align-items: center;
         border-radius: var(--lv-r-pill, 9999px);

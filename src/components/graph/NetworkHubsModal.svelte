@@ -289,7 +289,7 @@
     }
 
     .metric-title {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: 500;
     }
@@ -318,7 +318,7 @@
     .tab-btn {
         border: 1px solid var(--lvct-color-border-200);
         background: transparent;
-        font-size: 11px;
+        font-size: 12px;
         padding: 4px 12px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -417,7 +417,7 @@
     }
 
     .group-tag {
-        font-size: 10px;
+        font-size: 12px;
         padding: 2px 7px;
         border-radius: var(--lv-r-pill, 9999px);
         background: color-mix(in srgb, var(--lvct-text-1) 8%, transparent);
@@ -434,7 +434,7 @@
     }
 
     .bridge-score-badge {
-        font-size: 10px;
+        font-size: 12px;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lv-data-amber-soft, rgba(217, 119, 6, 0.12));
@@ -464,7 +464,7 @@
     }
 
     .circle-chip {
-        font-size: 10px;
+        font-size: 12px;
         padding: 1px 6px;
         border-radius: 4px;
         background: var(--lvct-bg-surface);
@@ -504,7 +504,7 @@
     }
 
     .arrow-sep {
-        font-size: 10px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
@@ -519,7 +519,7 @@
     }
 
     .btn-action {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 8px;
     }
 

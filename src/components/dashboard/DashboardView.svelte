@@ -1581,7 +1581,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 >
                                     <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashDiscoverBtn", "潜在关联")}
                                     {#if potentialConnections.length > 0}
-                                        <span class="lvct-chip lvct-chip--tag" style="margin-left: 3px; padding: 0 4px; font-size: 10px;">{potentialConnections.length}</span>
+                                        <span class="lvct-chip lvct-chip--tag" style="margin-left: 3px; padding: 0 4px; font-size: 12px;">{potentialConnections.length}</span>
                                     {/if}
                                 </button>
                             {/if}
@@ -1694,7 +1694,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     <button
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small"
-                                        style="padding: 2px 8px; font-size: 11.5px; border-radius: 6px; background: var(--lv-heat-cool-soft); color: var(--lv-heat-cool); display: inline-flex; align-items: center;"
+                                        style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-heat-cool-soft); color: var(--lv-heat-cool); display: inline-flex; align-items: center;"
                                         title={text("viewPersonDetailTip", "查看 {name} 详情", { name: b.person.name })}
                                         onclick={() => onOpenDetail(b.person)}
                                     ><Cake size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {b.person.name}</button>
@@ -1703,7 +1703,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     <button
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small"
-                                        style="padding: 2px 8px; font-size: 11.5px; border-radius: 6px; background: var(--lv-brand-soft); color: var(--lv-brand); display: inline-flex; align-items: center;"
+                                        style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-brand-soft); color: var(--lv-brand); display: inline-flex; align-items: center;"
                                         title={f.person ? text("viewPersonDetailTip", "查看 {name} 详情", { name: f.person.name }) : f.item.title || "跟进"}
                                         onclick={() => { if (f.person) onOpenDetail(f.person); }}
                                     ><Pin size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {f.item.title || "保持联系"}{f.person ? `（${f.person.name}）` : ""}</button>
@@ -1718,7 +1718,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
-                                    style="padding: 0 4px; font-size: 11.5px; color: var(--lvct-accent);"
+                                    style="padding: 0 4px; font-size: 12px; color: var(--lvct-accent);"
                                     onclick={() => {
                                         facade.openPersonDoc?.(digestDocInfo!.docId);
                                     }}
@@ -1728,7 +1728,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
-                                    style="padding: 0 4px; font-size: 11px;"
+                                    style="padding: 0 4px; font-size: 12px;"
                                     onclick={() => (digestDocInfo = null)}
                                     title={text("detailCloseNotice", "关闭提示")}
                                 >

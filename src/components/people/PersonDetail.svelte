@@ -6104,7 +6104,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <div class="lvct-bubble-box">
                                 <div class="lvct-bubble-header">
                                     <span class="ft__on-surface lvct-bubble-date">{item.localDate}</span>
-                                    <span class="lvct-chip lvct-chip--type" style="padding: 1px 7px; font-size: 11px;">
+                                    <span class="lvct-chip lvct-chip--type" style="padding: 1px 7px; font-size: 12px;">
                                         {interactionTypeLabel(item.type, item.direction)}
                                     </span>
                                     <span class="lvct-detail__timeline-source">{sourceLabels[item.source]}</span>
@@ -6218,7 +6218,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         {/if}
                         <h4 style="margin: 0; display: inline-flex; align-items: center; gap: 5px;"><Link2 size={14.5} strokeWidth={1.6} /> 笔记与日志反链（{insights.backlinks.length}）</h4>
                         {#if unconvertedCount > 0}
-                            <span class="lvct-chip lvct-bucket--today" style="font-size: 11px; padding: 1px 7px;">{unconvertedCount} 条待转入</span>
+                            <span class="lvct-chip lvct-bucket--today" style="font-size: 12px; padding: 1px 7px;">{unconvertedCount} 条待转入</span>
                         {:else}
                             <span class="lvct-chip lvct-chip--group font-size-11" style="padding: 1px 7px;">已全部转入</span>
                         {/if}
@@ -7106,7 +7106,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter" && newFactText.trim()) { e.preventDefault(); void handleAddFact(); } }}
                     />
                     <div class="fn__flex" style="gap: 8px; align-items: center;">
-                        <input class="b3-text-field" style="flex: 1; font-size: 11px;" aria-label="事实出处（可选）" placeholder="出处（可选）" bind:value={newFactSource} disabled={factsSaving} />
+                        <input class="b3-text-field" style="flex: 1; font-size: 12px;" aria-label="事实出处（可选）" placeholder="出处（可选）" bind:value={newFactSource} disabled={factsSaving} />
                         <button type="button" class="b3-button b3-button--outline" style="flex-shrink: 0;" disabled={!newFactText.trim() || factsSaving} onclick={handleAddFact}>
                             {factsSaving ? "保存中…" : "+ 记录要点"}
                         </button>

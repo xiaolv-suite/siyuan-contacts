@@ -347,7 +347,7 @@
     }
 
     .metric-title {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         font-weight: 500;
     }
@@ -396,7 +396,7 @@
     .filter-pill {
         border: 1px solid var(--lvct-border-subtle);
         background: transparent;
-        font-size: 11px;
+        font-size: 12px;
         padding: 3px 10px;
         border-radius: var(--lv-r-pill, 9999px);
         cursor: pointer;
@@ -481,7 +481,7 @@
         position: absolute;
         bottom: -2px;
         right: -4px;
-        font-size: 10px;
+        font-size: 12px;
         line-height: 1;
     }
 
@@ -497,7 +497,7 @@
     }
 
     .group-tag {
-        font-size: 10px;
+        font-size: 12px;
         padding: 1px 5px;
         border-radius: 4px;
         background: var(--lvct-border-subtle);
@@ -505,13 +505,13 @@
     }
 
     .org-line {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         margin-top: 1px;
     }
 
     .heat-badge {
-        font-size: 10px;
+        font-size: 12px;
         padding: 2px 6px;
         border-radius: 10px;
         font-weight: 600;
@@ -531,7 +531,7 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
@@ -557,7 +557,7 @@
     }
 
     .btn-open-person {
-        font-size: 11px;
+        font-size: 12px;
         padding: 2px 8px;
     }
 </style>

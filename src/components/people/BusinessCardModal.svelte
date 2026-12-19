@@ -229,7 +229,7 @@
     .segment-pill {
         border: 1px solid var(--lvct-color-border-200, rgba(44, 28, 16, 0.05));
         background: transparent;
-        font-size: 11.5px;
+        font-size: 12px;
         min-height: 28px;
         padding: 4px 12px;
         border-radius: var(--lv-r-pill, 9999px);

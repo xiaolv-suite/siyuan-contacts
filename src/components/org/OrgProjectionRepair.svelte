@@ -289,7 +289,7 @@
         background: color-mix(in srgb, var(--lvct-border-subtle) 80%, transparent);
     }
     .lvct-org-projection__metric-label {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3, #888);
     }
     .lvct-org-projection__metric-value {
@@ -321,7 +321,7 @@
         align-items: center;
         gap: 4px;
         color: var(--lv-data-amber);
-        font-size: 11px;
+        font-size: 12px;
     }
 
     .lvct-org-projection__target-list {
@@ -358,7 +358,7 @@
         color: var(--lvct-text-1);
     }
     .lvct-org-projection__kind-chip {
-        font-size: 11px;
+        font-size: 12px;
         padding: 1px 6px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-bg-app, rgba(0, 0, 0, 0.04));
@@ -370,7 +370,7 @@
         gap: 5px;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         background: var(--lvct-bg-canvas, rgba(0, 0, 0, 0.04));
     }
@@ -397,7 +397,7 @@
     }
 
     .lvct-org-projection__docid {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--lvct-text-3);
         margin: 4px 0 6px;
     }
@@ -425,7 +425,7 @@
         background: var(--lvct-bg-app, rgba(0, 0, 0, 0.03));
     }
     .lvct-org-projection__diff-label {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         margin: 4px 0 2px;
         color: var(--lvct-text-3);
@@ -433,7 +433,7 @@
     .lvct-org-projection__text {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        font-size: 11px;
+        font-size: 12px;
         margin: 2px 0 6px;
         padding: 4px 6px;
         border-radius: 4px;
