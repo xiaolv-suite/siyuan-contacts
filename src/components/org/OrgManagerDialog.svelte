@@ -1552,7 +1552,7 @@
                                         </div>
                                     {:else}
                                         <div class="lvct-org-manager__member-card-body fn__flex" style="align-items: flex-start; gap: 8px; width: 100%;">
-                                            <span class="lvct-org-manager__member-checkbox-wrap" role="presentation" onclick={(event) => event.stopPropagation()} style="margin-top: 3px;">
+                                            <label class="lvct-org-manager__member-checkbox-wrap" style="margin-top: 3px;">
                                                 <input
                                                     type="checkbox"
                                                     class="lvct-org-manager__member-checkbox"
@@ -1561,7 +1561,7 @@
                                                     onclick={(event) => event.stopPropagation()}
                                                     onchange={(event) => toggleMemberSelected(member.id, (event.currentTarget as HTMLInputElement).checked)}
                                                 />
-                                            </span>
+                                            </label>
                                             {@render memberIdentity(member)}
                                         </div>
                                         <span class="lvct-org-manager__member-actions" data-member-actions>

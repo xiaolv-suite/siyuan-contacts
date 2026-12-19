@@ -7479,7 +7479,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <div class="lvct-channel-form__row">
                                 <input type="text" class="b3-text-field b3-text-field--small" style="width: 110px;" placeholder="标签名称" bind:value={draftLabel} />
                                 <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
-                                <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 11.5px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>设为主条目</span></label>
+                                <label class="fn__flex lvct-channel-form__primary-toggle" style="align-items: center; gap: 4px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>设为主条目</span></label>
                             </div>
                             {#if draftType === "address"}
                                 <div class="ft__smaller lvct-text-muted">地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。</div>
