@@ -225,7 +225,7 @@ test("6. findPersonBacklinks 汇总双链 + 主名 + 文档 alias + 人脉别名
         if (stmt.includes("SELECT alias FROM blocks")) {
             return { code: 0, msg: "", data: [{ alias: "老张, 张总; X" }] };
         }
-        if (stmt.includes("WHERE type IN ('p', 'i', 'h')")) {
+        if (stmt.includes("WHERE type IN ('p', 'h')")) {
             return {
                 code: 0,
                 msg: "",
@@ -275,7 +275,7 @@ test("6. findPersonBacklinks 汇总双链 + 主名 + 文档 alias + 人脉别名
         assert.equal(items.filter((i: any) => i.kind === "link").length, 1);
         assert.equal(items.filter((i: any) => i.kind === "mention").length, 3);
 
-        const mentionSql = executedSql.find((s) => s.includes("WHERE type IN ('p', 'i', 'h')")) ?? "";
+        const mentionSql = executedSql.find((s) => s.includes("WHERE type IN ('p', 'h')")) ?? "";
         assert.match(mentionSql, /content LIKE '%张三%'/);
         assert.match(mentionSql, /content LIKE '%老张%'/);
         assert.match(mentionSql, /content LIKE '%张总%'/);

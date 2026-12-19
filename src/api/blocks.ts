@@ -629,11 +629,13 @@ export async function findPersonBacklinks(
     if (mentionTerms.length > 0) {
         const likeClauses = mentionTerms.map((term) => `content LIKE '%${escapeSqlLike(term)}%' ESCAPE '\\'`).join(" OR ");
         try {
+            // 只匹配叶子文本块：列表项容器（type='i'）的 content 聚合了子段落文本，
+            // 与内部段落（type='p'）同时命中会把同一条反链显示/转录两次。
             const mentionRows = await querySql<unknown>(
                 `SELECT id AS blockId, root_id AS rootId, content, hpath, ` +
                 `(SELECT content FROM blocks d WHERE d.id = blocks.root_id) AS docTitle, created, updated ` +
                 `FROM blocks ` +
-                `WHERE type IN ('p', 'i', 'h') ` +
+                `WHERE type IN ('p', 'h') ` +
                 `  AND (${likeClauses}) ` +
                 `  AND root_id != '${personDocId}' ` +
                 `ORDER BY updated DESC LIMIT ${safeLimit}`,
@@ -676,6 +678,53 @@ export async function findPersonBacklinks(
     const all = [...linkItems, ...mentionItems];
     all.sort((a, b) => b.updated.localeCompare(a.updated));
     return all.slice(0, safeLimit);
+}
+
+/**
+ * 兼容历史重复转录：批量读取指定块 ID 的祖先链（父/祖父/…，不含自身）。
+ * 只读 blocks 表；SQL 内仅嵌入严格校验的思源 ID。任何异常降级为空映射，绝不阻断洞察展示。
+ */
+export async function loadBlockAncestorIndex(blockIds: readonly string[]): Promise<Record<string, string[]>> {
+    const ids = [...new Set(blockIds)].filter((id) => typeof id === "string" && BLOCK_ID_REGEX.test(id)).slice(0, 80);
+    const result: Record<string, string[]> = {};
+    if (ids.length === 0) return result;
+    try {
+        // 逐层向上读取 parent_id（只发 SELECT；最多 24 层防止异常数据成环）。
+        const owners = new Map<string, Set<string>>();
+        for (const id of ids) owners.set(id, new Set([id]));
+        for (let depth = 0; depth < 24 && owners.size > 0; depth++) {
+            const frontier = [...owners.keys()];
+            const rows = await querySql<unknown>(
+                `SELECT id, parent_id FROM blocks WHERE id IN (${frontier.map((id) => `'${id}'`).join(",")})`,
+            );
+            const nextOwners = new Map<string, Set<string>>();
+            for (const raw of rows) {
+                const row = assertKernelRecord("/api/query/sql", raw);
+                if (typeof row.id !== "string" || typeof row.parent_id !== "string") continue;
+                const origins = owners.get(row.id);
+                if (!origins || !origins.size) continue;
+                const parent = row.parent_id;
+                if (!BLOCK_ID_REGEX.test(parent) || parent === row.id) continue;
+                for (const origin of origins) {
+                    if (parent === origin) continue;
+                    const chain = result[origin] ?? (result[origin] = []);
+                    if (chain.includes(parent)) continue;
+                    chain.push(parent);
+                    let set = nextOwners.get(parent);
+                    if (!set) {
+                        set = new Set<string>();
+                        nextOwners.set(parent, set);
+                    }
+                    set.add(origin);
+                }
+            }
+            owners.clear();
+            for (const [blockId, origins] of nextOwners) owners.set(blockId, origins);
+        }
+    } catch {
+        // 祖先查询失败时保留原始事件，不做有损去重
+    }
+    return result;
 }
 
 export const NOTEBOOK_DOC_PAGE_SIZE = 500;
