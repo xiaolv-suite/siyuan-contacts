@@ -1,6 +1,7 @@
 # 当前开发状态（唯一短摘要）
 
 更新：2026-12-19（v2026.12.28 已发布 GitHub Release；本地候选已升版 2026.12.29 进入发版准备：构建、门禁与快照进行中，未 push、未打 tag）。
+- Release 实际构建（2026-12-19，v2026.12.29 tag CI Linux）：`package.zip` 2508333 B / SHA-256 `4e3eb7afc9f0145d74580f10f66d9880f750a1b9d94e83485a18e052510ae5c9`；`package.zip.sha256` 已按 Release 实际资产回写，发行校验以 GitHub Release 实际资产为准（本地 Windows 快照字节不同，内容等价）。
 
 - 源码版本：`2026.12.29`（发版准备中）。v2026.12.28 已发布 GitHub Release（`package.zip` 2487673 B / SHA-256 `98c94207aa59ce3fe54af8ef652523bb752a04775e11a456c587445eb5ce3024`）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
 - 本版内容：不新增功能；同步共享 lv-kit K-01 通知套件零行为瘦身与 K-02 罗盘 `lv-kit-capture.js` 懒分包（备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单同步登记 `lv-kit-capture.js`；不改用户 Markdown，阶段 1 项按 cut line 顺延。
