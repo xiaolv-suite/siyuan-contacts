@@ -61,7 +61,9 @@ test("UI Batch 1 P1：首页清理（排除本人可关闭持久化/日期融入
     assert.equal(normalizeViewPreferences({ selfExcludedNoticeDismissed: "yes" }).selfExcludedNoticeDismissed, false);
 
     assert.match(notice, /autoHide\s*=\s*true/);
-    assert.match(dash, /autoHide=\{false\}[\s\S]*dashSelfExcluded[\s\S]*onDismiss=\{/);
+    assert.match(dash, /lvct-dash__insights-scope[\s\S]{0,80}\{insightsScopeText\}/);
+    assert.match(dash, /dashInsightsScopeSelf[\s\S]*不含本人/);
+    assert.ok(!dash.includes('message={text("dashSelfExcluded"'), "旧首屏常驻说明条已收入统计标题旁（2026-12-19 首页 UI）");
     assert.match(wb, /let homeDateTick = \$state/);
     assert.match(wb, /lvTicker\.onDateCross\(/);
     assert.match(wb, /visibilitychange/);

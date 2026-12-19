@@ -464,7 +464,7 @@ test("任务二：移动端 2×2 四高频快捷卡结构、44px 触控底线与
     const dash = readFileSync(path.join(ROOT, "src", "components", "dashboard", "DashboardView.svelte"), "utf8");
     assert.match(dash, /lvct-dash__mobile-quick-grid/);
     assert.match(dash, /快速记互动/);
-    assert.match(dash, /待问候 \/ 待跟进/);
+    assert.match(dash, /待联系/);
     assert.match(dash, /会前卡/);
     assert.match(dash, /全局搜索/);
     assert.match(dash, /MobileQuickRecordModal/);

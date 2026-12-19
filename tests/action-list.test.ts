@@ -33,7 +33,7 @@ test("行动清单：多原因只出一张卡并按紧急度取桶、原因按�
     assert.equal(cards[0].bucket, "overdue");
     assert.deepEqual(cards[0].reasons.map((reason) => reason.kind), ["followup", "birthday", "stale"]);
     assert.equal(cards[0].earliestDate, "2026-09-20");
-    assert.equal(cards[0].reasons[2].label, "60 天未联系（阈值 30 天）");
+    assert.equal(cards[0].reasons[2].label, "60 天没联系 · 一般 30 天联系一次");
 });
 
 test("行动清单：逾期 > 今天 > 本周 > 持续关注 的稳定排序，仅持续关注者无日期排最后", () => {

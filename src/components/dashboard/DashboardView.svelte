@@ -7,10 +7,7 @@
         UserX,
         Sparkles,
         Flame,
-        Leaf,
-        Wind,
         Snowflake,
-        Circle,
         TrendingUp,
         MapPin,
         Calendar,
@@ -26,6 +23,7 @@
         Activity,
         Gift,
         Search,
+        Plus,
     } from "@lucide/svelte";
     import { queryBlocksIal } from "../../api/sql-coalescer";
     import { attachPopover } from "../../libs/popover";
@@ -69,6 +67,7 @@ import { filterPeopleByRegion } from "../../domain/region";
 import { toLocalDateKey } from "../../domain/interactions";
 import { formatMemoryIcebreakerText, type OnThisDayMemory } from "../../domain/date-review.ts";
 import { copyPlainText } from "../../shared/clipboard.ts";
+import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
     let {
         facade,
@@ -186,6 +185,10 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let coolingRadarOpen = $state(false);
     let anniversariesHubOpen = $state(false);
     let occasionsHubOpen = $state(false);
+    /** 首页「最近活动」与统计区：默认展开（2026-12-19 孙堃裁定 A：4 批注 + 2 小改动） */
+    let statsExpanded = $state(true);
+    let occasions = $state<OccasionEntity[]>([]);
+    let occasionsError = $state("");
     let mobileQuickRecordOpen = $state(false);
     let mobileSearchOpen = $state(false);
     let preMeetingDossierCount = $state<number | null>(null);
@@ -822,12 +825,26 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         refreshing = true;
         errorText = "";
         try {
+            const occasionsPromise: Promise<{ ok: true; list: OccasionEntity[] } | { ok: false; error: string } | null> = facade.listOccasions
+                ? facade.listOccasions()
+                    .then((list) => ({ ok: true as const, list: list ?? [] }))
+                    .catch((err) => ({ ok: false as const, error: requestErrorMessage(err) }))
+                : Promise.resolve(null);
             const result = await facade.loadDashboard({
                 birthdayWindowDays: preferences?.birthdayWindowDays,
                 staleThresholdDays: preferences?.staleThresholdDays,
                 reminderGraceDays: preferences?.reminderGraceDays,
             });
+            const occasionsResult = await occasionsPromise;
             if (alive && version === refreshVersion) {
+                if (occasionsResult) {
+                    if (occasionsResult.ok) {
+                        occasions = [...occasionsResult.list].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+                        occasionsError = "";
+                    } else {
+                        occasionsError = occasionsResult.error;
+                    }
+                }
                 data = result;
                 if (result) {
                     const candidateDocs = [
@@ -1061,6 +1078,97 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         if (!months || months.length === 0) return 0;
         return months[months.length - 1]?.count ?? 0;
     });
+    /** F8：手机快捷卡用「待联系」口径，不再拿待办数冒充待联系人数 */
+    const reachCount = $derived(data?.staleTotal ?? 0);
+
+    /** F1：右栏「最近活动」只取最近 3 场（按日期倒序，已在加载时排序） */
+    const recentOccasions = $derived(occasions.slice(0, 3));
+    function occasionDay(date: string | undefined): string {
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date ?? ""));
+        return match ? match[3] : "--";
+    }
+    function occasionMonth(date: string | undefined): string {
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date ?? ""));
+        return match ? `${Number(match[2])}月` : "";
+    }
+    function occasionMeta(occasion: OccasionEntity): string {
+        const names = (occasion.attendees ?? []).slice(0, 3).map((item) => item.name).filter(Boolean);
+        const total = (occasion.attendees ?? []).length;
+        const peopleText = names.length > 0
+            ? (total > names.length ? `${names.join("、")} 等 ${total} 人` : names.join("、"))
+            : "";
+        return [occasion.place, peopleText].filter(Boolean).join(" · ");
+    }
+    function openNewOccasion(): void {
+        occasionsHubOpen = false;
+        if (onCreateOccasion) onCreateOccasion();
+        else onOpenPeople();
+    }
+
+    /** F3：近半年互动折线图几何（纯展示 SVG，月份按钮另起一行保证字号/触达 ≥12px） */
+    const trendMonths = $derived(data?.monthlyTrend?.months ?? []);
+    const trendSummary = $derived.by(() => {
+        const months = trendMonths;
+        return {
+            current: months.length ? months[months.length - 1].count : 0,
+            max: data?.monthlyTrend?.maxCount ?? 0,
+            active: months.filter((m) => m.count > 0).length,
+        };
+    });
+    const trendChart = $derived.by(() => {
+        const months = trendMonths;
+        const max = Math.max(1, data?.monthlyTrend?.maxCount ?? 0);
+        const width = 300;
+        const height = 118;
+        const left = 28;
+        const right = 10;
+        const topT = 16;
+        const bottomT = 10;
+        const plotW = width - left - right;
+        const plotH = height - topT - bottomT;
+        const n = months.length;
+        const points = months.map((m, i) => {
+            const x = left + (n <= 1 ? plotW / 2 : (plotW * i) / (n - 1));
+            const y = topT + plotH * (1 - Math.min(1, m.count / max));
+            return {
+                x: Math.round(x * 10) / 10,
+                y: Math.round(y * 10) / 10,
+                count: m.count,
+                label: m.label,
+                monthKey: m.monthKey,
+                personDocIds: m.personDocIds,
+            };
+        });
+        const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
+        const baseY = topT + plotH;
+        const areaPath = points.length > 0
+            ? `${linePath} L${points[points.length - 1].x} ${baseY} L${points[0].x} ${baseY} Z`
+            : "";
+        const ticks = [max, Math.round(max / 2), 0].map((value, i) => ({
+            value,
+            y: Math.round((topT + (plotH * i) / 2) * 10) / 10,
+        }));
+        return { width, height, left, right, top: topT, bottom: bottomT, plotW, plotH, baseY, points, linePath, areaPath, ticks, max };
+    });
+
+    /** F10：统计范围口径写进统计标题旁，不再常驻首屏说明条 */
+    const insightsScopeText = $derived.by(() => {
+        if (!data) return "";
+        return data.excludedSelfDocId
+            ? text("dashInsightsScopeSelf", "统计范围：全部 {n} 位联系人（不含本人）", { n: data.people })
+            : text("dashInsightsScope", "统计范围：全部 {n} 位联系人", { n: data.people });
+    });
+    /** 原「工作空间 / 小驴打卡联动」卡片移到设置页；统计区底部只留一行同步状态与总表入口 */
+    const bridgeFootnote = $derived.by(() => {
+        if (bridge.state === "ready") {
+            return facade.viewPreferences?.syncOccasionsToCheckin
+                ? text("dashBridgeFootReadyOn", "生日与纪念日已同步到小驴打卡 · 已开启")
+                : text("dashBridgeFootReadyOff", "生日与纪念日同步到小驴打卡 · 未开启");
+        }
+        if (bridge.state === "pending") return text("dashBridgeFootPending", "检测到旧版小驴打卡，请升级后同步");
+        if (bridge.state === "failed") return text("dashBridgeFootFailed", "小驴打卡联动探测异常");
+        return text("dashBridgeFootMissing", "未检测到小驴打卡，安装后可同步生日与纪念日");
+    });
 
     function openMobileFollowUpList(): void {
         actionFilter = followUpActionCount > 0 ? "followup" : "all";
@@ -1074,7 +1182,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             .map((card) => card.person.itemId);
         void onOpenPeople({
             itemIds: pendingIds,
-            label: "待问候 / 待跟进",
+            label: "待联系",
             sort: "recent",
         });
     }
@@ -1182,7 +1290,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     let onboardingHiddenThisSession = $state(false);
     let onboardingSaving = $state(false);
     let onboardingError = $state("");
-    let selfExcludedHidden = $state(false);
 
     async function dismissOnboarding(): Promise<void> {
         if (onboardingSaving) return;
@@ -1230,8 +1337,6 @@ import { copyPlainText } from "../../shared/clipboard.ts";
     {/if}
     {#if data?.ordinaryScopeUnknown}
         <StatusNotice error message={text("dashSelfUnknown", "本人身份尚未核实，普通联系人统计与提醒暂停。请在设置中核实身份后重新加载。")} />
-    {:else if data?.excludedSelfDocId && !isMobileScreen && !preferences.selfExcludedNoticeDismissed && !selfExcludedHidden}
-        <StatusNotice {i18n} autoHide={false} message={text("dashSelfExcluded", "统计、生日和待联系提醒已排除本人；本人档案及跟进记录仍保留在联系人详情。")} onDismiss={() => { selfExcludedHidden = true; void onPreferencesChange?.({ ...preferences, selfExcludedNoticeDismissed: true }).catch(() => {}); }} />
     {/if}
     {#if !data && !errorText}
         <div class="lvct-dash__skeleton" aria-busy="true" aria-label={text("dashSkeletonLabel", "仪表盘加载中")}>
@@ -1335,8 +1440,8 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     <Bell size={16} strokeWidth={1.6} />
                 </span>
                 <span class="lvct-dash__mobile-quick-body">
-                    <b>{text("dashQuickCardFollowUp", "待问候 / 待跟进")}</b>
-                    <small>{pendingTodoCount > 0 ? `${pendingTodoCount} 项待办` : "今日已清空"}</small>
+                    <b>{reachCount > 0 ? text("dashQuickCardReach", "待联系 {n} 人", { n: reachCount }) : text("dashQuickCardReachZero", "今天都联系过了")}</b>
+                    <small>{data.neverContacted > 0 ? text("dashQuickCardReachFt", "含 {n} 位从未互动", { n: data.neverContacted }) : text("dashQuickCardReachClear", "没有久未联系的人")}</small>
                 </span>
             </button>
 
@@ -1402,10 +1507,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                 title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "请先在设置中核实本人身份") : undefined}>
                 <span class="lvct-dash__stat-label">
                     <UserX size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatNever", "待唤醒联络")}</span>
+                    <span>{text("dashStatNever", "该联系")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : data.staleTotal}</b>
-                {#if data.neverContacted > 0}<span class="lvct-dash__stat-ft">{text("dashStatNeverFt", "含从未互动 {n} 人", { n: data.neverContacted })}</span>{/if}
             </button>
         </div>
         {/if}
@@ -1416,7 +1520,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             <div class="lvct-dash__actions-head">
                 <div class="lvct-dash__actions-title">
                     <h3>{text("dashActionsTitle", "今日行动清单")}</h3>
-                    <p>{text("dashActionsSub", "单一待办队列，每条直接说明「为什么需要联系」并支持一键闭环")}</p>
+                    <p>{text("dashActionsSub", "按优先顺序排好，点一下就能记一笔或改天再联系")}</p>
                 </div>
                 <div class="lvct-dash__actions-tools">
                     {#if weekGlanceDays.length > 0}
@@ -1441,8 +1545,8 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                         </button>
                     {/if}
                     <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
-                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索与大盘 ▾")}</summary>
-                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="探索与统计大盘">
+                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索更多 ▾")}</summary>
+                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="更多工具">
                             {#if facade.loadAllPreMeetingDossiers}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"
@@ -1504,9 +1608,9 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__occasions-btn"
                                     onclick={() => { moreToolsOpen = false; occasionsHubOpen = true; }}
-                                    title={text("dashOccasionsHubTitle", "全库群体活动与聚会大事记大盘，查看参会人脉并一键下钻")}
+                                    title={text("dashOccasionsHubTitle", "查看全部活动记录（聚餐、拜访、会议等）")}
                                 >
-                                    <Calendar size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashOccasionsHub", "群体活动")}
+                                    <Calendar size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashOccasionsHub", "活动记录")}
                                 </button>
                             {/if}
                         </div>
@@ -1815,8 +1919,8 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         </div>
         </div><!-- /.lvct-dash__workspace-main -->
 
-        <!-- 右侧静谧栏（35%）：常驻「快速记一笔」 + 「历史上的今天」 -->
-        <aside class="lvct-dash__workspace-rail" aria-label="快速记录与往昔记忆">
+        <!-- 右侧静谧栏：常驻「快速记一笔」 + 「最近活动」 + 「历史上的今天」；手机端保留紧凑活动卡 -->
+        <aside class="lvct-dash__workspace-rail" aria-label="快速记录、最近活动与往昔记忆">
             {#if !isMobileScreen}
                 <div class="lvct-home__card lvct-dash__rail-quick">
                     <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
@@ -1853,6 +1957,43 @@ import { copyPlainText } from "../../shared/clipboard.ts";
                     {#if railNotice}<div class="ft__smaller lvct-text-success" role="status">{railNotice}</div>{/if}
                 </div>
             {/if}
+
+            <!-- 批注 1：右栏「快速记一笔」下方补「最近活动」（手机端在行动清单后保留紧凑版） -->
+            <section class="lvct-home__card lvct-dash__rail-activities" aria-label={text("dashRecentActivitiesAria", "最近活动")} data-testid="dash-recent-activities">
+                <div class="lvct-dash__rail-act-head">
+                    <h3><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecentActivitiesTitle", "最近活动")}</h3>
+                    {#if occasions.length > 0}
+                        <button type="button" class="lvct-dash__link-btn" onclick={() => (occasionsHubOpen = true)}>
+                            {text("dashRecentActivitiesAll", "全部 {n} 场 ›", { n: occasions.length })}
+                        </button>
+                    {/if}
+                </div>
+                {#if occasionsError}
+                    <p class="lvct-dash__act-note lvct-text-danger" role="status">{text("dashRecentActivitiesLoadFailed", "活动记录暂时读取失败，可稍后重试")}</p>
+                {:else if recentOccasions.length === 0}
+                    <p class="lvct-dash__act-empty">
+                        {text("dashRecentActivitiesEmpty", "还没有活动记录。聚餐、拜访、会议等多人活动可以记在这里，顺便看到同行的人。")}
+                    </p>
+                {:else}
+                    <ul class="lvct-dash__act-list">
+                        {#each recentOccasions as occ (occ.id)}
+                            <li class="lvct-dash__act-item">
+                                <span class="lvct-dash__act-date" aria-hidden="true">
+                                    <b>{occasionDay(occ.date)}</b>
+                                    <small>{occasionMonth(occ.date)}</small>
+                                </span>
+                                <span class="lvct-dash__act-body">
+                                    <b>{occ.title}</b>
+                                    {#if occasionMeta(occ)}<span class="lvct-dash__act-meta">{occasionMeta(occ)}</span>{/if}
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+                <button type="button" class="b3-button b3-button--outline lvct-dash__act-new" onclick={openNewOccasion}>
+                    <Plus size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecordNewOccasion", "记录新活动")}
+                </button>
+            </section>
 
             {#if data.onThisDayMemories && data.onThisDayMemories.length > 0}
                 <div class="lvct-home__card lvct-dash__on-this-day" role="region" aria-label="历史上的今天时光胶囊">
@@ -1921,163 +2062,225 @@ import { copyPlainText } from "../../shared/clipboard.ts";
         </aside>
         </div><!-- /.lvct-dash__workspace-split -->
 
-        <!-- D-0040 R4：低频统计走势与工作空间统一折叠收纳，首屏只留今日行动与直接提醒来源 -->
-        <details class="lvct-dash__lowfreq">
-            <summary>{text("dashLowFreqTitle", "统计走势与工作空间")}</summary>
-            {#if data.heatDistribution && data.heatDistribution.total > 0}
-                <div class="lvct-dash__charts-grid" style="margin-bottom: var(--lvct-sp-3);">
-                    <div class="lvct-home__card lvct-dash__chart-card">
-                        <div class="lvct-dash__chart-header">
-                            <div class="lvct-dash__chart-title-wrap">
-                                <span class="lvct-dash__chart-icon" aria-hidden="true"><Activity size={14} strokeWidth={1.6} /></span>
-                                <span class="lvct-dash__chart-title">人脉温度分布</span>
-                                <span class="lvct-text-muted font-size-11">（{data.heatDistribution.total} 人）</span>
+        <!-- 批注 2/3 + 小改动：人脉统计默认展开（手机保留紧凑版）；按小驴打卡「回顾 → 分析」重排；工作空间/打卡联动卡移进设置 -->
+        <section class="lvct-dash__insights" aria-labelledby="lvct-dash-insights-title" data-testid="dash-insights">
+            <header class="lvct-dash__insights-head">
+                <div class="lvct-dash__insights-title-wrap">
+                    <h3 id="lvct-dash-insights-title" class="lvct-dash__insights-title">
+                        <Activity size={15} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                        {text("dashInsightsTitle", "人脉统计")}
+                    </h3>
+                    {#if insightsScopeText}
+                        <span class="lvct-dash__insights-scope">{insightsScopeText}</span>
+                    {/if}
+                </div>
+                <button
+                    type="button"
+                    class="lvct-dash__insights-toggle"
+                    aria-expanded={statsExpanded}
+                    aria-controls="lvct-dash-insights-body"
+                    onclick={() => (statsExpanded = !statsExpanded)}
+                >
+                    {statsExpanded ? text("dashInsightsCollapse", "收起") : text("dashInsightsExpand", "展开")}
+                    <span aria-hidden="true">{statsExpanded ? "▴" : "▾"}</span>
+                </button>
+            </header>
+            {#if statsExpanded}
+            <div id="lvct-dash-insights-body" class="lvct-dash__insights-body">
+                {#if (data.heatDistribution && data.heatDistribution.total > 0) || (data.monthlyTrend && data.monthlyTrend.totalCount > 0) || (data.topRegions && data.topRegions.length > 0)}
+                <div class="lvct-dash__insight-grid">
+                    {#if data.heatDistribution && data.heatDistribution.total > 0}
+                        <section class="lvct-dash__insight-card" aria-labelledby="lvct-dash-temp-title">
+                            <div class="lvct-dash__insight-card-head">
+                                <h4 id="lvct-dash-temp-title" class="lvct-dash__insight-card-title">
+                                    <Flame size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                                    {text("dashTempTitle", "联系温度")}
+                                </h4>
+                                <span class="lvct-dash__insight-muted">{text("dashTempTotal", "共 {n} 人", { n: data.heatDistribution.total })}</span>
                             </div>
-                        </div>
-                        <div class="lvct-heat-bar" role="progressbar" aria-label="人脉健康温度分布">
-                            {#if data.heatDistribution.hot.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={`温热（近期常联系）：${data.heatDistribution.hot.count} 人`} onclick={() => openHeatPeople("hot", "温热")}></button>
-                            {/if}
-                            {#if data.heatDistribution.warm.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={`常温（状态良好）：${data.heatDistribution.warm.count} 人`} onclick={() => openHeatPeople("warm", "常温")}></button>
-                            {/if}
-                            {#if data.heatDistribution.cool.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={`微凉（轻度逾期）：${data.heatDistribution.cool.count} 人`} onclick={() => openHeatPeople("cool", "微凉")}></button>
-                            {/if}
-                            {#if data.heatDistribution.cold.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={`渐冻（深度疏远）：${data.heatDistribution.cold.count} 人`} onclick={() => openHeatPeople("cold", "渐冻")}></button>
-                            {/if}
-                            {#if data.heatDistribution.unknown.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={`未互动：${data.heatDistribution.unknown.count} 人`} onclick={() => openHeatPeople("unknown", "未互动")}></button>
-                            {/if}
-                            {#if data.heatDistribution.paused.count > 0}
-                                <button type="button" class="lvct-heat-bar__segment lvct-heat-bar__segment--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={`已暂停提醒：${data.heatDistribution.paused.count} 人`} onclick={() => openHeatPeople("paused", "已暂停")}></button>
-                            {/if}
-                        </div>
-                        <div class="lvct-heat-chips">
-                            <button type="button" class="b3-chip lvct-chip--hot font-size-11" class:lvct-chip--empty={data.heatDistribution.hot.count === 0} disabled={data.heatDistribution.hot.count === 0} onclick={() => openHeatPeople("hot", "温热")}>
-                                <Flame size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 温热 {data.heatDistribution.hot.count}
-                            </button>
-                            <button type="button" class="b3-chip lvct-chip--warm font-size-11" class:lvct-chip--empty={data.heatDistribution.warm.count === 0} disabled={data.heatDistribution.warm.count === 0} onclick={() => openHeatPeople("warm", "常温")}>
-                                <Leaf size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 常温 {data.heatDistribution.warm.count}
-                            </button>
-                            <button type="button" class="b3-chip lvct-chip--cool font-size-11" class:lvct-chip--empty={data.heatDistribution.cool.count === 0} disabled={data.heatDistribution.cool.count === 0} onclick={() => openHeatPeople("cool", "微凉")}>
-                                <Wind size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 微凉 {data.heatDistribution.cool.count}
-                            </button>
-                            <button type="button" class="b3-chip lvct-chip--cold font-size-11" class:lvct-chip--empty={data.heatDistribution.cold.count === 0} disabled={data.heatDistribution.cold.count === 0} onclick={() => openHeatPeople("cold", "渐冻")}>
-                                <Snowflake size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 渐冻 {data.heatDistribution.cold.count}
-                            </button>
-                            {#if data.heatDistribution.unknown.count > 0}
-                                <button type="button" class="b3-chip font-size-11" onclick={() => openHeatPeople("unknown", "未互动")}>
-                                    <Circle size={10} strokeWidth={1.6} class="lvct-icon-inline" /> 未互动 {data.heatDistribution.unknown.count}
-                                </button>
-                            {/if}
-                        </div>
-                    </div>
+                            <div class="lvct-dash__temp-bar" role="img" aria-label={text("dashTempBarAria", "联系温度分布条")}>
+                                {#if data.heatDistribution.hot.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={`温热（近期常联系）：${data.heatDistribution.hot.count} 人`}></span>
+                                {/if}
+                                {#if data.heatDistribution.warm.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={`常温（状态良好）：${data.heatDistribution.warm.count} 人`}></span>
+                                {/if}
+                                {#if data.heatDistribution.cool.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={`微凉（轻度疏远）：${data.heatDistribution.cool.count} 人`}></span>
+                                {/if}
+                                {#if data.heatDistribution.cold.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={`渐冻（深度疏远）：${data.heatDistribution.cold.count} 人`}></span>
+                                {/if}
+                                {#if data.heatDistribution.unknown.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={`未互动：${data.heatDistribution.unknown.count} 人`}></span>
+                                {/if}
+                                {#if data.heatDistribution.paused.count > 0}
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={`已暂停提醒：${data.heatDistribution.paused.count} 人`}></span>
+                                {/if}
+                            </div>
+                            <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--2">
+                                {#if data.heatDistribution.hot.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("hot", "温热")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--hot" aria-hidden="true"></i>温热</span>
+                                        <b>{data.heatDistribution.hot.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                                {#if data.heatDistribution.warm.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("warm", "常温")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--warm" aria-hidden="true"></i>常温</span>
+                                        <b>{data.heatDistribution.warm.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                                {#if data.heatDistribution.cool.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cool", "微凉")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cool" aria-hidden="true"></i>微凉</span>
+                                        <b>{data.heatDistribution.cool.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                                {#if data.heatDistribution.cold.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cold", "渐冻")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cold" aria-hidden="true"></i>渐冻</span>
+                                        <b>{data.heatDistribution.cold.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                                {#if data.heatDistribution.unknown.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("unknown", "未互动")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--unknown" aria-hidden="true"></i>未互动</span>
+                                        <b>{data.heatDistribution.unknown.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                                {#if data.heatDistribution.paused.count > 0}
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("paused", "已暂停")}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--paused" aria-hidden="true"></i>已暂停</span>
+                                        <b>{data.heatDistribution.paused.count}<small>人</small></b>
+                                    </button>
+                                {/if}
+                            </div>
+                            <p class="lvct-dash__insight-note">{text("dashTempNote", "点分类可以查看对应联系人")}</p>
+                        </section>
+                    {/if}
 
                     {#if data.monthlyTrend && data.monthlyTrend.totalCount > 0}
-                        <div class="lvct-home__card lvct-dash__chart-card">
-                            <div class="lvct-dash__chart-header">
-                                <div class="lvct-dash__chart-title-wrap">
-                                    <span class="lvct-dash__chart-icon" style="display: inline-flex; align-items: center;"><TrendingUp size={14} strokeWidth={1.6} style="color: #0284c7;" /></span>
-                                    <span class="lvct-dash__chart-title">近期互动走势</span>
-                                    <span class="lvct-text-muted font-size-11">（共 {data.monthlyTrend.totalCount} 次）</span>
+                        <section class="lvct-dash__insight-card" aria-labelledby="lvct-dash-trend-title">
+                            <div class="lvct-dash__insight-card-head">
+                                <h4 id="lvct-dash-trend-title" class="lvct-dash__insight-card-title">
+                                    <TrendingUp size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                                    {text("dashTrendTitle", "近半年互动")}
+                                </h4>
+                                <span class="lvct-dash__insight-muted">{text("dashTrendTotal", "共 {n} 次", { n: data.monthlyTrend.totalCount })}</span>
+                            </div>
+                            <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--3">
+                                <div class="lvct-dash__insight-tile">
+                                    <span>{text("dashTrendThisMonth", "本月")}</span>
+                                    <b>{trendSummary.current}<small>次</small></b>
+                                </div>
+                                <div class="lvct-dash__insight-tile">
+                                    <span>{text("dashTrendMax", "最多")}</span>
+                                    <b>{trendSummary.max}<small>次</small></b>
+                                </div>
+                                <div class="lvct-dash__insight-tile">
+                                    <span>{text("dashTrendActiveMonths", "活跃月")}</span>
+                                    <b>{trendSummary.active}<small>个月</small></b>
                                 </div>
                             </div>
-                            <div class="lvct-trend-bars">
-                                {#each data.monthlyTrend.months as m}
-                                    {@const heightPercent = data.monthlyTrend.maxCount > 0 ? Math.max(16, Math.round((m.count / data.monthlyTrend.maxCount) * 100)) : 16}
-                                    <button type="button" class="lvct-trend-bar__col" class:lvct-trend-bar__col--active={m.count > 0} title={`${m.monthKey}：${m.count} 次互动（${m.personDocIds.length} 位联系人）`} onclick={() => openMonthTrendPeople(m.label, m.personDocIds)}>
-                                        <div class="lvct-trend-bar__track">
-                                            <div class="lvct-trend-bar__fill" style={`height: ${heightPercent}%`}>
-                                                {#if m.count > 0}<span class="lvct-trend-bar__val">{m.count}</span>{/if}
-                                            </div>
-                                        </div>
-                                        <span class="lvct-trend-bar__label">{m.label}</span>
-                                    </button>
-                                {/each}
+                            <div class="lvct-dash__trend-chart">
+                                <svg viewBox={`0 0 ${trendChart.width} ${trendChart.height}`} role="img" aria-label={text("dashTrendChartAria", "近半年每月互动次数折线图")}>
+                                    {#each trendChart.ticks as tick}
+                                        <line class="lvct-dash__trend-grid" x1={trendChart.left} y1={tick.y} x2={trendChart.width - trendChart.right} y2={tick.y} />
+                                        <text class="lvct-dash__trend-axis" x={trendChart.left - 5} y={tick.y + 4} text-anchor="end">{tick.value}</text>
+                                    {/each}
+                                    {#if trendChart.areaPath}
+                                        <path class="lvct-dash__trend-area" d={trendChart.areaPath} />
+                                    {/if}
+                                    {#if trendChart.linePath}
+                                        <path class="lvct-dash__trend-line" d={trendChart.linePath} />
+                                    {/if}
+                                    {#each trendChart.points as p (p.monthKey)}
+                                        {#if p.count > 0}
+                                            <circle class="lvct-dash__trend-dot" cx={p.x} cy={p.y} r="3" />
+                                            <text class="lvct-dash__trend-val" x={p.x} y={Math.max(11, p.y - 7)} text-anchor="middle">{p.count}</text>
+                                        {/if}
+                                    {/each}
+                                </svg>
+                                <div class="lvct-dash__trend-months" role="group" aria-label={text("dashTrendMonthsAria", "近半年各月互动次数，点击查看当月联系人")}>
+                                    {#each trendMonths as m (m.monthKey)}
+                                        <button
+                                            type="button"
+                                            class="lvct-dash__trend-month"
+                                            title={`${m.monthKey}：${m.count} 次互动（${m.personDocIds.length} 位联系人）`}
+                                            onclick={() => openMonthTrendPeople(m.label, m.personDocIds)}
+                                        >{m.label}</button>
+                                    {/each}
+                                </div>
                             </div>
-                        </div>
+                        </section>
                     {/if}
 
                     {#if data.topRegions && data.topRegions.length > 0}
-                        <div class="lvct-home__card lvct-dash__chart-card">
-                            <div class="lvct-dash__chart-header">
-                                <div class="lvct-dash__chart-title-wrap">
-                                    <span class="lvct-dash__chart-icon" style="display: inline-flex; align-items: center;"><MapPin size={14} strokeWidth={1.6} style="color: var(--lv-brand, #ea580c);" /></span>
-                                    <span class="lvct-dash__chart-title">城市与行程</span>
-                                </div>
-                                <button type="button" class="b3-button b3-button--text b3-button--small" style="padding: 0 4px; font-size: 11px;" onclick={() => (regionExplorerOpen = true)}>行程助手 &gt;</button>
+                        <section class="lvct-dash__insight-card" aria-labelledby="lvct-dash-city-title">
+                            <div class="lvct-dash__insight-card-head">
+                                <h4 id="lvct-dash-city-title" class="lvct-dash__insight-card-title">
+                                    <MapPin size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                                    {text("dashCityTitle", "城市分布")}
+                                </h4>
+                                <button type="button" class="lvct-dash__link-btn" onclick={() => (regionExplorerOpen = true)}>{text("dashCityOpenMap", "查看地图 ›")}</button>
                             </div>
-                            <div class="lvct-region-chips">
+                            <div class="lvct-dash__city-chips">
                                 {#each data.topRegions.slice(0, 4) as reg}
                                     {@const isUnknown = reg.city === "未知"}
-                                    <button type="button" class="b3-chip font-size-11" class:b3-chip--dashed={isUnknown} onclick={() => openRegionPeople(isUnknown ? "未填写" : reg.city, reg.people.map((p) => p.itemId))}>
-                                        {isUnknown ? `待录地址 (${reg.count})` : `${reg.city} (${reg.count})`}
+                                    <button
+                                        type="button"
+                                        class="lvct-dash__city-chip"
+                                        class:lvct-dash__city-chip--unknown={isUnknown}
+                                        onclick={() => openRegionPeople(isUnknown ? "未填写" : reg.city, reg.people.map((p) => p.itemId))}
+                                    >
+                                        {isUnknown ? text("dashCityUnknown", "还没填地址") : reg.city} <b>{reg.count}</b>
                                     </button>
                                 {/each}
                             </div>
-                        </div>
+                            <p class="lvct-dash__insight-note">{text("dashCityNote", "按联系人填写的常住城市统计，共 {n} 位联系人。", { n: data.people })}</p>
+                        </section>
                     {/if}
                 </div>
-            {/if}
-
-            {#if data.activityHeatmap && data.activityHeatmap.totalEvents > 0}
-                <div class="lvct-home__card lvct-dash__heatmap-card" style="margin-bottom: var(--lvct-sp-3);">
-                    <div class="lvct-dash__chart-header" style="margin-bottom: 8px;">
-                        <div class="lvct-dash__chart-title-wrap">
-                            <span class="lvct-dash__chart-icon" aria-hidden="true"><Calendar size={14} strokeWidth={1.6} /></span>
-                            <span class="lvct-dash__chart-title">{text("dashHeatmapTitle", "年度交往活跃度")}</span>
-                            <span class="lvct-text-muted font-size-11">（52周互动打卡足迹）</span>
-                        </div>
-                    </div>
-                    <ActivityHeatmap
-                        data={data.activityHeatmap}
-                        {i18n}
-                        onSelectDate={async (dateKey) => {
-                            const day = data?.activityHeatmap?.weeks.flat().find((d) => d.dateKey === dateKey);
-                            const docIds = day?.personDocIds ?? [];
-                            if (docIds.length === 0) return;
-                            const matched = docIds.length === 1
-                                ? (data?.allPeople ?? []).find((p) => p.docId === docIds[0])
-                                : undefined;
-                            await onOpenPeople({
-                                memberDocIds: docIds,
-                                label: `${dateKey} 互动联系人`,
-                                ...(matched ? { openDetailPerson: matched, openDetailInitialTab: "activity" as const } : {}),
-                            });
-                        }}
-                    />
-                </div>
-            {/if}
-
-            <div class="lvct-dash__grid">
-            <div class="lvct-home__card">
-                <h3>{text("dashWorkspaceTitle", "工作空间")}</h3>
-                <div class="lvct-home__row"><span class="ft__on-surface">{text("dashNotebookLabel", "笔记本")}</span><b>{facade.settings?.notebookName ?? "—"}</b></div>
-                <div class="lvct-home__actions">
-                    <button class="b3-button b3-button--outline" onclick={() => facade.openHostDoc()}>{text("dashOpenHostDoc", "打开联系人总表")}</button>
-                </div>
-            </div>
-
-            <div class="lvct-home__card">
-                <h3>{text("dashBridgeTitle", "小驴打卡联动")}</h3>
-                {#if bridge.state === "ready"}
-                    <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>已连接（协议 v{bridge.protocol}）</b></div>
-                    <p class="ft__smaller ft__on-surface">
-                        {facade.viewPreferences?.syncOccasionsToCheckin ? "生日/纪念日自动同步已开启；可在纪念日中心「同步与提醒」调整。" : "生日/纪念日自动同步未开启（新装默认）；可在纪念日中心「同步与提醒」开启。"}
-                    </p>
-                {:else if bridge.state === "pending"}
-                    <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>检测到旧版打卡（协议 v{bridge.protocol ?? "?"}）</b></div>
-                {:else if bridge.state === "failed"}
-                    <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>探测异常</b></div>
-                {:else}
-                    <div class="lvct-home__row"><span class="ft__on-surface">{text("dashBridgeStateLabel", "状态")}</span><b>未检测到小驴打卡</b></div>
-                    <p class="ft__smaller ft__on-surface">安装小驴打卡后，生日可同步为打卡事项提醒。</p>
                 {/if}
+
+                {#if data.activityHeatmap && data.activityHeatmap.totalEvents > 0}
+                    <section class="lvct-dash__heatmap-panel" aria-labelledby="lvct-dash-heatmap-title">
+                        <div class="lvct-dash__heatmap-head">
+                            <h4 id="lvct-dash-heatmap-title" class="lvct-dash__insight-card-title">
+                                <Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                                {text("dashHeatmapTitle", "年度交往记录")}
+                            </h4>
+                            <span class="lvct-dash__insight-muted">{data.activityHeatmap.startDate} ~ {data.activityHeatmap.endDate}</span>
+                        </div>
+                        <p class="lvct-dash__heatmap-desc">{text("dashHeatmapDesc", "每个格子代表一天，颜色越深表示当天联系的人越多。")}</p>
+                        <ActivityHeatmap
+                            data={data.activityHeatmap}
+                            {i18n}
+                            onSelectDate={async (dateKey) => {
+                                const day = data?.activityHeatmap?.weeks.flat().find((d) => d.dateKey === dateKey);
+                                const docIds = day?.personDocIds ?? [];
+                                if (docIds.length === 0) return;
+                                const matched = docIds.length === 1
+                                    ? (data?.allPeople ?? []).find((p) => p.docId === docIds[0])
+                                    : undefined;
+                                await onOpenPeople({
+                                    memberDocIds: docIds,
+                                    label: `${dateKey} 互动联系人`,
+                                    ...(matched ? { openDetailPerson: matched, openDetailInitialTab: "activity" as const } : {}),
+                                });
+                            }}
+                        />
+                    </section>
+                {/if}
+
+                <div class="lvct-dash__insights-foot">
+                    <span class="lvct-dash__insights-foot-note">{bridgeFootnote}</span>
+                    <button type="button" class="lvct-dash__link-btn" onclick={() => facade.openHostDoc()}>{text("dashOpenHostDocLink", "打开联系人总表 ›")}</button>
+                </div>
             </div>
-            </div>
-        </details>
+            {/if}
+        </section>
     {/if}
 </div>
 
@@ -2307,7 +2510,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
 {/if}
 
 {#if occasionsHubOpen}
-    <LvctDialog title={text("occasionsHubDialogTitle", "群体活动与场合大事记大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
+    <LvctDialog title={text("occasionsHubDialogTitle", "活动记录")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
         <OccasionsHubDialog
             people={data?.allPeople ?? []}
             onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
@@ -2324,7 +2527,7 @@ import { copyPlainText } from "../../shared/clipboard.ts";
             }}
             onOpenPeople={(filter) => {
                 occasionsHubOpen = false;
-                onOpenPeople({ ...filter, label: filter.label ?? "群体活动参会人" });
+                onOpenPeople({ ...filter, label: filter.label ?? "活动参与人" });
             }}
             onOpenDoc={(docId) => {
                 occasionsHubOpen = false;

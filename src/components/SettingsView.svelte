@@ -48,6 +48,7 @@ import { isLvPluginSharedKeyAllowed } from "../libs/lv-ai-gate";
 import { getWorkspaceWriteBanner } from "../libs/lv-encrypted-notebook";
 import { contactEncryptedNotebooks } from "../services/encrypted-notebook";
 import { isKernel38WriteCompatibilityMode } from "../api/client";
+import { detectCheckinBridge } from "../bridge/checkin";
 import type { ContactsVaultStatus } from "../services/snapshot-vault";
 import type { InteractionDocRebuildPreview } from "../services/interaction-doc-rebuild";
 import { attachDialogRootClass } from "../shared/modal-host";
@@ -84,6 +85,24 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
         reviewRequest?: number;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
+    /** 首页原「工作空间 / 小驴打卡联动」两张卡移入设置：这里常驻展示连接状态与同步说明 */
+    const bridge = detectCheckinBridge();
+    const bridgeStateText = $derived.by(() => {
+        if (bridge.state === "ready") return text("dashBridgeReady", "已连接（协议 v{n}）", { n: bridge.protocol ?? "?" });
+        if (bridge.state === "pending") return text("dashBridgePending", "检测到旧版打卡（协议 v{n}）", { n: bridge.protocol ?? "?" });
+        if (bridge.state === "failed") return text("dashBridgeFailed", "探测异常");
+        return text("dashBridgeMissing", "未检测到小驴打卡");
+    });
+    const bridgeSummary = $derived.by(() => {
+        if (bridge.state === "ready") {
+            return preferences.syncOccasionsToCheckin
+                ? text("settingsBridgeReadyOn", "生日/纪念日自动同步已开启；可在纪念日中心「同步与提醒」调整。")
+                : text("settingsBridgeReadyOff", "生日/纪念日自动同步未开启（新装默认）；可在纪念日中心「同步与提醒」开启。");
+        }
+        if (bridge.state === "pending") return text("settingsBridgePendingDesc", "检测到旧版小驴打卡，升级后可同步生日与纪念日。");
+        if (bridge.state === "failed") return text("settingsBridgeFailedDesc", "联动探测异常，不影响联系人数据；可稍后重试或重启思源。");
+        return text("dashBridgeMissingDesc", "安装小驴打卡后，生日可同步为打卡事项提醒。");
+    });
     /** 迁移服务需要真实插件存储能力；正式以 Plugin 类型收口，缺能力时整块隐藏。 */
     const migrationHost = $derived.by((): Plugin | null => {
         const candidate = facade as unknown as Partial<Plugin>;
@@ -1724,6 +1743,10 @@ const interactionWriteOptions = [
                     <div class="lvct-settings__row">
                         <div><b>联系人总表</b><small>数据库宿主文档</small></div>
                         <button class="b3-button b3-button--text" onclick={() => facade.openHostDoc()}>打开文档</button>
+                    </div>
+                    <div class="lvct-settings__row" data-testid="settings-checkin-bridge">
+                        <div><b>{text("dashBridgeTitle", "小驴打卡联动")}</b><small>{bridgeSummary}</small></div>
+                        <span class="lvct-settings__status">{bridgeStateText}</span>
                     </div>
 
                     <section class="lvct-settings__interaction-write" aria-labelledby="lvct-interaction-write-title">

@@ -90,7 +90,7 @@ export function buildActionCards(
             reasons.push({
                 kind: "stale",
                 bucket: "stale",
-                label: never ? "从未互动" : `${input.lastDaysAgo} 天未联系（阈值 ${input.staleThreshold} 天）`,
+                label: never ? "从未互动" : `${input.lastDaysAgo} 天没联系 · 一般 ${input.staleThreshold} 天联系一次`,
                 ...(never ? { neverContacted: true } : {}),
             });
         }

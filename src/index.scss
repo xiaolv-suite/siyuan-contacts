@@ -470,7 +470,7 @@ body[data-theme-mode="dark"] .lvct-workbench__nav-item--active,
     max-width: none;
     box-sizing: border-box;
     margin: 0;
-    padding: 0 clamp(18px, 2.5vw, 36px) 36px;
+    padding: 0 clamp(16px, 2.5vw, 32px) 36px;
 }
 
 .lvct-tab-root,
@@ -1534,9 +1534,9 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
     opacity: .75;
 }
 
-// F07 今日行动清单
+// F07 今日行动清单：左右分栏两列卡片顶边由 .lvct-dash__workspace-split 统一对齐（F4：去掉额外上边距）
 .lvct-dash__actions {
-    margin-top: var(--lvct-sp-3);
+    margin-top: 0;
 }
 
 // F11 会面简报
@@ -12789,15 +12789,15 @@ button.lvct-people__privacy-reveal:hover {
     }
 
     &__weekday-spacer {
-        width: 18px;
+        width: 24px;
         flex-shrink: 0;
     }
 
     &__months-track {
         display: grid;
-        grid-template-columns: repeat(52, 11px);
+        grid-template-columns: repeat(52, 12px);
         gap: 3px;
-        font-size: 10px;
+        font-size: 12px;
         color: var(--lvct-text-3);
     }
 
@@ -12815,13 +12815,13 @@ button.lvct-people__privacy-reveal:hover {
 
     &__weekdays {
         display: grid;
-        grid-template-rows: repeat(7, 11px);
+        grid-template-rows: repeat(7, 12px);
         gap: 3px;
-        width: 16px;
+        width: 20px;
         flex-shrink: 0;
-        font-size: 10px;
+        font-size: 12px;
         color: var(--lvct-text-3);
-        line-height: 11px;
+        line-height: 12px;
         text-align: right;
     }
 
@@ -12832,13 +12832,13 @@ button.lvct-people__privacy-reveal:hover {
 
     &__col {
         display: grid;
-        grid-template-rows: repeat(7, 11px);
+        grid-template-rows: repeat(7, 12px);
         gap: 3px;
     }
 
     &__cell {
-        width: 11px;
-        height: 11px;
+        width: 12px;
+        height: 12px;
         border-radius: 3px;
         padding: 0;
         margin: 0;
@@ -12906,7 +12906,7 @@ button.lvct-people__privacy-reveal:hover {
         border-radius: var(--lvct-r-sm, 8px);
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
         padding: 6px 10px;
-        font-size: 11.5px;
+        font-size: 12px;
         white-space: nowrap;
         pointer-events: none;
         user-select: none;
@@ -12914,7 +12914,7 @@ button.lvct-people__privacy-reveal:hover {
         z-index: 400;
 
         &-date {
-            font-size: 10.5px;
+            font-size: 12px;
             font-weight: 600;
             color: var(--lvct-text-3);
             margin-bottom: 2px;
@@ -22641,5 +22641,839 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
             min-width: 44px;
             font-size: 12px !important;
         }
+    }
+}
+
+/* ========================================================================= */
+/* 2026-12-19 人脉首页 UI（topic#146：4 批注 + 2 小改动 + F4–F12 对齐清理）   */
+/* 本段位于文件末尾，用于收口历史分层覆盖；仅作用于 .lvct-dash / 工作台页头。  */
+/* ========================================================================= */
+
+/* F6：页头与正文共用同一水平内边距（桌面 clamp(16px, 2.5vw, 32px)；≤760 统一 12px） */
+.lvct-workbench__body {
+    padding-left: clamp(16px, 2.5vw, 32px);
+    padding-right: clamp(16px, 2.5vw, 32px);
+}
+
+@media (max-width: 760.5px) {
+    .lvct-workbench__header,
+    .lvct-workbench__header--settings {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+
+    .lvct-workbench__body {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+}
+
+/* F7：761–960 窄窗页头保持一行：标题（可省略副标题）＋ 搜索框（弹性）＋ 图标按钮 */
+@media (min-width: 761px) and (max-width: 960px) {
+    .lvct-workbench__header,
+    .lvct-workbench__header--settings {
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+
+    .lvct-workbench__header > div:first-child {
+        flex: 1 1 140px;
+        min-width: 0;
+    }
+
+    .lvct-workbench__header p {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .lvct-workbench__header-side-tools {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
+
+    .lvct-workbench__header-actions {
+        width: auto;
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .lvct-workbench__header-actions input {
+        flex: 1 1 110px;
+        width: auto;
+        min-width: 56px;
+    }
+
+    .lvct-workbench__header-actions .lvct-workbench__header-btn-text {
+        display: none;
+    }
+
+    .lvct-workbench__header-actions .b3-button {
+        padding: 0 9px;
+    }
+}
+
+/* F7：统计条说明允许换行不再被 clip 裁切；窄视口（≤1100）改 2×2 避免挤压 */
+.lvct-dash .lvct-dash__stat {
+    overflow: visible;
+}
+
+.lvct-dash .lvct-dash__stat .lvct-dash__stat-ft {
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+    .lvct-dash .lvct-dash__stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .lvct-dash .lvct-dash__stat:nth-child(2n) {
+        border-right: 0;
+    }
+
+    .lvct-dash .lvct-dash__stat:nth-child(-n+2) {
+        border-bottom: 1px solid var(--lvct-border-hairline);
+    }
+}
+
+/* F4/F5 + 孙堃提醒的对齐：行动卡与右栏顶边齐平；卡头、胶囊、列表共用同一内边距线 */
+.lvct-dash .lvct-dash__actions {
+    margin-top: 0;
+
+    > .lvct-dash__actions-head {
+        padding-inline: 20px;
+    }
+
+    > .lvct-dash__groups,
+    > .lvct-dash__list {
+        padding-inline: 20px;
+    }
+
+    > .lvct-dash__groups {
+        padding-top: 6px;
+        padding-bottom: 12px;
+    }
+
+    > .lvct-dash__list {
+        padding-top: 4px;
+        padding-bottom: 12px;
+    }
+
+    .lvct-dash__queue-pills {
+        padding-inline: 20px;
+        margin: 12px 0 10px;
+        min-height: 0;
+    }
+
+    .lvct-dash__queue-pills .b3-chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 28px;
+        height: 28px;
+        padding: 0 12px;
+        font-size: 12px;
+    }
+
+    .lvct-dash__group-head {
+        padding-block: 6px;
+    }
+}
+
+.lvct-dash .lvct-dash__actions-tools .lvct-dash__head-action {
+    font-size: 12px;
+}
+
+/* F11：快速记一笔输入框与「记一笔」按钮同高 40px、顶边对齐 */
+.lvct-dash__rail-input-row {
+    align-items: stretch;
+
+    .b3-text-field,
+    .b3-button {
+        height: 40px;
+        min-height: 40px;
+        margin: 0;
+        box-sizing: border-box;
+    }
+
+    .b3-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+    }
+}
+
+.lvct-dash__rail-types .b3-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+
+/* F1：右栏「最近活动」卡片（手机端在行动清单后保留紧凑版） */
+.lvct-dash__rail-activities {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--lvct-text-1);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+}
+
+.lvct-dash__rail-act-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lvct-dash__link-btn {
+    border: 0;
+    background: transparent;
+    padding: 2px 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--lvct-accent-text, var(--lvct-accent));
+    white-space: nowrap;
+    border-radius: var(--lvct-r-sm, 8px);
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+}
+
+.lvct-dash__act-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.lvct-dash__act-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--lvct-border-hairline);
+    min-width: 0;
+
+    &:first-child {
+        border-top: 0;
+        padding-top: 2px;
+    }
+}
+
+.lvct-dash__act-date {
+    flex: 0 0 auto;
+    width: 40px;
+    min-height: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: var(--lvct-surface-inset);
+    line-height: 1.15;
+
+    b {
+        font-size: 15px;
+        font-weight: 680;
+        color: var(--lvct-text-1);
+        font-variant-numeric: tabular-nums;
+    }
+
+    small {
+        font-size: 12px;
+        color: var(--lvct-text-3);
+    }
+}
+
+.lvct-dash__act-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+
+    b {
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.4;
+        color: var(--lvct-text-1);
+        overflow-wrap: anywhere;
+    }
+}
+
+.lvct-dash__act-meta {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-3);
+    overflow-wrap: anywhere;
+}
+
+.lvct-dash__act-note,
+.lvct-dash__act-empty {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash__act-new {
+    width: 100%;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* F2/F3：人脉统计外层卡 + 灰底指标格 + 紫色折线 + 独立年度记录卡（默认展开） */
+.lvct-dash__insights {
+    background: var(--lvct-bg-surface);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 16px);
+    box-shadow: var(--lvct-shadow-card);
+    padding: 16px 20px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.lvct-dash__insights-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+}
+
+.lvct-dash__insights-title-wrap {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    min-width: 0;
+}
+
+.lvct-dash__insights-title {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--lvct-text-1);
+
+    svg {
+        color: var(--lvct-accent-text, var(--lvct-accent));
+        flex: 0 0 auto;
+    }
+}
+
+.lvct-dash__insights-scope {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash__insights-toggle {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    padding: 4px 2px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--lvct-accent-text, var(--lvct-accent));
+    white-space: nowrap;
+    border-radius: var(--lvct-r-sm, 8px);
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+}
+
+.lvct-dash__insights-body {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.lvct-dash__insight-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 12px;
+    align-items: stretch;
+    min-width: 0;
+}
+
+.lvct-dash__insight-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    background: var(--lvct-bg-surface);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 12px;
+    padding: 13px;
+    box-sizing: border-box;
+}
+
+.lvct-dash__insight-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lvct-dash__insight-card-title {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--lvct-text-1);
+
+    svg {
+        color: var(--lvct-accent-text, var(--lvct-accent));
+        flex: 0 0 auto;
+    }
+}
+
+.lvct-dash__insight-muted {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--lvct-text-3);
+    white-space: nowrap;
+}
+
+.lvct-dash__insight-note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash__insight-tiles {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lvct-dash__insight-tiles--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lvct-dash__insight-tiles--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lvct-dash__insight-tile,
+.lvct-dash__temp-tile {
+    background: var(--lvct-surface-inset);
+    border: 0;
+    border-radius: 10px;
+    padding: 8px 10px;
+    min-width: 0;
+    text-align: left;
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lvct-dash__temp-tile {
+    cursor: pointer;
+    transition: background var(--lvct-dur-fast, 0.15s) var(--lvct-ease, ease);
+
+    &:hover {
+        background: var(--lvct-bg-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+}
+
+.lvct-dash__insight-tile > span,
+.lvct-dash__temp-tile-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--lvct-text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lvct-dash__insight-tile b,
+.lvct-dash__temp-tile b {
+    display: block;
+    font-size: 17px;
+    font-weight: 680;
+    line-height: 1.3;
+    color: var(--lvct-text-1);
+    font-variant-numeric: tabular-nums;
+
+    small {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--lvct-text-3);
+        margin-left: 2px;
+    }
+}
+
+.lvct-dash__temp-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    display: inline-block;
+}
+
+.lvct-dash__temp-dot--hot { background: var(--lv-heat-hot); }
+.lvct-dash__temp-dot--warm { background: var(--lv-heat-warm); }
+.lvct-dash__temp-dot--cool { background: var(--lv-heat-cool); }
+.lvct-dash__temp-dot--cold { background: var(--lv-heat-cold); }
+.lvct-dash__temp-dot--unknown { background: var(--lv-heat-muted); }
+.lvct-dash__temp-dot--paused { background: var(--lv-heat-muted-soft); border: 1px dashed var(--lv-heat-muted); }
+
+.lvct-dash__temp-bar {
+    display: flex;
+    height: 12px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--lvct-surface-inset);
+    gap: 2px;
+}
+
+.lvct-dash__temp-seg {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+}
+
+.lvct-dash__temp-seg--hot { background: var(--lv-heat-hot); }
+.lvct-dash__temp-seg--warm { background: var(--lv-heat-warm); }
+.lvct-dash__temp-seg--cool { background: var(--lv-heat-cool); }
+.lvct-dash__temp-seg--cold { background: var(--lv-heat-cold); }
+.lvct-dash__temp-seg--unknown { background: var(--lv-heat-muted); }
+.lvct-dash__temp-seg--paused { background: var(--lv-heat-muted-soft); border: 1px dashed var(--lv-heat-muted); }
+
+.lvct-dash__trend-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 118px;
+        overflow: visible;
+    }
+}
+
+.lvct-dash__trend-grid {
+    stroke: var(--lvct-border-hairline);
+    stroke-width: 1;
+}
+
+.lvct-dash__trend-axis {
+    fill: var(--lvct-text-3);
+    font-size: 14px;
+    font-family: inherit;
+}
+
+.lvct-dash__trend-val {
+    fill: var(--lvct-text-2);
+    font-size: 14px;
+    font-weight: 650;
+    font-family: inherit;
+}
+
+.lvct-dash__trend-area {
+    fill: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
+}
+
+.lvct-dash__trend-line {
+    fill: none;
+    stroke: var(--lvct-accent);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.lvct-dash__trend-dot {
+    fill: var(--lvct-bg-surface);
+    stroke: var(--lvct-accent);
+    stroke-width: 2;
+}
+
+.lvct-dash__trend-months {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+}
+
+.lvct-dash__trend-month {
+    border: 0;
+    background: transparent;
+    padding: 2px 0;
+    min-height: 24px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--lvct-text-2);
+    cursor: pointer;
+    border-radius: 6px;
+    text-align: center;
+
+    &:hover {
+        color: var(--lvct-text-1);
+        background: var(--lvct-bg-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 1px;
+    }
+}
+
+.lvct-dash__city-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.lvct-dash__city-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--lvct-border-subtle);
+    background: var(--lvct-bg-surface);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--lvct-text-2);
+    cursor: pointer;
+
+    b {
+        font-weight: 680;
+        color: var(--lvct-text-1);
+        font-variant-numeric: tabular-nums;
+    }
+
+    &:hover {
+        background: var(--lvct-bg-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+}
+
+.lvct-dash__city-chip--unknown {
+    border-style: dashed;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash__heatmap-panel {
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: 12px;
+    padding: 13px 14px;
+    background: var(--lvct-bg-surface);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    box-sizing: border-box;
+}
+
+.lvct-dash__heatmap-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.lvct-dash__heatmap-desc {
+    margin: 2px 0 6px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash .lvct-heatmap {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+
+    &:hover {
+        box-shadow: none;
+    }
+}
+
+.lvct-dash .lvct-heatmap__footer .ft__smaller,
+.lvct-dash .lvct-heatmap__legend .ft__smaller {
+    font-size: 12px;
+    color: var(--lvct-text-3);
+}
+
+.lvct-dash__insights-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+}
+
+.lvct-dash__insights-foot-note {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--lvct-text-3);
+}
+
+/* F9/F12 + 小改动：手机端紧凑统计与触控 44px；桌面紧凑控件 12px 字 / 28px 高 */
+@media (max-width: 760.5px) {
+    .lvct-dash .lvct-dash__actions > .lvct-dash__actions-head {
+        padding-inline: 14px !important;
+    }
+
+    .lvct-dash .lvct-dash__actions > .lvct-dash__groups,
+    .lvct-dash .lvct-dash__actions > .lvct-dash__list {
+        padding-inline: 14px;
+    }
+
+    .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills {
+        padding-inline: 14px;
+    }
+
+    .lvct-dash__insights {
+        padding: 12px 14px;
+        border-radius: 12px;
+    }
+
+    .lvct-dash__insight-grid {
+        gap: 10px;
+    }
+
+    .lvct-dash__insight-card,
+    .lvct-dash__heatmap-panel {
+        padding: 12px;
+    }
+
+    .lvct-dash__rail-activities {
+        padding: 14px;
+    }
+}
+
+@media (max-width: 760.5px), (pointer: coarse) {
+    .lvct-dash__action-row .lvct-dash__row-main {
+        min-height: 44px;
+    }
+
+    .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills .b3-chip {
+        min-height: 44px !important;
+        height: 44px;
+        padding: 0 14px;
+        font-size: 12px;
+    }
+
+    .lvct-dash__rail-types .b3-chip {
+        min-height: 44px !important;
+        height: 44px;
+        padding: 0 14px;
+    }
+
+    .lvct-dash__rail-input-row .b3-text-field,
+    .lvct-dash__rail-input-row .b3-button {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .lvct-dash__act-new {
+        min-height: 44px;
+        font-size: 13px;
+    }
+
+    .lvct-dash__insights-toggle,
+    .lvct-dash__link-btn {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        padding-inline: 4px;
+    }
+
+    .lvct-dash__temp-tile {
+        min-height: 44px;
+    }
+
+    .lvct-dash__city-chip {
+        min-height: 44px;
+        padding: 0 14px;
+    }
+
+    .lvct-dash__trend-month {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
     }
 }

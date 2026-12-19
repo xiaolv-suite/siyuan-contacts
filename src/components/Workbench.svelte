@@ -142,7 +142,7 @@
         return {
             // The page heading names the workspace section; the dashboard keeps
             // its more conversational greeting inside the content area.
-            home: { title: t("navHome", "首页"), subtitle: `${today} · ${t("dashHomeSubtitle", "把记忆变成下一步；每条提醒都说明出现原因")}` },
+            home: { title: t("navHome", "首页"), subtitle: `${today} · ${t("dashHomeSubtitle", "今天该联系的人与提醒都在这里")}` },
             people: { title: t("navPeople", "联系人"), subtitle: t("peopleSubtitle", "管理你的联系人与资料") },
             graph: { title: t("navGraph", "关系图谱"), subtitle: t("graphPageSubtitle", "只呈现当前范围内有来源的连接；没有连线不能证明两人没有关系") },
             orgs: { title: t("navOrganizations", "组织"), subtitle: t("orgsSubtitle", "公司与学校等归属维度") },

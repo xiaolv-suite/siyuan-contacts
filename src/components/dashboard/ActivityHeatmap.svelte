@@ -132,7 +132,7 @@
                 {/each}
             </div>
 
-            <div class="lvct-heatmap__grid" role="grid" aria-label="52周每日互动打卡">
+            <div class="lvct-heatmap__grid" role="grid" aria-label="年度每日互动记录">
                 {#each data.weeks as week, wIndex (wIndex)}
                     <div class="lvct-heatmap__col" role="row">
                         {#each week as day (day.dateKey)}

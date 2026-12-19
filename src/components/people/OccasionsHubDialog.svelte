@@ -120,8 +120,8 @@
     async function handleDelete(occasion: OccasionEntity) {
         if (!onDeleteOccasion || deletingId) return;
         const confirmed = await confirmDialog({
-            title: text("confirmDeleteOccasionTitle", "删除群体活动记录"),
-            message: text("confirmDeleteOccasionDesc", "确认删除群体活动「{title}」吗？已为各参与者生成的个人互动时间线将保留，主笔记中的同步块将被自动清理。", { title: occasion.title }),
+            title: text("confirmDeleteOccasionTitle", "删除活动记录"),
+            message: text("confirmDeleteOccasionDesc", "确认删除活动「{title}」吗？已为各参与者生成的个人互动时间线将保留，主笔记中的同步块将被自动清理。", { title: occasion.title }),
         });
         if (!confirmed) return;
 
@@ -142,7 +142,7 @@
         const memberDocIds = occasion.attendees.map((a) => a.personDocId);
         onOpenPeople({
             memberDocIds,
-            label: text("highlightAttendeesLabel", "群体活动 · {title}（{n}人）", { title: occasion.title, n: memberDocIds.length }),
+            label: text("highlightAttendeesLabel", "活动记录 · {title}（{n}人）", { title: occasion.title, n: memberDocIds.length }),
         });
     }
 </script>
@@ -151,7 +151,7 @@
     <!-- 指标概览条 -->
     <div class="occ-metrics-bar">
         <div class="metric-card">
-            <span class="metric-title">{text("occTotalCount", "群体活动总数")}</span>
+            <span class="metric-title">{text("occTotalCount", "活动总数")}</span>
             <span class="metric-number ft__primary">{occasions.length}</span>
         </div>
         <div class="metric-card">
@@ -201,7 +201,7 @@
                     type="button"
                     class="b3-button b3-button--primary btn-new-occasion"
                     onclick={onOpenOccasionDialog}
-                    title={text("newOccasionBtnTip", "录入包含多位联系人的群体活动")}
+                    title={text("newOccasionBtnTip", "记录聚餐、拜访、会议等多人活动")}
                 >
                     <Plus size={14} strokeWidth={1.6} style="margin-right: 2px;" />
                     {text("newOccasionBtn", "记录新活动")}
@@ -219,15 +219,15 @@
     <!-- 活动卡片列表 -->
     <div class="occ-content-list">
         {#if loading}
-            <ViewState compact loading title={text("occLoading", "正在读取群体活动与场合大事记…")} />
+            <ViewState compact loading title={text("occLoading", "正在读取活动记录…")} />
         {:else if filteredOccasions.length === 0}
             <ViewState
                 compact
                 icon="calendar"
                 title={searchQuery || typeFilter !== "all"
                     ? text("occNoMatch", "未找到符合当前筛选条件的活动记录。")
-                    : text("occEmptyAll", "尚未记录任何群体活动或重要聚会。")}
-                description={searchQuery || typeFilter !== "all" ? undefined : text("occEmptyDesc", "统一记录多人参加的会议、聚餐、婚礼等活动；系统将自动为每位参与者生成互动时间线并沉淀同场同行伙伴关系。")}
+                    : text("occEmptyAll", "还没有活动记录。")}
+                description={searchQuery || typeFilter !== "all" ? undefined : text("occEmptyDesc", "把聚餐、拜访、会议、出差等多人活动记在这里；保存后会为每位参与者生成互动记录。")}
             >
                 {#if onOpenOccasionDialog && !searchQuery && typeFilter === "all"}
                     <button type="button" class="b3-button b3-button--outline" onclick={onOpenOccasionDialog}>

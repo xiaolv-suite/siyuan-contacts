@@ -83,8 +83,8 @@
         overflow: hidden;
         text-overflow: ellipsis;
         max-width: min(100%, 260px);
-        font-size: 11px;
-        line-height: 1.4;
+        font-size: 12px;
+        line-height: 1.5;
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lvct-surface-inset);
