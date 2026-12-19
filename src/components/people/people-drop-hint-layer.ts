@@ -65,7 +65,7 @@ export function attachPeopleDropHintLayer(options: PeopleDropHintLayerOptions): 
         const previous = previousActive;
         if (!previous || previous.isConnected === false) return;
         schedule(() => {
-            if (disposed) return;
+            // 主动关闭后组件会立即卸载（dispose 置 disposed）；回焦属于本次关闭，不能因此跳过。
             const active = options.getActiveElement?.() ?? null;
             if (active && active !== previous && !(options.isBody?.(active) ?? false)) {
                 // 用户/浏览器已把焦点交给另一个可交互控件，尊重它。

@@ -152,6 +152,8 @@ test("浮层控制器：点遮罩空白与关闭按钮走同一幂等关闭路�
     assert.deepEqual(h2.stats.dismissReasons, ["backdrop"]);
     assert.equal(h2.stats.popped, 1);
     assert.equal(h2.stats.released, 1);
+    // Svelte 收到 onDismiss 后会立即卸载组件（dispose）：已排队的回焦不得被卸载吞掉
+    h2.layer.dispose();
     for (const fn of h2.stats.scheduled) fn();
     assert.equal(h2.stats.focused, 1);
 });
