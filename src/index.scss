@@ -22655,7 +22655,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     padding-right: clamp(16px, 2.5vw, 32px);
 }
 
-@media (max-width: 760.5px) {
+@media (width < 761px) {
     .lvct-workbench__header,
     .lvct-workbench__header--settings {
         padding-left: 12px !important;
@@ -23039,6 +23039,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     min-width: 0;
 }
 
+.lvct-dash__insights-body[hidden] {
+    display: none !important;
+}
+
 .lvct-dash__insight-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
@@ -23391,7 +23395,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 
 /* F9/F12 + 小改动：手机端紧凑统计与触控 44px；桌面紧凑控件 12px 字 / 28px 高 */
-@media (max-width: 760.5px) {
+@media (width < 761px) {
     .lvct-dash .lvct-dash__actions > .lvct-dash__actions-head {
         padding-inline: 14px !important;
     }
@@ -23424,7 +23428,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 }
 
-@media (max-width: 760.5px), (pointer: coarse) {
+@media (width < 761px), (pointer: coarse) {
     .lvct-dash__action-row .lvct-dash__row-main {
         min-height: 44px;
     }

@@ -108,6 +108,21 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
 
+    /** 近半年趋势/最近活动的月份短名走 i18n（中文「N月」，英文 Jan…Dec） */
+    const DASH_MONTH_LABELS: readonly (readonly [string, string])[] = [
+        ["dashMonth1", "1月"], ["dashMonth2", "2月"], ["dashMonth3", "3月"], ["dashMonth4", "4月"],
+        ["dashMonth5", "5月"], ["dashMonth6", "6月"], ["dashMonth7", "7月"], ["dashMonth8", "8月"],
+        ["dashMonth9", "9月"], ["dashMonth10", "10月"], ["dashMonth11", "11月"], ["dashMonth12", "12月"],
+    ];
+    function monthShortLabel(month: number): string {
+        const entry = DASH_MONTH_LABELS[month - 1];
+        return entry ? text(entry[0], entry[1]) : "";
+    }
+    function monthShortLabelFromKey(monthKey: string | undefined): string {
+        const match = /^\d{4}-(\d{2})/.exec(String(monthKey ?? ""));
+        return match ? monthShortLabel(Number(match[1])) : "";
+    }
+
     /** FUNC-01.12：readFailures 模块键 → 展示名 */
     const MODULE_LABELS: Record<string, readonly [string, string]> = {
         interactions: ["storeModuleInteractions", "互动记录"],
@@ -285,7 +300,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPeople();
             return;
         }
-        onOpenPeople({ itemIds, label: `关系温度 · ${label}`, sort: "recent" });
+        onOpenPeople({ itemIds, label: text("dashHeatFilterLabel", "关系温度 · {label}", { label }), sort: "recent" });
     }
 
     function openRegionPeople(city: string, itemIds: string[]) {
@@ -293,7 +308,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPeople();
             return;
         }
-        onOpenPeople({ itemIds, label: `城市 · ${city}` });
+        onOpenPeople({ itemIds, label: text("dashCityFilterLabel", "城市 · {city}", { city }) });
     }
 
     function openMonthTrendPeople(monthLabel: string, personDocIds: string[]) {
@@ -309,7 +324,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         }
         onOpenPeople({
             itemIds: matched.map((p) => p.itemId),
-            label: `${monthLabel}互动联系人（${matched.length}人）`,
+            label: text("dashTrendMonthFilter", "{month}互动联系人（{n}人）", { month: monthLabel, n: matched.length }),
             sort: "recent",
         });
     }
@@ -1089,13 +1104,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     }
     function occasionMonth(date: string | undefined): string {
         const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date ?? ""));
-        return match ? `${Number(match[2])}月` : "";
+        return match ? monthShortLabel(Number(match[2])) : "";
     }
     function occasionMeta(occasion: OccasionEntity): string {
         const names = (occasion.attendees ?? []).slice(0, 3).map((item) => item.name).filter(Boolean);
         const total = (occasion.attendees ?? []).length;
+        const joined = names.join(text("dashListSeparator", "、"));
         const peopleText = names.length > 0
-            ? (total > names.length ? `${names.join("、")} 等 ${total} 人` : names.join("、"))
+            ? (total > names.length ? text("dashOccasionPeopleMore", "{names} 等 {total} 人", { names: joined, total }) : joined)
             : "";
         return [occasion.place, peopleText].filter(Boolean).join(" · ");
     }
@@ -1106,7 +1122,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     }
 
     /** F3：近半年互动折线图几何（纯展示 SVG，月份按钮另起一行保证字号/触达 ≥12px） */
-    const trendMonths = $derived(data?.monthlyTrend?.months ?? []);
+    const trendMonths = $derived((data?.monthlyTrend?.months ?? []).map((m) => ({
+        ...m,
+        label: monthShortLabelFromKey(m.monthKey) || m.label,
+    })));
     const trendSummary = $derived.by(() => {
         const months = trendMonths;
         return {
@@ -1182,7 +1201,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             .map((card) => card.person.itemId);
         void onOpenPeople({
             itemIds: pendingIds,
-            label: "待联系",
+            label: text("dashPendingContactFilter", "待联系"),
             sort: "recent",
         });
     }
@@ -1546,7 +1565,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     {/if}
                     <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
                         <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索更多 ▾")}</summary>
-                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="更多工具">
+                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label={text("dashMoreToolsAria", "更多工具")}>
                             {#if facade.loadAllPreMeetingDossiers}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"
@@ -1920,7 +1939,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         </div><!-- /.lvct-dash__workspace-main -->
 
         <!-- 右侧静谧栏：常驻「快速记一笔」 + 「最近活动」 + 「历史上的今天」；手机端保留紧凑活动卡 -->
-        <aside class="lvct-dash__workspace-rail" aria-label="快速记录、最近活动与往昔记忆">
+        <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "快速记录、最近活动与往昔记忆")}>
             {#if !isMobileScreen}
                 <div class="lvct-home__card lvct-dash__rail-quick">
                     <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
@@ -2085,8 +2104,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <span aria-hidden="true">{statsExpanded ? "▴" : "▾"}</span>
                 </button>
             </header>
-            {#if statsExpanded}
-            <div id="lvct-dash-insights-body" class="lvct-dash__insights-body">
+            <div id="lvct-dash-insights-body" class="lvct-dash__insights-body" hidden={!statsExpanded}>
                 {#if (data.heatDistribution && data.heatDistribution.total > 0) || (data.monthlyTrend && data.monthlyTrend.totalCount > 0) || (data.topRegions && data.topRegions.length > 0)}
                 <div class="lvct-dash__insight-grid">
                     {#if data.heatDistribution && data.heatDistribution.total > 0}
@@ -2100,59 +2118,59 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             </div>
                             <div class="lvct-dash__temp-bar" role="img" aria-label={text("dashTempBarAria", "联系温度分布条")}>
                                 {#if data.heatDistribution.hot.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={`温热（近期常联系）：${data.heatDistribution.hot.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={text("dashTempSegHotTitle", "温热（近期常联系）：{n} 人", { n: data.heatDistribution.hot.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.warm.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={`常温（状态良好）：${data.heatDistribution.warm.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={text("dashTempSegWarmTitle", "常温（状态良好）：{n} 人", { n: data.heatDistribution.warm.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.cool.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={`微凉（轻度疏远）：${data.heatDistribution.cool.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={text("dashTempSegCoolTitle", "微凉（轻度疏远）：{n} 人", { n: data.heatDistribution.cool.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.cold.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={`渐冻（深度疏远）：${data.heatDistribution.cold.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={text("dashTempSegColdTitle", "渐冻（深度疏远）：{n} 人", { n: data.heatDistribution.cold.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.unknown.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={`未互动：${data.heatDistribution.unknown.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={text("dashTempSegUnknownTitle", "未互动：{n} 人", { n: data.heatDistribution.unknown.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.paused.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={`已暂停提醒：${data.heatDistribution.paused.count} 人`}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={text("dashTempSegPausedTitle", "已暂停提醒：{n} 人", { n: data.heatDistribution.paused.count })}></span>
                                 {/if}
                             </div>
                             <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--2">
                                 {#if data.heatDistribution.hot.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("hot", "温热")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--hot" aria-hidden="true"></i>温热</span>
-                                        <b>{data.heatDistribution.hot.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("hot", text("dashTempHot", "温热"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--hot" aria-hidden="true"></i>{text("dashTempHot", "温热")}</span>
+                                        <b>{data.heatDistribution.hot.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.warm.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("warm", "常温")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--warm" aria-hidden="true"></i>常温</span>
-                                        <b>{data.heatDistribution.warm.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("warm", text("dashTempWarm", "常温"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--warm" aria-hidden="true"></i>{text("dashTempWarm", "常温")}</span>
+                                        <b>{data.heatDistribution.warm.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.cool.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cool", "微凉")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cool" aria-hidden="true"></i>微凉</span>
-                                        <b>{data.heatDistribution.cool.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cool", text("dashTempCool", "微凉"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cool" aria-hidden="true"></i>{text("dashTempCool", "微凉")}</span>
+                                        <b>{data.heatDistribution.cool.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.cold.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cold", "渐冻")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cold" aria-hidden="true"></i>渐冻</span>
-                                        <b>{data.heatDistribution.cold.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cold", text("dashTempCold", "渐冻"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cold" aria-hidden="true"></i>{text("dashTempCold", "渐冻")}</span>
+                                        <b>{data.heatDistribution.cold.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.unknown.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("unknown", "未互动")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--unknown" aria-hidden="true"></i>未互动</span>
-                                        <b>{data.heatDistribution.unknown.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("unknown", text("dashTempUnknown", "未互动"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--unknown" aria-hidden="true"></i>{text("dashTempUnknown", "未互动")}</span>
+                                        <b>{data.heatDistribution.unknown.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.paused.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("paused", "已暂停")}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--paused" aria-hidden="true"></i>已暂停</span>
-                                        <b>{data.heatDistribution.paused.count}<small>人</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("paused", text("dashTempPaused", "已暂停"))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--paused" aria-hidden="true"></i>{text("dashTempPaused", "已暂停")}</span>
+                                        <b>{data.heatDistribution.paused.count}<small>{text("dashUnitPeople", "人")}</small></b>
                                     </button>
                                 {/if}
                             </div>
@@ -2172,15 +2190,15 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--3">
                                 <div class="lvct-dash__insight-tile">
                                     <span>{text("dashTrendThisMonth", "本月")}</span>
-                                    <b>{trendSummary.current}<small>次</small></b>
+                                    <b>{trendSummary.current}<small>{text("dashUnitTimes", "次")}</small></b>
                                 </div>
                                 <div class="lvct-dash__insight-tile">
                                     <span>{text("dashTrendMax", "最多")}</span>
-                                    <b>{trendSummary.max}<small>次</small></b>
+                                    <b>{trendSummary.max}<small>{text("dashUnitTimes", "次")}</small></b>
                                 </div>
                                 <div class="lvct-dash__insight-tile">
                                     <span>{text("dashTrendActiveMonths", "活跃月")}</span>
-                                    <b>{trendSummary.active}<small>个月</small></b>
+                                    <b>{trendSummary.active}<small>{text("dashUnitMonths", "个月")}</small></b>
                                 </div>
                             </div>
                             <div class="lvct-dash__trend-chart">
@@ -2207,7 +2225,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         <button
                                             type="button"
                                             class="lvct-dash__trend-month"
-                                            title={`${m.monthKey}：${m.count} 次互动（${m.personDocIds.length} 位联系人）`}
+                                            title={text("dashTrendMonthTitle", "{month}：{count} 次互动（{people} 位联系人）", { month: m.label, count: m.count, people: m.personDocIds.length })}
                                             onclick={() => openMonthTrendPeople(m.label, m.personDocIds)}
                                         >{m.label}</button>
                                     {/each}
@@ -2232,7 +2250,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         type="button"
                                         class="lvct-dash__city-chip"
                                         class:lvct-dash__city-chip--unknown={isUnknown}
-                                        onclick={() => openRegionPeople(isUnknown ? "未填写" : reg.city, reg.people.map((p) => p.itemId))}
+                                        onclick={() => openRegionPeople(isUnknown ? text("dashCityFillUnknown", "未填写") : reg.city, reg.people.map((p) => p.itemId))}
                                     >
                                         {isUnknown ? text("dashCityUnknown", "还没填地址") : reg.city} <b>{reg.count}</b>
                                     </button>
@@ -2266,7 +2284,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     : undefined;
                                 await onOpenPeople({
                                     memberDocIds: docIds,
-                                    label: `${dateKey} 互动联系人`,
+                                    label: text("dashHeatmapDayFilterLabel", "{date} 互动联系人", { date: dateKey }),
                                     ...(matched ? { openDetailPerson: matched, openDetailInitialTab: "activity" as const } : {}),
                                 });
                             }}
@@ -2279,7 +2297,6 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <button type="button" class="lvct-dash__link-btn" onclick={() => facade.openHostDoc()}>{text("dashOpenHostDocLink", "打开联系人总表 ›")}</button>
                 </div>
             </div>
-            {/if}
         </section>
     {/if}
 </div>
@@ -2523,11 +2540,11 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPerson={async (docId) => {
                 occasionsHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定参会人", ...(matched ? { openDetailPerson: matched } : {}) });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? text("dashOccasionDesignatedAttendee", "指定参会人"), ...(matched ? { openDetailPerson: matched } : {}) });
             }}
             onOpenPeople={(filter) => {
                 occasionsHubOpen = false;
-                onOpenPeople({ ...filter, label: filter.label ?? "活动参与人" });
+                onOpenPeople({ ...filter, label: filter.label ?? text("dashOccasionParticipantsFilter", "活动参与人") });
             }}
             onOpenDoc={(docId) => {
                 occasionsHubOpen = false;
