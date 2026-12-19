@@ -2189,7 +2189,7 @@
     }}
 >
     {#if dropHintState.visible}
-        <PeopleDropHint onDismiss={() => (dropHintState = dismissPeopleDropHint(dropHintState))} />
+        <PeopleDropHint {i18n} onDismiss={() => (dropHintState = dismissPeopleDropHint(dropHintState))} />
     {/if}
     <!-- B09-1：工具栏控件 snippet 化——桌面原位渲染；移动端收进「筛选与整理」底部弹层（互斥渲染，popover 单挂载） -->
     {#snippet sortControls()}

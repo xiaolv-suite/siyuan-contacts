@@ -191,11 +191,13 @@ test("组件接线：PeopleDropHint 可交互关闭、焦点陷阱、300 档 sur
     assert.match(hint, /aria-labelledby="lvct-people-drop-title"/);
     assert.match(hint, /aria-describedby="lvct-people-drop-desc"/);
     assert.match(hint, /class="lvct-people__drop-close"/);
-    assert.match(hint, /aria-label="关闭拖入解析提示"/);
+    assert.match(hint, /aria-label=\{text\("peopleDropHintCloseLabel", "关闭拖入解析提示"\)\}/);
     assert.match(hint, /onclick=\{\(event\) => \{[\s\S]*?onBlank && startedOnBlank[\s\S]*?dismiss\("backdrop"\)/);
     assert.match(hint, /onclick=\{\(\) => dismiss\("close-button"\)\}/);
-    assert.match(hint, /释放以解析录入联系人/);
-    assert.match(hint, /将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档/);
+    assert.match(hint, /text\("peopleDropHintTitle", "释放以解析录入联系人"\)/);
+    assert.match(hint, /text\("peopleDropHintDesc", "将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档"\)/);
+    assert.match(hint, /text\("peopleDropHintDismiss", "知道了"\)/);
+    assert.doesNotMatch(hint, />[^<{]*[\u4e00-\u9fff][^<{]*</, "可见文本节点不得残留裸中文");
     assert.match(hint, /pointer-events|drop-close/);
     // 控制器常量：优先级 300 且 Esc dismiss 返回 true
     const layer = read("src/components/people/people-drop-hint-layer.ts");
@@ -212,7 +214,7 @@ test("PeopleView 接线：dragenter/leave 深度计数，drop/dragend/blur 收�
     assert.match(view, /ondragend=\{\(\) => \(dropHintState = peopleDropHintEnd\(dropHintState\)\)\}/);
     assert.match(view, /onblur=\{\(\) => \(dropHintState = peopleDropHintEnd\(dropHintState\)\)\}/);
     assert.match(view, /ondrop=\{\(e\) => \{[\s\S]*?dropHintState = peopleDropHintEnd\(dropHintState\)/);
-    assert.match(view, /\{#if dropHintState\.visible\}\s*<PeopleDropHint onDismiss=\{\(\) => \(dropHintState = dismissPeopleDropHint\(dropHintState\)\)\} \/>/);
+    assert.match(view, /\{#if dropHintState\.visible\}\s*<PeopleDropHint \{i18n\} onDismiss=\{\(\) => \(dropHintState = dismissPeopleDropHint\(dropHintState\)\)\} \/>/);
     assert.doesNotMatch(view, /isDraggingOver/, "旧布尔拖拽状态已替换为深度计数状态机");
     assert.doesNotMatch(view, /e\.currentTarget === e\.target/, "旧 dragleave 卡死条件必须删除");
 });

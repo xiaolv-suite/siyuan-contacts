@@ -2137,5 +2137,9 @@
   "amapOnlineRoleMarkerAria": "{role}叠加图层，{city}，{count} 人；不改变主气泡人数",
   "amapOnlinePreciseMarkerTitle": "{roles} · {persons} 人 / {points} 点（仅本机精确点）",
   "amapOnlinePrecisePeople": " · {people}",
-  "settingsAmapKeyOnlineHint": "在线底图需使用「在线底图 Key（Web 端 JS API Key）」，请到 联系人 → 地图 → 高德在线底图 → 配置 中填写；两枚 Key 不通用，请勿混填。"
+  "settingsAmapKeyOnlineHint": "在线底图需使用「在线底图 Key（Web 端 JS API Key）」，请到 联系人 → 地图 → 高德在线底图 → 配置 中填写；两枚 Key 不通用，请勿混填。",
+  "peopleDropHintCloseLabel": "关闭拖入解析提示",
+  "peopleDropHintTitle": "释放以解析录入联系人",
+  "peopleDropHintDesc": "将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档",
+  "peopleDropHintDismiss": "知道了"
 }

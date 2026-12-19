@@ -2137,5 +2137,9 @@
   "amapOnlineRoleMarkerAria": "{role} overlay, {city}, {count} people; does not change main bubble counts",
   "amapOnlinePreciseMarkerTitle": "{roles} · {persons} people / {points} points (precise points on this device only)",
   "amapOnlinePrecisePeople": " · {people}",
-  "settingsAmapKeyOnlineHint": "The online base map needs an online base map Key (Web-side JS API Key); configure it in Contacts → Map → AMap online base map → Configure. The two Keys are not interchangeable — do not mix them up."
+  "settingsAmapKeyOnlineHint": "The online base map needs an online base map Key (Web-side JS API Key); configure it in Contacts → Map → AMap online base map → Configure. The two Keys are not interchangeable — do not mix them up.",
+  "peopleDropHintCloseLabel": "Close drag-to-parse hint",
+  "peopleDropHintTitle": "Drop to parse and add contact",
+  "peopleDropHintDesc": "Drag text from SiYuan notes, contact details, or business cards here to parse and create a contact automatically",
+  "peopleDropHintDismiss": "Got it"
 }

@@ -9,9 +9,11 @@
     import { Sparkles, X } from "@lucide/svelte";
     import { lvSurfaceStack } from "../../libs/lv-notice-kit";
     import { createFocusTrap } from "../../libs/lv-focus-trap";
+    import { translateText } from "../../domain/translation";
     import { attachPeopleDropHintLayer, type PeopleDropHintLayer } from "./people-drop-hint-layer";
 
-    let { onDismiss }: { onDismiss: () => void } = $props();
+    let { onDismiss, i18n }: { onDismiss: () => void; i18n?: Readonly<Record<string, string>> } = $props();
+    const text = $derived.by(() => (key: string, fallback: string) => translateText(i18n, key, fallback));
     let panelEl: HTMLDivElement | undefined = $state();
     let closeButtonEl: HTMLButtonElement | undefined = $state();
     let pointerDownOnBackdrop = false;
@@ -80,15 +82,15 @@
             type="button"
             class="lvct-people__drop-close"
             bind:this={closeButtonEl}
-            aria-label="关闭拖入解析提示"
-            title="关闭拖入解析提示"
+            aria-label={text("peopleDropHintCloseLabel", "关闭拖入解析提示")}
+            title={text("peopleDropHintCloseLabel", "关闭拖入解析提示")}
             onclick={() => dismiss("close-button")}
         ><X size={16} strokeWidth={1.6} /></button>
         <Sparkles size={28} strokeWidth={1.6} class="lvct-text-brand" />
-        <b id="lvct-people-drop-title">释放以解析录入联系人</b>
-        <p id="lvct-people-drop-desc">将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档</p>
+        <b id="lvct-people-drop-title">{text("peopleDropHintTitle", "释放以解析录入联系人")}</b>
+        <p id="lvct-people-drop-desc">{text("peopleDropHintDesc", "将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档")}</p>
         <div class="lvct-people__drop-actions">
-            <button type="button" class="b3-button b3-button--outline lvct-people__drop-dismiss" onclick={() => dismiss("close-button")}>知道了</button>
+            <button type="button" class="b3-button b3-button--outline lvct-people__drop-dismiss" onclick={() => dismiss("close-button")}>{text("peopleDropHintDismiss", "知道了")}</button>
         </div>
     </div>
 </div>
