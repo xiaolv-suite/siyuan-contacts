@@ -3825,14 +3825,14 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
         min-height: 40px;
     }
     .lvct-notice__action {
-        min-height: 34px;
+        min-height: 44px;
         padding: 4px 12px;
         font-size: 12px;
         touch-action: manipulation;
     }
     .lvct-notice__dismiss-btn {
-        min-width: 34px;
-        min-height: 34px;
+        min-width: 44px;
+        min-height: 44px;
         touch-action: manipulation;
     }
     .lvct-person-card__open-doc, .lvct-people__open-doc {
@@ -20218,15 +20218,15 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
 @media (max-width: 640px), (pointer: coarse) {
     .lvct-offline-map__pill {
-        height: 34px;
-        min-height: 34px;
+        height: 44px;
+        min-height: 44px;
     }
 
     .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
-        height: 34px;
-        min-height: 34px;
-        max-height: 34px;
-        line-height: 32px;
+        height: 44px;
+        min-height: 44px;
+        max-height: 44px;
+        line-height: 42px;
     }
 
     .lvct-offline-map__stats-text {

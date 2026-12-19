@@ -121,3 +121,40 @@ test("Q-02：人脉移动端触控目标 44px（组织成员勾选、全选本�
     assert.doesNotMatch(person, /font-size:\s*11\.5px/);
     assert.match(scss, /\.lvct-channel-form__primary-toggle\s*\{[\s\S]*?font-size:\s*12px;/);
 });
+
+test("Q-02：粗指针/窄屏媒体块内 notice 与离线地图控件 ≥44px，桌面基础尺寸不变", () => {
+    const scss = read("src/index.scss");
+
+    // 窄屏/粗指针：输入提示操作与关闭按钮热区 ≥44×44
+    assert.match(
+        scss,
+        /@media \(max-width: 640px\), \(pointer: coarse\) \{\s*\.lvct-notice \{[\s\S]*?\.lvct-notice__action \{\s*min-height: 44px;[\s\S]*?\.lvct-notice__dismiss-btn \{\s*min-width: 44px;\s*min-height: 44px;/,
+    );
+
+    // 窄屏/粗指针：离线地图视角胶囊与分组下拉 ≥44px
+    assert.match(
+        scss,
+        /@media \(max-width: 640px\), \(pointer: coarse\) \{\s*\.lvct-offline-map__pill \{\s*height: 44px;\s*min-height: 44px;\s*\}\s*\.lvct-offline-map__filters > \.b3-select\.lvct-offline-map__group-select \{\s*height: 44px;\s*min-height: 44px;\s*max-height: 44px;\s*line-height: 42px;/,
+    );
+
+    // 反向断言：桌面基础块保持原视觉尺寸
+    const noticeActionBase = scss.match(/\n\.lvct-notice__action \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    assert.match(noticeActionBase, /padding: 2px 10px;/, "桌面提示操作保持原内边距");
+    assert.doesNotMatch(noticeActionBase, /min-height:\s*44px/, "桌面提示操作不强制 44px");
+
+    const noticeDismissBase = scss.match(/\n\.lvct-notice__dismiss-btn \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    assert.match(noticeDismissBase, /padding: 2px;/, "桌面提示关闭按钮保持原尺寸");
+    assert.doesNotMatch(noticeDismissBase, /min-(?:width|height):\s*44px/, "桌面关闭按钮不强制 44px");
+
+    const offlinePillBase = scss.match(/\n\.lvct-offline-map__pill \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    assert.match(offlinePillBase, /height: 28px;/, "桌面地图胶囊保持 28px 高度");
+    assert.match(offlinePillBase, /min-height: 28px;/, "桌面地图胶囊保持 28px 最小高度");
+    assert.doesNotMatch(offlinePillBase, /44px/, "桌面地图胶囊不膨胀到 44px");
+
+    const offlineGroupBase =
+        scss.match(/\n\.lvct-offline-map__filters > \.b3-select\.lvct-offline-map__group-select \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    assert.match(offlineGroupBase, /height: 28px;/, "桌面分组下拉保持 28px 高度");
+    assert.match(offlineGroupBase, /min-height: 28px;/);
+    assert.match(offlineGroupBase, /max-height: 28px;/);
+    assert.doesNotMatch(offlineGroupBase, /44px/, "桌面分组下拉不膨胀到 44px");
+});
