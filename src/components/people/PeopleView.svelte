@@ -149,7 +149,7 @@
         importRequested?: number;
         /** 首页快速开始入口请求打开 vCard 弹窗。 */
         vcardRequested?: number;
-        /** 首页群体活动大盘请求直接打开新建活动弹窗。 */
+        /** 首页活动记录入口请求直接打开新建活动弹窗。 */
         occasionRequested?: number;
         /** 城市档案条请求直接打开城市人脉与行程助手弹窗。 */
         regionExplorerRequested?: number;
@@ -2455,8 +2455,8 @@
                     type="button"
                     class="b3-button b3-button--outline lvct-people__mobile-occasions-btn"
                     aria-haspopup="dialog"
-                    aria-label={text("peopleOccasionsHubAria", "群体活动大盘")}
-                    title={text("peopleOccasionsHubTip", "查看群体活动大事记与聚会记录大盘，可记录新活动")}
+                    aria-label={text("peopleOccasionsHubAria", "活动记录")}
+                    title={text("peopleOccasionsHubTip", "查看全部活动记录（聚餐、拜访、会议等），可记录新活动")}
                     onclick={() => { closeMobileSheet(false); occasionsHubOpen = true; }}
                 >
                     <Calendar size={15} strokeWidth={1.6} />
@@ -2589,10 +2589,10 @@
                 type="button"
                 class="b3-button b3-button--outline lvct-people__occasions-btn"
                 aria-haspopup="dialog"
-                title={text("peopleOccasionsHubTip", "查看群体活动大事记与聚会记录大盘，可记录新活动")}
+                title={text("peopleOccasionsHubTip", "查看全部活动记录（聚餐、拜访、会议等），可记录新活动")}
                 onclick={() => { toolsOpen = false; occasionsHubOpen = true; }}
             >
-                <Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "活动大盘")}
+                <Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "活动记录")}
             </button>
             <button class="b3-button b3-button--primary lvct-people__create" onclick={() => (adding = true)}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "新建联系人")}</button>
             <details class="lvct-people__tools-fold" bind:open={toolsOpen} bind:this={toolsMenuWrap}>
@@ -3688,7 +3688,7 @@
     {/if}
 
     {#if occasionsHubOpen}
-        <LvctDialog title={text("occasionsHubDialogTitle", "🎪 群体活动与场合大事记大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
+        <LvctDialog title={text("occasionsHubDialogTitle", "活动记录")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
             <OccasionsHubDialog
                 {people}
                 {onListOccasions}

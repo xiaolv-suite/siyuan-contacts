@@ -23492,3 +23492,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-offline-map .lvct-offline-map__controls-drawer.is-open {
     display: flex;
 }
+
+/* ========================================================================= */
+/* 人脉-17（2026-12-19）：联系人工具栏 1440 单行，「活动记录」入口不再孤行；命名与首页收口 */
+/* ========================================================================= */
+.lvct-people__toolbar.lvct-people__control-surface {
+    gap: 6px;
+    row-gap: 6px;
+}
+
+@media (min-width: 1100px) {
+    .lvct-people__toolbar.lvct-people__control-surface .lvct-people__desktop-search {
+        flex: 1 1 180px !important;
+        min-width: min(180px, 100%) !important;
+    }
+}

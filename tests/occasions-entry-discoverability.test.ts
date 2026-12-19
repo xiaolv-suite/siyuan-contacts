@@ -30,7 +30,7 @@ test("名册桌面工具栏：群体活动入口常驻在「整理与导入」�
     assert.match(block, /aria-haspopup="dialog"/, "群体活动入口需声明打开对话框的语义");
     assert.match(block, /occasionsHubOpen = true;/, "群体活动入口需直接打开活动大盘");
     assert.match(block, /text\("peopleOccasionsHubTip"/, "群体活动入口需带大盘说明 title");
-    assert.match(block, /text\("peopleOccasion", "活动大盘"\)/, "桌面入口文案应准确表达「打开大盘」");
+    assert.match(block, /text\("peopleOccasion", "活动记录"\)/, "桌面入口文案应准确表达「打开活动记录」");
 });
 
 test("名册手机工具栏：常驻活动入口直接开大盘，无需进入筛选抽屉", () => {
@@ -53,12 +53,12 @@ test("「整理与导入」与手机抽屉不再重复放置活动入口", () =>
 });
 
 test("入口文案不再暗示直接录入，且仍明确可记录新活动", () => {
-    assert.equal(zh.peopleOccasion, "活动大盘", "名册入口应准确表达打开的是大盘，而非直接录入");
+    assert.equal(zh.peopleOccasion, "活动记录", "名册入口与首页统一叫「活动记录」，准确表达打开的是记录页而非直接录入");
     assert.notEqual(zh.peopleOccasion, "记录活动", "旧文案会让人以为点击后直接进入录入表单");
-    assert.match(zh.peopleOccasionsHubTip, /大盘/, "提示需说明打开的是大盘");
-    assert.match(zh.peopleOccasionsHubTip, /记录新活动/, "提示需说明大盘内可记录新活动");
+    assert.match(zh.peopleOccasionsHubTip, /活动记录/, "提示需说明打开的是活动记录");
+    assert.match(zh.peopleOccasionsHubTip, /记录新活动/, "提示需说明记录页内可记录新活动");
     assert.equal(zh.peopleOccasionShort, "活动", "手机端短标签需保留可读中文");
-    assert.equal(zh.peopleOccasionsHubAria, "群体活动大盘", "图标按钮需有完整无障碍名称");
+    assert.equal(zh.peopleOccasionsHubAria, "活动记录", "图标按钮需有完整无障碍名称");
     assert.ok(en.peopleOccasion && !/^New Occasion$/i.test(en.peopleOccasion), "英文文案不再暗示新建");
     assert.ok(en.peopleOccasionShort && en.peopleOccasionsHubAria && en.peopleOccasionsHubTip);
 });
