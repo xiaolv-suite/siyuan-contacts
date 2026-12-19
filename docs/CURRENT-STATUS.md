@@ -1,8 +1,8 @@
 # 当前开发状态（唯一短摘要）
 
-更新：2026-12-18（v2026.12.28 已发布 GitHub Release）。本文件是当前状态入口；旧 STATUS/HANDOFF 与路线文档保留历史，不作为当前测试或发布结论。
+更新：2026-12-19（v2026.12.28 已发布 GitHub Release；本地候选已升版 2026.12.29 进入发版准备：构建、门禁与快照进行中，未 push、未打 tag）。
 
-- 源码版本：`2026.12.28`。v2026.12.28 已发布 GitHub Release（`package.zip` 2487673 B / SHA-256 `98c94207aa59ce3fe54af8ef652523bb752a04775e11a456c587445eb5ce3024`）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
+- 源码版本：`2026.12.29`（发版准备中）。v2026.12.28 已发布 GitHub Release（`package.zip` 2487673 B / SHA-256 `98c94207aa59ce3fe54af8ef652523bb752a04775e11a456c587445eb5ce3024`）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
 - 本版内容：不新增功能；同步共享 lv-kit K-01 通知套件零行为瘦身与 K-02 罗盘 `lv-kit-capture.js` 懒分包（备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单同步登记 `lv-kit-capture.js`；不改用户 Markdown，阶段 1 项按 cut line 顺延。
 - 验证口径：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录；本地测试不替代真实宿主/真机验收。
 - 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 同步 `v2026.12.28`。

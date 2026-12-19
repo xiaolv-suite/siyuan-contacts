@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.28** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.29** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,8 +24,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.28 (Shared Base K-01/K-02 Chunk Sync & Release Gate Whitelist Alignment)
+## 🚀 What's New in v2026.12.29 (Q-Wave UX Fixes: Layer Tokens, 44px Touch, Drag Hint & Esc Scopes)
 
+> Follows v2026.12.28. This release focuses on UX fixes: confirm/modal/popover layers unified on tokens (dynamic cap 1349), mobile sub-12px fonts cleared with 44px touch floors, a dismissible drag-to-parse hint layer (Esc/backdrop/close) with focus return, cross-chunk Esc-scope singleton and nested dialogs closing only themselves, and Stage 1 P-series critical fixes; user Markdown is unchanged.
+
+- **Q-01 layer tokens**: confirm/modal/popover layers converge on tokens with a dynamic cap of 1349.
+- **Drag-to-parse hint layer**: dismissible via Esc/backdrop/close with focus return on unmount; hint copy localized to restore the i18n stop-gain gate.
+- **Esc scopes**: registry moved to a globalThis Symbol cross-chunk singleton; nested LvctDialog closes only itself and refocuses.
+- **Q-02 mobile**: fonts ≥12px; list and map controls on the 44px touch floor.
+- **Stage 1 P-series**: P-01 controlled-block aggregation audit with ledger write-back/dedup, P-02 privacy shield, P-03 clear-key null guard, P-04 map drawer focus, P-11 list 44px.
+- **Map**: online basemap config convergence with plan-A privacy boundary and dual-Key interlink.
+- **Also**: backlink mention dedup and legacy container-block interaction fixes; shared lv-kit Wave1 K-03~K-06 sync; read-only Linux zip preflight workflow.
+
+## 🚀 What's New in v2026.12.28 (Shared Base K-01/K-02 Chunk Sync & Release Gate Whitelist Alignment)
 > Follows v2026.12.22. No new features: syncs the shared lv-kit K-01 notice-kit zero-behavior slimming and the K-02 Compass `lv-kit-capture.js` lazy chunk (backup/restore moved into `lv-kit-vault.js`), and registers the new chunk in the release gate whitelist; user Markdown is unchanged and Stage 1 items are deferred by the cut line.
 
 - **Shared base (K-01/K-02)**: zero-behavior slimming of `lv-notice-kit`; Compass splits out `lv-kit-capture.js` with backup/restore in `lv-kit-vault.js`; `publish.resources` and `scripts/check-release.mjs` whitelist updated.
@@ -311,7 +322,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28).
+1. Download `package.zip` from the [latest stable Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

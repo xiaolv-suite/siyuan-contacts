@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.28** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28)
+**当前版本：v2026.12.29** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.29](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,8 +26,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.28 · 共享底座 K-01/K-02 分包同步与发布门禁白名单对齐）
+## 🚀 本次更新要点（v2026.12.29 · Q 波体验修复：层级令牌、44px 触控、拖拽提示与 Esc 作用域）
 
+> 承接 v2026.12.28。本版聚焦体验修复：确认/弹窗/浮层统一层级令牌（动态上限 1349）、移动端 <12px 字号清零与 44px 触控底座、拖拽解析提示层可关闭（Esc/遮罩/关闭钮）并保焦返回、Esc 作用域跨 chunk 单例与嵌套弹窗只关自身、P 系列阶段 1 S 级缺陷修复；不改用户 Markdown。
+
+- **Q-01 层级令牌**：确认/弹窗/浮层层级统一收敛令牌化，动态上限 1349。
+- **拖拽解析提示层**：Esc/遮罩/关闭钮可关闭，卸载时保焦返回；提示文案本地化恢复 i18n 止增门禁。
+- **Esc 作用域**：注册表改 globalThis Symbol 跨 chunk 单例；嵌套 LvctDialog 只关自身并回焦。
+- **Q-02 移动端**：字号 ≥12px，列表/地图控件 44px 触控底座。
+- **阶段 1 P 系列**：P-01 受控区块聚合复核与记账补写/去重、P-02 隐私盾、P-03 清键 null、P-04 地图抽屉焦点、P-11 列表 44px。
+- **地图**：在线底图配置收敛与方案 A 隐私边界、双 Key 互链。
+- **其他**：反链提及去重与旧版容器块交互修复；共享 lv-kit Wave1 K-03~K-06 同步；只读 Linux zip preflight 工作流。
+
+## 🚀 上一版要点（v2026.12.28 · 共享底座 K-01/K-02 分包同步与发布门禁白名单对齐）
 > 承接 v2026.12.22。本版不新增功能：同步共享 lv-kit 的 K-01 通知套件零行为瘦身与 K-02 罗盘 `lv-kit-capture.js` 懒分包（备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单同步登记新分包；不改用户 Markdown，阶段 1 项按 cut line 顺延。
 
 - **共享底座（K-01/K-02）**：`lv-notice-kit` 零行为瘦身；罗盘拆出 `lv-kit-capture.js` 懒分包、备份/恢复族并入 `lv-kit-vault.js`；`publish.resources` 与 `scripts/check-release.mjs` 白名单同步登记。
@@ -216,7 +227,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.28) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。
