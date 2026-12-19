@@ -71,6 +71,8 @@
     import { exportContactsToCsv, exportContactsToMarkdownTable } from "../../domain/csv-contacts.ts";
     import { copyPlainText } from "../../shared/clipboard.ts";
     import { swipeDismiss } from "../../shared/swipe-dismiss.ts";
+    import PeopleDropHint from "./PeopleDropHint.svelte";
+    import { dismissPeopleDropHint, initialPeopleDropHintState, peopleDropHintEnd, peopleDropHintEnter, peopleDropHintLeave, type PeopleDropHintState } from "../../domain/people-drop-hint.ts";
 
     let {
         settings,
@@ -333,7 +335,7 @@
         }
     }
     let filterStarredOnly = $state(false);
-    let isDraggingOver = $state(false);
+    let dropHintState = $state<PeopleDropHintState>(initialPeopleDropHintState());
     let addPersonInitial = $state<ContactDraft | undefined>(undefined);
     let addPersonDialogRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
     let lifecycleStages: Record<string, RelationshipStageKey> = $state({});
@@ -2162,36 +2164,32 @@
     }
 </script>
 
-<svelte:window onkeydown={handleGlobalKeydown} />
+<svelte:window
+    onkeydown={handleGlobalKeydown}
+    ondragend={() => (dropHintState = peopleDropHintEnd(dropHintState))}
+    onblur={() => (dropHintState = peopleDropHintEnd(dropHintState))}
+/>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
     class="lvct-people"
-    class:lvct-people--dragover={isDraggingOver}
+    class:lvct-people--dragover={dropHintState.visible}
     class:lvct-people--drawer-open={narrowDrawerOpen}
     bind:this={peopleElement}
-    ondragenter={(e) => { e.preventDefault(); isDraggingOver = true; }}
-    ondragover={(e) => { e.preventDefault(); isDraggingOver = true; }}
-    ondragleave={(e) => {
-        if (e.currentTarget === e.target) isDraggingOver = false;
-    }}
+    ondragenter={(e) => { e.preventDefault(); dropHintState = peopleDropHintEnter(dropHintState); }}
+    ondragover={(e) => { e.preventDefault(); }}
+    ondragleave={() => { dropHintState = peopleDropHintLeave(dropHintState); }}
     ondrop={(e) => {
         e.preventDefault();
-        isDraggingOver = false;
+        dropHintState = peopleDropHintEnd(dropHintState);
         const text = e.dataTransfer?.getData("text/plain")?.trim();
         if (text) {
             openAddWithName(text);
         }
     }}
 >
-    {#if isDraggingOver}
-        <div class="lvct-people__drop-overlay">
-            <div class="lvct-people__drop-card">
-                <Sparkles size={28} strokeWidth={1.6} class="lvct-text-brand" />
-                <b>释放以解析录入联系人</b>
-                <p>将思源笔记中的段落、人员资料或名片文字拖入，即可智能解析并建档</p>
-            </div>
-        </div>
+    {#if dropHintState.visible}
+        <PeopleDropHint onDismiss={() => (dropHintState = dismissPeopleDropHint(dropHintState))} />
     {/if}
     <!-- B09-1：工具栏控件 snippet 化——桌面原位渲染；移动端收进「筛选与整理」底部弹层（互斥渲染，popover 单挂载） -->
     {#snippet sortControls()}
