@@ -23519,3 +23519,670 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         }
     }
 }
+
+/* ========================================================================= */
+/* topic#151 移动端空间与密度 v1（人脉，2026-12-20）                           */
+/* 仅 ≤640px 手机分支；桌面 1440×900 保持原样；不改 DOM / 版本 / 共享 kit      */
+/* 热区 ≥44×44：视觉 34/36 + 纵向透明外扩（不横向外扩，宽度 ≥44）             */
+/* ========================================================================= */
+@media (max-width: 640px) {
+    /* 移动密度 token（作用域化，避免全局污染） */
+    .b3-dialog__container.lvct-mobile-dialog,
+    .lvct-workbench {
+        --lv-m-gutter: 12px;
+        --lv-m-section: 8px;
+        --lv-m-card-pad: 10px 12px;
+        --lv-m-card-pad-sm: 8px 10px;
+        --lv-m-inner: 6px;
+        --lv-m-inline: 8px;
+        --lv-m-hit: 44px;
+        --lv-m-control: 44px;
+        --lv-m-chip: 34px;
+        --lv-m-fs-meta: 12px;
+        --lv-m-fs-body: 13px;
+        --lv-m-fs-ctrl: 13px;
+        --lv-m-fs-title: 15px;
+        --lv-m-fs-page: 18px;
+    }
+
+    /* 与 16483 风格 A 作用域同特异性（后加载覆盖）；覆盖范围：工作台手机壳 + 弹窗根 */
+    :is(.lvct-tab-root, .lvct-dialog-root, .lvct-workbench, .lvct-sheet) {
+    /* 1) 首页页头：标题 + 搜索 + 搜索键 + 新建 + 关闭 单行（101px → 58px） */
+    .lvct-workbench__header,
+    .lvct-workbench__header--settings {
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 6px;
+        min-height: 0;
+        padding: 8px 8px 6px 12px !important;
+    }
+
+    .lvct-workbench__header .lvct-workbench__header-title-wrap,
+    .lvct-workbench__header--settings .lvct-workbench__header-title-wrap {
+        order: 1;
+        flex: 0 0 auto !important;
+        min-width: 0;
+        max-width: 132px;
+    }
+
+    .lvct-workbench__header-title-wrap h1 {
+        font-size: 18px;
+        line-height: 1.25;
+    }
+
+    .lvct-workbench__header-title-wrap p {
+        display: none !important;
+    }
+
+    .lvct-workbench__header-actions {
+        order: 2;
+        display: flex !important;
+        flex: 1 1 auto;
+        width: auto !important;
+        min-width: 0;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .lvct-workbench__header-actions input.b3-text-field {
+        flex: 1 1 0;
+        width: auto !important;
+        min-width: 0;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 10px;
+    }
+
+    .lvct-workbench__header-actions .b3-button {
+        flex: 0 0 44px;
+        width: 44px !important;
+        min-width: 44px;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        border-radius: 10px;
+    }
+
+    .lvct-workbench__mobile-close {
+        order: 3;
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        margin-left: auto;
+    }
+
+    /* 2) 首页快捷 2×2：gap 10→6，卡 55→约 46 */
+    .lvct-dash__mobile-quick-grid {
+        gap: 6px;
+    }
+
+    .lvct-dash__mobile-quick-card {
+        min-height: 44px;
+        padding: 6px 8px;
+        gap: 8px;
+        border-radius: 10px;
+    }
+
+    .lvct-dash__mobile-quick-icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    /* 3) 行动清单头部：标题与工具同行（96px → 约 50px） */
+    .lvct-dash .lvct-dash__actions > .lvct-dash__actions-head,
+    .lvct-dash__actions .lvct-dash__actions-head {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px !important;
+        min-height: 0;
+        padding: 6px 10px !important;
+    }
+
+    .lvct-dash__actions .lvct-dash__actions-title p {
+        display: none !important;
+    }
+
+    .lvct-dash__actions .lvct-dash__actions-head h3 {
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    .lvct-dash__actions .lvct-dash__actions-title {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
+
+    .lvct-dash__actions .lvct-dash__actions-tools {
+        flex: 0 0 auto;
+        width: auto !important;
+        justify-content: flex-end;
+        gap: 4px !important;
+        padding: 2px !important;
+        overflow: visible !important;
+    }
+
+    .lvct-dash .lvct-dash__actions-tools .lvct-dash__head-action {
+        position: relative;
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 8px !important;
+        font-size: 12px !important;
+        line-height: 1;
+    }
+
+    .lvct-dash .lvct-dash__actions-tools .lvct-dash__head-action::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    /* 4) 筛选胶囊：单行横滚，视觉 34 + 纵向透明外扩 44（94px → 44px 行） */
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills {
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        min-height: 44px !important;
+        padding: 5px 14px;
+        margin: 6px 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills .b3-chip {
+        flex: 0 0 auto;
+        height: 34px !important;
+        min-height: 34px !important;
+        min-width: 44px;
+        padding: 0 11px !important;
+        position: relative;
+        overflow: visible;
+        font-size: 12px;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__queue-pills .b3-chip::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    /* 5) 行动清单联系人行：主行单行 44 + 操作行视觉 34/热区 44（130px → 约 88px） */
+    .lvct-dash__actions > .lvct-dash__groups {
+        padding: 2px 14px 8px;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row {
+        grid-template-columns: minmax(0, 1fr) auto 44px !important;
+        align-items: center;
+        gap: 2px 8px;
+        padding: 3px 4px !important;
+        min-height: 0;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row > .lvct-dash__row-main {
+        grid-column: 1 / -1;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px !important;
+        width: 100%;
+        overflow: hidden;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__row-primary {
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__row-primary > b {
+        flex: 0 0 auto;
+        font-size: 13.5px;
+        white-space: nowrap;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__person-avatar {
+        flex: 0 0 auto;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        font-size: 12px;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-profile-summary--compact {
+        display: flex;
+        align-items: center;
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-profile-summary--compact > span {
+        display: block;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__reasons {
+        flex: 1 1 96px;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        min-width: 72px;
+        gap: 4px;
+        overflow: hidden;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__reasons .lvct-chip {
+        display: block;
+        min-width: 0;
+        max-width: 100%;
+        padding: 2px 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 18px;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row > .lvct-dash__row-quick-ops {
+        grid-column: 1 / 3;
+        justify-self: start;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row .lvct-dash__row-quick-ops .lvct-dash__quick-button {
+        position: relative;
+        height: 34px;
+        min-height: 34px !important;
+        padding: 0 10px;
+        font-size: 12px;
+        line-height: 1;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row .lvct-dash__row-quick-ops .lvct-dash__quick-button::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row > .lvct-dash__quick-button--more {
+        grid-column: 3;
+        justify-self: end;
+        position: relative;
+        width: 44px;
+        min-width: 44px;
+        height: 34px;
+        min-height: 34px !important;
+        padding: 0;
+    }
+
+    .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row > .lvct-dash__quick-button--more::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-dash .lvct-dash__groups .lvct-dash__group-head {
+        position: relative;
+        height: 32px;
+        min-height: 32px !important;
+        padding: 2px 0;
+        margin-bottom: 4px;
+        font-size: 12.5px;
+    }
+
+    .lvct-dash .lvct-dash__groups .lvct-dash__group-head::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: 6px;
+    }
+
+    /* 6) 联系人名册移动视图切换条：52px → 44px 行，视觉 34 + 外扩 44 */
+    .lvct-people__mobile-subnav {
+        align-items: center;
+        height: 44px;
+        padding: 5px 0;
+        gap: 8px;
+        box-sizing: border-box;
+    }
+
+    .lvct-people__mobile-subnav .lvct-people__group-tab {
+        position: relative;
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 11px !important;
+        gap: 4px;
+        font-size: 12px;
+    }
+
+    .lvct-people__mobile-subnav .lvct-people__group-tab::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    /* 7) 人物详情：Hero 收紧（205px → 约 170px） */
+    .lvct-detail__hero {
+        padding: 10px 12px 8px !important;
+        gap: 8px;
+        align-items: flex-start;
+    }
+
+    .lvct-detail__hero-identity {
+        gap: 10px;
+        flex: 1 1 auto;
+    }
+
+    .lvct-detail__avatar--ring {
+        width: 44px;
+        height: 44px;
+        font-size: 16px;
+    }
+
+    .lvct-detail__hero-title-line h3 {
+        font-size: 18px;
+    }
+
+    /* 收藏键保留 44×44 本体，用纵向负外边距收起标题行（44 → 28） */
+    .lvct-detail__hero-text .lvct-detail__star-icon-btn {
+        margin-top: -8px;
+        margin-bottom: -8px;
+    }
+
+    .lvct-detail__hero-tags {
+        margin-top: 4px;
+        gap: 5px;
+    }
+
+    .lvct-detail__hero .lvct-detail__tag-add-btn {
+        position: relative;
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 10px !important;
+        font-size: 12px !important;
+    }
+
+    .lvct-detail__hero .lvct-detail__tag-add-btn::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    /* 操作行：四列等分不换行；记一笔保持 44 本体，其余视觉 36 + 纵向 4px 外扩 44 */
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions {
+        display: grid;
+        grid-template-columns: 1.15fr .85fr 1.15fr .8fr;
+        gap: 6px;
+        flex-wrap: nowrap;
+        align-items: center;
+        width: 100%;
+        margin: 0;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button,
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions .lvct-detail__more-trigger {
+        position: relative;
+        min-width: 0;
+        min-height: 36px;
+        height: 36px;
+        padding: 0 6px;
+        font-size: 12px;
+        border-radius: 9px;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button::after,
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions .lvct-detail__more-trigger::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__quick-record-btn {
+        min-height: 44px;
+        height: 44px;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__quick-record-btn::after {
+        content: none;
+    }
+
+    /* 8) 人物详情：区块间距去双计、卡片内衬与操作按钮收紧 */
+    .lvct-detail__overview-main {
+        padding: 10px 12px 14px;
+        gap: 10px;
+    }
+
+    .lvct-detail__overview-main > .lvct-detail__main-section {
+        padding-top: 0;
+    }
+
+    .lvct-detail__overview-main > .lvct-detail__main-section + .lvct-detail__main-section {
+        padding-top: 0;
+    }
+
+    .lvct-detail__followup-strip {
+        padding: 8px 10px;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .lvct-detail .lvct-detail__followup-strip .lvct-detail__link-action {
+        position: relative;
+        min-width: 44px !important;
+        height: 34px;
+        min-height: 34px !important;
+        padding: 4px !important;
+    }
+
+    .lvct-detail .lvct-detail__followup-strip .lvct-detail__link-action::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-person-note-card {
+        padding: 8px 10px;
+    }
+
+    .lvct-person-note-card__head {
+        margin-bottom: 4px;
+    }
+
+    .lvct-person-note-card__head .lvct-person-note-card__btn {
+        position: relative;
+        min-height: 34px !important;
+        height: 34px;
+        padding: 0 6px !important;
+    }
+
+    .lvct-person-note-card__head .lvct-person-note-card__btn::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-person-note-card__empty {
+        padding: 8px 10px;
+        min-height: 44px !important;
+    }
+
+    /* 9) 人物详情 · 行内录入区：日期行 / 类型胶囊单行横滚 / 要点开关 */
+    .lvct-detail__overview-main > .lvct-detail__main-section .lvct-detail__record,
+    .lvct-detail__quick-note-wrap {
+        padding: 4px 8px !important;
+        min-height: 44px !important;
+        gap: 6px;
+    }
+
+    .lvct-detail__quick-note-enter {
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    .lvct-detail__quick-date-row {
+        margin-top: 6px;
+        gap: 6px;
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+
+    .lvct-detail__quick-date-row > span {
+        display: none !important;
+    }
+
+    .lvct-detail__quick-date-row .lvct-detail__quick-date {
+        flex: 1 1 128px;
+        width: auto !important;
+        min-width: 0;
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .lvct-detail__quick-date-row .lvct-detail__mini-pill,
+    .lvct-detail__quick-type-row .lvct-detail__mini-pill {
+        position: relative;
+        flex: 0 0 auto;
+        height: 34px !important;
+        min-height: 34px !important;
+        min-width: 44px !important;
+        padding: 0 6px !important;
+        font-size: 12px !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .lvct-detail__quick-date-row .lvct-detail__mini-pill::after,
+    .lvct-detail__quick-type-row .lvct-detail__mini-pill::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-detail__quick-type-row {
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 4px;
+        height: 44px;
+        padding: 5px 0;
+        box-sizing: border-box;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+    }
+
+    .lvct-detail__quick-type-row::-webkit-scrollbar {
+        display: none;
+    }
+
+    .lvct-detail__quick-note-opts {
+        gap: 0 8px;
+        margin-top: 4px;
+        align-items: center;
+    }
+
+    .lvct-detail__quick-note-opts .lvct-detail__quick-type-row {
+        margin-top: 0 !important;
+        flex: 1 1 100%;
+    }
+
+    .lvct-detail__quick-note-opts .lvct-detail__fact-toggle {
+        position: relative;
+        min-height: 32px !important;
+        height: 32px;
+        margin-top: 6px;
+        gap: 8px;
+    }
+
+    .lvct-detail__quick-note-opts .lvct-detail__fact-toggle::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: 6px;
+    }
+
+    }
+}
