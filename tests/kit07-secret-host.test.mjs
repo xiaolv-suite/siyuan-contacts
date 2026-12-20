@@ -260,6 +260,70 @@ function makeScriptedFetch(handlers) {
     assert.deepEqual(names, [slotA, "seed", slotB].sort(), "neither concurrent write may be lost");
 }
 
+// ---------- 8b. Web Locks: lockTimeoutMs only bounds lock acquisition, never task execution ----------
+{
+    const makeLocks = () => {
+        let tail = Promise.resolve();
+        return {
+            request(_name, cb) {
+                const prev = tail;
+                let release;
+                const gate = new Promise((resolve) => { release = resolve; });
+                tail = prev.catch(() => {}).then(() => gate);
+                return prev.catch(() => {}).then(async () => {
+                    try { return await cb(); } finally { release(); }
+                });
+            },
+        };
+    };
+    const locks = makeLocks();
+    window.navigator = { locks };
+    const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+    let serverItems = [{ name: "keep-lock", value: "keep" }];
+    const slowFetch = async (url, init = {}) => {
+        await delay(25);
+        if (url === "/api/system/getConf") {
+            return jsonRes(200, { code: 0, data: { conf: { secrets: { items: serverItems.map((it) => ({ ...it })) } } } });
+        }
+        if (url === "/api/setting/setSecrets") {
+            const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
+            serverItems = (body.items || []).map((it) => ({ ...it }));
+            return jsonRes(200, { code: 0, data: { items: serverItems.map((it) => ({ ...it })) } });
+        }
+        throw new Error(`unexpected ${url}`);
+    };
+    const service = createLvSecretHostServiceForTesting();
+    const session = service.installSession("siyuan-exam", [slotA]);
+    window.siyuan = { config: { secrets: { items: [] } } };
+    // total task ~50ms > lockTimeoutMs 20; must still succeed and never return fake locked_timeout.
+    const res = await session.saveSlots({ [slotA]: SECRET_A }, { fetch: slowFetch, timeoutMs: 1000, lockTimeoutMs: 20 });
+    assert.equal(res.ok, true);
+    assert.equal(res.persisted, true);
+    assert.equal(res.verified, true);
+    assert.equal(window.siyuan.config.secrets.items.find((it) => it.name === slotA)?.value, SECRET_A);
+
+    // lock wait timeout: queued behind held lock -> locked_timeout and task/reentrant side effect must never run.
+    let fetchCalls = 0;
+    const countingFetch = async (url, init = {}) => { fetchCalls += 1; return slowFetch(url, init); };
+    const hold = locks.request("hold-test", async () => { await delay(80); });
+    const waiting = await session.saveSlots({ [slotA]: "should-not-write" }, { fetch: countingFetch, timeoutMs: 500, lockTimeoutMs: 12 });
+    assert.equal(waiting.ok, false);
+    assert.equal(waiting.persisted, false);
+    assert.equal(waiting.reason, "locked_timeout");
+    await hold;
+    await delay(40);
+    assert.equal(fetchCalls, 0, "timed-out waiter must skip task when lock later granted");
+
+    // installLvSecretHost({allowedSlots: []}) must not widen to all known slots
+    const emptySvc = createLvSecretHostServiceForTesting();
+    const emptySession = hostKit.installLvSecretHost({ owner: "empty-owner", service: emptySvc, allowedSlots: [] });
+    assert.deepEqual(emptySession.slots, []);
+    const emptyRes = await emptySession.saveSlots({ [slotA]: "x" }, { fetch: async () => { throw new Error("must not fetch"); } });
+    assert.equal(emptyRes.reason, "invalid_slot");
+    emptySession.dispose();
+    delete window.navigator;
+}
+
 // ---------- 9. session memory fallback (migration failure) is memory-only ----------
 {
     window.siyuan = { config: { secrets: { items: [] } } };
@@ -345,6 +409,41 @@ function makeScriptedFetch(handlers) {
     const cleanedRaw = String(storage.get("lv_ai_router_config_v1"));
     assert.ok(!cleanedRaw.includes(legacyKey), "plaintext never written back after migration");
     assert.equal(JSON.parse(cleanedRaw).userCustom.hasSecret, true, "host verified metadata set after migration success");
+
+    // migration failure: plaintext stripped immediately, never written back, session memory keeps key + explicit warning
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => { warnings.push(args.map((a) => String(a)).join(" ")); };
+    try {
+        window.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+        window.siyuan = { config: { secrets: { items: [] } } };
+        const failKey = "sk-legacy-fail-456";
+        storage.set("lv_ai_router_config_v1", JSON.stringify({ userCustom: { apiKey: failKey, baseUrl: "https://api.example.com/v1" } }));
+        const failLoaded = router.loadAiRouterConfig();
+        assert.equal(failLoaded.userCustom?.apiKey, undefined);
+        assert.ok(!String(storage.get("lv_ai_router_config_v1")).includes(failKey), "failure path strips plaintext immediately");
+        await router.waitForLegacyAiRouterSecretMigration();
+        assert.ok(!String(storage.get("lv_ai_router_config_v1")).includes(failKey), "failure never writes plaintext back");
+        assert.equal(JSON.parse(String(storage.get("lv_ai_router_config_v1"))).userCustom.hasSecret, false);
+        assert.ok(warnings.some((w) => w.includes("LvAiRouter") && w.includes("仅本次会话内存有效")), "failure emits explicit migration warning");
+        assert.equal(router.resolveTier2ApiKey(undefined, "siyuan-exam"), failKey, "failed migration key remains current-page memory fallback");
+        assert.equal(router.resolveTier2ApiKey(undefined, "unknown-plugin"), "", "unknown source shared key denied");
+        assert.equal(router.resolveTier2ApiKey(undefined, ""), "", "empty source shared key denied");
+        assert.equal(router.resolveTier2ApiKey(undefined), "", "missing source shared key denied");
+        assert.equal(router.resolveTier2ApiKey("explicit-private-key", ""), "explicit-private-key", "explicit key not affected");
+
+        // notice-kit migration failure path: warning + no plaintext persistence + hasSecret false
+        storage.delete("lv_ai_shared_config");
+        const noticeKit = await import("../src/libs/lv-notice-kit.ts");
+        noticeKit.lvAi.setConfig({ endpoint: "https://api.example.com/v1", apiKey: "sk-notice-fail-789", model: "deepseek-chat" });
+        await noticeKit.lvAi.waitForLegacyMigration();
+        const noticeRaw = String(storage.get("lv_ai_shared_config") || "");
+        assert.ok(!noticeRaw.includes("sk-notice-fail-789"), "notice legacy plaintext never persists");
+        assert.equal(JSON.parse(noticeRaw).hasSecret, false, "notice host metadata stays false on failed write");
+        assert.ok(warnings.some((w) => w.includes("LvNoticeKit") && w.includes("仅本次会话内存有效")), "notice failure emits explicit warning");
+    } finally {
+        console.warn = origWarn;
+    }
 }
 
 console.log("KIT-07/08 secret-host + gate default-deny test passed");
