@@ -401,8 +401,19 @@ test("统一 AI 网关：lvAi 配置共享与结构化提炼对话调用", async
     (globalThis as any).localStorage = storage;
     (win as any).saveTier2SecretToHost = async () => ({ ok: true });
     let fetchCalls = 0;
+    let secretItems: Array<{ name: string; value: string }> = [];
     try {
         (globalThis as any).fetch = async (url: string, opts: any) => {
+            if (String(url).includes("/api/system/getConf")) {
+                return { ok: true, status: 200, json: async () => ({ code: 0, data: { conf: { secrets: { items: secretItems.map((it) => ({ ...it })) } } } }) };
+            }
+            if (String(url).includes("/api/setting/setSecrets")) {
+                try {
+                    const body = typeof opts?.body === "string" ? JSON.parse(opts.body) : null;
+                    if (body && Array.isArray(body.items)) secretItems = body.items.map((it: any) => ({ ...it }));
+                } catch { /* ignore */ }
+                return { ok: true, status: 200, json: async () => ({ code: 0, data: { items: secretItems.map((it) => ({ ...it })) } }) };
+            }
             fetchCalls++;
             assert.equal(url, "https://api.example.com/v1/chat/completions");
             assert.equal(opts.headers?.Authorization ?? opts.headers?.authorization, "Bearer sk-test-token");
@@ -425,6 +436,7 @@ test("统一 AI 网关：lvAi 配置共享与结构化提炼对话调用", async
             model: "deepseek-chat",
         });
         await lvAi.waitForLegacyMigration();
+        fetchCalls = 0;
         const cfg = lvAi.getConfig();
         assert.equal(cfg?.apiKey, undefined, "shared API keys must not be exposed back through config");
         assert.equal(cfg?.hasSecret, true);
