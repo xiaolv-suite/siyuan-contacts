@@ -431,10 +431,38 @@ function makeScriptedFetch(handlers) {
         assert.equal(router.resolveTier2ApiKey(undefined, ""), "", "empty source shared key denied");
         assert.equal(router.resolveTier2ApiKey(undefined), "", "missing source shared key denied");
         assert.equal(router.resolveTier2ApiKey("explicit-private-key", ""), "explicit-private-key", "explicit key not affected");
+        // notice 侧 resolveSharedSecretFromHost 必须带 source 调 window.resolveTier2ApiKey，才能读到 router 失败迁移的内存兜底 Key。
+        const resolveCalls = [];
+        let capturedChatKey = "";
+        window.resolveTier2ApiKey = (explicit, source) => {
+            resolveCalls.push({ explicit, source });
+            return source === "siyuan-exam" ? failKey : "";
+        };
+        window.__LV_KIT_CHUNKS__ = {
+            "lv-kit-ai-hub": {
+                protocol: 210,
+                init() {
+                    return {
+                        queueAiChatRequest: async (opts) => {
+                            capturedChatKey = String(opts?.apiKey || "");
+                            return { content: "ok", model: "m", totalTokens: 1 };
+                        },
+                    };
+                },
+            },
+        };
+        delete window.__LV_AI_GATEWAY__;
+
+        // 先验证 notice 在自身内存无 Key 时可经 window.resolveTier2ApiKey(undefined, source) 读到 router 失败迁移的内存兜底 Key
+        storage.delete("lv_ai_shared_config");
+        const noticeKit = await import("../src/libs/lv-notice-kit.ts");
+        const chatRes = await noticeKit.lvAi.chat({ source: "siyuan-exam", endpoint: "https://api.example.com/v1", model: "m", messages: [{ role: "user", content: "hi" }] });
+        assert.equal(chatRes.content, "ok");
+        assert.ok(resolveCalls.some((c) => c.source === "siyuan-exam"), "notice passes source to window.resolveTier2ApiKey");
+        assert.equal(capturedChatKey, failKey, "notice reads router failed-migration memory key via source");
 
         // notice-kit migration failure path: warning + no plaintext persistence + hasSecret false
         storage.delete("lv_ai_shared_config");
-        const noticeKit = await import("../src/libs/lv-notice-kit.ts");
         noticeKit.lvAi.setConfig({ endpoint: "https://api.example.com/v1", apiKey: "sk-notice-fail-789", model: "deepseek-chat" });
         await noticeKit.lvAi.waitForLegacyMigration();
         const noticeRaw = String(storage.get("lv_ai_shared_config") || "");
