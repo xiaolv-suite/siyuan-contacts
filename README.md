@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.29** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.29](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29)
+**当前版本：v2026.12.30** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,17 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.29 · Q 波体验修复：层级令牌、44px 触控、拖拽提示与 Esc 作用域）
+## 🚀 本次更新要点（v2026.12.30 · 首页与首屏收口、字号对比度、i18n 补齐与共享 kit B）
+
+> 承接 v2026.12.29。本版为八仓统一版本：首页按推荐方案重排（最近活动/统计默认展开、统计区双语与 760/761 断点无缝），地图页桌面默认折叠控制台让首屏露出画布；全仓字号地板 ≥12px、弱提示对比度 ≥4.5:1；补齐组件内 125 个缺失 i18n key（139 处）并加静态门禁；同步共享 lv-kit B「现代卡片」、快记附件/选择器 44px、sheet 历史/最近 chip 44px 与设置静音分类展示名。不改用户 Markdown。
+
+- **首页与地图首屏**：最近活动/统计默认展开并在 1440/390 对齐收口；活动记录命名统一；地图页桌面默认折叠控制台，首屏优先露出地图画布。
+- **可读性**：全仓可见字号 ≥12px、弱提示对比度 ≥4.5:1；移动/桌面工具栏与卡片间距收口。
+- **i18n**：组件字面量扫描缺失的 125 个 key 全部补齐中英双语（2224→2349 keys，占位符一致、新增英文无中文）；新增静态门禁 `tests/i18n-literal-keys.test.ts`。
+- **共享底座**：lv-kit B 浮层/按钮现代卡片、快记附件/文档选择器 44px、sheet 历史/最近 chip 44px、设置静音分类展示名（内部 ID 不变）。
+- **验证**：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.29 · Q 波体验修复：层级令牌、44px 触控、拖拽提示与 Esc 作用域）
 
 > 承接 v2026.12.28。本版聚焦体验修复：确认/弹窗/浮层统一层级令牌（动态上限 1349）、移动端 <12px 字号清零与 44px 触控底座、拖拽解析提示层可关闭（Esc/遮罩/关闭钮）并保焦返回、Esc 作用域跨 chunk 单例与嵌套弹窗只关自身、P 系列阶段 1 S 级缺陷修复；不改用户 Markdown。
 
@@ -227,7 +237,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

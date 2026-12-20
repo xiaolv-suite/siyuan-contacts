@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.29** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.30** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,16 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.30 (Home & First-Screen Polish, Type/Contrast, i18n Backfill & Shared Kit B)
+
+> Follows v2026.12.29. Unified release: the home view is reflowed with recent activity and stats expanded by default, a bilingual stats section and seamless 760/761 breakpoint; the map page collapses its desktop console by default so the canvas is visible on first paint; visible type is floored at 12px with weak-hint contrast ≥4.5:1; 125 missing component i18n keys (139 occurrences) are backfilled in both languages with a static gate; shared lv-kit B "modern cards", 44px composer/document-picker controls, 44px sheet history/recent chips and display labels for muted category IDs are synced. User Markdown is unchanged.
+
+- **Home & map first screen**: recent activity and stats expand by default and align at 1440/390; activity naming is unified; the map page collapses its desktop console so the canvas is prioritized.
+- **Readability**: visible fonts ≥12px and weak-hint contrast ≥4.5:1, with tighter toolbar and card spacing on mobile/desktop.
+- **i18n**: all 125 missing literal keys are backfilled in zh-CN/en (2224→2349 keys, matching placeholders, no CJK in new English); new static gate `tests/i18n-literal-keys.test.ts`.
+- **Shared base**: lv-kit B modern-card overlays/buttons, 44px composer/document-picker controls, 44px sheet history/recent chips, and display labels for muted category IDs (logic IDs unchanged).
+- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.29 (Q-Wave UX Fixes: Layer Tokens, 44px Touch, Drag Hint & Esc Scopes)
 
@@ -322,7 +332,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.28](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.29).
+1. Download `package.zip` from the [latest stable Release v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

@@ -1,12 +1,13 @@
 # 当前开发状态（唯一短摘要）
 
-更新：2026-12-19（v2026.12.28 已发布 GitHub Release；本地候选已升版 2026.12.29 进入发版准备：构建、门禁与快照进行中，未 push、未打 tag）。
+更新：2026-12-20（v2026.12.28、v2026.12.29 已发布 GitHub Release；现进入 2026.12.30 八仓统一发版准备：版本与文档已升版，构建、门禁与快照进行中，未 push、未打 tag）。
 - Release 实际构建（2026-12-19，v2026.12.29 tag CI Linux）：`package.zip` 2508333 B / SHA-256 `4e3eb7afc9f0145d74580f10f66d9880f750a1b9d94e83485a18e052510ae5c9`；`package.zip.sha256` 已按 Release 实际资产回写，发行校验以 GitHub Release 实际资产为准（本地 Windows 快照字节不同，内容等价）。
 
-- 源码版本：`2026.12.29`（发版准备中）。v2026.12.28 已发布 GitHub Release（`package.zip` 2487673 B / SHA-256 `98c94207aa59ce3fe54af8ef652523bb752a04775e11a456c587445eb5ce3024`）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
-- 本版内容：不新增功能；同步共享 lv-kit K-01 通知套件零行为瘦身与 K-02 罗盘 `lv-kit-capture.js` 懒分包（备份/恢复族并入 `lv-kit-vault.js`），发布门禁白名单同步登记 `lv-kit-capture.js`；不改用户 Markdown，阶段 1 项按 cut line 顺延。
+- 源码版本：`2026.12.30`（八仓统一发版准备中）。v2026.12.29 已发布 GitHub Release（`package.zip` 2508333 B / SHA-256 `4e3eb7afc9f0145d74580f10f66d9880f750a1b9d94e83485a18e052510ae5c9`）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
+- v2026.12.30 本版范围：八仓统一 CalVer；首页重排收口与统计区双语/断点无缝、活动记录命名统一、地图桌面首屏、全仓字号 ≥12px 与对比度 ≥4.5:1、补齐 125 个缺失 i18n key（2224→2349 keys）并加字面量 key 静态门禁；同步共享 lv-kit B「现代卡片」、快记附件/选择器 44px、sheet 历史/最近 chip 44px 与设置静音分类展示名。不改用户 Markdown、数据模型与发布预算。
+- 历史版本内容（v2026.12.29）：同步共享 lv-kit K-01/K-02 分包并完成 Q 波体验修复；不改用户 Markdown。
 - 验证口径：`pnpm check`、`pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录；本地测试不替代真实宿主/真机验收。
-- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 同步 `v2026.12.28`。
+- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 随版本同步到 `v2026.12.30`。
 - 已知边界：高德在线底图真实 Key 在线效果未用真实 Key 验证；真实宿主/真机走查与 6806/6807 同步待 lead 另行安排；v2026.12.28 tag/Release 已发布并完成 sidecar 回写。
 - 下一步：live 同步与发版后复核由 lead 另行安排。
 
