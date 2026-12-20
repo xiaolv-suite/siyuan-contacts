@@ -4944,7 +4944,8 @@ await test("首页待办跟进：分桶展示，处理仅限可达人物，推�
     ];
     const dropActions = (id) => { actionCards = actionCards.filter((card) => card.reasons.every((reason) => reason.followUpId !== id)); };
     mounted = mount(DashboardView, { target: fixture, props: {
-        preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail(p) { opened.push(p.docId); }, onOpenPeople() {}, onOpenGraph() {},
+        preferences: DEFAULT_VIEW_PREFERENCES, isMobile: window.innerWidth <= 640,
+        onOpenDetail(p) { opened.push(p.docId); }, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 2, relations: 0, birthdays: [], birthdaysThisWeek: 0,
             stale: [], staleTotal: 0, neverContacted: 0, neverContactedItemIds: [],
@@ -4958,7 +4959,14 @@ await test("首页待办跟进：分桶展示，处理仅限可达人物，推�
     await until(() => [...fixture.querySelectorAll(".lvct-dash__row")].some((node) => node.textContent.includes("问问面试结果")), "待办卡未渲染");
     const handles = fixture.querySelectorAll(".lvct-dash__row");
     assert(handles.length === 2, `可达人物的行动卡应为 2 条，实际 ${handles.length}`);
-    assert(fixture.textContent.includes("3 项待办"), "未绑定人物的待办未计入总数");
+    assert(!fixture.textContent.includes("已解绑人物的计划"), "未绑定人物的待办不应渲染为行动卡");
+    if (window.innerWidth <= 640) {
+        /* 2026-12-19 首页改版：原行动卡头「N 项待办」并入移动端问候副标题「N 待处理」；未绑定人物的待办仍计入总数。 */
+        assert(fixture.textContent.includes("3 待处理"), "未绑定人物的待办应计入移动端待处理总数");
+    } else {
+        const followupStat = fixture.querySelector(".lvct-dash__stat--relations b");
+        assert(followupStat && followupStat.textContent.trim() === "2", "桌面待跟进/逾期统计应与可达行动卡数一致");
+    }
 
     // 打开详情：行动卡主按钮
     const firstRow = [...fixture.querySelectorAll(".lvct-dash__row")].find((node) => node.textContent.includes("问问面试结果"));
@@ -8519,8 +8527,8 @@ await test("F-14 首页仪表盘：年度人脉交往活跃热力图（Activity 
         },
     });
 
-    await until(() => fixture.querySelector(".lvct-heatmap"), "未找到年度交往活跃热力图");
-    assert(fixture.textContent.includes("年度交往活跃度"), "未渲染热力图标题");
+    await until(() => fixture.querySelector(".lvct-heatmap"), "未找到年度交往记录热力图");
+    assert(fixture.textContent.includes("年度交往记录"), "未渲染热力图标题");
     assert(fixture.textContent.includes("年度活跃"), "未渲染年度活跃统计");
     assert(fixture.textContent.includes("18"), "活跃天数数值未正确渲染");
     assert(fixture.textContent.includes("36"), "累计记录数值未正确渲染");
@@ -10976,7 +10984,7 @@ await test("G-17 关系图谱：网络核心枢纽与跨圈层引荐桥梁人分
     fixture.remove();
 });
 
-await test("D-0040 首页首屏收敛：不展示无依据激励横幅与深度合作率，今日行动位于首屏且低频走势默认收起", async () => {
+await test("D-0040/D-0043 首页首屏收敛：不展示无依据激励横幅与深度合作率，今日行动位于首屏且人脉统计默认展开可收起", async () => {
     const fixture = document.createElement("div");
     document.body.appendChild(fixture);
 
@@ -11026,9 +11034,21 @@ await test("D-0040 首页首屏收敛：不展示无依据激励横幅与深度�
     await until(() => fixture.querySelector(".lvct-dash__actions"), "未渲染今日行动卡片");
     assert(!fixture.textContent.includes("人脉连接状态极佳") && !fixture.textContent.includes("深度合作率"), "首页仍渲染已删除的无依据激励文案或生命周期合作率");
     assert(!fixture.textContent.includes("城市与行程"), "空城市列表不应渲染空盒子卡片");
-    const lowfreq = fixture.querySelector(".lvct-dash__lowfreq");
-    assert(lowfreq && !lowfreq.hasAttribute("open"), "低频统计走势与工作空间应默认收起");
-    assert(fixture.querySelector(".lvct-dash__cooling-radar-btn") && fixture.querySelector(".lvct-dash__pre-meeting-btn"), "首页应直接保留降温预警与会前速查两个核心中枢入口");
+    const insightsToggle = fixture.querySelector(".lvct-dash__insights-toggle");
+    const insightsBody = fixture.querySelector("#lvct-dash-insights-body");
+    assert(insightsToggle && insightsBody, "未渲染人脉统计区");
+    assert(insightsToggle.getAttribute("aria-expanded") === "true" && !insightsBody.hidden, "D-0043：桌面人脉统计默认展开");
+    assert(fixture.textContent.includes("人脉统计") && fixture.textContent.includes("联系温度"), "人脉统计默认展开应显示联系温度");
+    const moreTools = fixture.querySelector(".lvct-dash__more-tools");
+    assert(moreTools && !moreTools.hasAttribute("open"), "低频工具应收在「探索更多」中默认收起");
+    assert(!fixture.textContent.includes("工作空间") && !fixture.textContent.includes("小驴打卡联动"), "工作空间与打卡联动卡已移入设置页");
+    insightsToggle.click();
+    await tick();
+    assert(insightsToggle.getAttribute("aria-expanded") === "false" && insightsBody.hidden, "点击收起后人脉统计应隐藏");
+    insightsToggle.click();
+    await tick();
+    assert(insightsToggle.getAttribute("aria-expanded") === "true" && !insightsBody.hidden, "再次展开后人脉统计应恢复");
+    assert(fixture.querySelector(".lvct-dash__cooling-radar-btn") && fixture.querySelector(".lvct-dash__pre-meeting-btn"), "首页应保留降温预警与会前速查两个核心中枢入口");
 
     fixture.remove();
 });
@@ -11344,7 +11364,7 @@ await test("F-20 首页仪表盘：相识相聚重要周年纪念日与里程碑
     fixture.remove();
 });
 
-await test("F-21 首页仪表盘与名册：群体活动大事记大盘（OccasionsHubDialog）全景呈现、参会人员名册下钻与删除闭环", async () => {
+await test("F-21 首页仪表盘与名册：活动记录（OccasionsHubDialog）全景呈现、参会人员名册下钻与删除闭环", async () => {
     const fixture = document.createElement("div");
     document.body.appendChild(fixture);
 
@@ -11432,16 +11452,16 @@ await test("F-21 首页仪表盘与名册：群体活动大事记大盘（Occasi
         },
     });
 
-    // 验证首页「群体活动」按钮
-    await until(() => fixture.textContent.includes("群体活动"), "未找到群体活动按钮");
-    const occBtn = Array.from(fixture.querySelectorAll("button")).find((b) => b.textContent.includes("群体活动"));
-    assert(occBtn, "未找到群体活动按钮元素");
+    // 验证首页「活动记录」入口（D-0043：旧称「群体活动 / 大事记大盘」统一为「活动记录」）
+    await until(() => fixture.querySelector(".lvct-dash__occasions-btn"), "未找到活动记录按钮");
+    const occBtn = fixture.querySelector(".lvct-dash__occasions-btn");
+    assert(occBtn && occBtn.textContent.includes("活动记录"), "未找到活动记录按钮元素");
     occBtn.click();
 
-    // 验证大盘弹窗渲染
-    await until(() => fixture.querySelector(".lvct-occasions-hub"), "未打开群体活动大盘弹窗");
+    // 验证活动记录弹窗渲染
+    await until(() => fixture.querySelector(".lvct-occasions-hub"), "未打开活动记录弹窗");
     assert(listOccasionsCalled, "未调用 listOccasions");
-    assert(fixture.textContent.includes("群体活动总数"), "未渲染群体活动总数指标卡");
+    assert(fixture.textContent.includes("活动总数"), "未渲染活动总数指标卡");
     assert(fixture.textContent.includes("季度战略复盘会"), "未渲染活动标题");
     assert(fixture.textContent.includes("行业开发者大会"), "未渲染峰会标题");
     assert(fixture.textContent.includes("一号会议室"), "未渲染地点");
