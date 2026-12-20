@@ -130,4 +130,39 @@ assert.ok(recovered && recovered.pluginId === "siyuan-glean");
 session.dispose();
 assert.equal(session.getProof(), undefined);
 
+// 7. real nested wrapper/provider loop: checkin handler -> getExamStatsSafely -> exam handler -> logCheckinEventOutcome -> cycle rejected
+{
+    const homePlugin = { name: "siyuan-home", loadData() {}, saveData() {} };
+    window.siyuan.ws.app.plugins = [trustedExamPlugin, homePlugin];
+    const homeProof = kit.bindTrustedBridgeCaller(homePlugin);
+    const examProofLoop = kit.bindTrustedBridgeCaller(trustedExamPlugin);
+    window.lvCheckin = {
+        protocol: 1,
+        hasCapability: (c) => c === "events.record.batch" || c === "events.record",
+        async recordEventsBatch() {
+            await kit.getExamStatsSafely();
+            return [{ kind: "failed" }];
+        },
+    };
+    window.lvExam = {
+        protocol: 1,
+        capabilities: ["stats.read", "statsRead", "stats"],
+        hasCapability: (c) => c === "stats.read" || c === "statsRead" || c === "stats",
+        async statsRead() {
+            await kit.logCheckinEventOutcome({ itemId: "back", externalRef: "loop-back", callerPluginId: "siyuan-exam", callerProof: examProofLoop });
+            return { todayAnswered: 1 };
+        },
+        stats() { return null; },
+    };
+    kit.clearBridgeDiagnostics();
+    const outer = await kit.logCheckinEventOutcome({ itemId: "i", externalRef: "loop-outer", callerPluginId: "siyuan-home", callerProof: homeProof });
+    assert.equal(outer.state, "rejected", "real nested wrapper loop must be rejected");
+    const diags = kit.getRecentBridgeDiagnostics();
+    const cycle = diags.find((d) => d.message === "bridge-cycle-detected" || d.code === "bridge-cycle-detected");
+    assert.ok(cycle, "real nested wrapper loop must record bridge-cycle-detected");
+    assert.ok(Array.isArray(cycle.chain) && cycle.chain.length >= 3, "cycle diagnostic carries inherited chain");
+    assert.equal(cycle.chain[0], "checkin");
+    assert.equal(cycle.chain[cycle.chain.length - 1], "checkin");
+}
+
 console.log("KIT-13 bridge concurrency/diagnostics/proof test passed");
