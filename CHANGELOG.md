@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.31 - 2026-12-20
+
+### 八仓统一发版：P1 快修（CT-02/03/04/05）与共享层 KIT-02 无损快照/DR
+
+> 承接 v2026.12.30。本版为八仓统一 CalVer `2026.12.31`（范围=已完成 P0 六条 + P1 快修第 1/2 批），不改用户原始 Markdown、数据模型与发布预算；本仓落地共享层 KIT-02 无损化与 CT-02/03/04/05 四项 P1 快修。
+
+- **共享层 KIT-02**：快照/DR 脱敏无损化，不再用启发式规则误伤普通文本与字段。
+- **CT-02 非 UI 层文案 i18n**：facade 通知与活动流水、右键菜单 label（`contactMenuLabels(i18n)`）、雷切首页、`api/client` 与 `api/blocks` 报错（error-code → `err.<code>` 词典键）、受控区块文案、AI 候选人错误与 PersonEditDialog 确认框接入运行时词典；新增 282 个中英 key（2349→2631，占位符一致、英文无中文）及 `tests/ct02-non-ui-i18n.test.ts`。
+- **CT-03 互动打卡统一对账**：新增 `checkin-reconcile.json` 持久化对账队列（Web Lock + 写后回读，上限 200 条、attempts/lastError 留底），facade / 外部桥 / 完成跟进三条路径统一走 `syncCheckinEventWithReconcile`；失败入队可重试、启动补写、撤销清留底。
+- **CT-04 整篇文档识别改走 API**：右键「识别资料（整篇文档）」不再 `cloneNode(true)+innerText` 同步遍历 DOM，改走 `exportMdContent` 异步导出 + Markdown 保守去壳，新增可取消进度提示与同文档节流。
+- **CT-05 地图外链统一高德通道**：`OfflineContactsMap` 三个外链入口统一改调 `launchAmapAddress`，移动端优先高德 App 并回退 web、桌面落 web。
+- **验证**：`pnpm check`、`pnpm test:unit`（1794/1794）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见 `docs/CURRENT-STATUS.md`。
+
 ## v2026.12.30 - 2026-12-20
 
 ### 八仓统一发版：首页重排收口、字号与对比度、i18n 补齐与共享 kit B 现代卡片

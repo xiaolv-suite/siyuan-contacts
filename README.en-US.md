@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.30** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.31** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,17 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.31 (P1 Fixes CT-02/03/04/05 & Shared KIT-02 Lossless Snapshot/DR)
+
+> Follows v2026.12.30. Unified eight-repo CalVer `2026.12.31` (scope: completed P0 items + P1 fast-fix batches 1/2); user Markdown, data model and release budgets are unchanged. This repo ships shared KIT-02 lossless sanitization plus four P1 fixes:
+
+- **Shared KIT-02**: snapshot/DR redaction is now lossless and no longer mangles ordinary text or fields through heuristics.
+- **CT-02 non-UI copy i18n**: facade notifications/activity stream, context-menu labels, Raikiri home, `api/client` and `api/blocks` errors (error-code → `err.<code>` dictionary keys), managed-section messages, AI candidate errors and PersonEditDialog confirm prompts now use the runtime dictionary; 282 new zh/en keys (2349→2631, matching placeholders, no CJK in English) with `tests/ct02-non-ui-i18n.test.ts`.
+- **CT-03 interaction→check-in reconciliation**: new durable `checkin-reconcile.json` queue (Web Lock + verified readback, max 200 entries, attempts/lastError). Facade, external bridge and follow-up completion share `syncCheckinEventWithReconcile`; failures are queued for retry, flushed on startup, and removed on undo.
+- **CT-04 whole-document recognition via API**: the "extract info (whole document)" menu no longer clones the DOM synchronously; it calls `exportMdContent`, normalizes Markdown conservatively, shows a cancellable progress capsule and throttles per document.
+- **CT-05 unified map external links**: all three map external-link entries call `launchAmapAddress` (mobile prefers the Amap app with web fallback, desktop uses web).
+- **Verification**: `pnpm check`, `pnpm test:unit` (1794/1794), `pnpm build`, `pnpm check:bundle`, `pnpm check:release` — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.30 (Home & First-Screen Polish, Type/Contrast, i18n Backfill & Shared Kit B)
 
@@ -332,7 +343,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30).
+1. Download `package.zip` from the [latest stable Release v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

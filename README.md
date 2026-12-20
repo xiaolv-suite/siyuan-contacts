@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.30** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30)
+**当前版本：v2026.12.31** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.30 · 首页与首屏收口、字号对比度、i18n 补齐与共享 kit B）
+## 🚀 本次更新要点（v2026.12.31 · P1 快修 CT-02/03/04/05 与共享层 KIT-02 无损快照/DR）
+
+> 承接 v2026.12.30。本版为八仓统一 CalVer `2026.12.31`（范围=已完成 P0 六条 + P1 快修第 1/2 批），不改用户原始 Markdown、数据模型与发布预算；本仓落地共享层 KIT-02 无损化与 CT-02/03/04/05 四项 P1 快修。
+
+- **共享层 KIT-02**：快照/DR 脱敏无损化，不再用启发式规则误伤普通文本与字段。
+- **CT-02 非 UI 层文案 i18n**：facade 通知/活动流水、右键菜单 label、雷切首页、`api/client` 与 `api/blocks` 报错（error-code → `err.<code>` 词典键）、受控区块文案、AI 候选错误与 PersonEditDialog 确认框接入运行时词典；新增 282 个中英 key（2349→2631，占位符一致、英文无中文）及 `tests/ct02-non-ui-i18n.test.ts`。
+- **CT-03 互动打卡统一对账**：新增 `checkin-reconcile.json` 持久化对账队列，facade / 外部桥 / 完成跟进统一走对账服务，失败入队可重试、启动补写、撤销清留底。
+- **CT-04 整篇文档识别改走 API**：不再同步 clone DOM，改走 `exportMdContent` 异步导出 + Markdown 保守去壳，新增可取消进度与同文档节流。
+- **CT-05 地图外链统一高德通道**：地图页三个外链入口统一改调 `launchAmapAddress`，移动端优先高德 App 并回退 web、桌面落 web。
+- **验证**：`pnpm check`、`pnpm test:unit`（1794/1794）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.30 · 首页与首屏收口、字号对比度、i18n 补齐与共享 kit B）
 
 > 承接 v2026.12.29。本版为八仓统一版本：首页按推荐方案重排（最近活动/统计默认展开、统计区双语与 760/761 断点无缝），地图页桌面默认折叠控制台让首屏露出画布；全仓字号地板 ≥12px、弱提示对比度 ≥4.5:1；补齐组件内 125 个缺失 i18n key（139 处）并加静态门禁；同步共享 lv-kit B「现代卡片」、快记附件/选择器 44px、sheet 历史/最近 chip 44px 与设置静音分类展示名。不改用户 Markdown。
 
@@ -237,7 +248,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.30](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.30) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。
