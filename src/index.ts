@@ -52,6 +52,7 @@ import { ECOSYSTEM_EVENTS, subscribeEcosystemEvent } from "./libs/ecosystem-brid
 import { clearContactsBridgeCallerProof, initContactsBridgeCallerProof } from "./services/bridge-caller-proof";
 import { contactFacadeMethods } from "./services/contact-facade-methods";
 import { uiCoordinatorMethods } from "./panels/ui-coordinator";
+import { flushPendingCheckinReconcile } from "./services/checkin-reconcile";
 
 function notify(msg: string, timeout = 3000, type: "info" | "error" = "info"): void {
     if (type === "error") {
@@ -369,6 +370,10 @@ export default class LvContactsPlugin extends Plugin {
 
         if (this.settings && this.workspaceState.kind === "ready") {
             void pruneExpiredTrashAndPersist(this).catch(() => {});
+            // 补写上次未成功同步到小驴打卡的互动/跟进留底（CT-03）。
+            void flushPendingCheckinReconcile(this).catch((err: unknown) => {
+                console.warn("[LvContacts] 启动补写打卡对账队列未完成:", err);
+            });
             void this.refreshFollowupDueCount();
             if (this.viewPreferences.syncOccasionsToCheckin === true) {
                 void (this as any).syncOccasionsToCheckin?.().catch((err: unknown) => {

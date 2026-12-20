@@ -73,11 +73,14 @@ import { addRelation, removeRelation, discoverConnections } from "./relations";
 import { ensureSelfIdentity, designateSelfIdentity, previewSelfIdentityChange, applySelfIdentityChange } from "./self-identity";
 import { loadSelfIdentity } from "../data/self-identity";
 import {
-    logCheckinEventSafely,
     callBridge,
     type HomeBridgeApi,
 } from "../libs/ecosystem-bridge-kit";
 import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
+import {
+    removePendingCheckinReconcile,
+    syncCheckinEventWithReconcile,
+} from "./checkin-reconcile";
 import { loadMigrationChunkServices } from "./migration-chunk-client";
 import {
     getContactsVaultStatus,
@@ -410,15 +413,15 @@ export const contactFacadeMethods = {
             if (eventId) {
                 rememberInteractionCheckinRef(this, eventId, this.settings.checkinItemId, externalRef);
             }
-            const checkinWrite = logCheckinEventSafely({
+            // 统一「互动→打卡」对账服务：成功直写，false/异常留底到持久化队列待重试（CT-03）。
+            const checkinWrite = syncCheckinEventWithReconcile(this, {
                 itemId: this.settings.checkinItemId,
                 value: 1,
                 externalRef,
                 note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
-                callerProof: getContactsBridgeCallerProof(),
-            }).catch((err) => {
-                console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
-                return false;
+                occurredAt: options?.occurredAt,
+                personDocId,
+                ...(eventId ? { eventId } : {}),
             });
             if (eventId) rememberInteractionCheckinWrite(this, eventId, checkinWrite);
         }
@@ -503,9 +506,14 @@ export const contactFacadeMethods = {
         const mappedRef = interactionCheckinRefs.get(this)?.get(eventId);
         if (mappedRef) interactionCheckinRefs.get(this)?.delete(eventId);
         await awaitInteractionCheckinWrite(this, eventId);
+        const revokeExternalRef = mappedRef?.externalRef ?? `contacts:${personDocId}:ev:${eventId}`;
+        // 先清掉该互动的待对账留底，避免已撤销的互动被后续补写重新记入打卡。
+        await removePendingCheckinReconcile(this, revokeExternalRef).catch((err) => {
+            console.warn("[LvContacts] 撤销互动后清理打卡对账队列未完成:", err);
+        });
         await revokeCheckinEventForInteraction({
             itemId: mappedRef?.itemId ?? this.settings?.checkinItemId,
-            externalRef: mappedRef?.externalRef ?? `contacts:${personDocId}:ev:${eventId}`,
+            externalRef: revokeExternalRef,
             eventId,
             personDocId,
         });
@@ -1202,14 +1210,17 @@ export const contactFacadeMethods = {
         const item = await setFollowUpStatus(this, id, status);
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         if (status === "done" && this.settings?.checkinItemId) {
+            const now = Date.now();
             const date = toLocalDateKey();
-            void logCheckinEventSafely({
+            // 完成跟进同样走统一打卡同步/对账，失败不再被静默吞掉。
+            void syncCheckinEventWithReconcile(this, {
                 itemId: this.settings.checkinItemId,
                 value: 1,
-                externalRef: `contacts:${item.personDocId}:${date}:${Date.now()}`,
+                externalRef: `contacts:${item.personDocId}:${date}:${now}`,
                 note: item.title ? `完成人脉跟进：${item.title}` : "完成人脉跟进任务",
-                callerProof: getContactsBridgeCallerProof(),
-            }).catch(() => {});
+                occurredAt: now,
+                personDocId: item.personDocId,
+            });
         }
     },
 
