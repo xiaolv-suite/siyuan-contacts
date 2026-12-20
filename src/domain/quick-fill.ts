@@ -243,6 +243,31 @@ export function parseContactText(text: string): QuickFillResult {
     return { items, unrecognized };
 }
 
+/**
+ * 整篇文档识别（CT-04）输入预处理：把 exportMdContent 导出的 Markdown 做保守去壳，
+ * 尽量贴近旧版「剥掉属性/工具栏后的 innerText」，避免 Markdown 标记破坏键值 / 裸 token 识别。
+ * 只做行级与行内格式去壳，不改写正文措辞，不发起任何 IO。
+ */
+export function markdownToRecognizeText(markdown: string): string {
+    if (typeof markdown !== "string" || !markdown) return "";
+    const lines = markdown.replace(/\r\n?/g, "\n").split("\n").map((rawLine) => {
+        let line = rawLine;
+        // 引用前缀与 ATX 标题前缀不参与键值识别
+        line = line.replace(/^\s{0,3}(?:>\s?)+/, "").replace(/^\s{0,3}#{1,6}\s+/, "");
+        // 行内图片/链接只保留可见文字（图片取 alt，链接取链接文字）
+        line = line.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+            .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+        // 强调 / 删除线 / 行内代码去标记保内容：**姓名**：张三 → 姓名：张三，`13800138000` → 13800138000
+        line = line.replace(/\*\*([^*\n]+)\*\*/g, "$1")
+            .replace(/__([^_\n]+)__/g, "$1")
+            .replace(/~~([^~\n]+)~~/g, "$1")
+            .replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, "$1$2")
+            .replace(/`+([^`\n]*)`+/g, "$1");
+        return line;
+    });
+    return lines.join("\n").trim();
+}
+
 /** 从解析结果取某字段的候选值列表（预览 UI 用） */
 export function quickFillValues(result: QuickFillResult, field: QuickFillField): string[] {
     return result.items.filter((item) => item.field === field).map((item) => item.value);

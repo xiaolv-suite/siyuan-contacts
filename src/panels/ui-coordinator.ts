@@ -12,6 +12,7 @@ import { dialogEscapeScope } from "../libs/dialog-escape-scope";
 import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from "../libs/open-document";
 import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
+import { extractRecognizeTextFromDoc } from "../services/recognize-document";
 import { invalidateRoster } from "../services/roster";
 import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
 import { disposeActiveCloseGuards } from "../components/close-guard";
@@ -31,7 +32,7 @@ import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from 
 import { pickDefaultQuickRecordPerson } from "../domain/quick-record-default";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
-import { inspectSelectionSourceContext } from "../api/blocks";
+import { fetchDocMarkdown, inspectSelectionSourceContext } from "../api/blocks";
 import CaptureDialog from "../components/capture/CaptureDialog.svelte";
 import QuickFillDialog from "../components/people/QuickFillDialog.svelte";
 import AddPersonDialog from "../components/people/AddPersonDialog.svelte";
@@ -45,6 +46,8 @@ import WorkbenchRoot from "../components/WorkbenchRoot.svelte";
 import SelectionToInteractionModal from "../components/capture/SelectionToInteractionModal.svelte";
 
 const TAB_TYPE = "workbench";
+/** 整篇文档识别节流：同一插件实例对同一文档同时只跑一次提取，避免连点重复请求。 */
+const wholeDocRecognizeInFlight = new WeakMap<object, Set<string>>();
 
 export interface QuickFillPatch {
     name?: string;
@@ -207,6 +210,71 @@ export const uiCoordinatorMethods = {
             component: CaptureDialog,
             props: { facade: this, i18n: this.i18n, docId },
         });
+    },
+
+    /**
+     * CT-04：右键菜单「识别资料（整篇文档）」入口。
+     * 先显示可取消的进度提示，再异步走内核 exportMdContent API 提取文本（不再同步 cloneNode+innerText 卡住主线程），
+     * 完成后交给 openRecognizeDialog；取消/卸载后不再打开弹窗，也不产生任何写入。
+     */
+    async recognizeWholeDocument(this: any, rootDocId: string): Promise<void> {
+        const lifecycleToken = this.lifecycleToken;
+        if (!this.isLifecycleActive(lifecycleToken)) return;
+        if (!this.settings) {
+            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            return;
+        }
+        let inFlight = wholeDocRecognizeInFlight.get(this);
+        if (!inFlight) {
+            inFlight = new Set<string>();
+            wholeDocRecognizeInFlight.set(this, inFlight);
+        }
+        if (inFlight.has(rootDocId)) return;
+        inFlight.add(rootDocId);
+
+        const controller = typeof AbortController === "function" ? new AbortController() : null;
+        let cancelled = false;
+        let progressId = "";
+        const dismissProgress = () => {
+            if (!progressId) return;
+            const id = progressId;
+            progressId = "";
+            try { lvNotify.dismiss(id); } catch {}
+        };
+        const cancel = () => {
+            if (cancelled) return;
+            cancelled = true;
+            try { controller?.abort(); } catch {}
+            dismissProgress();
+        };
+        progressId = lvNotify.capsule({
+            source: "小驴人脉",
+            message: this.i18n?.["toast.recognizeDocReading"] ?? "正在读取整篇文档资料…",
+            duration: 0,
+            immediate: true,
+            archive: false,
+            action: {
+                label: this.i18n?.["toast.recognizeDocCancel"] ?? "取消",
+                onClick: cancel,
+            },
+        });
+
+        let extraction: Awaited<ReturnType<typeof extractRecognizeTextFromDoc>>;
+        try {
+            extraction = await extractRecognizeTextFromDoc(rootDocId, fetchDocMarkdown, controller ? { signal: controller.signal } : undefined);
+        } catch (error) {
+            if (!cancelled && this.isLifecycleActive(lifecycleToken)) {
+                const message = (this.i18n?.["toast.recognizeDocReadFailed"] ?? "读取整篇文档失败：${err}（原文未做任何修改）")
+                    .replace("${err}", requestErrorMessage(error));
+                notify(message, 6000, "error");
+            }
+            return;
+        } finally {
+            dismissProgress();
+            inFlight.delete(rootDocId);
+        }
+        if (cancelled || extraction.cancelled || !this.isLifecycleActive(lifecycleToken)) return;
+        await this.openRecognizeDialog(extraction.text, rootDocId);
     },
 
     async openRecognizeDialog(this: any, rawText: string, rootDocId: string): Promise<void> {
@@ -1326,15 +1394,7 @@ export const uiCoordinatorMethods = {
             iconHTML: "",
             label: "小驴人脉：识别资料（整篇文档）",
             click: () => {
-                if (this.isLifecycleActive(lifecycleToken)) {
-                    let text = "";
-                    if (protyleElement) {
-                        const clone = protyleElement.cloneNode(true) as HTMLElement;
-                        clone.querySelectorAll(".protyle-attr, .protyle-action, .protyle-gutters, .lv-card-badge-pill").forEach(n => n.remove());
-                        text = (clone.innerText ?? clone.textContent ?? "").trim();
-                    }
-                    void this.openRecognizeDialog(text, rootId);
-                }
+                if (this.isLifecycleActive(lifecycleToken)) void this.recognizeWholeDocument(rootId);
             },
         });
     },

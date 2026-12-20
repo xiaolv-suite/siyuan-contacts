@@ -814,10 +814,11 @@ export async function getBlockContent(blockId: string): Promise<string | undefin
     return row.content;
 }
 
-/** 导出文档全文 markdown（含子文档？不含，仅本文档内容；ID 严格校验） */
-export async function fetchDocMarkdown(docId: string): Promise<{ hPath: string; content: string }> {
+/** 导出文档全文 markdown（含子文档？不含，仅本文档内容；ID 严格校验；可传 AbortSignal 取消本次等待） */
+export async function fetchDocMarkdown(docId: string, options?: { signal?: AbortSignal }): Promise<{ hPath: string; content: string }> {
     if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("docId 不是合法的思源 ID");
     return kernelPost("/api/export/exportMdContent", { id: docId }, {
+        ...(options?.signal ? { signal: options.signal } : {}),
         decode: (data) => decodeDocumentExport("/api/export/exportMdContent", data),
     });
 }
