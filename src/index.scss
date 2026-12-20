@@ -23503,11 +23503,19 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-people__toolbar.lvct-people__control-surface {
     gap: 6px;
     row-gap: 6px;
+    container-type: inline-size;
 }
 
 @media (min-width: 1100px) {
     .lvct-people__toolbar.lvct-people__control-surface .lvct-people__desktop-search {
         flex: 1 1 180px !important;
         min-width: min(180px, 100%) !important;
+    }
+    /* 宽视口但工具栏容器被压窄（如居中容器/窄侧栏）时仍守住 291px 搜索下限，防止被同排控件挤到 290px。 */
+    @container (max-width: 760px) {
+        .lvct-people__toolbar.lvct-people__control-surface .lvct-people__desktop-search {
+            flex: 1 1 291px !important;
+            min-width: min(291px, 100%) !important;
+        }
     }
 }

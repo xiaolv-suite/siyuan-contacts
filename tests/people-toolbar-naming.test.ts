@@ -46,6 +46,8 @@ test("人脉-17：1440 桌面工具栏单行（搜索可收缩到 180px），收
     const tail = scss.slice(start);
     assert.match(tail, /\.lvct-people__toolbar\.lvct-people__control-surface \{\s*gap: 6px;\s*row-gap: 6px;/);
     assert.match(tail, /@media \(min-width: 1100px\) \{\s*\.lvct-people__toolbar\.lvct-people__control-surface \.lvct-people__desktop-search \{\s*flex: 1 1 180px !important;\s*min-width: min\(180px, 100%\) !important;/);
+    // 宽视口但容器被压窄（如 520px 容器）时仍守住 291px 下限，避免被同排控件挤到 290px（C03 UI regression）
+    assert.match(tail, /@container \(max-width: 760px\) \{\s*\.lvct-people__toolbar\.lvct-people__control-surface \.lvct-people__desktop-search \{\s*flex: 1 1 291px !important;\s*min-width: min\(291px, 100%\) !important;/);
     const oldIdx = compiled.search(/\.lvct-people__desktop-search\{flex:1 1 291px\s*!important/);
     const newIdx = compiled.indexOf(".lvct-people__toolbar.lvct-people__control-surface .lvct-people__desktop-search{flex:1 1 180px !important");
     assert.ok(oldIdx > 0, "保留原 291px 基线（历史规则）");
