@@ -22,8 +22,7 @@
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
-    import { logCheckinEventSafely } from "../../libs/ecosystem-bridge-kit";
-    import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
+    import { syncCheckinEventWithReconcile } from "../../services/checkin-reconcile";
     import { lvNotify, lvActivity, lvLaunchpad } from "../../libs/lv-notice-kit";
     import type { ContactsSettings } from "../../domain/model";
     import { resolveInteractionWritePlan } from "../../domain/interaction-write-target";
@@ -241,12 +240,14 @@
                 // 打卡写入句柄必须在撤销卡片发射前绑定：Undo 先 await 它完成，再按 externalRef 回滚，
                 // 否则写入尚未落盘时撤销会查到 0 条（或写入在回滚之后落盘，留下“幽灵打卡”）。
                 const checkinWrite: Promise<boolean> | null = checkinItemId
-                    ? logCheckinEventSafely({
+                    ? syncCheckinEventWithReconcile(plugin, {
                         itemId: checkinItemId,
                         value: 1,
                         externalRef: checkinExternalRef,
                         note: note.trim() ? `与联系人互动：${note.trim()}` : "与联系人互动跟进",
-                        callerProof: getContactsBridgeCallerProof(),
+                        occurredAt,
+                        personDocId: selectedPerson.docId,
+                        ...(eventId ? { eventId } : {}),
                     }).catch((err: unknown) => {
                         console.warn("[LvContacts] 互动同步小驴打卡未完成:", err);
                         return false;

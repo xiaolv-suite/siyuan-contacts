@@ -8,7 +8,7 @@
  */
 import type { Plugin } from "siyuan";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage.ts";
-import { logCheckinEventSafely } from "../libs/ecosystem-bridge-kit";
+import { logCheckinEventOutcome } from "../libs/ecosystem-bridge-kit";
 import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
 
 export const CHECKIN_RECONCILE_STORAGE_KEY = "checkin-reconcile.json";
@@ -109,7 +109,7 @@ function decodeStore(raw: unknown): CheckinReconcileStore {
 }
 
 async function writeCheckinEvent(entry: Pick<PendingCheckinEvent, "itemId" | "externalRef" | "value" | "note" | "occurredAt">): Promise<boolean> {
-    return await logCheckinEventSafely({
+    const outcome = await logCheckinEventOutcome({
         itemId: entry.itemId,
         value: entry.value,
         externalRef: entry.externalRef,
@@ -117,6 +117,7 @@ async function writeCheckinEvent(entry: Pick<PendingCheckinEvent, "itemId" | "ex
         occurredAt: entry.occurredAt,
         callerProof: getContactsBridgeCallerProof(),
     });
+    return outcome.state === "applied" && outcome.data === true;
 }
 
 /** 写入或更新一条待对账记录（同 externalRef 去重，attempts 累加，保留首次入队时间）。 */

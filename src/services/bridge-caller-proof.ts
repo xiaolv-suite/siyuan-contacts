@@ -1,25 +1,30 @@
 import {
-    bindTrustedBridgeCaller,
-    unbindTrustedBridgeCaller,
+    createBridgeCallerProofSession,
     type BridgeCallerProof,
+    type BridgeCallerProofSession,
 } from "../libs/ecosystem-bridge-kit";
 
-let contactsCallerProof: BridgeCallerProof | undefined;
+let contactsCallerProofSession: BridgeCallerProofSession | null = null;
+let contactsCallerProofPlugin: unknown;
 
 export function initContactsBridgeCallerProof(plugin: unknown): BridgeCallerProof | undefined {
-    try {
-        contactsCallerProof = bindTrustedBridgeCaller(plugin);
-    } catch {
-        contactsCallerProof = undefined;
+    if (!contactsCallerProofSession || contactsCallerProofPlugin !== plugin) {
+        contactsCallerProofSession?.dispose();
+        contactsCallerProofPlugin = plugin;
+        contactsCallerProofSession = createBridgeCallerProofSession(plugin, { source: "contacts" });
     }
-    return contactsCallerProof;
+    return contactsCallerProofSession.ensureBound();
 }
 
 export function clearContactsBridgeCallerProof(plugin: unknown): void {
-    unbindTrustedBridgeCaller(plugin);
-    contactsCallerProof = undefined;
+    if (!contactsCallerProofSession) return;
+    if (plugin === undefined || plugin === contactsCallerProofPlugin) {
+        contactsCallerProofSession.dispose();
+        contactsCallerProofSession = null;
+        contactsCallerProofPlugin = undefined;
+    }
 }
 
 export function getContactsBridgeCallerProof(): BridgeCallerProof | undefined {
-    return contactsCallerProof;
+    return contactsCallerProofSession?.getProof();
 }
