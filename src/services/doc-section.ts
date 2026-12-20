@@ -10,6 +10,7 @@ import { clearManagedSectionHash, getManagedSectionHash, saveManagedSectionHash 
 import { claimManagedSectionReminder, managedSectionReviewKey, markManagedSectionReviewOpenRequested, upsertPendingManagedSection, type PendingManagedSection } from "../data/section-review.ts";
 import { CONTACTS_PLUGIN_VERSION } from "../domain/app-version.ts";
 import { lvNotify, withDocLock } from "../libs/lv-notice-kit";
+import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { loadInteractionStore } from "../data/interactions";
 import { loadJsonStrict } from "../data/storage";
 import { normalizeSettings, SETTINGS_STORAGE_KEY } from "../domain/model";
@@ -225,8 +226,8 @@ export class ManagedSectionUserEditError extends Error {
 
     constructor(docId: string, attrName: string, sectionLabel: string, reason: "user-edit" | "unverifiable" = "user-edit") {
         super(reason === "unverifiable"
-            ? `受控区块「${sectionLabel}」缺少可核验的管理哈希，已保留原文；请人工核对后再清理`
-            : `检测到您已手工修改文档「${sectionLabel}」受控区块，已熔断自动覆写以保护您的编辑`);
+            ? tError("docSection.sectionUnverifiable", "受控区块「{section}」缺少可核验的管理哈希，已保留原文；请人工核对后再清理", { section: sectionLabel })
+            : tError("docSection.sectionUserEdited", "检测到您已手工修改文档「{section}」受控区块，已熔断自动覆写以保护您的编辑", { section: sectionLabel }));
         this.name = "ManagedSectionUserEditError";
         this.docId = docId;
         this.attrName = attrName;
@@ -319,12 +320,12 @@ export async function runManagedSectionBlockedBatch<T>(plugin: Plugin | undefine
         if (ctx.items.length > 0) {
             try {
                 lvNotify.card({
-                    source: "小驴人脉",
-                    title: "受控区块待核对",
-                    message: `本次批量同步发现 ${ctx.items.length} 个受控区块待核对（涉及 ${ctx.freshDocs.size} 篇人物文档），已保留原文未覆盖。请逐条对照原文与最新模板后选择「保留我的原文为基线」或「采用最新模板」。`,
+                    source: runtimeText("appName", "小驴人脉"),
+                    title: runtimeText("docSection.batchBlockedTitle", "受控区块待核对"),
+                    message: runtimeText("docSection.batchBlockedMessage", "本次批量同步发现 {blocks} 个受控区块待核对（涉及 {docs} 篇人物文档），已保留原文未覆盖。请逐条对照原文与最新模板后选择「保留我的原文为基线」或「采用最新模板」。", { blocks: ctx.items.length, docs: ctx.freshDocs.size }),
                     level: "warn",
                     duration: 12000,
-                    actions: [{ label: "打开批量复核", primary: true, onClick: requestOpenManagedSectionReview }],
+                    actions: [{ label: runtimeText("docSection.openBatchReview", "打开批量复核"), primary: true, onClick: requestOpenManagedSectionReview }],
                 });
             } catch {}
         }
@@ -403,12 +404,14 @@ async function notifyManagedSectionBlocked(
     if (!fresh) return error;
     try {
         lvNotify.card({
-            source: "小驴人脉",
-            title: error.reason === "unverifiable" ? "受控区块待人工核对" : "受控区块手工编辑保护",
+            source: runtimeText("appName", "小驴人脉"),
+            title: error.reason === "unverifiable"
+                ? runtimeText("docSection.blockedUnverifiableTitle", "受控区块待人工核对")
+                : runtimeText("docSection.blockedUserEditTitle", "受控区块手工编辑保护"),
             message: error.message,
             level: "warn",
             duration: 6000,
-            actions: [{ label: "打开批量复核", onClick: requestOpenManagedSectionReview }],
+            actions: [{ label: runtimeText("docSection.openBatchReview", "打开批量复核"), onClick: requestOpenManagedSectionReview }],
         });
     } catch {}
     return error;
@@ -922,7 +925,7 @@ export async function syncProjectsDocSectionUnlocked(
         await markPersonProjectsDocSyncPending(plugin, personDocId, true).catch(() => {});
         if (options.strict) throw err;
         const detail = err instanceof Error ? err.message : String(err);
-        const warning = `协作项目本地记录已更新，但同步思源正文区块失败（已标记待对账）：${detail}`;
+        const warning = runtimeText("docSection.projectsSyncPendingWarning", "协作项目本地记录已更新，但同步思源正文区块失败（已标记待对账）：{detail}", { detail });
         console.warn("[LvContacts]", warning, err);
         return { synced: false, docSyncPending: true, warning };
     }
@@ -942,7 +945,7 @@ export async function syncProjectsDocSection(
 export async function loadProjectsFromDoc(personDocId: string): Promise<PersonProjectItem[]> {
     if (!personDocId) return [];
     const blocks = await readMarkedBlocks(personDocId, PROJECTS_SECTION_ATTR);
-    if (blocks.length > 1) throw new Error("存在多个协作项目标记区块，未自动读取；请先核对文档");
+    if (blocks.length > 1) throw new Error(tError("docSection.multipleProjectBlocks", "存在多个协作项目标记区块，未自动读取；请先核对文档"));
     if (blocks.length === 0) return [];
     return parseProjectsSectionMarkdown(contentWithoutIal(blocks[0].markdown), personDocId);
 }
@@ -1452,7 +1455,7 @@ export async function loadLightweightOrgsFromDoc(personDocId: string): Promise<L
 export async function loadPersonFactsFromDoc(personDocId: string): Promise<PersonFactItem[]> {
     if (!personDocId) return [];
     const blocks = await readMarkedBlocks(personDocId, FACTS_SECTION_ATTR);
-    if (blocks.length > 1) throw new Error("存在多个事实画像标记区块，未自动读取；请先核对文档");
+    if (blocks.length > 1) throw new Error(tError("docSection.multipleFactBlocksRead", "存在多个事实画像标记区块，未自动读取；请先核对文档"));
     if (blocks.length === 0) return [];
     return parseFactsSectionMarkdown(blocks[0].markdown);
 }
@@ -1460,7 +1463,7 @@ export async function loadPersonFactsFromDoc(personDocId: string): Promise<Perso
 /** 调用方已持有 withDocLock 时使用：读改写事务内不得再次申请同一人物文档锁。 */
 async function savePersonFactsToDocUnlocked(personDocId: string, items: readonly PersonFactItem[]): Promise<void> {
     const existing = await readMarkedBlocks(personDocId, FACTS_SECTION_ATTR);
-    if (existing.length > 1) throw new Error("存在多个事实画像标记区块，未自动覆盖；请先核对文档");
+    if (existing.length > 1) throw new Error(tError("docSection.multipleFactBlocksWrite", "存在多个事实画像标记区块，未自动覆盖；请先核对文档"));
     const markdown = buildFactsSectionMarkdown(items);
     if (existing.length === 0 && !markdown) return;
     if (existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
@@ -1482,19 +1485,19 @@ export async function updatePersonFacts(
     personDocId: string,
     mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>,
 ): Promise<PersonFactItem[]> {
-    if (!personDocId) throw new Error("人物文档 ID 为空，事实未更新");
-    if (typeof mutator !== "function") throw new Error("缺少事实更新函数");
+    if (!personDocId) throw new Error(tError("docSection.personDocIdMissingUpdate", "人物文档 ID 为空，事实未更新"));
+    if (typeof mutator !== "function") throw new Error(tError("docSection.factMutatorMissing", "缺少事实更新函数"));
     return withDocLock(personDocId, async () => {
         const current = await loadPersonFactsFromDoc(personDocId);
         const proposed = await mutator(current.map((item) => ({ ...item })));
-        if (!Array.isArray(proposed)) throw new Error("事实更新结果无效");
+        if (!Array.isArray(proposed)) throw new Error(tError("docSection.factUpdateInvalid", "事实更新结果无效"));
         const deduped = dedupePersonFacts(proposed);
         const expected = canonicalizePersonFacts(deduped);
         if (samePersonFacts(canonicalizePersonFacts(current), expected)) return current;
         await savePersonFactsToDocUnlocked(personDocId, deduped);
         const verified = await loadPersonFactsFromDoc(personDocId);
         if (!samePersonFacts(expected, verified)) {
-            throw new Error("事实写入后回读与预期不一致，请先核对人物文档事实区块");
+            throw new Error(tError("docSection.factReadbackMismatch", "事实写入后回读与预期不一致，请先核对人物文档事实区块"));
         }
         return verified;
     });
@@ -1515,9 +1518,9 @@ export async function appendPersonFact(
     personDocId: string,
     input: PersonFactDraft,
 ): Promise<AppendPersonFactResult> {
-    if (!personDocId) throw new Error("人物文档 ID 为空，事实未追加");
+    if (!personDocId) throw new Error(tError("docSection.personDocIdMissingAppend", "人物文档 ID 为空，事实未追加"));
     const text = input && typeof input.text === "string" ? input.text.trim() : "";
-    if (!text) throw new Error("事实内容不能为空");
+    if (!text) throw new Error(tError("docSection.factTextEmpty", "事实内容不能为空"));
     const sourceRef = normalizePersonFactSourceRef(input.sourceRef);
     const rawDate = typeof input.date === "string" ? input.date.trim() : "";
     const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : toLocalDateKey(new Date());
@@ -1685,7 +1688,7 @@ export async function syncRelatedSection(person: ContactSummary, related: readon
     if (!person.docId) return;
     return withDocLock(person.docId, async () => {
         const existing = await readMarkedBlocks(person.docId, RELATED_SECTION_ATTR);
-        if (existing.length > 1) throw new RelatedProjectionUnknownError("存在多个关系标记区块，未自动覆盖；请先核对文档");
+        if (existing.length > 1) throw new RelatedProjectionUnknownError(tError("docSection.relatedMultipleBlocks", "存在多个关系标记区块，未自动覆盖；请先核对文档"));
         const markdown = related.length > 0 ? relatedSectionMarkdown(related) : "";
         if (existing.length === 0 && !markdown
             || existing.length === 1 && contentWithoutIal(existing[0].markdown) === markdown) return;
@@ -1695,7 +1698,7 @@ export async function syncRelatedSection(person: ContactSummary, related: readon
             const writeRejected = (cause instanceof KernelPermissionError || cause instanceof KernelResponseError)
                 && ["/api/block/insertBlock", "/api/block/updateBlock", "/api/block/deleteBlock"].includes(cause.route);
             if (writeRejected) throw cause;
-            throw new RelatedProjectionUnknownError("关系投影请求已发出，但写入或回读结果尚未核实", { cause });
+            throw new RelatedProjectionUnknownError(tError("docSection.relatedProjectionUnverifiedWrite", "关系投影请求已发出，但写入或回读结果尚未核实"), { cause });
         }
         let verified: Array<{ id: string; markdown: string }>;
         try {
@@ -1710,11 +1713,11 @@ export async function syncRelatedSection(person: ContactSummary, related: readon
                 }
             }
         } catch (cause) {
-            throw new RelatedProjectionUnknownError("关系投影请求已发出，但回读失败，结果未知", { cause });
+            throw new RelatedProjectionUnknownError(tError("docSection.relatedProjectionReadFailed", "关系投影请求已发出，但回读失败，结果未知"), { cause });
         }
         if (!markdown ? verified.length !== 0
             : verified.length !== 1 || contentWithoutIal(verified[0].markdown) !== markdown) {
-            throw new RelatedProjectionUnknownError("关系投影请求已接受，但回读尚未核实预期内容");
+            throw new RelatedProjectionUnknownError(tError("docSection.relatedProjectionReadbackMismatch", "关系投影请求已接受，但回读尚未核实预期内容"));
         }
     });
 }

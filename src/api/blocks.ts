@@ -22,43 +22,44 @@ import type { OrganizationFact } from "../domain/organization-operations.ts";
 import { buildPersonNoteDom, PERSON_NOTE_ATTR, PERSON_NOTE_DETACHED_ATTR, PERSON_NOTE_FORMAT_ATTR } from "../domain/person-note.ts";
 import type { PersonNoteBlock } from "../domain/person-note.ts";
 import { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
+import { t as runtimeText, tError } from "../shared/i18n-runtime";
 
 export { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
 
 export class OrganizationWriteNotSentError extends Error {}
 
 const NODE_ID = /^\d{14}-[0-9a-z]{7}$/;
-function assertNodeId(value: string, label = "块 ID"): void {
-    if (typeof value !== "string" || !NODE_ID.test(value)) throw new Error(`${label}不是合法的思源 ID`);
+function assertNodeId(value: string, label = runtimeText("blocks.label.blockId", "块 ID")): void {
+    if (typeof value !== "string" || !NODE_ID.test(value)) throw new Error(tError("blocks.invalidNodeId", "{label}不是合法的思源 ID", { label }));
 }
 
 export async function readOrganizationFact(docId: string): Promise<OrganizationFact> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("组织文档 ID 非法");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("blocks.invalidOrgDocId", "组织文档 ID 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(`SELECT id, content, box, path FROM blocks WHERE type='d' AND id='${docId}'`);
     const doc = rows.length === 1 ? assertKernelRecord("/api/query/sql", rows[0]) : null;
     if (!doc || doc.id !== docId || typeof doc.content !== "string" || !doc.content.trim()
         || typeof doc.box !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(doc.box)
         || typeof doc.path !== "string" || !/^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/.test(doc.path)
-        || !doc.path.endsWith(`/${docId}.sy`)) throw new KernelProtocolError("/api/query/sql", "组织文档身份或物理路径未核实");
+        || !doc.path.endsWith(`/${docId}.sy`)) throw new KernelProtocolError("/api/query/sql", tError("blocks.orgDocUnverified", "组织文档身份或物理路径未核实"));
     const markers = await querySql<unknown>(`SELECT id, root_id, box, ial, markdown, type FROM blocks WHERE root_id='${docId}' AND ial LIKE '%custom-lvct-org="%' ORDER BY id LIMIT 2`);
     const marker = markers.length === 1 ? assertKernelRecord("/api/query/sql", markers[0]) : null;
     if (!marker || typeof marker.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(marker.id) || marker.id === docId
         || marker.root_id !== docId || marker.box !== doc.box || marker.type !== "p"
         || typeof marker.markdown !== "string" || typeof marker.ial !== "string") {
-        throw new KernelProtocolError("/api/query/sql", "组织标记未唯一核实，未自动选择、追加或删除");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.orgMarkerNotUnique", "组织标记未唯一核实，未自动选择、追加或删除"));
     }
     const attributes = organizationIalAttributes(marker.ial);
     const value = attributes[ORGANIZATION_ATTR];
     if (value !== "1" && value !== "archived" || attributes.id !== undefined && attributes.id !== marker.id) {
-        throw new KernelProtocolError("/api/query/sql", "组织标记属性值或块身份未知");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.orgMarkerUnknown", "组织标记属性值或块身份未知"));
     }
     return { docId, name: doc.content, notebookId: doc.box, path: doc.path,
         marker: { id: marker.id, markdown: marker.markdown, ial: marker.ial, value } };
 }
 
 export async function findOrganizationRequest(requestId: string): Promise<{ docId: string; markerId: string; notebookId: string } | null> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(requestId)) throw new Error("组织创建请求 ID 非法");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(requestId)) throw new Error(tError("blocks.invalidOrgRequestId", "组织创建请求 ID 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(`SELECT id, root_id, box, ial FROM blocks WHERE ial LIKE '%${ORGANIZATION_DRAFT_ATTR}="${requestId}"%' ORDER BY id LIMIT 2`);
     if (!rows.length) return null;
@@ -67,7 +68,7 @@ export async function findOrganizationRequest(requestId: string): Promise<{ docI
         || typeof marker.root_id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(marker.root_id)
         || typeof marker.box !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(marker.box)
         || typeof marker.ial !== "string" || organizationIalAttributes(marker.ial)[ORGANIZATION_DRAFT_ATTR] !== requestId) {
-        throw new KernelProtocolError("/api/query/sql", "原组织请求标记重复或损坏，未按同名对应文档");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.orgRequestMarkerDamaged", "原组织请求标记重复或损坏，未按同名对应文档"));
     }
     return { docId: marker.root_id, markerId: marker.id, notebookId: marker.box };
 }
@@ -77,7 +78,7 @@ async function assertOrganizationWriteFact(expected: OrganizationFact): Promise<
     if (current.name !== expected.name || current.path !== expected.path || current.notebookId !== expected.notebookId
         || current.marker.id !== expected.marker.id || current.marker.markdown !== expected.marker.markdown
         || !sameOrganizationIal(current.marker.ial, expected.marker.ial)) {
-        throw new OrganizationWriteNotSentError("组织事实在发送前变化，请重新核实，未发送请求");
+        throw new OrganizationWriteNotSentError(tError("blocks.orgFactChanged", "组织事实在发送前变化，请重新核实，未发送请求"));
     }
 }
 
@@ -93,23 +94,23 @@ export async function updateOrganizationMarker(expected: OrganizationFact, markd
 
 /** 在容器块（通常是文档根）末尾追加一个 markdown 块，返回新块 ID */
 export async function appendBlockMd(parentId: string, markdown: string): Promise<string> {
-    assertNodeId(parentId, "父块 ID");
-    if (typeof markdown !== "string") throw new Error("块内容必须是文本");
+    assertNodeId(parentId, runtimeText("blocks.label.parentBlockId", "父块 ID"));
+    if (typeof markdown !== "string") throw new Error(tError("blocks.markdownMustBeText", "块内容必须是文本"));
     const data = await kernelPost("/api/block/insertBlock", {
         dataType: "markdown",
         parentID: parentId,
         data: markdown,
     }, { decode: (value) => decodeInsertBlockData("/api/block/insertBlock", value) });
     const id = firstOperationId(data);
-    if (!id) throw new KernelProtocolError("/api/block/insertBlock", "/api/block/insertBlock 返回异常形状（未返回新块 ID）");
+    if (!id) throw new KernelProtocolError("/api/block/insertBlock", tError("client.protocolInsertBlockNoId", "/api/block/insertBlock 返回异常形状（未返回新块 ID）"));
     return id;
 }
 
 /** 在指定前置块之后插入同级 markdown 块（用于落入「#### 🐴 小驴记录」折叠区），返回新块 ID */
 export async function insertBlockAfterMd(previousId: string, parentId: string, markdown: string): Promise<string> {
-    assertNodeId(previousId, "前置块 ID");
-    assertNodeId(parentId, "父块 ID");
-    if (typeof markdown !== "string") throw new Error("块内容必须是文本");
+    assertNodeId(previousId, runtimeText("blocks.label.previousBlockId", "前置块 ID"));
+    assertNodeId(parentId, runtimeText("blocks.label.parentBlockId", "父块 ID"));
+    if (typeof markdown !== "string") throw new Error(tError("blocks.markdownMustBeText", "块内容必须是文本"));
     const data = await kernelPost("/api/block/insertBlock", {
         dataType: "markdown",
         previousID: previousId,
@@ -117,7 +118,7 @@ export async function insertBlockAfterMd(previousId: string, parentId: string, m
         data: markdown,
     }, { decode: (value) => decodeInsertBlockData("/api/block/insertBlock", value) });
     const id = firstOperationId(data);
-    if (!id) throw new KernelProtocolError("/api/block/insertBlock", "/api/block/insertBlock 返回异常形状（未返回新块 ID）");
+    if (!id) throw new KernelProtocolError("/api/block/insertBlock", tError("client.protocolInsertBlockNoId", "/api/block/insertBlock 返回异常形状（未返回新块 ID）"));
     return id;
 }
 
@@ -137,7 +138,7 @@ export async function diaryZoneKernelPost(
 /** 整块更新为新的 markdown（保留原块 ID） */
 export async function updateBlockMd(blockId: string, markdown: string): Promise<void> {
     assertNodeId(blockId);
-    if (typeof markdown !== "string") throw new Error("块内容必须是文本");
+    if (typeof markdown !== "string") throw new Error(tError("blocks.markdownMustBeText", "块内容必须是文本"));
     await kernelPost<unknown>("/api/block/updateBlock", { id: blockId, dataType: "markdown", data: markdown });
 }
 
@@ -155,22 +156,22 @@ export const SELF_DRAFT_ATTR = "custom-lvct-self-draft";
 export const CONTACT_DRAFT_ATTR = "custom-lvct-contact-draft";
 
 export async function readNotebookDocument(notebookId: string, docId: string): Promise<{ docId: string; name: string } | null> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId) || !/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("笔记本或文档 ID 非法");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId) || !/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("blocks.invalidNotebookOrDocId", "笔记本或文档 ID 非法"));
     await flushBlockIndex();
     const docs = await querySql<unknown>(`SELECT id, content FROM blocks WHERE type='d' AND box='${notebookId}' AND id='${docId}'`);
     if (!docs.length) return null;
     const doc = docs.length === 1 ? assertKernelRecord("/api/query/sql", docs[0]) : null;
-    if (!doc || doc.id !== docId || typeof doc.content !== "string") throw new KernelProtocolError("/api/query/sql", "原请求人物文档尚未核实");
+    if (!doc || doc.id !== docId || typeof doc.content !== "string") throw new KernelProtocolError("/api/query/sql", tError("blocks.personDocUnverified", "原请求人物文档尚未核实"));
     return { docId, name: doc.content };
 }
 
 export async function documentExists(docId: string): Promise<boolean> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("文档 ID 非法");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("blocks.invalidDocId", "文档 ID 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${docId}' AND type = 'd' LIMIT 2`);
     if (!rows.length) return false;
     if (rows.length !== 1 || assertKernelRecord("/api/query/sql", rows[0]).id !== docId) {
-        throw new KernelProtocolError("/api/query/sql", "目标文档回读形状异常，尚未核实可达性");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.docReadbackShapeInvalid", "目标文档回读形状异常，尚未核实可达性"));
     }
     return true;
 }
@@ -186,36 +187,36 @@ const DOC_PATH = /^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/;
 
 /** 回读文档物理位置（移动归档/恢复前核实身份与路径，路径滞后时先 flush 索引）。 */
 export async function readDocumentLocation(docId: string): Promise<DocumentLocation | null> {
-    if (!NODE_ID.test(docId)) throw new Error("文档 ID 非法");
+    if (!NODE_ID.test(docId)) throw new Error(tError("blocks.invalidDocId", "文档 ID 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(`SELECT id, box, path, hpath FROM blocks WHERE type='d' AND id='${docId}'`);
     if (rows.length === 0) return null;
-    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", "文档位置回读出现重复记录");
+    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", tError("blocks.docLocationDuplicate", "文档位置回读出现重复记录"));
     const doc = assertKernelRecord("/api/query/sql", rows[0]);
     if (doc.id !== docId || typeof doc.box !== "string" || !NODE_ID.test(doc.box)
         || typeof doc.path !== "string" || !DOC_PATH.test(doc.path) || !doc.path.endsWith(`/${docId}.sy`)
         || typeof doc.hpath !== "string" || !doc.hpath.startsWith("/")) {
-        throw new KernelProtocolError("/api/query/sql", "文档身份或物理路径未核实");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.docIdentityUnverified", "文档身份或物理路径未核实"));
     }
     return { docId, notebookId: doc.box, path: doc.path, hpath: doc.hpath };
 }
 
 /** 按 hpath 精确查找笔记本内文档（归档文件夹复用，避免 createDocWithMd 同路径重复建文档）。 */
 export async function findDocumentByHPath(notebookId: string, hPath: string): Promise<DocumentLocation | null> {
-    if (!NODE_ID.test(notebookId)) throw new Error("笔记本 ID 非法");
+    if (!NODE_ID.test(notebookId)) throw new Error(tError("blocks.invalidNotebookId", "笔记本 ID 非法"));
     const normalized = hPath.trim().replace(/\\/g, "/");
-    if (!normalized.startsWith("/") || /[\u0000-\u001f\u007f]/.test(normalized)) throw new Error("文档 hpath 非法");
+    if (!normalized.startsWith("/") || /[\u0000-\u001f\u007f]/.test(normalized)) throw new Error(tError("blocks.invalidHpath", "文档 hpath 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(
         `SELECT id, box, path, hpath FROM blocks WHERE type='d' AND box='${notebookId}' AND hpath='${escapeSqlString(normalized)}' LIMIT 2`,
     );
     if (rows.length === 0) return null;
-    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", "同 hpath 文档不唯一，未自动选择");
+    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", tError("blocks.hpathDocNotUnique", "同 hpath 文档不唯一，未自动选择"));
     const doc = assertKernelRecord("/api/query/sql", rows[0]);
     if (typeof doc.id !== "string" || !NODE_ID.test(doc.id) || doc.box !== notebookId
         || typeof doc.path !== "string" || !DOC_PATH.test(doc.path) || !doc.path.endsWith(`/${doc.id}.sy`)
         || doc.hpath !== normalized) {
-        throw new KernelProtocolError("/api/query/sql", "按 hpath 找到的文档身份未核实");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.hpathDocUnverified", "按 hpath 找到的文档身份未核实"));
     }
     return { docId: doc.id, notebookId, path: doc.path, hpath: doc.hpath };
 }
@@ -225,17 +226,17 @@ export async function findVcardRequestDoc(notebookId: string, requestId: string)
 }
 
 export async function findCreationRequestDoc(notebookId: string, requestId: string, attrName: typeof VCARD_REQUEST_ATTR | typeof SELF_DRAFT_ATTR | typeof CONTACT_DRAFT_ATTR): Promise<{ docId: string; name: string } | null> {
-    if (attrName !== VCARD_REQUEST_ATTR && attrName !== SELF_DRAFT_ATTR && attrName !== CONTACT_DRAFT_ATTR) throw new Error("建档请求属性非法");
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId) || !/^\d{14}-[0-9a-z]{7}$/.test(requestId)) throw new Error("vCard 请求标记或笔记本 ID 非法");
+    if (attrName !== VCARD_REQUEST_ATTR && attrName !== SELF_DRAFT_ATTR && attrName !== CONTACT_DRAFT_ATTR) throw new Error(tError("blocks.invalidCreationRequestAttr", "建档请求属性非法"));
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId) || !/^\d{14}-[0-9a-z]{7}$/.test(requestId)) throw new Error(tError("blocks.invalidVcardRequestIds", "vCard 请求标记或笔记本 ID 非法"));
     await flushBlockIndex();
     const roots = await querySql<unknown>(`SELECT DISTINCT root_id FROM blocks WHERE box='${notebookId}' AND ial LIKE '%${attrName}="${requestId}"%' LIMIT 2`);
     if (!roots.length) return null;
-    if (roots.length !== 1) throw new KernelProtocolError("/api/query/sql", "vCard 请求对应多个文档，未自动选择");
+    if (roots.length !== 1) throw new KernelProtocolError("/api/query/sql", tError("blocks.vcardRequestMultipleDocs", "vCard 请求对应多个文档，未自动选择"));
     const root = assertKernelRecord("/api/query/sql", roots[0]);
-    if (typeof root.root_id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(root.root_id)) throw new KernelProtocolError("/api/query/sql", "vCard 请求标记返回非法根文档");
+    if (typeof root.root_id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(root.root_id)) throw new KernelProtocolError("/api/query/sql", tError("blocks.vcardInvalidRootDoc", "vCard 请求标记返回非法根文档"));
     const docs = await querySql<unknown>(`SELECT id, content FROM blocks WHERE type='d' AND box='${notebookId}' AND id='${root.root_id}'`);
     const doc = docs.length === 1 ? assertKernelRecord("/api/query/sql", docs[0]) : null;
-    if (!doc || doc.id !== root.root_id || typeof doc.content !== "string") throw new KernelProtocolError("/api/query/sql", "vCard 请求人物文档尚未核实");
+    if (!doc || doc.id !== root.root_id || typeof doc.content !== "string") throw new KernelProtocolError("/api/query/sql", tError("blocks.vcardPersonDocUnverified", "vCard 请求人物文档尚未核实"));
     return { docId: root.root_id, name: doc.content };
 }
 
@@ -245,26 +246,26 @@ export async function findCreationRequestDoc(notebookId: string, requestId: stri
  * attrName 是本插件的常量（custom- 前缀小写），rootId 必须是合法节点 ID，均受控后才进语句。
  */
 export async function findBlockIdByCustomAttr(rootId: string, attrName: string): Promise<string | undefined> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error("rootId 不是合法的思源 ID");
-    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error("attrName 必须是 custom- 前缀的小写属性名");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error(tError("blocks.invalidRootId", "rootId 不是合法的思源 ID"));
+    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error(tError("blocks.invalidAttrName", "attrName 必须是 custom- 前缀的小写属性名"));
     const rows = await querySql<unknown>(
         `SELECT id FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%${attrName}="%' LIMIT 1`,
     );
     if (rows.length === 0) return undefined;
     const row = assertKernelRecord("/api/query/sql", rows[0]);
     if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)) {
-        throw new KernelProtocolError("/api/query/sql", "属性标记查询返回非法块 ID");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.attrQueryInvalidBlockId", "属性标记查询返回非法块 ID"));
     }
     return row.id;
 }
 
 export async function readMarkedBlocks(rootId: string, attrName: string): Promise<Array<{ id: string; markdown: string }>> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error("rootId 不是合法的思源 ID");
-    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error("attrName 必须是 custom- 前缀的小写属性名");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error(tError("blocks.invalidRootId", "rootId 不是合法的思源 ID"));
+    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error(tError("blocks.invalidAttrName", "attrName 必须是 custom- 前缀的小写属性名"));
     await kernelPost("/api/sqlite/flushTransaction");
     const roots = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${rootId}' AND type = 'd' LIMIT 1`);
     if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) {
-        throw new Error("目标文档不可达，标记区块尚未核实");
+        throw new Error(tError("blocks.markedDocUnreachable", "目标文档不可达，标记区块尚未核实"));
     }
     const rows = await querySql<unknown>(
         `SELECT id, markdown FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%${attrName}="%' ORDER BY id LIMIT 2`,
@@ -272,7 +273,7 @@ export async function readMarkedBlocks(rootId: string, attrName: string): Promis
     return rows.map((raw) => {
         const row = assertKernelRecord("/api/query/sql", raw);
         if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id) || typeof row.markdown !== "string") {
-            throw new KernelProtocolError("/api/query/sql", "标记区块回读返回损坏行");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.markedReadbackCorruptRow", "标记区块回读返回损坏行"));
         }
         return { id: row.id, markdown: row.markdown };
     });
@@ -283,7 +284,7 @@ export async function readMarkedBlocksByRoots(
     rootIds: readonly string[],
     attrName: string,
 ): Promise<Record<string, string>> {
-    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error("attrName 必须是 custom- 前缀的小写属性名");
+    if (!/^custom-[a-z0-9-]+$/.test(attrName)) throw new Error(tError("blocks.invalidAttrName", "attrName 必须是 custom- 前缀的小写属性名"));
     const validIds = [...new Set(rootIds.filter((id) => /^\d{14}-[0-9a-z]{7}$/.test(id)))];
     if (validIds.length === 0) return {};
     const out: Record<string, string> = {};
@@ -309,13 +310,13 @@ export async function findDuplicateMarkedAttrs(
     rootId: string,
     attrNames: readonly string[],
 ): Promise<Array<{ attrName: string; blockIds: string[] }>> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error("rootId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error(tError("blocks.invalidRootId", "rootId 不是合法的思源 ID"));
     const attrs = [...new Set(attrNames)].filter((attrName) => /^custom-[a-z0-9-]+$/.test(attrName));
     if (attrs.length === 0) return [];
     await kernelPost("/api/sqlite/flushTransaction");
     const roots = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${rootId}' AND type = 'd' LIMIT 1`);
     if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) {
-        throw new Error("目标文档不可达，标记区块尚未核实");
+        throw new Error(tError("blocks.markedDocUnreachable", "目标文档不可达，标记区块尚未核实"));
     }
     const rows = await querySql<unknown>(
         `SELECT id, ial FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%custom-lvct-%' ORDER BY id`,
@@ -396,7 +397,7 @@ export class MarkedBlockWriteUnknownError extends Error {
     readonly cause: unknown;
 
     constructor(cause: unknown) {
-        super("标记区块写入请求已接受，但回读未核实预期内容");
+        super(tError("blocks.markedWriteUnknown", "标记区块写入请求已接受，但回读未核实预期内容"));
         this.name = "MarkedBlockWriteUnknownError";
         this.cause = cause;
     }
@@ -409,7 +410,7 @@ export class DuplicateMarkedBlockError extends Error {
     readonly blockIds: string[];
 
     constructor(rootId: string, attrName: string, blockIds: readonly string[]) {
-        super(`检测到 ${blockIds.length} 个「${attrName}」标记区块，无法确认唯一规范块；请在文档中保留一个正确区块并删除其余副本后重试同步`);
+        super(tError("blocks.duplicateMarkedBlocks", "检测到 {count} 个「{attr}」标记区块，无法确认唯一规范块；请在文档中保留一个正确区块并删除其余副本后重试同步", { count: blockIds.length, attr: attrName }));
         this.name = "DuplicateMarkedBlockError";
         this.rootId = rootId;
         this.attrName = attrName;
@@ -436,7 +437,7 @@ async function verifyMarkedBlockWrite(rootId: string, attrName: string, expected
             throw new DuplicateMarkedBlockError(rootId, attrName, verified.map((block) => block.id));
         }
         if (!matchesNow()) {
-            throw new KernelProtocolError("/api/query/sql", "标记区块回读未核实预期内容");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.markedReadbackMismatch", "标记区块回读未核实预期内容"));
         }
     } catch (error) {
         if (error instanceof DuplicateMarkedBlockError) throw error;
@@ -446,11 +447,11 @@ async function verifyMarkedBlockWrite(rootId: string, attrName: string, expected
 
 /** 个人备注按单段落 content 回读；Markdown 会丢失软换行/空白，不能作文本事实源。 */
 export async function readPersonNoteBlocks(rootId: string): Promise<PersonNoteBlock[]> {
-    assertNodeId(rootId, "人物文档 ID");
+    assertNodeId(rootId, runtimeText("blocks.label.personDocId", "人物文档 ID"));
     await flushBlockIndex();
     const roots = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${rootId}' AND type = 'd' LIMIT 1`, { dedupe: false });
     if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) {
-        throw new Error("目标文档不可达，人物备注尚未核实");
+        throw new Error(tError("blocks.noteDocUnreachable", "目标文档不可达，人物备注尚未核实"));
     }
     const rows = await querySql<unknown>(`SELECT id, root_id, parent_id, type, content, markdown, ial FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%${PERSON_NOTE_ATTR}="%' ORDER BY id LIMIT 2`, { dedupe: false });
     const blocks = rows.map((raw): PersonNoteBlock => {
@@ -458,21 +459,21 @@ export async function readPersonNoteBlocks(rootId: string): Promise<PersonNoteBl
         if (typeof row.id !== "string" || !NODE_ID.test(row.id) || row.id === rootId || row.root_id !== rootId
             || typeof row.parent_id !== "string" || row.parent_id !== rootId
             || typeof row.type !== "string" || typeof row.content !== "string" || typeof row.markdown !== "string"
-            || typeof row.ial !== "string") throw new KernelProtocolError("/api/query/sql", "人物备注块回读形状异常");
+            || typeof row.ial !== "string") throw new KernelProtocolError("/api/query/sql", tError("blocks.noteBlockShapeInvalid", "人物备注块回读形状异常"));
         const attrs = organizationIalAttributes(row.ial);
         if (attrs[PERSON_NOTE_ATTR] !== "1" || attrs.id !== undefined && attrs.id !== row.id) {
-            throw new KernelProtocolError("/api/query/sql", "人物备注标记值或块身份未知");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.noteMarkerUnknown", "人物备注标记值或块身份未知"));
         }
         return { id: row.id, parentId: row.parent_id, type: row.type, content: row.content, markdown: row.markdown, format: attrs[PERSON_NOTE_FORMAT_ATTR] };
     });
     if (blocks.length !== 1 || blocks[0].format !== undefined || blocks[0].type !== "p") return blocks;
     // 旧实现只给末段打标记。仅紧邻前置标题能证明它是完整的单段备注。
     const data = await kernelPost<unknown>("/api/block/getChildBlocks", { id: rootId });
-    if (!Array.isArray(data)) throw new KernelProtocolError("/api/block/getChildBlocks", "人物文档子块回读形状异常");
+    if (!Array.isArray(data)) throw new KernelProtocolError("/api/block/getChildBlocks", tError("blocks.childBlocksShapeInvalid", "人物文档子块回读形状异常"));
     const children = data.map((raw) => {
         const child = assertKernelRecord("/api/block/getChildBlocks", raw);
         if (typeof child.id !== "string" || !NODE_ID.test(child.id) || typeof child.type !== "string" || typeof child.markdown !== "string") {
-            throw new KernelProtocolError("/api/block/getChildBlocks", "人物文档子块身份未知");
+            throw new KernelProtocolError("/api/block/getChildBlocks", tError("blocks.childBlocksIdentityUnknown", "人物文档子块身份未知"));
         }
         return child;
     });
@@ -489,28 +490,28 @@ export interface PersonNoteSourceBlock extends PersonNoteBlock {
 
 /** 按已确认的块 ID 回读，解除标记后仍能核实原文和直接归属。 */
 export async function readPersonNoteSourceBlock(rootId: string, blockId: string): Promise<PersonNoteSourceBlock> {
-    assertNodeId(rootId, "人物文档 ID");
-    assertNodeId(blockId, "旧备注块 ID");
-    if (blockId === rootId) throw new Error("旧备注块不能替代人物文档");
+    assertNodeId(rootId, runtimeText("blocks.label.personDocId", "人物文档 ID"));
+    assertNodeId(blockId, runtimeText("blocks.label.oldNoteBlockId", "旧备注块 ID"));
+    if (blockId === rootId) throw new Error(tError("blocks.oldNoteCannotReplaceDoc", "旧备注块不能替代人物文档"));
     await flushBlockIndex();
     const roots = await querySql<unknown>(`SELECT id FROM blocks WHERE id = '${rootId}' AND type = 'd' LIMIT 1`, { dedupe: false });
-    if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) throw new KernelProtocolError("/api/query/sql", "目标文档不可达，旧备注解除结果尚未核实");
+    if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) throw new KernelProtocolError("/api/query/sql", tError("blocks.oldNoteDetachUnverified", "目标文档不可达，旧备注解除结果尚未核实"));
     const rows = await querySql<unknown>(`SELECT id, root_id, parent_id, type, content, markdown, ial FROM blocks WHERE id = '${blockId}' LIMIT 2`, { dedupe: false });
-    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", "旧备注原块不存在或身份不唯一，解除结果尚未核实");
+    if (rows.length !== 1) throw new KernelProtocolError("/api/query/sql", tError("blocks.oldNoteSourceMissing", "旧备注原块不存在或身份不唯一，解除结果尚未核实"));
     const row = assertKernelRecord("/api/query/sql", rows[0]);
     if (row.id !== blockId || row.root_id !== rootId || row.parent_id !== rootId || row.type !== "p"
         || typeof row.content !== "string" || typeof row.markdown !== "string" || typeof row.ial !== "string") {
-        throw new KernelProtocolError("/api/query/sql", "旧备注原块正文、类型或直接归属尚未核实");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.oldNoteSourceUnverified", "旧备注原块正文、类型或直接归属尚未核实"));
     }
     const attrs = organizationIalAttributes(row.ial);
-    if (attrs.id !== undefined && attrs.id !== blockId) throw new KernelProtocolError("/api/query/sql", "旧备注原块属性身份不一致");
+    if (attrs.id !== undefined && attrs.id !== blockId) throw new KernelProtocolError("/api/query/sql", tError("blocks.oldNoteAttrIdentityMismatch", "旧备注原块属性身份不一致"));
     return { id: blockId, parentId: rootId, type: "p", content: row.content, markdown: row.markdown,
         format: attrs[PERSON_NOTE_FORMAT_ATTR], marker: attrs[PERSON_NOTE_ATTR], detached: attrs[PERSON_NOTE_DETACHED_ATTR] };
 }
 
 /** DOM 在同一次块写入中携带标记，保证空行和用户输入不会拆成多个块。 */
 export async function upsertPersonNoteBlock(rootId: string, note: string, existingId?: string): Promise<void> {
-    assertNodeId(rootId, "人物文档 ID");
+    assertNodeId(rootId, runtimeText("blocks.label.personDocId", "人物文档 ID"));
     if (existingId !== undefined) assertNodeId(existingId);
     if (!note) {
         if (existingId) await deleteBlock(existingId);
@@ -524,7 +525,7 @@ export async function upsertPersonNoteBlock(rootId: string, note: string, existi
         const data = await kernelPost("/api/block/insertBlock", { parentID: rootId, dataType: "dom", data: dom }, {
             decode: (value) => decodeInsertBlockData("/api/block/insertBlock", value),
         });
-        if (firstOperationId(data) !== id) throw new KernelProtocolError("/api/block/insertBlock", "人物备注新块 ID 未核实");
+        if (firstOperationId(data) !== id) throw new KernelProtocolError("/api/block/insertBlock", tError("blocks.noteNewBlockIdUnverified", "人物备注新块 ID 未核实"));
     }
 }
 
@@ -540,7 +541,7 @@ export async function findOutgoingLinkRoots(rootId: string): Promise<string[]> {
     return rows.map((raw) => {
         const row = assertKernelRecord("/api/query/sql", raw);
         if (typeof row.docId !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.docId)) {
-            throw new KernelProtocolError("/api/query/sql", "出链查询返回非法目标文档 ID");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.outgoingLinksInvalidDocId", "出链查询返回非法目标文档 ID"));
         }
         return row.docId;
     });
@@ -588,7 +589,7 @@ export async function findPersonBacklinks(
         const hpath = typeof row.hpath === "string" ? row.hpath : "";
         const docTitle = typeof row.docTitle === "string" && row.docTitle.trim()
             ? row.docTitle.trim()
-            : (hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档");
+            : (hpath ? hpath.split("/").filter(Boolean).pop() || runtimeText("blocks.untitledDoc", "未命名文档") : runtimeText("blocks.untitledDoc", "未命名文档"));
         const created = typeof row.created === "string" ? row.created : "";
         const updated = typeof row.updated === "string" ? row.updated : "";
         let date = "";
@@ -648,7 +649,7 @@ export async function findPersonBacklinks(
                 const hpath = typeof row.hpath === "string" ? row.hpath : "";
                 const docTitle = typeof row.docTitle === "string" && row.docTitle.trim()
                     ? row.docTitle.trim()
-                    : (hpath ? hpath.split("/").filter(Boolean).pop() || "未命名文档" : "未命名文档");
+                    : (hpath ? hpath.split("/").filter(Boolean).pop() || runtimeText("blocks.untitledDoc", "未命名文档") : runtimeText("blocks.untitledDoc", "未命名文档"));
                 const created = typeof row.created === "string" ? row.created : "";
                 const updated = typeof row.updated === "string" ? row.updated : "";
                 let date = "";
@@ -736,10 +737,10 @@ export async function listNotebookDocs(
     offset: number = 0,
     afterDocId?: string,
 ): Promise<Array<{ id: string; content: string; hpath: string }>> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error("notebookId 不是合法的思源 ID");
-    if (afterDocId !== undefined && !/^\d{14}-[0-9a-z]{7}$/.test(afterDocId)) throw new Error("afterDocId 不是合法的思源 ID");
-    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("limit 必须是正整数");
-    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("offset 必须是非负整数");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error(tError("client.invalidNotebookId", "notebookId 不是合法的思源 ID"));
+    if (afterDocId !== undefined && !/^\d{14}-[0-9a-z]{7}$/.test(afterDocId)) throw new Error(tError("blocks.invalidAfterDocId", "afterDocId 不是合法的思源 ID"));
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error(tError("blocks.limitMustBePositiveInt", "limit 必须是正整数"));
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error(tError("blocks.offsetMustBeNonNegativeInt", "offset 必须是非负整数"));
     const safeLimit = Math.min(limit, NOTEBOOK_DOC_PAGE_SIZE);
     const safeOffset = offset;
     const afterClause = afterDocId ? ` AND id > '${afterDocId}'` : "";
@@ -753,7 +754,7 @@ export async function listNotebookDocs(
         const record = assertKernelRecord("/api/query/sql", row);
         if (typeof record.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(record.id)
             || typeof record.content !== "string" || typeof record.hpath !== "string") {
-            throw new KernelProtocolError("/api/query/sql", "/api/query/sql 返回异常形状（文档行缺 id/content/hpath）");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.docRowShapeInvalid", "/api/query/sql 返回异常形状（文档行缺 id/content/hpath）"));
         }
         return { id: record.id, content: record.content, hpath: record.hpath };
     });
@@ -786,7 +787,7 @@ export async function searchDocuments(keyword: string, limit = 12): Promise<Docu
 
 /** 某笔记本下的文档总数（仅用于扫描进度，不参与候选采纳） */
 export async function countNotebookDocs(notebookId: string): Promise<number> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error("notebookId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error(tError("client.invalidNotebookId", "notebookId 不是合法的思源 ID"));
     const rows = await querySql<unknown>(
         `SELECT COUNT(*) AS total FROM blocks WHERE type='d' AND box='${notebookId}'`,
     );
@@ -798,25 +799,25 @@ export async function countNotebookDocs(notebookId: string): Promise<number> {
             ? Number(raw)
             : Number.NaN;
     if (!Number.isSafeInteger(total) || total < 0) {
-        throw new KernelProtocolError("/api/query/sql", "/api/query/sql 返回异常形状（文档总数非法）");
+        throw new KernelProtocolError("/api/query/sql", tError("blocks.docCountInvalid", "/api/query/sql 返回异常形状（文档总数非法）"));
     }
     return total;
 }
 
 /** 单块简要信息（content；ID 严格校验） */
 export async function getBlockContent(blockId: string): Promise<string | undefined> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error(tError("blocks.invalidBlockId", "blockId 不是合法的思源 ID"));
     await kernelPost("/api/sqlite/flushTransaction", {});
     const rows = await querySql<unknown>(`SELECT content FROM blocks WHERE id = '${blockId}' LIMIT 1`);
     if (rows.length === 0) return undefined;
     const row = assertKernelRecord("/api/query/sql", rows[0]);
-    if (typeof row.content !== "string") throw new KernelProtocolError("/api/query/sql", "块内容查询返回异常形状");
+    if (typeof row.content !== "string") throw new KernelProtocolError("/api/query/sql", tError("blocks.blockContentShapeInvalid", "块内容查询返回异常形状"));
     return row.content;
 }
 
 /** 导出文档全文 markdown（含子文档？不含，仅本文档内容；ID 严格校验；可传 AbortSignal 取消本次等待） */
 export async function fetchDocMarkdown(docId: string, options?: { signal?: AbortSignal }): Promise<{ hPath: string; content: string }> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("docId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("client.invalidDocId", "docId 不是合法的思源 ID"));
     return kernelPost("/api/export/exportMdContent", { id: docId }, {
         ...(options?.signal ? { signal: options.signal } : {}),
         decode: (data) => decodeDocumentExport("/api/export/exportMdContent", data),
@@ -833,7 +834,7 @@ export async function upsertMarkedBlock(
     existingId?: string,
     attrValue: string = "1",
 ): Promise<void> {
-    if (!/^[\w-]+$/.test(attrValue)) throw new Error("attrValue 只允许字母数字下划线连字符");
+    if (!/^[\w-]+$/.test(attrValue)) throw new Error(tError("blocks.invalidAttrValue", "attrValue 只允许字母数字下划线连字符"));
     const atomicBody = markdown.length > 0 ? wrapMultiBlockMarkdown(markdown) : "";
     const marked = atomicBody.length > 0 ? `${atomicBody}\n{: ${attrName}="${attrValue}"}` : "";
     if (!marked) {
@@ -859,13 +860,13 @@ export const FOLLOW_UP_ATTR = "custom-lvct-followup";
 
 /** 写/清块属性（官方 /api/attr/setBlockAttrs；清键统一传 null，空串与 null 内核结果等价但规范要求 null） */
 export async function setBlockAttrs(blockId: string, attrs: Record<string, string | null>): Promise<void> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error(tError("blocks.invalidBlockId", "blockId 不是合法的思源 ID"));
     await kernelPost<unknown>("/api/attr/setBlockAttrs", { id: blockId, attrs });
 }
 
 /** 读回块全部属性（官方 /api/attr/getBlockAttrs），用于删改前权威归属校验 */
 export async function getBlockAttrs(blockId: string): Promise<Record<string, string>> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error(tError("blocks.invalidBlockId", "blockId 不是合法的思源 ID"));
     const data = await kernelPost<Record<string, unknown>>("/api/attr/getBlockAttrs", { id: blockId });
     if (!data || typeof data !== "object" || Array.isArray(data)) return {};
     const out: Record<string, string> = {};
@@ -877,7 +878,7 @@ export async function getBlockAttrs(blockId: string): Promise<Record<string, str
 
 /** 任务项勾选标记（官方端点只认列表项 ID；marker: "x" 勾选 / " " 取消） */
 export async function updateTaskListItemMarker(blockId: string, marker: "x" | " "): Promise<void> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error("blockId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(blockId)) throw new Error(tError("blocks.invalidBlockId", "blockId 不是合法的思源 ID"));
     await kernelPost<unknown>("/api/block/updateTaskListItemMarker", { id: blockId, marker });
 }
 
@@ -885,7 +886,7 @@ export async function updateTaskListItemMarker(blockId: string, marker: "x" | " 
 export async function findFollowUpTaskBlocks(
     rootId: string,
 ): Promise<Array<{ blockId: string; followUpId: string; markdown: string }>> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error("rootId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error(tError("blocks.invalidRootId", "rootId 不是合法的思源 ID"));
     const rows = await querySql<unknown>(
         `SELECT id, ial, markdown FROM blocks WHERE root_id = '${rootId}' AND type = 'i' AND subtype = 't' AND ial LIKE '%${FOLLOW_UP_ATTR}="%'`,
     );
@@ -894,7 +895,7 @@ export async function findFollowUpTaskBlocks(
         const row = assertKernelRecord("/api/query/sql", raw);
         if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)
             || typeof row.markdown !== "string") {
-            throw new KernelProtocolError("/api/query/sql", "跟进任务查询返回异常形状");
+            throw new KernelProtocolError("/api/query/sql", tError("blocks.followUpQueryShapeInvalid", "跟进任务查询返回异常形状"));
         }
         let followUpId = "";
         if (typeof row.ial === "string") {
@@ -1009,7 +1010,7 @@ export async function findDailyNoteDocument(notebookId: string | undefined, date
         for (const raw of rows) {
             const row = assertKernelRecord("/api/query/sql", raw);
             if (typeof row.id !== "string" || !BLOCK_ID_REGEX.test(row.id) || row.box !== notebookId || typeof row.hpath !== "string") {
-                throw new KernelProtocolError("/api/query/sql", "日记候选返回异常身份或路径");
+                throw new KernelProtocolError("/api/query/sql", tError("blocks.diaryCandidateInvalid", "日记候选返回异常身份或路径"));
             }
             const normalizedPath = row.hpath.replace(/\\/g, "/").replace(/\/+$/, "");
             if (hasExactMarker(row.ial) || (exactPath && normalizedPath === exactPath)) {
@@ -1036,7 +1037,7 @@ export async function findDailyNoteDocument(notebookId: string | undefined, date
     const template = typeof confValue.dailyNoteSavePath === "string" ? confValue.dailyNoteSavePath.trim() : "";
     if (!template) return null;
     if (hasTrailingSlashOrEmptySegment(template)) {
-        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", tError("blocks.diaryTemplateTrailingSlash", "日记保存路径模板存在尾斜杠或空段"));
     }
 
     const now = new Date();
@@ -1052,7 +1053,7 @@ export async function findDailyNoteDocument(notebookId: string | undefined, date
         const candidate = sprigData.trim();
         if (!candidate || /\{\{|\}\}/.test(candidate)) return null;
         if (hasTrailingSlashOrEmptySegment(candidate)) {
-            throw new KernelProtocolError("/api/template/renderSprig", "日记保存路径存在尾斜杠或空段");
+            throw new KernelProtocolError("/api/template/renderSprig", tError("blocks.diaryPathTrailingSlash", "日记保存路径存在尾斜杠或空段"));
         }
         return candidate;
     };
@@ -1076,7 +1077,7 @@ export async function findDailyNoteDocument(notebookId: string | undefined, date
         });
         if (!unsupported && !/\{\{|\}\}/.test(localRendered)) {
             if (hasTrailingSlashOrEmptySegment(localRendered)) {
-                throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+                throw new KernelProtocolError("/api/notebook/getNotebookConf", tError("blocks.diaryTemplateTrailingSlash", "日记保存路径模板存在尾斜杠或空段"));
             }
             rendered = localRendered;
         } else if (dateStr.trim() !== todayStr && /\bnow\b/.test(template)) {
@@ -1091,14 +1092,14 @@ export async function findDailyNoteDocument(notebookId: string | undefined, date
         }
     }
     if (!rendered || /\{\{|\}\}/.test(rendered)) {
-        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板无法安全解析");
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", tError("blocks.diaryTemplateUnsafe", "日记保存路径模板无法安全解析"));
     }
     if (hasTrailingSlashOrEmptySegment(rendered)) {
-        throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径模板存在尾斜杠或空段");
+        throw new KernelProtocolError("/api/notebook/getNotebookConf", tError("blocks.diaryTemplateTrailingSlash", "日记保存路径模板存在尾斜杠或空段"));
     }
     const collapsed = rendered.trim().replace(/\\+/g, "/").replace(/\/+/g, "/");
     const exactPath = collapsed.startsWith("/") ? collapsed : `/${collapsed}`;
-    if (exactPath === "/") throw new KernelProtocolError("/api/notebook/getNotebookConf", "日记保存路径为空");
+    if (exactPath === "/") throw new KernelProtocolError("/api/notebook/getNotebookConf", tError("blocks.diaryPathEmpty", "日记保存路径为空"));
     const pathRows = await querySql<unknown>(
         `SELECT id, hpath, ial, box FROM blocks WHERE type='d' AND box='${notebookId}' AND hpath='${escapeSqlString(exactPath)}' ${notConflict} ORDER BY created ASC LIMIT 2`,
     );

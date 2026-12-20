@@ -17,6 +17,7 @@ import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 import type { ExchangeRecord } from "../domain/exchanges.ts";
 import type { PersonFactItem } from "../domain/doc-section.ts";
 import { dedupePersonFacts, findDuplicatePersonFact, normalizePersonFactCategory } from "../domain/doc-section.ts";
+import { t as runtimeText } from "../shared/i18n-runtime";
 
 function encryptedNotebookCause(error: unknown): Error | null {
     let current: unknown = error;
@@ -403,9 +404,9 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
                 const summary = summarizeBridgeInteraction(results, recorded);
                 if (summary.recorded > 0) {
                     lvActivity.record({
-                        source: "人脉",
+                        source: runtimeText("appNameShort", "人脉"),
                         category: "contact",
-                        title: `与联系人记录往来互动`,
+                        title: runtimeText("facade.bridgeActivityTitle", "与联系人记录往来互动"),
                         detail: entry.note || undefined,
                     });
                     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {

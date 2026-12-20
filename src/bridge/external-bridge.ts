@@ -15,6 +15,7 @@ import { loadAnniversaryStore } from "../data/anniversaries.ts";
 import { normalizeExchangeStoreForWrite } from "../domain/exchanges.ts";
 import { defaultBridgeRef } from "../domain/interactions.ts";
 import { syncCheckinEventWithReconcile } from "../services/checkin-reconcile";
+import { t as runtimeText } from "../shared/i18n-runtime";
 import {
     BRIDGE_STORAGE_KEY, BridgeError, BridgePersonAmbiguityError, bridgeEventEvidence, bridgePerson, normalizeBridgeRequestStore,
     resolveBridgePerson,
@@ -146,7 +147,9 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                     itemId: settings.checkinItemId,
                     value: 1,
                     externalRef: `contacts:${personDocId}:${occurredAt}:${Date.now()}`,
-                    note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
+                    note: note
+                        ? runtimeText("facade.checkinNoteWithDetail", "与联系人互动：{note}", { note })
+                        : runtimeText("facade.checkinNoteDefault", "与联系人互动跟进"),
                     occurredAt,
                     personDocId,
                     ...(res.event?.id ? { eventId: res.event.id } : {}),
@@ -175,7 +178,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
                 .map(({ item, projection }) => ({
                     id: item.id,
                     personDocId: item.personDocId,
-                    personName: nameByDoc.get(item.personDocId) || "联系人",
+                    personName: nameByDoc.get(item.personDocId) || runtimeText("ui.contactFallback", "联系人"),
                     title: item.title,
                     category: item.category,
                     nextDateKey: toLocalDateKey(projection!.nextDate),

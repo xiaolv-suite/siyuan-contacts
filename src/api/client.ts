@@ -13,6 +13,7 @@ import {
     isEncryptedNotebookBlocked,
 } from "../libs/lv-encrypted-notebook.ts";
 import { parseAvIdFromBlockMarkdown } from "../domain/init-plan.ts";
+import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import {
     assertKernelArray,
     assertKernelRecord,
@@ -89,7 +90,7 @@ function canonicalJson(value: unknown): string {
         return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
     }
     const encoded = JSON.stringify(value);
-    if (encoded === undefined) throw new TypeError("内核请求体包含不可序列化的值");
+    if (encoded === undefined) throw new TypeError(tError("client.nonSerializableBody", "内核请求体包含不可序列化的值"));
     return encoded;
 }
 
@@ -255,14 +256,14 @@ function decodeNotebookList(route: string, data: unknown): NotebookMeta[] {
         const candidate = notebook as Record<string, unknown>;
         return typeof candidate.id !== "string" || typeof candidate.name !== "string";
     })) {
-        throw new KernelProtocolError(route, `${route} 返回异常形状（notebooks 项缺 id/name）`);
+        throw new KernelProtocolError(route, tError("client.protocolNotebooksShape", "{route} 返回异常形状（notebooks 项缺 id/name）", { route }));
     }
     return notebooks.map((notebook) => toNotebookMeta(notebook as Record<string, unknown>));
 }
 
 function decodeString(route: string, data: unknown): string {
     if (typeof data !== "string") {
-        throw new KernelProtocolError(route, `${route} 返回异常形状（非字符串）`);
+        throw new KernelProtocolError(route, tError("client.protocolNotString", "{route} 返回异常形状（非字符串）", { route }));
     }
     return data;
 }
@@ -270,7 +271,7 @@ function decodeString(route: string, data: unknown): string {
 function decodeDocumentExport(route: string, data: unknown): { hPath: string; content: string } {
     const record = assertKernelRecord(route, data);
     if (typeof record.hPath !== "string" || typeof record.content !== "string") {
-        throw new KernelProtocolError(route, `${route} 返回异常形状（缺 hPath/content）`);
+        throw new KernelProtocolError(route, tError("client.protocolExportShape", "{route} 返回异常形状（缺 hPath/content）", { route }));
     }
     return { hPath: record.hPath, content: record.content };
 }
@@ -283,7 +284,7 @@ function decodeStringMap(route: string, data: unknown): Record<string, string> {
         ? record.itemIDsByBoundBlockIDs
         : record);
     for (const value of Object.values(mapping)) {
-        if (typeof value !== "string") throw new KernelProtocolError(route, `${route} 返回异常形状（映射值非字符串）`);
+        if (typeof value !== "string") throw new KernelProtocolError(route, tError("client.protocolStringMapShape", "{route} 返回异常形状（映射值非字符串）", { route }));
     }
     return mapping as Record<string, string>;
 }
@@ -342,10 +343,10 @@ export async function openNotebook(notebookId: string): Promise<void> {
 /** 思源在部分版本下 createNotebook 的返回值不是 ID，创建后统一重新列表获取（spike 结论） */
 export async function createNotebook(name: string): Promise<NotebookMeta> {
     const existing = (await listNotebooks()).find((notebook) => notebook.name === name);
-    if (existing) throw new Error(`已存在同名笔记本「${name}」`);
+    if (existing) throw new Error(tError("client.notebookExists", "已存在同名笔记本「{name}」", { name }));
     await kernelPost<unknown>("/api/notebook/createNotebook", { name });
     const created = (await listNotebooks()).find((notebook) => notebook.name === name);
-    if (!created) throw new Error(`笔记本「${name}」创建后未在列表中出现`);
+    if (!created) throw new Error(tError("client.notebookMissingAfterCreate", "笔记本「{name}」创建后未在列表中出现", { name }));
     return created;
 }
 
@@ -400,7 +401,7 @@ const ENCRYPTED_WRITE_CHECK_TIMEOUT_MS = 1200;
 
 export class ContactWriteAdmissionError extends Error {
     constructor(action: string, detail: string, options?: ErrorOptions) {
-        super(`${action}前未能核实目标笔记本（${detail}），已停止写入，请检查后重试。`, options);
+        super(tError("admission.notVerified", "{action}前未能核实目标笔记本（{detail}），已停止写入，请检查后重试。", { action, detail }), options);
         this.name = "ContactWriteAdmissionError";
     }
 }
@@ -433,17 +434,17 @@ async function readNotebooksForWrite(action: string): Promise<NotebookMeta[]> {
     try {
         return await listNotebooks({ dedupe: false, timeoutMs: ENCRYPTED_WRITE_CHECK_TIMEOUT_MS });
     } catch (error) {
-        throw writeAdmissionFailure(action, "清单读取失败或超时", error);
+        throw writeAdmissionFailure(action, tError("admission.detail.notebookListFailed", "清单读取失败或超时"), error);
     }
 }
 
 async function assertNotebooksWritableForWrite(notebookIDs: readonly string[], action: string): Promise<void> {
     const ids = [...new Set(notebookIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
-    if (ids.length === 0) throw writeAdmissionFailure(action, "目标笔记本 ID 缺失");
+    if (ids.length === 0) throw writeAdmissionFailure(action, tError("admission.detail.notebookIdMissing", "目标笔记本 ID 缺失"));
     const notebooks = await readNotebooksForWrite(action);
     for (const notebookID of ids) {
         const matches = notebooks.filter((notebook) => notebook.id === notebookID);
-        if (matches.length !== 1) throw writeAdmissionFailure(action, `笔记本 ${notebookID} 不存在或身份重复`);
+        if (matches.length !== 1) throw writeAdmissionFailure(action, tError("admission.detail.notebookNotFound", "笔记本 {notebookId} 不存在或身份重复", { notebookId: notebookID }));
         const notebook = matches[0];
         if (isEncryptedNotebookBlocked(notebook)) {
             const name = notebook.name || notebookID;
@@ -451,7 +452,7 @@ async function assertNotebooksWritableForWrite(notebookIDs: readonly string[], a
         }
         const explicitlyPlain = notebook.encrypted === false || notebook.state?.toLowerCase() === "normal";
         if (!explicitlyPlain && !isKernel38ForWriteAdmission()) {
-            throw writeAdmissionFailure(action, `笔记本 ${notebook.name || notebookID} 的加密状态未确认`);
+            throw writeAdmissionFailure(action, tError("admission.detail.notebookEncryptionUnconfirmed", "笔记本 {notebook} 的加密状态未确认", { notebook: notebook.name || notebookID }));
         }
     }
 }
@@ -465,7 +466,7 @@ async function readBlocksForWrite(stmt: string, action: string): Promise<Admissi
             const row = assertKernelRecord("/api/query/sql", raw);
             if (typeof row.id !== "string" || !NODE_ID_RE.test(row.id)
                 || typeof row.box !== "string" || !row.box.trim() || typeof row.type !== "string" || !row.type) {
-                throw new KernelProtocolError("/api/query/sql", "写入目标的块归属信息异常");
+                throw new KernelProtocolError("/api/query/sql", tError("client.admissionBlockInfoInvalid", "写入目标的块归属信息异常"));
             }
             return {
                 id: row.id,
@@ -476,7 +477,7 @@ async function readBlocksForWrite(stmt: string, action: string): Promise<Admissi
             };
         });
     } catch (error) {
-        throw writeAdmissionFailure(action, "块归属读取失败或超时", error);
+        throw writeAdmissionFailure(action, tError("admission.detail.blockOwnershipReadFailed", "块归属读取失败或超时"), error);
     }
 }
 
@@ -504,7 +505,7 @@ export async function assertBlocksWritableForWrite(blockIDs: readonly string[], 
     if (!hasSiYuanRuntime()) return;
     const ids = [...new Set(blockIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
     if (ids.length === 0 || ids.some((id) => !NODE_ID_RE.test(id))) {
-        throw writeAdmissionFailure(action, "块 ID 缺失或格式异常");
+        throw writeAdmissionFailure(action, tError("admission.detail.blockIdInvalid", "块 ID 缺失或格式异常"));
     }
     const rows = await readBlocksWithIndexRetry(
         `SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`,
@@ -515,7 +516,7 @@ export async function assertBlocksWritableForWrite(blockIDs: readonly string[], 
     for (const id of ids) {
         const matches = rows.filter((row) => row.id === id);
         if (matches.length !== 1 || (requiredType && matches[0].type !== requiredType)) {
-            throw writeAdmissionFailure(action, `块 ${id} 不存在、身份重复或类型不符`);
+            throw writeAdmissionFailure(action, tError("admission.detail.blockMismatch", "块 {id} 不存在、身份重复或类型不符", { id }));
         }
         notebooks.push(matches[0].box);
     }
@@ -528,7 +529,7 @@ export async function assertNotebookWritableForWrite(notebookID: string, action:
 }
 
 async function lookupAttributeViewNotebook(avID: string, expectedCarrierID: string | undefined, action: string): Promise<string> {
-    if (!NODE_ID_RE.test(avID)) throw writeAdmissionFailure(action, "AV ID 格式异常");
+    if (!NODE_ID_RE.test(avID)) throw writeAdmissionFailure(action, tError("admission.detail.avIdInvalid", "AV ID 格式异常"));
     const carrierStatement = `SELECT id, box, type, parent_id, markdown FROM blocks WHERE type = 'av' AND markdown LIKE '%data-av-id="${avID}"%'`;
     let rows = await readBlocksForWrite(carrierStatement, action);
     // 新建数据库块时 markdown 可能晚于事务提交才进入索引；只对“暂时查不到”做有界等待，
@@ -542,25 +543,25 @@ async function lookupAttributeViewNotebook(avID: string, expectedCarrierID: stri
         && parseAvIdFromBlockMarkdown(row.markdown) === avID
         && (!expectedCarrierID || row.id === expectedCarrierID));
     if (carriers.length !== 1 || !carriers[0].parent_id) {
-        throw writeAdmissionFailure(action, "AV 载体或宿主身份未核实");
+        throw writeAdmissionFailure(action, tError("admission.detail.avCarrierUnverified", "AV 载体或宿主身份未核实"));
     }
     const carrier = carriers[0];
     const hostID = carrier.parent_id;
-    if (!hostID) throw writeAdmissionFailure(action, "AV 载体或宿主身份未核实");
+    if (!hostID) throw writeAdmissionFailure(action, tError("admission.detail.avCarrierUnverified", "AV 载体或宿主身份未核实"));
     const hosts = await readBlocksWithIndexRetry(
         `SELECT id, box, type FROM blocks WHERE id = '${hostID}'`,
         [hostID],
         action,
     );
     if (hosts.length !== 1 || hosts[0].type !== "d" || hosts[0].box !== carrier.box) {
-        throw writeAdmissionFailure(action, "AV 宿主与载体笔记本不一致");
+        throw writeAdmissionFailure(action, tError("admission.detail.avHostNotebookMismatch", "AV 宿主与载体笔记本不一致"));
     }
     return carrier.box;
 }
 
 async function assertAttributeViewRowsWritable(body: Record<string, unknown>, action: string): Promise<void> {
     const srcs = body.srcs;
-    if (!Array.isArray(srcs) || srcs.length === 0) throw writeAdmissionFailure(action, "待绑定文档列表缺失");
+    if (!Array.isArray(srcs) || srcs.length === 0) throw writeAdmissionFailure(action, tError("admission.detail.bindDocsMissing", "待绑定文档列表缺失"));
     const ids = srcs.map((source) => {
         if (typeof source !== "object" || source === null || Array.isArray(source)) return "";
         return String((source as Record<string, unknown>).id ?? "").trim();
@@ -569,44 +570,46 @@ async function assertAttributeViewRowsWritable(body: Record<string, unknown>, ac
 }
 
 async function assertWriteAdmission(route: string, body: Record<string, unknown>): Promise<void> {
-    const action = "写入";
+    const action = runtimeText("err.admission.action.genericWrite", "写入");
     switch (route) {
         case "/api/filetree/createDocWithMd":
         case "/api/filetree/createDailyNote":
-            await assertNotebooksWritableForWrite([String(body.notebook ?? "")], route.includes("createDailyNote") ? "创建日记" : "创建文档");
+            await assertNotebooksWritableForWrite([String(body.notebook ?? "")], route.includes("createDailyNote")
+                ? runtimeText("err.admission.action.createDiary", "创建日记")
+                : runtimeText("err.admission.action.createDoc", "创建文档"));
             return;
         case "/api/filetree/renameDoc": {
             const notebookID = String(body.notebook ?? "");
             const physicalPath = String(body.path ?? "");
             const docID = /(?:^|\/)(\d{14}-[a-z0-9]{7})\.sy$/.exec(physicalPath)?.[1] ?? "";
-            if (!docID) throw writeAdmissionFailure("改名文档", "文档路径未核实");
-            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${docID}'`, [docID], "改名文档");
+            if (!docID) throw writeAdmissionFailure(runtimeText("err.admission.action.renameDoc", "改名文档"), tError("admission.detail.docPathUnverified", "文档路径未核实"));
+            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${docID}'`, [docID], runtimeText("err.admission.action.renameDoc", "改名文档"));
             if (rows.length !== 1 || rows[0].type !== "d" || rows[0].box !== notebookID) {
-                throw writeAdmissionFailure("改名文档", "文档与目标笔记本归属不一致");
+                throw writeAdmissionFailure(runtimeText("err.admission.action.renameDoc", "改名文档"), tError("admission.detail.docNotebookMismatch", "文档与目标笔记本归属不一致"));
             }
-            await assertNotebooksWritableForWrite([notebookID], "改名文档");
+            await assertNotebooksWritableForWrite([notebookID], runtimeText("err.admission.action.renameDoc", "改名文档"));
             return;
         }
         case "/api/filetree/moveDocs": {
             const paths = body.fromPaths;
-            if (!Array.isArray(paths) || paths.length === 0) throw writeAdmissionFailure("移动文档", "来源文档缺失");
+            if (!Array.isArray(paths) || paths.length === 0) throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocsMissing", "来源文档缺失"));
             const ids = paths.map((value) => typeof value === "string" ? /(?:^|\/)(\d{14}-[a-z0-9]{7})\.sy$/.exec(value)?.[1] ?? "" : "");
-            if (ids.some((id) => !id)) throw writeAdmissionFailure("移动文档", "来源文档路径未核实");
-            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`, ids, "移动文档");
+            if (ids.some((id) => !id)) throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocPathUnverified", "来源文档路径未核实"));
+            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`, ids, runtimeText("err.admission.action.moveDocs", "移动文档"));
             if (ids.some((id) => rows.filter((row) => row.id === id).length !== 1 || rows.find((row) => row.id === id)?.type !== "d")) {
-                throw writeAdmissionFailure("移动文档", "来源文档归属未核实");
+                throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocOwnershipUnverified", "来源文档归属未核实"));
             }
             const toNotebook = String(body.toNotebook ?? "").trim();
             const toPath = String(body.toPath ?? "").trim();
             if (toPath !== "/") {
                 const parentID = /^\/(?:\d{14}-[a-z0-9]{7}\/)*(\d{14}-[a-z0-9]{7})\.sy$/.exec(toPath)?.[1] ?? "";
-                if (!parentID) throw writeAdmissionFailure("移动文档", "目标父文档路径未核实");
-                const parents = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${parentID}'`, [parentID], "移动文档");
+                if (!parentID) throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.targetParentPathUnverified", "目标父文档路径未核实"));
+                const parents = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id = '${parentID}'`, [parentID], runtimeText("err.admission.action.moveDocs", "移动文档"));
                 if (parents.length !== 1 || parents[0].type !== "d" || parents[0].box !== toNotebook) {
-                    throw writeAdmissionFailure("移动文档", "目标父文档与目标笔记本归属不一致");
+                    throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.targetParentNotebookMismatch", "目标父文档与目标笔记本归属不一致"));
                 }
             }
-            await assertNotebooksWritableForWrite([...rows.map((row) => row.box), toNotebook], "移动文档");
+            await assertNotebooksWritableForWrite([...rows.map((row) => row.box), toNotebook], runtimeText("err.admission.action.moveDocs", "移动文档"));
             return;
         }
         case "/api/block/insertBlock":
@@ -614,30 +617,30 @@ async function assertWriteAdmission(route: string, body: Record<string, unknown>
             const parentID = String(body.parentID ?? "").trim();
             const previousID = String(body.previousID ?? "").trim();
             if (!previousID) {
-                await assertBlocksWritableForWrite([parentID], "追加内容块");
+                await assertBlocksWritableForWrite([parentID], runtimeText("err.admission.action.appendBlock", "追加内容块"));
                 return;
             }
             if (parentID === previousID || !NODE_ID_RE.test(parentID) || !NODE_ID_RE.test(previousID)) {
-                throw writeAdmissionFailure("追加内容块", "父块或前置块身份未核实");
+                throw writeAdmissionFailure(runtimeText("err.admission.action.appendBlock", "追加内容块"), tError("admission.detail.parentOrPreviousUnverified", "父块或前置块身份未核实"));
             }
             const rows = await readBlocksWithIndexRetry(
                 `SELECT id, box, type, parent_id FROM blocks WHERE id IN ('${parentID}', '${previousID}')`,
                 [parentID, previousID],
-                "追加内容块",
+                runtimeText("err.admission.action.appendBlock", "追加内容块"),
             );
             const parent = rows.filter((row) => row.id === parentID);
             const previous = rows.filter((row) => row.id === previousID);
             if (parent.length !== 1 || previous.length !== 1 || previous[0].parent_id !== parentID || previous[0].box !== parent[0].box) {
-                throw writeAdmissionFailure("追加内容块", "前置块与目标父块不属于同一位置");
+                throw writeAdmissionFailure(runtimeText("err.admission.action.appendBlock", "追加内容块"), tError("admission.detail.previousNotUnderParent", "前置块与目标父块不属于同一位置"));
             }
-            await assertNotebooksWritableForWrite([parent[0].box, previous[0].box], "追加内容块");
+            await assertNotebooksWritableForWrite([parent[0].box, previous[0].box], runtimeText("err.admission.action.appendBlock", "追加内容块"));
             return;
         }
         case "/api/block/updateBlock":
         case "/api/block/deleteBlock":
         case "/api/block/updateTaskListItemMarker":
         case "/api/attr/setBlockAttrs":
-            await assertBlocksWritableForWrite([String(body.id ?? "")], "修改内容块");
+            await assertBlocksWritableForWrite([String(body.id ?? "")], runtimeText("err.admission.action.modifyBlock", "修改内容块"));
             return;
         case "/api/av/addAttributeViewKey":
         case "/api/av/removeAttributeViewBlocks":
@@ -652,36 +655,36 @@ async function assertWriteAdmission(route: string, body: Record<string, unknown>
             const transactions = body.transactions;
             const avIDs: string[] = [];
             if (!Array.isArray(transactions) || transactions.length === 0) {
-                throw writeAdmissionFailure("AV 事务", "事务目标未核实");
+                throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.transactionTargetUnverified", "事务目标未核实"));
             }
             for (const transaction of transactions) {
                 if (typeof transaction !== "object" || transaction === null || Array.isArray(transaction)) {
-                    throw writeAdmissionFailure("AV 事务", "事务结构未核实");
+                    throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.transactionShapeUnverified", "事务结构未核实"));
                 }
                 const operations = (transaction as Record<string, unknown>).doOperations;
                 if (!Array.isArray(operations) || operations.length === 0) {
-                    throw writeAdmissionFailure("AV 事务", "事务操作未核实");
+                    throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.transactionOpsUnverified", "事务操作未核实"));
                 }
                 for (const operation of operations) {
                     if (typeof operation !== "object" || operation === null || Array.isArray(operation)) {
-                        throw writeAdmissionFailure("AV 事务", "事务操作结构未核实");
+                        throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.transactionOpShapeUnverified", "事务操作结构未核实"));
                     }
                     const item = operation as Record<string, unknown>;
                     const avID = String(item.avID ?? "").trim();
                     if (item.action !== "updateAttrViewColRelation" || !avID) {
-                        throw writeAdmissionFailure("AV 事务", "存在未识别的写入操作");
+                        throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.unrecognizedWriteOp", "存在未识别的写入操作"));
                     }
                     avIDs.push(avID);
                 }
             }
-            if (avIDs.length === 0) throw writeAdmissionFailure("AV 事务", "事务目标未核实");
-            const notebookIDs = await Promise.all([...new Set(avIDs)].map((avID) => lookupAttributeViewNotebook(avID, undefined, "AV 事务")));
-            await assertNotebooksWritableForWrite(notebookIDs, "AV 事务");
+            if (avIDs.length === 0) throw writeAdmissionFailure(runtimeText("err.admission.action.avTransaction", "AV 事务"), tError("admission.detail.transactionTargetUnverified", "事务目标未核实"));
+            const notebookIDs = await Promise.all([...new Set(avIDs)].map((avID) => lookupAttributeViewNotebook(avID, undefined, runtimeText("err.admission.action.avTransaction", "AV 事务"))));
+            await assertNotebooksWritableForWrite(notebookIDs, runtimeText("err.admission.action.avTransaction", "AV 事务"));
             return;
         }
         default:
             if (NON_CONTENT_WRITE_ROUTES.has(route)) return;
-            throw writeAdmissionFailure(action, `路由 ${route} 没有明确的写入准入规则`);
+            throw writeAdmissionFailure(action, tError("admission.detail.routeNotAllowed", "路由 {route} 没有明确的写入准入规则", { route }));
     }
 }
 
@@ -718,8 +721,8 @@ export async function createDailyNote(notebookId?: string, app = ""): Promise<st
  * 改名后 blocks.content（文档标题）更新，正文与 custom-* 标记块 IAL 保留。
  */
 export async function renameDoc(notebookId: string, docId: string, title: string): Promise<void> {
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("docId 不是合法的思源 ID");
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error("notebookId 不是合法的思源 ID");
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("client.invalidDocId", "docId 不是合法的思源 ID"));
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(notebookId)) throw new Error(tError("client.invalidNotebookId", "notebookId 不是合法的思源 ID"));
     const titleError = validateDocumentTitle(title);
     if (titleError) throw new Error(titleError);
     await kernelPost("/api/sqlite/flushTransaction");
@@ -728,7 +731,7 @@ export async function renameDoc(notebookId: string, docId: string, title: string
     if (!target || target.box !== notebookId || typeof target.content !== "string" || typeof target.path !== "string"
         || !/^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/.test(target.path)
         || !target.path.endsWith(`/${docId}.sy`)) {
-        throw new KernelProtocolError("/api/query/sql", "改名目标的文档路径与笔记本尚未核实，未写入");
+        throw new KernelProtocolError("/api/query/sql", tError("client.renameTargetUnverified", "改名目标的文档路径与笔记本尚未核实，未写入"));
     }
     const requestedTitle = title.trim();
     if (target.content === requestedTitle) return;
@@ -742,9 +745,9 @@ export async function renameDoc(notebookId: string, docId: string, title: string
         await kernelPost("/api/sqlite/flushTransaction");
         const verifiedRows = await querySql<unknown>(`SELECT content, box FROM blocks WHERE type='d' AND id='${docId}'`);
         const verified = verifiedRows.length === 1 ? assertKernelRecord("/api/query/sql", verifiedRows[0]) : null;
-        if (!verified || verified.box !== notebookId || verified.content !== requestedTitle) throw new Error("标题未核实");
+        if (!verified || verified.box !== notebookId || verified.content !== requestedTitle) throw new Error(tError("client.renameTitleUnverified", "标题未核实"));
     } catch (cause) {
-        throw new Error(`文档 ${docId} 改名请求已发出，但结果未知；请先重新读取核实，未自动重放`, { cause: writeError ?? cause });
+        throw new Error(tError("client.renameUnknown", "文档 {docId} 改名请求已发出，但结果未知；请先重新读取核实，未自动重放", { docId }), { cause: writeError ?? cause });
     }
 }
 
@@ -758,9 +761,9 @@ export async function moveDocs(fromPaths: readonly string[], toNotebook: string,
     const paths = fromPaths.map((item) => item.trim()).filter(Boolean);
     if (paths.length === 0) return;
     const docPathRe = /^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/;
-    if (!paths.every((item) => docPathRe.test(item))) throw new Error("移动来源必须是回读核实的文档物理路径");
-    if (!/^\d{14}-[0-9a-z]{7}$/.test(toNotebook)) throw new Error("目标笔记本 ID 非法");
-    if (toPath !== "/" && !docPathRe.test(toPath)) throw new Error("移动目标必须是父文档物理路径（.sy）或根目录 /");
+    if (!paths.every((item) => docPathRe.test(item))) throw new Error(tError("client.moveSourceInvalid", "移动来源必须是回读核实的文档物理路径"));
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(toNotebook)) throw new Error(tError("client.moveTargetNotebookInvalid", "目标笔记本 ID 非法"));
+    if (toPath !== "/" && !docPathRe.test(toPath)) throw new Error(tError("client.moveTargetPathInvalid", "移动目标必须是父文档物理路径（.sy）或根目录 /"));
     await kernelPost("/api/filetree/moveDocs", { fromPaths: paths, toNotebook, toPath });
 }
 
@@ -783,7 +786,7 @@ export async function querySql<T = Record<string, unknown>>(
     options: Pick<KernelPostOptions<T[]>, "dedupe" | "signal" | "timeoutMs"> = {},
 ): Promise<T[]> {
     if (!/^\s*SELECT\s/i.test(stmt)) {
-        throw new Error("仅允许只读 SELECT 语句");
+        throw new Error(tError("client.readOnlySelectOnly", "仅允许只读 SELECT 语句"));
     }
     return kernelPost("/api/query/sql", { stmt }, {
         ...options,
@@ -829,12 +832,12 @@ function isTransactionResult(value: unknown): value is TransactionResult {
 export function decodeInsertBlockData(route: string, data: unknown): InsertBlockData {
     if (Array.isArray(data)) {
         if (!data.every(isTransactionResult)) {
-            throw new KernelProtocolError(route, `${route} 返回异常形状（事务结果数组非法）`);
+            throw new KernelProtocolError(route, tError("client.protocolTxArrayShape", "{route} 返回异常形状（事务结果数组非法）", { route }));
         }
         return data as TransactionResult[];
     }
     if (isTransactionResult(data)) return data;
-    throw new KernelProtocolError(route, `${route} 返回异常形状（事务结果非法）`);
+    throw new KernelProtocolError(route, tError("client.protocolTxShape", "{route} 返回异常形状（事务结果非法）", { route }));
 }
 
 export function firstOperationId(data: InsertBlockData | undefined): string {
@@ -854,7 +857,7 @@ export async function appendBlockDom(parentBlockId: string, dom: string): Promis
         data: dom,
     }, { decode: (value) => decodeInsertBlockData("/api/block/insertBlock", value) });
     const id = firstOperationId(data);
-    if (!id) throw new KernelProtocolError("/api/block/insertBlock", "/api/block/insertBlock 返回异常形状（未返回新块 ID）");
+    if (!id) throw new KernelProtocolError("/api/block/insertBlock", tError("client.protocolInsertBlockNoId", "/api/block/insertBlock 返回异常形状（未返回新块 ID）"));
     return id;
 }
 

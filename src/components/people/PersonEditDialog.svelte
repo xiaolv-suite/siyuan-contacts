@@ -532,10 +532,10 @@
     async function cancelEditMembership(): Promise<void> {
         if (editingAttemptedInput) {
             const confirmed = await confirmDialog({
-                title: "放弃编辑草稿",
-                message: "仅放弃本地编辑草稿，可能已保存的组织经历不会撤销。确定放弃？",
-                confirmLabel: "放弃",
-                cancelLabel: "继续编辑",
+                title: text("personEditDiscardDraftTitle", "放弃编辑草稿"),
+                message: text("personEditDiscardDraftMsg", "仅放弃本地编辑草稿，可能已保存的组织经历不会撤销。确定放弃？"),
+                confirmLabel: text("personEditDiscardDraftConfirm", "放弃"),
+                cancelLabel: text("personEditContinueEditing", "继续编辑"),
                 danger: true,
             });
             if (!confirmed) return;
@@ -550,10 +550,10 @@
         removingMembershipId = membership.id;
         try {
             const confirmed = await confirmDialog({
-                title: "删除组织经历",
-                message: `确定删除「${membership.orgName}」的这段组织经历吗？正常离职或毕业请编辑状态并保留历史。`,
-                confirmLabel: "删除",
-                cancelLabel: "取消",
+                title: text("personEditRemoveOrgTitle", "删除组织经历"),
+                message: text("personEditRemoveOrgMsg", "确定删除「{org}」的这段组织经历吗？正常离职或毕业请编辑状态并保留历史。", { org: membership.orgName }),
+                confirmLabel: text("common.delete", "删除"),
+                cancelLabel: text("common.cancel", "取消"),
                 danger: true,
             });
             if (!confirmed) return;
@@ -565,13 +565,13 @@
                 const report = result as OrgMembershipWriteReport | undefined;
                 if (report?.fact === "verified" && Array.isArray(report.projections)) membershipReports = [...membershipReports, report];
                 else {
-                    if (!onLoadOrgMemberships) throw new Error("删除结果待核实，请重新读取组织经历，未再次删除。");
+                    if (!onLoadOrgMemberships) throw new Error(text("personEditRemoveOrgNeedReread", "删除结果待核实，请重新读取组织经历，未再次删除。"));
                     orgMemberships = await onLoadOrgMemberships(person.docId);
                     if (!alive) return;
-                    if (orgMemberships.some((entry) => entry.id === membership.id)) throw new Error("删除结果未核实，请重新读取后核对，已保留原经历。");
+                    if (orgMemberships.some((entry) => entry.id === membership.id)) throw new Error(text("personEditRemoveOrgStillExists", "删除结果未核实，请重新读取后核对，已保留原经历。"));
                 }
                 if (editingMembershipId === membership.id) { editingMembershipId = ""; editingMembershipSnapshot = null; editingAttemptedInput = null; }
-                profileMessage = "组织归属已删除";
+                profileMessage = text("personEditOrgRemoved", "组织归属已删除");
                 onSaved();
                 await loadProfileEditor(true);
             } catch (error) { profileError = requestErrorMessage(error); }

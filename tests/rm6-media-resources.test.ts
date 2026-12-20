@@ -457,7 +457,7 @@ test("RM6 接线：门面头像/名片写入前先过加密本准入，并复用
     assert.ok(avatarAt > 0 && cardAt > avatarAt);
 
     const avatarBlock = facade.slice(avatarAt, cardAt);
-    assert.match(avatarBlock, /await assertBlocksWritable\(\[personDocId\], "写入联系人头像"\);/);
+    assert.match(avatarBlock, /await assertBlocksWritable\(\[personDocId\], runtimeText\("err\.admission\.action\.writeAvatar", "写入联系人头像"\)\);/);
     assert.ok(avatarBlock.indexOf("await assertBlocksWritable([personDocId]") < avatarBlock.indexOf("await planAvatarMediaReference(personDocId"), "准入必须早于上传/回读");
     assert.ok(avatarBlock.indexOf("await planAvatarMediaReference(personDocId") < avatarBlock.indexOf("await setBlockAttrs(personDocId"), "资源回读成功后才写引用");
     assert.match(avatarBlock, /await rollbackMediaReference\(personDocId, plan\)/);
@@ -465,7 +465,7 @@ test("RM6 接线：门面头像/名片写入前先过加密本准入，并复用
     assert.equal(/avatarDataUrl/.test(avatarBlock), false, "头像不得再直接写原始 data URL");
 
     const cardBlock = facade.slice(cardAt, facade.indexOf("async loadPersonBusinessCard", cardAt));
-    assert.match(cardBlock, /await assertBlocksWritable\(\[personDocId\], "写入联系人名片"\);/);
+    assert.match(cardBlock, /await assertBlocksWritable\(\[personDocId\], runtimeText\("err\.admission\.action\.writeCard", "写入联系人名片"\)\);/);
     assert.ok(cardBlock.indexOf("await assertBlocksWritable([personDocId]") < cardBlock.indexOf("await planBusinessCardMediaReference(personDocId"), "准入必须早于上传/回读");
     assert.ok(cardBlock.indexOf("await planBusinessCardMediaReference(personDocId") < cardBlock.indexOf("await setBlockAttrs(personDocId"));
     assert.match(cardBlock, /await rollbackMediaReference\(personDocId, plan\)/);

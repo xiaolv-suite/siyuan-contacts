@@ -13,6 +13,8 @@ import { openSiYuanDocument, openDocumentContextMenu, type OpenDocOptions } from
 import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
 import { extractRecognizeTextFromDoc } from "../services/recognize-document";
+import { contactMenuLabels } from "./menu-labels";
+import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { invalidateRoster } from "../services/roster";
 import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
 import { disposeActiveCloseGuards } from "../components/close-guard";
@@ -65,15 +67,15 @@ export interface QuickFillPatch {
 function notify(msg: string, timeout = 3000, type: "info" | "error" = "info"): void {
     if (type === "error") {
         lvNotify.card({
-            source: "小驴人脉",
-            title: "小驴人脉提示",
+            source: runtimeText("appName", "小驴人脉"),
+            title: runtimeText("ui.notifyTitle", "小驴人脉提示"),
             message: msg,
             level: "error",
             duration: Math.max(timeout, 6000),
         });
     } else {
         lvNotify.capsule({
-            source: "小驴人脉",
+            source: runtimeText("appName", "小驴人脉"),
             message: msg,
             duration: timeout,
         });
@@ -166,13 +168,13 @@ export const uiCoordinatorMethods = {
                 resolve(value);
             };
             const close = this.openOwnedDialog({
-                title: options.title?.trim() || "选择联系人",
+                title: options.title?.trim() || runtimeText("ui.pickerTitle", "选择联系人"),
                 width: this.isMobile ? "96vw" : "460px",
                 component: ContactPickerModal,
                 props: {
                     people,
                     initialDocId: options.selectedDocId ?? "",
-                    title: options.title?.trim() || "选择联系人",
+                    title: options.title?.trim() || runtimeText("ui.pickerTitle", "选择联系人"),
                     onSelect: (person: ContactSummary | null) => {
                         settle(person);
                         close();
@@ -205,7 +207,7 @@ export const uiCoordinatorMethods = {
             return;
         }
         this.openOwnedDialog({
-            title: "从笔记捕获人脉",
+            title: runtimeText("ui.captureDialogTitle", "从笔记捕获人脉"),
             width: "560px",
             component: CaptureDialog,
             props: { facade: this, i18n: this.i18n, docId },
@@ -248,7 +250,7 @@ export const uiCoordinatorMethods = {
             dismissProgress();
         };
         progressId = lvNotify.capsule({
-            source: "小驴人脉",
+            source: runtimeText("appName", "小驴人脉"),
             message: this.i18n?.["toast.recognizeDocReading"] ?? "正在读取整篇文档资料…",
             duration: 0,
             immediate: true,
@@ -445,8 +447,8 @@ export const uiCoordinatorMethods = {
 
                         if (outcome && outcome.recorded === false) {
                             lvNotify.capsule({
-                                source: "小驴人脉",
-                                message: `该代码块/选区已记录过与「${payload.person.name}」的互动，未重复写入`,
+                                source: runtimeText("appName", "小驴人脉"),
+                                message: runtimeText("toast.selectionInteractionDuplicate", "该代码块/选区已记录过与「{name}」的互动，未重复写入", { name: payload.person.name }),
                                 level: "info",
                             });
                             close();
@@ -458,9 +460,9 @@ export const uiCoordinatorMethods = {
                     } catch (err) {
                         const msg = requestErrorMessage(err);
                         lvNotify.card({
-                            source: "小驴人脉",
-                            title: "记录互动失败",
-                            message: `未能保存互动：${msg}`,
+                            source: runtimeText("appName", "小驴人脉"),
+                            title: runtimeText("ui.recordInteractionFailedTitle", "记录互动失败"),
+                            message: runtimeText("toast.recordInteractionFailed", "未能保存互动：{err}", { err: msg }),
                             level: "error",
                         });
                         throw err;
@@ -488,7 +490,7 @@ export const uiCoordinatorMethods = {
                 resolve(created);
             };
             this.openOwnedDialog({
-                title: "新建组织",
+                title: runtimeText("ui.newOrgDialogTitle", "新建组织"),
                 width: "760px",
                 component: ContactOrganizationDialog,
                 props: { facade: this, initialName, onCreated: finish },
@@ -511,7 +513,7 @@ export const uiCoordinatorMethods = {
         if (!this.isLifecycleActive(lifecycleToken)) return;
         if (!this.settings) return;
         this.openOwnedDialog({
-            title: options.title ?? `编辑资料 · ${person.name}`,
+            title: options.title ?? runtimeText("ui.editPersonTitle", "编辑资料 · {name}", { name: person.name }),
             width: options.width ?? "620px",
             component: LazyContactsLowFreq,
             props: {
@@ -559,7 +561,7 @@ export const uiCoordinatorMethods = {
             tags: [...new Set([...person.tags, ...tagsAppend])],
         };
         this.openPersonEditDialog(person, {
-            title: `识别资料 · 补充「${person.name}」`,
+            title: runtimeText("ui.recognizeSupplementTitle", "识别资料 · 补充「{name}」", { name: person.name }),
             width: "560px",
             initialPatch,
         });
@@ -581,7 +583,7 @@ export const uiCoordinatorMethods = {
         draft.tags = [...patch.tagsAppend];
         let closeDialog = () => {};
         closeDialog = this.openOwnedDialog({
-            title: "识别资料 · 新建联系人",
+            title: runtimeText("ui.recognizeNewContactTitle", "识别资料 · 新建联系人"),
             width: "560px",
             component: AddPersonDialog,
             props: {
@@ -602,12 +604,12 @@ export const uiCoordinatorMethods = {
                         for (const membership of details.orgMemberships) {
                             const selected = organizations.find((org: any) => org.docId === membership.orgDocId);
                             if (!selected || (membership.orgStatus === "active" && selected.archived)) {
-                                throw new Error(`组织 ${membership.orgDocId} 不可用；当前归属不能加入已归档组织，请重新读取并选择`);
+                                throw new Error(tError("personCreate.orgUnavailable", "组织 {orgId} 不可用；当前归属不能加入已归档组织，请重新读取并选择", { orgId: membership.orgDocId }));
                             }
                         }
                     }
                     if (details.relationshipLabels?.trim() && !(await this.loadSelfIdentity())) {
-                        throw new Error("请先在设置中指定“我”的档案，再创建并填写与我的关系称谓");
+                        throw new Error(tError("self.requiredForCreateRelation", "请先在设置中指定“我”的档案，再创建并填写与我的关系称谓"));
                     }
                 },
                 onSaveExtended: async (person: ContactSummary, details: any) => {
@@ -621,7 +623,7 @@ export const uiCoordinatorMethods = {
                                 && (membership.note ?? "") === (affiliation.orgNote?.trim() ?? "");
                             if (memberships.some(same)) continue;
                             if (affiliation.orgStatus === "active" && memberships.some((membership: any) => membership.orgDocId === affiliation.orgDocId && membership.status === "active")) {
-                                throw new Error(`组织 ${affiliation.orgDocId} 已有当前归属，请核对原记录；未覆盖它`);
+                                throw new Error(tError("personSave.orgAlreadyAffiliated", "组织 {orgId} 已有当前归属，请核对原记录；未覆盖它", { orgId: affiliation.orgDocId }));
                             }
                             await this.addOrganizationMember(affiliation.orgDocId, person.docId, {
                                 department: affiliation.orgDepartment, title: affiliation.orgTitle, joinedOn: affiliation.orgJoinedOn,
@@ -636,7 +638,7 @@ export const uiCoordinatorMethods = {
                     }
                     if (details.relationshipLabels?.trim()) {
                         const identity = await this.loadSelfIdentity();
-                        if (!identity) throw new Error("请先在设置中指定“我”的档案，再保存与我的关系称谓");
+                        if (!identity) throw new Error(tError("self.requiredForSaveRelation", "请先在设置中指定“我”的档案，再保存与我的关系称谓"));
                         const labels = details.relationshipLabels.split(/[、,，\n]/).map((label: string) => label.trim()).filter(Boolean);
                         const current = await this.loadPersonRelationshipLabels(person.docId);
                         if (current.selfDocId !== identity.selfDocId || JSON.stringify(current.record?.labels ?? []) !== JSON.stringify(labels)) {
@@ -720,7 +722,7 @@ export const uiCoordinatorMethods = {
         if (!this.isLifecycleActive(lifecycleToken) || !this.settings || !options.currentPerson) return;
         let closeOwned = () => {};
         const dispose = this.openOwnedDialog({
-            title: "记一笔互动",
+            title: runtimeText("ui.quickRecordDialogTitle", "记一笔互动"),
             width: "540px",
             component: QuickRecordDialog,
             props: {
@@ -756,8 +758,8 @@ export const uiCoordinatorMethods = {
             if (!this.isLifecycleActive(lifecycleToken)) return;
             if (!roster.length) {
                 lvNotify.capsule({
-                    source: "小驴人脉",
-                    message: "暂无可选联系人，请先新增联系人后再记互动",
+                    source: runtimeText("appName", "小驴人脉"),
+                    message: runtimeText("toast.noContactsForQuickRecord", "暂无可选联系人，请先新增联系人后再记互动"),
                     level: "info",
                 });
                 this.openNewContactDialog();
@@ -789,7 +791,7 @@ export const uiCoordinatorMethods = {
     openOrgManagerDialog(this: any, initialOrgDocId?: string, onCreated?: (docId: string) => void, onDone?: () => void): void {
         if (!this.isLifecycleActive()) return;
         this.openOwnedDialog({
-            title: "组织管理",
+            title: runtimeText("ui.orgManagerTitle", "组织管理"),
             width: "min(1080px, 96vw)",
             component: LazyContactsLowFreq,
             props: {
@@ -825,7 +827,7 @@ export const uiCoordinatorMethods = {
             return;
         }
         this.openOwnedDialog({
-            title: "🛡️ 会前速查与偏好雷区大盘",
+            title: runtimeText("ui.preMeetingTitle", "🛡️ 会前速查与偏好雷区大盘"),
             width: "800px",
             component: PreMeetingHubDialog,
             props: {
@@ -846,7 +848,7 @@ export const uiCoordinatorMethods = {
             return;
         }
         this.openOwnedDialog({
-            title: "🧊 关系降温预警与破冰重联中枢",
+            title: runtimeText("ui.coolingRadarTitle", "🧊 关系降温预警与破冰重联中枢"),
             width: "800px",
             component: CoolingRadarDialog,
             props: {
@@ -934,18 +936,18 @@ export const uiCoordinatorMethods = {
         const dueCount = this.getFollowupDueCount();
         this.launchpadCleaner = lvLaunchpad.register({
             id: "siyuan-contacts",
-            name: "人脉",
-            fullName: "小驴人脉",
+            name: runtimeText("appNameShort", "人脉"),
+            fullName: runtimeText("appName", "小驴人脉"),
             svgIcon: "iconLvContacts",
             topBarElement: this.topBarElement,
             color: "#f97316",
-            desc: "关系图谱 · 联络提醒",
+            desc: runtimeText("ui.launchpadDesc", "关系图谱 · 联络提醒"),
             digit: 7,
-            badge: dueCount > 0 ? `${dueCount} 位需联络` : "已就绪",
+            badge: dueCount > 0 ? runtimeText("ui.launchpadDueBadge", "{count} 位需联络", { count: dueCount }) : runtimeText("ui.launchpadReady", "已就绪"),
             badgeType: dueCount > 0 ? "warn" : "success",
             badgeProvider: () => {
                 const n = this.getFollowupDueCount();
-                return n > 0 ? `${n} 位需联络` : "已就绪";
+                return n > 0 ? runtimeText("ui.launchpadDueBadge", "{count} 位需联络", { count: n }) : runtimeText("ui.launchpadReady", "已就绪");
             },
             actions: ["速查联系人", "今日待联络", "新增联系人", "会前速览", "快速记录一次人际互动", "openQuickRecordDialog"],
             onAction: (act: string) => this.handleQuickAction(act),
@@ -975,18 +977,20 @@ export const uiCoordinatorMethods = {
             for (const person of matchedPeople) {
                 const kinshipHits = findMatchedKinshipMembers(person, keyword);
                 const kinshipNote = kinshipHits.length > 0
-                    ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
+                    ? runtimeText("ui.omniKinshipHit", "亲属关联命中：{names}", {
+                        names: kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join(runtimeText("ui.listSeparator", "、")),
+                    })
                     : "";
                 const snippet = [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · ");
                 scored.push({
                     score: scoreOmniResult(keyword, person.name, snippet, 0),
                     item: {
                         id: `contact_${person.docId}`,
-                        source: "人脉",
-                        category: "联系人",
+                        source: runtimeText("appNameShort", "人脉"),
+                        category: runtimeText("ui.omniCategoryContact", "联系人"),
                         title: person.name,
                         snippet,
-                        badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
+                        badge: kinshipNote && !person.group ? runtimeText("ui.omniBadgeKinship", "亲属关联") : (person.group || runtimeText("ui.omniCategoryContact", "联系人")),
                         linkBlockId: person.docId,
                         onClick: () => {
                             openResultDoc(person.docId);
@@ -1001,15 +1005,15 @@ export const uiCoordinatorMethods = {
                 .filter((e: any) => !tombstones.has(e.id) && e.note && e.note.toLowerCase().includes(kw));
             for (const event of matchedEvents) {
                 const person = roster.find((p: any) => p.docId === event.personDocId);
-                const personName = person?.name || "联系人";
+                const personName = person?.name || runtimeText("ui.contactFallback", "联系人");
                 const typeLabel = interactionTypeLabel(event.type, event.direction);
                 const title = `${personName} · ${event.localDate}`;
                 scored.push({
                     score: scoreOmniResult(keyword, title, event.note, 2),
                     item: {
                         id: `interaction_${event.id}`,
-                        source: "人脉",
-                        category: "互动记录",
+                        source: runtimeText("appNameShort", "人脉"),
+                        category: runtimeText("ui.omniCategoryInteraction", "互动记录"),
                         title,
                         snippet: event.note,
                         badge: typeLabel,
@@ -1029,16 +1033,16 @@ export const uiCoordinatorMethods = {
             );
             for (const org of matchedOrgs) {
                 const memberCount = org.memberships?.length ?? 0;
-                const snippet = `${org.profile?.shortName ? `简称: ${org.profile.shortName} · ` : ""}${memberCount > 0 ? `${memberCount} 位成员` : "暂无成员"}${org.profile?.description ? ` · 简介: ${org.profile.description}` : ""}`;
+                const snippet = `${org.profile?.shortName ? runtimeText("ui.omniOrgShort", "简称: {short} · ", { short: org.profile.shortName }) : ""}${memberCount > 0 ? runtimeText("ui.omniOrgMembers", "{count} 位成员", { count: memberCount }) : runtimeText("ui.omniOrgNoMembers", "暂无成员")}${org.profile?.description ? runtimeText("ui.omniOrgIntro", " · 简介: {desc}", { desc: org.profile.description }) : ""}`;
                 scored.push({
                     score: scoreOmniResult(keyword, org.name, [org.profile?.shortName, snippet].filter(Boolean).join(" "), 1),
                     item: {
                         id: `org_${org.docId}`,
-                        source: "人脉",
-                        category: "组织机构",
+                        source: runtimeText("appNameShort", "人脉"),
+                        category: runtimeText("ui.omniCategoryOrg", "组织机构"),
                         title: org.name,
                         snippet,
-                        badge: org.archived ? "已归档" : "组织",
+                        badge: org.archived ? runtimeText("ui.omniOrgArchived", "已归档") : runtimeText("ui.omniOrgBadge", "组织"),
                         linkBlockId: org.docId,
                         onClick: () => {
                             if (!this.settings) {
@@ -1098,11 +1102,11 @@ export const uiCoordinatorMethods = {
             return;
         }
         this.openOwnedDialog({
-            title: this.i18n?.settingsTitle ?? "小驴人脉 · 设置与健康度",
+            title: runtimeText("ui.settingsDialogTitle", "小驴人脉 · 设置与健康度"),
             component: LazyContactsLowFreq,
             props: {
                 name: "settings",
-                loadingTitle: "正在加载设置页…",
+                loadingTitle: runtimeText("ui.settingsLoadingTitle", "正在加载设置页…"),
                 props: { facade: this, settings: this.settings, i18n: this.i18n },
             },
             width: "min(880px, 94vw)",
@@ -1124,7 +1128,7 @@ export const uiCoordinatorMethods = {
             component: LazyContactsLowFreq,
             props: {
                 name: "sync-reminders",
-                loadingTitle: "正在加载同步与提醒…",
+                loadingTitle: runtimeText("ui.syncRemindersLoadingTitle", "正在加载同步与提醒…"),
                 props: {
                     facade: this,
                     i18n: this.i18n,
@@ -1264,7 +1268,7 @@ export const uiCoordinatorMethods = {
             const closeBtn = document.createElement("button");
             closeBtn.type = "button";
             closeBtn.className = "b3-dialog__close lvct-mobile-dialog-close";
-            closeBtn.setAttribute("aria-label", "关闭工作台");
+            closeBtn.setAttribute("aria-label", runtimeText("ui.closeWorkbenchAria", "关闭工作台"));
             closeBtn.innerHTML = "✕";
             closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--lvct-text-2,#5f6368);cursor:pointer;touch-action:manipulation;";
             closeBtn.onclick = () => this.closeWorkbenchDialog();
@@ -1303,7 +1307,7 @@ export const uiCoordinatorMethods = {
         this.workbenchDialog.element.addEventListener("click", requestHostClose, true);
         this.workbenchDialog.element.addEventListener("keydown", requestHostClose, true);
         try {
-            if (!target) throw new Error("dialog 容器缺失");
+            if (!target) throw new Error(tError("ui.dialogContainerMissing", "dialog 容器缺失"));
             void this.mountWorkbenchRoot(target, dialogToken, initialView,
                 () => dialogToken.isAlive() && this.workbenchDialogToken === dialogToken,
                 (instance: any) => { this.dialogInstance = instance; });
@@ -1324,7 +1328,7 @@ export const uiCoordinatorMethods = {
         const loadState = document.createElement("div");
         loadState.className = "lvct-workbench-load-state";
         loadState.setAttribute("role", "status");
-        loadState.textContent = "正在载入小驴人脉…";
+        loadState.textContent = runtimeText("ui.workbenchLoading", "正在载入小驴人脉…");
         target.replaceChildren(loadState);
         try {
             if (!isCurrent()) return;
@@ -1336,12 +1340,12 @@ export const uiCoordinatorMethods = {
             }));
         } catch (error) {
             if (!isCurrent()) return;
-            loadState.textContent = `工作台载入失败：${requestErrorMessage(error)}`;
+            loadState.textContent = runtimeText("ui.workbenchLoadFailed", "工作台载入失败：{err}", { err: requestErrorMessage(error) });
             loadState.setAttribute("role", "alert");
             const retry = document.createElement("button");
             retry.type = "button";
             retry.className = "b3-button b3-button--outline";
-            retry.textContent = "重试载入";
+            retry.textContent = runtimeText("ui.retryLoad", "重试载入");
             retry.onclick = () => {
                 retry.disabled = true;
                 void this.mountWorkbenchRoot(target, token, initialView, isCurrent, onMounted);
@@ -1355,10 +1359,11 @@ export const uiCoordinatorMethods = {
         if (!this.isLifecycleActive(lifecycleToken) || !event?.detail?.menu) return;
         const rootId = event.detail.protyle?.block?.rootID;
         if (!rootId) return;
+        const labels = contactMenuLabels(this.i18n);
         event.detail.menu.addItem({
             id: "lvct-capture",
             iconHTML: "",
-            label: this.i18n?.captureFromNote ?? "小驴人脉：捕获本文人员",
+            label: labels.captureFromNote,
             click: () => {
                 if (this.isLifecycleActive(lifecycleToken)) this.openCaptureDialog(rootId);
             },
@@ -1369,7 +1374,7 @@ export const uiCoordinatorMethods = {
             event.detail.menu.addItem({
                 id: "lvct-selection-to-interaction",
                 iconHTML: "",
-                label: "👥 小驴人脉：记一笔互动",
+                label: labels.recordInteraction,
                 click: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {
                         void this.openSelectionToInteraction({
@@ -1383,7 +1388,7 @@ export const uiCoordinatorMethods = {
             event.detail.menu.addItem({
                 id: "lvct-recognize-selection",
                 iconHTML: "",
-                label: `小驴人脉：识别资料（选中文本，${[...selectionText.trim()].length} 字）`,
+                label: labels.recognizeSelection([...selectionText.trim()].length),
                 click: () => {
                     if (this.isLifecycleActive(lifecycleToken)) void this.openRecognizeDialog(selectionText, rootId);
                 },
@@ -1392,7 +1397,7 @@ export const uiCoordinatorMethods = {
         event.detail.menu.addItem({
             id: "lvct-recognize-doc",
             iconHTML: "",
-            label: "小驴人脉：识别资料（整篇文档）",
+            label: labels.recognizeDocument,
             click: () => {
                 if (this.isLifecycleActive(lifecycleToken)) void this.recognizeWholeDocument(rootId);
             },
@@ -1469,8 +1474,8 @@ export const uiCoordinatorMethods = {
 
         lifecycleToken.onDispose(lvAutomation.registerRule({
             id: "contacts-followup-due",
-            name: "人脉跟进到期提醒",
-            desc: "触发时扫描今日到期跟进与定期联络并推送提醒卡",
+            name: runtimeText("ui.automationRuleName", "人脉跟进到期提醒"),
+            desc: runtimeText("ui.automationRuleDesc", "触发时扫描今日到期跟进与定期联络并推送提醒卡"),
             enabled: true,
             triggerSource: "*",
             triggerType: "followup-due",

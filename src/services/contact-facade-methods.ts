@@ -81,6 +81,7 @@ import {
     removePendingCheckinReconcile,
     syncCheckinEventWithReconcile,
 } from "./checkin-reconcile";
+import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { loadMigrationChunkServices } from "./migration-chunk-client";
 import {
     getContactsVaultStatus,
@@ -302,15 +303,15 @@ async function awaitInteractionCheckinWrite(owner: object, eventId: string): Pro
 /** 日记未写入的统一可见提示：区分未配置/创建失败/写入失败/未知结果，绝不静默成功。 */
 function notifyDiaryNotWritten(error?: unknown): void {
     const message = error === undefined
-        ? "互动已保存，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）"
+        ? runtimeText("toast.diaryNotConfigured", "互动已保存，但未写入日记：未配置可用的日记本（请先在思源中选择非生态日记本）")
         : error instanceof DailyNoteCreateUnknownError
-            ? "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录"
+            ? runtimeText("toast.diaryCreateUnknown", "互动已保存，但日记写入结果未知；请先核查目标日记，勿重复记录")
             : error instanceof DailyNoteAppendError
-                ? `互动已保存，${error.message}`
-                : `互动已保存，但日记写入失败：${error instanceof Error ? error.message : String(error)}`;
+                ? runtimeText("toast.diaryAppendRejected", "互动已保存，{message}", { message: error.message })
+                : runtimeText("toast.diaryWriteFailed", "互动已保存，但日记写入失败：{err}", { err: error instanceof Error ? error.message : String(error) });
     lvNotify.card({
-        source: "小驴人脉",
-        title: "日记未写入",
+        source: runtimeText("appName", "小驴人脉"),
+        title: runtimeText("toast.diaryNotWrittenTitle", "日记未写入"),
         message,
         level: error === undefined || error instanceof DailyNoteCreateUnknownError ? "warn" : "error",
         duration: 8000,
@@ -353,7 +354,7 @@ export const contactFacadeMethods = {
     },
 
     async loadDashboard(this: any, options?: Partial<typeof DEFAULT_DASHBOARD_OPTIONS>) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadDashboard(this, this.settings, { ...DEFAULT_DASHBOARD_OPTIONS, ...options });
     },
 
@@ -380,7 +381,7 @@ export const contactFacadeMethods = {
                 return appendInteractionToDailyNote(notebookId, {
                     eventId,
                     personDocId,
-                    personName: person?.name || "联系人",
+                    personName: person?.name || runtimeText("ui.contactFallback", "联系人"),
                     localDate: date,
                     type,
                     direction: options?.direction,
@@ -402,7 +403,13 @@ export const contactFacadeMethods = {
             const docMode = writePlan.doc;
             await syncInteractionDocSection(this, personDocId, { ensureEmbed: docMode === "sql", mode: docMode }).catch((err) => {
                 console.warn("[LvContacts] 互动记录同步到人物文档未完成:", err);
-                lvNotify.capsule({ source: "小驴人脉", message: docMode === "static" ? "互动已保存，但档案往来记录静态区同步未完成" : "互动已保存，但人物文档 SQL 嵌入块同步未完成", level: "warn" });
+                lvNotify.capsule({
+                    source: runtimeText("appName", "小驴人脉"),
+                    message: docMode === "static"
+                        ? runtimeText("toast.interactionProfileSyncIncomplete", "互动已保存，但档案往来记录静态区同步未完成")
+                        : runtimeText("toast.interactionDocSyncIncomplete", "互动已保存，但人物文档 SQL 嵌入块同步未完成"),
+                    level: "warn",
+                });
             });
         }
         if (this.settings?.checkinItemId) {
@@ -418,7 +425,9 @@ export const contactFacadeMethods = {
                 itemId: this.settings.checkinItemId,
                 value: 1,
                 externalRef,
-                note: note ? `与联系人互动：${note}` : "与联系人互动跟进",
+                note: note
+                    ? runtimeText("facade.checkinNoteWithDetail", "与联系人互动：{note}", { note })
+                    : runtimeText("facade.checkinNoteDefault", "与联系人互动跟进"),
                 occurredAt: options?.occurredAt,
                 personDocId,
                 ...(eventId ? { eventId } : {}),
@@ -427,45 +436,50 @@ export const contactFacadeMethods = {
         }
         void this.listContacts().then((roster: ContactSummary[]) => {
             const person = roster.find((p) => p.docId === personDocId);
-            const name = person?.name || "联系人";
-            const actionLabel = type === "call" ? "电话沟通"
-                : type === "message" ? "线上交流"
-                : type === "email" ? "邮件联络"
-                : type === "meal" ? (options?.direction === "inbound" ? "赴宴" : "请客")
-                : type === "gift" ? (options?.direction === "inbound" ? "收到礼物" : "送出礼物")
-                : type === "meeting" && options?.direction === "inbound" ? "会见"
-                : type === "meeting" && options?.direction === "outbound" ? "拜访"
-                : "线下会面";
+            const name = person?.name || runtimeText("ui.contactFallback", "联系人");
+            const actionLabel = type === "call" ? runtimeText("facade.action.call", "电话沟通")
+                : type === "message" ? runtimeText("facade.action.message", "线上交流")
+                : type === "email" ? runtimeText("facade.action.email", "邮件联络")
+                : type === "meal" ? (options?.direction === "inbound" ? runtimeText("facade.action.mealInbound", "赴宴") : runtimeText("facade.action.mealOutbound", "请客"))
+                : type === "gift" ? (options?.direction === "inbound" ? runtimeText("facade.action.giftInbound", "收到礼物") : runtimeText("facade.action.giftOutbound", "送出礼物"))
+                : type === "meeting" && options?.direction === "inbound" ? runtimeText("facade.action.meetingInbound", "会见")
+                : type === "meeting" && options?.direction === "outbound" ? runtimeText("facade.action.meetingOutbound", "拜访")
+                : runtimeText("facade.action.meetingDefault", "线下会面");
             lvActivity.record({
-                source: "人脉",
+                source: runtimeText("appNameShort", "人脉"),
                 category: "contact",
-                title: `与 ${name} ${actionLabel}`,
+                title: runtimeText("facade.activityTitle", "与 {name} {action}", { name, action: actionLabel }),
                 detail: note || undefined,
                 linkBlockId: personDocId,
             });
             if (eventId) {
                 lvNotify.card({
-                    source: "小驴人脉",
-                    message: `已记录与「${name}」的互动`,
+                    source: runtimeText("appName", "小驴人脉"),
+                    message: runtimeText("facade.recordedInteraction", "已记录与「{name}」的互动", { name }),
                     level: "success",
                     duration: 5000,
                     actions: [
                         {
-                            label: "撤销",
+                            label: runtimeText("facade.undo", "撤销"),
                             primary: true,
                             onClick: async () => {
                                 try {
                                     await this.deleteInteraction(personDocId, eventId);
-                                    lvNotify.capsule({ source: "小驴人脉", message: `已撤销与「${name}」的互动记录`, level: "info" });
+                                    lvNotify.capsule({ source: runtimeText("appName", "小驴人脉"), message: runtimeText("facade.undoneInteraction", "已撤销与「{name}」的互动记录", { name }), level: "info" });
                                 } catch (err) {
-                                    lvNotify.card({ source: "小驴人脉", title: "撤销失败", message: `未能撤销互动记录：${err instanceof Error ? err.message : String(err)}`, level: "error" });
+                                    lvNotify.card({
+                                        source: runtimeText("appName", "小驴人脉"),
+                                        title: runtimeText("facade.undoFailedTitle", "撤销失败"),
+                                        message: runtimeText("facade.undoInteractionFailed", "未能撤销互动记录：{err}", { err: err instanceof Error ? err.message : String(err) }),
+                                        level: "error",
+                                    });
                                 }
                             },
                         },
                     ],
                 });
             } else {
-                lvNotify.capsule({ source: "小驴人脉", message: `已记录与「${name}」的互动`, level: "success" });
+                lvNotify.capsule({ source: runtimeText("appName", "小驴人脉"), message: runtimeText("facade.recordedInteraction", "已记录与「{name}」的互动", { name }), level: "success" });
             }
         }).catch((err: unknown) => {
             console.warn("[LvContacts] 互动记录后续通知与活动流更新未完成:", err);
@@ -531,7 +545,7 @@ export const contactFacadeMethods = {
         if (writePlan.daily) await this.listContacts().then(async (roster: ContactSummary[]) => {
             await awaitInteractionDiaryWrite(this, eventId);
             const person = roster.find((p) => p.docId === personDocId);
-            const personName = person?.name || "联系人";
+            const personName = person?.name || runtimeText("ui.contactFallback", "联系人");
             const crossDay = Boolean(res.previousLocalDate && res.event.localDate !== res.previousLocalDate);
             if (crossDay) {
                 await removeDailyNoteInteractionByEventId(eventId).catch(() => {});
@@ -621,7 +635,7 @@ export const contactFacadeMethods = {
     },
 
     async addPersonAlias(this: any, personDocId: string, alias: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await addPersonAlias(this, personDocId, alias, this.settings);
         void syncAliasesDocSection(this, personDocId).catch(() => {});
@@ -636,17 +650,17 @@ export const contactFacadeMethods = {
     },
 
     async resolvePersonAlias(this: any, alias: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return resolveAlias(this, alias, this.settings);
     },
 
     async previewCapture(this: any, docId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewCapture(this.settings, docId);
     },
 
     async updatePersonFields(this: any, personItemId: string, draft: ContactDraft) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const report = await updateContactFields(this.settings, personItemId, draft);
         if (report?.complete && draft?.birthday) {
             void this.syncOccasionsToCheckin?.().catch((err: unknown) => {
@@ -657,7 +671,7 @@ export const contactFacadeMethods = {
     },
 
     async savePersonAvatar(this: any, personDocId: string, avatar: string): Promise<string> {
-        await assertBlocksWritable([personDocId], "写入联系人头像");
+        await assertBlocksWritable([personDocId], runtimeText("err.admission.action.writeAvatar", "写入联系人头像"));
         // RM6：内嵌 Base64 先写资源文件并回读成功，才切换引用；失败保留原头像。
         const plan = await planAvatarMediaReference(personDocId, avatar);
         try {
@@ -668,7 +682,7 @@ export const contactFacadeMethods = {
             } catch (rollbackError) {
                 const writeMessage = error instanceof Error ? error.message : String(error);
                 const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-                throw new Error(`头像写入失败且回滚未完成，请刷新后核对：${writeMessage}；回滚错误：${rollbackMessage}`, { cause: error });
+                throw new Error(tError("facade.avatarRollbackFailed", "头像写入失败且回滚未完成，请刷新后核对：{write}；回滚错误：{rollback}", { write: writeMessage, rollback: rollbackMessage }), { cause: error });
             }
             throw error;
         }
@@ -746,8 +760,8 @@ export const contactFacadeMethods = {
                     if (fieldsToWrite.length > 0) {
                         const report = await updateContactFields(this.settings, itemId, partialDraft, { onlyFields: fieldsToWrite });
                         if (!report.complete) {
-                            const detail = report.unresolved.map((u) => `${u.label}（${u.message}）`).join("、") || "字段写入未完成";
-                            throw new Error(`同步回写主联系方式到总表失败：${detail}`);
+                            const detail = report.unresolved.map((u) => `${u.label}（${u.message}）`).join(runtimeText("ui.listSeparator", "、")) || runtimeText("facade.fieldWriteIncomplete", "字段写入未完成");
+                            throw new Error(tError("facade.avContactSyncFailed", "同步回写主联系方式到总表失败：{detail}", { detail }));
                         }
                     }
                 }
@@ -874,7 +888,7 @@ export const contactFacadeMethods = {
     },
 
     async savePersonBusinessCard(this: any, personDocId: string, card: string): Promise<string> {
-        await assertBlocksWritable([personDocId], "写入联系人名片");
+        await assertBlocksWritable([personDocId], runtimeText("err.admission.action.writeCard", "写入联系人名片"));
         // RM6：名片图片先写资源文件并回读成功，才切换引用；失败保留原名片。
         const plan = await planBusinessCardMediaReference(personDocId, card);
         try {
@@ -885,7 +899,7 @@ export const contactFacadeMethods = {
             } catch (rollbackError) {
                 const writeMessage = error instanceof Error ? error.message : String(error);
                 const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-                throw new Error(`名片写入失败且回滚未完成，请刷新后核对：${writeMessage}；回滚错误：${rollbackMessage}`, { cause: error });
+                throw new Error(tError("facade.cardRollbackFailed", "名片写入失败且回滚未完成，请刷新后核对：{write}；回滚错误：{rollback}", { write: writeMessage, rollback: rollbackMessage }), { cause: error });
             }
             throw error;
         }
@@ -918,7 +932,7 @@ export const contactFacadeMethods = {
     },
 
     async upgradeLightweightOrgToFormal(this: any, personDocId: string, lightweightOrgId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const res = await upgradeLightweightOrgToFormal(this, this.settings, personDocId, lightweightOrgId);
         emitDataChanged({ topics: ["people"], docIds: res.orgDocId ? [personDocId, res.orgDocId] : [personDocId] }, token);
@@ -930,7 +944,7 @@ export const contactFacadeMethods = {
     },
 
     async createSelfProfile(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const res = await ensureSelfIdentity(this, this.settings);
         emitDataChanged({ topics: ["people"] }, token);
@@ -938,7 +952,7 @@ export const contactFacadeMethods = {
     },
 
     async designateSelfIdentity(this: any, personItemId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const res = await designateSelfIdentity(this, this.settings, personItemId);
         emitDataChanged({ topics: ["people"] }, token);
@@ -946,12 +960,12 @@ export const contactFacadeMethods = {
     },
 
     async previewSelfIdentityChange(this: any, targetItemId: string | null) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewSelfIdentityChange(this, this.settings, targetItemId);
     },
 
     async applySelfIdentityChange(this: any, preview: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const res = await applySelfIdentityChange(this, this.settings, preview);
         emitDataChanged({ topics: ["people"] }, token);
@@ -959,17 +973,17 @@ export const contactFacadeMethods = {
     },
 
     async listContacts(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return getRoster(this.settings);
     },
 
     async loadPersonRelationshipLabels(this: any, personDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadPersonRelationshipLabels(this, this.settings, personDocId);
     },
 
     async savePersonRelationshipLabels(this: any, personDocId: string, selfDocId: string, labels: string[], expected: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await savePersonRelationshipLabels(this, this.settings, personDocId, selfDocId, labels, expected);
         void syncRelationshipLabelsDocSection(this, personDocId, { selfDocId }).catch(() => {});
@@ -978,23 +992,23 @@ export const contactFacadeMethods = {
     },
 
     async updatePersonCandidateFields(this: any, personItemId: string, patches: readonly any[]) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return applyContactCandidateFields(this.settings, personItemId, patches);
     },
 
     async captureDoc(this: any, docId: string, options: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return captureFromDoc(this, this.settings, docId, options);
     },
 
     async prepareAiExtraction(this: any, docId: string, options?: AiPreflightOptions) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         if (!this.viewPreferences.aiEnabled) throw new AiExtractionError("disabled");
         return prepareAiExtraction(this.settings, docId, options);
     },
 
     async aiExtractFromDoc(this: any, docId: string, confirmation?: AiExtractionConfirmation) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         if (!this.viewPreferences.aiEnabled) throw new AiExtractionError("disabled");
         const outcome = await extractFromDoc(this.settings, docId, confirmation);
         if (!this.viewPreferences.aiEnabled) throw new AiExtractionError("disabled");
@@ -1002,7 +1016,7 @@ export const contactFacadeMethods = {
     },
 
     async loadPersonInsights(this: any, docId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadPersonInsights(this, this.settings, docId);
     },
 
@@ -1030,32 +1044,32 @@ export const contactFacadeMethods = {
     },
 
     async checkSettingsHealth(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return checkSettingsHealth(this.settings);
     },
 
     async runHealthAudit(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return auditWorkspaceData(this, this.settings);
     },
 
     async runHealthAuditReport(this: any, previous?: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return auditWorkspaceDataReport(this, this.settings, { previous });
     },
 
     async retryFailedHealthAuditModules(this: any, previous: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return retryFailedHealthAuditModules(this, this.settings, previous);
     },
 
     async previewMissingFields(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewMissingFields(this, this.settings);
     },
 
     async rebuildMissingFields(this: any, preview: FieldRebuildPreview) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const settings = await rebuildMissingFields(this, this.settings, preview, () => this.isLifecycleActive(token));
         if (this.isLifecycleActive(token)) this.settings = settings;
@@ -1064,13 +1078,13 @@ export const contactFacadeMethods = {
 
     async previewRebindSettings(this: any, patch: any) {
         const settings = this.recoverySettings ?? this.settings;
-        if (!settings) throw new Error("人脉工作空间尚未初始化");
+        if (!settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewRebindSettings(this, settings, patch);
     },
 
     async rebindSettings(this: any, patch: any, preview: SettingsRebindPreview) {
         const source = this.recoverySettings ?? this.settings;
-        if (!source) throw new Error("人脉工作空间尚未初始化");
+        if (!source) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const settings = await rebindSettings(this, source, patch, preview, () => this.isLifecycleActive(token));
         if (this.isLifecycleActive(token)) {
@@ -1109,12 +1123,12 @@ export const contactFacadeMethods = {
     },
 
     async previewRebuildInteractionsFromDocs(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewRebuildInteractionsFromDocs(this, this.settings);
     },
 
     async executeRebuildInteractionsFromDocs(this: any, scannedCandidates?: readonly RebuiltInteractionCandidate[]) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return executeRebuildInteractionsFromDocs(this, this.settings, scannedCandidates);
     },
 
@@ -1122,7 +1136,7 @@ export const contactFacadeMethods = {
         const bundle = await this.exportMigrationBundle();
         const parsed = typeof bundle === "string" ? JSON.parse(bundle) : bundle;
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new Error("导出灾备数据包格式无效：预期为 JSON 对象");
+            throw new Error(tError("facade.exportBundleInvalid", "导出灾备数据包格式无效：预期为 JSON 对象"));
         }
         return parsed as Record<string, unknown>;
     },
@@ -1199,7 +1213,7 @@ export const contactFacadeMethods = {
     },
 
     async retryCreateFollowUp(this: any, requestId: string, personDocId: string, title: string, dueDate: string) {
-        if (!this.isLifecycleActive()) throw new Error("插件生命周期已结束，未重试跟进创建");
+        if (!this.isLifecycleActive()) throw new Error(tError("facade.lifecycleEndedRetryFollowUp", "插件生命周期已结束，未重试跟进创建"));
         const item = await createFollowUp(this, { requestId, personDocId, title, dueDate });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
         return item;
@@ -1217,7 +1231,9 @@ export const contactFacadeMethods = {
                 itemId: this.settings.checkinItemId,
                 value: 1,
                 externalRef: `contacts:${item.personDocId}:${date}:${now}`,
-                note: item.title ? `完成人脉跟进：${item.title}` : "完成人脉跟进任务",
+                note: item.title
+                    ? runtimeText("facade.checkinFollowUpNote", "完成人脉跟进：{title}", { title: item.title })
+                    : runtimeText("facade.checkinFollowUpNoteDefault", "完成人脉跟进任务"),
                 occurredAt: now,
                 personDocId: item.personDocId,
             });
@@ -1298,14 +1314,14 @@ export const contactFacadeMethods = {
     },
 
     async removeContactToTrash(this: any, person: ContactSummary, options?: RemoveContactOptions) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         await removeContactToTrash(this, this.settings, person, options);
         emitDataChanged({ topics: ["people"], docIds: [person.docId] }, token);
     },
 
     async removeContactsToTrash(this: any, people: readonly ContactSummary[], options?: RemoveContactOptions) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const count = await removeContactsToTrash(this, this.settings, people, options);
         emitDataChanged({ topics: ["people"], docIds: people.map((p) => p.docId).filter(Boolean) }, token);
@@ -1317,12 +1333,12 @@ export const contactFacadeMethods = {
     },
 
     async findTrashRestoreDuplicates(this: any, entry: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return findTrashRestoreDuplicates(this.settings, entry);
     },
 
     async restoreContactFromTrash(this: any, entryId: string, options?: RestoreTrashOptions) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await restoreContactFromTrash(this, this.settings, entryId, options);
         if (!result.cancelled) {
@@ -1338,7 +1354,7 @@ export const contactFacadeMethods = {
     },
 
     async executeContactMerge(this: any, plan: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return executeContactMerge(this, this.settings, plan);
     },
 
@@ -1424,7 +1440,7 @@ export const contactFacadeMethods = {
     },
 
     async exportAllAnniversariesIcs(this: any, options?: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return exportAllAnniversariesIcs(this, this.settings, options);
     },
 
@@ -1452,9 +1468,9 @@ export const contactFacadeMethods = {
         const syncResult = await syncProjectsDocSection(this, item.personDocId, { items: res });
         if (!syncResult.synced) {
             lvNotify.card({
-                source: "小驴人脉",
-                title: "协作项目正文同步待对账",
-                message: syncResult.warning ?? "协作项目已保存至本地索引，但同步思源正文区块失败，已标记待对账。",
+                source: runtimeText("appName", "小驴人脉"),
+                title: runtimeText("toast.projectSyncPendingTitle", "协作项目正文同步待对账"),
+                message: syncResult.warning ?? runtimeText("toast.projectSavedSyncPending", "协作项目已保存至本地索引，但同步思源正文区块失败，已标记待对账。"),
                 level: "warn",
                 duration: 6000,
             });
@@ -1469,9 +1485,9 @@ export const contactFacadeMethods = {
         const syncResult = await syncProjectsDocSection(this, personDocId, { items: res });
         if (!syncResult.synced) {
             lvNotify.card({
-                source: "小驴人脉",
-                title: "协作项目正文同步待对账",
-                message: syncResult.warning ?? "协作项目已更新至本地索引，但同步思源正文区块失败，已标记待对账。",
+                source: runtimeText("appName", "小驴人脉"),
+                title: runtimeText("toast.projectSyncPendingTitle", "协作项目正文同步待对账"),
+                message: syncResult.warning ?? runtimeText("toast.projectUpdatedSyncPending", "协作项目已更新至本地索引，但同步思源正文区块失败，已标记待对账。"),
                 level: "warn",
                 duration: 6000,
             });
@@ -1486,9 +1502,9 @@ export const contactFacadeMethods = {
         const syncResult = await syncProjectsDocSection(this, personDocId, { items: res });
         if (!syncResult.synced) {
             lvNotify.card({
-                source: "小驴人脉",
-                title: "协作项目删块同步待对账",
-                message: syncResult.warning ?? "协作项目已从本地索引删除，但清理思源正文区块失败，已标记待对账，再次打开不会复活已删项目。",
+                source: runtimeText("appName", "小驴人脉"),
+                title: runtimeText("toast.projectDeleteSyncPendingTitle", "协作项目删块同步待对账"),
+                message: syncResult.warning ?? runtimeText("toast.projectDeletedSyncPending", "协作项目已从本地索引删除，但清理思源正文区块失败，已标记待对账，再次打开不会复活已删项目。"),
                 level: "warn",
                 duration: 6000,
             });
@@ -1713,7 +1729,7 @@ export const contactFacadeMethods = {
             "home",
             "memo",
             async (home) => {
-                await home.addMemo(`问候联系人：${personName}（已逾期 ${daysOverdue} 天未联络）`, today);
+                await home.addMemo(runtimeText("facade.homeGreetingMemo", "问候联系人：{name}（已逾期 {days} 天未联络）", { name: personName, days: daysOverdue }), today);
                 return true;
             },
             () => false,
@@ -1727,7 +1743,7 @@ export const contactFacadeMethods = {
             "home",
             "memo",
             async (home) => {
-                await home.addMemo(`[人脉纪念日] ${title}`, dueDate);
+                await home.addMemo(runtimeText("facade.homeAnniversaryMemo", "[人脉纪念日] {title}", { title }), dueDate);
                 return true;
             },
             () => false,
@@ -1797,22 +1813,22 @@ export const contactFacadeMethods = {
     },
 
     async establishPotentialConnection(this: any, firstPersonDocId: string, secondPersonDocId: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const people = await this.listContacts();
         const p1 = people.find((p: any) => p.docId === firstPersonDocId);
         const p2 = people.find((p: any) => p.docId === secondPersonDocId);
-        if (!p1 || !p2) throw new Error("未找到关联人物");
+        if (!p1 || !p2) throw new Error(tError("facade.relatedPeopleNotFound", "未找到关联人物"));
         const report = await addRelation(this.settings, p1, p2);
         emitDataChanged({ topics: ["people"], docIds: [firstPersonDocId, secondPersonDocId] }, token);
         lvNotify.card({
-            source: "小驴人脉",
-            message: `已建立「${p1.name}」与「${p2.name}」的关联关系`,
+            source: runtimeText("appName", "小驴人脉"),
+            message: runtimeText("facade.relationEstablished", "已建立「{first}」与「{second}」的关联关系", { first: p1.name, second: p2.name }),
             level: "success",
             duration: 5000,
             actions: [
                 {
-                    label: "撤销",
+                    label: runtimeText("facade.undo", "撤销"),
                     primary: true,
                     onClick: async () => {
                         try {
@@ -1820,15 +1836,15 @@ export const contactFacadeMethods = {
                             await removeRelation(this.settings, p1, p2);
                             emitDataChanged({ topics: ["people"], docIds: [firstPersonDocId, secondPersonDocId] }, this.lifecycleToken);
                             lvNotify.capsule({
-                                source: "小驴人脉",
-                                message: `已撤销「${p1.name}」与「${p2.name}」的关联`,
+                                source: runtimeText("appName", "小驴人脉"),
+                                message: runtimeText("facade.relationUndone", "已撤销「{first}」与「{second}」的关联", { first: p1.name, second: p2.name }),
                                 level: "info",
                             });
                         } catch (err) {
                             lvNotify.card({
-                                source: "小驴人脉",
-                                title: "撤销失败",
-                                message: `未能撤销关联关系：${err instanceof Error ? err.message : String(err)}`,
+                                source: runtimeText("appName", "小驴人脉"),
+                                title: runtimeText("facade.undoFailedTitle", "撤销失败"),
+                                message: runtimeText("facade.undoRelationFailed", "未能撤销关联关系：{err}", { err: err instanceof Error ? err.message : String(err) }),
                                 level: "error",
                             });
                         }
@@ -1840,17 +1856,17 @@ export const contactFacadeMethods = {
     },
 
     async buildReviewReport(this: any, from: string, to: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return buildReview(this, this.settings, { from, to });
     },
 
     async createReviewReportDoc(this: any, range: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return exportReviewReportToDoc(this, this.settings, range);
     },
 
     async createWeeklyDigestDoc(this: any, options?: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createWeeklyDigestDoc(this, this.settings, options);
     },
 
@@ -1861,7 +1877,7 @@ export const contactFacadeMethods = {
         topics?: readonly any[],
         options?: any,
     ) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createPersonFlashcardsDoc(this, this.settings, person, facts, topics, options);
     },
 
@@ -1870,47 +1886,47 @@ export const contactFacadeMethods = {
         people: readonly ContactSummary[],
         options?: any,
     ) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createBatchFlashcardsDoc(this, this.settings, people, options);
     },
 
     async createBriefingDoc(this: any, input: any, dateStr?: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createBriefingDoc(this, this.settings, input, dateStr);
     },
 
     async createMilestonesDoc(this: any, person: ContactSummary, milestones: readonly any[]) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createMilestonesDoc(this, this.settings, person, milestones);
     },
 
     async loadExchangesSummary(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadExchangesSummary(this, this.settings);
     },
 
     async createExchangesLedgerDoc(this: any, options?: { title?: string }) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return createExchangesLedgerDoc(this, this.settings, options);
     },
 
     async loadAllPreMeetingDossiers(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadAllPreMeetingDossiers(this, this.settings);
     },
 
     async loadCoolingRadarSummary(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadCoolingRadarSummary(this, this.settings);
     },
 
     async loadExportSummary(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadExportSummary(this, this.settings);
     },
 
     async exportRosterVcf(this: any) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return exportVcfText(this.settings);
     },
 
@@ -1919,7 +1935,7 @@ export const contactFacadeMethods = {
     },
 
     async previewInteractionImportDiff(this: any, text: string) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return previewInteractionImportDiff(this, this.settings, text);
     },
 
@@ -1928,7 +1944,7 @@ export const contactFacadeMethods = {
     },
 
     async repairFieldMap(this: any, patch: Parameters<typeof repairFieldMap>[2]) {
-        if (!this.settings) throw new Error("人脉工作空间尚未初始化");
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const settings = await repairFieldMap(this, this.settings, patch, () => this.isLifecycleActive(token));
         if (this.isLifecycleActive(token)) this.settings = settings;
@@ -1954,25 +1970,25 @@ export const contactFacadeMethods = {
             this.registerLaunchpad();
             if (totalCount === 0) return { delivered: false, count: 0 };
 
-            const firstPerson = dueFollowUps[0]?.person?.name || overdueCadences[0]?.person?.name || "联系人";
-            const firstTitle = dueFollowUps[0]?.item?.title || "定期联络";
+            const firstPerson = dueFollowUps[0]?.person?.name || overdueCadences[0]?.person?.name || runtimeText("ui.contactFallback", "联系人");
+            const firstTitle = dueFollowUps[0]?.item?.title || runtimeText("facade.defaultCadenceTitle", "定期联络");
             const firstDocId = dueFollowUps[0]?.item?.personDocId || overdueCadences[0]?.person?.docId;
 
             const message = totalCount === 1
-                ? `联系人「${firstPerson}」已到跟进时间：${firstTitle}`
-                : `共有 ${totalCount} 位联系人到期需跟进（含「${firstPerson}」等）`;
+                ? runtimeText("facade.followUpDueSingle", "联系人「{name}」已到跟进时间：{title}", { name: firstPerson, title: firstTitle })
+                : runtimeText("facade.followUpDueMultiple", "共有 {count} 位联系人到期需跟进（含「{name}」等）", { count: totalCount, name: firstPerson });
 
             const cardId = lvNotify.card({
-                source: "小驴人脉",
+                source: runtimeText("appName", "小驴人脉"),
                 category: "contacts-followup",
-                title: "人脉跟进到期提醒",
+                title: runtimeText("facade.followUpDueTitle", "人脉跟进到期提醒"),
                 message,
                 level: "warn",
                 duration: 10000,
                 allowMute: true,
                 actions: [
                     {
-                        label: "去记录",
+                        label: runtimeText("facade.goRecord", "去记录"),
                         primary: true,
                         onClick: () => {
                             if (this.isMobile && firstDocId) {

@@ -53,6 +53,7 @@ import { clearContactsBridgeCallerProof, initContactsBridgeCallerProof } from ".
 import { contactFacadeMethods } from "./services/contact-facade-methods";
 import { uiCoordinatorMethods } from "./panels/ui-coordinator";
 import { flushPendingCheckinReconcile } from "./services/checkin-reconcile";
+import { configureContactsI18n } from "./shared/i18n-runtime";
 
 function notify(msg: string, timeout = 3000, type: "info" | "error" = "info"): void {
     if (type === "error") {
@@ -197,6 +198,7 @@ export default class LvContactsPlugin extends Plugin {
 
     async onload() {
         safePerfMark("lvct-onload-start");
+        configureContactsI18n(this.i18n);
         this.disposeLifecycle();
         initContactsBridgeCallerProof(this);
         this.disposer = new DisposerRegistry();

@@ -70,8 +70,8 @@ test("FUNC-17：头像/名片写入前先做加密本块准入（fail-closed）"
     const avatarAt = facade.indexOf("async savePersonAvatar");
     const cardAt = facade.indexOf("async savePersonBusinessCard");
     assert.ok(avatarAt > 0 && cardAt > avatarAt);
-    assert.match(facade.slice(avatarAt, avatarAt + 500), /await assertBlocksWritable\(\[personDocId\], "写入联系人头像"\);/);
-    assert.match(facade.slice(cardAt, cardAt + 500), /await assertBlocksWritable\(\[personDocId\], "写入联系人名片"\);/);
+    assert.match(facade.slice(avatarAt, avatarAt + 500), /await assertBlocksWritable\(\[personDocId\], runtimeText\("err\.admission\.action\.writeAvatar", "写入联系人头像"\)\);/);
+    assert.match(facade.slice(cardAt, cardAt + 500), /await assertBlocksWritable\(\[personDocId\], runtimeText\("err\.admission\.action\.writeCard", "写入联系人名片"\)\);/);
     assert.ok(facade.indexOf("await assertBlocksWritable([personDocId]", avatarAt) < facade.indexOf("await setBlockAttrs(personDocId", avatarAt), "头像守卫必须早于 setBlockAttrs");
     assert.ok(facade.indexOf("await assertBlocksWritable([personDocId]", cardAt) < facade.indexOf("await setBlockAttrs(personDocId", cardAt), "名片守卫必须早于 setBlockAttrs");
 });

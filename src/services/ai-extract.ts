@@ -16,6 +16,7 @@ import type { ProfileField } from "../domain/ai-extract";
 import { AsyncOperationError } from "../shared/async";
 import { getRoster, invalidateRoster } from "./roster";
 import { withStoreLock } from "../data/storage";
+import { t as runtimeText } from "../shared/i18n-runtime";
 
 import type { AiExtractOutcome, AiExtractionConfirmation } from "../domain/ai-extract-types";
 
@@ -115,23 +116,23 @@ export async function applyAcceptedAiDrafts(
             const docId = candidate.writeCheckpoint?.docId ?? candidate.selectedDocId;
             const targets = roster.filter((person) => person.docId === docId);
             if (targets.length !== 1 || !docId) {
-                candidate.error = "请选择并核实唯一人物文档；未按姓名指派或写入。";
+                candidate.error = runtimeText("aiCandidate.selectUniquePerson", "请选择并核实唯一人物文档；未按姓名指派或写入。");
                 return;
             }
             const target = targets[0];
             const originalTarget = candidate.targets.find((person) => person.docId === docId);
             if (!candidate.writeCheckpoint && originalTarget && originalTarget.itemId !== target.itemId) {
-                candidate.error = "人物绑定行已变化，未写入；请重新核对候选。";
+                candidate.error = runtimeText("aiCandidate.personRowChanged", "人物绑定行已变化，未写入；请重新核对候选。");
                 return;
             }
             if (candidate.kind === "profile" && drafts.some((other) => other.id !== candidate.id && other.kind === "profile" && other.checked
                 && other.decision === "accepted" && other.field === candidate.field && other.selectedDocId === docId && other.value !== candidate.value)) {
-                candidate.error = "同人物同字段有多个已接受值，请保留一项；未写入。";
+                candidate.error = runtimeText("aiCandidate.duplicateAcceptedField", "同人物同字段有多个已接受值，请保留一项；未写入。");
                 return;
             }
             if (candidate.writeCheckpoint && (candidate.writeCheckpoint.itemId !== target.itemId || candidate.selectedDocId !== candidate.writeCheckpoint.docId
                 || candidate.value !== candidate.writeCheckpoint.value || candidate.title !== candidate.writeCheckpoint.title || candidate.dueDate !== candidate.writeCheckpoint.dueDate)) {
-                candidate.error = "目标或输入已变化，原候选断点暂停；未重发。";
+                candidate.error = runtimeText("aiCandidate.checkpointChanged", "目标或输入已变化，原候选断点暂停；未重发。");
                 return;
             }
             const profileField = candidate.field as ProfileField;
@@ -141,18 +142,18 @@ export async function applyAcceptedAiDrafts(
             }
             const checkpoint = candidate.writeCheckpoint;
             if (candidate.kind === "profile") {
-                if (!PROFILE_FIELDS.includes(profileField)) { candidate.error = "资料字段不支持，未写入。"; return; }
+                if (!PROFILE_FIELDS.includes(profileField)) { candidate.error = runtimeText("aiCandidate.unsupportedProfileField", "资料字段不支持，未写入。"); return; }
                 if (target[profileField] === checkpoint.value) { candidate.status = "skipped"; candidate.error = ""; return; }
-                if (candidate.status === "unknown") { candidate.error = "上次资料请求结果未知，未重发；请先核实。"; return; }
-                if (target[profileField] !== "") { candidate.status = "skipped"; candidate.error = "已有资料保留，请手动核对冲突。"; return; }
+                if (candidate.status === "unknown") { candidate.error = runtimeText("aiCandidate.previousProfileUnknown", "上次资料请求结果未知，未重发；请先核实。"); return; }
+                if (target[profileField] !== "") { candidate.status = "skipped"; candidate.error = runtimeText("aiCandidate.existingValueKept", "已有资料保留，请手动核对冲突。"); return; }
                 requestStarted = true;
                 const applied = await facade.updatePersonCandidateFields(checkpoint.itemId, [{ field: profileField, value: checkpoint.value, baseline: checkpoint.baseline }]);
                 if (!applied.report.complete) {
                     candidate.status = applied.report.unknown.length > 0 ? "unknown" : "failed";
-                    candidate.error = "资料写后尚未核实，保留原候选和断点。";
+                    candidate.error = runtimeText("aiCandidate.profileUnverified", "资料写后尚未核实，保留原候选和断点。");
                 } else {
                     candidate.status = applied.conflicts.length > 0 ? "skipped" : "applied";
-                    candidate.error = applied.conflicts.length > 0 ? "资料存在冲突，未覆盖。" : "";
+                    candidate.error = applied.conflicts.length > 0 ? runtimeText("aiCandidate.profileConflict", "资料存在冲突，未覆盖。") : "";
                 }
                 return;
             }
@@ -161,16 +162,16 @@ export async function applyAcceptedAiDrafts(
             if (checkpoint.followUpId) {
                 const verified = matches.find((item) => item.id === checkpoint.followUpId);
                 if (verified && !verified.docSyncPending) { candidate.status = "applied"; candidate.error = ""; }
-                else { candidate.status = "unknown"; candidate.error = "原跟进或文档同步未确认，未重建。"; }
+                else { candidate.status = "unknown"; candidate.error = runtimeText("aiCandidate.followUpUnconfirmed", "原跟进或文档同步未确认，未重建。"); }
                 return;
             }
             if (candidate.status === "unknown") {
-                candidate.error = "上次跟进创建结果未知；没有原跟进 ID，未按标题认定归属或重建。";
+                candidate.error = runtimeText("aiCandidate.previousFollowUpUnknown", "上次跟进创建结果未知；没有原跟进 ID，未按标题认定归属或重建。");
                 return;
             }
             if (matches.length > 0) {
                 candidate.status = "skipped";
-                candidate.error = "已有同内容跟进，未另行创建。";
+                candidate.error = runtimeText("aiCandidate.followUpAlreadyExists", "已有同内容跟进，未另行创建。");
                 return;
             }
             requestStarted = true;
@@ -180,11 +181,11 @@ export async function applyAcceptedAiDrafts(
             const verified = (await facade.listPersonFollowUps(docId)).find((item) => item.id === created.id && item.personDocId === docId
                 && item.title === checkpoint.title && item.dueDate === checkpoint.dueDate && !item.docSyncPending);
             candidate.status = verified ? "applied" : "unknown";
-            candidate.error = verified ? "" : "跟进写后回读或文档同步未确认；未自动重建。";
+            candidate.error = verified ? "" : runtimeText("aiCandidate.followUpUnverified", "跟进写后回读或文档同步未确认；未自动重建。");
             });
         } catch {
             if (requestStarted) candidate.status = "unknown";
-            candidate.error = requestStarted ? "候选请求结果未知，保留原断点；未自动重发。" : "候选读取失败，未发出写入；保留草稿。";
+            candidate.error = requestStarted ? runtimeText("aiCandidate.requestUnknown", "候选请求结果未知，保留原断点；未自动重发。") : runtimeText("aiCandidate.readFailed", "候选读取失败，未发出写入；保留草稿。");
         }
     }
 }
