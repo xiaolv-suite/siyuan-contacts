@@ -282,7 +282,7 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     assert.match(mapSrc, /entries\.length === 1/);
     assert.match(mapSrc, /请先在卡片上选择要导航的人/);
     assert.match(mapSrc, /requestPersonNavigation\(entry\)/);
-    assert.match(mapSrc, /buildAmapAddressUri\(target\.address/);
+    assert.match(mapSrc, /launchAmapAddress\(target\.address, \{ lng: target\.lng, lat: target\.lat \}\)/);
     assert.match(mapSrc, /saveNavigationAddressAndOpen/);
     assert.match(mapSrc, /upsertAddressChannelMatching/);
     assert.match(mapSrc, /addressChannelPatternForRole/);
@@ -290,7 +290,7 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     assert.match(mapSrc, /onSaveChannels\(docId, nextChannels\)/);
     assert.match(mapSrc, /onSaveLocations\(docId, nextLocations\)/);
     assert.match(mapSrc, /openCityMapInstead/);
-    assert.match(mapSrc, /buildAmapNavigationUri\(city, lng, lat\)/);
+    assert.match(mapSrc, /launchAmapAddress\(city, \{ lng, lat \}\)/);
     assert.match(mapSrc, /closeNavigationDialog/);
     assert.match(mapSrc, /保存并导航/);
     assert.match(mapSrc, /暂无详细地址，进入市区地图/);
@@ -306,7 +306,7 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     assert.match(saveFn, /navigationSessionAlive\(token, docId\)/);
     assert.match(saveFn, /await onSaveChannels\(docId, nextChannels\)/);
     assert.match(saveFn, /await onSaveLocations\(docId, nextLocations\)/);
-    assert.match(saveFn, /openExternalUri\(buildAmapAddressUri\(address, coords\)\)/);
+    assert.match(saveFn, /launchAmapAddress\(address, coords\)/);
     assert.match(mapSrc, /beforeClose=\{async \(\) => !navDialogSaving\}/);
     assert.match(mapSrc, /optimisticNavigationByDocId = \{\}/);
 
@@ -316,14 +316,14 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     );
     assert.ok(skipFn.length > 0);
     assert.doesNotMatch(skipFn, /onSaveChannels|onSaveLocations|upsertAddressChannel/);
-    assert.match(skipFn, /buildAmapNavigationUri\(city, lng, lat\)/);
+    assert.match(skipFn, /launchAmapAddress\(city, \{ lng, lat \}\)/);
 
     const cancelFn = mapSrc.slice(
         mapSrc.indexOf("function closeNavigationDialog"),
         mapSrc.indexOf("function handleNavigationAddressInput"),
     );
     assert.ok(cancelFn.length > 0);
-    assert.doesNotMatch(cancelFn, /onSaveChannels|onSaveLocations|window\.open|openExternalUri/);
+    assert.doesNotMatch(cancelFn, /onSaveChannels|onSaveLocations|window\.open|launchAmapAddress/);
 
     const loader = read("src/components/people/OfflineContactsMapLoader.svelte");
     assert.match(loader, /onLoadChannels/);

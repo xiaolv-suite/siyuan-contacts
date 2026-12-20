@@ -699,7 +699,7 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
     assert.match(src, /role="application"/);
     assert.match(src, /aria-keyshortcuts=\{onlineActive \? undefined : "ArrowLeft ArrowRight ArrowUp ArrowDown \+ - = 0"\}/);
     assert.match(src, /onFilterCity\?\.\(activeCluster\.city, perspective\)/);
-    assert.match(src, /buildAmapAddressUri\(target\.address/);
+    assert.match(src, /launchAmapAddress\(target\.address, \{ lng: target\.lng, lat: target\.lat \}\)/);
 
     // 视角说明 + 口径 + 统计
     assert.match(src, /1 人 = 1 主锚点，不重复计人/);

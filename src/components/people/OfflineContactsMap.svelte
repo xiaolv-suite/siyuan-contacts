@@ -7,7 +7,6 @@
     import { getFocusableElements } from "../../shared/focusable-elements";
     import type { ContactSummary } from "../../domain/person";
     import {
-        buildAmapNavigationUri,
         buildCityPrecisePoints,
         buildMapPersonLocationViews,
         buildOfflineMapClusters,
@@ -40,7 +39,7 @@
         type MapPrivacyLevel,
         type OfflineMapDataset,
     } from "../../domain/offline-map";
-    import { buildAmapAddressUri } from "../../domain/amap-uri";
+    import { launchAmapAddress } from "../../libs/amap-launch.ts";
     import { applyAmapTipToLocation, buildNavigationContactLocation, channelPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
     import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
     import { upsertAddressChannelMatching, type ContactChannel } from "../../domain/person-channels";
@@ -1129,11 +1128,6 @@
         }
     }
 
-    function openExternalUri(uri: string): void {
-        if (!uri || typeof window === "undefined") return;
-        window.open(uri, "_blank", "noopener,noreferrer");
-    }
-
     function navigationTargetFor(entry: MapPersonAnchor) {
         const override = optimisticNavigationByDocId[entry.person.docId];
         if (override) {
@@ -1166,7 +1160,7 @@
         navHint = "";
         const target = navigationTargetFor(entry);
         if (target?.hasDetail) {
-            openExternalUri(buildAmapAddressUri(target.address, { lng: target.lng, lat: target.lat }));
+            launchAmapAddress(target.address, { lng: target.lng, lat: target.lat });
             return;
         }
         const city = target?.city || entry.primary.city || "";
@@ -1290,7 +1284,7 @@
                 },
             };
             closeNavigationDialog();
-            openExternalUri(buildAmapAddressUri(address, coords));
+            launchAmapAddress(address, coords);
         } catch (err) {
             if (navigationSessionAlive(token, docId)) navDialogError = tr("offlineMapNavAddressSaveFailed", "地址保存失败：{error}", { error: requestErrorMessage(err) });
         } finally {
@@ -1304,7 +1298,7 @@
         const lng = activeCluster.lng;
         const lat = activeCluster.lat;
         closeNavigationDialog();
-        openExternalUri(buildAmapNavigationUri(city, lng, lat));
+        launchAmapAddress(city, { lng, lat });
     }
 
     const PERSPECTIVES = $derived(
