@@ -1,6 +1,7 @@
 /**
  * 小驴人脉跨机容灾底座接入服务（lvSnapshotVault）
- * 涵盖全 24 模块导出/统计/差异预览/原子合并恢复，严禁明文密钥/Token 入快照。
+ * 涵盖全 24 模块导出/统计/差异预览/原子合并恢复。
+ * KIT-02：快照内容无损保留用户字段/文本（不再启发式脱敏）；明文密钥由配置与适配边界隔离。
  */
 import type { Plugin } from "siyuan";
 import {
@@ -67,7 +68,7 @@ export function createContactsVaultAdapter(
     plugin: Plugin,
     options: { onMerged?: () => void } = {},
 ): LvVaultPluginAdapter {
-    const exportSanitizedSnapshot = async (): Promise<Record<string, unknown>> => {
+    const exportLosslessSnapshot = async (): Promise<Record<string, unknown>> => {
         const rawText = await (await loadMigrationChunkServices()).exportMigrationBundle(plugin);
         const parsed = JSON.parse(rawText) as Record<string, unknown>;
         const sanitized = sanitizeSnapshotForVault(parsed);
@@ -90,10 +91,10 @@ export function createContactsVaultAdapter(
             return countSnapshotRecords(snapshot);
         },
         async exportSnapshot(): Promise<Record<string, unknown>> {
-            return exportSanitizedSnapshot();
+            return exportLosslessSnapshot();
         },
         async previewDiff(incoming: Record<string, unknown>): Promise<{ currentCount: number; incomingCount: number; summary: string }> {
-            const current = await exportSanitizedSnapshot();
+            const current = await exportLosslessSnapshot();
             const diff = computeSnapshotDiffPreview(current, incoming);
             return {
                 currentCount: diff.currentCount,

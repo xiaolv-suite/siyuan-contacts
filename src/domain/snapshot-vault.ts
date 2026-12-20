@@ -88,45 +88,21 @@ export interface VaultDiffPreview {
     modules: VaultModuleDiffItem[];
 }
 
-const SAFE_META_KEY_RE = /^(?:hasSecret|secretSlot|secretSlots|configuredSecretSlots|secretSlotsToRebind|tokenCount|totalTokens|promptTokens|completionTokens|maxTokens|tokensUsed|tokenUsage|tokenBudget|tokenLimit|tokensPerMinute)$/i;
-const SENSITIVE_KEY_EXACT_RE = /^(?:api[-_]?key|fallback[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|bearer[-_]?token|gist[-_]?token|bot[-_]?token|client[-_]?secret|app[-_]?secret|secret[-_]?key|private[-_]?key|password|passwd|credential|aiKey|backupKey|wereadApiKey|wereadIntegration|webhookUrl|barkUrl|token|secret)$/i;
-const SENSITIVE_KEY_SUFFIX_RE = /(?:api[-_]?key|fallback[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|bearer[-_]?token|gist[-_]?token|bot[-_]?token|client[-_]?secret|app[-_]?secret|secret[-_]?key|private[-_]?key|password|passwd|credential|webhookUrl)$/i;
-const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
-    /sk-[A-Za-z0-9_-]{8,}/g,
-    /Bearer\s+[A-Za-z0-9._-]{6,}/gi,
-    /ghp_[A-Za-z0-9]{10,}/g,
-    /xox[baprs]-[A-Za-z0-9-]{8,}/g,
-];
-
-function isSensitiveVaultKey(key: string, value: unknown): boolean {
-    if (SAFE_META_KEY_RE.test(key)) return false;
-    if (SENSITIVE_KEY_EXACT_RE.test(key) || SENSITIVE_KEY_SUFFIX_RE.test(key)) {
-        return !(typeof value === "number" || typeof value === "boolean");
-    }
-    if (typeof value === "string" && /(?:token|secret|key|password)$/i.test(key) && !/(?:count|limit|budget|usage|slot|slots|name|label|mode|type|storageKey)$/i.test(key)) {
-        return true;
-    }
-    return false;
-}
-
-/** 递归剔除任何私密 Token / Key 字段与明文凭据串，确保零密钥进入快照 */
+/**
+ * KIT-02：跨机容灾快照的无损副本。
+ *
+ * 不再对普通文本做 `sk-`/`Bearer`/Token 正则替换，也不再因字段名含 key/token/secret/credential
+ * 整段丢弃用户数据；只做 JSON 兼容值的递归拷贝，保证快照导出→合并恢复往返逐字节一致。
+ * 明文密钥由适配/设置存储边界隔离，不靠启发式清洗用户数据。
+ */
 export function sanitizeSnapshotForVault<T>(value: T): T {
     if (value == null) return value;
-    if (typeof value === "string") {
-        let cleaned: string = value;
-        for (const pattern of SECRET_VALUE_PATTERNS) {
-            const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
-            cleaned = cleaned.replace(re, "[REDACTED_SECRET]");
-        }
-        return cleaned as unknown as T;
-    }
     if (Array.isArray(value)) {
         return value.map((item) => sanitizeSnapshotForVault(item)) as unknown as T;
     }
     if (typeof value === "object") {
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-            if (isSensitiveVaultKey(k, v)) continue;
             out[k] = sanitizeSnapshotForVault(v);
         }
         return out as T;

@@ -114,7 +114,7 @@ const testSettings: ContactsSettings = {
     initializedAt: "2026-11-01T00:00:00.000Z",
 };
 
-test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、零明文 Key、空库返回 0、diff 预览与合并恢复", async () => {
+test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留用户字段、空库返回 0、diff 预览与合并恢复", async () => {
     assert.equal(VAULT_MODULES.length, 24);
 
     // 1. 空库严格返回 0
@@ -123,21 +123,28 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、零明文 Key、空
     const emptySnap = await emptyAdapter.exportSnapshot();
     assert.equal(emptyAdapter.countRecords(emptySnap), 0);
 
-    // 2. 注入含敏感 Key/Token 的脏数据验证严格剥离
-    const dirtySanitized = sanitizeSnapshotForVault({
-        note: "Bearer eyJhbGciOiJIUzI1NiJ9 and sk-live1234567890",
-        apiKey: "secret-key-should-strip",
+    // 2. KIT-02：普通文本/普通字段（即使名字或值带 key/token/secret/credential/sk- 字样）必须无损保留
+    const dirtyInput = {
+        note: "Bearer eyJhbGciOiJIUzI1NiJ9 and sk-live1234567890 / task-list-template / risk-assessment-2025",
+        apiKey: "user-api-key-field-value",
         token: "ghp_1234567890abcdef",
+        credential: "user-credential-field",
+        password: "user-password-hint",
         tokenCount: 42,
-        nested: { webhookUrl: "https://example.com/hook", label: "正常标签" },
-    }) as Record<string, unknown>;
-    assert.equal("apiKey" in dirtySanitized, false);
-    assert.equal("token" in dirtySanitized, false);
+        nested: { webhookUrl: "https://example.com/hook", key: "user key value", label: "正常标签" },
+    } as const;
+    const dirtySanitized = sanitizeSnapshotForVault(dirtyInput) as Record<string, unknown>;
+    assert.deepEqual(dirtySanitized, dirtyInput);
+    assert.equal(JSON.stringify(dirtySanitized), JSON.stringify(dirtyInput));
+    assert.equal("apiKey" in dirtySanitized, true);
+    assert.equal("token" in dirtySanitized, true);
     assert.equal(dirtySanitized.tokenCount, 42);
-    assert.ok(!String(dirtySanitized.note).includes("sk-live1234567890"));
-    assert.ok(!String(dirtySanitized.note).includes("eyJhbGciOiJIUzI1NiJ9"));
-    assert.equal((dirtySanitized.nested as Record<string, unknown>).webhookUrl, undefined);
+    assert.ok(String(dirtySanitized.note).includes("sk-live1234567890"));
+    assert.ok(String(dirtySanitized.note).includes("task-list-template"));
+    assert.ok(String(dirtySanitized.note).includes("risk-assessment-2025"));
+    assert.equal((dirtySanitized.nested as Record<string, unknown>).webhookUrl, "https://example.com/hook");
     assert.equal((dirtySanitized.nested as Record<string, unknown>).label, "正常标签");
+    assert.ok(!JSON.stringify(dirtySanitized).includes("[REDACTED_SECRET]"));
 
     // 3. 构造完整 24 模块源库
     const sourcePlugin = createMemoryPlugin({
@@ -198,7 +205,7 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、零明文 Key、空
         },
         "person-scratchpads.json": {
             schemaVersion: 1,
-            notes: { [DOC_A]: [{ id: "sc1", personDocId: DOC_A, content: "待确认行程", pinned: false, color: "default", createdAt: 1, updatedAt: 1 }] },
+            notes: { [DOC_A]: [{ id: "sc1", personDocId: DOC_A, content: "task-list-template / risk-assessment-2025 / sk-live1234567890 / apiKey: 用户数据", pinned: false, color: "default", createdAt: 1, updatedAt: 1 }] },
         },
         "person-social-preferences.json": {
             schemaVersion: 1,
@@ -222,7 +229,11 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、零明文 Key、空
     }
     assert.equal(srcAdapter.countRecords(fullSnapshot), 24);
     assert.equal(countSnapshotRecords(fullSnapshot), 24);
-    assert.ok(!JSON.stringify(fullSnapshot).includes("sk-"));
+    const fullSnapshotJson = JSON.stringify(fullSnapshot);
+    assert.ok(fullSnapshotJson.includes("task-list-template"), "普通文本 task-list-template 必须原样进入快照");
+    assert.ok(fullSnapshotJson.includes("risk-assessment-2025"), "普通文本 risk-assessment-2025 必须原样进入快照");
+    assert.ok(fullSnapshotJson.includes("sk-live1234567890"), "用户文本中的 sk- 字样不得被脱敏");
+    assert.ok(!fullSnapshotJson.includes("[REDACTED_SECRET]"), "快照不得出现有损脱敏占位");
 
     // 4. previewDiff 分组对比
     const diff = computeSnapshotDiffPreview(emptySnap, fullSnapshot);
@@ -286,6 +297,11 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、零明文 Key、空
     assert.equal(mergedInteractions.events.length, 2);
     assert.ok(mergedInteractions.events.some((e) => e.id === "ev-local"));
     assert.ok(mergedInteractions.events.some((e) => e.id === "ev1"));
+    const mergedScratchpads = JSON.stringify(targetPlugin.store.get("person-scratchpads.json") ?? {});
+    assert.ok(mergedScratchpads.includes("task-list-template"), "合并恢复后 task-list-template 必须原样保留");
+    assert.ok(mergedScratchpads.includes("risk-assessment-2025"), "合并恢复后 risk-assessment-2025 必须原样保留");
+    assert.ok(mergedScratchpads.includes("sk-live1234567890"), "合并恢复后 sk- 用户文本必须原样保留");
+    assert.ok(!mergedScratchpads.includes("[REDACTED_SECRET]"));
 
     // 6. 注册与注销契约
     const disposeReg = lvSnapshotVault.register(srcAdapter);
