@@ -34,7 +34,7 @@ test("默认 pnpm test 显式覆盖独立 .cjs 生态可靠性用例", () => {
     assert.match(packageJson.scripts["test:unit"], /tests\/\*\*\/\*\.test\.mjs/);
     assert.equal(packageJson.scripts["test:ecosystem:reliability"], "node scripts/run-ecosystem-tests.mjs");
     const topLevelCases = [...cjsSuite.matchAll(/^test\(/gm)].length;
-    assert.equal(topLevelCases, 72, `生态可靠性用例应为 72 项，当前 ${topLevelCases} 项；变更时同步 CI/发布 step 文案`);
+    assert.equal(topLevelCases, 74, `生态可靠性用例应为 74 项，当前 ${topLevelCases} 项；变更时同步 CI/发布 step 文案`);
 });
 
 test("运行入口输出实际执行/通过/失败数量，失败时以非零码退出", () => {
