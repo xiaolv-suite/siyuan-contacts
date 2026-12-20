@@ -10,6 +10,9 @@ if (typeof window !== "undefined") {
 }
 import "./index.scss";
 import { lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
+import { installLvAiGateRuntime } from "./libs/lv-ai-gate";
+import { installLvAiRouterRuntime } from "./libs/lv-ai-router";
+import { installLvUiPrefsRuntime } from "./libs/lv-ui-prefs";
 import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./services/snapshot-vault";
 import { LV_CONTACTS_ICONS } from "./libs/plugin-icons";
 import { registerRaikiriWidget } from "./panels/raikiri-widget";
@@ -202,6 +205,10 @@ export default class LvContactsPlugin extends Plugin {
         this.disposeLifecycle();
         initContactsBridgeCallerProof(this);
         this.disposer = new DisposerRegistry();
+        // KIT-10：共享 kit 显式 owner 安装（随 disposer 统一释放）
+        this.disposer.add(installLvAiGateRuntime("siyuan-contacts"));
+        this.disposer.add(installLvAiRouterRuntime("siyuan-contacts"));
+        this.disposer.add(installLvUiPrefsRuntime("siyuan-contacts"));
         this.stripController = new StripController(
             () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
             updateStrip,
