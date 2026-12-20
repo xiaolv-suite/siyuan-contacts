@@ -9,7 +9,7 @@ if (typeof window !== "undefined") {
     (globalThis as any).__lvSiyuan = siyuanNamespace;
 }
 import "./index.scss";
-import { lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
+import { installLvNoticeRuntime, lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
 import { installLvAiGateRuntime } from "./libs/lv-ai-gate";
 import { installLvAiRouterRuntime } from "./libs/lv-ai-router";
 import { installLvUiPrefsRuntime } from "./libs/lv-ui-prefs";
@@ -209,6 +209,7 @@ export default class LvContactsPlugin extends Plugin {
         this.disposer.add(installLvAiGateRuntime("siyuan-contacts"));
         this.disposer.add(installLvAiRouterRuntime("siyuan-contacts"));
         this.disposer.add(installLvUiPrefsRuntime("siyuan-contacts"));
+        this.disposer.add(installLvNoticeRuntime("siyuan-contacts"));
         this.stripController = new StripController(
             () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
             updateStrip,
