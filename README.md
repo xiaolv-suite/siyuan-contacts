@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.32** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32)
+**当前版本：v2026.12.33** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.32 · 共享层 KIT P1 生命周期/安全收口与人脉 UI 回归修复）
+## 🚀 本次更新要点（v2026.12.33 · 移动端空间与密度规范 v1：首页与人物详情）
+
+> 承接 v2026.12.32。本版为八仓统一 CalVer `2026.12.33`，不改用户原始 Markdown、数据模型与发布预算。本仓落地移动端空间与密度规范 v1 第一批（仅 ≤640px 手机分支；桌面 1440×900 保持原样）。
+
+- **首页首屏更紧凑**：页头 101→59px（标题/搜索/新建/关闭单行）、快捷 2×2 卡间距收紧、行动清单头部 96→约 50px、筛选胶囊 94→44px 单行横滚（右缘渐隐）、联系人行 130→86px；首屏完整可见联系人 **1.6 → 4 条**。
+- **人物详情收紧**：Hero 205→约 170px、操作行四列等分不换行（「记一笔」保持 44×44）、区块间距与卡片内衬收紧，人物详情总高减少 **130px 以上**。
+- **44px 真实热区**：移动端压缩控件统一用 `::after` 透明外扩到 44px（12 类选择器，实测 53/53 命中）；覆盖块字号全部 ≥12px。
+- **回归与边界**：深色 390×844 / 320×568 / 字体 130% 无横向溢出、无裁切；桌面 1440×900 零回归；覆盖块限定 `@media (max-width: 640px)` 并挂在既有根容器上，不写 `:root`、不新增 `:has(`。
+- **差异项**：移动端行内录入区隐藏「记录日期」的视觉文字标签（输入框保留 `aria-label="互动日期"`，旁有「今天 / 昨天 / 前天」快捷按钮），超窄屏与 130% 字号下不截断日期。
+- **验证**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 全绿，结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.32 · 共享层 KIT P1 生命周期/安全收口与人脉 UI 回归修复）
 
 > 承接 v2026.12.31。本版为八仓统一 CalVer `2026.12.32`，不改用户原始 Markdown 与数据模型；发布预算按批准的最小增量同步门禁基线（hard 上限不变）。本仓同步共享层 KIT P1 批次，并修复首页 UI 回归与窄容器联系人搜索框下限。
 
@@ -260,7 +271,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.32** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.33** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,17 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.33 (Mobile Spacing & Density Spec v1: Home & Person Detail)
+
+> Follows v2026.12.32. Unified eight-repo CalVer `2026.12.33`; user Markdown, data model and release budgets are unchanged. This repo ships the first batch of the mobile spacing & density spec v1 (≤640px mobile branch only; desktop 1440×900 unchanged):
+
+- **Denser home first screen**: header collapsed to a single row (101→59px); quick 2×2 cards tightened (gap 10→6); action-list header 96→~50px; filter pills 94→44px in a single horizontally scrollable row with right-edge fade; contact rows 130→86px; fully visible contacts on the first screen **1.6 → 4**.
+- **Person detail tightened**: hero 205→~170px; 4-column action row without wrapping (Quick record keeps a real 44×44 target); tighter section spacing and card padding; total detail height reduced by **130px+**.
+- **Real 44px hit targets**: compressed mobile controls use `::after` transparent vertical extension to 44px (12 selector groups, 53/53 hit points verified); all font sizes in the override block are ≥12px.
+- **Regression & boundaries**: dark 390×844, 320×568 and 130% font without horizontal overflow or clipping; desktop 1440×900 byte-identical; override scoped to `@media (max-width: 640px)` under existing root containers, no `:root`, no new `:has(`.
+- **Known trade-off**: the mobile inline entry hides the visible "record date" text label (input keeps `aria-label="互动日期"`, with Today / Yesterday / Before-yesterday quick buttons) so dates do not truncate on ultra-narrow screens or 130% font.
+- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` all green — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.32 (Shared KIT P1 Lifecycle/Security Hardening & Contacts UI Regression Fixes)
 
@@ -355,7 +366,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32).
+1. Download `package.zip` from the [latest stable Release v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
