@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.31** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31)
+**当前版本：v2026.12.32** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.31 · P1 快修 CT-02/03/04/05 与共享层 KIT-02 无损快照/DR）
+## 🚀 本次更新要点（v2026.12.32 · 共享层 KIT P1 生命周期/安全收口与人脉 UI 回归修复）
+
+> 承接 v2026.12.31。本版为八仓统一 CalVer `2026.12.32`，不改用户原始 Markdown 与数据模型；发布预算按批准的最小增量同步门禁基线（hard 上限不变）。本仓同步共享层 KIT P1 批次，并修复首页 UI 回归与窄容器联系人搜索框下限。
+
+- **共享层 KIT-01（顶栏入口收敛）**：顶栏入口按 8 插件白名单显示，关闭或最后 owner 卸载后恢复；restore 保真、刷新外部基线并保护未接管入口。
+- **共享层 KIT-13（外部桥与打卡对账）**：外部桥增加循环/重入防护、结构化打卡 outcome 与 caller-proof 懒重试；跨包活动链 hop/cycle 生效。
+- **共享层 KIT-06/07/08（AI 路由与密钥边界）**：AI 路由策略拒绝时降级不中断、`isConfigured` 识别 source；密钥统一单写入口，AI gate 默认拒绝、router/notice 不绕过 shell，AI-hub 补丁并统一 12px 字号。
+- **共享层 KIT-09/10/11（流式与生命周期）**：流式 reader 用 `try/finally` 释放并精确回退；router/gate/ui-prefs 显式 install 生命周期、全局别名可恢复；notice 监听与导入期副作用随 owner 启停、可重载，兼容路径不永久占 owner。
+- **共享层 KIT-04/05（提示与外部弹窗）**：原生 snackbar 先投递后隐藏并收窄升级提示；外部弹窗/压缩块默认关闭，隐藏不代点、可恢复。
+- **人脉 UI 回归修复**：首页 4 处 D-0043 UI 回归断言对齐（待办总数、年度记录、统计默认展开、活动记录）；窄容器（≤760px）下联系人搜索框守住 291px 下限。
+- **验证**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 全绿，结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.31 · P1 快修 CT-02/03/04/05 与共享层 KIT-02 无损快照/DR）
 
 > 承接 v2026.12.30。本版为八仓统一 CalVer `2026.12.31`（范围=已完成 P0 六条 + P1 快修第 1/2 批），不改用户原始 Markdown、数据模型与发布预算；本仓落地共享层 KIT-02 无损化与 CT-02/03/04/05 四项 P1 快修。
 
@@ -248,7 +260,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.31** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.32** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,18 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.32 (Shared KIT P1 Lifecycle/Security Hardening & Contacts UI Regression Fixes)
+
+> Follows v2026.12.31. Unified eight-repo CalVer `2026.12.32`; user Markdown and data model are unchanged; release budget baselines were minimally adjusted with approval (hard caps unchanged). This repo ships the shared KIT P1 batch plus UI regression fixes:
+
+- **Shared KIT-01 (top-bar entry cleanup)**: top-bar entries follow the exact 8-plugin allowlist and restore after close or last-owner unload; restore preserves state, refreshes external baselines and guards unmanaged entries.
+- **Shared KIT-13 (external bridge & check-in reconciliation)**: reentrancy/cycle guards, structured check-in outcome and caller-proof lazy retries; cross-package activity hops/cycles now take effect.
+- **Shared KIT-06/07/08 (AI routing & secret boundary)**: policy denials degrade gracefully and `isConfigured` is source-aware; secrets go through a single secret-host write path, AI gate defaults to deny, router/notice cannot bypass the shell, AI-hub patches synced with 12px type floor.
+- **Shared KIT-09/10/11 (streaming & lifecycle)**: streaming reader releases in `try/finally` with precise 404/405 fallback; explicit install lifecycle for router/gate/ui-prefs with recoverable globals; notice listeners and import-time side effects start/stop with the owner and can reload, with no permanent compat owner.
+- **Shared KIT-04/05 (notices & external dialogs)**: native snackbar delivers before hiding (post receipt) with narrower upgrade copy; external dialogs/compressed blocks close by default, hide without proxy-clicking and stay recoverable.
+- **Contacts UI regression fixes**: four D-0043 home assertions aligned (todo total, annual records, stats expanded by default, activity log); narrow-container (≤760px) contact toolbar keeps the 291px search-width floor.
+- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` all green — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.31 (P1 Fixes CT-02/03/04/05 & Shared KIT-02 Lossless Snapshot/DR)
 
@@ -343,7 +355,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.31](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.31).
+1. Download `package.zip` from the [latest stable Release v2026.12.32](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.32).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2026.12.32 - 2026-12-20
+
+### 八仓统一发版：共享层 KIT P1 生命周期/安全收口、人脉 UI 回归修复与 CI 门禁收口
+
+> 承接 v2026.12.31。本版为八仓统一 CalVer `2026.12.32`，不改用户原始 Markdown 与数据模型；发布预算按批准的最小增量同步门禁基线（hard 上限不变）。本仓同步共享层 KIT P1 批次，并修复人脉首页 UI 回归与窄容器联系人搜索框下限。
+
+- **共享层 KIT-01（顶栏入口收敛）**：顶栏入口按精确 8 插件白名单显示，关闭后与最后 owner 卸载时恢复原入口；restore 保留原状态、刷新外部基线并保护未接管入口。
+- **共享层 KIT-13（外部桥与打卡对账）**：外部桥增加循环/重入防护与 caller-proof 懒重试；打卡结果结构化 outcome，跨包活动链 hop/cycle 生效，互动记录更稳。
+- **共享层 KIT-06/07/08（AI 路由与密钥边界）**：AI 路由策略拒绝时降级不中断、`isConfigured` 识别 source；密钥统一走单一写入入口（secret-host），AI gate 默认拒绝、router/notice 不绕过 shell，AI-hub 同步补丁并统一 12px 字号。
+- **共享层 KIT-09/10/11（流式与生命周期）**：流式 reader 用 `try/finally` 释放并仅按 404/405 精确回退、移除死 User-Agent；router/gate/ui-prefs 显式 install 生命周期与全局别名可恢复；notice 监听与导入期副作用随 owner 启停、可重载，兼容路径不永久占用 owner、跨 bundle 可恢复。
+- **共享层 KIT-04/05（提示与外部弹窗）**：原生 snackbar 改为先投递后隐藏（post receipt）并收窄升级提示文案；外部弹窗/压缩块默认关闭，隐藏不代点、可恢复。
+- **人脉 UI 回归修复**：`scripts/e2e/ui/smoke.js` 4 处 D-0043 首页断言对齐（待办总数、年度记录、统计默认展开、活动记录）；窄容器（≤760px）下联系人工具栏容器查询守住 291px 搜索框下限，避免被同排控件挤压（`tests/people-toolbar-naming.test.ts` 回归）。
+- **CI 与门禁收口**：补充 `lv-secret-host` 静态导入与生态可靠性 74 项用例接线；发布预算基线按批准最小增量同步（门禁策略不变）。
+- **验证**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 全绿，结果见 `docs/CURRENT-STATUS.md`。
+
 ## v2026.12.31 - 2026-12-20
 
 ### 八仓统一发版：P1 快修（CT-02/03/04/05）与共享层 KIT-02 无损快照/DR
