@@ -60,7 +60,7 @@ jobs:
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
 
-      # 发布日志必须能看到生态可靠性 74 项的实际执行数（脚本输出 ECOSYSTEM_TESTS ...）。
+      # 发布日志必须能看到生态可靠性 75 项的实际执行数（脚本输出 ECOSYSTEM_TESTS ...）。
       - name: Ecosystem reliability tests (.cjs)
         run: pnpm test:ecosystem:reliability
 

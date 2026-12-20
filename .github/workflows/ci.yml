@@ -62,7 +62,7 @@ jobs:
         env:
           LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
 
-      # 生态可靠性 74 项以独立 .cjs 文件维护；显式 step 让其计数与失败在 CI 日志中可查。
+      # 生态可靠性 75 项以独立 .cjs 文件维护；显式 step 让其计数与失败在 CI 日志中可查。
       - name: Ecosystem reliability tests (.cjs, blocking)
         run: pnpm test:ecosystem:reliability
 
