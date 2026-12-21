@@ -232,7 +232,7 @@
                         placeholder="输入备忘/忌口"
                         bind:value={editNoteDraft}
                         disabled={savingNote}
-                        style="min-width: 120px; max-width: 220px; height: 24px; font-size: 12px;"
+                        style="min-width: 120px; max-width: 220px; font-size: 12px;"
                         onkeydown={(e) => {
                             if (e.key === "Enter") { e.preventDefault(); void saveEditNote(m); }
                             else if (e.key === "Escape") { e.preventDefault(); cancelEditNote(); }
@@ -268,7 +268,6 @@
                     onclick={() => startEditNote(m)}
                     title={m.note ? "编辑亲属备忘" : "添加亲属备忘"}
                     aria-label={`编辑 ${m.name} 备忘`}
-                    style="padding: 0 3px; min-height: 20px;"
                 >
                     <Pencil size={11} strokeWidth={1.6} />
                 </button>

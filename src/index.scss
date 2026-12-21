@@ -2845,6 +2845,14 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     }
 }
 
+.lvct-settings__developer-info > summary {
+    min-height: 32px;
+
+    @media (max-width: 640px), (pointer: coarse) {
+        min-height: 44px;
+    }
+}
+
 .lvct-settings__identity-row {
     flex-wrap: wrap;
     row-gap: var(--lvct-sp-2);
@@ -13541,6 +13549,30 @@ button.lvct-people__privacy-reveal:hover {
         white-space: nowrap;
     }
 
+    &__note-editor {
+        .b3-text-field {
+            height: 24px;
+        }
+
+        @media (max-width: 640px), (pointer: coarse) {
+            .b3-text-field {
+                height: 44px;
+                min-height: 44px;
+            }
+        }
+    }
+
+    &__card &__edit {
+        padding: 0 3px;
+        min-height: 20px;
+
+        @media (max-width: 640px), (pointer: coarse) {
+            min-width: 44px;
+            min-height: 44px;
+            height: 44px;
+        }
+    }
+
     &__remove {
         border: none;
         background: none;
@@ -14358,30 +14390,6 @@ button.lvct-people__privacy-reveal:hover {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.lvct-channel-action-btn {
-    padding: 3px 6px;
-    height: auto;
-    line-height: 1;
-    border-radius: 4px;
-    color: var(--lvct-text-3);
-    touch-action: manipulation;
-
-    &:hover {
-        color: var(--lvct-text-1);
-        background: var(--lvct-bg-hover);
-    }
-
-    @media (max-width: 640px), (pointer: coarse) {
-        min-height: 38px;
-        min-width: 38px;
-        padding: 6px 10px;
-        font-size: 12px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
 }
 
 .lvct-channel-form-card {

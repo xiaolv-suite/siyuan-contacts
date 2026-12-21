@@ -2862,7 +2862,7 @@ const interactionWriteOptions = [
                     </div>
 
                     <details class="lvct-settings__developer-info" data-testid="bridge-developer-info" style="margin-top: 14px; padding: 8px 12px; border: 1px solid var(--lvct-border-subtle, rgba(44, 28, 16, 0.1)); border-radius: 10px;">
-                        <summary style="cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 12px; color: var(--lvct-text-3, var(--b3-theme-on-surface-variant));">{text("settingsBridgeDeveloperInfo", "开发者信息（协议与能力）")}</summary>
+                        <summary style="cursor: pointer; display: flex; align-items: center; font-size: 12px; color: var(--lvct-text-3, var(--b3-theme-on-surface-variant));">{text("settingsBridgeDeveloperInfo", "开发者信息（协议与能力）")}</summary>
                         <div class="lvct-settings__row">
                             <div><b>window.LvContacts</b><small>跨插件人员服务桥协议</small></div>
                             <span class="lvct-settings__status">{window.LvContacts ? `协议 v${window.LvContacts.protocol}` : "未挂载"}</span>
