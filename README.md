@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.33** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33)
+**当前版本：v2026.12.33.1** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.33 · 移动端空间与密度规范 v1：首页与人物详情）
+## 🚀 本次更新要点（v2026.12.33.1 · 住址城市误判修复 + 职业／技能专长 + 新建表单梳理）
+
+> 承接 v2026.12.33 的单仓小版本（仅小驴人脉，其它 7 仓保持 `2026.12.33`）。不改用户原始 Markdown；不新增 AV 列、不新增自管 JSON；不改预算 JSON 与共享 kit。对应反馈：小区名中的城市字样导致住址误判、缺少与单位解耦的职业／技能专长字段、新建表单称呼/关系/标签职责重叠。
+
+- **住址城市误判修复**：`locations.resident`（省市区选择器/高德选点）为唯一权威；自由文本仅认明确行政区划结构（显式 `XX市`、省+市、开头城市+合法区县；分隔符后仍需校验），「北京小区 / 北京 小区 / 上海 花园3号楼 / 深圳 路88号 / 南京 大厦 / 杭州 湾小区 / 北京 市场 / 杭州湾新区」等不再猜城市，「广州 天河区北京路8号」→广州、「河北省廊坊市三河市燕郊北京小区」→廊坊；已选省/区而缺城市时保留已选省/区、城市未知；冲突时保留地址原文不填城市；不再从单位/组织名或普通标签猜城市；高德选点优先 `adcode`/`district`。
+- **住址城市自查与修正**：设置页「数据与字段 → 住址城市自查与修正」（低频分包）只读扫描已存常住地，列出 `rawText` 重解析与已存城市不一致或未确定的记录；逐条/批量确认「采用新识别 / 清空城市仅留地址与坐标 / 用省市区选择器重选」才写回。扫描零写；写前整段基线严格比对（扫描后改坐标/区县/省等一律 stale 零写）、与保存常住地共用人物文档锁、写后回读校验、失败不自动重试。
+- **职业／技能专长（独立多值字段）**：存人物文档根属性 `custom-lv-occupations`（不新增 AV 列/自管 JSON、无需迁移）；`{name, kind:职业|技能, level:主/兼/会/熟练/精通, note?}`，≤20 条、去重保序；外置词库 `lvct-occupations.json` **321 条**（259 职业 + 62 技能专长、27 类）按需懒加载联想（最近/常用 → 名册已用 → 词库，支持别名/类别/拼音首字母），可自由自填；支持搜索、筛选（any/all 与保存视图）、名册派生统计、CSV 模板/导出/导入；详情页 badge 与编辑入口（编辑器低频分包，打开前新鲜读回 IAL，读取失败禁止以空态覆盖保存）。
+- **新建表单方案 A**：常显「TA 是做什么的」——职业／技能快捷多条（如「泥瓦工（主）、电工（会）」）、单位/机构选填可留空、部门/职位；补充资料按「怎么称呼 TA（其他叫法/别名）」「我和 TA 的关系」「其他（常住地、籍贯/老家、详细地址、人物备注）」分组；标签提示改为宏观分类；详细地址仅作地址文本与导航，不猜/不覆盖常住地。
+- **已知边界**：住址严格解析不再从公司名/普通标签猜城市，旧版已写入的误判常住地不会自动覆盖，请用设置页住址自查确认修正或手工改常住地；无 `rawText` 的标准选择器/高德直选记录不参与自查；填写「与我的关系」前需先指定「我」的档案；职业词库为内置初始版，不自动合并同义词。
+- **验证**：`pnpm check`、`pnpm test`（单元 + 生态全绿）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 全绿；隔离真实思源 3.9.0 Electron 自动实机验收试点 PASS（26 项检查/16 张截图/无 console·网络·渲染崩溃，宿主与 golden/workspace-demo 未变），结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.33 · 移动端空间与密度规范 v1：首页与人物详情）
 
 > 承接 v2026.12.32。本版为八仓统一 CalVer `2026.12.33`，不改用户原始 Markdown、数据模型与发布预算。本仓落地移动端空间与密度规范 v1 第一批（仅 ≤640px 手机分支；桌面 1440×900 保持原样）。
 
@@ -271,7 +282,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

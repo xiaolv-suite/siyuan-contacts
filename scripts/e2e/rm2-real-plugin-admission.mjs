@@ -141,7 +141,7 @@ function prepare() {
     fs.writeFileSync(petalsPath, JSON.stringify([{
         name: PLUGIN_NAME,
         displayName: manifest.displayName?.["zh-CN"] || manifest.displayName?.default || "小驴人脉",
-        version: manifest.version || "2026.12.33",
+        version: manifest.version || "2026.12.33.1",
         enabled: true,
         incompatible: false,
         disabledInPublish: true,

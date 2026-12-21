@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.33** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.33.1** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,17 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.33.1 (Strict Address City Parsing, City Self-Repair, Occupations & Skills, Add-Person Form Grouping)
+
+> Single-repo patch release following v2026.12.33 (only Lv Contacts; the other 7 plugins stay at `2026.12.33`). User Markdown is untouched; no new AV columns or self-managed JSON; release budgets and shared kit are unchanged. Addresses the feedback on city misclassification from community names, the missing occupation/skill field decoupled from organizations, and overlapping alias/relationship/tag fields in the add-person form.
+
+- **Strict address city parsing**: `locations.resident` (region picker / Amap pick) is the sole authority for same-city matching, region filters, city views, map pins and exports. Free-text addresses are parsed only on explicit administrative structure (explicit `XX市`, province + city, leading city + valid district; separators are not sufficient boundaries): `北京小区`, `北京 小区`, `上海 花园3号楼`, `深圳 路88号`, `南京 大厦`, `杭州 湾小区`, `北京 市场`, `杭州湾新区` etc. no longer guess a city; `广州 天河区北京路8号` → Guangzhou and `河北省廊坊市三河市燕郊北京小区` → Langfang still resolve. When a province/district is selected without a city, the selection is preserved with an unknown city; conflicting or unstructured text keeps only `rawText`; organizations/tags never infer cities; Amap picks prefer `adcode`/`district`.
+- **City self-repair**: Settings → Data & Fields → "Address City Self-Repair" (lazy low-frequency chunk) performs a read-only scan of saved `locations.resident` and lists rows whose `rawText` re-parse disagrees with (or cannot confirm) the stored city; nothing is written until the user confirms adopt / clear city while keeping address + coordinates / re-pick with the region picker. Scan performs zero writes; before writing it strictly compares a full normalized `locations` baseline (any coordinate/district/province change since the scan → `stale`, zero write), shares the per-person `person-locations:<docId>` lock with `savePersonLocations`, verifies by reading back, and never auto-retries.
+- **Occupations & skills (independent multi-value field)**: stored on the person document root IAL attribute `custom-lv-occupations` (`{name, kind: job|skill, level: main/side/know/skilled/expert, note?}`; max 20 items, deduped by kind+name preserving order; no new AV column or self-managed JSON and no migration). A bundled dictionary `lvct-occupations.json` (321 entries: 259 jobs + 62 skills, 27 categories) is lazy-loaded for suggestions (recent/frequent → roster usage → dictionary, supporting aliases/categories/pinyin initials) while free entry stays available. Adds search, any/all occupation filters, saved views, roster-derived stats, CSV template/export/import, detail badges and an editor entry in the low-frequency chunk (fresh IAL read before opening; read failure blocks empty-state overwrite).
+- **Add-person form, Option A**: always-visible "What does this person do?" group with quick multi-value occupations (`泥瓦工（主）、电工（会）`), optional organization (can be left empty, decoupled from occupations), department/title; the optional details are grouped into "How to address them (aliases)", "Relationship to me" and "Other (resident, hometown, detailed address, notes)"; tags are described as macro categories; the detailed address is text/navigation only and never guesses or overrides the resident city.
+- **Known boundaries**: strict parsing intentionally stops inferring cities from company names or ordinary tags; previously stored misclassified resident cities are not overwritten automatically — use the city self-repair scan and confirm, or edit the resident manually; records without `rawText` (standard picker / Amap without address text) are out of scope for self-repair; relationship labels require a designated self profile; the occupation dictionary is a built-in v1 list and does not auto-merge synonyms.
+- **Verification**: `pnpm check`, full `pnpm test` (unit + ecosystem), `pnpm build`, `pnpm check:bundle` (within existing ratchet, no budget JSON changes), `pnpm check:release` all green; an isolated real SiYuan 3.9.0 Electron automated acceptance pilot passed (26 checks, 16 screenshots, zero console/network/renderer-crash errors, host/golden/workspace-demo integrity unchanged) — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.33 (Mobile Spacing & Density Spec v1: Home & Person Detail)
 
@@ -366,7 +377,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.33](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33).
+1. Download `package.zip` from the [latest stable Release v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
