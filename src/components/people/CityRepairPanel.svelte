@@ -334,7 +334,7 @@
     }
     .lvct-city-repair__choice.is-active {
         border-color: var(--b3-theme-primary, #2563eb);
-        color: var(--b3-theme-primary, #2563eb);
+        color: var(--lvct-accent-text, #4756bc);
         box-shadow: inset 0 0 0 1px var(--b3-theme-primary, #2563eb);
     }
     .lvct-city-repair__picker {
@@ -346,7 +346,7 @@
     .lvct-city-repair__result {
         font-size: 13px;
         line-height: 1.5;
-        color: var(--b3-theme-primary, #1d4ed8);
+        color: var(--lvct-accent-text, #4756bc);
         overflow-wrap: anywhere;
     }
     .lvct-city-repair__result.is-warn { color: #b45309; }

@@ -135,7 +135,7 @@
                 <button
                     type="button"
                     class="b3-button b3-button--small b3-button--text"
-                    style="color: var(--lvct-accent);"
+                    style="color: var(--lvct-accent-text);"
                     onclick={() => {
                         onClose?.();
                         facade.openPersonDoc?.(createdDocInfo!.docId);

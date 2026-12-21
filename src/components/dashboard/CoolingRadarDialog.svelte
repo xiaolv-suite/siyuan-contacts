@@ -115,7 +115,7 @@
         </div>
         <div class="metric-card">
             <span class="metric-title">{text("coolingCoolTitle", "微凉轻度逾期")}</span>
-            <span class="metric-number" style="color: var(--lvct-accent); display: inline-flex; align-items: center; gap: 4px;">
+            <span class="metric-number" style="color: var(--lvct-accent-text); display: inline-flex; align-items: center; gap: 4px;">
                 <Wind size={16} />
                 {coolCount}
             </span>

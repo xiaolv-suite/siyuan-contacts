@@ -407,7 +407,7 @@
     .filter-pill.is-active {
         background: var(--lv-brand-soft);
         border-color: var(--lv-brand);
-        color: var(--lv-brand);
+        color: var(--lvct-accent-text);
         font-weight: 600;
     }
 
@@ -549,7 +549,7 @@
 
     .promise-tag.i_promised {
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.12));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
 
     .promise-tag.they_promised {

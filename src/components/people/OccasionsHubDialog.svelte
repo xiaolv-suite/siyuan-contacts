@@ -535,7 +535,7 @@
     .occ-date-badge {
         font-size: 12px;
         font-weight: 600;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         background: var(--lv-brand-soft);
         padding: 2px 9px;
         border-radius: var(--lv-r-pill, 9999px);
@@ -680,7 +680,7 @@
 
     .role-badge {
         font-size: 12px;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));
         padding: 2px 7px;
         border-radius: var(--lv-r-pill, 9999px);

@@ -594,7 +594,7 @@
         padding: 1px 6px;
         border-radius: 999px;
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         display: inline-flex;
         align-items: center;
         gap: 2px;

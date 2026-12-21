@@ -7054,7 +7054,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
             {#if detailSuggestedTags.length > 0 && isModuleActive("suggestedTags", 0)}
                 <div class="lvct-detail__suggested-tags" style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 6px;">
-                    <span class="ft__smaller" style="color: var(--lv-brand, #ea580c); display: inline-flex; align-items: center; gap: 3px;">
+                    <span class="ft__smaller" style="color: var(--lvct-accent-text, #4756bc); display: inline-flex; align-items: center; gap: 3px;">
                         <Sparkles size={11} /> 推荐标签：
                     </span>
                     {#each detailSuggestedTags as stag}

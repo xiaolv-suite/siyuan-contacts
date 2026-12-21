@@ -35,7 +35,7 @@
 <section class="lvct-detail__section lvct-detail__business-card-section">
     <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <div class="fn__flex" style="align-items: center; gap: 6px;">
-            <CreditCard size={14} style="color: var(--lv-brand, #ea580c);" />
+            <CreditCard size={14} style="color: var(--lvct-accent-text, #4756bc);" />
             <h4 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--lvct-text-1);">实体纸质名片</h4>
         </div>
         {#if businessCardUrl}

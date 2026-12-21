@@ -402,7 +402,7 @@
     .sugg-chip.is-adopted,
     .sugg-tag-chip.is-adopted {
         background: color-mix(in srgb, var(--lvct-accent) 15%, transparent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         border-color: var(--lvct-accent);
         font-weight: 600;
     }

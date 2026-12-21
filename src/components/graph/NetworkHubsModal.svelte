@@ -330,7 +330,7 @@
 
     .tab-btn.is-active {
         background: var(--lv-brand-soft);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         border-color: var(--lv-brand, #ea580c);
         font-weight: 600;
     }

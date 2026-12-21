@@ -1056,7 +1056,7 @@
                     <button
                         type="button"
                         class="b3-button b3-button--text b3-button--small"
-                        style="padding: 0 8px; font-size: 12px; color: var(--lv-brand, #ea580c);"
+                        style="padding: 0 8px; font-size: 12px; color: var(--lvct-accent-text, #4756bc);"
                         onclick={applyAllSuggestedTags}
                         title="一键追加全部推断画像标签"
                     >+ 采纳全部建议标签</button>
@@ -1355,7 +1355,7 @@
     }
     .lvct-person-edit__org-more { margin-top: 8px; }
     .lvct-person-edit__org-more summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; cursor: pointer; }
-    .lvct-person-edit__org-more summary::before { content: "▸"; color: var(--lvct-accent); }
+    .lvct-person-edit__org-more summary::before { content: "▸"; color: var(--lvct-accent-text); }
     .lvct-person-edit__org-more[open] summary::before { content: "▾"; }
     .lvct-person-edit__org-more summary:focus-visible { outline: 2px solid var(--lvct-accent); border-radius: 4px; }
     .lvct-person-edit__org-more summary small { font-size: 12px; }

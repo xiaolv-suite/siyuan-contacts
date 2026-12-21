@@ -261,7 +261,7 @@
 <div class="lvct-itinerary-section">
     <div class="lvct-itinerary-header">
         <div class="header-left">
-            <Calendar size={15} strokeWidth={1.6} class="lvct-icon-inline header-icon" style="color: var(--lv-brand, #ea580c);" />
+            <Calendar size={15} strokeWidth={1.6} class="lvct-icon-inline header-icon" style="color: var(--lvct-accent-text, #4756bc);" />
             <span class="header-title">{text("itinerarySectionTitle", "会客拜访行程与行前准备")}</span>
             {#if plannedCount > 0}
                 <span class="badge-planned">{text("itineraryPlannedBadge", "{n} 待赴约", { n: plannedCount })}</span>
@@ -640,7 +640,7 @@
         padding: 2px 8px;
         border-radius: var(--lv-r-pill, 9999px);
         background: var(--lv-brand-soft);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 700;
         font-variant-numeric: tabular-nums;
     }
@@ -675,7 +675,7 @@
 
     .filter-pill.is-active {
         background: var(--lv-brand-soft);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         border-color: var(--lv-brand, #ea580c);
         font-weight: 600;
     }
@@ -846,7 +846,7 @@
     }
 
     .status-badge--planned {
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         border-color: color-mix(in srgb, var(--lv-brand) 30%, transparent);
     }
 

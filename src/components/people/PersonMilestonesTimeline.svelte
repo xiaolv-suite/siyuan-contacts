@@ -275,7 +275,7 @@
     .filter-pill.is-active {
         background: var(--lv-brand-soft);
         border-color: var(--lv-brand);
-        color: var(--lv-brand);
+        color: var(--lvct-accent-text);
         font-weight: 600;
     }
 
@@ -433,7 +433,7 @@
         }
 
         &.stage_advance {
-            color: var(--lv-brand);
+            color: var(--lvct-accent-text);
             border-color: color-mix(in srgb, var(--lv-brand) 30%, transparent);
             font-weight: 600;
         }

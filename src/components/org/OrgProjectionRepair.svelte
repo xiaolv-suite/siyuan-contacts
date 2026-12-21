@@ -299,7 +299,7 @@
         color: var(--lvct-text-1);
     }
     .lvct-org-projection__metric-val--success {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
     .lvct-org-projection__metric-val--warning {
         color: var(--lv-data-amber);
@@ -384,7 +384,7 @@
         forced-color-adjust: none;
     }
     .lvct-org-projection__state--success {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
     .lvct-org-projection__state--warning {
         color: var(--lv-data-amber);

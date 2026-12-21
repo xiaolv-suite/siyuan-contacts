@@ -248,7 +248,7 @@
     .segment-pill.is-active {
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));
         border-color: var(--lv-brand, #ea580c);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
     }
 

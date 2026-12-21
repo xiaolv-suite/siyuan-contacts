@@ -57,7 +57,7 @@
                 <div class="milestone-left">
                     <span class="celebration-icon {milestone.isToday ? 'is-today' : ''}" aria-hidden="true">
                         {#if milestone.isToday}
-                            <PartyPopper size={20} strokeWidth={1.6} class="celebration-svg" style="color: var(--lv-brand, #ea580c);" />
+                            <PartyPopper size={20} strokeWidth={1.6} class="celebration-svg" style="color: var(--lvct-accent-text, #4756bc);" />
                         {:else}
                             <Sparkles size={18} strokeWidth={1.6} class="celebration-svg" style="color: var(--lv-data-amber, #d97706);" />
                         {/if}
@@ -211,7 +211,7 @@
 
     .countdown-badge.is-today {
         font-weight: 700;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
 
     .greeting-preview {

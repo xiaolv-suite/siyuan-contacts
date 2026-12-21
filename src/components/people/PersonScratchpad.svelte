@@ -441,7 +441,7 @@
     }
 
     .pin-btn.is-pinned {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     .memo-actions {
