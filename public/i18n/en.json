@@ -629,7 +629,7 @@
   "cityRepairClear": "Clear city, keep address text only",
   "cityRepairRepick": "Re-pick with region picker",
   "cityRepairPickLabel": "Re-pick residence",
-  "cityRepairPickHint": "Choose a standard province/city/district; click \"Apply selected changes\" to save.",
+  "cityRepairPickHint": "Choose a standard province/city/district; click \"Apply selected changes\" to save. Re-picking keeps the original detailed address text, so a later read-only scan may still list the old text as unresolved; the saved structured city is authoritative.",
   "cityRepairApplying": "Saving and verifying…",
   "cityRepairApply": "Apply selected changes ({n})",
   "cityRepairRescan": "Scan again (read-only)",

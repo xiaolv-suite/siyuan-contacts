@@ -451,14 +451,20 @@ export function extractNormalizedRegion(person: Person): {
     // 0. 最高优先级：显式结构化常住地 (resident_city / locations.resident / custom-lv-locations)
     const structured = extractRawLocationsObject(person).resident;
     if (structured) {
-        const parsedRaw = structured.rawText ? parseChinaRegionFromText(structured.rawText, "resident") : null;
+        // 复核阻塞 2：仅当 resident 完全没有结构化行政区字段（只有 rawText）时才允许从 rawText 解析；
+        // 已选省/区而缺城市时保留已选省/区、返回 city=未知，绝不让 rawText 改写省份或混入其他城市的区县。
+        const hasStructuredAdmin = Boolean(
+            structured.provinceCode || structured.provinceName || structured.cityCode || structured.cityName
+            || structured.districtCode || structured.districtName,
+        );
+        const parsedRaw = !hasStructuredAdmin && structured.rawText ? parseChinaRegionFromText(structured.rawText, "resident") : null;
         const districtName = structured.districtName ?? parsedRaw?.districtName;
         const districtCode = structured.districtCode ?? parsedRaw?.districtCode;
         const districtInfo = districtName || districtCode
             ? { ...(districtName ? { district: districtName } : {}), ...(districtCode ? { districtCode } : {}) }
             : {};
 
-        const resolved = resolveChinaCity(structured.cityCode || structured.cityName || structured.rawText);
+        const resolved = resolveChinaCity(structured.cityCode || structured.cityName || (hasStructuredAdmin ? undefined : structured.rawText));
         if (resolved) {
             return {
                 city: resolved.canonicalCity,
@@ -486,7 +492,7 @@ export function extractNormalizedRegion(person: Person): {
                 ...districtInfo,
             };
         }
-        if (structured.rawText) {
+        if (structured.rawText && !hasStructuredAdmin) {
             const fromRaw = extractCityFromAddress(structured.rawText);
             if (fromRaw) {
                 const tree = resolveChinaCity(fromRaw.city);

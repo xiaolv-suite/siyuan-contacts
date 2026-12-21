@@ -590,8 +590,8 @@
             <b class="lvct-add-person__group-title">{text("formWorkGroup", "TA 是做什么的")}</b>
             <label class="lvct-form__item">
                 <span>{text("formOccupations", "职业／技能专长（选填，与单位解耦）")}</span>
-                <input class="b3-text-field fn__block" type="text" maxlength="600" bind:value={occupationsText} disabled={running} placeholder={text("formOccupationsPlaceholder", "如：泥瓦工（主）、电工（会）；多条用顿号或逗号分隔")} />
-                <small class="lvct-form__hint">{text("formOccupationsHint", "没单位也能单独填；可标 主/兼/会/熟练/精通，创建后可在详情调整职业/技能类型与备注。")}</small>
+                <input class="b3-text-field fn__block" type="text" maxlength="600" bind:value={occupationsText} disabled={running} placeholder={text("formOccupationsPlaceholder", "如：泥瓦工（主）、电工（会）")} />
+                <small class="lvct-form__hint">{text("formOccupationsHint", "没单位也能单独填；可标主/兼/会/熟练/精通，详情可再调整。")}</small>
             </label>
             <label class="lvct-form__item">
                 <span>{text("formUnit", "单位 / 机构（选填，选已有机构或直接输入）")}</span>
@@ -622,7 +622,7 @@
     <label class="lvct-form__item">
         <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
         <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={baseFieldsLocked} placeholder={text("formTagsPlaceholder", "球友 重点")} />
-        <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏「职业／技能专长」。")}</small>
+        <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏。")}</small>
     </label>
     {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
 
@@ -691,18 +691,18 @@
                     </div>
                     <div class="lvct-add-person__group" role="group" aria-label={text("formAliasGroup", "怎么称呼 TA")}>
                         <b class="lvct-add-person__group-title">{text("formAliasGroup", "怎么称呼 TA")}</b>
-                        <label class="lvct-form__item"><span>{text("formAliasesLabel", "其他叫法（别名）")}</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder={text("formAliasesPlaceholder", "例如：小名、英文名、张老师；多个用顿号分隔")} /><small class="lvct-form__hint">{text("formAliasesHint", "用于识别同一个人和搜索；不要只填“王总”这类泛称；与“我和 TA 的关系”不同。")}</small></label>
+                        <label class="lvct-form__item"><span>{text("formAliasesLabel", "其他叫法（别名）")}</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder={text("formAliasesPlaceholder", "小名、英文名、张老师；顿号分隔")} /><small class="lvct-form__hint">{text("formAliasesHint", "用于识别与搜索；勿填“王总”泛称；区别于关系。")}</small></label>
                     </div>
                     <div class="lvct-add-person__group" role="group" aria-label={text("formRelationGroup", "我和 TA 的关系")}>
                         <b class="lvct-add-person__group-title">{text("formRelationGroup", "我和 TA 的关系")}</b>
-                        <label class="lvct-form__item"><span>{text("formRelationLabel", "与我的关系")}</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder={text("formRelationPlaceholder", "例如：同事、朋友、校友；多个用顿号分隔")} /><small class="lvct-form__hint">{text("formRelationHint", "相对于“我”的关系标签（如 同事、大学室友）；需先在设置中指定“我”的档案，不填写无需设置。")}{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>{text("formSetSelfProfile", "设置本人档案")}</button>{/if}</small></label>
+                        <label class="lvct-form__item"><span>{text("formRelationLabel", "与我的关系")}</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder={text("formRelationPlaceholder", "例如：同事、朋友、校友；多个用顿号分隔")} /><small class="lvct-form__hint">{text("formRelationHint", "相对于“我”的关系标签；需先指定“我”的档案，不填写无需设置。")}{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>{text("formSetSelfProfile", "设置本人档案")}</button>{/if}</small></label>
                     </div>
                     <div class="lvct-add-person__group" role="group" aria-label={text("formOtherGroup", "其他")}>
                         <b class="lvct-add-person__group-title">{text("formOtherGroup", "其他")}</b>
                         <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
-                        <small class="lvct-form__hint">{text("formResidentHint", "同城匹配/地区筛选只以常住地为准；不选时不会从详细地址猜城市，可在创建后随时补充。")}</small>
+                        <small class="lvct-form__hint">{text("formResidentHint", "同城匹配/筛选只以常住地为准；不选时不会从详细地址猜城市。")}</small>
                         <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
-                        <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /><small class="lvct-form__hint">{text("formDetailedAddressHint", "仅作地址文本与导航；不会覆盖上面的常住地，也不会从详细地址猜城市。")}</small></label>
+                        <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /><small class="lvct-form__hint">{text("formDetailedAddressHint", "仅作地址文本与导航；不覆盖常住地，不用于猜城市。")}</small></label>
                         <AmapAddressAssist
                             {i18n}
                             enabled={amapEnabled}

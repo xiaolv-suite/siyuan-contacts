@@ -192,7 +192,7 @@
                         {#if choice.action === "repick"}
                             <div class="lvct-city-repair__picker">
                                 <RegionPicker kind="resident" label={text("cityRepairPickLabel", "重选常住地")} value={choice.repicked} people={[]} disabled={busy} onChange={(next) => setRepicked(candidate, next)} />
-                                {#if !choice.repicked}<p class="lvct-city-repair__hint">{text("cityRepairPickHint", "请选择标准省/市/区县；选择后点「应用所选修改」才会保存。")}</p>{/if}
+                                {#if !choice.repicked}<p class="lvct-city-repair__hint">{text("cityRepairPickHint", "请选择标准省/市/区县；选择后点「应用所选修改」才会保存。重选会保留原详细地址文本，之后只读扫描仍可能把原文本列为未确定，以已保存的结构化城市为准。")}</p>{/if}
                             </div>
                         {/if}
                     {/if}

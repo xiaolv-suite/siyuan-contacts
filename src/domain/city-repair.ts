@@ -33,6 +33,8 @@ export interface CityRepairCandidate {
     reparsedCity?: string;
     reparsedDistrict?: string;
     reparsedCityCode?: string;
+    /** 扫描时规范化后的完整 locations 基线快照（含 resident 全部字段与坐标）；写回前严格比对。 */
+    baselineLocations: ContactLocations;
     reason: "mismatch" | "unresolved";
     /** 用户确认后的三个可选动作：采用新识别（仅 mismatch）/ 清空城市只留地址 / 用 RegionPicker 重选。 */
     adoptedResident?: ContactLocation;
@@ -51,7 +53,8 @@ export function scanCityRepairCandidates(people: readonly CityRepairPerson[]): C
     const out: CityRepairCandidate[] = [];
     for (const person of people) {
         if (!person?.docId) continue;
-        const resident = person.locations?.resident;
+        const baselineLocations = normalizeContactLocations(person.locations);
+        const resident = baselineLocations.resident;
         if (!resident) continue;
         const rawText = resident.rawText?.trim() || "";
         if (!rawText) continue; // 无原始地址文本（标准选择器/高德直选）不在此自查范围
@@ -97,6 +100,7 @@ export function scanCityRepairCandidates(people: readonly CityRepairPerson[]): C
             ...(reparsedCity ? { reparsedCity } : {}),
             ...(reparsed?.districtName ? { reparsedDistrict: reparsed.districtName } : {}),
             ...(reparsedResolved ? { reparsedCityCode: reparsedResolved.cityCode } : {}),
+            baselineLocations,
             reason: adoptedResident ? "mismatch" : "unresolved",
             ...(adoptedResident ? { adoptedResident } : {}),
             clearedResident,
@@ -125,36 +129,50 @@ export function buildCityRepairLocations(
     repicked?: ContactLocation,
 ): ContactLocations {
     const base = normalizeContactLocations(current);
+    const keepAddressFields = (loc: ContactLocation): ContactLocation => normalizeContactLocation({
+        kind: "resident",
+        ...(loc.rawText ? { rawText: loc.rawText } : {}),
+        ...(typeof loc.lng === "number" ? { lng: loc.lng } : {}),
+        ...(typeof loc.lat === "number" ? { lat: loc.lat } : {}),
+    }, "resident")!;
     let resident: ContactLocation | undefined;
     if (action === "repick") {
         if (!repicked) return base;
         const merged = normalizeContactLocation({
             ...repicked,
             kind: "resident",
-            rawText: repicked.rawText?.trim() || candidate.rawText,
+            rawText: repicked.rawText?.trim() || base.resident?.rawText?.trim() || candidate.rawText,
         }, "resident");
         if (!merged) return base;
         resident = merged;
     } else if (action === "adopt" && candidate.adoptedResident) {
-        resident = normalizeContactLocation(candidate.adoptedResident, "resident");
+        // 以当前 resident 的地址文本/坐标为准，只替换省/市/区字段，不覆盖写回前新写入的区县或坐标
+        const rest = base.resident ? keepAddressFields(base.resident) : normalizeContactLocation({ kind: "resident", rawText: candidate.rawText }, "resident")!;
+        resident = normalizeContactLocation({
+            ...rest,
+            kind: "resident",
+            provinceCode: candidate.adoptedResident.provinceCode,
+            provinceName: candidate.adoptedResident.provinceName,
+            cityCode: candidate.adoptedResident.cityCode,
+            cityName: candidate.adoptedResident.cityName,
+            ...(candidate.adoptedResident.districtCode ? { districtCode: candidate.adoptedResident.districtCode } : {}),
+            ...(candidate.adoptedResident.districtName ? { districtName: candidate.adoptedResident.districtName } : {}),
+        }, "resident");
     } else {
-        resident = normalizeContactLocation(candidate.clearedResident, "resident");
+        // 清空省/市/区字段，保留当前地址文本与坐标
+        resident = base.resident ? keepAddressFields(base.resident) : normalizeContactLocation(candidate.clearedResident, "resident");
     }
     if (!resident) return base;
     return { ...base, resident };
 }
 
-/** 确认写回前的基线校验：原记录仍与扫描时一致才允许写。 */
+/** 确认写回前的基线校验：当前 locations 规范化后必须与扫描时完整基线快照完全一致（含省市区/坐标/其他字段）。 */
 export function cityRepairBaselineMatches(
     current: ContactLocations | undefined,
-    candidate: Pick<CityRepairCandidate, "docId" | "rawText" | "storedCity" | "storedCityCode">,
+    candidate: Pick<CityRepairCandidate, "docId" | "baselineLocations">,
 ): boolean {
-    const resident = current?.resident;
-    if (!resident) return false;
-    const rawText = resident.rawText?.trim() || "";
-    if (rawText !== candidate.rawText) return false;
-    const stored = canonicalStoredCity(resident);
-    if (!stored.city) return false;
-    if (candidate.storedCityCode && stored.code) return stored.code === candidate.storedCityCode;
-    return stored.city === (normalizeChinaCityName(candidate.storedCity) || candidate.storedCity) || resident.cityName === candidate.storedCity;
+    if (!candidate.baselineLocations) return false;
+    const actual = normalizeContactLocations(current);
+    const expected = normalizeContactLocations(candidate.baselineLocations);
+    return JSON.stringify(actual) === JSON.stringify(expected);
 }

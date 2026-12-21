@@ -5,6 +5,7 @@
  * 采用 prototype 扩展机制，使 src/index.ts 收敛为薄壳微内核。
  */
 
+import { withStoreLock } from "../data/storage";
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
 import { saveInteractionWriteTarget } from "./interaction-write-target";
 import { saveExternalBridgeGate } from "./external-bridge-settings";
@@ -843,6 +844,8 @@ export const contactFacadeMethods = {
 
     async savePersonLocations(this: any, personDocId: string, locations: ContactLocations): Promise<void> {
         const normalized = normalizeContactLocations(locations);
+        // 与设置页住址自查写回共用同一把人物文档锁，避免并发改写互相覆盖
+        await withStoreLock(`person-locations:${personDocId}`, async () => {
         // 写 IAL 前先留旧值快照：缺管理哈希的老用户档案可据此平滑升级并补指纹。
         const oldLocations = await this.loadPersonLocations(personDocId).catch(() => ({} as ContactLocations));
         let approvedProfileSnapshot: ContactSummary | undefined;
@@ -872,6 +875,7 @@ export const contactFacadeMethods = {
             console.warn("[LvContacts] 常住地/籍贯同步正文基本档案未完成:", err);
         }
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
+        });
     },
 
     async loadPersonLocations(this: any, personDocId: string): Promise<ContactLocations> {

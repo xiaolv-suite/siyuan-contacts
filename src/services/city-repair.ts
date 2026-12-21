@@ -72,7 +72,7 @@ export async function applyCityRepairChange(
     if (!DOC_ID_RE.test(candidate.docId)) {
         return { docId: candidate.docId, name: candidate.name, status: "failed", message: "人物文档 ID 无效" };
     }
-    return withStoreLock(`city-repair:${candidate.docId}`, async (): Promise<CityRepairApplyResult> => {
+    return withStoreLock(`person-locations:${candidate.docId}`, async (): Promise<CityRepairApplyResult> => {
         const current = await readLocationsFromIal(candidate.docId);
         if (!cityRepairBaselineMatches(current, candidate)) {
             return { docId: candidate.docId, name: candidate.name, status: "stale", message: "记录已变化，未写入；请重新扫描后再确认" };

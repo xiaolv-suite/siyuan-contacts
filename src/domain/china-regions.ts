@@ -259,7 +259,8 @@ const ADDRESS_LEAD_RE = /^(?:地址|住址|现居住地|现居地?|常住地?|�
 const SEP_AFTER_RE = /^[\s,，、·:：;；\-—/]*/;
 const CITY_SUFFIX_BLOCK_RE = /^[场民]/;
 const ADMIN_DISTRICT_HEAD_RE = /^([\u4e00-\u9fa5]{2,4}?)(区|县|市|旗)/;
-const GENERIC_ADMIN_TAIL_RE = /(?:小区|社区|园区|校区|厂区|街区|片区|城区|郊区|市区|景区|港区|库区|战区|军区|矿区|林区|牧区|灾区|疫区|辖区|地区|特区|开发区|市场|超市|菜场|夜市|集市|城市|都市|闹市)$/;
+const GENERIC_ADMIN_TAIL_RE = /(?:小区|社区|园区|校区|厂区|街区|片区|城区|郊区|市区|景区|港区|库区|战区|军区|矿区|林区|牧区|灾区|疫区|辖区|地区|特区|开发区|工业区|商业区|住宅区|生活区|院区|市场|超市|菜场|夜市|集市|城市|都市|闹市)$/;
+const KNOWN_NON_ADMIN_ZONE_TOKENS = new Set(["高新区", "经开区", "经济技术开发区"]);
 
 function isMunicipalityProvince(prov: RegionProvinceNode): boolean {
     return prov.name.endsWith("市") || prov.name.endsWith("特别行政区");
@@ -302,13 +303,31 @@ export function resolveExactChinaProvince(input: string | undefined): RegionProv
     return CHINA_REGIONS.find((p) => p.name === trimmed || p.shortName === trimmed) ?? null;
 }
 
-function validAfterBareCity(rest: string): boolean {
+function isValidDistrictHead(tail: string, city: ResolvedChinaCity): boolean {
+    const dm = ADMIN_DISTRICT_HEAD_RE.exec(tail);
+    if (!dm) return false;
+    const token = dm[0];
+    if (GENERIC_ADMIN_TAIL_RE.test(token)) return false;
+    const prov = PROVINCE_BY_CODE.get(city.provinceCode);
+    const cityNode = prov?.cities.find((c) => c.code === city.cityCode);
+    const official = Boolean(cityNode?.districts.some((d) => d.name === token))
+        || Boolean(MUNICIPALITY_DISTRICTS[city.provinceShortName]?.includes(token));
+    if (official) return true;
+    if (KNOWN_NON_ADMIN_ZONE_TOKENS.has(token)) return true;
+    // 新区/开发区/园区等非正式行政区名不得当作合法区县，避免“杭州湾新区”被当作杭州区县
+    if (/^\S+(?:新区|园区|开发区|保税区|自贸区|合作区|示范区|实验区)$/.test(token)) return false;
+    // 区县包已加载时，非正式区县名（如“湾新区”）一律收紧拒绝
+    if (isChinaRegionsHydrated()) return false;
+    return true;
+}
+
+function validAfterBareCity(rest: string, city: ResolvedChinaCity): boolean {
     if (!rest) return true;
-    if (/^[\s,，、·:：;；\-—/]/.test(rest)) return true;
-    if (rest.startsWith("市")) return !CITY_SUFFIX_BLOCK_RE.test(rest.slice(1));
-    const dm = ADMIN_DISTRICT_HEAD_RE.exec(rest);
-    if (dm && !GENERIC_ADMIN_TAIL_RE.test(dm[0])) return true;
-    return false;
+    // 分隔符不是充分边界：必须继续校验分隔符之后的剩余内容，防止「北京 小区」「上海 花园3号楼」「北京 市场」绕过
+    const tail = /^[\s,，、·:：;；\-—/]/.test(rest) ? rest.replace(SEP_AFTER_RE, "") : rest;
+    if (!tail) return true;
+    if (tail.startsWith("市")) return !CITY_SUFFIX_BLOCK_RE.test(tail.slice(1));
+    return isValidDistrictHead(tail, city);
 }
 
 function findDistrictForCity(city: ResolvedChinaCity, text: string): { code?: string; name: string } | undefined {
@@ -390,10 +409,11 @@ function analyzeStructuredCityText(text: string): StructuredCityAnalysis {
             let idx = cleaned.indexOf(city.name);
             while (idx >= 0) {
                 const after = cleaned.slice(idx + city.name.length);
+                const resolvedCity = CITY_BY_CODE.get(city.code);
                 if (hasAdminSuffix
                     ? !(city.name.endsWith("市") && CITY_SUFFIX_BLOCK_RE.test(after))
-                    : (!after || validAfterBareCity(after))) {
-                    add(CITY_BY_CODE.get(city.code));
+                    : (!after || (resolvedCity ? validAfterBareCity(after, resolvedCity) : false))) {
+                    add(resolvedCity);
                 }
                 idx = cleaned.indexOf(city.name, idx + 1);
             }
@@ -437,13 +457,14 @@ function analyzeStructuredCityText(text: string): StructuredCityAnalysis {
             for (const city of prov.cities) {
                 if (/直辖县级行政区划/.test(city.name)) continue;
                 const canonical = normalizeChinaCityName(city.name) || city.name;
-                if (canonical.length < 2) continue;
+                const resolvedCity = CITY_BY_CODE.get(city.code);
+                if (canonical.length < 2 || !resolvedCity) continue;
                 if (afterProvAtStart.startsWith(canonical)) {
                     const rest = afterProvAtStart.slice(canonical.length);
-                    if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+                    if (validAfterBareCity(rest, resolvedCity)) add(resolvedCity);
                 } else if (afterProvAtStart.startsWith(city.name) && city.name !== canonical) {
                     const rest = afterProvAtStart.slice(city.name.length);
-                    if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+                    if (validAfterBareCity(rest, resolvedCity)) add(resolvedCity);
                 }
             }
         }
@@ -456,8 +477,10 @@ function analyzeStructuredCityText(text: string): StructuredCityAnalysis {
                 if (/直辖县级行政区划/.test(city.name)) continue;
                 const canonical = normalizeChinaCityName(city.name) || city.name;
                 if (canonical.length < 2 || !content.startsWith(canonical)) continue;
+                const resolvedCity = CITY_BY_CODE.get(city.code);
+                if (!resolvedCity) continue;
                 const rest = content.slice(canonical.length);
-                if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+                if (validAfterBareCity(rest, resolvedCity)) add(resolvedCity);
             }
         }
     }

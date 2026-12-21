@@ -629,7 +629,7 @@
   "cityRepairClear": "清空城市，仅留地址文本",
   "cityRepairRepick": "用省市区选择器重选",
   "cityRepairPickLabel": "重选常住地",
-  "cityRepairPickHint": "请选择标准省/市/区县；选择后点「应用所选修改」才会保存。",
+  "cityRepairPickHint": "请选择标准省/市/区县；选择后点「应用所选修改」才会保存。重选会保留原详细地址文本，之后只读扫描仍可能把原文本列为未确定，以已保存的结构化城市为准。",
   "cityRepairApplying": "正在保存并回读校验…",
   "cityRepairApply": "应用所选修改（{n} 条）",
   "cityRepairRescan": "重新只读扫描",

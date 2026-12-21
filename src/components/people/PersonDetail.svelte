@@ -225,6 +225,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onLoadCommonOrgs,
         onLoadLightweightOrgs,
         onSaveLightweightOrgs,
+        onLoadOccupations,
         onSaveOccupations,
         onUpgradeLightweightOrg,
         onRecord,
@@ -382,6 +383,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onLoadCommonOrgs?: (docId: string) => Promise<import("../../domain/org-membership").CommonOrgBackground[]>;
         onLoadLightweightOrgs?: (personDocId: string) => Promise<LightweightAffiliation[]>;
         onSaveLightweightOrgs?: (personDocId: string, items: readonly LightweightAffiliation[]) => Promise<LightweightAffiliation[]>;
+        onLoadOccupations?: (personDocId: string) => Promise<PersonOccupation[]>;
         onSaveOccupations?: (personDocId: string, items: readonly PersonOccupation[]) => Promise<PersonOccupation[]>;
         onUpgradeLightweightOrg?: (personDocId: string, lightweightOrgId: string) => Promise<import("../../services/lightweight-org").UpgradeLightweightOrgResult>;
         onOpenPersonDoc: (docId: string) => void;
@@ -3965,7 +3967,37 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     /* ---- 职业／技能专长（独立多值，存人物文档 IAL custom-lv-occupations；编辑器在低频分包） ---- */
     let occupationsState = $state<PersonOccupation[]>(untrack(() => (person.occupations ?? []).map((item) => ({ ...item }))));
     let occupationEditorOpen = $state(false);
+    let occupationsLoading = $state(false);
+    let occupationsError = $state("");
     const occupationRosterUsage = $derived(collectOccupationUsage([current as unknown as { occupations?: readonly PersonOccupation[] }, ...(others as unknown as { occupations?: readonly PersonOccupation[] }[])]));
+    async function loadOccupations(): Promise<boolean> {
+        if (!onLoadOccupations || !current.docId) return true;
+        const docId = current.docId;
+        occupationsLoading = true;
+        occupationsError = "";
+        try {
+            const fresh = await onLoadOccupations(docId);
+            if (!detailAlive || current.docId !== docId) return false;
+            occupationsState = (Array.isArray(fresh) ? fresh : []).map((item) => ({ ...item }));
+            current = { ...current, occupations: occupationsState };
+            return true;
+        } catch (err) {
+            if (detailAlive && current.docId === docId) {
+                occupationsError = `职业／技能读取失败，禁止编辑：${requestErrorMessage(err)}`;
+            }
+            return false;
+        } finally {
+            if (detailAlive) occupationsLoading = false;
+        }
+    }
+    void loadOccupations();
+    async function openOccupationEditor(): Promise<void> {
+        if (!onSaveOccupations || occupationsLoading) return;
+        // 打开编辑器前从人物文档 IAL 新鲜读取并校验；读取失败时禁止以当前空态打开保存，避免覆盖既有内容
+        const ok = await loadOccupations();
+        if (!detailAlive || !ok) return;
+        occupationEditorOpen = true;
+    }
     async function handleSaveOccupations(items: readonly PersonOccupation[]): Promise<PersonOccupation[]> {
         if (!onSaveOccupations) throw new Error("当前环境暂不支持保存职业／技能专长");
         const saved = await onSaveOccupations(current.docId, items);
@@ -7043,7 +7075,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </span>
                     {/each}
                     {#if onSaveOccupations}
-                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (occupationEditorOpen = true)}>编辑职业／技能</button>
+                        <button type="button" class="b3-button b3-button--text b3-button--small" disabled={occupationsLoading} onclick={() => void openOccupationEditor()}>{occupationsLoading ? "读取中…" : "编辑职业／技能"}</button>
+                    {/if}
+                </div>
+            {/if}
+            {#if occupationsError}
+                <div class="ft__smaller" role="alert" style="margin-top:6px; color: var(--b3-theme-error, #b91c1c);">
+                    {occupationsError}
+                    {#if onLoadOccupations && onSaveOccupations}
+                        <button type="button" class="b3-button b3-button--text b3-button--small" disabled={occupationsLoading} onclick={() => void openOccupationEditor()}>重试</button>
                     {/if}
                 </div>
             {/if}
@@ -7055,7 +7095,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <button type="button" class="b3-chip" onclick={() => { activateModule("orgs"); addUnitOpen = true; }}>+ 单位与组织</button>
                 {/if}
                 {#if occupationsState.length === 0 && onSaveOccupations}
-                    <button type="button" class="b3-chip" onclick={() => (occupationEditorOpen = true)}>+ 职业／技能专长</button>
+                    <button type="button" class="b3-chip" disabled={occupationsLoading} onclick={() => void openOccupationEditor()}>+ 职业／技能专长</button>
                 {/if}
                 {#if !isModuleActive("locations", locationsCount) && !locationEditing}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("locations"); startEditLocations(); }}>+ 常住地与籍贯</button>

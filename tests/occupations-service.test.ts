@@ -114,3 +114,14 @@ test("职业／技能存储：写入→回读核验、同值零写、非法输�
     assert.deepEqual(await loadPersonOccupations(DOC_ID), []);
     await assert.rejects(() => loadPersonOccupations("bad-id"), /人物文档 ID 无效/);
 });
+
+test("职业详情读取入口（复核 P2）：PersonDetail 打开编辑器前先经 onLoadOccupations 新鲜读取，失败禁止以空态打开覆盖；Workbench 接线", () => {
+    const detail = readFileSync("src/components/people/PersonDetail.svelte", "utf8");
+    const workbench = readFileSync("src/components/Workbench.svelte", "utf8");
+    assert.match(detail, /onLoadOccupations\?: \(personDocId: string\) => Promise<PersonOccupation\[\]>/);
+    assert.match(detail, /async function openOccupationEditor\(\)[\s\S]*await loadOccupations\(\)[\s\S]*if \(!detailAlive \|\| !ok\) return;[\s\S]*occupationEditorOpen = true;/);
+    assert.match(detail, /职业／技能读取失败，禁止编辑/);
+    assert.match(detail, /void loadOccupations\(\);/, "详情挂载时显式读取 IAL 职业");
+    assert.match(workbench, /onLoadOccupations=\{facade\.loadPersonOccupations \? \(docId\) => facade\.loadPersonOccupations!\(docId\) : undefined\}/);
+    assert.match(workbench, /onSaveOccupations=\{facade\.savePersonOccupations \? \(docId, items\) => facade\.savePersonOccupations!\(docId, items\) : undefined\}/);
+});

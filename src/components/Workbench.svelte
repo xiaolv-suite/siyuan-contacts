@@ -1254,6 +1254,7 @@
             onLoadCommonOrgs={(docId) => facade.listCommonOrgBackground(docId)}
             onLoadLightweightOrgs={facade.loadPersonLightweightOrgs ? (docId) => facade.loadPersonLightweightOrgs!(docId) : undefined}
             onSaveLightweightOrgs={facade.savePersonLightweightOrgs ? (docId, items) => facade.savePersonLightweightOrgs!(docId, items) : undefined}
+            onLoadOccupations={facade.loadPersonOccupations ? (docId) => facade.loadPersonOccupations!(docId) : undefined}
             onSaveOccupations={facade.savePersonOccupations ? (docId, items) => facade.savePersonOccupations!(docId, items) : undefined}
             onUpgradeLightweightOrg={facade.upgradeLightweightOrgToFormal ? (docId, id) => facade.upgradeLightweightOrgToFormal!(docId, id) : undefined}
             onOpenOrgManager={() => void openOrganization()}

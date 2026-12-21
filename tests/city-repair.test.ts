@@ -115,7 +115,9 @@ test("住址城市自查只读与确认边界：扫描不修改入参；服务�
     const scanBody = serviceSrc.slice(serviceSrc.indexOf("export async function loadCityRepairCandidates"), serviceSrc.indexOf("export interface CityRepairApplyResult"));
     assert.ok(scanBody.length > 0);
     assert.doesNotMatch(scanBody, /setBlockAttrs|serializeContactLocationsAttr|savePersonLocations|applyCityRepairChange/, "只读扫描函数不得写回或调用写回");
-    assert.match(serviceSrc, /withStoreLock\(`city-repair:\$\{candidate\.docId\}`/, "写回必须按人物串行");
+    assert.match(serviceSrc, /withStoreLock\(`person-locations:\$\{candidate\.docId\}`/, "写回必须按人物使用统一文档锁");
+    const facadeSrc = fs.readFileSync("src/services/contact-facade-methods.ts", "utf8");
+    assert.match(facadeSrc, /withStoreLock\(`person-locations:\$\{personDocId\}`/, "savePersonLocations 必须与自查共用同一把人物文档锁");
     assert.match(serviceSrc, /cityRepairBaselineMatches\(current, candidate\)/, "写前必须核对基线");
     assert.match(serviceSrc, /if \(expectedJson !== actualJson\)/, "写后必须回读校验");
 
@@ -128,13 +130,11 @@ test("住址城市自查只读与确认边界：扫描不修改入参；服务�
     assert.match(panelSrc, /onclick=\{\(\) => void applySelected\(\)\}/, "写回必须由用户点击应用按钮触发");
 });
 
-test("住址城市自查：写前基线核对在原记录变化后拒绝写入", () => {
+test("住址城市自查：写前基线核对完整快照，扫描后改坐标/区县/省均 stale 且零写", () => {
     const [b] = scanCityRepairCandidates([
-        person("20260101000002-bbbbbbb", "乙", { kind: "resident", provinceName: "北京市", cityName: "北京市", cityCode: "110100", rawText: "河北省廊坊市三河市燕郊北京小区" }),
+        person("20260101000002-bbbbbbb", "乙", { kind: "resident", provinceName: "北京市", cityName: "北京市", cityCode: "110100", rawText: "河北省廊坊市三河市燕郊北京小区", lng: 116.4, lat: 39.9 }),
     ]);
-    const same: ContactLocations = {
-        resident: { kind: "resident", provinceName: "北京市", cityName: "北京市", cityCode: "110100", rawText: "河北省廊坊市三河市燕郊北京小区" },
-    };
+    const same: ContactLocations = structuredClone(b.baselineLocations);
     assert.equal(cityRepairBaselineMatches(same, b), true);
     // 用户已手工改为别的城市/文本：基线不再匹配
     assert.equal(cityRepairBaselineMatches({
@@ -143,5 +143,39 @@ test("住址城市自查：写前基线核对在原记录变化后拒绝写入",
     assert.equal(cityRepairBaselineMatches({
         resident: { kind: "resident", provinceName: "北京市", cityName: "北京市", cityCode: "110100", rawText: "其他地址" },
     }, b), false);
+    // 复核阻塞 3：扫描后仅改坐标 / 补充区县 / 改省，也必须 stale（整段 locations 指纹比对）
+    const coordsChanged = structuredClone(same);
+    coordsChanged.resident!.lng = 121.4;
+    coordsChanged.resident!.lat = 31.2;
+    assert.equal(cityRepairBaselineMatches(coordsChanged, b), false);
+    const districtAdded = structuredClone(same);
+    districtAdded.resident!.districtName = "朝阳区";
+    assert.equal(cityRepairBaselineMatches(districtAdded, b), false);
+    const provinceChanged = structuredClone(same);
+    provinceChanged.resident!.provinceName = "上海市";
+    provinceChanged.resident!.provinceCode = "310000";
+    assert.equal(cityRepairBaselineMatches(provinceChanged, b), false);
+    const hometownAdded = structuredClone(same);
+    hometownAdded.hometown = { kind: "hometown", provinceName: "浙江省", cityName: "杭州市", cityCode: "330100" };
+    assert.equal(cityRepairBaselineMatches(hometownAdded, b), false);
     assert.equal(cityRepairBaselineMatches({}, b), false);
+
+    // 写回只改动作涉及的 resident 字段，保留当前其他 locations（基于传入 current 构造）
+    const fresh: ContactLocations = {
+        ...structuredClone(b.baselineLocations),
+        hometown: { kind: "hometown", provinceName: "浙江省", cityName: "杭州市", cityCode: "330100" },
+        mapPrimaryRole: "home",
+    };
+    const adopted = buildCityRepairLocations(fresh, b, "adopt");
+    assert.equal(adopted.resident?.cityName, "廊坊市");
+    assert.equal(adopted.resident?.provinceName, "河北省");
+    assert.equal(adopted.resident?.rawText, "河北省廊坊市三河市燕郊北京小区");
+    assert.equal(adopted.resident?.lng, 116.4);
+    assert.equal(adopted.hometown?.cityName, "杭州市");
+    assert.equal(adopted.mapPrimaryRole, "home");
+    const cleared = buildCityRepairLocations(fresh, b, "clear");
+    assert.equal(cleared.resident?.cityName, undefined);
+    assert.equal(cleared.resident?.provinceName, undefined);
+    assert.equal(cleared.resident?.rawText, "河北省廊坊市三河市燕郊北京小区");
+    assert.equal(cleared.resident?.lng, 116.4);
 });

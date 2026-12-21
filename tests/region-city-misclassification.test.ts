@@ -36,6 +36,16 @@ test("住址误判回归：小区/道路/大厦名含城市字样时不再猜城
         "幸福小区",
         "西湖花园",
         "鼓楼区",
+        // 空格等分隔符不能绕过边界校验（复核阻塞 1）
+        "北京 小区",
+        "上海 花园3号楼",
+        "深圳 路88号",
+        "南京 大厦",
+        "杭州 湾小区",
+        "北京 市场",
+        // 非行政“新区”区县名不得被当合法区县（复核 P2）
+        "杭州湾新区",
+        "宁波 前湾新区",
     ]) {
         assert.equal(extractCityFromAddress(sample), null, `extractCityFromAddress(${sample})`);
         assert.equal(resolveChinaCity(sample), null, `resolveChinaCity(${sample})`);
@@ -58,6 +68,11 @@ test("住址误判回归：行政区划清晰的地址仍正确解析", () => {
     assert.equal(extractCityFromAddress("香港中环国际金融中心"), null);
     // 广州天河区北京路：只认开头合法城市+区县结构，不被路名里的“北京”带偏
     assert.deepEqual(extractCityFromAddress("广州天河区北京路8号"), { province: "广东", city: "广州" });
+    // 带分隔符但后接合法区县结构仍是正例
+    assert.deepEqual(extractCityFromAddress("广州 天河区北京路8号"), { province: "广东", city: "广州" });
+    // 合法新区/高新区仍可识别
+    assert.deepEqual(extractCityFromAddress("天津滨海新区"), { province: "天津", city: "天津" });
+    assert.deepEqual(extractCityFromAddress("成都高新区天府大道"), { province: "四川", city: "成都" });
     // 完整地址里的小区名带“北京”仍归属真实的廊坊市
     assert.deepEqual(extractCityFromAddress("河北省廊坊市三河市燕郊北京小区"), { province: "河北", city: "廊坊" });
     const parsed = parseChinaRegionFromText("上海浦东新区陆家嘴", "resident");
@@ -107,6 +122,37 @@ test("结构化 resident 优先于地址文本；纯地址/标签/单位不再�
     assert.equal(unresolved.resident?.cityName, undefined);
     assert.equal(unresolved.resident?.cityCode, undefined);
     assert.equal(unresolved.resident?.provinceName, undefined);
+
+    // 复核阻塞 2：结构化省/区存在但缺城市时，rawText 不得改写已选省份/区县
+    const provinceOnly = extractNormalizedRegion(person({
+        locations: { resident: { kind: "resident", provinceName: "北京市", rawText: "广州天河区北京路8号" } },
+    }));
+    assert.equal(provinceOnly.city, "未知");
+    assert.equal(provinceOnly.province, "北京");
+    assert.equal(provinceOnly.provinceName, "北京市");
+    assert.equal(provinceOnly.provinceCode, "110000");
+    assert.equal(provinceOnly.cityCode, undefined);
+    const provinceAndDistrict = extractNormalizedRegion(person({
+        locations: { resident: { kind: "resident", provinceName: "北京市", districtName: "朝阳区", rawText: "广州天河区北京路8号" } },
+    }));
+    assert.equal(provinceAndDistrict.city, "未知");
+    assert.equal(provinceAndDistrict.province, "北京");
+    assert.equal(provinceAndDistrict.provinceCode, "110000");
+    assert.equal(provinceAndDistrict.district, "朝阳区");
+    assert.equal(provinceAndDistrict.cityCode, undefined);
+    assert.equal(provinceAndDistrict.districtCode, undefined);
+    // 仅 rawText 的 resident 仍允许按保守规则解析
+    const rawOnlyResident = extractNormalizedRegion(person({
+        locations: { resident: { kind: "resident", rawText: "河北省廊坊市三河市燕郊北京小区" } },
+    }));
+    assert.equal(rawOnlyResident.city, "廊坊");
+    assert.equal(rawOnlyResident.province, "河北");
+    // 结构化 cityName 优先于 rawText
+    const structuredCityWins = extractNormalizedRegion(person({
+        locations: { resident: { kind: "resident", cityName: "深圳市", provinceName: "广东省", rawText: "北京小区" } },
+    }));
+    assert.equal(structuredCityWins.city, "深圳");
+    assert.equal(structuredCityWins.province, "广东");
     const parsedFromChannel = extractLocationsFromPerson(person({
         channels: [{ id: "c1", type: "address", label: "常住地址", value: "广州天河区北京路8号" }],
     }));
