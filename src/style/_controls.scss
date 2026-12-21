@@ -290,7 +290,7 @@
         *::before,
         *::after {
             animation: none !important;
-            transition-duration: var(--lvct-dur-none) !important;
+            transition-property: opacity !important;
             scroll-behavior: auto !important;
         }
 
@@ -307,7 +307,6 @@
         .lvct-graph-view__hover-card,
         .lvct-dialog-mask,
         .lvct-dialog-panel {
-            transition-duration: var(--lvct-dur-none) !important;
             animation: none !important;
         }
     }
