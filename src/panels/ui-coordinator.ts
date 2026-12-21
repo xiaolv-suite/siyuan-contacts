@@ -14,7 +14,7 @@ import { parseContactText } from "../domain/quick-fill";
 import { resolveRecognizeTarget } from "../services/capture";
 import { extractRecognizeTextFromDoc } from "../services/recognize-document";
 import { contactMenuLabels } from "./menu-labels";
-import { t as runtimeText, tError } from "../shared/i18n-runtime";
+import { t as runtimeText, t as tx, tError } from "../shared/i18n-runtime";
 import { invalidateRoster } from "../services/roster";
 import { parseOccupationQuickInputWithDictionary } from "../services/occupations";
 import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
@@ -294,7 +294,7 @@ export const uiCoordinatorMethods = {
         }
         const result = parseContactText(text);
         if (result.items.length === 0) {
-            notify(this.i18n?.["toast.noFillableFields"] ?? "未识别到可填充的资料字段（原文已保留，未做任何写入）", 3000);
+            notify(tx("toast.noFillableFields", "未识别到可填充的资料字段（原文已保留，未做任何写入）"), 3000);
             return;
         }
         const resolution = await resolveRecognizeTarget(this.settings, rootDocId);

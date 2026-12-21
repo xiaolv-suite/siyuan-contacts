@@ -2705,5 +2705,7 @@
   "ui.settingsLoadingTitle": "正在加载设置页…",
   "ui.syncRemindersLoadingTitle": "正在加载同步与提醒…",
   "ui.workbenchLoadFailed": "工作台载入失败：{err}",
-  "ui.workbenchLoading": "正在载入小驴人脉…"
+  "ui.workbenchLoading": "正在载入小驴人脉…",
+  "peopleFilterAll": "全部",
+  "peopleReload": "重新加载"
 }
