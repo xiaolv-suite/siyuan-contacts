@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.33.1** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1)
+**当前版本：v2026.12.34** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.34](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,7 +26,17 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.33.1 · 住址城市误判修复 + 职业／技能专长 + 新建表单梳理）
+## 🚀 本次更新要点（v2026.12.34 · 触控热区 + 动效/减弱动效 + 文本对比度 + i18n 收口）
+
+> 承接 v2026.12.33.1。本版为八仓统一 CalVer `2026.12.34` 收口版，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+
+- **触控热区**：3 处内联触控热区修复至 44px 最低要求并清理死样式，移动端点击热区更稳。
+- **动效与减弱动效**：补齐划词浮层与移动 sheet 入场 keyframes；reduced-motion 控制层保留 opacity 淡入并移除重复 `.01ms` 覆盖，动画收口且不误伤淡入提示。
+- **文本对比度**：32 个组件/样式文件共 155 处普通文本用色改用 `--lvct-accent-text` 专用文本令牌，默认浅/深色文本对比度达 WCAG AA ≥4.5:1；主色、背景、边框与图形装饰保持原用途。
+- **i18n 清理**：PeopleView 6 处、PersonDetail 3 处、ui-coordinator 1 处共 10 处裸中文迁至中英双语键（新增 `peopleFilterAll`/`peopleReload`，词典 2709=2709 parity；notify 回退走 runtime `tx`）；裸中文计数达根仓基线（PeopleView 129→123、PersonDetail 241→238、ui-coordinator 12→11）。
+- **验证**：`pnpm check`、全量 `pnpm test`（单元 1830 + 生态 81）、`pnpm build`、`pnpm check:bundle`（既有棘轮内，未改预算 JSON）、`pnpm check:release`、`audit:tokens` 全绿；结果见 `docs/CURRENT-STATUS.md`。
+
+## 🚀 上一版要点（v2026.12.33.1 · 住址城市误判修复 + 职业／技能专长 + 新建表单梳理）
 
 > 承接 v2026.12.33 的单仓小版本（仅小驴人脉，其它 7 仓保持 `2026.12.33`）。不改用户原始 Markdown；不新增 AV 列、不新增自管 JSON；不改预算 JSON 与共享 kit。对应反馈：小区名中的城市字样导致住址误判、缺少与单位解耦的职业／技能专长字段、新建表单称呼/关系/标签职责重叠。
 
@@ -282,7 +292,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.34](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

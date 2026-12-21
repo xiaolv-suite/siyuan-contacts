@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.33.1** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.34** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -23,6 +23,16 @@ English | [简体中文](README.md)
 </div>
 
 ---
+
+## 🚀 What's New in v2026.12.34 (Touch Targets, Motion & Reduced-Motion, Text Contrast, i18n Cleanup)
+
+> Follows v2026.12.33.1. Unified eight-repo CalVer `2026.12.34` hardening release; user Markdown, data model, budget JSON and shared kit are unchanged.
+
+- **Touch targets**: three inline touch-target hotspots (settings, kinship tree, etc.) now meet the 44px minimum, with dead styles removed.
+- **Motion & reduced-motion**: added selection-popover and mobile-sheet entrance keyframes; the reduced-motion control layer keeps opacity fades and drops duplicate `.01ms` overrides so motion stops without hiding fade feedback.
+- **Text contrast**: 155 ordinary text declarations across 32 component/style files now use the dedicated `--lvct-accent-text` token, reaching WCAG AA ≥4.5:1 in default light and dark themes while primary/brand fills, backgrounds, borders and graphics keep their existing roles.
+- **i18n cleanup**: 10 bare-Chinese strings (6 in PeopleView, 3 in PersonDetail, 1 in ui-coordinator) migrated to existing or new zh/en keys (added `peopleFilterAll` / `peopleReload`, dictionary parity 2709=2709; notify fallback uses runtime `tx`). Bare-Chinese counts return to the root baseline (PeopleView 129→123, PersonDetail 241→238, ui-coordinator 12→11).
+- **Verification**: `pnpm check`, full `pnpm test` (1830 unit + 81 ecosystem), `pnpm build`, `pnpm check:bundle` (within existing ratchet; budget JSON untouched), `pnpm check:release`, and `audit:tokens` are green — see `docs/CURRENT-STATUS.md`.
 
 ## 🚀 What's New in v2026.12.33.1 (Strict Address City Parsing, City Self-Repair, Occupations & Skills, Add-Person Form Grouping)
 
@@ -377,7 +387,7 @@ For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.33.1](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.33.1).
+1. Download `package.zip` from the [latest stable Release v2026.12.34](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

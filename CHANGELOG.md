@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.34 - 2026-12-21
+
+### 八仓统一发版：可访问性与动效收口（触控热区 · 入场动效/reduced-motion · 文本对比度 · i18n 清理）
+
+> 承接 v2026.12.33.1。本版为八仓统一 CalVer `2026.12.34` 收口版，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+
+- **触控热区**：修复 3 处内联触控热区（设置页、亲属树等）至 44px 最低要求，删除死样式，并新增 `tests/topic158-contacts-inline-touch.test.ts` 静态门禁。
+- **动效与 reduced-motion**：补齐划词浮层与移动 sheet 入场 keyframes（`tests/topic158-contacts-motion.test.ts`）；reduced-motion 控制层保留 opacity 淡入并移除重复 `.01ms` 覆盖，确保动画不残留且不误伤淡入提示（`tests/topic158-contacts-reduced-motion.test.ts`）。
+- **文本对比度**：32 个组件/样式文件共 155 处普通文本用色由 `--lv-brand`/`--lvct-accent`/`--b3-theme-primary` 切换到 `--lvct-accent-text` 文本专用令牌，默认浅/深色文本对比度达 WCAG AA ≥4.5:1；主色/背景/边框/图形用途保留。
+- **i18n 清理**：`PeopleView.svelte` 6 处、`PersonDetail.svelte` 3 处、`ui-coordinator.ts` 1 处（共 10 处）裸中文迁到既有/新增中英双语键（新增 `peopleFilterAll`/`peopleReload`，词典 2709=2709 key parity；notify 回退走 runtime `tx`）；裸中文计数回到根仓基线（PeopleView 129→123、PersonDetail 241→238、ui-coordinator 12→11）。为既定预算，PeopleView 原有 6 处重复 `batchBusyTip` 内联取词提升为单个 `$derived` 变量。
+- **验证**：`pnpm check`、全量 `pnpm test`（单元 1830 + 生态 81）、`pnpm build`、`pnpm check:bundle`（既有棘轮内，未改预算 JSON）、`pnpm check:release`、`audit:tokens` 全绿；结果见 `docs/CURRENT-STATUS.md`。
+
 ## v2026.12.33.1 - 2026-12-21
 
 ### 人脉单仓小版本：住址城市误判修复 + 住址城市自查与修正 + 职业／技能专长字段 + 新建表单方案 A
