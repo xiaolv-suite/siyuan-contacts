@@ -15885,6 +15885,16 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     }
 }
 
+@keyframes lvct-scale-in {
+    from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes lvct-sheet-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 /* 划词转互动轻量浮层 (Selection-to-Interaction) */
 .lvct-selection-backdrop {
     position: fixed;
@@ -15901,7 +15911,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    animation: lvct-scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: lvct-scale-in 0.15s var(--lvct-ease);
 
     &--mobile {
         position: fixed;
@@ -15912,7 +15922,14 @@ body.lvct-has-modal .lvct-workbench__sidebar {
         max-height: 85dvh;
         border-radius: 18px 18px 0 0;
         border-bottom: none;
-        animation: lvct-sheet-up 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        animation: lvct-sheet-up 0.22s var(--lvct-ease);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lvct-selection-modal,
+    .lvct-selection-modal--mobile {
+        animation: none !important;
     }
 }
 
