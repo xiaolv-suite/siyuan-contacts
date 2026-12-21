@@ -207,6 +207,7 @@
         isMobile?: boolean;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
+    const batchBusyLabel = $derived(text("batchBusyTip", "批量操作进行中，请稍候"));
 
     let people: ContactSummary[] = $state([]);
     let loading: boolean = $state(true);
@@ -2356,7 +2357,7 @@
                     <div class="lvct-form__item">
                         <span>按关系状态</span>
                         <div class="lvct-people__moremenu-tags" role="group" aria-label="按关系状态">
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>全部</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterAll", "全部")}</button>
                             <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>待联系</button>
                             <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>近期常联</button>
                             <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>渐冷待破冰</button>
@@ -2964,14 +2965,14 @@
         <div class="lvct-people__batchbar" role="toolbar" aria-label="批量操作">
             <b>{text("batchSelectedCount", "已选 {n} 人", { n: selectedIds.length })}</b>
             <span>{selectionScopeLabel}；{text("batchHiddenCount", "筛选外 {n} 人", { n: hiddenSelectionCount })}</span>
-            <button class="b3-button b3-button--outline" onclick={openBatch} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchEdit", "批量编辑")}</button>
-            <button class="b3-button b3-button--outline" onclick={() => void openBatchOrganization()} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchJoinOrg", "加入组织")}</button>
+            <button class="b3-button b3-button--outline" onclick={openBatch} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchEdit", "批量编辑")}</button>
+            <button class="b3-button b3-button--outline" onclick={() => void openBatchOrganization()} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchJoinOrg", "加入组织")}</button>
             {#if onBatchUpdateLifecycleStages}
                 <button
                     class="b3-button b3-button--outline lvct-people__batch-stage-btn"
                     onclick={() => (batchStageModalOpen = true)}
                     disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending}
-                    title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}
+                    title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}
                 >
                     {text("peopleBatchStage", "设交往阶段")}
                 </button>
@@ -2987,7 +2988,7 @@
                     title={text("peopleBatchViewInGraphTip", "在关系图谱中聚焦已选联系人")}
                 ><Network size={14} strokeWidth={1.6} /> {text("peopleBatchViewInGraph", "在图谱中查看")}</button>
             {/if}
-            <button class="b3-button b3-button--outline" onclick={exportSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchExportVcard", "导出 vCard")}</button>
+            <button class="b3-button b3-button--outline" onclick={exportSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchExportVcard", "导出 vCard")}</button>
             <button
                 class="b3-button b3-button--outline lvct-people__batch-csv-btn"
                 onclick={exportSelectedCsv}
@@ -3031,10 +3032,10 @@
                     {text("openFlashcardsDocBtn", "打开闪卡文档 ↗")}
                 </button>
             {/if}
-            <button class="b3-button b3-button--cancel lvct-people__remove" onclick={removeSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchRemoveFromContacts", "从人脉移除")}</button>
+            <button class="b3-button b3-button--cancel lvct-people__remove" onclick={removeSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchRemoveFromContacts", "从人脉移除")}</button>
             <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || visible.length === 0} onclick={selectVisibleScope}>全选本页 ({visible.length})</button>
             <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || !allFilteredScopeReady || filtered.length === 0} onclick={selectAllFiltered}>全选筛选 ({filtered.length})</button>
-            <button class="b3-button b3-button--text" onclick={() => (selectedIds = [])} disabled={batchBusy || batchOrgBusy || exportingSelected} title={batchBusy || batchOrgBusy || exportingSelected ? text("batchBusyTip", "批量操作进行中，请稍候") : undefined}>{text("batchCancelSelection", "取消选择")}</button>
+            <button class="b3-button b3-button--text" onclick={() => (selectedIds = [])} disabled={batchBusy || batchOrgBusy || exportingSelected} title={batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchCancelSelection", "取消选择")}</button>
             {#if selectionScopePending}<span role="status">{pendingScopeMessage}</span>{/if}
         </div>
     {/if}
@@ -3085,7 +3086,7 @@
     {#if errorText}
         <div class="lvct-form__error" role="alert">
             <p>联系人加载失败：{errorText}</p>
-            <button type="button" class="b3-button b3-button--outline" disabled={loading} onclick={() => void refresh()}>重新加载</button>
+            <button type="button" class="b3-button b3-button--outline" disabled={loading} onclick={() => void refresh()}>{text("peopleReload", "重新加载")}</button>
         </div>
     {:else if loading && (people.length === 0 || filtered.length === 0)}
         <div class="lvct-people__skeleton" aria-busy="true" aria-label="联系人加载中">
@@ -3384,7 +3385,7 @@
                     <div class="lvct-form__error" role="alert">{removeDialogError}</div>
                 {/if}
                 <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px;">
-                    <button class="b3-button b3-button--cancel" onclick={closeRemoveDialog} disabled={batchBusy}>取消</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeRemoveDialog} disabled={batchBusy}>{text("cancel", "取消")}</button>
                     <button class="b3-button b3-button--error" onclick={() => void executeRemoveSelected()} disabled={batchBusy}>
                         {batchBusy ? "移除中…" : removeArchiveDocument ? "移动文档并移除" : "仅从名册移除"}
                     </button>
@@ -3436,7 +3437,7 @@
                     <div class="ft__smaller ft__on-surface">已有 {Object.keys(batchFailedFieldsByItem).length} 人存在失败字段，可只重试这些字段。</div>
                 {/if}
                 <div class="lvct-form__actions">
-                    <button class="b3-button b3-button--cancel" onclick={closeBatch} disabled={batchBusy}>取消</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeBatch} disabled={batchBusy}>{text("cancel", "取消")}</button>
                     {#if Object.keys(batchFailedFieldsByItem).length > 0}
                         <button class="b3-button b3-button--outline" onclick={() => runBatchUpdate(true)} disabled={batchBusy || !batchGroupValid || batchScopePending} title={batchScopePending ? pendingScopeMessage : !batchGroupValid ? "请选择有效的分组后再重试" : undefined}>{batchBusy ? "重试中…" : text("formRetryFailed", "核实并重试未完成字段")}</button>
                     {/if}
@@ -3481,9 +3482,9 @@
                     </details>
                 {/if}
                 <div class="lvct-form__actions">
-                    <button class="b3-button b3-button--cancel" onclick={closeBatchOrganization} disabled={batchOrgBusy}>取消</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeBatchOrganization} disabled={batchOrgBusy}>{text("cancel", "取消")}</button>
                     {#if onCreateOrganization}
-                        <button class="b3-button b3-button--outline" onclick={() => void createBatchOrganization()} disabled={batchOrgBusy || batchOrgLoading || Boolean(batchOrgIntent)} title={batchOrgIntent ? "本批次已固定原组织，改目标请取消后重新建立批次" : undefined}>新建组织</button>
+                        <button class="b3-button b3-button--outline" onclick={() => void createBatchOrganization()} disabled={batchOrgBusy || batchOrgLoading || Boolean(batchOrgIntent)} title={batchOrgIntent ? "本批次已固定原组织，改目标请取消后重新建立批次" : undefined}>{text("orgCreate", "新建组织")}</button>
                     {/if}
                     {#if onLoadOrgCandidates}
                         <button class="b3-button b3-button--outline" onclick={() => void reloadBatchOrganizations()} disabled={batchOrgBusy || batchOrgLoading}>重新读取组织</button>

@@ -2705,5 +2705,7 @@
   "ui.settingsLoadingTitle": "Loading settings…",
   "ui.syncRemindersLoadingTitle": "Loading sync & reminders…",
   "ui.workbenchLoadFailed": "Workbench failed to load: {err}",
-  "ui.workbenchLoading": "Loading Lv Contacts…"
+  "ui.workbenchLoading": "Loading Lv Contacts…",
+  "peopleFilterAll": "All",
+  "peopleReload": "Reload"
 }

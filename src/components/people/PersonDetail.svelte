@@ -5748,7 +5748,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <span class="lvct-detail__copy-hint" class:is-copied={copiedField === ch.id}>
                                             {#if copiedField === ch.id}
                                                 <Check size={12.5} strokeWidth={1.6} />
-                                                <span>已复制</span>
+                                                <span>{text("copied", "已复制")}</span>
                                             {:else}
                                                 <Copy size={12.5} strokeWidth={1.6} />
                                             {/if}
@@ -6222,7 +6222,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             <div class="lvct-detail__timeline-edit-error" id={`lvct-timeline-edit-error-${item.eventId}`} role="alert">{timelineEditError}</div>
                                         {/if}
                                         <div class="lvct-detail__timeline-edit-actions">
-                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy} onclick={() => { editingTimeline = null; timelineEditError = ""; }}>取消</button>
+                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy} onclick={() => { editingTimeline = null; timelineEditError = ""; }}>{text("cancel", "取消")}</button>
                                             <button type="submit" class="b3-button b3-button--small" disabled={busy}>{busy ? "保存中…" : "保存修改"}</button>
                                         </div>
                                     </form>
@@ -6717,7 +6717,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (hometownDraft = next)} />
                             {#if locationError}<div class="lvct-form__error" role="alert">{locationError}</div>{/if}
                             <div class="fn__flex" style="justify-content: flex-end; gap: 8px;">
-                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>取消</button>
+                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>{text("cancel", "取消")}</button>
                                 <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={locationSaving} onclick={() => void handleSaveLocations()}>
                                     {locationSaving ? "保存中…" : "保存地区"}
                                 </button>
