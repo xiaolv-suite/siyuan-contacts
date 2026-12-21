@@ -266,7 +266,7 @@
         forced-color-adjust: none;
     }
     .lvct-org-step--verified {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
     .lvct-org-step--pending {
         color: var(--lv-data-amber);

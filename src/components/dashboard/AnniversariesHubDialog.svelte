@@ -564,7 +564,7 @@
 
     .filter-pill.is-active {
         background: var(--lv-brand-soft, color-mix(in srgb, var(--lv-brand, #ea580c) 12%, transparent));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
     }
 
@@ -624,7 +624,7 @@
         height: 32px;
         border-radius: 50%;
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.12));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
         font-size: 13px;
         display: flex;

@@ -657,7 +657,7 @@ body[data-theme-mode="dark"] .lvct-wizard,
         line-height: 1.5;
     }
 
-    li::marker { color: var(--lvct-accent); }
+    li::marker { color: var(--lvct-accent-text); }
 }
 
 .lvct-wizard__logo {
@@ -1844,7 +1844,7 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
             &:hover {
                 background: color-mix(in srgb, var(--lvct-accent) 15%, var(--lvct-bg-surface));
                 border-color: var(--lvct-accent);
-                color: var(--lvct-accent);
+                color: var(--lvct-accent-text);
             }
         }
     }
@@ -1978,7 +1978,7 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
 
 .lvct-action-chip--overdue { background: var(--lvct-danger-soft); color: var(--lvct-danger); }
 .lvct-action-chip--today { background: var(--lvct-highlight-soft); color: var(--lvct-highlight); }
-.lvct-action-chip--week { background: var(--lvct-accent-soft); color: var(--lvct-accent); }
+.lvct-action-chip--week { background: var(--lvct-accent-soft); color: var(--lvct-accent-text); }
 .lvct-action-chip--stale { background: var(--lvct-bg-surface); color: var(--lvct-text-2); }
 
 // F04 视图菜单条目
@@ -2029,7 +2029,7 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
     border: 1px solid color-mix(in srgb, var(--lv-brand, #ea580c) 35%, transparent);
     border-radius: var(--lvct-r-pill);
     background: color-mix(in srgb, var(--lv-brand, #ea580c) 10%, var(--lvct-bg-surface));
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     font-size: var(--lvct-fs-caption);
     font-weight: 500;
     cursor: pointer;
@@ -2070,7 +2070,7 @@ body[data-theme-mode="dark"] .lvct-people__viewsmenu,
 
     b {
         margin-right: auto;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-size: 13px;
         font-weight: 700;
         letter-spacing: -0.01em;
@@ -2130,7 +2130,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     button {
         border: 0;
         background: transparent;
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         cursor: pointer;
         font-size: inherit;
         font-weight: 500;
@@ -2258,7 +2258,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
 
 /* DL2 阶段3：空态吉祥物（受 mascot 偏好门控，关闭回退线性图标） */
 .lvct-empty__mascot {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-empty__mascot svg {
@@ -2353,7 +2353,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
 
 .lvct-dash__quickstart-eyebrow {
     margin: 0 0 var(--lvct-sp-1);
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     font-size: var(--lvct-fs-caption);
     font-weight: 600;
 }
@@ -2429,7 +2429,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     flex: 0 0 32px;
     border-radius: var(--lv-r-pill, 9999px);
     background: var(--lvct-bg-surface);
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
 }
 
 .lvct-dash__quickstart-footer {
@@ -2613,19 +2613,19 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
 
     &--active {
         background: var(--lv-brand-soft, rgba(234, 88, 12, 0.1));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 650;
         box-shadow: none;
 
         > span[aria-hidden="true"] {
-            color: var(--lv-brand, #ea580c);
+            color: var(--lvct-accent-text, #4756bc);
         }
     }
 }
 
 :is([data-theme-mode="dark"], [data-appearance="dark"], body.body--dark, body.theme--dark, html.dark, body.dark) .lvct-settings__nav-item--active {
     background: color-mix(in srgb, var(--lv-brand, #ea580c) 22%, var(--lvct-bg-surface, #1e222d));
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     box-shadow: none;
 }
 
@@ -3472,7 +3472,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
             }
 
             &:hover {
-                color: var(--lv-brand, #ea580c);
+                color: var(--lvct-accent-text, #4756bc);
                 background: var(--lvct-bg-hover);
             }
         }
@@ -3541,7 +3541,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
 
     &:hover:not(:disabled) {
         background: var(--lv-brand-soft);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
 
     &--active {
@@ -3754,7 +3754,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     box-sizing: border-box;
 
     > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
-    > svg { flex: 0 0 auto; color: var(--lv-brand); }
+    > svg { flex: 0 0 auto; color: var(--lvct-accent-text); }
 }
 
 .lvct-notice--error {
@@ -3851,7 +3851,7 @@ body[data-theme-mode="dark"] .lvct-notice,
 }
 .lvct-person-card__open-doc:hover, .lvct-people__open-doc:hover {
     background: var(--lvct-bg-hover);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 .lvct-person-card__open-doc:active, .lvct-people__open-doc:active { transform: translateY(1px); }
 .lvct-person-card__open-doc:focus-visible, .lvct-people__open-doc:focus-visible {
@@ -4045,7 +4045,7 @@ body[data-theme-mode="dark"] .lvct-notice,
     }
 
     button.lvct-person-card__privacy-reveal:hover {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         text-decoration: underline;
     }
 
@@ -4060,7 +4060,7 @@ body[data-theme-mode="dark"] .lvct-notice,
     }
 
     button.lvct-people__privacy-reveal:hover {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         text-decoration: underline;
     }
 
@@ -4069,7 +4069,7 @@ body[data-theme-mode="dark"] .lvct-notice,
         text-decoration: none;
 
         &:hover {
-            color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
             text-decoration: underline;
         }
     }
@@ -4965,7 +4965,7 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
 
         &:hover,
         &:focus-visible {
-            color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
         }
     }
 }
@@ -5012,7 +5012,7 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
 .lvct-people__filter--active {
     border-color: var(--lv-brand, #ea580c);
     background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, var(--lvct-bg-surface));
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     font-weight: 600;
     box-shadow: 0 1px 3px color-mix(in srgb, var(--lv-brand, #ea580c) 16%, transparent);
 }
@@ -5152,7 +5152,7 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
 }
 
 .lvct-graph-path-arrow {
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     font-weight: 700;
     font-size: 14px;
     margin: 0 4px;
@@ -5171,7 +5171,7 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
     &:hover {
         background: var(--lvct-bg-hover);
         border-color: var(--lv-brand, #ea580c);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         transform: translateY(-1px);
         box-shadow: var(--lvct-shadow-1);
     }
@@ -5361,12 +5361,12 @@ body[data-theme-mode="dark"] .lvct-graph__fab,
 
         &:hover {
             background: var(--lvct-border-subtle);
-            color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
         }
 
         &.active {
             background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-            color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
             font-weight: 600;
         }
     }
@@ -5495,7 +5495,7 @@ body[data-theme-mode="dark"] .lvct-graph__fab,
     &--active {
         background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, var(--lvct-bg-surface));
         border-color: var(--lv-brand, #ea580c);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
         box-shadow: 0 1px 3px color-mix(in srgb, var(--lv-brand, #ea580c) 15%, transparent);
     }
@@ -5604,7 +5604,7 @@ body[data-theme-mode="dark"] .lvct-graph__fab,
 
     &:hover {
         background: color-mix(in srgb, var(--lv-brand, #ea580c) 10%, transparent);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
 }
 
@@ -5671,7 +5671,7 @@ body[data-theme-mode="dark"] .lvct-graph__fab,
         &--active {
             background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
             border-color: var(--lv-brand);
-            color: var(--lv-brand);
+            color: var(--lvct-accent-text);
             font-weight: 600;
             box-shadow: 0 1px 4px color-mix(in srgb, var(--lv-brand) 20%, transparent);
         }
@@ -5793,7 +5793,7 @@ body[data-theme-mode="dark"] .lvct-graph__fab,
 
     &-fact {
         background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
-        color: var(--lv-brand);
+        color: var(--lvct-accent-text);
         border-color: color-mix(in srgb, var(--lv-brand) 35%, transparent);
     }
 }
@@ -6746,13 +6746,13 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 
     &:hover,
     &:focus-visible {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 }
 
 .lvct-detail__tabs button.lvct-detail__tab--active {
     border-bottom-color: var(--lv-brand, #ea580c);
-    color: var(--lv-brand, #ea580c);
+    color: var(--lvct-accent-text, #4756bc);
     font-weight: var(--lvct-fw-bold);
 }
 
@@ -6794,7 +6794,7 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
         font-weight: 550;
 
         a {
-            color: var(--lvct-accent);
+            color: var(--lvct-accent-text);
 
             &:hover { text-decoration: underline; text-underline-offset: 2px; }
         }
@@ -7015,7 +7015,7 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 .lvct-detail__relation-name {
     border: none;
     background: transparent;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     padding: 3px 8px;
     cursor: pointer;
     font-size: var(--lvct-fs-caption);
@@ -7971,7 +7971,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         box-shadow: var(--lvct-shadow-2);
         transform: translateY(-2px);
 
-        b { color: var(--lvct-accent); }
+        b { color: var(--lvct-accent-text); }
 
         &::before { opacity: 1; }
     }
@@ -8230,7 +8230,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     place-items: center;
     font-size: 13px;
     font-weight: 600;
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
     flex-shrink: 0;
     background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
     border: 1px solid color-mix(in srgb, var(--lv-brand) 22%, transparent);
@@ -8365,13 +8365,13 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     font-size: var(--lvct-fs-micro);
     background: var(--lvct-accent-soft);
     border-color: transparent;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-weight: 500;
 
     &:hover:not(:disabled) {
         background: color-mix(in srgb, var(--lvct-accent) 20%, transparent);
         border-color: transparent;
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &:active:not(:disabled) {
@@ -8397,7 +8397,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     cursor: pointer;
     font: inherit;
     font-size: var(--lvct-fs-micro);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 
     &:hover { text-decoration: underline; }
 
@@ -9575,7 +9575,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
             &:hover:not(:disabled),
             &:focus-visible:not(:disabled) {
                 background: var(--lvct-bg-hover);
-                color: var(--lvct-accent);
+                color: var(--lvct-accent-text);
             }
         }
 
@@ -9667,7 +9667,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
 .lvct-org-manager__member-status--active {
     background: var(--lvct-accent-soft);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-org-manager__member-note {
@@ -10239,7 +10239,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     &__title {
         font-size: 12.5px;
         font-weight: 600;
-        color: var(--lvct-accent, var(--lvct-accent));
+        color: var(--lvct-accent-text);
     }
 }
 
@@ -10292,7 +10292,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         font-size: 12px;
         font-weight: 700;
         background: var(--lvct-accent-soft, rgba(59, 130, 246, 0.12));
-        color: var(--lvct-accent, var(--lvct-accent));
+        color: var(--lvct-accent-text);
         flex-shrink: 0;
     }
 
@@ -10327,7 +10327,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         font-size: 12px;
         font-weight: 600;
         background: var(--lvct-accent-soft, rgba(59, 130, 246, 0.12));
-        color: var(--lvct-accent, var(--lvct-accent));
+        color: var(--lvct-accent-text);
         flex-shrink: 0;
     }
 
@@ -10436,7 +10436,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     &__intro, &__section-head, &__footer, &__logo-row, &__repeat-row { display: flex; gap: var(--lvct-sp-2); align-items: center; }
     &__intro { justify-content: space-between; align-items: flex-start; padding-bottom: var(--lvct-sp-2); border-bottom: 1px solid var(--lvct-border-subtle); }
     &__intro h3 { margin: 2px 0 4px; }
-    &__eyebrow { margin: 0; color: var(--lvct-accent); font-size: var(--lvct-fs-caption); font-weight: 600; }
+    &__eyebrow { margin: 0; color: var(--lvct-accent-text); font-size: var(--lvct-fs-caption); font-weight: 600; }
     &__section { display: flex; flex-direction: column; gap: var(--lvct-sp-2); padding: var(--lvct-sp-3); border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-md); background: var(--lvct-bg-surface); }
     &__section-head { justify-content: space-between; align-items: flex-start; }
     &__section-head h4 { margin: 0 0 2px; }
@@ -10448,11 +10448,11 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     &__preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--lvct-sp-2); }
     &__preset { display: flex; align-items: center; gap: var(--lvct-sp-2); min-height: 58px; padding: var(--lvct-sp-2); text-align: left; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-sm); background: var(--lvct-bg-surface); cursor: pointer; }
     &__preset:hover, &__preset:focus-visible, &__preset--active { border-color: var(--lvct-accent); background: var(--lvct-accent-soft); }
-    &__preset-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--lvct-accent-soft); color: var(--lvct-accent); font-weight: 600; }
+    &__preset-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--lvct-accent-soft); color: var(--lvct-accent-text); font-weight: 600; }
     &__preset span:last-child { display: flex; flex-direction: column; gap: var(--lvct-sp-1); min-width: 0; }
     &__preset small { color: var(--lvct-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     &__logo-row { align-items: flex-start; }
-    &__logo-preview { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; flex: 0 0 72px; overflow: hidden; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-md); background: var(--lvct-accent-soft); color: var(--lvct-accent); font-size: 22px; font-weight: 700; }
+    &__logo-preview { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; flex: 0 0 72px; overflow: hidden; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-md); background: var(--lvct-accent-soft); color: var(--lvct-accent-text); font-size: 22px; font-weight: 700; }
     &__logo-preview img { width: 100%; height: 100%; object-fit: cover; }
     &__logo-actions { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--lvct-sp-2); }
     &__logo-actions .lvct-org-profile-editor__field { flex: 1 1 240px; }
@@ -10753,7 +10753,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     &--active {
         background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, transparent);
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-brand, #ea580c) 20%, transparent);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
     }
 }
@@ -10849,7 +10849,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 .lvct-week-glance__digest-btn {
     font-size: 12px;
     padding: 2px 6px;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     display: inline-flex;
     align-items: center;
     border-radius: var(--lvct-r-sm);
@@ -10901,7 +10901,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
         font-weight: 700;
 
         .lvct-week-glance__day {
-            color: var(--lv-brand, #ea580c);
+            color: var(--lvct-accent-text, #4756bc);
             font-weight: 700;
         }
     }
@@ -11108,7 +11108,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
     &--active {
         background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, transparent);
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
         box-shadow: none;
     }
@@ -12141,7 +12141,7 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
                 border-radius: var(--lvct-r-sm);
 
                 &.lvct-action-chip--overdue { background: var(--lvct-danger-soft); color: var(--lvct-danger); border: 1px solid color-mix(in srgb, var(--lvct-danger) 24%, transparent); }
-                &.lvct-action-chip--today { background: var(--lv-brand-soft); color: var(--lv-brand); border: 1px solid color-mix(in srgb, var(--lv-brand) 24%, transparent); }
+                &.lvct-action-chip--today { background: var(--lv-brand-soft); color: var(--lvct-accent-text); border: 1px solid color-mix(in srgb, var(--lv-brand) 24%, transparent); }
                 &.lvct-action-chip--week { background: var(--lv-accent-cyan-soft); color: var(--lv-accent-cyan); border: 1px solid color-mix(in srgb, var(--lv-accent-cyan) 24%, transparent); }
                 &.lvct-action-chip--stale { background: var(--lv-heat-muted-soft); color: var(--lv-heat-muted); border: 1px solid color-mix(in srgb, var(--lv-heat-muted) 24%, transparent); }
             }
@@ -12448,7 +12448,7 @@ button.lvct-people__privacy-reveal {
 }
 
 button.lvct-people__privacy-reveal:hover {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     text-decoration: underline;
 }
 
@@ -12668,7 +12668,7 @@ button.lvct-people__privacy-reveal:hover {
         padding: 4px 6px;
         border-radius: 4px;
         background: var(--lvct-accent-soft, rgba(66, 133, 244, 0.1));
-        color: var(--lvct-accent, #4285f4);
+        color: var(--lvct-accent-text, #4756bc);
         flex-shrink: 0;
 
         .lvct-dash__memory-years {
@@ -12705,7 +12705,7 @@ button.lvct-people__privacy-reveal:hover {
         cursor: pointer;
 
         &:hover {
-            color: var(--lvct-accent, #4285f4);
+            color: var(--lvct-accent-text, #4756bc);
             text-decoration: underline;
         }
     }
@@ -12735,7 +12735,7 @@ button.lvct-people__privacy-reveal:hover {
     .lvct-dash__memory-icebreak-btn {
         font-size: 12px;
         padding: 2px 8px;
-        color: var(--lvct-accent, #4285f4);
+        color: var(--lvct-accent-text, #4756bc);
     }
 }
 
@@ -12943,7 +12943,7 @@ button.lvct-people__privacy-reveal:hover {
 
         &-chip {
             background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, var(--lvct-bg-surface));
-            color: var(--lv-brand, #ea580c);
+            color: var(--lvct-accent-text, #4756bc);
             font-weight: 500;
             padding: 1px 6px;
             border-radius: var(--lv-r-pill, 9999px);
@@ -13019,7 +13019,7 @@ button.lvct-people__privacy-reveal:hover {
         color: var(--lvct-text-2);
 
         &:hover {
-            color: var(--lv-brand, #ea580c);
+            color: var(--lvct-accent-text, #4756bc);
             text-decoration: underline;
         }
     }
@@ -13037,7 +13037,7 @@ button.lvct-people__privacy-reveal:hover {
     .lvct-detail__tie-add-btn {
         font-size: 12px;
         padding: 2px 6px;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         border-color: color-mix(in srgb, var(--lv-brand, #ea580c) 40%, transparent);
 
         &:hover {
@@ -13047,7 +13047,7 @@ button.lvct-people__privacy-reveal:hover {
 }
 
 .lvct-detail__flashcard-btn {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-detail__flashcards-notice {
@@ -13075,7 +13075,7 @@ button.lvct-people__privacy-reveal:hover {
 
     .lvct-graph-timeline-play-btn {
         padding: 4px 12px;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
         font-size: 12px;
         border-radius: 9999px;
@@ -13125,7 +13125,7 @@ button.lvct-people__privacy-reveal:hover {
 }
 
 .lvct-people__batch-flashcards-btn {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 /* 人情礼尚往来大账本全局中枢 */
@@ -13278,7 +13278,7 @@ button.lvct-people__privacy-reveal:hover {
         padding: 0;
         font-weight: 600;
         font-size: 13px;
-        color: var(--lvct-accent, #4285f4);
+        color: var(--lvct-accent-text, #4756bc);
         cursor: pointer;
 
         &:hover {
@@ -13432,7 +13432,7 @@ button.lvct-people__privacy-reveal:hover {
 
     &__hl-tag {
         font-size: 12px;
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
 }
 
@@ -13777,7 +13777,7 @@ button.lvct-people__privacy-reveal:hover {
     font-size: 12px;
     padding: 2px 8px;
     border-radius: var(--lv-r-pill, 9999px) !important;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-origin-edit-box {
@@ -13946,7 +13946,7 @@ button.lvct-people__privacy-reveal:hover {
 /* 图2：名册标签折叠与按维度分组面板 + 联系人卡片对齐 */
 .lvct-people__filter-toggle {
     font-weight: 600 !important;
-    color: var(--lv-brand, #ea580c) !important;
+    color: var(--lvct-accent-text, #4756bc) !important;
     border-color: color-mix(in srgb, var(--lv-brand, #ea580c) 30%, transparent) !important;
     background: color-mix(in srgb, var(--lv-brand, #ea580c) 8%, var(--lvct-bg-surface)) !important;
 }
@@ -14075,7 +14075,7 @@ button.lvct-people__privacy-reveal:hover {
     font-size: 12px;
     font-weight: 700;
     background: color-mix(in srgb, var(--lv-brand, var(--lvct-accent)) 12%, transparent);
-    color: var(--lv-brand, var(--lvct-accent));
+    color: var(--lvct-accent-text);
     flex-shrink: 0;
 }
 
@@ -14319,7 +14319,7 @@ button.lvct-people__privacy-reveal:hover {
     }
     &--address {
         background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
-        color: var(--lv-brand);
+        color: var(--lvct-accent-text);
     }
     &--custom {
         background: color-mix(in srgb, var(--lvct-text-3) 12%, var(--lvct-bg-surface));
@@ -14333,13 +14333,13 @@ button.lvct-people__privacy-reveal:hover {
     padding: 1px 4px;
     border-radius: 4px;
     background: color-mix(in srgb, var(--lv-brand) 15%, var(--lvct-bg-surface));
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
     border: 1px solid color-mix(in srgb, var(--lv-brand) 30%, transparent);
     line-height: 1.2;
 }
 
 .lvct-channel-val-link {
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
     font-size: 13px;
     font-weight: 500;
     text-decoration: none;
@@ -15999,7 +15999,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
 .lvct-selection-modal__change-btn {
     font-size: 12px;
     padding: 2px 6px;
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-selection-modal__search-wrap {
@@ -16089,7 +16089,7 @@ body.lvct-has-modal .lvct-workbench__sidebar {
     &--active {
         border-color: var(--lv-brand);
         background: color-mix(in srgb, var(--lv-brand) 12%, var(--lvct-bg-surface));
-        color: var(--lv-brand);
+        color: var(--lvct-accent-text);
         font-weight: 650;
     }
 }
@@ -16465,7 +16465,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-graph-explore > summary:hover,
     .lvct-graph-summary__details > summary:hover,
     .lvct-graph-advanced > summary:hover {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
     :is(.lvct-tab-root, .lvct-dialog-root, .lvct-workbench, .lvct-sheet) .anniv-name-btn:hover,
     .lvct-context-quick__type-chip:hover,
@@ -18356,7 +18356,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &--accent {
         background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &--warn {
@@ -18988,7 +18988,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &:focus-visible {
@@ -19000,7 +19000,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-offline-map__privacy-btn.is-active {
     border-color: var(--lvct-accent);
     background: color-mix(in srgb, var(--lvct-accent) 12%, var(--lvct-bg-surface));
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-weight: 600;
 }
 
@@ -19019,7 +19019,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 
 .lvct-offline-map__layer-chip.is-active .lvct-offline-map__layer-count {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__privacy-note,
@@ -19170,7 +19170,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-offline-map__location-role {
     font-weight: 600;
     font-size: 12px;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__location-text {
@@ -19190,7 +19190,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
 .lvct-offline-map__select-link[aria-pressed="true"],
 .lvct-offline-map__multi-link[aria-pressed="true"] {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-weight: 600;
 }
 
@@ -19224,7 +19224,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     padding: 1px 6px;
     border-radius: var(--lv-r-pill, 9999px);
     background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-size: 12px;
     font-weight: 600;
 }
@@ -19431,7 +19431,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &:focus-visible {
@@ -19443,7 +19443,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-offline-map__online-toggle[aria-pressed="true"] {
     border-color: var(--lvct-accent);
     background: color-mix(in srgb, var(--lvct-accent) 12%, var(--lvct-bg-surface));
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-weight: 600;
 }
 
@@ -19497,7 +19497,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 
 .lvct-offline-map__online-state[data-state="loading"] {
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__online-state[data-state="ready"] {
@@ -19518,7 +19518,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     padding: 1px 6px;
     border-radius: var(--lv-r-pill, 9999px);
     background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
     font-size: 12px;
     line-height: 1.4;
 }
@@ -19633,7 +19633,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         align-items: center;
         font-size: 12px;
         font-weight: 600;
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         overflow-wrap: anywhere;
     }
 }
@@ -19761,7 +19761,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-offline-map__online-field-badge.is-saved {
     border-color: color-mix(in srgb, var(--lvct-accent) 35%, var(--lvct-border-subtle));
     background: color-mix(in srgb, var(--lvct-accent) 10%, var(--lvct-bg-surface));
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__online-input-row {
@@ -19796,7 +19796,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &:focus-visible {
@@ -19830,7 +19830,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     min-height: 30px;
     padding: 3px 6px;
     font-size: 12px;
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__online-field-help {
@@ -20099,7 +20099,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &:focus-visible {
@@ -20443,7 +20443,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     padding: 1px 7px;
     border-radius: var(--lv-r-pill, 9999px);
     background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-    color: var(--lvct-accent);
+    color: var(--lvct-accent-text);
 }
 
 .lvct-offline-map__nearby {
@@ -20464,7 +20464,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 }
 
@@ -20522,7 +20522,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 
     &:hover {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 }
 
@@ -20567,13 +20567,13 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     &:hover:not(:disabled) {
         border-color: var(--lvct-accent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
 
     &.is-active {
         border-color: var(--lvct-accent);
         background: color-mix(in srgb, var(--lvct-accent) 12%, transparent);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         font-weight: 600;
     }
 
@@ -21982,7 +21982,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     font-size: 12px; cursor: pointer;
 }
 .lvct-occ-dialog__ghost-btn:hover { background: var(--lvct-bg-hover); color: var(--lvct-text-1); }
-.lvct-occ-dialog__ghost-btn.is-active { background: var(--lv-brand-soft); color: var(--lv-brand); }
+.lvct-occ-dialog__ghost-btn.is-active { background: var(--lv-brand-soft); color: var(--lvct-accent-text); }
 .lvct-occ-dialog__ghost-btn--danger { color: var(--lvct-danger); }
 .lvct-occ-dialog__ghost-btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .lvct-occ-dialog__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 22px; }
@@ -22013,10 +22013,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     font-size: 12px; text-align: left; cursor: pointer;
 }
 .lvct-occ-dialog__reuse:hover { border-color: var(--lv-brand); background: var(--lv-brand-soft); color: var(--lvct-text-2); }
-.lvct-occ-dialog__reuse b { color: var(--lv-brand); font-weight: 650; }
+.lvct-occ-dialog__reuse b { color: var(--lvct-accent-text); font-weight: 650; }
 .lvct-occ-dialog__reuse:disabled { opacity: 0.5; cursor: not-allowed; }
 .lvct-occ-dialog__link-btn {
-    border: 0; background: transparent; color: var(--lv-brand);
+    border: 0; background: transparent; color: var(--lvct-accent-text);
     padding: 4px 2px; border-radius: var(--lv-r-sm, 6px);
     font-size: 12px; font-weight: 600; cursor: pointer;
 }
@@ -22060,8 +22060,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 .lvct-occ-dialog__group-pill b { color: var(--lvct-text-faint); font-size: 12px; font-weight: 600; }
 .lvct-occ-dialog__group-pill:hover { border-color: var(--lvct-border-strong); color: var(--lvct-text-1); }
-.lvct-occ-dialog__group-pill.is-active { border-color: var(--lv-brand); background: var(--lv-brand-soft); color: var(--lv-brand); font-weight: 650; }
-.lvct-occ-dialog__group-pill.is-active b { color: var(--lv-brand); }
+.lvct-occ-dialog__group-pill.is-active { border-color: var(--lv-brand); background: var(--lv-brand-soft); color: var(--lvct-accent-text); font-weight: 650; }
+.lvct-occ-dialog__group-pill.is-active b { color: var(--lvct-accent-text); }
 
 .lvct-occ-dialog__result-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--lvct-text-faint); font-size: 12px; }
 .lvct-occ-dialog__result-meta strong { color: var(--lvct-text-2); font-weight: 600; }
@@ -22071,7 +22071,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     border: 0; border-radius: var(--lv-r-pill, 999px);
     background: transparent; color: var(--lvct-text-3); font-size: 12px; cursor: pointer;
 }
-.lvct-occ-dialog__soft-btn:hover { background: var(--lv-brand-soft); color: var(--lv-brand); }
+.lvct-occ-dialog__soft-btn:hover { background: var(--lv-brand-soft); color: var(--lvct-accent-text); }
 .lvct-occ-dialog__soft-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .lvct-occ-dialog__people-grid {
@@ -22101,7 +22101,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     width: 16px; height: 16px; min-width: 16px;
     margin-top: 1px;
     border: 1.5px solid var(--lvct-border-strong); border-radius: 4px;
-    background: var(--lvct-bg-surface); color: var(--lv-brand);
+    background: var(--lvct-bg-surface); color: var(--lvct-accent-text);
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 12px; font-weight: 800; line-height: 1;
 }
@@ -22158,7 +22158,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 .lvct-occ-dialog__batch-person.is-ambiguous { border-style: dashed; color: var(--lvct-text-3); }
 .lvct-occ-dialog__batch-name { color: var(--lvct-text-1); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lvct-occ-dialog__batch-meta { color: var(--lvct-text-faint); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lvct-occ-dialog__batch-badge { margin-left: auto; color: var(--lv-brand); font-size: 12px; font-weight: 650; flex: 0 0 auto; }
+.lvct-occ-dialog__batch-badge { margin-left: auto; color: var(--lvct-accent-text); font-size: 12px; font-weight: 650; flex: 0 0 auto; }
 .lvct-occ-dialog__batch-badge--warn { color: var(--lvct-danger); }
 .lvct-occ-dialog__batch-empty { margin: 0; color: var(--lvct-text-faint); font-size: 12px; }
 .lvct-occ-dialog__batch-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 7px; border-top: 1px dashed var(--lvct-border-subtle); }
@@ -22208,7 +22208,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     background: transparent; text-align: left; cursor: pointer;
 }
 .lvct-occ-dialog__doc-result:hover { background: var(--lvct-bg-hover); }
-.lvct-occ-dialog__doc-result-icon { color: var(--lv-brand); }
+.lvct-occ-dialog__doc-result-icon { color: var(--lvct-accent-text); }
 .lvct-occ-dialog__doc-result-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .lvct-occ-dialog__doc-result-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lvct-text-1); font-size: 12px; }
 .lvct-occ-dialog__doc-result-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lvct-text-faint); font-size: 12px; }

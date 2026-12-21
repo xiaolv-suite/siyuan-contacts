@@ -167,7 +167,7 @@
     .lvct-org-multi__options { max-height: min(280px, 40vh); max-height: min(280px, 40dvh); overflow: auto; margin: 8px 0; }
     .lvct-org-multi__result-count { margin: 4px 0 0; }
     .lvct-org-multi__selected { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-    .lvct-org-multi__chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 4px 0 12px; border-radius: var(--lv-r-pill, 9999px); background: var(--lv-brand-soft); color: var(--lv-brand); font-weight: 500; }
+    .lvct-org-multi__chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 4px 0 12px; border-radius: var(--lv-r-pill, 9999px); background: var(--lv-brand-soft); color: var(--lvct-accent-text); font-weight: 500; }
     .lvct-org-multi__chip > span { min-width: 0; overflow-wrap: anywhere; }
     .lvct-org-multi__chip button { flex-shrink: 0; width: 32px; height: 32px; padding: 0; }
     .lvct-org-multi__status { margin: 6px 0; }

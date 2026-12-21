@@ -113,7 +113,7 @@
         <div class="lvct-detail__recommended-ties" role="region" aria-label="潜在交集伙伴推荐">
             <div class="lvct-detail__recommended-ties-head">
                 <span class="lvct-detail__recommended-ties-title">
-                    <Sparkles size={13} class="lvct-icon-inline" style="color: var(--lv-brand, #ea580c);" />
+                    <Sparkles size={13} class="lvct-icon-inline" style="color: var(--lvct-accent-text, #4756bc);" />
                     <b>{text("detailRecommendedTiesTitle", "潜在交集伙伴（推荐建立关联）")}</b>
                 </span>
                 <span class="ft__smaller ft__on-surface">{text("detailRecommendedTiesSub", "基于同场活动、共同组织或共同好友推断")}</span>

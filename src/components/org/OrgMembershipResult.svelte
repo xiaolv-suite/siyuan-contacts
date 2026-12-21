@@ -121,7 +121,7 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        color: var(--lvct-accent, #4285f4);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 500;
     }
     .lvct-org-membership-result__pending-list {

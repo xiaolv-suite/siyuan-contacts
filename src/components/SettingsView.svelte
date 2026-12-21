@@ -2194,7 +2194,7 @@ const interactionWriteOptions = [
                                     <div>
                                         <b>{entry.name}</b>
                                         {#if entry.snapshot.group} · {entry.snapshot.group}{/if}
-                                        <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lv-brand);">{text("trashDaysRemaining", "剩余 {n} 天", { n: daysUntilTrashExpiration(entry) })}</span>
+                                        <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text);">{text("trashDaysRemaining", "剩余 {n} 天", { n: daysUntilTrashExpiration(entry) })}</span>
                                     </div>
                                     <div class="ft__smaller ft__on-surface">
                                         {#if entry.snapshot.phone}电话 {entry.snapshot.phone}{/if}

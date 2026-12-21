@@ -1722,7 +1722,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     <button
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small"
-                                        style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-brand-soft); color: var(--lv-brand); display: inline-flex; align-items: center;"
+                                        style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text); display: inline-flex; align-items: center;"
                                         title={f.person ? text("viewPersonDetailTip", "查看 {name} 详情", { name: f.person.name }) : f.item.title || "跟进"}
                                         onclick={() => { if (f.person) onOpenDetail(f.person); }}
                                     ><Pin size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {f.item.title || "保持联系"}{f.person ? `（${f.person.name}）` : ""}</button>
@@ -1737,7 +1737,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
-                                    style="padding: 0 4px; font-size: 12px; color: var(--lvct-accent);"
+                                    style="padding: 0 4px; font-size: 12px; color: var(--lvct-accent-text);"
                                     onclick={() => {
                                         facade.openPersonDoc?.(digestDocInfo!.docId);
                                     }}

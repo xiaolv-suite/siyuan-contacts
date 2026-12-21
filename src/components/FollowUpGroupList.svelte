@@ -186,7 +186,7 @@
     font-weight: 600;
     border-radius: var(--lv-r-pill, 9999px);
     background: color-mix(in srgb, var(--lv-brand) 12%, transparent);
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
     padding: 1px 6px;
 }
 .lvct-fu-group__group ul {
@@ -222,7 +222,7 @@
     forced-color-adjust: none;
 }
 .lvct-fu-group__status--open {
-    color: var(--lv-brand);
+    color: var(--lvct-accent-text);
     border-color: color-mix(in srgb, var(--lv-brand) 30%, transparent);
 }
 .lvct-fu-group__status--done {

@@ -643,7 +643,7 @@
         gap: 10px;
     }
     :global(.lvct-region-dialog__header-icon) {
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         flex-shrink: 0;
     }
     .lvct-region-dialog__header-search {
@@ -728,7 +728,7 @@
     }
     .lvct-region-dialog__city-item--active {
         background: color-mix(in srgb, var(--lv-brand, #ea580c) 12%, var(--lvct-bg-surface));
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
         font-weight: 600;
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-brand, #ea580c) 25%, transparent);
     }
@@ -927,7 +927,7 @@
     .font-size-10 { font-size: 12px; }
     .font-size-11 { font-size: 12px; }
     .font-size-12 { font-size: 12px; }
-    :global(.lvct-text-primary) { color: var(--lvct-accent); }
+    :global(.lvct-text-primary) { color: var(--lvct-accent-text); }
     .lvct-text-muted { color: var(--lvct-text-2); }
     @media (max-width: 640px) {
         .lvct-region-dialog {

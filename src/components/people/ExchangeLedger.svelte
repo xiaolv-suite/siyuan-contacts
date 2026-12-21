@@ -445,7 +445,7 @@
         color: var(--lvct-success, #10b981);
     }
     .lvct-val--payable {
-        color: var(--lvct-accent, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
     .lvct-exchange-row {
         border-radius: var(--lvct-r-card, 12px);
@@ -475,7 +475,7 @@
         forced-color-adjust: none;
     }
     .lvct-exchange-status--open {
-        color: var(--lv-brand, #ea580c);
+        color: var(--lvct-accent-text, #4756bc);
     }
     .lvct-exchange-status--settled {
         color: var(--lvct-success, #10b981);

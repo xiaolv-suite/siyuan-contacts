@@ -1839,7 +1839,7 @@
     .lvct-graph-reading-note { display: flex; flex-wrap: wrap; gap: var(--lvct-sp-2) var(--lvct-sp-4); color: var(--lvct-text-2); font-size: var(--lvct-fs-caption); }
     .lvct-graph-query__picker-field { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
     .lvct-graph-query__picker-label { color: var(--lvct-text-2); font-size: var(--lvct-fs-caption); }
-    .lvct-graph-export-status { margin: 0; color: var(--lvct-accent); font-size: var(--lvct-fs-caption); }
+    .lvct-graph-export-status { margin: 0; color: var(--lvct-accent-text); font-size: var(--lvct-fs-caption); }
     .lvct-graph-toolbar__filter-group {
         display: flex;
         align-items: center;
@@ -1899,7 +1899,7 @@
         background: var(--lvct-accent-soft);
         margin: 0;
         margin-left: auto;
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
         font-size: var(--lvct-fs-caption);
         font-weight: 600;
         font-variant-numeric: tabular-nums;
@@ -1926,7 +1926,7 @@
     .lvct-graph-summary__status--partial,
     .lvct-graph-summary__status--loading {
         background: var(--lvct-accent-soft);
-        color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
     }
     .lvct-graph-summary__status--unknown,
     .lvct-graph-summary__status--center_missing {
@@ -2730,8 +2730,8 @@
                                     onclick={toggleDrawerPrivacy}
                                 >
                                     {#if drawerPrivacyActive && drawerRevealSeconds === 0}
-                                        <EyeOff size={12} style="color: var(--lv-brand, #ea580c);" />
-                                        <span style="color: var(--lv-brand, #ea580c);">遮罩中</span>
+                                        <EyeOff size={12} style="color: var(--lvct-accent-text, #4756bc);" />
+                                        <span style="color: var(--lvct-accent-text, #4756bc);">遮罩中</span>
                                     {:else if drawerPrivacyActive && drawerRevealSeconds > 0}
                                         <Eye size={12} style="color: var(--lvct-success, #16a34a);" />
                                         <span style="color: var(--lvct-success, #16a34a);">{drawerRevealSeconds}s</span>
