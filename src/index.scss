@@ -11670,18 +11670,6 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .lvct-home__card,
-    .lvct-dash__quickstart,
-    .lvct-dash__stat,
-    .lvct-settings__panel,
-    .lvct-orgs-view__card,
-    .lvct-person-card,
-    .lvct-people__control-surface {
-        transition-duration: .01ms !important;
-    }
-}
-
 /* ============================================================================
  * UX-05 · 视觉节奏收口（2026-10-11）
  *
@@ -11882,13 +11870,6 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
     .lvct-person-card__tags {
         padding-top: var(--lvct-sp-2);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .lvct-people__create,
-    .lvct-person-card {
-        transition: none;
     }
 }
 
