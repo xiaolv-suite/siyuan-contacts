@@ -3,6 +3,7 @@ import type { ContactSummary } from "./person";
 import { orgMembershipStatusLabel } from "./org-membership.ts";
 import { getPinyinInitials } from "./pinyin.ts";
 import { formatContactLocation } from "./china-regions.ts";
+import { occupationKindLabel, occupationLevelLabel } from "./occupations.ts";
 
 export function tokenizeSearchQuery(query: string): string[] {
     return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -94,6 +95,15 @@ function collectContactSearchFields(
             pushText(item.company);
             pushText(item.department);
             pushText(item.title);
+        }
+    }
+
+    if (person.occupations?.length) {
+        for (const occ of person.occupations) {
+            pushText(occ.name);
+            pushText(occ.note);
+            pushText(occupationKindLabel(occ.kind, true));
+            pushText(occupationLevelLabel(occ.level, true));
         }
     }
 

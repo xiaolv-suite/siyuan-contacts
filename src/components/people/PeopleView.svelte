@@ -63,7 +63,8 @@
     import { buildVirtualRows, estimateVirtualHeight, virtualRowAtOffset, virtualRowRange } from "../../domain/virtual-list";
     import { createDebouncer } from "../../domain/debounce";
     import { groupPeopleByAlphabet, getPersonNameInitial, ALPHABET_LETTERS } from "../../domain/pinyin.ts";
-    import { extractNormalizedRegion, extractCityFromAddress } from "../../domain/region";
+    import { extractNormalizedRegion, extractCityFromTag } from "../../domain/region";
+    import { collectOccupationUsage } from "../../domain/occupations";
     import { LIFECYCLE_STAGES, type RelationshipStageKey } from "../../domain/lifecycle-stage.ts";
     import BatchLifecycleStageModal from "./BatchLifecycleStageModal.svelte";
     import TidyDrawer from "./TidyDrawer.svelte";
@@ -287,6 +288,7 @@
     });
     let groupFilter: string = $state("");
     let tagFilter: string[] = $state([]);
+    let occupationInput: string = $state("");
     // svelte-ignore state_referenced_locally
     let extraFilter: PeopleFilterState = $state({ ...EMPTY_PEOPLE_FILTER });
     let moreOpen = $state(false);
@@ -834,6 +836,7 @@
     });
     $effect(() => { onGroupsChange?.([...groups]); });
     const tags = $derived([...new Set(people.flatMap((person) => person.tags))].sort((a, b) => a.localeCompare(b, "zh-CN")));
+    const occupationUsage = $derived(collectOccupationUsage(people));
     const TAG_PREVIEW_LIMIT = 10;
     let tagsExpanded = $state(false);
     const previewTags = $derived.by(() => {
@@ -848,7 +851,7 @@
         const interestTags: string[] = [];
         const roleDomainRegex = /总监|经理|合伙人|顾问|律师|博导|教授|校友|室友|至亲|主理|投资|创投|架构|算法|生态|开发|大咖|维护|体验|增长|基础设施|科研|合规/;
         for (const tag of tags) {
-            if (extractCityFromAddress(tag)) {
+            if (extractCityFromTag(tag)) {
                 regionTags.push(tag);
             } else if (roleDomainRegex.test(tag)) {
                 roleDomainTags.push(tag);
@@ -1153,6 +1156,7 @@
         if (searchText.trim()) chips.push({ key: "search", label: `搜索「${searchText.trim()}」` });
         if (groupFilter) chips.push({ key: "group", label: `分组：${groupFilter}` });
         if (tagFilter.length > 0) chips.push({ key: "tags", label: `标签${extraFilter.tagMatch === "any" ? "（任一）" : ""}：${tagFilter.join(" / ")}` });
+        if ((extraFilter.occupation?.length ?? 0) > 0) chips.push({ key: "occupation", label: `职业/技能${extraFilter.occupationMatch === "any" ? "（任一）" : ""}：${(extraFilter.occupation ?? []).join(" / ")}` });
         if (extraFilter.recentFrom || extraFilter.recentTo) chips.push({ key: "recentRange", label: `最近互动 ${extraFilter.recentFrom || "早期"} ~ ${extraFilter.recentTo || "至今"}${recentFiltersPaused ? "（已暂停）" : ""}` });
         if (extraFilter.neverContacted) chips.push({ key: "neverContacted", label: `从未联系${recentFiltersPaused ? "（已暂停）" : ""}` });
         if (extraFilter.profileGap) chips.push({ key: "profileGap", label: `资料：${PROFILE_GAPS.find((gap) => gap.key === extraFilter.profileGap)?.label ?? extraFilter.profileGap}` });
@@ -1199,6 +1203,7 @@
         }
         else if (key === "group") groupFilter = "";
         else if (key === "tags") tagFilter = [];
+        else if (key === "occupation") extraFilter = { ...extraFilter, occupation: [], occupationMatch: "all" };
         else if (key === "recentRange") extraFilter = { ...extraFilter, recentFrom: "", recentTo: "" };
         else if (key === "neverContacted") extraFilter = { ...extraFilter, neverContacted: false };
         else if (key === "profileGap") extraFilter = { ...extraFilter, profileGap: "" };
@@ -1276,6 +1281,7 @@
             ...(extraFilter.educationQuery?.trim() ? { educationQuery: extraFilter.educationQuery.trim() } : {}),
 		            ...(extraFilter.relationshipLabel?.trim() ? { relationshipLabel: extraFilter.relationshipLabel.trim() } : {}),
 		            ...(extraFilter.region?.trim() ? { region: extraFilter.region.trim() } : {}),
+		            ...(extraFilter.occupation?.length ? { occupation: [...extraFilter.occupation], occupationMatch: extraFilter.occupationMatch ?? "all" as const } : {}),
 		            ...(extraFilter.lifecycleStage ? { lifecycleStage: extraFilter.lifecycleStage } : {}),
 		            ...(extraFilter.heatLevel ? { heatLevel: extraFilter.heatLevel } : {}),
 		        };
@@ -1305,7 +1311,7 @@
 		        extraFilter = { ...extraFilter, tagMatch: query.tagMatch, recentFrom: query.recentFrom, recentTo: query.recentTo, neverContacted: query.neverContacted,
 		            profileGap: query.profileGap ?? "",
 		            workQuery: query.workQuery ?? "", educationQuery: query.educationQuery ?? "", relationshipLabel: query.relationshipLabel ?? "",
-		            region: query.region ?? "", lifecycleStage: query.lifecycleStage ?? "", heatLevel: query.heatLevel ?? "" };
+		            region: query.region ?? "", occupation: [...(query.occupation ?? [])], occupationMatch: query.occupationMatch ?? "all", lifecycleStage: query.lifecycleStage ?? "", heatLevel: query.heatLevel ?? "" };
         sortMode = query.sort;
         visibleCount = PAGE_SIZE;
     }
@@ -1652,6 +1658,22 @@
         if (next.length < 2 && extraFilter.tagMatch !== "all") {
             extraFilter = { ...extraFilter, tagMatch: "all" };
         }
+        visibleCount = PAGE_SIZE;
+    }
+
+    function toggleOccupationFilter(name: string) {
+        const current = extraFilter.occupation ?? [];
+        const next = current.includes(name) ? current.filter((item) => item !== name) : [...current, name];
+        extraFilter = { ...extraFilter, occupation: next, ...(next.length < 2 && extraFilter.occupationMatch !== "all" ? { occupationMatch: "all" as const } : {}) };
+        visibleCount = PAGE_SIZE;
+    }
+
+    function addOccupationToken(raw: string) {
+        const token = raw.trim().slice(0, 30);
+        if (!token) return;
+        const current = extraFilter.occupation ?? [];
+        if (!current.includes(token)) extraFilter = { ...extraFilter, occupation: [...current, token] };
+        occupationInput = "";
         visibleCount = PAGE_SIZE;
     }
 
@@ -2274,7 +2296,7 @@
                 <SlidersHorizontal size={16} strokeWidth={1.6} />{text("peopleMoreFilters", "更多筛选")}{isExtraFilterActive(extraFilter) || tagFilter.length > 0 ? " ·" : ""}
             </button>
             {#if moreOpen}
-                {@const advCount = (extraFilter.recentFrom || extraFilter.recentTo ? 1 : 0) + (extraFilter.workQuery?.trim() ? 1 : 0) + (extraFilter.educationQuery?.trim() ? 1 : 0) + (extraFilter.relationshipLabel?.trim() ? 1 : 0) + (extraFilter.lifecycleStage ? 1 : 0) + (extraFilter.profileGap ? 1 : 0) + (extraFilter.heatLevel && !["overdue", "hot", "cooling"].includes(extraFilter.heatLevel) ? 1 : 0)}
+                {@const advCount = ((extraFilter.occupation?.length ?? 0) > 0 ? 1 : 0) + (extraFilter.recentFrom || extraFilter.recentTo ? 1 : 0) + (extraFilter.workQuery?.trim() ? 1 : 0) + (extraFilter.educationQuery?.trim() ? 1 : 0) + (extraFilter.relationshipLabel?.trim() ? 1 : 0) + (extraFilter.lifecycleStage ? 1 : 0) + (extraFilter.profileGap ? 1 : 0) + (extraFilter.heatLevel && !["overdue", "hot", "cooling"].includes(extraFilter.heatLevel) ? 1 : 0)}
                 <div id="lvct-people-moremenu-panel" class="lvct-people__moremenu lvct-people__moremenu--wide" bind:this={moreMenuPanel} role="group" aria-label="筛选条件">
                     <p class="lvct-people__menu-title">筛选条件</p>
                     <div class="lvct-form__item">
@@ -2298,6 +2320,37 @@
                             {/if}
                         {:else}
                             <p class="lvct-people__menu-hint">还没有给联系人打标签，可在人物详情页随时添加</p>
+                        {/if}
+                    </div>
+                    <div class="lvct-form__item">
+                        <div class="lvct-people__moremenu-sec-head">
+                            <span>按职业／技能筛选</span>
+                            {#if (extraFilter.occupation?.length ?? 0) > 0}
+                                <button type="button" class="lvct-people__filter-clear" onclick={() => { extraFilter = { ...extraFilter, occupation: [], occupationMatch: "all" }; visibleCount = PAGE_SIZE; }}>清空 ({(extraFilter.occupation ?? []).length})</button>
+                            {/if}
+                        </div>
+                        {#if occupationUsage.length > 0}
+                            <div class="lvct-people__moremenu-tags" role="group" aria-label="按职业／技能筛选">
+                                {#each occupationUsage.slice(0, 40) as occ (occ.kind + ":" + occ.name)}
+                                    <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={(extraFilter.occupation ?? []).includes(occ.name)} aria-pressed={(extraFilter.occupation ?? []).includes(occ.name)} onclick={() => toggleOccupationFilter(occ.name)}>{occ.name} ({occ.count})</button>
+                                {/each}
+                            </div>
+                        {:else}
+                            <p class="lvct-people__menu-hint">还没有给联系人填写职业／技能专长，可在人物详情页随时添加</p>
+                        {/if}
+                        {#if (extraFilter.occupation ?? []).some((token) => !occupationUsage.some((u) => u.name === token))}
+                            <div class="lvct-people__moremenu-tags" role="group" aria-label="已输入的职业／技能条件">
+                                {#each (extraFilter.occupation ?? []).filter((token) => !occupationUsage.some((u) => u.name === token)) as token (token)}
+                                    <button type="button" class="lvct-people__filter lvct-people__filter--active" aria-pressed="true" title="点击移除" onclick={() => toggleOccupationFilter(token)}>{token} ×</button>
+                                {/each}
+                            </div>
+                        {/if}
+                        <label class="lvct-form__item">筛选职业／技能<input class="b3-text-field" type="text" maxlength="30" placeholder="输入职业或技能后回车添加，如：电工" value={occupationInput} oninput={(event) => (occupationInput = event.currentTarget.value)} onkeydown={(event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); addOccupationToken(occupationInput); } }} /></label>
+                        {#if (extraFilter.occupation?.length ?? 0) >= 2}
+                            <div class="lvct-people__moremenu-match" role="group" aria-label="职业／技能匹配方式">
+                                <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={(extraFilter.occupationMatch ?? "all") === "all"} aria-pressed={(extraFilter.occupationMatch ?? "all") === "all"} onclick={() => { extraFilter = { ...extraFilter, occupationMatch: "all" }; visibleCount = PAGE_SIZE; }}>同时满足全部</button>
+                                <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.occupationMatch === "any"} aria-pressed={extraFilter.occupationMatch === "any"} onclick={() => { extraFilter = { ...extraFilter, occupationMatch: "any" }; visibleCount = PAGE_SIZE; }}>满足任一</button>
+                            </div>
                         {/if}
                     </div>
                     <div class="lvct-form__item">

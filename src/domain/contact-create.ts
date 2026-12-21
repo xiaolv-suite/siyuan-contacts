@@ -2,6 +2,7 @@ import type { OrgAffiliationKind, OrgMembershipStatus } from "./org-membership.t
 import { isOrgAffiliationKind, isValidMembershipPeriod, isValidOrgMembershipNote, isValidOrgStatusLabel } from "./org-membership.ts";
 import type { ContactLocations } from "./china-regions.ts";
 import type { LightweightAffiliation } from "./lightweight-org.ts";
+import { parseOccupationQuickInput } from "./occupations.ts";
 
 export interface ContactOrgAffiliationDraft {
     orgDocId: string;
@@ -28,6 +29,8 @@ export interface ContactExtendedDraft {
     aliases: string;
     relationshipLabels: string;
     note: string;
+    /** 新建时快捷录入的职业／技能专长（顿号/逗号分隔，可写「泥瓦工（主）」）；保存时解析为 IAL 属性 */
+    occupations?: string;
     /** Phase 2B：新建时直录的详细地址，写入同一条 address 渠道（与详情页同源）。 */
     address?: string;
     locations?: ContactLocations;
@@ -49,6 +52,10 @@ export function validateContactExtendedDraft(details: ContactExtendedDraft): str
         const key = JSON.stringify([entry.orgDocId, entry.orgAffiliationKind, entry.orgStatus, entry.orgStatusLabel.trim(), entry.orgJoinedOn, entry.orgLeftOn, entry.orgDepartment.trim(), entry.orgTitle.trim(), entry.orgNote?.trim() ?? ""]);
         if (exact.has(key)) errors.push(`第 ${index + 1} 条组织经历与另一条完全重复`);
         exact.add(key);
+    }
+    if (typeof details.occupations === "string" && details.occupations.trim()) {
+        const parsed = parseOccupationQuickInput(details.occupations);
+        errors.push(...parsed.errors.map((message) => `职业／技能专长：${message}`));
     }
     return errors;
 }

@@ -18,6 +18,7 @@ import { normalizeChannels, type ContactChannel } from "../domain/person-channel
 import { parseContactLocationsAttr, type ContactLocations } from "../domain/china-regions";
 import { LUNAR_BIRTHDAY_ATTR, parseLunarBirthdayAttr } from "../domain/person";
 import { LIGHTWEIGHT_ORGS_ATTR, parseLightweightOrgsAttr, type LightweightAffiliation } from "../domain/lightweight-org";
+import { OCCUPATIONS_ATTR, parseOccupationsAttr, type PersonOccupation } from "../domain/occupations";
 
 let cache: RosterEntry | null = null;
 let cacheKey: string | null = null;
@@ -35,6 +36,7 @@ export interface DocIalProjection {
     locations?: ContactLocations;
     lunarBirthday?: { birthday: string; lunarLeap: boolean };
     lightweightOrgs?: LightweightAffiliation[];
+    occupations?: PersonOccupation[];
 }
 
 function extractLocationsIalValue(ial: string): string | undefined {
@@ -89,12 +91,17 @@ export function parseLocationsAndChannelsFromRows(
                 entry.lightweightOrgs = parsedLw;
             }
         }
+        const occMatch = ial.match(new RegExp(`(?:^|[\\s{:])${OCCUPATIONS_ATTR}="([^"]*)"`));
+        if (occMatch?.[1]) {
+            const parsedOcc = parseOccupationsAttr(occMatch[1]);
+            if (parsedOcc.length > 0) entry.occupations = parsedOcc;
+        }
         targetMap.set(r.id, entry);
     }
 }
 
 function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection | undefined): ContactSummary {
-    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday && !extra.lightweightOrgs)) return person;
+    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday && !extra.lightweightOrgs && !extra.occupations)) return person;
     const lunarOverride = extra.lunarBirthday && (person.isLunar || !person.birthday)
         ? {
             birthday: extra.lunarBirthday.birthday,
@@ -107,6 +114,7 @@ function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection |
         ...(extra.channels ? { channels: extra.channels } : {}),
         ...(extra.locations ? { locations: extra.locations } : {}),
         ...(extra.lightweightOrgs ? { lightweightOrgs: extra.lightweightOrgs } : {}),
+        ...(extra.occupations ? { occupations: extra.occupations } : {}),
         ...lunarOverride,
     };
 }
@@ -123,7 +131,7 @@ export async function enrichContactLocationsAndChannels(
             const batch = docIds.slice(i, i + 500);
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%')`,
+                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%')`,
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);
         }
@@ -141,7 +149,7 @@ export function createContactLocationsAndChannelsProjection(): (people: ContactS
         const map = new Map<string, DocIalProjection>();
         try {
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%') LIMIT 5000`,
+                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%') LIMIT 5000`,
             );
             parseLocationsAndChannelsFromRows(rows, map);
         } catch {

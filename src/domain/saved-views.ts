@@ -23,6 +23,9 @@ export interface SavedViewQuery {
     educationQuery?: string;
     relationshipLabel?: string;
     region?: string;
+    /** 职业／技能专长筛选（名称/备注包含；any=任一命中，all=全部命中） */
+    occupation?: string[];
+    occupationMatch?: TagMatchMode;
     lifecycleStage?: import("./lifecycle-stage.ts").RelationshipStageKey | "";
     heatLevel?: import("./cadence.ts").RelationshipHeatLevel | "cooling" | "overdue" | "";
 }
@@ -93,6 +96,12 @@ function normalizeQuery(raw: unknown): SavedViewQuery | null {
         ...(typeof record.educationQuery === "string" && record.educationQuery.trim() ? { educationQuery: record.educationQuery.trim().slice(0, 200) } : {}),
         ...(typeof record.relationshipLabel === "string" && record.relationshipLabel.trim() ? { relationshipLabel: record.relationshipLabel.trim().slice(0, 80) } : {}),
         ...(typeof record.region === "string" && record.region.trim() ? { region: record.region.trim().slice(0, 50) } : {}),
+        ...(Array.isArray(record.occupation) && record.occupation.some((item) => typeof item === "string" && item.trim())
+            ? {
+                occupation: [...new Set(record.occupation.filter((item): item is string => typeof item === "string").map((item) => item.trim().slice(0, 30)).filter(Boolean))].slice(0, 20),
+                occupationMatch: isTagMatchMode(record.occupationMatch) ? record.occupationMatch : "all" as const,
+            }
+            : {}),
         ...(isLifecycleStageFilter(record.lifecycleStage) ? { lifecycleStage: record.lifecycleStage } : {}),
         ...(isHeatLevelFilter(record.heatLevel) ? { heatLevel: record.heatLevel } : {}),
     };

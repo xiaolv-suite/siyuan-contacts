@@ -6,7 +6,9 @@ export type ContactsLowFreqComponentName =
     | "vcard"
     | "occasion"
     | "region-explorer"
-    | "sync-reminders";
+    | "sync-reminders"
+    | "occupation-editor"
+    | "person-fields";
 
 export interface ContactsLowFreqChunkHostProps {
     name: ContactsLowFreqComponentName;

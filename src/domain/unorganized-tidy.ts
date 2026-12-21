@@ -22,12 +22,6 @@ export interface TidyPlanItem {
     isMissingCity: boolean;
 }
 
-const COMMON_CITIES = [
-    "北京", "上海", "深圳", "广州", "杭州", "南京", "苏州", "成都", "武汉",
-    "西安", "重庆", "天津", "长沙", "合肥", "青岛", "厦门", "无锡", "宁波",
-    "郑州", "大连", "福州", "济南", "香港", "澳门", "台北", "新加坡",
-];
-
 const GROUP_KEYWORD_RULES: readonly { groupPattern: RegExp; defaultGroup: string; keywords: string[] }[] = [
     { groupPattern: /投资|资本|基金|vc|pe/i, defaultGroup: "投资机构", keywords: ["投资", "创投", "资本", "基金", "证券", "资产管理", "vc", "pe", "合伙人"] },
     { groupPattern: /高校|学者|学术|教育|科研/i, defaultGroup: "高校学者", keywords: ["大学", "学院", "研究所", "教授", "讲师", "博导", "硕导", "研究员", "实验室"] },
@@ -76,21 +70,11 @@ export function inferGroupSuggestion(
  * 从组织经历与文本中推断常驻城市
  */
 export function inferCitySuggestion(person: ContactSummary): string {
+    // 仅依据结构化常住地 / 地址的结构化行政区划解析结果；不再从姓名、标签、单位文本里按城市字样猜
     const reg = extractNormalizedRegion(person);
     if (reg.city && reg.city !== "未知" && reg.city !== "未填写") {
         return reg.city;
     }
-
-    const rawWork = (person as any).company || (person.profile ? profileText(person.profile, "work") : "");
-    const workText = rawWork !== "未填写" && rawWork !== "尚未核实" && rawWork !== "组织归属尚未核实" ? rawWork : "";
-    const corpus = `${workText} ${person.name} ${person.tags.join(" ")}`;
-
-    for (const city of COMMON_CITIES) {
-        if (corpus.includes(city)) {
-            return city;
-        }
-    }
-
     return "";
 }
 

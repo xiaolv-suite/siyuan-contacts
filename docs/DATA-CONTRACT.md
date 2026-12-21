@@ -884,3 +884,21 @@ recordInteraction 返回 recorded/applied/skipped/failed/unknown/complete 与按
 - **受控区块待核对本地状态**：`managed-section-review.json`（`schemaVersion: 1`，经 `data/storage.ts` 的 normalize + 写后回读 + Web Lock）只保存 `pending: Record<"${docId}::${attrName}", { key, docId, attrName, sectionLabel, reason, expectedMarkdown, actualMarkdown, detectedAt, version }>` 与 `notified: Record<docId, version>`。`pending` 用于批量复核面板逐条对照原文与最新模板；`notified` 记录每篇文档在当前插件版本是否已提醒，实现「每文档每插件版本只提醒一次」。该状态是本机提醒/复核缓存，不进入迁移包，不替代 `managed-section-hashes.json` 管理指纹，不改写任何用户 Markdown 原文；判定后清除对应 pending 条目。「保留我的原文为基线」只读当前受控区块并记录其规范化哈希；「采用最新模板」沿用 `forceAdoptHash` 受控写回并更新指纹。
 - **记账补写边界**：各受控区块同步在「内容一致提前返回」路径补记当前基线哈希（`saveManagedSectionHash`），仅在内容规范化后等价时写入，不触发任何正文写请求；早期版本已生成的缺哈希受控区块仍按原有 fail-closed 规则保留原文待人工核对。
 - **隐私遮挡**：人物详情的隐私盾点击状态机为：关闭→点击开启遮挡；遮挡→点击显形 5 秒；显形倒计时内点击立即重新掩盖，不再整体关闭遮挡。关闭遮挡仅保留长按并给出 5 秒撤销；该交互只影响当前视图状态，不写联系人数据。
+
+## 20. 住址城市严格解析与自查修正（2026-12-21，topic#154）
+
+- **结构化常住地唯一权威**：`locations.resident`（RegionPicker 标准省市区或高德选点）是「同城」匹配、地区筛选、城市专题、地图落点与导出的依据；自由文本地址（`address` 渠道 / 详细地址）仅作文本与导航，不静默覆盖常住地，也不从“小区名/路名/大厦名/单位名”中出现城市字样推断城市。
+- **保守结构解析**：`parseChinaRegionFromText` / `resolveChinaCity` / `extractCityFromAddress` 只认明确行政区划结构——显式 `XX市`（带边界校验，市后不接「场/民」等构词字）、省全称 + 市全称/本省城市名、省简称开头的合法城市 + 区县结构（如「浙江杭州西湖区」）、开头城市 + 合法区县（如「深圳福田区」「上海浦东新区」）；直辖市/特区短名仅在末尾、接「市」、接已知区县或分隔符时成立。多候选冲突或无法确定时返回未确定（`rawText` 保留、无城市/省/区字段），不按顺序取第一个。删除旧 `KNOWN_CITY_PROVINCE_MAP` 子串城市表，不再从单位/组织名或普通标签猜城市；标签仅在精确城市/省标签或「常驻/现居/所在 + 城市」前缀时作为地区。
+- **高德选点**：`applyAmapTipToLocation` 优先用高德 `adcode` 解析地级市/省，并用 `district` 文本/已加载区县包补区县；`adcode` 不可用且 `district` 无结构时只保留 `rawText` 与坐标，不猜城市。`buildNavigationContactLocation` 无明确城市时只存 `rawText`（+ 坐标）。
+- **误判数据自查与修正**：不自动覆盖。设置页低频分包内「住址城市自查与修正」只读扫描已存 `custom-lv-locations.resident`：`rawText` 重解析结果与已存城市编码/规范名不一致或未确定的列为候选（无 `rawText` 的标准选择器/高德直选不参与）；用户逐条/批量确认三种动作：采用新识别（mismatch 才可用）/ 清空省市区字段仅保留 `rawText` 与坐标 / 用 RegionPicker 重选。写回服务先核对基线（docId、`rawText`、已存城市未变化）再写 `custom-lv-locations`，写后回读规范化值必须一致，否则按 `stale` / `failed` / `unknown` 报告，不自动重试；`city-repair:<docId>` Web Lock 串行化。
+- **预算**：解析重写删除重复城市表对冲体积；自查 UI 仅进入 `contacts-lowfreq` 分包，主入口 `dist/index.js` gzip 不得超过 `bundle-budget.json` ratchet 上限（不改预算 JSON）。
+
+## 21. 职业／技能专长（2026-12-21，topic#154）
+
+- **字段定位**：独立多值个人属性「职业／技能专长」，与单位/机构解耦（单位可空）；不新增 AV 列、不新增插件自管 JSON，不迁移旧标签/别名/机构。事实源为人物文档根属性 `custom-lv-occupations`（URL 编码 JSON，`{schemaVersion:1, items:[...]}`）。
+- **条目结构**：每项 `{name, kind:"job"|"skill", level?, note?}`；`level` 统一 5 枚举：`main`=主、`side`=兼、`know`=会、`skilled`=熟练、`expert`=精通（可空）。约束：最多 20 条；`name` 1–30 字单行去控制字符；`note` ≤120 字单行；同 `kind+name` 去重（去首尾空白、压缩空白、英文忽略大小写），保留顺序；写前严格校验，读入/导入容错归一（非法枚举丢弃、超长截断、去重、上限 20）。
+- **读写**：`loadPersonOccupations` / `savePersonOccupations` 走 per-doc Web Lock `person-occupations:<docId>`；写后 `queryBlockIal` 回读并用归一值精确比对，未收敛报错不谎报成功；无效/相同值零写入；写后 `invalidateRoster()`。`roster.ts` 批量 SQL 增加 `ial LIKE '%custom-lv-occupations%'` 并在 `parseLocationsAndChannelsFromRows` 投影进 `ContactSummary.occupations`（坏属性容错不阻断名册）。新建表单的扩展资料在 `ui-coordinator.ts` 与 `Workbench.svelte` 两处 `onSaveExtended` 都经 `parseOccupationQuickInputWithDictionary` → `savePersonOccupations` 写入并回读校验。
+- **快捷输入**：顿号/逗号/分号/斜杠/换行分隔；支持「泥瓦工（主）」「电工（会）」及 `职业:` / `技能:` / `技能专长:` 类型前缀（CSV 导出格式）；未写前缀时命中词库 `kind` 按词库类型，否则默认职业；最多 20 条，超长/空名/超量报错。
+- **词库**：内置词库外置为 `public/lvct-occupations.json`（`{version:1, items:[{name, kind, category, aliases?}]}`，约 200–400 条，覆盖蓝领/个体/服务业与常见白领职业及技能），由 `occupation-dictionary-loader.ts` 按需懒加载（同 china-regions-loader 候选 URL 校验），不占主包；加载失败仍可自由填写并可重试。联想顺序：本人最近/常用（localStorage `lvct-recent-occupations-v1`）→ 名册已用词（按人数）→ 词库（名称/别名/类别/拼音首字母）；不强制同义词归并。
+- **展示/搜索/筛选/统计/导入导出**：人物详情显示标签 badge 与「编辑职业／技能」入口，编辑器与词库在 `contacts-lowfreq` 分包（不占主包体积）；`contact-search.ts` 收集职业/技能名、类型、级别与备注（中文与拼音首字母）；`PeopleFilterState` / `SavedViewQuery` 增加 `occupation: string[]` 与 `occupationMatch: "all"|"any"`（按名称/备注包含），PeopleView「更多筛选」提供带人数的已用词 chips、回车文本添加、匹配模式、生效 chip 与清除；统计按名册派生计数（`collectOccupationUsage`，不新建存储）；CSV 模板/导出新增「职业/技能」列（`职业:泥瓦工（主）、技能:摄影（熟练）`），`COLUMN_ALIASES` 支持 职业/技能/专长 等表头，导入经 `persistImportedDocExtras` 写入 IAL；vCard v1 不扩展（避免与 `TITLE` 机构职位冲突）。
+- **发布清单**：`lvct-occupations.json` 纳入 `plugin.json publish.resources` 与 `scripts/check-release.mjs` 的 dist 完整性/publish.resources 必查清单（按既有发布契约登记，不放宽预算门禁）。

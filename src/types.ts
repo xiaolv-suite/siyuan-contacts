@@ -81,6 +81,9 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     /** 人物轻量单位与职务：无需新建独立机构文档，存人物文档 IAL 与受控区 */
     loadPersonLightweightOrgs?(personDocId: string): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
     savePersonLightweightOrgs?(personDocId: string, items: readonly import("./domain/lightweight-org").LightweightAffiliation[]): Promise<import("./domain/lightweight-org").LightweightAffiliation[]>;
+    /** 职业／技能专长：独立多值，存人物文档 IAL custom-lv-occupations（不新增 AV 列/自管 JSON） */
+    loadPersonOccupations?(personDocId: string): Promise<import("./domain/occupations").PersonOccupation[]>;
+    savePersonOccupations?(personDocId: string, items: readonly import("./domain/occupations").PersonOccupation[]): Promise<import("./domain/occupations").PersonOccupation[]>;
     upgradeLightweightOrgToFormal?(personDocId: string, lightweightOrgId: string): Promise<import("./services/lightweight-org").UpgradeLightweightOrgResult>;
     syncPersonDocument?(person: ContactSummary, options?: { forceAdoptHash?: boolean }): Promise<void>;
     schedulePersonDocumentSync?(personDocId: string, delayMs?: number): void;

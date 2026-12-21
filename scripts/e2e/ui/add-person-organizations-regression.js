@@ -134,13 +134,13 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
         try {
             button("补充资料（可选）").click(); await select(fixture, [ORGS[0]], until, input, assert);
             const work = cards(fixture, ORGS[0].docId)[0]; set(work, "成员备注", "新建组织前的备注", assert);
-            set(fixture.querySelector("#lvct-contact-extra-body"), "与我的关系称谓", "新建前称谓", assert);
+            set(fixture.querySelector("#lvct-contact-extra-body"), "与我的关系", "新建前称谓", assert);
             const details = work.querySelector("details"); await toggleDetails(details);
             await open(fixture, until); input(search(fixture), created.name); await tick();
             button("新建组织", fixture.querySelector(".lvct-add-person__org-selector")).click();
             await until(() => state.createRequests.length === 1 && !trigger(fixture).disabled, "取消新建后组织入口未恢复");
             assert(state.createRequests[0] === created.name && control(work, "成员备注").value === "新建组织前的备注"
-                && control(fixture, "与我的关系称谓").value === "新建前称谓", "取消组织创建丢搜索词或人物草稿");
+                && control(fixture, "与我的关系").value === "新建前称谓", "取消组织创建丢搜索词或人物草稿");
             state.createHook = async () => { state.candidates.push({ ...created, docId: "20261017000000-addn002" }, created); return created; };
             await open(fixture, until); input(search(fixture), created.name); await tick(); button("新建组织", fixture.querySelector(".lvct-add-person__org-selector")).click();
             await until(() => cards(fixture, created.docId).length === 1, "新建组织未根据回传身份自动加入");

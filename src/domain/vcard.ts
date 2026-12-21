@@ -59,6 +59,8 @@ export interface VCardContact {
     department?: string;
     /** 职位/头衔 */
     title?: string;
+    /** 职业／技能专长（CSV 导入导出文本，按「职业:泥瓦工（主）、技能:摄影（熟练）」格式） */
+    occupationText?: string;
     /** 分组 */
     group?: string;
     /** 常驻城市或地址 */

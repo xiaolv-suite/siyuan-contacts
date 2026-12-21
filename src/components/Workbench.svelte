@@ -24,6 +24,7 @@
     import type { PersonReturnContext } from "../domain/navigation";
     import StatusNotice from "./StatusNotice.svelte";
     import { invalidateRoster } from "../services/roster";
+    import { parseOccupationQuickInputWithDictionary } from "../services/occupations";
     import { clearBlocksMetaCache } from "../api/sql-coalescer";
     import { consumeManagedSectionReviewOpenRequest } from "../data/section-review";
     import type { ContactsSettings } from "../domain/model";
@@ -1100,6 +1101,14 @@
                         if (details.lightweightOrgs && details.lightweightOrgs.length > 0 && facade.savePersonLightweightOrgs) {
                             await facade.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);
                         }
+                        if (details.occupations?.trim()) {
+                            const parsed = await parseOccupationQuickInputWithDictionary(details.occupations);
+                            if (parsed.errors.length) throw new Error(parsed.errors.join("；"));
+                            if (parsed.items.length > 0) {
+                                if (!facade.savePersonOccupations) throw new Error("当前环境暂不支持保存职业／技能专长");
+                                await facade.savePersonOccupations(person.docId, parsed.items);
+                            }
+                        }
                         if (details.note.trim()) {
                             const currentNote = await facade.loadPersonNote(person.docId);
                             if (currentNote !== details.note.trim()) await facade.savePersonNote(person.docId, details.note.trim(), currentNote);
@@ -1245,6 +1254,7 @@
             onLoadCommonOrgs={(docId) => facade.listCommonOrgBackground(docId)}
             onLoadLightweightOrgs={facade.loadPersonLightweightOrgs ? (docId) => facade.loadPersonLightweightOrgs!(docId) : undefined}
             onSaveLightweightOrgs={facade.savePersonLightweightOrgs ? (docId, items) => facade.savePersonLightweightOrgs!(docId, items) : undefined}
+            onSaveOccupations={facade.savePersonOccupations ? (docId, items) => facade.savePersonOccupations!(docId, items) : undefined}
             onUpgradeLightweightOrg={facade.upgradeLightweightOrgToFormal ? (docId, id) => facade.upgradeLightweightOrgToFormal!(docId, id) : undefined}
             onOpenOrgManager={() => void openOrganization()}
             onCreateOrganization={openCreateOrganizationForContact}

@@ -8,6 +8,7 @@ import { isValidDateKey } from "./date-key.ts";
 import type { ContactSummary } from "./person.ts";
 import { profileText } from "./people-profiles.ts";
 import { extractNormalizedRegion } from "./region.ts";
+import { formatOccupationsText } from "./occupations.ts";
 
 /** 解析标准 CSV 格式文本（处理双引号转义、逗号分隔、换行） */
 export function parseCsvRows(text: string): string[][] {
@@ -85,6 +86,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
     org: ["组织", "公司", "单位", "学校", "工作单位", "机构", "organization", "company", "org", "school"],
     department: ["部门", "科室", "院系", "department", "dept"],
     title: ["职位", "职务", "头衔", "职称", "title", "position"],
+    occupation: ["职业/技能专长", "职业／技能专长", "职业/技能", "职业／技能", "职业技能", "职业", "技能专长", "技能", "专长", "occupation", "occupations", "job", "skill", "skills"],
     note: ["备注", "说明", "个人备注", "note", "notes", "remark"],
 };
 
@@ -190,6 +192,7 @@ export function parseCsvContacts(csvText: string): VCardContact[] {
         const org = fieldIndices.org !== undefined ? (row[fieldIndices.org] ?? "").trim() : "";
         const department = fieldIndices.department !== undefined ? (row[fieldIndices.department] ?? "").trim() : "";
         const title = fieldIndices.title !== undefined ? (row[fieldIndices.title] ?? "").trim() : "";
+        const occupationText = fieldIndices.occupation !== undefined ? (row[fieldIndices.occupation] ?? "").trim() : "";
         const note = fieldIndices.note !== undefined ? (row[fieldIndices.note] ?? "").trim() : "";
 
         const birthday = normalizeBirthday(bdayRaw);
@@ -212,6 +215,7 @@ export function parseCsvContacts(csvText: string): VCardContact[] {
             ...(org ? { org } : {}),
             ...(department ? { department } : {}),
             ...(title ? { title } : {}),
+            ...(occupationText ? { occupationText } : {}),
             ...(note ? { note } : {}),
         });
     }
@@ -226,9 +230,9 @@ export function parseCsvContacts(csvText: string): VCardContact[] {
 /** 生成自带 UTF-8 BOM 的标准 CSV 模版，Excel 双击打开绝不乱码 */
 export function generateCsvTemplate(): string {
     const BOM = "\uFEFF";
-    const header = "姓名*,电话,微信号,邮箱,生日(YYYY-MM-DD),是否农历(是/否),分组,标签(空格分隔),组织/公司,部门,职位,备注";
-    const row1 = "张三,13800138000,zhangsan_wx,zhangsan@example.com,1992-05-20,否,同事,投资 业务,金雨茂物,投资部,副总裁,大学同学";
-    const row2 = "李四,13900139000,lisi_wx,lisi@example.com,1995-08-15,是,朋友,老乡,,技术部,资深工程师,";
+    const header = "姓名*,电话,微信号,邮箱,生日(YYYY-MM-DD),是否农历(是/否),分组,标签(空格分隔),职业/技能,组织/公司,部门,职位,备注";
+    const row1 = "张三,13800138000,zhangsan_wx,zhangsan@example.com,1992-05-20,否,同事,投资 业务,职业:投资经理（主）、技能:财务分析（熟练）,金雨茂物,投资部,副总裁,大学同学";
+    const row2 = "李四,13900139000,lisi_wx,lisi@example.com,1995-08-15,是,朋友,老乡,职业:电工（会）,,技术部,资深工程师,";
     return `${BOM}${header}\r\n${row1}\r\n${row2}\r\n`;
 }
 
@@ -249,7 +253,7 @@ export function escapeCsvField(val: unknown): string {
 export function exportContactsToCsv(people: readonly ContactSummary[]): string {
     const BOM = "\uFEFF";
     const header = [
-        "姓名", "电话", "微信", "邮箱", "网站", "生日", "农历", "分组", "标签", "城市", "组织与职位"
+        "姓名", "电话", "微信", "邮箱", "网站", "生日", "农历", "分组", "标签", "职业/技能", "城市", "组织与职位"
     ].map(escapeCsvField).join(",");
 
     const rows: string[] = [header];
@@ -269,6 +273,7 @@ export function exportContactsToCsv(people: readonly ContactSummary[]): string {
             escapeCsvField(p.isLunar ? "是" : "否"),
             escapeCsvField(p.group),
             escapeCsvField(p.tags.join(" ")),
+            escapeCsvField(formatOccupationsText(p.occupations)),
             escapeCsvField(cleanCity),
             escapeCsvField(cleanOrg),
         ].join(",");

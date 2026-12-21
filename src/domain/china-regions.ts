@@ -247,56 +247,266 @@ export function getDistrictsByCityCode(provinceCode: string | undefined, cityCod
     return prov.cities.find((c) => c.code === cityCode.trim())?.districts ?? [];
 }
 
+/** 四大直辖市辖区名（仅用于自由文本结构校验，避免将「北京小区」误判为北京；完整区县包仍按需懒加载）。 */
+const MUNICIPALITY_DISTRICTS: Readonly<Record<string, readonly string[]>> = {
+    北京: ["东城区", "西城区", "朝阳区", "丰台区", "石景山区", "海淀区", "门头沟区", "房山区", "通州区", "顺义区", "昌平区", "大兴区", "怀柔区", "平谷区", "密云区", "延庆区"],
+    天津: ["和平区", "河东区", "河西区", "南开区", "河北区", "红桥区", "东丽区", "西青区", "津南区", "北辰区", "武清区", "宝坻区", "滨海新区", "宁河区", "静海区", "蓟州区"],
+    上海: ["黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区", "闵行区", "宝山区", "嘉定区", "浦东新区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"],
+    重庆: ["万州区", "涪陵区", "渝中区", "大渡口区", "江北区", "沙坪坝区", "九龙坡区", "南岸区", "北碚区", "綦江区", "大足区", "渝北区", "巴南区", "黔江区", "长寿区", "江津区", "合川区", "永川区", "南川区", "璧山区", "铜梁区", "潼南区", "荣昌区", "开州区", "梁平区", "武隆区", "城口县", "丰都县", "垫江县", "忠县", "云阳县", "奉节县", "巫山县", "巫溪县", "石柱土家族自治县", "秀山土家族苗族自治县", "酉阳土家族苗族自治县", "彭水苗族土家族自治县", "两江新区"],
+};
+
+const ADDRESS_LEAD_RE = /^(?:地址|住址|现居住地|现居地?|常住地?|家住|住在|位于)\s*[:：]?\s*/;
+const SEP_AFTER_RE = /^[\s,，、·:：;；\-—/]*/;
+const CITY_SUFFIX_BLOCK_RE = /^[场民]/;
+const ADMIN_DISTRICT_HEAD_RE = /^([\u4e00-\u9fa5]{2,4}?)(区|县|市|旗)/;
+const GENERIC_ADMIN_TAIL_RE = /(?:小区|社区|园区|校区|厂区|街区|片区|城区|郊区|市区|景区|港区|库区|战区|军区|矿区|林区|牧区|灾区|疫区|辖区|地区|特区|开发区|市场|超市|菜场|夜市|集市|城市|都市|闹市)$/;
+
+function isMunicipalityProvince(prov: RegionProvinceNode): boolean {
+    return prov.name.endsWith("市") || prov.name.endsWith("特别行政区");
+}
+
+function impliedCityOfProvince(prov: RegionProvinceNode): ResolvedChinaCity | undefined {
+    const city = prov.cities.find((c) => !/直辖县级行政区划/.test(c.name));
+    return city ? CITY_BY_CODE.get(city.code) : undefined;
+}
+
+/** 精确匹配：编码、城市全称/规范简称（不接受任意位置子串）。 */
+export function resolveExactChinaCity(input: string | undefined): ResolvedChinaCity | null {
+    if (!input) return null;
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    if (CITY_BY_CODE.has(trimmed)) return CITY_BY_CODE.get(trimmed)!;
+    const direct = CITY_BY_ALIAS.get(trimmed);
+    if (direct) return direct;
+    const stripped = normalizeChinaCityName(trimmed);
+    if (stripped && CITY_BY_ALIAS.has(stripped)) {
+        const hit = CITY_BY_ALIAS.get(stripped)!;
+        const provPrefix = /^([\u4e00-\u9fa5]{2,10}?)(?:省|自治区|特别行政区)\s*/.exec(trimmed);
+        if (provPrefix) {
+            const rawName = provPrefix[1];
+            const prov = CHINA_REGIONS.find((p) => p.name.startsWith(rawName) && (p.name.endsWith("省") || p.name.endsWith("自治区") || p.name.endsWith("特别行政区")))
+                ?? CHINA_REGIONS.find((p) => p.shortName === rawName);
+            // 省前缀必须与城市所属省一致，避免“河北省 深圳市”被整段归一成深圳市
+            if (!prov || prov.code !== hit.provinceCode) return null;
+        }
+        return hit;
+    }
+    return null;
+}
+
+/** 精确匹配省全称或简称（仅整段文本）。 */
+export function resolveExactChinaProvince(input: string | undefined): RegionProvinceNode | null {
+    if (!input) return null;
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    return CHINA_REGIONS.find((p) => p.name === trimmed || p.shortName === trimmed) ?? null;
+}
+
+function validAfterBareCity(rest: string): boolean {
+    if (!rest) return true;
+    if (/^[\s,，、·:：;；\-—/]/.test(rest)) return true;
+    if (rest.startsWith("市")) return !CITY_SUFFIX_BLOCK_RE.test(rest.slice(1));
+    const dm = ADMIN_DISTRICT_HEAD_RE.exec(rest);
+    if (dm && !GENERIC_ADMIN_TAIL_RE.test(dm[0])) return true;
+    return false;
+}
+
+function findDistrictForCity(city: ResolvedChinaCity, text: string): { code?: string; name: string } | undefined {
+    const prov = PROVINCE_BY_CODE.get(city.provinceCode);
+    const cityNode = prov?.cities.find((c) => c.code === city.cityCode);
+    let hit: RegionDistrictNode | undefined;
+    let bestScore = -1;
+    for (const d of cityNode?.districts ?? []) {
+        if (d.name.length >= 2 && text.includes(d.name)) {
+            const sc = d.name.length * 10 + 100;
+            if (sc > bestScore) { bestScore = sc; hit = d; }
+        } else {
+            const shortD = d.name.replace(/(?:区|县|市|街道|镇)$/, "");
+            if (shortD.length >= 2 && text.includes(shortD)) {
+                const sc = shortD.length * 8;
+                if (sc > bestScore) { bestScore = sc; hit = d; }
+            }
+        }
+    }
+    if (hit) return { code: hit.code, name: hit.name };
+    const munNames = MUNICIPALITY_DISTRICTS[city.provinceShortName];
+    if (munNames) {
+        // 优先完整区县名，再匹配去后缀短名（如 浦东新区/浦东）
+        const full = munNames.find((n) => text.includes(n));
+        if (full) return { name: full };
+    }
+    return undefined;
+}
+
+function buildCityLocation(city: ResolvedChinaCity, text: string, kind: ContactLocationKind): ContactLocation {
+    const district = findDistrictForCity(city, text);
+    return {
+        kind,
+        provinceCode: city.provinceCode,
+        provinceName: city.provinceName,
+        cityCode: city.cityCode,
+        cityName: city.cityName,
+        ...(district ? { ...(district.code ? { districtCode: district.code } : {}), districtName: district.name } : {}),
+        rawText: text,
+    };
+}
+
+function buildProvinceOnlyLocation(prov: RegionProvinceNode, text: string, kind: ContactLocationKind): ContactLocation {
+    return { kind, provinceCode: prov.code, provinceName: prov.name, rawText: text };
+}
+
+/** 自由文本结构解析：只认带明确行政区划结构的写法；冲突或无结构返回 null（不猜）。 */
+interface StructuredCityAnalysis {
+    city: ResolvedChinaCity | null;
+    conflict: boolean;
+    provinces: RegionProvinceNode[];
+}
+
+function analyzeStructuredCityText(text: string): StructuredCityAnalysis {
+    const cleaned = text.trim();
+    if (!cleaned) return { city: null, conflict: false, provinces: [] };
+    const exactCity = resolveExactChinaCity(cleaned);
+    if (exactCity) return { city: exactCity, conflict: false, provinces: [] };
+    const exactProv = resolveExactChinaProvince(cleaned);
+    if (exactProv) {
+        return {
+            city: isMunicipalityProvince(exactProv) ? impliedCityOfProvince(exactProv) ?? null : null,
+            conflict: false,
+            provinces: [exactProv],
+        };
+    }
+    const lead = ADDRESS_LEAD_RE.exec(cleaned);
+    const start = lead ? lead[0].length : 0;
+    const content = cleaned.slice(start);
+
+    const candidates = new Map<string, ResolvedChinaCity>();
+    const add = (city: ResolvedChinaCity | undefined) => { if (city) candidates.set(city.cityCode, city); };
+
+    // 1) 显式城市全称（如 成都市/北京市/海南藏族自治州），要求带边界：市后不接 场/民；无行政后缀的（香港/澳门）后接区县或分隔符
+    for (const prov of CHINA_REGIONS) {
+        for (const city of prov.cities) {
+            if (/直辖县级行政区划/.test(city.name)) continue;
+            const hasAdminSuffix = /(?:市|自治州|地区|盟)$/.test(city.name);
+            let idx = cleaned.indexOf(city.name);
+            while (idx >= 0) {
+                const after = cleaned.slice(idx + city.name.length);
+                if (hasAdminSuffix
+                    ? !(city.name.endsWith("市") && CITY_SUFFIX_BLOCK_RE.test(after))
+                    : (!after || validAfterBareCity(after))) {
+                    add(CITY_BY_CODE.get(city.code));
+                }
+                idx = cleaned.indexOf(city.name, idx + 1);
+            }
+        }
+    }
+
+    // 2) 显式省全称：直辖市/特区直接指向本市；普通省份若后接本省城市简称或全称也成立
+    const fullProvinceHits: RegionProvinceNode[] = [];
+    for (const prov of CHINA_REGIONS) {
+        let idx = cleaned.indexOf(prov.name);
+        let found = false;
+        while (idx >= 0) {
+            const afterProv = cleaned.slice(idx + prov.name.length);
+            if (prov.name.endsWith("市") && CITY_SUFFIX_BLOCK_RE.test(afterProv)) {
+                idx = cleaned.indexOf(prov.name, idx + 1);
+                continue;
+            }
+            found = true;
+            if (isMunicipalityProvince(prov)) {
+                add(impliedCityOfProvince(prov));
+            } else {
+                const rest = afterProv.replace(SEP_AFTER_RE, "");
+                for (const city of prov.cities) {
+                    if (/直辖县级行政区划/.test(city.name)) continue;
+                    const canonical = normalizeChinaCityName(city.name) || city.name;
+                    if (rest.startsWith(city.name) || rest.startsWith(canonical)) add(CITY_BY_CODE.get(city.code));
+                }
+            }
+            idx = cleaned.indexOf(prov.name, idx + 1);
+        }
+        if (found) fullProvinceHits.push(prov);
+    }
+
+    // 3. 省简称（仅文本开头）：浙江杭州西湖区 / 上海浦东新区 / 吉林长春；省全称开头（如“吉林省长春市”）不在此步处理
+    const startsWithProvinceFull = CHINA_REGIONS.some((p) => content.startsWith(p.name));
+    for (const prov of CHINA_REGIONS) {
+        const afterProvAtStart = content.startsWith(prov.shortName)
+            ? content.slice(prov.shortName.length).replace(SEP_AFTER_RE, "")
+            : "";
+        if (afterProvAtStart && !startsWithProvinceFull) {
+            for (const city of prov.cities) {
+                if (/直辖县级行政区划/.test(city.name)) continue;
+                const canonical = normalizeChinaCityName(city.name) || city.name;
+                if (canonical.length < 2) continue;
+                if (afterProvAtStart.startsWith(canonical)) {
+                    const rest = afterProvAtStart.slice(canonical.length);
+                    if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+                } else if (afterProvAtStart.startsWith(city.name) && city.name !== canonical) {
+                    const rest = afterProvAtStart.slice(city.name.length);
+                    if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+                }
+            }
+        }
+    }
+
+    // 4) 开头短城市名 + 后接合法区县结构：深圳福田区 / 上海浦东新区 / 广州天河区……；拒绝 北京小区 / 广州小区 / 上海花园 / 深圳路 / 南京大厦
+    if (content && !startsWithProvinceFull) {
+        for (const prov of CHINA_REGIONS) {
+            for (const city of prov.cities) {
+                if (/直辖县级行政区划/.test(city.name)) continue;
+                const canonical = normalizeChinaCityName(city.name) || city.name;
+                if (canonical.length < 2 || !content.startsWith(canonical)) continue;
+                const rest = content.slice(canonical.length);
+                if (validAfterBareCity(rest)) add(CITY_BY_CODE.get(city.code));
+            }
+        }
+    }
+
+    if (candidates.size === 1) {
+        const city = [...candidates.values()][0];
+        if (fullProvinceHits.length > 0 && !fullProvinceHits.some((p) => p.code === city.provinceCode)) {
+            return { city: null, conflict: true, provinces: fullProvinceHits }; // 省与城市互相矛盾，视为冲突
+        }
+        return { city, conflict: false, provinces: fullProvinceHits };
+    }
+    if (candidates.size > 1) return { city: null, conflict: true, provinces: fullProvinceHits }; // 多城市冲突，不取第一个
+    return { city: null, conflict: false, provinces: fullProvinceHits };
+}
+
+function resolveStructuredCityFromText(text: string): ResolvedChinaCity | null {
+    return analyzeStructuredCityText(text).city;
+}
+
 /**
- * 将城市编码或任意城市写法（如 "510100"、"成都"、"成都市"、"四川省成都市"）解析为标准城市结构
+ * 将城市编码、规范城市名或带明确行政区划结构的文本解析为标准城市结构。
+ * 自由文本不再做任意位置子串匹配：无法确定/冲突返回 null。
  */
 export function resolveChinaCity(input: string | undefined): ResolvedChinaCity | null {
     if (!input) return null;
     const trimmed = input.trim();
     if (!trimmed) return null;
+    const exact = resolveExactChinaCity(trimmed);
+    if (exact) return exact;
+    return resolveStructuredCityFromText(trimmed);
+}
 
-    if (CITY_BY_CODE.has(trimmed)) {
-        return CITY_BY_CODE.get(trimmed)!;
+/** 由高德 adcode（6 位行政区划码）解析地级市；直辖县级/非法码返回 null。 */
+export function resolveChinaCityByAdcode(adcode: string | undefined): ResolvedChinaCity | null {
+    const code = typeof adcode === "string" ? adcode.trim() : "";
+    if (!/^\d{6}$/.test(code)) return null;
+    const direct = DISTRICT_BY_CODE.get(code);
+    if (direct) {
+        const city = CITY_BY_CODE.get(direct.city.code);
+        if (city && !/直辖县级行政区划/.test(city.cityName)) return city;
     }
-
-    const direct = CITY_BY_ALIAS.get(trimmed);
-    if (direct) return direct;
-
-    const stripped = normalizeChinaCityName(trimmed);
-    if (stripped && CITY_BY_ALIAS.has(stripped)) {
-        return CITY_BY_ALIAS.get(stripped)!;
-    }
-
-    // 自由文本包含匹配：优先匹配完整带"市/州/盟"的名字，再匹配短名（按长度降序避免误匹配）
-    let best: ResolvedChinaCity | null = null;
-    let bestScore = -1;
-    for (const prov of CHINA_REGIONS) {
-        const provMatched = trimmed.includes(prov.name) || trimmed.includes(prov.shortName);
-        for (const city of prov.cities) {
-            if (/直辖县级行政区划/.test(city.name)) continue;
-            const canonical = normalizeChinaCityName(city.name) || city.name;
-            if (trimmed.includes(city.name)) {
-                const score = city.name.length * 10 + (provMatched ? 50 : 0);
-                if (score > bestScore) {
-                    bestScore = score;
-                    best = CITY_BY_CODE.get(city.code)!;
-                }
-            } else if (canonical.length >= 2 && trimmed.includes(canonical)) {
-                // 防止 "吉林省长春市" 把省名 "吉林" 误判成 "吉林市"
-                const isProvincePrefix = canonical === prov.shortName && trimmed.includes(`${prov.shortName}省`);
-                const score = canonical.length * 8 + (provMatched ? 40 : 0) - (isProvincePrefix ? 100 : 0);
-                if (score > bestScore && score > 0) {
-                    bestScore = score;
-                    best = CITY_BY_CODE.get(city.code)!;
-                }
-            }
-        }
-    }
-    return best;
+    const city = CITY_BY_CODE.get(`${code.slice(0, 4)}00`);
+    if (city && !/直辖县级行政区划/.test(city.cityName)) return city;
+    return null;
 }
 
 /**
- * 从自由文本中解析完整的省/市/区三级结构，同时保留原始文本 rawText
+ * 从自由文本中解析省/市/区结构：只在有明确行政区划结构时给出城市/区县；
+ * 否则保留 rawText 并返回未确定（不再任意子串截取城市名）。
  */
 export function parseChinaRegionFromText(
     rawText: string | undefined,
@@ -306,84 +516,78 @@ export function parseChinaRegionFromText(
     const cleaned = rawText.trim();
     if (!cleaned) return null;
 
-    const cityHit = resolveChinaCity(cleaned);
-    if (cityHit) {
-        const prov = PROVINCE_BY_CODE.get(cityHit.provinceCode);
-        const cityNode = prov?.cities.find((c) => c.code === cityHit.cityCode);
-        let districtHit: RegionDistrictNode | undefined;
-        let districtScore = -1;
-        if (cityNode) {
-            for (const d of cityNode.districts) {
-                if (cleaned.includes(d.name)) {
-                    const sc = d.name.length * 10 + 100;
-                    if (sc > districtScore) {
-                        districtScore = sc;
-                        districtHit = d;
-                    }
-                } else {
-                    const shortD = d.name.replace(/(?:区|县|市|街道|镇)$/, "");
-                    if (shortD.length >= 2 && cleaned.includes(shortD)) {
-                        const sc = shortD.length * 8;
-                        if (sc > districtScore) {
-                            districtScore = sc;
-                            districtHit = d;
-                        }
-                    }
-                }
-            }
+    const exactCity = resolveExactChinaCity(cleaned);
+    if (exactCity) return buildCityLocation(exactCity, cleaned, kind);
+    const exactProv = resolveExactChinaProvince(cleaned);
+    if (exactProv) {
+        if (isMunicipalityProvince(exactProv)) {
+            const city = impliedCityOfProvince(exactProv);
+            if (city) return buildCityLocation(city, cleaned, kind);
         }
-        return {
-            kind,
-            provinceCode: cityHit.provinceCode,
-            provinceName: cityHit.provinceName,
-            cityCode: cityHit.cityCode,
-            cityName: cityHit.cityName,
-            ...(districtHit ? { districtCode: districtHit.code, districtName: districtHit.name } : {}),
-            rawText: cleaned,
-        };
+        return buildProvinceOnlyLocation(exactProv, cleaned, kind);
     }
 
-    // 仅带区县完整名称（如 "苍溪县" / "四川省苍溪县" / "湖北省仙桃市"）时反推市与省
-    let fallbackHit: { province: RegionProvinceNode; city: RegionCityNode; district: RegionDistrictNode } | null = null;
-    let fallbackScore = -1;
+    const analysis = analyzeStructuredCityText(cleaned);
+    if (analysis.city) return buildCityLocation(analysis.city, cleaned, kind);
+    if (analysis.conflict || analysis.provinces.length > 1) return { kind, rawText: cleaned };
+
+    // 仅带区县完整名称（需已加载区县包）且不能有歧义：如 "苍溪县" / "四川省苍溪县"
+    const lead = ADDRESS_LEAD_RE.exec(cleaned);
+    const content = lead ? cleaned.slice(lead[0].length) : cleaned;
+    const fullProv = analysis.provinces[0];
+    const districtHits = new Map<string, { province: RegionProvinceNode; city: RegionCityNode; district: RegionDistrictNode }>();
+    let bestLen = 0;
     for (const prov of CHINA_REGIONS) {
-        const provMatched = cleaned.includes(prov.name) || cleaned.includes(prov.shortName);
+        if (fullProv && prov.code !== fullProv.code) continue;
         for (const city of prov.cities) {
             for (const d of city.districts) {
-                if (d.name.length >= 2 && cleaned.includes(d.name)) {
-                    const sc = d.name.length * 10 + (provMatched ? 50 : 0);
-                    if (sc > fallbackScore) {
-                        fallbackScore = sc;
-                        fallbackHit = { province: prov, city, district: d };
-                    }
+                if (d.name.length < 2) continue;
+                const pos = content.indexOf(d.name);
+                if (pos < 0) continue;
+                // 区县名需在文本开头/分隔符/行政区划词之后出现，避免把“小区/市场”等词尾当区县
+                const prev = pos === 0 ? "" : content[pos - 1];
+                if (!(pos === 0 || /[\s,，、·:：;；\-—/省市区县旗]/.test(prev))) continue;
+                if (d.name.length > bestLen) {
+                    districtHits.clear();
+                    bestLen = d.name.length;
+                }
+                if (d.name.length === bestLen) {
+                    districtHits.set(`${city.code}:${d.code}`, { province: prov, city, district: d });
                 }
             }
         }
     }
-    if (fallbackHit) {
-        return {
-            kind,
-            provinceCode: fallbackHit.province.code,
-            provinceName: fallbackHit.province.name,
-            cityCode: fallbackHit.city.code,
-            cityName: fallbackHit.city.name,
-            districtCode: fallbackHit.district.code,
-            districtName: fallbackHit.district.name,
-            rawText: cleaned,
-        };
-    }
-
-    // 仅匹配到省份
-    for (const prov of CHINA_REGIONS) {
-        if (cleaned.includes(prov.name) || cleaned.includes(prov.shortName)) {
+    if (districtHits.size === 1) {
+        const hit = [...districtHits.values()][0];
+        const resolvedCity = CITY_BY_CODE.get(hit.city.code);
+        if (resolvedCity && !/直辖县级行政区划/.test(resolvedCity.cityName)) {
             return {
                 kind,
-                provinceCode: prov.code,
-                provinceName: prov.name,
+                provinceCode: hit.province.code,
+                provinceName: hit.province.name,
+                cityCode: hit.city.code,
+                cityName: hit.city.name,
+                districtCode: hit.district.code,
+                districtName: hit.district.name,
+                rawText: cleaned,
+            };
+        }
+        if (isMunicipalityProvince(hit.province) || /省直辖县级行政区划/.test(hit.city.name)) {
+            return {
+                kind,
+                provinceCode: hit.province.code,
+                provinceName: hit.province.name,
+                cityCode: hit.city.code,
+                cityName: hit.city.name,
+                districtCode: hit.district.code,
+                districtName: hit.district.name,
                 rawText: cleaned,
             };
         }
     }
+
+    // 仅匹配到省全称（不认简称子串，避免“北京小区”被判成北京）
+    if (fullProv) return buildProvinceOnlyLocation(fullProv, cleaned, kind);
 
     return {
         kind,

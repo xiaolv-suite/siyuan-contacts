@@ -16,6 +16,7 @@ import { extractRecognizeTextFromDoc } from "../services/recognize-document";
 import { contactMenuLabels } from "./menu-labels";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { invalidateRoster } from "../services/roster";
+import { parseOccupationQuickInputWithDictionary } from "../services/occupations";
 import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
 import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
@@ -671,6 +672,14 @@ export const uiCoordinatorMethods = {
                     }
                     if (details.lightweightOrgs?.length && this.savePersonLightweightOrgs) {
                         await this.savePersonLightweightOrgs(person.docId, details.lightweightOrgs);
+                    }
+                    if (details.occupations?.trim()) {
+                        const parsed = await parseOccupationQuickInputWithDictionary(details.occupations);
+                        if (parsed.errors.length) throw new Error(parsed.errors.join("；"));
+                        if (parsed.items.length > 0) {
+                            if (!this.savePersonOccupations) throw new Error("当前环境暂不支持保存职业／技能专长");
+                            await this.savePersonOccupations(person.docId, parsed.items);
+                        }
                     }
                     if (details.note?.trim()) {
                         const currentNote = await this.loadPersonNote(person.docId);

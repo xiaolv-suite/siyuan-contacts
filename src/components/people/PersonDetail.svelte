@@ -85,6 +85,12 @@
         newLightweightAffiliationId,
         type LightweightAffiliation,
     } from "../../domain/lightweight-org.ts";
+    import {
+        collectOccupationUsage,
+        occupationKindLabel,
+        occupationLevelLabel,
+        type PersonOccupation,
+    } from "../../domain/occupations.ts";
     import { orderRecordGroups, type RecordGroupKey, type RecordGroupMeta } from "../../domain/detail-sections.ts";
     import PersonNoteCard from "./PersonNoteCard.svelte";
     import OrgComboBox from "../org/OrgComboBox.svelte";
@@ -159,7 +165,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import PersonItinerary from "./PersonItinerary.svelte";
     import type { PersonItineraryItem } from "../../domain/itineraries.ts";
     import RelationshipLabels from "./RelationshipLabels.svelte";
-    import PersonFieldsEditor from "./PersonFieldsEditor.svelte";
     import type { PersonFieldsSnapshot, PersonFieldsState } from "../../domain/person-fields";
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
     import { buildBriefingMarkdown, buildBriefingFilename } from "../../domain/briefing-export";
@@ -220,6 +225,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onLoadCommonOrgs,
         onLoadLightweightOrgs,
         onSaveLightweightOrgs,
+        onSaveOccupations,
         onUpgradeLightweightOrg,
         onRecord,
         onDeleteInteraction,
@@ -376,6 +382,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onLoadCommonOrgs?: (docId: string) => Promise<import("../../domain/org-membership").CommonOrgBackground[]>;
         onLoadLightweightOrgs?: (personDocId: string) => Promise<LightweightAffiliation[]>;
         onSaveLightweightOrgs?: (personDocId: string, items: readonly LightweightAffiliation[]) => Promise<LightweightAffiliation[]>;
+        onSaveOccupations?: (personDocId: string, items: readonly PersonOccupation[]) => Promise<PersonOccupation[]>;
         onUpgradeLightweightOrg?: (personDocId: string, lightweightOrgId: string) => Promise<import("../../services/lightweight-org").UpgradeLightweightOrgResult>;
         onOpenPersonDoc: (docId: string) => void;
         onOpenGraphPerson?: (docId: string) => void;
@@ -3955,6 +3962,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     loadCommonOrgs();
 
+    /* ---- 职业／技能专长（独立多值，存人物文档 IAL custom-lv-occupations；编辑器在低频分包） ---- */
+    let occupationsState = $state<PersonOccupation[]>(untrack(() => (person.occupations ?? []).map((item) => ({ ...item }))));
+    let occupationEditorOpen = $state(false);
+    const occupationRosterUsage = $derived(collectOccupationUsage([current as unknown as { occupations?: readonly PersonOccupation[] }, ...(others as unknown as { occupations?: readonly PersonOccupation[] }[])]));
+    async function handleSaveOccupations(items: readonly PersonOccupation[]): Promise<PersonOccupation[]> {
+        if (!onSaveOccupations) throw new Error("当前环境暂不支持保存职业／技能专长");
+        const saved = await onSaveOccupations(current.docId, items);
+        if (detailAlive) {
+            occupationsState = saved.map((item) => ({ ...item }));
+            current = { ...current, occupations: saved };
+            onChanged();
+        }
+        return saved;
+    }
+
     /* ---- Wave 2：轻量单位与职务（无需先建独立机构文档） ---- */
     let lightweightOrgs = $state<LightweightAffiliation[]>(untrack(() => person.lightweightOrgs ? [...person.lightweightOrgs] : []));
     let lightweightOrgsLoading = $state(false);
@@ -4856,7 +4878,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     );
     const originHasContent = $derived(Boolean(currentOrigin?.metAt?.trim() || currentOrigin?.introducedByDocId || currentOrigin?.preferences?.trim()));
     const identityGroupCount = $derived(
-        locationsCount + orgMemberships.length + lightweightOrgs.length + relatedPeople.length + aliasesCountState + relLabelsCountState + kinships.length + commonOrgs.length,
+        locationsCount + orgMemberships.length + lightweightOrgs.length + relatedPeople.length + aliasesCountState + relLabelsCountState + kinships.length + commonOrgs.length + occupationsState.length,
     );
     const identityHasContent = $derived(
         identityGroupCount > 0 || locationsReadFailed || Boolean(orgReadError) || Boolean(othersError) || Boolean(lightweightOrgsError) || aliasesReadFailed || relLabelsReadFailed,
@@ -7012,11 +7034,28 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </div>
             {/if}
 
+            {#if occupationsState.length > 0}
+                <div class="lvct-detail__occupations" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px;">
+                    <span class="ft__smaller ft__on-surface">职业／技能专长：</span>
+                    {#each occupationsState as occ (occ.kind + ":" + occ.name)}
+                        <span class="lvct-chip lvct-chip--tag" title={`${occupationKindLabel(occ.kind, true)}${occ.level ? ` · ${occupationLevelLabel(occ.level, true)}` : ""}${occ.note ? ` · ${occ.note}` : ""}`}>
+                            {occ.name}{#if occ.level}<small>（{occupationLevelLabel(occ.level, true)}）</small>{/if}
+                        </span>
+                    {/each}
+                    {#if onSaveOccupations}
+                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (occupationEditorOpen = true)}>编辑职业／技能</button>
+                    {/if}
+                </div>
+            {/if}
+
             <!-- 身份与归属 · 空态按需启用胶囊 -->
             <div class="lvct-detail__enable-bar" role="group" aria-label="补充身份维度">
                 <span class="ft__smaller ft__on-surface">补充身份维度：</span>
                 {#if !isModuleActive("orgs", orgMemberships.length + lightweightOrgs.length) && (orgSectionSupported || Boolean(onLoadLightweightOrgs))}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("orgs"); addUnitOpen = true; }}>+ 单位与组织</button>
+                {/if}
+                {#if occupationsState.length === 0 && onSaveOccupations}
+                    <button type="button" class="b3-chip" onclick={() => (occupationEditorOpen = true)}>+ 职业／技能专长</button>
                 {/if}
                 {#if !isModuleActive("locations", locationsCount) && !locationEditing}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("locations"); startEditLocations(); }}>+ 常住地与籍贯</button>
@@ -7613,13 +7652,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
 
             {#if onLoadPersonFields && onSavePersonFields && (isModuleActive("personFields", personFieldsCountState) || personFieldsReadFailed)}
-                <PersonFieldsEditor
-                    personDocId={current.docId}
-                    {revision}
-                    onLoad={onLoadPersonFields}
-                    onSave={onSavePersonFields}
-                    onOpenDocument={() => void handleOpenPersonDoc(current.docId)}
-                    onCountChange={(n) => { personFieldsCountState = n; }}
+                <LazyContactsLowFreq
+                    name="person-fields"
+                    loadingTitle="正在加载补充资料…"
+                    loadingDescription="首次打开时按需加载补充资料编辑器，之后复用已缓存的分包。"
+                    props={{
+                        personDocId: current.docId,
+                        revision,
+                        onLoad: onLoadPersonFields,
+                        onSave: onSavePersonFields,
+                        onOpenDocument: () => void handleOpenPersonDoc(current.docId),
+                        onCountChange: (n: number) => { personFieldsCountState = n; },
+                    }}
                 />
             {/if}
 
@@ -7663,7 +7707,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </b>
                     <span class="ft__smaller ft__on-surface">
                         {#if grp.key === "identity"}
-                            {[unitCount > 0 ? `${unitCount} 个单位` : "", relatedPeople.length > 0 ? `${relatedPeople.length} 位关联人` : ""].filter(Boolean).join(" · ") || "按需补充"}
+                            {[unitCount > 0 ? `${unitCount} 个单位` : "", occupationsState.length > 0 ? `${occupationsState.length} 项职业/技能` : "", relatedPeople.length > 0 ? `${relatedPeople.length} 位关联人` : ""].filter(Boolean).join(" · ") || "按需补充"}
                         {:else if grp.key === "memory"}
                             {unifiedMemoryItems.length > 0 ? `${unifiedMemoryItems.length} 条要点` : "按需记录"}
                         {:else if grp.key === "social"}
@@ -7779,6 +7823,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </button>
             </div>
         </div>
+    </LvctDialog>
+{/if}
+
+{#if occupationEditorOpen}
+    <LvctDialog title={`职业／技能专长 · ${current.name}`} onClose={() => (occupationEditorOpen = false)}>
+        <LazyContactsLowFreq
+            name="occupation-editor"
+            loadingTitle="正在加载职业／技能编辑器…"
+            props={{
+                initialItems: occupationsState,
+                rosterSuggestions: occupationRosterUsage,
+                i18n,
+                onSave: (items: PersonOccupation[]) => handleSaveOccupations(items),
+                onClose: () => (occupationEditorOpen = false),
+            }}
+        />
     </LvctDialog>
 {/if}
 

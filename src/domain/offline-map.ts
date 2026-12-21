@@ -307,7 +307,7 @@ export function resolveCityGeo(
     if (dataset.extraCities) {
         const normalized = normalizeChinaCityName(trimmed) || trimmed;
         for (const [name, info] of Object.entries(dataset.extraCities)) {
-            if (trimmed === name || normalized === name || trimmed.includes(name)) {
+            if (trimmed === name || normalized === name || trimmed.includes(`${name}市`) || trimmed.includes(`${name}区`) || trimmed.includes(`${name}县`) || trimmed.includes(`${name}镇`)) {
                 return {
                     city: name,
                     province: info[2],

@@ -9,6 +9,7 @@ import { matchesContactProfileFilters } from "./people-profiles.ts";
 import { isValidDateKey } from "./followups.ts";
 import { filterPeopleByRegion, filterPeopleByHometownRegion } from "./region.ts";
 
+import { matchesOccupationFilter } from "./occupations.ts";
 import type { RelationshipStageKey } from "./lifecycle-stage.ts";
 import type { RelationshipHeatLevel, PersonCadence } from "./cadence.ts";
 import { computeRelationshipHealth } from "./cadence.ts";
@@ -38,6 +39,9 @@ export interface PeopleFilterState {
     workQuery?: string;
     educationQuery?: string;
     relationshipLabel?: string;
+    /** 职业／技能专长筛选（名称/备注包含；any=任一命中，all=全部命中） */
+    occupation?: string[];
+    occupationMatch?: TagMatchMode;
     region?: string;
     /** 地域筛选口径：resident=常住/默认，hometown=仅籍贯与老家 */
     regionMode?: "resident" | "hometown";
@@ -53,12 +57,14 @@ export const EMPTY_PEOPLE_FILTER: PeopleFilterState = {
     recentTo: "",
     neverContacted: false,
     profileGap: "",
+    occupation: [],
+    occupationMatch: "all",
     region: "",
     lifecycleStage: "",
     heatLevel: "",
 };
 
-export type ExtraFilterChipKey = "tagMatch" | "recentRange" | "neverContacted" | "profileGap" | "region";
+export type ExtraFilterChipKey = "tagMatch" | "occupation" | "recentRange" | "neverContacted" | "profileGap" | "region";
 
 export interface ExtraFilterChip {
     key: ExtraFilterChipKey;
@@ -93,14 +99,15 @@ export function hasProfileGap(person: ContactSummary, gap: ProfileGap): boolean 
 /** 附加筛选（标签模式之外的部分）是否生效 */
 export function isExtraFilterActive(filter: PeopleFilterState): boolean {
     return filter.tagMatch !== "all" || !!filter.recentFrom || !!filter.recentTo || filter.neverContacted || !!filter.profileGap
-        || !!filter.workQuery || !!filter.educationQuery || !!filter.relationshipLabel || !!filter.region || !!filter.lifecycleStage
-        || !!filter.heatLevel;
+        || !!filter.workQuery || !!filter.educationQuery || !!filter.relationshipLabel || (filter.occupation?.length ?? 0) > 0
+        || !!filter.region || !!filter.lifecycleStage || !!filter.heatLevel;
 }
 
 /** 当前生效的附加条件（固定顺序），供生效条件行渲染与单项清除 */
 export function extraFilterChips(filter: PeopleFilterState): ExtraFilterChip[] {
     const chips: ExtraFilterChip[] = [];
     if (filter.tagMatch !== "all") chips.push({ key: "tagMatch" });
+    if ((filter.occupation?.length ?? 0) > 0) chips.push({ key: "occupation" });
     if (filter.recentFrom || filter.recentTo) chips.push({ key: "recentRange" });
     if (filter.neverContacted) chips.push({ key: "neverContacted" });
     if (filter.profileGap) chips.push({ key: "profileGap" });
@@ -127,6 +134,7 @@ export function applyPeopleFilters(
         : people;
     return regionFiltered.filter((person) => {
         if (!matchesContactProfileFilters(person, filter)) return false;
+        if (!matchesOccupationFilter(person, filter.occupation, filter.occupationMatch ?? "all")) return false;
         if (filter.profileGap && !hasProfileGap(person, filter.profileGap)) return false;
         if (filter.lifecycleStage) {
             const stage = lifecycleStages?.[person.docId] || "acquaintance";

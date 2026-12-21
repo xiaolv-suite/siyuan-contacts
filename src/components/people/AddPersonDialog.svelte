@@ -114,6 +114,7 @@
     const orgSelectorCandidates = $derived([...orgCandidates, ...selectedOrgDocIds.filter((docId) => !orgCandidates.some((org) => org.docId === docId)).map((docId) => ({ docId, name: `${docId}（待核实）` }))]);
     let aliases = $state("");
     let relationshipLabels = $state("");
+    let occupationsText = $state("");
     let note = $state("");
     let residentLocation = $state<ContactLocation | undefined>(undefined);
     let hometownLocation = $state<ContactLocation | undefined>(undefined);
@@ -323,7 +324,7 @@
                 : undefined;
             const extendedDetails: ContactExtendedDraft = { orgMemberships: mergedMemberships,
                 orgDocId: firstOrg.orgDocId, orgDepartment: firstOrg.orgDepartment, orgTitle: firstOrg.orgTitle,
-                orgJoinedOn: firstOrg.orgJoinedOn, orgAffiliationKind: firstOrg.orgAffiliationKind, aliases, relationshipLabels, note,
+                orgJoinedOn: firstOrg.orgJoinedOn, orgAffiliationKind: firstOrg.orgAffiliationKind, aliases, relationshipLabels, occupations: occupationsText, note,
                 ...(detailedAddress.trim() ? { address: detailedAddress.trim() } : {}),
                 ...(locations ? { locations } : {}),
                 ...(lightweightOrgs ? { lightweightOrgs } : {}) };
@@ -471,8 +472,9 @@
         if (draft.isLunar) changes.push(text("guardFieldChange", "{field}：{from} → {to}", { field: text("formLunar", "农历生日"), from: empty, to: "✓" }));
         if (tagsText.trim().length > 0) changes.push(text("guardTagsChange", "标签：{from} → {to}", { from: empty, to: tagsText }));
         if (orgAffiliations.some((entry) => entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) changes.push("组织归属补充资料已填写");
-        if (relationshipLabels.trim()) changes.push("与我的关系称谓已填写");
+        if (relationshipLabels.trim()) changes.push("与我的关系已填写");
         if (aliases.trim()) changes.push("别名/称呼已填写");
+        if (occupationsText.trim()) changes.push("职业／技能专长已填写");
         if (residentLocation || hometownLocation || detailedAddress.trim()) changes.push("常住地/籍贯/详细地址已填写");
         if (quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim()) changes.push("单位与职务已填写");
         if (note.trim()) changes.push("人物备注已填写");
@@ -481,7 +483,7 @@
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
-        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || note.trim() || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
+        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || occupationsText.trim() || note.trim() || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: async () => {
             const person = await persist();
@@ -581,15 +583,18 @@
             <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} disabled={baseFieldsLocked} onValueChange={(value) => (draft.birthday = value)} onModeChange={(isLunar) => (draft.isLunar = isLunar)} onLeapChange={(lunarLeap) => (draft.lunarLeap = lunarLeap)} />
         </div>
         <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={baseFieldsLocked} />
-        <label class="lvct-form__item">
-            <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
-            <input class="b3-text-field fn__block" type="text" bind:value={tagsText} placeholder={text("formTagsPlaceholder", "球友 重点")} />
-        </label>
     </div>
+    </fieldset>
     {#if extendedSupported}
-        <div class="lvct-add-person__quick-org">
+        <div class="lvct-add-person__quick-org lvct-add-person__group" role="group" aria-label={text("formWorkGroup", "TA 是做什么的")}>
+            <b class="lvct-add-person__group-title">{text("formWorkGroup", "TA 是做什么的")}</b>
             <label class="lvct-form__item">
-                <span>单位 / 机构（选填，选已有机构或直接输入）</span>
+                <span>{text("formOccupations", "职业／技能专长（选填，与单位解耦）")}</span>
+                <input class="b3-text-field fn__block" type="text" maxlength="600" bind:value={occupationsText} disabled={running} placeholder={text("formOccupationsPlaceholder", "如：泥瓦工（主）、电工（会）；多条用顿号或逗号分隔")} />
+                <small class="lvct-form__hint">{text("formOccupationsHint", "没单位也能单独填；可标 主/兼/会/熟练/精通，创建后可在详情调整职业/技能类型与备注。")}</small>
+            </label>
+            <label class="lvct-form__item">
+                <span>{text("formUnit", "单位 / 机构（选填，选已有机构或直接输入）")}</span>
                 <OrgComboBox
                     formalOrgs={orgCandidates}
                     people={regionUsagePeople as any}
@@ -614,7 +619,11 @@
             {/if}
         </div>
     {/if}
-    </fieldset>
+    <label class="lvct-form__item">
+        <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
+        <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={baseFieldsLocked} placeholder={text("formTagsPlaceholder", "球友 重点")} />
+        <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏「职业／技能专长」。")}</small>
+    </label>
     {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
 
     {#if extendedSupported}
@@ -624,9 +633,10 @@
             </button>
             {#if extraOpen}
                 <div id="lvct-contact-extra-body" class="lvct-form__optional-body">
-                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">姓名是必填项，组织、称谓和备注可在创建后随时在联系人详情中修改。</p>
+                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">以下更多资料均可留空，创建后可在联系人详情随时修改。</p>
+                    <div class="lvct-add-person__group" role="group" aria-label={text("formOrgGroup", "单位与组织经历")}>
                     {#if onLoadOrgCandidates}
-                        <b>组织经历（可选，可选择多个组织）</b>
+                        <b>{text("formOrgHistory", "组织经历（可选，可选择多个组织）")}</b>
                         <div class="lvct-add-person__org-selector" bind:this={organizationSelector}>
                             <OrgMultiSelect items={orgSelectorCandidates} value={selectedOrgDocIds} disabled={running || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null} creating={creatingOrganization}
                                 onToggle={toggleOrgAffiliation} onCreate={onCreateOrganization ? (name) => void createOrganizationFromContact(name) : undefined} />
@@ -678,19 +688,30 @@
                         {/if}
                         {#if extraError}<p class="lvct-form__error" role="alert">组织读取失败：{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>重试</button></p>{/if}
                     {/if}
-                    <label class="lvct-form__item"><span>别名 / 常用称呼</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder="例如：张老师、英文名；多个称呼用顿号分隔" /></label>
-                    <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /></label>
-                    <AmapAddressAssist
-                        {i18n}
-                        enabled={amapEnabled}
-                        city={residentLocation?.cityName ?? ""}
-                        disabled={running}
-                        onPick={handleAmapAddressPick}
-                    />
-                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
-                    <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
-                    <label class="lvct-form__item"><span>与我的关系称谓</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder="例如：同事、朋友、校友；多个称谓用顿号分隔" /><small class="lvct-form__hint">需先在设置中指定“我”的档案；不填写无需设置。{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>设置本人档案</button>{/if}</small></label>
-                    <label class="lvct-form__item"><span>人物备注</span><textarea class="b3-text-field fn__block" rows="3" maxlength="5000" bind:value={note} disabled={running} placeholder="记录你希望长期保留的补充信息"></textarea></label>
+                    </div>
+                    <div class="lvct-add-person__group" role="group" aria-label={text("formAliasGroup", "怎么称呼 TA")}>
+                        <b class="lvct-add-person__group-title">{text("formAliasGroup", "怎么称呼 TA")}</b>
+                        <label class="lvct-form__item"><span>{text("formAliasesLabel", "其他叫法（别名）")}</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder={text("formAliasesPlaceholder", "例如：小名、英文名、张老师；多个用顿号分隔")} /><small class="lvct-form__hint">{text("formAliasesHint", "用于识别同一个人和搜索；不要只填“王总”这类泛称；与“我和 TA 的关系”不同。")}</small></label>
+                    </div>
+                    <div class="lvct-add-person__group" role="group" aria-label={text("formRelationGroup", "我和 TA 的关系")}>
+                        <b class="lvct-add-person__group-title">{text("formRelationGroup", "我和 TA 的关系")}</b>
+                        <label class="lvct-form__item"><span>{text("formRelationLabel", "与我的关系")}</span><input class="b3-text-field fn__block" maxlength="1600" bind:value={relationshipLabels} disabled={running} placeholder={text("formRelationPlaceholder", "例如：同事、朋友、校友；多个用顿号分隔")} /><small class="lvct-form__hint">{text("formRelationHint", "相对于“我”的关系标签（如 同事、大学室友）；需先在设置中指定“我”的档案，不填写无需设置。")}{#if onCreateSelfProfile}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void openSelfSetup()} disabled={running || selfSetupBusy}>{text("formSetSelfProfile", "设置本人档案")}</button>{/if}</small></label>
+                    </div>
+                    <div class="lvct-add-person__group" role="group" aria-label={text("formOtherGroup", "其他")}>
+                        <b class="lvct-add-person__group-title">{text("formOtherGroup", "其他")}</b>
+                        <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
+                        <small class="lvct-form__hint">{text("formResidentHint", "同城匹配/地区筛选只以常住地为准；不选时不会从详细地址猜城市，可在创建后随时补充。")}</small>
+                        <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
+                        <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /><small class="lvct-form__hint">{text("formDetailedAddressHint", "仅作地址文本与导航；不会覆盖上面的常住地，也不会从详细地址猜城市。")}</small></label>
+                        <AmapAddressAssist
+                            {i18n}
+                            enabled={amapEnabled}
+                            city={residentLocation?.cityName ?? ""}
+                            disabled={running}
+                            onPick={handleAmapAddressPick}
+                        />
+                        <label class="lvct-form__item"><span>{text("formNoteLabel", "人物备注")}</span><textarea class="b3-text-field fn__block" rows="3" maxlength="5000" bind:value={note} disabled={running} placeholder={text("formNotePlaceholder", "记录你希望长期保留的补充信息")}></textarea></label>
+                    </div>
                 </div>
             {/if}
         </section>
@@ -829,4 +850,14 @@
         background: var(--lvct-bg-surface);
     }
     .lvct-add-person__org-draft :global(.lvct-form__grid) { margin-bottom: 8px; }
+    .lvct-add-person__group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--lvct-border-subtle, var(--b3-border-color, #e5e5e5));
+    }
+    .lvct-add-person__group-title { font-size: 13px; font-weight: 600; color: var(--lvct-text-1, var(--b3-theme-on-background, #222)); }
 </style>

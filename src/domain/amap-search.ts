@@ -7,9 +7,12 @@
  * - 本模块不发起网络请求，密钥不进入任何返回值/错误消息。
  */
 import {
+    getDistrictsByCityCode,
+    getProvinceByCode,
     normalizeContactLocation,
     normalizePreciseCoords,
     parseChinaRegionFromText,
+    resolveChinaCityByAdcode,
     type ContactLocation,
     type ContactLocationKind,
 } from "./china-regions.ts";
@@ -258,9 +261,49 @@ export function findPreciseCoordsForAddress(
     return candidates.some((value) => value === target) ? coords : null;
 }
 
+/** 用高德自带结构化字段（adcode + district）解析省市区；adcode 不可用时才退回 district 的结构解析，不猜。 */
+export function resolveAmapTipRegion(
+    tip: Pick<AmapTipHit, "adcode" | "district" | "address" | "name">,
+    kind: ContactLocationKind = "resident",
+): ContactLocation | null {
+    const city = resolveChinaCityByAdcode(tip.adcode);
+    if (city) {
+        const prov = getProvinceByCode(city.provinceCode);
+        let districtName = "";
+        let districtCode = "";
+        const hydrated = getDistrictsByCityCode(city.provinceCode, city.cityCode)
+            .find((d) => d.code === tip.adcode || (Boolean(tip.district) && tip.district.includes(d.name)));
+        if (hydrated) {
+            districtCode = hydrated.code;
+            districtName = hydrated.name;
+        }
+        if (!districtName && tip.district) {
+            let rest = tip.district.trim();
+            for (const name of [city.provinceName, prov?.shortName ?? "", city.cityName, city.canonicalCity]) {
+                if (name) rest = rest.replace(name, "");
+            }
+            rest = rest.trim();
+            if (rest) districtName = rest;
+        }
+        return {
+            kind,
+            provinceCode: city.provinceCode,
+            provinceName: city.provinceName,
+            cityCode: city.cityCode,
+            cityName: city.cityName,
+            ...(districtName ? { ...(districtCode ? { districtCode } : {}), districtName } : {}),
+        };
+    }
+    if (tip.district) {
+        const parsed = parseChinaRegionFromText(tip.district, kind);
+        if (parsed?.cityCode) return parsed;
+    }
+    return null;
+}
+
 /**
  * 将选点结果合并进结构化地址：
- * - 省/市/区优先从 district/address/name 解析；
+ * - 优先用高德 adcode/district 结构化字段；无结构化结果时不再从展示文本猜城市，保留 base 已有地区或仅 rawText；
  * - rawText 保存完整地址，供详情页地址渠道与手填逻辑复用；
  * - 精确坐标仅本地保存，不写入笔记正文。
  */
@@ -270,24 +313,19 @@ export function applyAmapTipToLocation(
     kind: ContactLocationKind = base?.kind ?? "resident",
 ): ContactLocation {
     const display = formatAmapTipAddress(tip) || tip.name || tip.address;
-    const parsed = parseChinaRegionFromText(display, kind);
-    // 精简区县字典可能不含直辖市下属区；用高德 district 文本兜底，避免选点后丢失区县。
-    const fallbackDistrict = (() => {
-        if (parsed?.districtName) return "";
-        const raw = tip.district.trim();
-        if (!raw) return "";
-        const withoutRegion = raw
-            .replace(parsed?.provinceName ?? "", "")
-            .replace(parsed?.cityName ?? "", "")
-            .trim();
-        return withoutRegion || raw;
-    })();
+    const structured = resolveAmapTipRegion(tip, kind);
+    const baseCityMismatch = Boolean(base && structured && base.cityCode && structured.cityCode && base.cityCode !== structured.cityCode);
+    const baseSafe = baseCityMismatch
+        ? (() => {
+            const { provinceCode: _p, provinceName: _pn, cityCode: _c, cityName: _cn, districtCode: _d, districtName: _dn, ...rest } = base!;
+            return rest;
+        })()
+        : (base ?? {});
     const merged = normalizeContactLocation(
         {
-            ...(base ?? {}),
-            ...(parsed ?? {}),
+            ...baseSafe,
+            ...(structured ?? {}),
             kind,
-            ...(fallbackDistrict && !parsed?.districtName ? { districtName: fallbackDistrict } : {}),
             rawText: display,
             lng: tip.lng,
             lat: tip.lat,

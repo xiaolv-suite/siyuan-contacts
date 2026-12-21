@@ -229,6 +229,8 @@ import {
 } from "../domain/china-regions";
 import { loadPersonLightweightOrgs, savePersonLightweightOrgs, upgradeLightweightOrgToFormal } from "./lightweight-org";
 import type { LightweightAffiliation } from "../domain/lightweight-org";
+import { loadPersonOccupations, savePersonOccupations } from "./occupations";
+import type { PersonOccupation } from "../domain/occupations";
 import { lvActivity, lvEcosystem, lvNotify } from "../libs/lv-notice-kit";
 import { emitDataChanged, emitWorkspaceState, requestPersonNavigation } from "../libs/data-events";
 import { pushOccasionsToCheckin, revokeCheckinEventForInteraction } from "../bridge/checkin";
@@ -927,6 +929,17 @@ export const contactFacadeMethods = {
     async savePersonLightweightOrgs(this: any, personDocId: string, items: readonly LightweightAffiliation[]): Promise<LightweightAffiliation[]> {
         const token = this.lifecycleToken;
         const saved = await savePersonLightweightOrgs(this, this.settings, personDocId, items);
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+        return saved;
+    },
+
+    async loadPersonOccupations(this: any, personDocId: string): Promise<PersonOccupation[]> {
+        return loadPersonOccupations(personDocId);
+    },
+
+    async savePersonOccupations(this: any, personDocId: string, items: readonly PersonOccupation[]): Promise<PersonOccupation[]> {
+        const token = this.lifecycleToken;
+        const saved = await savePersonOccupations(personDocId, items);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return saved;
     },

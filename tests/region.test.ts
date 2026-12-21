@@ -29,7 +29,9 @@ test("extractCityFromAddress: 正确解析直辖市与知名城市", () => {
     assert.deepEqual(extractCityFromAddress("广东省深圳市南山区高新园"), { province: "广东", city: "深圳" });
     assert.deepEqual(extractCityFromAddress("浙江杭州西湖区"), { province: "浙江", city: "杭州" });
     assert.deepEqual(extractCityFromAddress("四川省成都市高新区天府大道"), { province: "四川", city: "成都" });
-    assert.deepEqual(extractCityFromAddress("香港中环国际金融中心"), { province: "香港", city: "香港" });
+    assert.deepEqual(extractCityFromAddress("香港特别行政区中环国际金融中心"), { province: "香港", city: "香港" });
+    // 无行政区划结构、仅含城市字样的名称（如「香港中环…」）不再猜测城市
+    assert.equal(extractCityFromAddress("香港中环国际金融中心"), null);
 });
 
 test("extractCityFromAddress: 处理边界条件与无法识别情况", () => {
@@ -120,13 +122,14 @@ test("findNearbyOrSameProvinceCities: 正确查找同省关联城市", () => {
 test("groupContactsByRegion & filterContactsByRegion: 城市分组与城市筛选", () => {
     const contacts: Person[] = [
         createMockPerson({ id: "p1", name: "张三", tags: ["杭州", "技术顾问"] }),
-        createMockPerson({ id: "p2", name: "李四", company: "阿里巴巴（杭州总部）" }),
+        createMockPerson({ id: "p2", name: "李四", address: "浙江省杭州市余杭区", company: "阿里巴巴（杭州总部）" }),
         createMockPerson({ id: "p3", name: "王五", address: "北京市朝阳区酒仙桥" }),
         createMockPerson({ id: "p4", name: "赵六" }), // 未知
+        createMockPerson({ id: "p5", name: "钱七", company: "某某集团（深圳总部）" }), // 仅单位名含城市：不再推断
     ];
 
     const groups = groupContactsByRegion(contacts);
-    // 杭州应有 2 人（标签命中 + 公司命中），排第一
+    // 杭州应有 2 人（精确城市标签 + 结构化地址），排第一
     assert.equal(groups[0].city, "杭州");
     assert.equal(groups[0].count, 2);
 
@@ -135,9 +138,10 @@ test("groupContactsByRegion & filterContactsByRegion: 城市分组与城市筛�
     assert.equal(hzPeople[0].name, "张三");
     assert.equal(hzPeople[1].name, "李四");
 
+    // 仅公司名含“深圳”不再算作城市归属，与赵六一起保持未知
     const unknownPeople = filterContactsByRegion(contacts, "未知");
-    assert.equal(unknownPeople.length, 1);
-    assert.equal(unknownPeople[0].name, "赵六");
+    assert.equal(unknownPeople.length, 2);
+    assert.deepEqual(unknownPeople.map((p) => p.name), ["赵六", "钱七"]);
 });
 
 test("filterPeopleByRegion: 多维地域筛选支持城市、省份与未填写", () => {
@@ -244,15 +248,15 @@ test("extractNormalizedRegion: 算法重构——优先从通讯多维资料地�
     assert.equal(reg4.city, "武汉");
     assert.equal(reg4.province, "湖北");
 
-    // 场景 5：仅在没有任何地址条目时，安全回退到公司或组织推断
+    // 场景 5：没有结构化地址/明确标签时，不再从公司或组织名猜城市（常驻城市保持未知，等待用户选择常住地）
     const p5 = createMockPerson({
         id: "p5",
         name: "刘总",
         company: "广州市某某贸易有限公司",
     });
     const reg5 = extractNormalizedRegion(p5);
-    assert.equal(reg5.city, "广州");
-    assert.equal(reg5.province, "广东");
+    assert.equal(reg5.city, "未知");
+    assert.equal(reg5.province, undefined);
 });
 
 test("filterPeopleByRegion: 支持从多维通讯条目中按具体地址内容模糊检索", () => {

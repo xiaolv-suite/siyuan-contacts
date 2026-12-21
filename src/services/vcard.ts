@@ -25,6 +25,9 @@ import type { ImportQueueControl } from "./import";
 import { discoverAllImportCandidates } from "./import-scan";
 import { loadPersonNote, savePersonNote } from "./person-note";
 import { loadPersonFields, savePersonFields } from "./person-fields";
+import { lookupDictionaryKind, parseOccupationQuickInput } from "../domain/occupations.ts";
+import { loadOccupationDictionary } from "./occupation-dictionary-loader";
+import { savePersonOccupations } from "./occupations";
 
 const BIND_CHUNK = ATTRIBUTE_VIEW_BATCH_SIZE;
 
@@ -51,6 +54,13 @@ async function persistImportedDocExtras(docId: string, contact: VCardContact): P
         if (!currentNote) {
             await savePersonNote(docId, note, currentNote);
         }
+    }
+    const occupationText = contact.occupationText?.trim() ?? "";
+    if (occupationText) {
+        let dictionary: Awaited<ReturnType<typeof loadOccupationDictionary>> | undefined;
+        try { dictionary = await loadOccupationDictionary(); } catch { /* 词库不可用时仍按前缀/自由填写导入 */ }
+        const parsed = parseOccupationQuickInput(occupationText, (name) => lookupDictionaryKind(dictionary, name));
+        if (parsed.items.length > 0) await savePersonOccupations(docId, parsed.items);
     }
     const entries: Array<{ label: string; value: string }> = [];
     if (contact.org?.trim()) entries.push({ label: "组织/公司", value: contact.org.trim() });

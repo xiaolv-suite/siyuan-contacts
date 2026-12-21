@@ -8,6 +8,7 @@ import {
     parseChinaRegionFromText,
     parseContactLocationsAttr,
     resolveChinaCity,
+    resolveExactChinaCity,
     normalizeContactLocations,
     type ContactLocation,
     type ContactLocations,
@@ -22,6 +23,7 @@ export {
     parseChinaRegionFromText,
     parseContactLocationsAttr,
     resolveChinaCity,
+    resolveExactChinaCity,
 };
 
 export interface Person {
@@ -74,230 +76,44 @@ export interface RegionSummary {
     cityGroups: RegionCityGroup[];
 }
 
-/** 知名城市到对应省份映射（直辖市和特区省份同名或直辖） */
-const KNOWN_CITY_PROVINCE_MAP: Record<string, string> = {
-    北京: "北京",
-    上海: "上海",
-    天津: "天津",
-    重庆: "重庆",
-    香港: "香港",
-    澳门: "澳门",
-    台北: "台湾",
-    高雄: "台湾",
-    // 广东
-    广州: "广东",
-    深圳: "广东",
-    东莞: "广东",
-    佛山: "广东",
-    珠海: "广东",
-    惠州: "广东",
-    中山: "广东",
-    江门: "广东",
-    汕头: "广东",
-    湛江: "广东",
-    // 浙江
-    杭州: "浙江",
-    宁波: "浙江",
-    温州: "浙江",
-    嘉兴: "浙江",
-    湖州: "浙江",
-    绍兴: "浙江",
-    金华: "浙江",
-    台州: "浙江",
-    衢州: "浙江",
-    丽水: "浙江",
-    舟山: "浙江",
-    // 江苏
-    南京: "江苏",
-    苏州: "江苏",
-    无锡: "江苏",
-    常州: "江苏",
-    南通: "江苏",
-    扬州: "江苏",
-    镇江: "江苏",
-    徐州: "江苏",
-    连云港: "江苏",
-    淮安: "江苏",
-    盐城: "江苏",
-    泰州: "江苏",
-    宿迁: "江苏",
-    昆山: "江苏",
-    // 四川
-    成都: "四川",
-    绵阳: "四川",
-    德阳: "四川",
-    宜宾: "四川",
-    南充: "四川",
-    泸州: "四川",
-    乐山: "四川",
-    // 湖北
-    武汉: "湖北",
-    襄阳: "湖北",
-    宜昌: "湖北",
-    荆州: "湖北",
-    黄石: "湖北",
-    十堰: "湖北",
-    // 湖南
-    长沙: "湖南",
-    株洲: "湖南",
-    湘潭: "湖南",
-    衡阳: "湖南",
-    岳阳: "湖南",
-    常德: "湖南",
-    // 陕西
-    西安: "陕西",
-    宝鸡: "陕西",
-    咸阳: "陕西",
-    汉中: "陕西",
-    延安: "陕西",
-    // 山东
-    济南: "山东",
-    青岛: "山东",
-    烟台: "山东",
-    潍坊: "山东",
-    威海: "山东",
-    淄博: "山东",
-    临沂: "山东",
-    济宁: "山东",
-    // 福建
-    福州: "福建",
-    厦门: "福建",
-    泉州: "福建",
-    漳州: "福建",
-    莆田: "福建",
-    // 河南
-    郑州: "河南",
-    洛阳: "河南",
-    南阳: "河南",
-    新乡: "河南",
-    开封: "河南",
-    // 安徽
-    合肥: "安徽",
-    芜湖: "安徽",
-    蚌埠: "安徽",
-    安庆: "安徽",
-    黄山: "安徽",
-    // 江西
-    南昌: "江西",
-    九江: "江西",
-    赣州: "江西",
-    景德镇: "江西",
-    // 河北
-    石家庄: "河北",
-    保定: "河北",
-    唐山: "河北",
-    廊坊: "河北",
-    邯郸: "河北",
-    雄安: "河北",
-    // 辽宁
-    沈阳: "辽宁",
-    大连: "辽宁",
-    鞍山: "辽宁",
-    // 吉林
-    长春: "吉林",
-    吉林市: "吉林",
-    // 黑龙江
-    哈尔滨: "黑龙江",
-    大庆: "黑龙江",
-    // 云南
-    昆明: "云南",
-    大理: "云南",
-    丽江: "云南",
-    // 贵州
-    贵阳: "贵州",
-    遵义: "贵州",
-    // 广西
-    南宁: "广西",
-    桂林: "广西",
-    柳州: "广西",
-    // 海南
-    海口: "海南",
-    三亚: "海南",
-    // 内蒙古
-    呼和浩特: "内蒙古",
-    包头: "内蒙古",
-    // 宁夏
-    银川: "宁夏",
-    // 新疆
-    乌鲁木齐: "新疆",
-    // 青海
-    西宁: "青海",
-    // 甘肃
-    兰州: "甘肃",
-    // 西藏
-    拉萨: "西藏",
-    // 海外常用
-    新加坡: "新加坡",
-    东京: "海外",
-    首尔: "海外",
-    伦敦: "海外",
-    纽约: "海外",
-    旧金山: "海外",
-    硅谷: "海外",
-    西雅图: "海外",
-};
-
-const PROVINCES = [
-    "北京", "上海", "天津", "重庆", "香港", "澳门", "台湾",
-    "广东", "浙江", "江苏", "四川", "湖北", "湖南", "陕西", "山东",
-    "福建", "河南", "安徽", "江西", "河北", "辽宁", "吉林", "黑龙江",
-    "云南", "贵州", "广西", "海南", "内蒙古", "宁夏", "新疆", "青海", "甘肃", "西藏"
-];
-
 /**
- * 从地址字符串中解析出省份与城市
+ * 从地址字符串中解析省份与城市（仅认明确行政区划结构；不确定或冲突返回 null，不再按任意位置城市字样猜）。
  */
 export function extractCityFromAddress(rawAddress: string | undefined): { province?: string; city: string } | null {
-    if (!rawAddress) return null;
-    const text = rawAddress.trim();
-    if (!text) return null;
-
-    // 1. 直辖市 / 特别行政区匹配
-    for (const d of ["北京", "上海", "天津", "重庆", "香港", "澳门"]) {
-        if (text.startsWith(d) || text.includes(d + "市") || text.includes(d + "特别行政区")) {
-            return { province: d, city: d };
-        }
+    const parsed = parseChinaRegionFromText(rawAddress, "resident");
+    if (!parsed?.cityCode && !parsed?.cityName) return null;
+    const resolved = resolveChinaCity(parsed.cityCode || parsed.cityName);
+    if (resolved) return { province: resolved.provinceShortName, city: resolved.canonicalCity };
+    if (parsed.cityName) {
+        const city = normalizeChinaCityName(parsed.cityName) || parsed.cityName;
+        const province = parsed.provinceName?.replace(/(?:壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|省|市)$/, "");
+        return province ? { province, city } : { city };
     }
-
-    // 2. 遍历已知城市词典进行匹配
-    for (const [cityKey, province] of Object.entries(KNOWN_CITY_PROVINCE_MAP)) {
-        if (text.includes(cityKey)) {
-            return { province, city: cityKey };
-        }
-    }
-
-    // 2.5 使用全量离线中国行政区划树匹配全部地级市/自治州
-    const treeCity = resolveChinaCity(text);
-    if (treeCity) {
-        return { province: treeCity.provinceShortName, city: treeCity.canonicalCity };
-    }
-
-    // 3. 通用正则匹配：XX省XX市 或 XX自治区XX市 或 XX市
-    const provCityRegex = /([\u4e00-\u9fa5]{2,5}?(?:省|自治区|特别行政区))?\s*([\u4e00-\u9fa5]{2,6}?市)/;
-    const match = text.match(provCityRegex);
-    if (match) {
-        let rawProv = match[1]?.replace(/(省|自治区|特别行政区)$/, "").trim();
-        let rawCity = match[2]?.replace(/市$/, "").trim();
-        if (rawCity) {
-            // 如果提取出来的城市在我们已知映射中，矫正省份
-            const mappedProv = KNOWN_CITY_PROVINCE_MAP[rawCity];
-            return {
-                province: mappedProv || rawProv,
-                city: rawCity
-            };
-        }
-    }
-
-    // 4. 省份命中但无具体城市
-    for (const prov of PROVINCES) {
-        if (text.includes(prov)) {
-            return { province: prov, city: prov };
-        }
-    }
-
     return null;
 }
 
+/**
+ * 从标签中识别明确城市：仅精确城市标签、「常驻/现居/住在/所在地 + 城市」，或带明确行政区划结构的标签；
+ * 不再把「北京小区」这类含城市字样的普通标签当成地区。
+ */
+export function extractCityFromTag(tag: string | undefined): { province?: string; city: string } | null {
+    if (!tag) return null;
+    const trimmed = tag.trim();
+    if (!trimmed || HOMETOWN_LABEL_RE.test(trimmed)) return null;
+    const exact = resolveExactChinaCity(trimmed);
+    if (exact) return { province: exact.provinceShortName, city: exact.canonicalCity };
+    const pref = /^(?:常驻|现居|常住|住在|所在地)\s*[:：]?\s*(.+)$/.exec(trimmed);
+    if (pref) {
+        const hit = resolveExactChinaCity(pref[1]);
+        if (hit) return { province: hit.provinceShortName, city: hit.canonicalCity };
+    }
+    const parsed = parseChinaRegionFromText(trimmed, "resident");
+    if (parsed?.cityCode && parsed.cityName) {
+        const hit = resolveChinaCity(parsed.cityCode || parsed.cityName);
+        if (hit) return { province: hit.provinceShortName, city: hit.canonicalCity };
+    }
+    return null;
+}
 /**
  * 检查联系人是否长期未联络（如超过 inactiveThresholdDays 天）
  */
@@ -537,18 +353,16 @@ export function extractLocationsFromPerson(person: Person): ContactLocations {
     let hometown = direct.hometown;
 
     const channels = extractChannelsFromPerson(person);
-    if (!resident) {
-        if (person.resident_city || person.resident_province || person.resident_district) {
-            const residentRaw = [person.resident_province, person.resident_city, person.resident_district].filter(Boolean).join(" ").trim();
-            if (residentRaw) {
-                resident = parseChinaRegionFromText(residentRaw, "resident") ?? { kind: "resident", rawText: residentRaw };
-            }
-        }
-    }
+    const hasStructuredRegion = (parsed: ContactLocation | null | undefined): parsed is ContactLocation =>
+        Boolean(parsed && (parsed.cityCode || parsed.cityName || parsed.provinceCode || parsed.provinceName || parsed.districtCode || parsed.districtName));
     if (!resident) {
         const residentAddrs = extractAddressCandidatesFromChannels(channels);
         if (residentAddrs.length > 0) {
-            resident = parseChinaRegionFromText(residentAddrs[0], "resident") ?? undefined;
+            for (const addr of residentAddrs) {
+                const parsed = parseChinaRegionFromText(addr, "resident");
+                if (hasStructuredRegion(parsed)) { resident = parsed; break; }
+                if (!resident && parsed) resident = parsed; // 无法识别时保留 rawText 无损回显，但不填城市
+            }
         } else {
             const explicitAddr = (person.address || person.location || "").trim();
             if (explicitAddr && !HOMETOWN_VALUE_PREFIX_RE.test(explicitAddr)) {
@@ -740,21 +554,10 @@ export function extractNormalizedRegion(person: Person): {
         }
     }
 
-    // 3. 第三优先级：从标签中提取明确标注的城市（排除老家/籍贯类标签）
+    // 3. 第三优先级：仅从标签中提取明确地区标签（精确城市/省标签或「常驻+城市」），不再把含城市字样的普通标签当地区
     if (Array.isArray(person.tags)) {
         for (const tag of person.tags) {
-            const trimmed = tag.trim();
-            if (!trimmed || HOMETOWN_LABEL_RE.test(trimmed)) continue;
-            if (KNOWN_CITY_PROVINCE_MAP[trimmed]) {
-                const tree = resolveChinaCity(trimmed);
-                return {
-                    city: trimmed,
-                    province: KNOWN_CITY_PROVINCE_MAP[trimmed],
-                    cityCode: tree?.cityCode,
-                    provinceCode: tree?.provinceCode,
-                };
-            }
-            const fromTag = extractCityFromAddress(trimmed);
+            const fromTag = extractCityFromTag(tag);
             if (fromTag) {
                 const tree = resolveChinaCity(fromTag.city);
                 return {
@@ -767,33 +570,7 @@ export function extractNormalizedRegion(person: Person): {
         }
     }
 
-    // 4. 最后兜底：仅在无任何明确人身地址时，才从所属公司或组织背景中做弱推断
-    const orgSources = [
-        person.company,
-        person.organization,
-    ].filter(Boolean) as string[];
-
-    if (person.profile && person.profile.affiliations?.state === "known") {
-        const aff = person.profile.affiliations.value;
-        const allAffs = [...(aff.work || []), ...(aff.education || []), ...(aff.family || []), ...(aff.unspecified || [])];
-        for (const a of allAffs) {
-            if (a.orgName) orgSources.push(a.orgName);
-        }
-    }
-
-    for (const text of orgSources) {
-        const fromOrg = extractCityFromAddress(text);
-        if (fromOrg) {
-            const tree = resolveChinaCity(fromOrg.city);
-            return {
-                city: tree?.canonicalCity ?? fromOrg.city,
-                province: tree?.provinceShortName ?? fromOrg.province,
-                cityCode: tree?.cityCode,
-                provinceCode: tree?.provinceCode,
-            };
-        }
-    }
-
+    // 4. 不再从单位/组织名或普通标签做弱推断：常住地未知时保持未知，等待用户明确选择常住地
     return { city: "未知" };
 }
 
@@ -881,9 +658,7 @@ export function getHometownCityMatchKey(person: Person): { cityCode?: string; ci
             if (resolved) {
                 return { cityCode: resolved.cityCode, city: resolved.canonicalCity };
             }
-            const isDirectMunicipalityOrSar = ["北京", "上海", "天津", "重庆", "香港", "澳门"].includes(fromAddr.city);
-            const isPureProvince = PROVINCES.includes(fromAddr.city) && !isDirectMunicipalityOrSar;
-            if (!isPureProvince && fromAddr.city && fromAddr.city !== "未知" && fromAddr.city !== "未填写") {
+            if (fromAddr.city && fromAddr.city !== "未知" && fromAddr.city !== "未填写") {
                 return { city: normalizeChinaCityName(fromAddr.city) || fromAddr.city };
             }
         }
@@ -908,23 +683,16 @@ export function isSameHometownCity(a: Person, b: Person): boolean {
  */
 export function findNearbyOrSameProvinceCities(city: string): string[] {
     if (!city || city === "未知") return [];
-    const resolved = resolveChinaCity(city);
-    const prov = resolved?.provinceShortName ?? KNOWN_CITY_PROVINCE_MAP[city];
-    if (!prov) return [];
-
-    const canonicalSelf = resolved?.canonicalCity ?? normalizeChinaCityName(city);
+    const resolved = resolveExactChinaCity(city) ?? resolveChinaCity(city);
+    if (!resolved) return [];
+    const canonicalSelf = resolved.canonicalCity;
     const result = new Set<string>();
-    for (const [c, p] of Object.entries(KNOWN_CITY_PROVINCE_MAP)) {
-        if (p === prov && c !== canonicalSelf) {
-            result.add(c);
-        }
-    }
     for (const pNode of CHINA_REGIONS) {
-        if (pNode.shortName === prov) {
-            for (const cNode of pNode.cities) {
-                const cName = normalizeChinaCityName(cNode.name) || cNode.name;
-                if (cName !== canonicalSelf) result.add(cName);
-            }
+        if (pNode.code !== resolved.provinceCode) continue;
+        for (const cNode of pNode.cities) {
+            if (/直辖县级行政区划/.test(cNode.name)) continue;
+            const cName = normalizeChinaCityName(cNode.name) || cNode.name;
+            if (cName !== canonicalSelf) result.add(cName);
         }
     }
     return Array.from(result);

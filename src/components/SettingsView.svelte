@@ -27,6 +27,7 @@ import type { ViewPreferences } from "../domain/preferences";
     import { emitDataChanged, subscribeDataChanged } from "../libs/data-events";
     import type { SelfIdentityChangePreview } from "../domain/self-identity";
     import OrgProjectionRepair from "./org/OrgProjectionRepair.svelte";
+    import CityRepairPanel from "./people/CityRepairPanel.svelte";
     import PersonPicker from "./people/PersonPicker.svelte";
     import { buildContactSearchKeywords } from "../domain/contact-search";
     import type { MigrationImportResult } from "../services/migration-bundle";
@@ -359,6 +360,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     let auditOpen = $state(false);
     let auditBusy = $state(false);
     let orgProjectionBusy = $state(false);
+    let cityRepairBusy = $state(false);
     let auditAlive = true;
     onDestroy(() => { auditAlive = false; });
     // B08：已暂缓提醒（reminder-dismissals）恢复入口
@@ -719,7 +721,7 @@ const interactionWriteOptions = [
     }
     const guardedClose = useCloseGuard({
         /* CODE-02.1：全部挂起类操作（偏好/重绑/映射/互动与迁移导入导出/扫描/字段重建/体检/提醒恢复）期间不关 */
-        busy: () => identityLoading || selfBusy || checking || auditBusy || orgProjectionBusy || dismissalsLoading || dismissalsBusy
+        busy: () => identityLoading || selfBusy || checking || auditBusy || orgProjectionBusy || cityRepairBusy || dismissalsLoading || dismissalsBusy
             || bridgeGateBusy || savingPreferences || rebinding || mappingBusy || importingInteractions || previewingImport
             || scanningAnchors || rebuilding
             || loadingSummary || exportingInteractions || exportingRoster || exportingIcs || exportingFollowUps || exportingBundle
@@ -2675,6 +2677,7 @@ const interactionWriteOptions = [
                     {#if facade.previewOrganizationProjections && facade.repairOrganizationProjection}
                         <OrgProjectionRepair {facade} {i18n} onBusyChange={(busy) => (orgProjectionBusy = busy)} />
                     {/if}
+                    <CityRepairPanel {facade} {settings} {i18n} onBusyChange={(busy) => (cityRepairBusy = busy)} />
                 </section>
             {:else if activeSection === "reminder"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->

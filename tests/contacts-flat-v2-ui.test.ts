@@ -74,7 +74,7 @@ test("联系人详情：3 页签清晰结构与 65/35 概览分栏、会前 1 �
         "<PersonSocialPreferences",
         "lvct-detail__person-note",
         "lvct-origin-section",
-        "<PersonFieldsEditor",
+        'name="person-fields"',
         "lvct-detail__enable-bar",
     ]) {
         assert.ok(recordsPanel.includes(widget), `完整档案页签必须保留 ${widget} 完整能力`);

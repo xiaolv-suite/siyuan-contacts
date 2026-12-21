@@ -115,6 +115,8 @@ export interface ContactSummary {
     locations?: ContactLocations;
     /** 轻量单位与职务（无需新建独立机构文档，由文档 IAL custom-lvct-lightweight-orgs 批量投影） */
     lightweightOrgs?: import("./lightweight-org.ts").LightweightAffiliation[];
+    /** 职业／技能专长（独立多值，由人物文档 IAL custom-lv-occupations 批量投影） */
+    occupations?: import("./occupations.ts").PersonOccupation[];
     /** 家庭与亲属成员投影（用于全要素搜索与亲属关联命中提示） */
     kinshipMembers?: Array<{
         name: string;

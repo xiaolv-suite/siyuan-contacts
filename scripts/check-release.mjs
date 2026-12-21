@@ -41,6 +41,7 @@ for (const file of [
     "chunks/contacts-lowfreq.css",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
+    "lvct-occupations.json",
 ]) {
     const p = path.join(dist, file);
     check(`dist/${file}`, fs.existsSync(p) && fs.statSync(p).size > 0);
@@ -55,6 +56,7 @@ for (const requiredResource of [
     "chunks/contacts-lowfreq.css",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
+    "lvct-occupations.json",
     "lv-kit-ai-hub.js",
     "lv-kit-ba-store.js",
     "lv-kit-compass.js",
