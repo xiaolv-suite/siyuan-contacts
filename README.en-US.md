@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.34** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.36** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.36) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,188 +24,53 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.34 (Touch Targets, Motion & Reduced-Motion, Text Contrast, i18n Cleanup)
+## 🚀 What's New in v2026.12.36 (Shared Base Batch 0 Security Hotfix & Release Gate Close-out)
 
-> Follows v2026.12.33.1. Unified eight-repo CalVer `2026.12.34` hardening release; user Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows v2026.12.34. This release syncs the Xiaolv shared-base batch 0 security hotfix and release-gate fixes across backup/reconcile, Block Assistant, AI privacy and silent notice archiving; user Markdown, data model, budget JSON and shared kit are unchanged.
 
-- **Touch targets**: three inline touch-target hotspots (settings, kinship tree, etc.) now meet the 44px minimum, with dead styles removed.
-- **Motion & reduced-motion**: added selection-popover and mobile-sheet entrance keyframes; the reduced-motion control layer keeps opacity fades and drops duplicate `.01ms` overrides so motion stops without hiding fade feedback.
-- **Text contrast**: 155 ordinary text declarations across 32 component/style files now use the dedicated `--lvct-accent-text` token, reaching WCAG AA ≥4.5:1 in default light and dark themes while primary/brand fills, backgrounds, borders and graphics keep their existing roles.
-- **i18n cleanup**: 10 bare-Chinese strings (6 in PeopleView, 3 in PersonDetail, 1 in ui-coordinator) migrated to existing or new zh/en keys (added `peopleFilterAll` / `peopleReload`, dictionary parity 2709=2709; notify fallback uses runtime `tx`). Bare-Chinese counts return to the root baseline (PeopleView 129→123, PersonDetail 241→238, ui-coordinator 12→11).
-- **Verification**: `pnpm check`, full `pnpm test` (1830 unit + 81 ecosystem), `pnpm build`, `pnpm check:bundle` (within existing ratchet; budget JSON untouched), `pnpm check:release`, and `audit:tokens` are green — see `docs/CURRENT-STATUS.md`.
+- **Shared base batch 0**: vault supports 2026↔2027 cross-year combined backups, fails closed on corrupt shards with row quarantine, and keeps confirm dialogs fail-closed; reconcile batches log-directory empty-shell verification without the 300-item cap and fails closed on SQL errors; Block Assistant enforces 3.9 encrypted-notebook write fail-closed/read-only protection and formatting rollback; Compass uses a 1350 z-index fallback for confirm/input layers and converges Enter submission.
+- **AI privacy and notices**: exact official plugin-ID whitelist, cache source isolation, fail-closed secret writes, Tier2 Key allowedHosts binding, URL/private-network/redirect/path-traversal validation, and public-pool expectedOrigin egress binding; native/third-party `#message` snackbars stay visible at the top right, while the Xiaolv notice center archives silently and keeps error/upgrade unread states.
+- **Release gates**: release-gate recognizes the Xiaolv Common files-schema hardBytes/ratchet limits; `package.json`, `plugin.json`, version constants and both READMEs are upgraded to `2026.12.36`.
 
-## 🚀 What's New in v2026.12.33.1 (Strict Address City Parsing, City Self-Repair, Occupations & Skills, Add-Person Form Grouping)
+<details>
+<summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
-> Single-repo patch release following v2026.12.33 (only Lv Contacts; the other 7 plugins stay at `2026.12.33`). User Markdown is untouched; no new AV columns or self-managed JSON; release budgets and shared kit are unchanged. Addresses the feedback on city misclassification from community names, the missing occupation/skill field decoupled from organizations, and overlapping alias/relationship/tag fields in the add-person form.
+- **v2026.12.34 (2026-12-21)**: accessibility & motion close-out — 44px touch targets, selection-popover/mobile-sheet entrance motion and reduced-motion, AA text contrast across 32 files, 10 bare-Chinese strings migrated to bilingual keys; user Markdown, data model, budget JSON and shared kit unchanged.
+- **v2026.12.33.1**: strict address city parsing and self-repair (`locations.resident` is the sole authority; organizations/tags never infer cities) and the independent multi-value Occupations & Skills field (`custom-lv-occupations`, 321-entry dictionary) with the add-person form grouping.
+- **v2026.12.33**: mobile spacing & density spec v1 batch 1 (first-screen contacts 1.6→4, person detail −130px+, real 44px hit targets; ≤640px only).
+- **v2026.12.32**: shared KIT P1 batch (top-bar entry allowlist/restore, bridge & check-in reconciliation, source-aware AI routing and secret boundary, streaming reader release, explicit install lifecycle, snackbar/external-popup convergence) plus Contacts UI regression fixes.
+- **v2026.12.31**: shared KIT-02 lossless snapshot/DR; P1 fixes CT-02 non-UI i18n, CT-03 unified check-in reconciliation, CT-04 whole-doc detection via API, CT-05 unified Amap channel for map links.
+- **v2026.12.30**: home/first-screen reflow and map console collapsed by default on desktop; ≥12px type floor and weak-hint contrast ≥4.5:1; 125 missing i18n keys backfilled with a static gate; shared kit B "modern cards" and 44px controls.
+- **v2026.12.29**: Q-wave UX fixes: layer-token convergence (dynamic cap 1349), mobile ≥12px & 44px touch floor, dismissible drag-to-parse hint with focus return, cross-chunk Esc-scope singleton; Wave1 K-03~K-06 sync and read-only Linux zip preflight.
+- **v2026.12.28**: shared lv-kit K-01 zero-behavior notice-kit slimming and K-02 Compass `lv-kit-capture.js` lazy chunk, with release-gate whitelist alignment.
+- **v2026.12.22**: mobile map first screen consolidated into the "Layers & Base Map" drawer; full map i18n (+200 keys per locale, parity 2061); Key setup guidance with no auto links; 390px graph horizontal overflow fixed.
+- **v2026.12.21**: keyboard-safe confirms (danger confirm focuses Cancel); honest "complete all today's tasks" copy and receipt; notice/search/quick-actions/settings/recovery checks and result panel; honest AI copy and block-assistant fixes; Contacts mobile 44px touch and bottom safe area.
+- **v2026.12.19.1**: offline map content enhancements (1 person = 1 primary anchor, optional role layers, three-level privacy display, two-way linkage) and optional AMap JS API 2.0 online base map (off by default; key only in local localStorage).
+- **v2026.12.19**: opt-in occasion sync with the Sync & Reminders card (D6); least-privilege bridge gates (M-02); single-writer person facts under the doc lock and quick record (M-12/D4).
+- **v2026.12.18**: data-safety closeout: large-library retest (RM1), fail-closed write admission (RM2), migration snapshot/rollback (RM3), organization sync (RM4), test wiring (RM5), media resources (RM6) and GH3/GH5 base sync.
+- **v2026.12.17**: ecosystem stable release: EN-wire probes/snapshots/encryption banner, low-frequency UI lazy chunks (main bundle −332KB), mobile `dvh` and 44px touch, four locale outputs with `zh_CN`/`en_US` aliases.
+- **v2026.12.14**: Wave 1 close-out: ordered undo rollback, visible background-sync failures (FUNC-17), shared 3.9 encrypted-notebook guard, profile right-column folding (UI-12), 3.8 AI endpoint fallback hardening.
+- **v2026.12.3**: ecosystem hotfix — cross-version `lv-kit` style isolation and Compass self-healing.
+- **v2026.12.2**: ecosystem Wave 1B — birth-date codec, data-sovereignty backfill, section rebuild and minimalist notices.
+- **v2026.12.1**: ecosystem Wave 1A hardening — non-forgeable bridge proof, re-entrant cross-window mutex and empty-diary cleanup wizard.
+- **v2026.12.0**: safety hemostasis and kit consistency — fail-closed notebook probe and block/selection/diary hardening.
+- **v2026.11.1**: v4.1 CalVer milestone — frequent-region pinning, same-city/hometown entries, P1 safety closure, incremental relation graph and mobile icebreaker cards.
+- **v0.7.21**: v4.0.1 kit disk persistence, Block Assistant superblock card maker and top toolbar polish.
+- **v0.7.20**: v4.0 bundle slimming (`cytoscape` and 3,237 districts externalized, main bundle −604 KiB), three UX upgrades and SQL fail-closed follow-ups.
+- **v0.7.19**: v3.1 cross-plugin interop closure, kit Plan B Block Assistant and Android/desktop-mirror fixes.
+- **v0.7.18**: clarity UI overhaul and offline contact map Phase 1, full-element multi-dimensional search, 3,237 districts/counties and kit v210 polish.
+- **v0.7.17**: kit v200 slimming and native Compass icon, cross-machine snapshot vault, read-only rebuild, AI privacy gate and mobile 2×2 quick cards.
+- **v0.7.16**: Graphite Mist UI overhaul, trash batch-delete protection, IME and cross-tab draft safety hardening.
+- **v0.7.15**: ecosystem reconstruction milestone (palette and WCAG AA contrast, duplicate-person merge, lunar birthdays, province/city/district picker, four-level folded diary area).
+- **v0.7.14 ~ v0.5.2**: O(1) doc switching and self-healing, Compass debounce and LifeLog photo stream / atomic multi-block undo, native asset-picker avatars and document-tree menus on SiYuan 3.8.10+, mobile exit flow and migration to the xiaolv-suite organization; plus native 3.8.10+ adaptations, IME-safe search/input handlers, keyboard activation, and responsive/visual polish (full notes in CHANGELOG).
 
-- **Strict address city parsing**: `locations.resident` (region picker / Amap pick) is the sole authority for same-city matching, region filters, city views, map pins and exports. Free-text addresses are parsed only on explicit administrative structure (explicit `XX市`, province + city, leading city + valid district; separators are not sufficient boundaries): `北京小区`, `北京 小区`, `上海 花园3号楼`, `深圳 路88号`, `南京 大厦`, `杭州 湾小区`, `北京 市场`, `杭州湾新区` etc. no longer guess a city; `广州 天河区北京路8号` → Guangzhou and `河北省廊坊市三河市燕郊北京小区` → Langfang still resolve. When a province/district is selected without a city, the selection is preserved with an unknown city; conflicting or unstructured text keeps only `rawText`; organizations/tags never infer cities; Amap picks prefer `adcode`/`district`.
-- **City self-repair**: Settings → Data & Fields → "Address City Self-Repair" (lazy low-frequency chunk) performs a read-only scan of saved `locations.resident` and lists rows whose `rawText` re-parse disagrees with (or cannot confirm) the stored city; nothing is written until the user confirms adopt / clear city while keeping address + coordinates / re-pick with the region picker. Scan performs zero writes; before writing it strictly compares a full normalized `locations` baseline (any coordinate/district/province change since the scan → `stale`, zero write), shares the per-person `person-locations:<docId>` lock with `savePersonLocations`, verifies by reading back, and never auto-retries.
-- **Occupations & skills (independent multi-value field)**: stored on the person document root IAL attribute `custom-lv-occupations` (`{name, kind: job|skill, level: main/side/know/skilled/expert, note?}`; max 20 items, deduped by kind+name preserving order; no new AV column or self-managed JSON and no migration). A bundled dictionary `lvct-occupations.json` (321 entries: 259 jobs + 62 skills, 27 categories) is lazy-loaded for suggestions (recent/frequent → roster usage → dictionary, supporting aliases/categories/pinyin initials) while free entry stays available. Adds search, any/all occupation filters, saved views, roster-derived stats, CSV template/export/import, detail badges and an editor entry in the low-frequency chunk (fresh IAL read before opening; read failure blocks empty-state overwrite).
-- **Add-person form, Option A**: always-visible "What does this person do?" group with quick multi-value occupations (`泥瓦工（主）、电工（会）`), optional organization (can be left empty, decoupled from occupations), department/title; the optional details are grouped into "How to address them (aliases)", "Relationship to me" and "Other (resident, hometown, detailed address, notes)"; tags are described as macro categories; the detailed address is text/navigation only and never guesses or overrides the resident city.
-- **Known boundaries**: strict parsing intentionally stops inferring cities from company names or ordinary tags; previously stored misclassified resident cities are not overwritten automatically — use the city self-repair scan and confirm, or edit the resident manually; records without `rawText` (standard picker / Amap without address text) are out of scope for self-repair; relationship labels require a designated self profile; the occupation dictionary is a built-in v1 list and does not auto-merge synonyms.
-- **Verification**: `pnpm check`, full `pnpm test` (unit + ecosystem), `pnpm build`, `pnpm check:bundle` (within existing ratchet, no budget JSON changes), `pnpm check:release` all green; an isolated real SiYuan 3.9.0 Electron automated acceptance pilot passed (26 checks, 16 screenshots, zero console/network/renderer-crash errors, host/golden/workspace-demo integrity unchanged) — see `docs/CURRENT-STATUS.md`.
+> 📌 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
-## 🚀 What's New in v2026.12.33 (Mobile Spacing & Density Spec v1: Home & Person Detail)
-
-> Follows v2026.12.32. Unified eight-repo CalVer `2026.12.33`; user Markdown, data model and release budgets are unchanged. This repo ships the first batch of the mobile spacing & density spec v1 (≤640px mobile branch only; desktop 1440×900 unchanged):
-
-- **Denser home first screen**: header collapsed to a single row (101→59px); quick 2×2 cards tightened (gap 10→6); action-list header 96→~50px; filter pills 94→44px in a single horizontally scrollable row with right-edge fade; contact rows 130→86px; fully visible contacts on the first screen **1.6 → 4**.
-- **Person detail tightened**: hero 205→~170px; 4-column action row without wrapping (Quick record keeps a real 44×44 target); tighter section spacing and card padding; total detail height reduced by **130px+**.
-- **Real 44px hit targets**: compressed mobile controls use `::after` transparent vertical extension to 44px (12 selector groups, 53/53 hit points verified); all font sizes in the override block are ≥12px.
-- **Regression & boundaries**: dark 390×844, 320×568 and 130% font without horizontal overflow or clipping; desktop 1440×900 byte-identical; override scoped to `@media (max-width: 640px)` under existing root containers, no `:root`, no new `:has(`.
-- **Known trade-off**: the mobile inline entry hides the visible "record date" text label (input keeps `aria-label="互动日期"`, with Today / Yesterday / Before-yesterday quick buttons) so dates do not truncate on ultra-narrow screens or 130% font.
-- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` all green — see `docs/CURRENT-STATUS.md`.
-
-## 🚀 What's New in v2026.12.32 (Shared KIT P1 Lifecycle/Security Hardening & Contacts UI Regression Fixes)
-
-> Follows v2026.12.31. Unified eight-repo CalVer `2026.12.32`; user Markdown and data model are unchanged; release budget baselines were minimally adjusted with approval (hard caps unchanged). This repo ships the shared KIT P1 batch plus UI regression fixes:
-
-- **Shared KIT-01 (top-bar entry cleanup)**: top-bar entries follow the exact 8-plugin allowlist and restore after close or last-owner unload; restore preserves state, refreshes external baselines and guards unmanaged entries.
-- **Shared KIT-13 (external bridge & check-in reconciliation)**: reentrancy/cycle guards, structured check-in outcome and caller-proof lazy retries; cross-package activity hops/cycles now take effect.
-- **Shared KIT-06/07/08 (AI routing & secret boundary)**: policy denials degrade gracefully and `isConfigured` is source-aware; secrets go through a single secret-host write path, AI gate defaults to deny, router/notice cannot bypass the shell, AI-hub patches synced with 12px type floor.
-- **Shared KIT-09/10/11 (streaming & lifecycle)**: streaming reader releases in `try/finally` with precise 404/405 fallback; explicit install lifecycle for router/gate/ui-prefs with recoverable globals; notice listeners and import-time side effects start/stop with the owner and can reload, with no permanent compat owner.
-- **Shared KIT-04/05 (notices & external dialogs)**: native snackbar delivers before hiding (post receipt) with narrower upgrade copy; external dialogs/compressed blocks close by default, hide without proxy-clicking and stay recoverable.
-- **Contacts UI regression fixes**: four D-0043 home assertions aligned (todo total, annual records, stats expanded by default, activity log); narrow-container (≤760px) contact toolbar keeps the 291px search-width floor.
-- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` all green — see `docs/CURRENT-STATUS.md`.
-
-## 🚀 What's New in v2026.12.31 (P1 Fixes CT-02/03/04/05 & Shared KIT-02 Lossless Snapshot/DR)
-
-> Follows v2026.12.30. Unified eight-repo CalVer `2026.12.31` (scope: completed P0 items + P1 fast-fix batches 1/2); user Markdown, data model and release budgets are unchanged. This repo ships shared KIT-02 lossless sanitization plus four P1 fixes:
-
-- **Shared KIT-02**: snapshot/DR redaction is now lossless and no longer mangles ordinary text or fields through heuristics.
-- **CT-02 non-UI copy i18n**: facade notifications/activity stream, context-menu labels, Raikiri home, `api/client` and `api/blocks` errors (error-code → `err.<code>` dictionary keys), managed-section messages, AI candidate errors and PersonEditDialog confirm prompts now use the runtime dictionary; 282 new zh/en keys (2349→2631, matching placeholders, no CJK in English) with `tests/ct02-non-ui-i18n.test.ts`.
-- **CT-03 interaction→check-in reconciliation**: new durable `checkin-reconcile.json` queue (Web Lock + verified readback, max 200 entries, attempts/lastError). Facade, external bridge and follow-up completion share `syncCheckinEventWithReconcile`; failures are queued for retry, flushed on startup, and removed on undo.
-- **CT-04 whole-document recognition via API**: the "extract info (whole document)" menu no longer clones the DOM synchronously; it calls `exportMdContent`, normalizes Markdown conservatively, shows a cancellable progress capsule and throttles per document.
-- **CT-05 unified map external links**: all three map external-link entries call `launchAmapAddress` (mobile prefers the Amap app with web fallback, desktop uses web).
-- **Verification**: `pnpm check`, `pnpm test:unit` (1794/1794), `pnpm build`, `pnpm check:bundle`, `pnpm check:release` — see `docs/CURRENT-STATUS.md`.
-
-## 🚀 What's New in v2026.12.30 (Home & First-Screen Polish, Type/Contrast, i18n Backfill & Shared Kit B)
-
-> Follows v2026.12.29. Unified release: the home view is reflowed with recent activity and stats expanded by default, a bilingual stats section and seamless 760/761 breakpoint; the map page collapses its desktop console by default so the canvas is visible on first paint; visible type is floored at 12px with weak-hint contrast ≥4.5:1; 125 missing component i18n keys (139 occurrences) are backfilled in both languages with a static gate; shared lv-kit B "modern cards", 44px composer/document-picker controls, 44px sheet history/recent chips and display labels for muted category IDs are synced. User Markdown is unchanged.
-
-- **Home & map first screen**: recent activity and stats expand by default and align at 1440/390; activity naming is unified; the map page collapses its desktop console so the canvas is prioritized.
-- **Readability**: visible fonts ≥12px and weak-hint contrast ≥4.5:1, with tighter toolbar and card spacing on mobile/desktop.
-- **i18n**: all 125 missing literal keys are backfilled in zh-CN/en (2224→2349 keys, matching placeholders, no CJK in new English); new static gate `tests/i18n-literal-keys.test.ts`.
-- **Shared base**: lv-kit B modern-card overlays/buttons, 44px composer/document-picker controls, 44px sheet history/recent chips, and display labels for muted category IDs (logic IDs unchanged).
-- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` — see `docs/CURRENT-STATUS.md`.
-
-## 🚀 What's New in v2026.12.29 (Q-Wave UX Fixes: Layer Tokens, 44px Touch, Drag Hint & Esc Scopes)
-
-> Follows v2026.12.28. This release focuses on UX fixes: confirm/modal/popover layers unified on tokens (dynamic cap 1349), mobile sub-12px fonts cleared with 44px touch floors, a dismissible drag-to-parse hint layer (Esc/backdrop/close) with focus return, cross-chunk Esc-scope singleton and nested dialogs closing only themselves, and Stage 1 P-series critical fixes; user Markdown is unchanged.
-
-- **Q-01 layer tokens**: confirm/modal/popover layers converge on tokens with a dynamic cap of 1349.
-- **Drag-to-parse hint layer**: dismissible via Esc/backdrop/close with focus return on unmount; hint copy localized to restore the i18n stop-gain gate.
-- **Esc scopes**: registry moved to a globalThis Symbol cross-chunk singleton; nested LvctDialog closes only itself and refocuses.
-- **Q-02 mobile**: fonts ≥12px; list and map controls on the 44px touch floor.
-- **Stage 1 P-series**: P-01 controlled-block aggregation audit with ledger write-back/dedup, P-02 privacy shield, P-03 clear-key null guard, P-04 map drawer focus, P-11 list 44px.
-- **Map**: online basemap config convergence with plan-A privacy boundary and dual-Key interlink.
-- **Also**: backlink mention dedup and legacy container-block interaction fixes; shared lv-kit Wave1 K-03~K-06 sync; read-only Linux zip preflight workflow.
-
-## 🚀 What's New in v2026.12.28 (Shared Base K-01/K-02 Chunk Sync & Release Gate Whitelist Alignment)
-> Follows v2026.12.22. No new features: syncs the shared lv-kit K-01 notice-kit zero-behavior slimming and the K-02 Compass `lv-kit-capture.js` lazy chunk (backup/restore moved into `lv-kit-vault.js`), and registers the new chunk in the release gate whitelist; user Markdown is unchanged and Stage 1 items are deferred by the cut line.
-
-- **Shared base (K-01/K-02)**: zero-behavior slimming of `lv-notice-kit`; Compass splits out `lv-kit-capture.js` with backup/restore in `lv-kit-vault.js`; `publish.resources` and `scripts/check-release.mjs` whitelist updated.
-- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` results per release record.
-
-## 🚀 Previous Release (v2026.12.22 · Mobile Map First-Screen Layers Drawer, Full i18n & Key Setup Guidance)
-
-> Follows v2026.12.21. This release closes out mobile Contacts map polish: the mobile first screen moves perspective/privacy/online base map/layer settings into a "Layers & Base Map" drawer so the canvas starts much higher, new map copy is fully localized in English, the Key panel explains how to get a key without auto-opening links, and the 390px graph horizontal overflow is fixed; user Markdown is unchanged and the real AMap Key is still not validated online.
-
-- **CT-B1 mobile first-screen consolidation**: `layersDrawerOpen` defaults to false with a new 44px "Layers & Base Map" toggle; meta/online base map/layers/legend controls move into an expandable inline drawer; mobile hides the drawer by default, uses single-row 44px perspective buttons and compact filters/stats while long copy moves into the drawer; desktop keeps the fully expanded layout.
-- **CT-B2 full map i18n**: map components, online overlay, loader, PeopleView and region explorer pass `i18n` through, adding 200 `offlineMap*` / `amapOnlineMap*` keys in zh/en (2061-key parity, Chinese fallback preserved); 390 en dark visible UI copy is English.
-- **CT-B3 Key guidance**: the Key panel always shows that the Web service Key and Web-side JS API Key are not interchangeable plus a collapsible 3-step guide, with no automatic links or `<a href>`/`window.open`.
-- **CT-B5 overflow and font sizes**: `.lvct-graph-mode` adds `box-sizing:border-box;max-width:100%` to fix ~6px horizontal overflow at 390px; map hints/counts/roles/primary labels are raised to at least 12px.
-- **Verification**: `pnpm check`, `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` results per release record.
-
-## 🚀 Previous Release · v2026.12.21 (Shared Base Sync: Safe Confirm Keyboard, Notice/Search/Settings/Recovery/AI Honest Copy & Block Assistant Fixes)
-
-> Follows v2026.12.19.1. This release includes the shared lv-kit base sync; it also includes Contacts mobile home UI fixes (44px touch targets and unified neutral hairline hierarchy for primary/secondary action buttons and the `⋯` more button, 16px bottom sidebar safe area); user Markdown is unchanged. Other per-repo business UX refinements are deferred to the next release.
-
-- **Safe confirm keyboard (P0)**: danger confirmations focus Cancel first; Enter on Cancel/Close/outside the dialog does not confirm and Esc cancels.
-- **Honest "complete all today's tasks" copy/receipt**: the badge count (which may include make-up chances) is no longer presented as the number to complete; zero pending skips the continue confirmation; success offers a real "open check-in" action, failures give an error receipt and no batch undo is promised.
-- **Notices/search/quick actions/settings/recovery**: dynamic notice source filters and clear-read (keeping unread), action button font/touch sizes; clickable search relay with query restore; renamed and routed quick actions keeping legacy aliases; 9 settings sections with deduped mobile entry; M-23 restore checksum fix, export failure list entry and restore result panel.
-- **AI & block assistant**: honest AI copy on key storage/clear-key, public-pool masking scope and custom-channel masking limits; contacts multi-candidate/conflict status dispatch, de-gleaned read-only AI companion and Alt+B rebind yielding to native backlinks.
-- **Governance gates**: release-gate truth fixes, real dist-chunk smoke in check-kit, down-only artifact baselines and artifact-meta version checks.
-
-- **Contacts mobile home UI fixes**: the mobile (≤640px) quick-action `⋯` column is 44px wide and uses a unified transparent neutral-hairline style; the primary quick action overrides host outline styles with tonal accent without border/shadow, secondary actions use neutral hairline, with 44px min height and 12px nowrap text; workbench sidebar bottom padding gains a `max(..., 16px)` safe-area floor (desktop/templates unchanged).
-
-## 🚀 Previous Release · v2026.12.19.1 (Map Content Enhancements & Optional AMap Online Base Map)
-
-> A single-repository point release following v2026.12.19 (no other plugin versions changed), focused on the contacts map.
-
-- **Offline Map P0 content enhancements**: unified "1 person = 1 primary anchor, never double-counted" definition with per-perspective descriptions and stats; optional overlay role layers (work / home / school / hometown, off by default, deduplicated per city and role without changing main bubble counts); selected multi-location contacts show all role addresses and cross-city arcs (short in-map labels with full tooltips; same-city multi-address lists addresses with no fake cross-city arc); bidirectional city ↔ drawer ↔ person ↔ detail/roster linkage (roster region filter returns the map focus to that city / hometown perspective); three-level map privacy (default city-level / district / precise-points this-device-only; local UI-only state not exported, backed up or synced; exports stay city-level; no street/raw address or coordinate numbers); same-city precise points only in precise mode + selected city + manually saved GCJ-02 coordinates, aggregated into warm/cool markers with no automatic geocoding or network requests.
-- **Optional AMap JS API 2.0 online base map (off by default)**: loads the official loader dynamically only after an explicit user opt-in with a user-supplied Web-side JS API Key (security code optional, usually required for keys issued after 2021-12-02); no bundled SDK/tiles and no automatic loading. The key/security code is stored in plaintext only in this device's localStorage and is never exported, backed up, or synced. Main city (one anchor per city), role layers, and precise-point markers match the offline privacy rules; light/dark theme switching and online zoom/reset controls are supported; load failures, timeouts or offline states fall back automatically to the offline schematic map with a generic message. The online map is used only for the base map and local markers, never sends names, phones, notes or full addresses to AMap, and calls no geocoding, routing or search services; AMap logo/copyright are preserved and no approval number is fabricated; the UI states personal-developer quotas are limited and commercial use requires an AMap license.
-
-## 🚀 Previous Release · v2026.12.19 (Wave 2: Occasion Sync Opt-In, Bridge Gates & Single-Writer Person Facts)
-
-> Builds on 2026.12.18 with opt-in occasion sync and a one-stop Sync & Reminders card, least-privilege bridge gates, lock-and-dedupe person facts with a quick-record action, and Lv Compass D4 sync.
-
-- **D6 opt-in occasion sync**: new installs no longer push occasions to Check-in by default; existing values are preserved with a dismissible migration notice; Check-in pushes, Home batch sync and full `.ics` export consolidate into the Sync & Reminders card in the anniversaries hub, with truthful failure reporting instead of false success.
-- **M-02 bridge gates by default**: search/picker return only 5 summary fields; extended profile reads and every write method are rejected with `bridge_disabled` until the user enables them in Settings → Service Bridge (off by default, revocations take effect immediately); the undocumented `executeCommand` entry is removed.
-- **M-12/D4 single-writer facts & quick record**: person facts are written inside the document lock with `id`/`sourceRef` dedupe and read-back verification (`savePersonFacts` kept for compatibility only); bridge `appendFact` replays idempotently with zero writes; quick record is reachable from Launchpad/mobile.
-- **Base sync**: syncs Lv Compass D4 (quick-bar confirmation, notice-count clear confirmation, search-scope truncation notes).
-
-## 🚀 Earlier Release · v2026.12.18 (Data-Safety Closeout: RM1–RM6, GH3/GH5 & Kit Sync)
-
-> Builds on 2026.12.17 and closes out large-library retest, write admission, migration snapshot/rollback, organization sync, test wiring, media resources and missing-asset notices. LP5 remains blocked and is not part of this release.
-
-- **RM1 large-library retest**: a new isolated 8.7 MB / 26,103-block UI retest script covers desktop and 390×844 mobile organization edits, handwritten-section preservation, unknown-fingerprint zero-overwrite, bounded retries, restart persistence and 180s idle zero-write.
-- **RM2 write admission**: the API boundary is fail-closed and verifies target notebook and block ownership before every write; 3.9 encrypted notebooks are rejected, missing/duplicate/timed-out listings fail closed, 3.8 stays compatible, and a real 3.9-kernel six-state zero-write E2E passes.
-- **RM3 migration and rollback**: snapshots include legacy locations and managed-section fingerprints; rollback restores missing JSON and fingerprints with idempotent cleanup; JSON business keys keep current state; migration/rollback UI moves into the low-frequency chunk.
-- **RM4 organization sync**: member writes share a lock with unified projections; social preferences use single/person tombstones and both merge orders so deletions do not revive; notifications carry complete affected document IDs (five recorded edge follow-ups remain for later).
-- **RM5 test wiring**: default tests explicitly cover 72 ecosystem reliability cases and CI/release run them as blocking steps; mobile UI becomes a blocking gate with desktop/mobile fixed samples at 530/530.
-- **RM6 media resources**: new avatars/business cards/org logos upload to `assets/…` and are read back before switching, with rollback on failure; legacy Base64 stays compatible; loose IAL parsing fixes escaped-character save/clear failures; migration restore surfaces missing assets (real-host upload/leading-slash limits are documented in `docs/DATA-CONTRACT.md`).
-- **GH3/GH5 and base**: capability negotiation prevents duplicate registration of the retired Raikiri surface; CI/release share Noto CJK font evidence and fix font-metric false positives; lv-kit and LP3 back/dialog/focus fixes are synced. The 390px graph 6px horizontal overflow remains a follow-up.
-
-## 🚀 Historical Release · v2026.12.17 (Ecosystem Stable: EN-wire, Interaction Polish & i18n Compatibility)
-
-> This is the unified 8-plugin stable release with a feature freeze: it adds the Wave 1b EN-wire wiring (health probes, pre-migration snapshots, encryption banner), the OPT-11a mobile interaction polish and OPT-11b i18n compatibility, and restores the desktop UI regression gate at 528/528.
-
-### Highlights in v2026.12.17
-
-- **EN-wire (EN-01/03/04)**: the Doctor now registers "greeting-due criteria / encrypted notebook / graph chunk" checks and reports budget facts via resource timing; organization backlink repair and recycle-bin clearing go through `withPreMigrationSnapshot` and refuse to write when the snapshot fails; settings reuse `getWorkspaceWriteBanner` so encrypted anchors are visible up front.
-- **Low-frequency UI chunks (OPT-07a)**: SettingsView plus the organization manager, profile editor, contacts import/export, activity log and city-contacts dialogs move into the `contacts-lowfreq` IIFE; the main `dist/index.js` drops from 2,549,578 to 2,217,389 B (-332,189 B), with a retry host and publish-resource whitelist.
-- **Mobile interaction polish (OPT-11a)**: 36 `vh` values in mobile previews, dialogs and full-screen panels gain a `dvh` fallback (desktop values unchanged); 390-wide primary touch targets reach 44×44 under `(max-width: 768px), (pointer: coarse)`; the `lv-notice-kit` UA fallback is kept and listed separately (five structural signals come first).
-- **i18n compatibility (OPT-11b)**: the build emits `zh-CN/zh_CN` and `en/en_US` locales (byte-identical aliases from a single source) and `plugin.json` gains `zh_CN`/`en_US`/`en` keys for `displayName`/`description`/`readme`.
-- **Desktop UI regression restored**: the harness catches up with the 11-23 `disposePersonPanels` removal and context contracts; desktop `test:ui` is **528/528** and blocking again, while mobile stays 524/528 (4 known design-caliper cases, non-blocking).
-- **Gates and base**: CI now builds before Check and enforces a gzip budget; `lv-kit` settings chunk and the EN-04 export shell are synced; gzip is 676,332 B against a 700,486 ratchet.
-
-### v2026.12.14 Release Content
-
-> This release closed out Wave 1: interaction undo rolls back in order, background sync failures are no longer silent, and low-frequency profile details fold away.
-
-- **Undo race closure**: Undo now waits for the diary write promise before deleting the block; the check-in `externalRef` and the fact-section `savedFactId` are bound before the undo card is emitted; delete or rollback failures are no longer swallowed, and partial failures are collected into "undone, but some linked updates did not finish".
-- **Visible background errors (FUNC-17)**: profile-to-document background sync failures now show a 30-second-throttled card with a "retry sync" action instead of `.catch(() => {})`; a saved interaction whose profile/diary sync did not finish shows the concrete reason.
-- **3.9 encrypted-notebook shared guard**: `src/services/encrypted-notebook.ts` delegates to `src/libs/lv-encrypted-notebook.ts`; diary append, delete and update plus profile document writes all check admission before landing.
-- **Profile right-column folding (UI-12)**: addresses/locations and basic-profile/important-date fields fold into `details` while keeping copy, edit and Amap actions, making the mobile right column more compact.
-- **AI endpoint fallback hardening**: on a 3.8 host an abnormal response now also triggers the `/api/ai/chatGPT` fallback; business errors still never fall back.
+</details>
 
 ![Live Demo](assets/demo-siyuan-contacts.webp)
 
 > 📺 Full interactive guides & HD video walkthroughs: [Lv Contacts Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Ecosystem Integration Guide](https://docs.68298100.xyz/40-插件联动指南)
-
-<details>
-<summary>View Historical Release Highlights (v2026.12.3 and earlier · Full history in CHANGELOG.md)</summary>
-
-- **v2026.12.3**: Ecosystem 2026.12.3 hotfix — cross-version `lv-kit` style isolation and Compass self-healing.
-
-- **v2026.12.2**: Ecosystem Wave 1B (2026.12.2) birth-date codec, data sovereignty backfill, doc-section rebuild, and `doc#59` minimalist notifications.
-
-- **v2026.12.1**: Ecosystem Wave 1A (2026.12.1) hardening & kit closure — static `bridge-caller-proof.ts` wiring, re-entrant cross-window mutexes, and `12-01` empty-diary cleanup wizard.
-
-- **v2026.12.0**: Ecosystem 2026.12.0 safety hemostasis & kit consistency release — P1 block/selection/diary/UI safety hardening and `listOpenNotebooksStrict` fail-closed notebook probe.
-
-- **v2026.11.1**: Ecosystem v4.1 CalVer milestone — frequent region pinning, resident/hometown quick filters, P1 safety closure, incremental relation graph, and mobile icebreaker cards.
-
-- **v0.7.21**: v4.0.1 shared `lv-kit` disk persistence, `make-superblock-card` catalog entry, and People/Map top toolbar UI polish.
-
-- **v0.7.20**: v4.0 Pilot bundle slimming (-604 KiB), 3 UX enhancements, SQL-only Fail-Closed follow-up sync, and slimmed `lv-kit` upgrade.
-
-- **v0.7.19**: v3.1 cross-plugin interop closure, `lv-kit` Plan B Block Assistant, and Android/desktop-mirror fixes.
-
-- **v0.7.18**: Clarity UI overhaul & offline contact map Phase 1, full-element multi-dimensional search, complete 3,237 China GB/T 2260 districts/counties, and `lv-kit` v210 R3 UI/Block-Assistant polish.
-
-</details>
 
 ---
 
@@ -245,149 +110,13 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 ---
 
-## 📝 Recent Updates
-
-- **SiYuan 3.8.10+ Native Adaptations**: Contact detail avatar supports right-click `openNativeAssetPicker` to select workspace assets; robust avatar URL resolution (`resolveAvatarUrl`) for both relative paths and DataURLs; relation graph drawer and org docs support native document tree context menus; half-width slash title protection (`safeDocTitleFromHPath`).
-- **Input Method & Keyboard Defense**: All 16 search/input handlers (dual-end search boxes, person picker, aliases, relation labels, quick memo, org rename, and 7 detail-view inputs) yield during IME composition to prevent premature submission; 4 `role="button"` elements gained Enter/Space keyboard activation; graph legend items announce `aria-pressed`.
-- **Responsive & Visual Polish**: Mobile workbench bottom whitespace reduced by 20px aligned with 64px nav + safe area; search inputs standardized to 16px font-size to prevent iOS auto-zoom; business card SVG gradient IDs theme-suffixed to prevent DOM ID collision.
-
----
-
-<details>
-<summary><b>📜 Historical Release Notes (v0.7.9 ~ v0.5.2 Click to Expand)</b></summary>
-
-### v0.7.9 (2026-11-10)
-
-- Migration to `xiaolv-suite` organization; mobile full-screen exit flow via `openMobileFileById`; pull-down gesture input guards; instant haptic feedback.
-
-### v0.7.7 (2026-11-02)
-
-Deep Native Document & Daily Note Synchronization, Xiaolv Federation SDK Integration, Multi-Granularity Graph Timeline & Full-Stack Isolated E2E Acceptance:
-
-- **Deep Native SiYuan Document Linkage (Phases 1 ~ 6)**:
-  - **Native Block References Everywhere**: Upgraded person, organization, occasion, and daily note cross-links to standard SiYuan block references (`((docId 'Name'))`), lighting up native backlink panels and local graphs;
-  - **Organization Controlled Dossier**: Automated dossier SuperBlocks (`custom-lvct-org-dossier`) on organization documents embedding descriptions, department trees, and active/former member native block references;
-  - **Daily Note Row-Level Bi-Directional Synchronization**: Tagged interaction entries in Daily Notes with `custom-lvct-event-id`; amendments and tombstone deletions update or remove daily note rows in place without text drift;
-  - **Global Alias Mapping**: Direct synchronization of contact aliases into document root `alias` block attributes, enabling global `Ctrl+P` and `((` autocompletion;
-  - **Occasion Gathering Memo**: 1-click export of occasion summaries embedding all attendee native block references (`FEAT-01`);
-  - **Department Tree Cascade**: Stable ID cascading across organizational departments (`cascadeRenameDepartmentMembers`);
-  - **Editor Float Strip**: Native protyle top strip (`.lvct-doc-strip`) with full editing callbacks.
-- **Xiaolv Federation SDK Ecosystem Linkages (IDEA-15 ~ IDEA-18)**:
-  - **Lv Launchpad & Ecosystem Commands**: Registered the `siyuan-contacts` Launchpad hub entry (quick lookup, due follow-ups, new contact, pre-meeting brief); the legacy undocumented `executeCommand` bridge entry was removed in favor of stable-ref calls to `ensurePerson`/`recordInteraction`;
-  - **LvCards Review Deck Push (IDEA-15)**: 1-click flashcard generation for client preferences and taboos via `CardsBridgeApi.createCard`;
-  - **Home Calendar Sync (IDEA-17)**: Automatic synchronization of anniversaries and birthdays to `siyuan-home` schedule;
-  - **Raikiri Dynamic Widget (IDEA-18)**: Real-time action counts, upcoming birthdays, and overdue alerts in desktop dynamic widgets.
-- **Relation Graph Micro-Interactions & Multi-Granularity Time Evolution (Batch D / IDEA-11 ~ IDEA-14)**:
-  - **4 Topology Layouts**: Smooth switching across Force-Directed (`cose`), Concentric (`concentric`), Breadthfirst (`breadthfirst`), and Circle (`circle`);
-  - **Multi-Granularity Time Evolution**: Custom timeline slices by Year, Month (`YYYY-MM`), or Day (`YYYY-MM-DD` with configurable +1/+7/+30 day steps);
-  - **Neighbor Spotlight & Glow Paths**: Hover neighbor focus with dimming (0.15 opacity) and canvas shortest-path glow (`.lvct-graph-path-highlight`);
-  - **Node Quick Action Island**: Hover pills for ⚡ Log Interaction, 🎯 Set as Center, Full Profile, and ↗ Open Doc.
-- **Refined Typography & Sticky Layout**:
-  - **Sticky Sidebar**: Fixed sidebar scroll-off with `.lvct-tab-root` viewport sticky navigation;
-  - **Compact Typography Scale**: Standardized `.font-size-10` ~ `.font-size-13` scale, reducing member card text to 10.5px / 11.5px;
-  - **High-DPI & Narrow Viewport Zero Overflow**: Pinned dialog submit bar, zero overflow under 150% scaling (`853×533`) and 390px mobile viewports.
-
-### v0.7.6 · 2026-11-01
-- Multi-channel entries (`person-channels.ts`), physical business card image management with fullscreen viewer, avatar pipeline unified across roster and dashboard, and clean borderless layout.
-
-### v0.7.5 · 2026-10-31
-- Isolated live web preview (`pnpm preview:isolated`), incremental document mirror scheduler, direct SiYuan native `alias` sync, human-readable supplementary fields, and deduplicated follow-ups.
-
-### v0.7.4 · 2026-10-31
-- Document strip & cross-dialog button link repairs, cold-start `requestWorkbenchNavigation` queue, shared-org tie discovery, immediate ContextPanel cleanup on deletion, and 150% scaling sticky CTA.
-
-### v0.7.3 · 2026-10-31
-- Switched real-host transport to `fetchSyncPost`, added nested-path ancestor doc creation for SiYuan `3.8.9`, wrapped multi-block controlled sections in atomic `{{{row ... }}}` SuperBlocks, fixed detail refresh draft/tab races, and added `pnpm e2e:isolated`.
-
-### v0.7.2 · 2026-10-31
-- In-place interaction editing (`amendInteraction`), preferences & `🚫 Taboo` red lines unified into the person document facts section, removal of groundless 0–100 scores, and first-screen consolidation across Roster, Person Detail, and Home.
-
-### v0.7.1 · 2026-10-31
-- How We Met / Introducer Link (`person-origin.ts`), 30-Second Pre-Meeting Brief card, 14/30/90/180-day cadence tiers, 24-module lossless migration bundle, duplicate merge 19-step completion, directed `introducer` edge preservation, and local timezone unification.
-
-### v0.7.0 · 2026-10-30
-- Roster soft-delete trash bin drawer (`TrashDrawer.svelte`) with 30-day buffer and 1-click restore.
-- Group Occasions & Gatherings Hub console (`OccasionsHubDialog.svelte`) with roster drilldown.
-- 23-module lossless data migration bundle (`migration-bundle.ts`) and systemic visual overhaul.
-
-### v0.6.58 · 2026-10-29
-- Lunar calendar 30th day and Chinese New Year's Eve (12/30) adaptation to 29th; support for unknown-year `0000-MM-DD` anniversaries.
-- Contact duplicate merge 10 entity stores completion (anniversaries, promises, kinships, preferences, scratchpads, itineraries, projects, cadences, lifecycle stages, aliases).
-- Memory leak and timer cleanup governance; local timezone alignment; graph force-layout debouncing.
-
-### v0.6.57 · 2026-10-29
-- Multi-dimensional roster sort modes: added "By Interaction Depth" (`frequency`) and "By Date Added" (`created`).
-- Anniversaries & Milestones Hub console (`AnniversariesHubDialog.svelte` & `DashboardView.svelte`) with tailored greetings and `.ics` export.
-
-### v0.6.56 · 2026-10-29
-- Unorganized contacts detection & inference engine (`domain/unorganized-tidy.ts`) deducing suggested groups and tags.
-- Roster tidy drawer with 1-click batch adoption (`TidyDrawer.svelte` & `PeopleView.svelte`).
-
-### v0.6.55 · 2026-10-29
-- RFC 4180 CSV export with UTF-8 BOM (`exportContactsToCsv`) and Markdown table generator (`exportContactsToMarkdownTable`).
-- Batch bar dual-channel export: 1-click `.csv` file download and 1-click Markdown table clipboard copy.
-
-### v0.6.54 · 2026-10-29
-- Project progression status lifecycle tracker (`active` ➔ `completed` ➔ `archived`) and collaborator filtering.
-- Person detail project card interactive status switcher.
-
-### v0.6.53 · 2026-10-29
-- Contact detail header "Micro-Preferences Ribbon" extracting up to 4 high-priority preferences.
-- Red-line taboos rendered with high-contrast alert styling for 1-second dining checks.
-
-### v0.6.52 · 2026-10-29
-- Batch update relationship lifecycle stages in roster with transition history tracking (`batchUpdatePersonLifecycleStages`).
-- Batch toolbar modal supporting instant stage selection for all selected contacts.
-
-### v0.6.51 · 2026-10-29
-- Multi-dimensional cross-filtering by relationship heat levels (`heatLevel`) and saved custom views serialization.
-- Roster filter drawer heat selector and dynamic condition chips.
-
-### v0.6.50 · 2026-10-29
-- Anniversary Milestones Banner & Congratulatory Flow extracting 14-day and today's milestones with N-year calculations.
-- Automatic generation of tailored congratulatory greetings with 1-click pre-fill into interaction notes.
-
-### v0.6.49 · 2026-10-29
-- Mutual Reciprocity & Exchange Balance Audit comparing bilateral promises fulfillment and ledger balance.
-- Dual-sided balance bar and 0–100 reciprocity index with maintenance advice.
-
-### v0.6.48 · 2026-10-29
-- Home dashboard Relationship Lifecycle Funnel Console computing maturity rates across the 5 stages.
-- Interactive funnel bar with 1-click drilldown into roster filtering.
-
-### v0.6.47 · 2026-10-29
-- Network Hubs & Bridge Connectors topologic analysis identifying super-connectors and cross-domain brokers.
-- Graph modal with community labels and 1-click canvas node centering.
-
-### v0.6.46 · 2026-10-29
-- Meeting & Visit Itineraries with interactive preparation checklists (documents, samples, gifts).
-- 1-click "Complete & Log" pre-filling meeting notes; copy Markdown itinerary.
-
-### v0.6.45 · 2026-10-29
-- Relationship Cadence Cooling Radar & Reconnect Hub weighting VIPs and overdue days.
-- Dashboard cooling alert dialog for immediate reconnection.
-
-### v0.6.44 · 2026-10-29
-- Reusable interaction note templates with 9 featured scenarios and dynamic variable inserter (`{{姓名}}`, `{{公司}}`, etc.).
-
-### v0.6.43 · 2026-10-29
-- Persona smart tag inference and quick single/batch adoption based on multi-dimensional facts.
-
-### v0.6.42 · 2026-10-29
-- Pre-Meeting Check Hub & Taboo Radar on the home dashboard.
-
-### v0.6.41 ~ v0.5.2
-For earlier release notes, please see the full [CHANGELOG](CHANGELOG.md).
-
-</details>
-
 ---
 
 ## Install
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.34](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.34).
+1. Download `package.zip` from the [latest stable Release v2026.12.36](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.36).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
