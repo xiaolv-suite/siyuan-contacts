@@ -51,6 +51,9 @@ jobs:
 
       - name: Bundle size gate (index.js gzip budget + 2% ratchet)
         run: pnpm run check:bundle
+      # 思源集市规则发版硬前提（bazaar#2728：四段版本/清单/产包不合规直接失败，不创建 Release）。
+      - name: Bazaar release preflight (hard gate)
+        run: node scripts/bazaar-release-preflight.mjs
 
       - name: Type check (tsc + svelte-check)
         run: pnpm check
