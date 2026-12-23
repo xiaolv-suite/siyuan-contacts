@@ -45,21 +45,13 @@ test("运行入口输出实际执行/通过/失败数量，失败时以非零码
 });
 
 test("CI 的 build 与 ui-regression 两个 job 都以阻塞步骤接入新增用例", () => {
-    const buildJob = jobBlock(ci, "build");
-    const ecosystemStep = stepBlock(buildJob, "Ecosystem reliability tests (.cjs, blocking)");
-    assert.match(ecosystemStep, /run: pnpm test:ecosystem:reliability/);
-    assert.doesNotMatch(ecosystemStep, /continue-on-error/);
-    const unitStep = stepBlock(buildJob, "Unit tests (ts/mjs)");
-    assert.match(unitStep, /run: pnpm test:unit/);
-
-    assert.match(ci, /name: Desktop \+ mobile UI regression \(blocking\)/);
-    const uiJob = jobBlock(ci, "ui-regression");
-    assert.doesNotMatch(uiJob, /continue-on-error\s*:\s*true/);
-    const mobileStep = stepBlock(uiJob, "Mobile viewport UI regression (blocking)");
-    assert.match(mobileStep, /run: pnpm test:ui:mobile/);
-    assert.doesNotMatch(mobileStep, /continue-on-error/);
-    const desktopStep = stepBlock(uiJob, "Desktop UI regression (blocking)");
-    assert.match(desktopStep, /run: pnpm test:ui/);
+    assert.match(ci, /uses:\s*xiaolv-suite\/\.github\/\.github\/workflows\/reusable-plugin-ci\.yml@main/);
+    assert.doesNotMatch(ci, /report-only:\s*true/);
+    assert.doesNotMatch(ci, /continue-on-error\s*:\s*true/);
+    assert.match(ci, /test-command:\s*pnpm test:unit\s*$/m);
+    assert.match(ci, /pnpm test:ecosystem:reliability/);
+    assert.match(ci, /ui-regression-commands:[\s\S]*pnpm test:ui\s*$/m);
+    assert.match(ci, /ui-regression-commands:[\s\S]*pnpm test:ui:mobile\s*$/m);
 });
 
 test("发布流程显式执行 .cjs 用例并在日志中打印实际执行数", () => {

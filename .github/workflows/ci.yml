@@ -1,3 +1,4 @@
+# CI：PR 与 main/dev push 的质量门禁（WP-08 阶段 2C：复用 xiaolv-suite/.github 两级模板）
 name: CI
 
 on:
@@ -16,118 +17,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Type check (tsc + svelte-check)
-        run: pnpm check
-
-      - name: Set up Chrome
-        uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          install-dependencies: true
-
-      # GH5：setup-chrome 只装 Chrome 运行库，不保证 CJK 字体；显式补齐并记录实际命中。
-      - name: Install Noto CJK fonts (GH5 browser font parity)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-
-      - name: Record CJK font evidence (GH5)
-        run: node scripts/e2e/gh5-font-evidence.cjs
-        env:
-          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      # 必须先出 dist：单元测试里有对 dist/index.js 分包体积与自包含的产物断言。
-      - name: Build
-        run: pnpm build
-
-      - name: Bundle size gate (index.js gzip budget + 2% ratchet)
-        run: pnpm run check:bundle
-
-      - name: Unit tests (ts/mjs)
-        run: pnpm test:unit
-        env:
-          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      # 生态可靠性 75 项以独立 .cjs 文件维护；显式 step 让其计数与失败在 CI 日志中可查。
-      - name: Ecosystem reliability tests (.cjs, blocking)
-        run: pnpm test:ecosystem:reliability
-
-      - name: Release gate
-        run: node scripts/check-release.mjs
-
-      - name: Upload dist
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          retention-days: 7
-          path: |
-            dist/
-            package.zip
-            package.zip.sha256
-
-  # 阻塞门禁：桌面与移动 scripts/e2e/ui harness 固定样本均为 529/529，任一失败即红。
-  ui-regression:
-    name: Desktop + mobile UI regression (blocking)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Set up Chrome
-        uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          install-dependencies: true
-
-      # GH5：桌面与移动 UI 回归共用同一套 CJK 字体，并记录实际命中与 390×844 截图。
-      - name: Install Noto CJK fonts (GH5 browser font parity)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-
-      - name: Record CJK font evidence (GH5)
-        run: node scripts/e2e/gh5-font-evidence.cjs
-        env:
-          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      - name: Desktop UI regression (blocking)
-        run: pnpm test:ui
-        env:
-          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      # 桌面步骤红了也要跑移动端；两端都不再允许失败，任一失败即红。
-      - name: Mobile viewport UI regression (blocking)
-        if: always()
-        run: pnpm test:ui:mobile
-        env:
-          LVCT_TEST_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
-
-      - name: Upload CJK font evidence (GH5)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: gh5-font-evidence
-          path: ${{ runner.temp }}/gh5-font-evidence
-          retention-days: 7
+  ci:
+    uses: xiaolv-suite/.github/.github/workflows/reusable-plugin-ci.yml@main
+    with:
+      plugin-name: siyuan-contacts
+      node-version: "24"
+      install-args: --frozen-lockfile
+      browser-mode: setup-chrome
+      browser-env-var: LVCT_TEST_BROWSER
+      install-cjk-fonts: true
+      cjk-evidence-script: scripts/e2e/gh5-font-evidence.cjs
+      check-command: pnpm check
+      build-command: pnpm build
+      bundle-budget-command: pnpm run check:bundle
+      test-command: pnpm test:unit
+      post-test-commands: |-
+        pnpm test:ecosystem:reliability
+        node scripts/check-release.mjs
+      artifact-path: |-
+        dist/
+        package.zip
+        package.zip.sha256
+      ui-regression-commands: |-
+        pnpm test:ui
+        pnpm test:ui:mobile
