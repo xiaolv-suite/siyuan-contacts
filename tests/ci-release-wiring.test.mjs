@@ -55,9 +55,9 @@ test("CI 的 build 与 ui-regression 两个 job 都以阻塞步骤接入新增�
 });
 
 test("发布流程显式执行 .cjs 用例并在日志中打印实际执行数", () => {
-    const ecosystemStep = stepBlock(release, "Ecosystem reliability tests (.cjs)");
-    assert.match(ecosystemStep, /run: pnpm test:ecosystem:reliability/);
-    assert.doesNotMatch(ecosystemStep, /continue-on-error/);
-    const unitStep = stepBlock(release, "Unit tests (ts/mjs)");
-    assert.match(unitStep, /run: pnpm test:unit/);
+    assert.match(release, /uses:\s*xiaolv-suite\/\.github\/\.github\/workflows\/reusable-plugin-release\.yml@main/);
+    assert.doesNotMatch(release, /continue-on-error\s*:\s*true/);
+    assert.doesNotMatch(release, /^concurrency:/m);
+    assert.match(release, /verify-commands:\s*\|-[\s\S]*^\s+pnpm test:unit\s*$/m);
+    assert.match(release, /verify-commands:\s*\|-[\s\S]*^\s+pnpm test:ecosystem:reliability\s*$/m);
 });
