@@ -124,6 +124,7 @@
     const target = untrack(() => ({ docId: person.docId, itemId: person.itemId }));
     const writeSettings = untrack(() => ({ ...settings, fieldMap: { ...settings.fieldMap } }));
     let alive = true;
+    let phoneInput: HTMLInputElement | undefined = $state();
     onDestroy(() => { alive = false; });
 
     const initialLocs = untrack(() => (typeof extractLocationsFromPerson === "function" ? extractLocationsFromPerson(person) : {}));
@@ -581,7 +582,10 @@
         }
     }
     // 运行时由 Svelte 注入 onMount；控制逻辑单测以无生命周期夹具执行，需安全跳过。
-    if (typeof onMount === "function") onMount(() => { if (profileSupported) void loadProfileEditor(); });
+    if (typeof onMount === "function") onMount(() => {
+        void tick().then(() => { if (alive) phoneInput?.focus({ preventScroll: true }); });
+        if (profileSupported) void loadProfileEditor();
+    });
     function orgDraftInput(entry: OrgDraft): OrgDraftInput {
         return { department: entry.department.trim(), title: entry.title.trim(), joinedOn: entry.joinedOn, leftOn: entry.leftOn,
             status: entry.status, statusLabel: entry.statusLabel.trim(), affiliationKind: entry.affiliationKind, note: entry.note.trim() };
@@ -1037,7 +1041,7 @@
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
             <span>{text("formPhone", "电话")}</span>
-            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:value={draft.phone} disabled={running} />
+            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:this={phoneInput} bind:value={draft.phone} disabled={running} />
         </label>
         <label class="lvct-form__item">
             <span>{text("formWechat", "微信")}</span>

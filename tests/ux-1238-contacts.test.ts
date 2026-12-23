@@ -26,13 +26,15 @@ test("CT-UX-06: LvctDialog 支持 initialFocusSelector 并回退首个可聚焦�
     assert.match(dialog, /preferred[\s\S]{0,300}focusables\(\)\[0\]/);
 });
 
-test("CT-UX-06: 新建聚焦姓名、编辑聚焦首个可编辑字段", () => {
+test("CT-UX-06: 新建聚焦姓名、编辑懒加载挂载后自聚焦电话", () => {
     const people = read("src/components/people/PeopleView.svelte");
     assert.match(people, /<LvctDialog title="新建联系人"[^>]*initialFocusSelector="#lvct-contact-name"/);
     const detail = read("src/components/people/PersonDetail.svelte");
-    assert.match(detail, /<LvctDialog title=\{`编辑资料[^>]*initialFocusSelector="#lvct-person-edit-phone"/);
+    assert.doesNotMatch(detail, /initialFocusSelector="#lvct-person-edit-phone"/, "懒加载子组件不能依赖父窗一次 onMount 查询");
     const edit = read("src/components/people/PersonEditDialog.svelte");
-    assert.match(edit, /id="lvct-person-edit-phone"[^>]*bind:value=\{draft\.phone\}/);
+    assert.match(edit, /let phoneInput: HTMLInputElement \| undefined = \$state\(\);/);
+    assert.match(edit, /onMount\(\(\) => \{[\s\S]{0,180}phoneInput\?\.focus\(\{ preventScroll: true \}\)/, "PersonEditDialog 挂载后应主动聚焦电话输入");
+    assert.match(edit, /id="lvct-person-edit-phone"[^>]*bind:this=\{phoneInput\}[^>]*bind:value=\{draft\.phone\}/);
 });
 
 test("CT-UX-06: 新建/编辑普通 Enter 提交、IME 与点击/组合键安全", () => {

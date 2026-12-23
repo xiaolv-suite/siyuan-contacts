@@ -7883,7 +7883,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if editing}
-    <LvctDialog title={`编辑资料 · ${current.name}`} initialFocusSelector="#lvct-person-edit-phone" beforeClose={() => editCloseChannel.check?.() ?? Promise.resolve(true)} onClose={() => (editing = false)}>
+    <LvctDialog title={`编辑资料 · ${current.name}`} beforeClose={() => editCloseChannel.check?.() ?? Promise.resolve(true)} onClose={() => (editing = false)}>
         <LazyContactsLowFreq
             name="person-edit"
             loadingTitle="正在加载编辑资料…"
