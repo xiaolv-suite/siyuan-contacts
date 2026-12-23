@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.36** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.36) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.37** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,16 +24,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.36 (Shared Base Batch 0 Security Hotfix & Release Gate Close-out)
+## 🚀 What's New in v2026.12.37 (Shared Base AI Security, Legacy Zero-out & Release Workflow Close-out)
 
-> Follows the previous release. This release syncs the Xiaolv shared-base batch 0 security hotfix and release-gate fixes across backup/reconcile, Block Assistant, AI privacy and silent notice archiving; user Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows the previous release. This release syncs the Xiaolv shared-base AI security fixes, TypeScript rebuild of all eight former legacy chunks (legacy zeroed), B-01 capture hardening and the unified reusable release workflow; user Markdown, data model, budget JSON and shared kit are unchanged.
 
-- **Shared base batch 0**: vault supports 2026↔2027 cross-year combined backups, fails closed on corrupt shards with row quarantine, and keeps confirm dialogs fail-closed; reconcile batches log-directory empty-shell verification without the 300-item cap and fails closed on SQL errors; Block Assistant enforces 3.9 encrypted-notebook write fail-closed/read-only protection and formatting rollback; Compass uses a 1350 z-index fallback for confirm/input layers and converges Enter submission.
-- **AI privacy and notices**: exact official plugin-ID whitelist, cache source isolation, fail-closed secret writes, Tier2 Key allowedHosts binding, URL/private-network/redirect/path-traversal validation, and public-pool expectedOrigin egress binding; native/third-party `#message` snackbars stay visible at the top right, while the Xiaolv notice center archives silently and keeps error/upgrade unread states.
-- **Release gates**: release-gate recognizes the Xiaolv Common files-schema hardBytes/ratchet limits; `package.json`, `plugin.json`, version constants and both READMEs are upgraded to `2026.12.36`.
+- **AI security and shared base**: every explicit/shared API key must pass the authorized source allowlist; raw model output is no longer echoed in errors, and error text redacts Bearer/sk-/phone/email/ID-card/URL query values; AI wait overlays use unique per-instance ids, clean only their own stack layer, focus an initial control, trap Tab, and restore focus on close; all 8 former legacy `lv-kit` chunks are rebuilt from TypeScript (`legacyPatches: []`), `lv-kit-compass` aligns B-02 (hide only, no click-through) and fixes 51 stray C-08 parentheses, `lv-kit-capture` escapes title/data-doc-id and whitelists upload extensions, and `mountPortalOverlay` deduplicates via `parentNode`.
+- **Release workflow and gates**: all 8 `release.yml` files switch to the org `reusable-plugin-release` template with dry-run validation; shared release preflight and budget gates stay green; this repo's `release.yml` migration and Node 24 preflight alignment take effect in this release.
+- **Verification**: `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are in `docs/CURRENT-STATUS.md`; local build numbers are backfilled in the build commit.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
+
+- **v2026.12.36 (2026-12-22)**: Shared base batch 0 security hotfix and release-gate close-out — vault cross-year combined backups/quarantine/fail-closed, reconcile empty-shell batching and SQL fail-closed, Block Assistant 3.9 encrypted-notebook fail-closed/read-only/attribute preservation/formatting rollback, AI official-ID whitelist/cache source isolation/fail-closed secret writes/Tier2 allowedHosts/URL private-network redirect path validation/public-pool expectedOrigin egress binding, native/third-party `#message` snackbars stay visible while the notice center archives silently, and release-gate files-schema budget rules; user Markdown, data model, budget JSON and shared kit unchanged.
 
 - **v2026.12.34 (2026-12-21)**: accessibility & motion close-out — 44px touch targets, selection-popover/mobile-sheet entrance motion and reduced-motion, AA text contrast across 32 files, 10 bare-Chinese strings migrated to bilingual keys; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.33.1**: strict address city parsing and self-repair (`locations.resident` is the sole authority; organizations/tags never infer cities) and the independent multi-value Occupations & Skills field (`custom-lv-occupations`, 321-entry dictionary) with the add-person form grouping.
@@ -116,7 +118,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.36](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.36).
+1. Download `package.zip` from the [latest stable Release v2026.12.37](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.37 - 2026-12-23
+
+### 共享底座 AI 安全加固、legacy 清零与发布工作流收口
+
+> 承接 `v2026.12.36`。本版同步小驴共享底座 AI 安全修复（P2-4/P2-5/P2-6/P2-7）、8 个 legacy 分包 TypeScript 重建清零（`legacyPatches: []`）、B-01 速记安全加固与共享 focus-trap 修复；8 仓 `release.yml` 切换组织 `reusable-plugin-release` 模板；不改用户原始 Markdown，不改数据模型，不改预算数值（`bundle-budget.json` 未改）。
+
+- **AI 安全修复**：所有显式/共享 API Key 一律必须通过已授权 source 白名单（移除私有 Key 绕过）；模型原始响应不再进入错误文案，错误脱敏 Bearer/sk-/手机号/邮箱/身份证/URL query；AI 等待浮层每实例唯一 id、只清自身栈层，支持初始焦点/Tab 焦点陷阱/关闭恢复焦点。
+- **WP-11 legacy 清零**：8 个 legacy 分包全部由 TypeScript 重建——`lv-kit-ai-hub`（含 P2-6/P2-7）、`lv-kit-compass-settings`、`lv-kit-compass-dock`、`lv-kit-compass` 主包（对齐 B-02 toast 只隐藏不代点 + 修复 C-08 51 处多余右括号恢复边框/背景/阴影）；`public/lv-kit-*.js` 与 `.lv-kit.lock.json` 同步，`legacyPatches: []`。
+- **B-01 capture 安全修复与 focus-trap**：`lv-kit-capture` 的 title/data-doc-id 统一 HTML 转义，上传扩展名白名单清洗防路径穿越（57,406 B）；`mountPortalOverlay` 用 `parentNode` 判重避免重复挂载（ai-hub 91,504 B）。
+- **发布工作流**：8 仓 `release.yml` 切换 `reusable-plugin-release` 模板并完成 dry-run 验证；Linux 预检 Node 24 对齐；不改预算 JSON/基线。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
+
 ## v2026.12.36 - 2026-12-22
 
 ### 共享底座批次 0 安全热修与发布门禁收口
