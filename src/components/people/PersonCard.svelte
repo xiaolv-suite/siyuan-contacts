@@ -235,21 +235,23 @@
                         />
                     </label>
                 {/if}
-                <span class="lvct-person-card__avatar lvct-person-card__avatar--sm" data-group={person.group || "未分组"}>
-                    {#if person.avatar}
-                        <img src={resolveAvatarUrl(person.avatar)} alt="" class="lvct-avatar-img" />
-                    {:else}
-                        {person.name.slice(0, 1)}
-                    {/if}
-                </span>
-                <span class="lvct-person-card__compact-name-wrap">
-                    <strong class="lvct-person-card__name" title={person.name}>{person.name}</strong>
-                    {#if kinshipHitSummary}
-                        <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联：{kinshipHitSummary}</span>
-                    {:else if workText || (isFieldVisible("tags") && person.group)}
-                        <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
-                    {/if}
-                </span>
+                <button type="button" class="lvct-person-card__compact-open" aria-label={`查看 ${person.name} 的详情`} onclick={(event) => { event.stopPropagation(); onOpen(person); }}>
+                    <span class="lvct-person-card__avatar lvct-person-card__avatar--sm" data-group={person.group || "未分组"}>
+                        {#if person.avatar}
+                            <img src={resolveAvatarUrl(person.avatar)} alt="" class="lvct-avatar-img" />
+                        {:else}
+                            {person.name.slice(0, 1)}
+                        {/if}
+                    </span>
+                    <span class="lvct-person-card__compact-name-wrap">
+                        <strong class="lvct-person-card__name" title={person.name}>{person.name}</strong>
+                        {#if kinshipHitSummary}
+                            <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联：{kinshipHitSummary}</span>
+                        {:else if workText || (isFieldVisible("tags") && person.group)}
+                            <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
+                        {/if}
+                    </span>
+                </button>
                 {#if privacyMasked && (person.phone || person.wechat)}
                     <button
                         type="button"

@@ -3302,7 +3302,7 @@
     {/if}
 
     {#if adding}
-        <LvctDialog title="新建联系人" beforeClose={() => addPersonDialogRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => { adding = false; addPersonInitial = undefined; }}>
+        <LvctDialog title="新建联系人" initialFocusSelector="#lvct-contact-name" beforeClose={() => addPersonDialogRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => { adding = false; addPersonInitial = undefined; }}>
             <AddPersonDialog
                 bind:this={addPersonDialogRef}
                 {settings}

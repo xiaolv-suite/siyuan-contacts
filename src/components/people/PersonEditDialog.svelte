@@ -1002,20 +1002,25 @@
 
     function handleKeydown(event: KeyboardEvent) {
         if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-            if (quickFillOpen || removingOrgDocId || removingMembershipId) return;
-            const ownPanel = formRoot?.closest(".lvct-dialog-panel");
-            const panels = document.querySelectorAll(".lvct-dialog-panel");
-            const topPanel = panels.length > 0 ? panels[panels.length - 1] : null;
-            if (ownPanel && topPanel && ownPanel !== topPanel) return;
-            const blockers = document.querySelectorAll<HTMLElement>(".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal");
-            for (const blocker of blockers) {
-                if (ownPanel && blocker.contains(ownPanel)) continue;
-                return;
-            }
-            event.preventDefault();
-            void submit();
+        const shortcut = (event.ctrlKey || event.metaKey) && event.key === "Enter";
+        const plainEnter = event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+        if (!shortcut && !plainEnter) return;
+        if (plainEnter) {
+            const target = event.target instanceof HTMLElement ? event.target : null;
+            if (!(target instanceof HTMLInputElement) || target.disabled || target.readOnly || target.closest(".lvct-org-multi, .lvct-org-combo, .lvct-picker, [role='combobox']")) return;
         }
+        if (quickFillOpen || removingOrgDocId || removingMembershipId) return;
+        const ownPanel = formRoot?.closest(".lvct-dialog-panel");
+        const panels = document.querySelectorAll(".lvct-dialog-panel");
+        const topPanel = panels.length > 0 ? panels[panels.length - 1] : null;
+        if (ownPanel && topPanel && ownPanel !== topPanel) return;
+        const blockers = document.querySelectorAll<HTMLElement>(".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal");
+        for (const blocker of blockers) {
+            if (ownPanel && blocker.contains(ownPanel)) continue;
+            return;
+        }
+        event.preventDefault();
+        void submit();
     }
 </script>
 
@@ -1032,7 +1037,7 @@
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
             <span>{text("formPhone", "电话")}</span>
-            <input class="b3-text-field fn__block" type="tel" bind:value={draft.phone} disabled={running} />
+            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:value={draft.phone} disabled={running} />
         </label>
         <label class="lvct-form__item">
             <span>{text("formWechat", "微信")}</span>
@@ -1292,7 +1297,7 @@
             {running ? text("formSaving", "保存中…") : text("formSave", "保存")}
         </button>
     </div>
-    <p class="ft__smaller ft__on-surface lvct-form__hint">{text("formEditHint", "留空将清除该字段；如需修改姓名，重命名对应的人物文档即可。")}</p>
+    <p class="ft__smaller ft__on-surface lvct-form__hint">{text("formEditHint", "留空将清除该字段；如需修改姓名，重命名对应的人物文档即可。")} · Ctrl/⌘+Enter</p>
 </div>
 
 {#if quickFillOpen}

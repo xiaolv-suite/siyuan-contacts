@@ -530,20 +530,25 @@
 
     function handleKeydown(event: KeyboardEvent) {
         if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-            if (quickFillOpen || removingOrganization || removingOrgEntryKey !== null || selfSetupOpen) return;
-            const ownPanel = formRoot?.closest(".lvct-dialog-panel");
-            const panels = document.querySelectorAll(".lvct-dialog-panel");
-            const topPanel = panels.length > 0 ? panels[panels.length - 1] : null;
-            if (ownPanel && topPanel && ownPanel !== topPanel) return;
-            const blockers = document.querySelectorAll<HTMLElement>(".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal");
-            for (const blocker of blockers) {
-                if (ownPanel && blocker.contains(ownPanel)) continue;
-                return;
-            }
-            event.preventDefault();
-            void submit(false);
+        const shortcut = (event.ctrlKey || event.metaKey) && event.key === "Enter";
+        const plainEnter = event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+        if (!shortcut && !plainEnter) return;
+        if (plainEnter) {
+            const target = event.target instanceof HTMLElement ? event.target : null;
+            if (!(target instanceof HTMLInputElement) || target.disabled || target.readOnly || target.closest(".lvct-org-multi, .lvct-org-combo, .lvct-picker, [role='combobox']")) return;
         }
+        if (quickFillOpen || removingOrganization || removingOrgEntryKey !== null || selfSetupOpen) return;
+        const ownPanel = formRoot?.closest(".lvct-dialog-panel");
+        const panels = document.querySelectorAll(".lvct-dialog-panel");
+        const topPanel = panels.length > 0 ? panels[panels.length - 1] : null;
+        if (ownPanel && topPanel && ownPanel !== topPanel) return;
+        const blockers = document.querySelectorAll<HTMLElement>(".b3-dialog, .lvct-confirm-dialog-root, .lvct-closeguard, .lvct-card-viewer-modal");
+        for (const blocker of blockers) {
+            if (ownPanel && blocker.contains(ownPanel)) continue;
+            return;
+        }
+        event.preventDefault();
+        void submit(false);
     }
 </script>
 
@@ -800,7 +805,7 @@
         </button>
     </div>
     <p class="ft__smaller ft__on-surface lvct-form__hint">
-        {text("formCreateHint", "将在人脉笔记本中创建「{name}」文档并建立档案卡片；同名候选须核对后选择具体文档或独立人物。", { name: draft.name || "…" })}
+        {text("formCreateHint", "将在人脉笔记本中创建「{name}」文档并建立档案卡片；同名候选须核对后选择具体文档或独立人物。", { name: draft.name || "…" })} · Ctrl/⌘+Enter
     </p>
 </div>
 

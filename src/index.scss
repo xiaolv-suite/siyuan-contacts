@@ -3397,6 +3397,26 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
         flex-shrink: 0;
     }
 
+    .lvct-person-card__compact-open {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex: 1;
+        min-width: 0;
+        padding: 2px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid var(--lvct-accent);
+            outline-offset: 1px;
+        }
+    }
+
     .lvct-person-card__compact-name-wrap {
         display: inline-flex;
         align-items: center;

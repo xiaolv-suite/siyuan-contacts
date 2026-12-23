@@ -28,6 +28,7 @@
         sizeStorageKey = "",
         maskClass = "",
         panelClass = "",
+        initialFocusSelector = "",
         beforeClose,
         onClose,
         children,
@@ -42,6 +43,7 @@
         sizeStorageKey?: string;
         maskClass?: string;
         panelClass?: string;
+        initialFocusSelector?: string;
         /** 子窗口可使用自身编辑器的守卫，避免被等待其结果的父窗口 busy 阻断。 */
         beforeClose?: () => Promise<boolean>;
         onClose: () => void;
@@ -281,7 +283,11 @@
             );
             if (loaded) customSize = loaded;
         }
-        void tick().then(() => focusables()[0]?.focus());
+        void tick().then(() => {
+            const preferred = initialFocusSelector && panel ? panel.querySelector<HTMLElement>(initialFocusSelector) : null;
+            const target = preferred && !preferred.hasAttribute("disabled") && !preferred.closest("[inert]") ? preferred : focusables()[0];
+            target?.focus();
+        });
         if (panel) releaseEscapeScope = registerDialogEscapeScope(panel, ownEscapeScope);
 
         const handleWindowResize = () => {
