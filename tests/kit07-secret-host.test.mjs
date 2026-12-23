@@ -430,7 +430,10 @@ function makeScriptedFetch(handlers) {
         assert.equal(router.resolveTier2ApiKey(undefined, "unknown-plugin"), "", "unknown source shared key denied");
         assert.equal(router.resolveTier2ApiKey(undefined, ""), "", "empty source shared key denied");
         assert.equal(router.resolveTier2ApiKey(undefined), "", "missing source shared key denied");
-        assert.equal(router.resolveTier2ApiKey("explicit-private-key", ""), "explicit-private-key", "explicit key not affected");
+        // P2-4：显式/共享 apiKey 一律须过 source 共享白名单；无/未知 source 拒绝，已授权官方 source 返回。
+        assert.equal(router.resolveTier2ApiKey("explicit-private-key", ""), "", "explicit key rejected without source");
+        assert.equal(router.resolveTier2ApiKey("explicit-private-key", "unknown-plugin"), "", "explicit key rejected for unknown source");
+        assert.equal(router.resolveTier2ApiKey("explicit-private-key", "siyuan-exam"), "explicit-private-key", "explicit key allowed for authorized official source");
         // notice 侧 resolveSharedSecretFromHost 必须带 source 调 window.resolveTier2ApiKey，才能读到 router 失败迁移的内存兜底 Key。
         const resolveCalls = [];
         let capturedChatKey = "";
