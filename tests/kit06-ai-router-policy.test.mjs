@@ -135,12 +135,15 @@ assert.equal(kit.getLvAiPolicyCode({ name: "LvAiPolicyBlockedError", code: "LV_A
 assert.equal(kit.getLvAiPolicyCode(new Error("plain")), null);
 
 // H. router internal fallback gate (no window.__LV_AI_GATE__) aligns gate default-deny;
-//    explicit private key still bypasses shared allowlist, known 8 source resolves host slot.
+//    P2-4: explicit/shared apiKey requires authorized source (shared whitelist); known 8 source resolves host slot.
 {
     delete globalThis.__LV_AI_GATE__;
     window.__LV_AI_GATE__ = null;
     assert.equal(kit.resolveTier2ApiKey(undefined, "unknown-plugin"), "", "fallback gate denies unknown source shared key");
-    assert.equal(kit.resolveTier2ApiKey("sk-explicit-123456", "unknown-plugin"), "sk-explicit-123456", "explicit key not affected");
+    // P2-4：显式/共享 apiKey 一律须过 source 共享白名单；无/未知 source 拒绝，已授权官方 source 返回。
+    assert.equal(kit.resolveTier2ApiKey("sk-explicit-123456", ""), "", "explicit key rejected without source");
+    assert.equal(kit.resolveTier2ApiKey("sk-explicit-123456", "unknown-plugin"), "", "explicit key rejected for unknown source");
+    assert.equal(kit.resolveTier2ApiKey("sk-explicit-123456", "siyuan-exam"), "sk-explicit-123456", "explicit key allowed for authorized official source");
     assert.equal(kit.resolveTier2ApiKey(undefined, "siyuan-exam"), "shared-secret-key", "known 8 source allowed by default");
 }
 
