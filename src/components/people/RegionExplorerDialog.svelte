@@ -317,6 +317,44 @@
     }
 </script>
 
+{#snippet personCardContent(person: ContactSummary)}
+    {@const workText = profileText(person.profile, "work")}
+    {@const relText = profileText(person.profile, "relationship")}
+    <span class="lvct-region-dialog__person-top">
+        <span class="lvct-region-dialog__person-avatar">
+            {person.name.slice(0, 1).toUpperCase()}
+        </span>
+        <span class="lvct-region-dialog__person-basic">
+            <span class="lvct-region-dialog__person-name-row">
+                <strong class="lvct-region-dialog__person-name">{person.name}</strong>
+                {#if relText && relText !== "未填写" && relText !== "尚未核实"}
+                    <span class="b3-badge b3-badge--secondary font-size-11 lvct-region-dialog__person-rel">{relText}</span>
+                {/if}
+            </span>
+            {#if workText && workText !== "未填写" && workText !== "尚未核实"}
+                <span class="lvct-region-dialog__person-job" title={workText}>
+                    <Briefcase size={12} strokeWidth={1.6} class="lvct-text-muted" />
+                    <span>{workText}</span>
+                </span>
+            {/if}
+            {#if redlinesByDocId[person.docId]}
+                <span class="ft__smaller" style="display: block; color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={redlinesByDocId[person.docId]}>
+                    {redlinesByDocId[person.docId]}
+                </span>
+            {/if}
+        </span>
+    </span>
+    <!-- 详细信息：联系方式 -->
+    <span class="lvct-region-dialog__person-details">
+        {#if person.phone || person.wechat}
+            <span class="lvct-region-dialog__person-detail-row">
+                <Phone size={12} strokeWidth={1.6} class="lvct-text-muted" />
+                <span>{person.phone || person.wechat}</span>
+            </span>
+        {/if}
+    </span>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="lvct-region-dialog" onkeydown={handleKeydown}>
     <!-- 顶部状态栏与目的地速搜 -->
@@ -573,44 +611,21 @@
                     {:else}
                         <div class="lvct-region-dialog__contacts-grid">
                             {#each currentContacts as person (person.docId)}
-                                {@const workText = profileText(person.profile, "work")}
-                                {@const relText = profileText(person.profile, "relationship")}
-                                <div class="lvct-region-dialog__person-card">
-                                    <div class="lvct-region-dialog__person-top">
-                                        <div class="lvct-region-dialog__person-avatar">
-                                            {person.name.slice(0, 1).toUpperCase()}
-                                        </div>
-                                        <div class="lvct-region-dialog__person-basic">
-                                            <div class="lvct-region-dialog__person-name-row">
-                                                <strong class="lvct-region-dialog__person-name">{person.name}</strong>
-                                                {#if relText && relText !== "未填写" && relText !== "尚未核实"}
-                                                    <span class="b3-badge b3-badge--secondary font-size-11 lvct-region-dialog__person-rel">{relText}</span>
-                                                {/if}
-                                            </div>
-                                            {#if workText && workText !== "未填写" && workText !== "尚未核实"}
-                                                <div class="lvct-region-dialog__person-job" title={workText}>
-                                                    <Briefcase size={12} strokeWidth={1.6} class="lvct-text-muted" />
-                                                    <span>{workText}</span>
-                                                </div>
-                                            {/if}
-                                            {#if redlinesByDocId[person.docId]}
-                                                <div class="ft__smaller" style="color: var(--lvct-warn, #d97706); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={redlinesByDocId[person.docId]}>
-                                                    {redlinesByDocId[person.docId]}
-                                                </div>
-                                            {/if}
-                                        </div>
+                                {#if onOpenDetail}
+                                    <button
+                                        type="button"
+                                        class="lvct-region-dialog__person-card lvct-region-dialog__person-card--interactive"
+                                        aria-label={`查看 ${person.name} 详情`}
+                                        title={`查看 ${person.name} 详情`}
+                                        onclick={() => onOpenDetail?.(person)}
+                                    >
+                                        {@render personCardContent(person)}
+                                    </button>
+                                {:else}
+                                    <div class="lvct-region-dialog__person-card lvct-region-dialog__person-card--static">
+                                        {@render personCardContent(person)}
                                     </div>
-
-                                    <!-- 详细信息：联系方式 -->
-                                    <div class="lvct-region-dialog__person-details">
-                                        {#if person.phone || person.wechat}
-                                            <div class="lvct-region-dialog__person-detail-row">
-                                                <Phone size={12} strokeWidth={1.6} class="lvct-text-muted" />
-                                                <span>{person.phone || person.wechat}</span>
-                                            </div>
-                                        {/if}
-                                    </div>
-                                </div>
+                                {/if}
                             {/each}
                         </div>
                     {/if}
@@ -784,10 +799,15 @@
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
+        flex-wrap: wrap;
         padding-bottom: 12px;
         border-bottom: 1px solid var(--lvct-border-subtle, var(--lvct-border-subtle));
         margin-bottom: 12px;
         gap: 12px;
+    }
+    .lvct-region-dialog__target-header > div:first-child {
+        flex: 1 1 260px;
+        min-width: 0;
     }
     .lvct-region-dialog__target-title {
         display: flex;
@@ -798,6 +818,7 @@
         margin: 0;
         font-size: 16px;
         font-weight: 600;
+        white-space: nowrap;
     }
     .lvct-region-dialog__count-badge {
         border-radius: var(--lv-r-pill, 9999px) !important;
@@ -859,6 +880,10 @@
         gap: 10px;
     }
     .lvct-region-dialog__person-card {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        margin: 0;
         padding: 10px 12px;
         border-radius: var(--lvct-r-card, 14px);
         background: var(--lvct-bg-surface, var(--lvct-bg-surface));
@@ -867,12 +892,26 @@
         display: flex;
         flex-direction: column;
         gap: 8px;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: default;
+        appearance: none;
+        -webkit-appearance: none;
         transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
     }
-    .lvct-region-dialog__person-card:hover {
+    .lvct-region-dialog__person-card--interactive {
+        cursor: pointer;
+    }
+    .lvct-region-dialog__person-card--interactive:hover {
         border-color: var(--lvct-border-strong, var(--b3-theme-primary-lighter));
         transform: translateY(-1px);
         box-shadow: var(--lvct-shadow-2, 0 4px 12px rgba(0,0,0,0.06));
+    }
+    .lvct-region-dialog__person-card--interactive:focus-visible {
+        outline: 2px solid var(--lvct-accent-text, #4756bc);
+        outline-offset: 2px;
+        border-color: var(--lvct-border-strong, var(--b3-theme-primary-lighter));
     }
     .lvct-region-dialog__person-top {
         display: flex;
@@ -894,6 +933,7 @@
         box-shadow: 0 2px 6px color-mix(in srgb, var(--lvct-btn-primary-bg, var(--lvct-accent-fill)) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
     .lvct-region-dialog__person-basic {
+        display: block;
         flex: 1;
         min-width: 0;
     }

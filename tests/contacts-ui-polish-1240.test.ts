@@ -75,6 +75,15 @@ test("12.40 P1-c 城市助手行程类型：lucide 图标替代 emoji 并保留�
     assert.match(region, /aria-pressed=\{tripContext === ctx\.id\}/);
 });
 
+test("12.40 P1-d 城市助手联系人卡片：有 onOpenDetail 时是键盘可操作按钮，否则静态卡无 hover 暗示", () => {
+    assert.match(region, /\{#snippet personCardContent\(person: ContactSummary\)\}[\s\S]*?\{\/snippet\}/);
+    assert.match(region, /\{#if onOpenDetail\}[\s\S]*?<button[\s\S]*?type="button"[\s\S]*?class="lvct-region-dialog__person-card lvct-region-dialog__person-card--interactive"[\s\S]*?aria-label=\{`查看 \$\{person\.name\} 详情`\}[\s\S]*?onclick=\{\(\) => onOpenDetail\?\.\(person\)\}[\s\S]*?\{@render personCardContent\(person\)\}[\s\S]*?<\/button>/);
+    assert.match(region, /\{:else\}[\s\S]*?<div class="lvct-region-dialog__person-card lvct-region-dialog__person-card--static">[\s\S]*?\{@render personCardContent\(person\)\}[\s\S]*?<\/div>/);
+    assert.match(region, /\.lvct-region-dialog__person-card--interactive:hover\s*\{[\s\S]*?transform:\s*translateY\(-1px\);/);
+    assert.match(region, /\.lvct-region-dialog__person-card--interactive:focus-visible\s*\{[\s\S]*?outline:\s*2px solid/);
+    assert.doesNotMatch(region, /\.lvct-region-dialog__person-card:hover\s*\{/);
+});
+
 test("12.40 i18n 主链路：Workbench 向 DashboardView 透传 i18n，避免英文/空文案回归", () => {
     assert.match(workbench, /<DashboardView[\s\S]*?i18n=\{facade\.i18n\}[\s\S]*?\/>/);
 });
