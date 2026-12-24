@@ -110,8 +110,8 @@ test("msg#6508 反馈1：详情点同城切回名册自动清空残余搜索词�
     assert.match(peopleViewSrc, /if \(focusLabel\.trim\(\)\) chips\.push\(\{ key: "focus", label: focusLabel\.trim\(\) \}\)/);
     assert.match(peopleViewSrc, /if \(key === "focus"\)\s*\{\s*onClearFocus\?\.\(\);\s*return;\s*\}/);
     assert.match(peopleViewSrc, /const isSameCityFocus = focusLabel\.startsWith\("同城人脉 · "\)/);
-    assert.match(peopleViewSrc, /同城筛选/);
-    assert.match(peopleViewSrc, /清除同城筛选/);
+    assert.match(peopleViewSrc, /focusSameCity/);
+    assert.match(peopleViewSrc, /focusClearSameCity/);
 });
 
 test("msg#6508 反馈2：亲属树接入 PersonPicker 关联已有联系人（保存 linkedDocId 并跳转详情），100% 兼容手填", () => {

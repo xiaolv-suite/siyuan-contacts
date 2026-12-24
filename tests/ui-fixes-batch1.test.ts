@@ -62,7 +62,7 @@ test("UI Batch 1 P1：首页清理（排除本人可关闭持久化/日期融入
 
     assert.match(notice, /autoHide\s*=\s*true/);
     assert.match(dash, /lvct-dash__insights-scope[\s\S]{0,80}\{insightsScopeText\}/);
-    assert.match(dash, /dashInsightsScopeSelf[\s\S]*不含本人/);
+    assert.match(dash, /dashInsightsScopeSelf", ""/);
     assert.ok(!dash.includes('message={text("dashSelfExcluded"'), "旧首屏常驻说明条已收入统计标题旁（2026-12-19 首页 UI）");
     assert.match(wb, /let homeDateTick = \$state/);
     assert.match(wb, /lvTicker\.onDateCross\(/);

@@ -39,8 +39,8 @@ test("关系温度筛选：recent 未就绪时清空 heatLevel 且按钮禁用",
     assert.match(view, /recentFrom: "", recentTo: "", neverContacted: false, heatLevel: ""/);
     assert.match(view, /heatLevel: "overdue", neverContacted: false/);
     assert.match(view, /暂时暂停受影响条件/);
-    assert.match(view, /暂不能按关系状态筛选/);
-    assert.match(view, /暂不能按温度筛选/);
+    assert.match(view, /peopleFilterRecentUnavailable/);
+    assert.match(view, /peopleFilterHeatUnavailable|暂不能按温度/);
 });
 
 test("捕获快照：source 投影与新文档标题使用「当日人脉事项（快照）」", () => {

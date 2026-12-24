@@ -30,7 +30,7 @@ test("名册桌面工具栏：群体活动入口常驻在「整理与导入」�
     assert.match(block, /aria-haspopup="dialog"/, "群体活动入口需声明打开对话框的语义");
     assert.match(block, /occasionsHubOpen = true;/, "群体活动入口需直接打开活动大盘");
     assert.match(block, /text\("peopleOccasionsHubTip"/, "群体活动入口需带大盘说明 title");
-    assert.match(block, /text\("peopleOccasion", "活动记录"\)/, "桌面入口文案应准确表达「打开活动记录」");
+    assert.match(block, /text\("peopleOccasion", ""\)/, "桌面入口文案应准确表达「打开活动记录」");
 });
 
 test("名册手机工具栏：常驻活动入口直接开大盘，无需进入筛选抽屉", () => {

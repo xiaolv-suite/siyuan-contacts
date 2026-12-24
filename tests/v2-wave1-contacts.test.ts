@@ -479,10 +479,10 @@ test("任务一(2) 服务集成：只读扫描联系人文档并幂等补回，1
 test("任务二：移动端 2×2 四高频快捷卡结构、44px 触控底线与 0 :has( CSS 守卫", () => {
     const dash = readFileSync(path.join(ROOT, "src", "components", "dashboard", "DashboardView.svelte"), "utf8");
     assert.match(dash, /lvct-dash__mobile-quick-grid/);
-    assert.match(dash, /快速记互动/);
-    assert.match(dash, /待联系/);
-    assert.match(dash, /会前卡/);
-    assert.match(dash, /全局搜索/);
+    assert.match(dash, /dashQuickCardRecord/);
+    assert.match(dash, /dashQuickCardReach/);
+    assert.match(dash, /dashQuickCardPreMeeting/);
+    assert.match(dash, /dashQuickCardSearch/);
     assert.match(dash, /MobileQuickRecordModal/);
     assert.match(dash, /MobileGlobalSearchModal/);
 

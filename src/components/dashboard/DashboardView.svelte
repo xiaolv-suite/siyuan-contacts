@@ -152,7 +152,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     useCloseGuard({
         busy: () => quickBusy,
         dirty: () => Boolean(quickNote.trim()),
-        changes: () => [text("guardQuickInteraction", "首页互动备注尚未保存")],
+        changes: () => [text("guardQuickInteraction", "")],
     });
     let refreshVersion = 0;
     // 页面切换时丢弃尚未完成的仪表盘请求，避免旧视图的迟到结果回填新实例。
@@ -283,7 +283,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 if (res) {
                     digestDocInfo = res;
                 } else {
-                    digestError = text("dashDigestCreateFailed", "生成周报文档失败，请检查笔记本设置");
+                    digestError = text("dashDigestCreateFailed", "");
                 }
             }
         } catch (err) {
@@ -300,7 +300,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPeople();
             return;
         }
-        onOpenPeople({ itemIds, label: text("dashHeatFilterLabel", "关系温度 · {label}", { label }), sort: "recent" });
+        onOpenPeople({ itemIds, label: text("dashHeatFilterLabel", "", { label }), sort: "recent" });
     }
 
     function openRegionPeople(city: string, itemIds: string[]) {
@@ -308,7 +308,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPeople();
             return;
         }
-        onOpenPeople({ itemIds, label: text("dashCityFilterLabel", "城市 · {city}", { city }) });
+        onOpenPeople({ itemIds, label: text("dashCityFilterLabel", "", { city }) });
     }
 
     function openMonthTrendPeople(monthLabel: string, personDocIds: string[]) {
@@ -324,7 +324,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         }
         onOpenPeople({
             itemIds: matched.map((p) => p.itemId),
-            label: text("dashTrendMonthFilter", "{month}互动联系人（{n}人）", { month: monthLabel, n: matched.length }),
+            label: text("dashTrendMonthFilter", "", { month: monthLabel, n: matched.length }),
             sort: "recent",
         });
     }
@@ -1093,8 +1093,9 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         if (!months || months.length === 0) return 0;
         return months[months.length - 1]?.count ?? 0;
     });
-    /** F8：手机快捷卡用「待联系」口径，不再拿待办数冒充待联系人数 */
-    const reachCount = $derived(data?.staleTotal ?? 0);
+    /** F8：手机快捷卡与「待问候」列表共用同一数据源（久未联系 + 到期跟进） */
+    const reachCards = $derived(actions.filter((card) => card.reasons.some((reason) => reason.kind === "stale" || reason.kind === "followup")));
+    const reachCount = $derived(reachCards.length);
 
     /** F1：右栏「最近活动」只取最近 3 场（按日期倒序，已在加载时排序） */
     const recentOccasions = $derived(occasions.slice(0, 3));
@@ -1111,7 +1112,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         const total = (occasion.attendees ?? []).length;
         const joined = names.join(text("dashListSeparator", "、"));
         const peopleText = names.length > 0
-            ? (total > names.length ? text("dashOccasionPeopleMore", "{names} 等 {total} 人", { names: joined, total }) : joined)
+            ? (total > names.length ? text("dashOccasionPeopleMore", "", { names: joined, total }) : joined)
             : "";
         return [occasion.place, peopleText].filter(Boolean).join(" · ");
     }
@@ -1174,34 +1175,33 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     const insightsScopeText = $derived.by(() => {
         if (!data) return "";
         return data.excludedSelfDocId
-            ? text("dashInsightsScopeSelf", "统计范围：全部 {n} 位联系人（不含本人）", { n: data.people })
-            : text("dashInsightsScope", "统计范围：全部 {n} 位联系人", { n: data.people });
+            ? text("dashInsightsScopeSelf", "", { n: data.people })
+            : text("dashInsightsScope", "", { n: data.people });
     });
     /** 原「工作空间 / 小驴打卡联动」卡片移到设置页；统计区底部只留一行同步状态与总表入口 */
     const bridgeFootnote = $derived.by(() => {
         if (bridge.state === "ready") {
             return facade.viewPreferences?.syncOccasionsToCheckin
-                ? text("dashBridgeFootReadyOn", "生日与纪念日已同步到小驴打卡 · 已开启")
-                : text("dashBridgeFootReadyOff", "生日与纪念日同步到小驴打卡 · 未开启");
+                ? text("dashBridgeFootReadyOn", "")
+                : text("dashBridgeFootReadyOff", "");
         }
-        if (bridge.state === "pending") return text("dashBridgeFootPending", "检测到旧版小驴打卡，请升级后同步");
-        if (bridge.state === "failed") return text("dashBridgeFootFailed", "小驴打卡联动探测异常");
-        return text("dashBridgeFootMissing", "未检测到小驴打卡，安装后可同步生日与纪念日");
+        if (bridge.state === "pending") return text("dashBridgeFootPending", "");
+        if (bridge.state === "failed") return text("dashBridgeFootFailed", "");
+        return text("dashBridgeFootMissing", "");
     });
 
     function openMobileFollowUpList(): void {
+        if (data?.people === 0) return;
         actionFilter = followUpActionCount > 0 ? "followup" : "all";
         const el = document.getElementById("lvct-dash-actions-card");
         if (!isMobile && el) {
             el.scrollIntoView({ behavior: "smooth", block: "start" });
             return;
         }
-        const pendingIds = actions
-            .filter((card) => card.reasons.some((reason) => reason.kind === "stale" || reason.kind === "followup"))
-            .map((card) => card.person.itemId);
+        const pendingIds = reachCards.map((card) => card.person.itemId);
         void onOpenPeople({
             itemIds: pendingIds,
-            label: text("dashPendingContactFilter", "待联系"),
+            label: text("dashPendingContactFilter", ""),
             sort: "recent",
         });
     }
@@ -1227,7 +1227,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         }
         if (failed.length > 0) {
             overdueRetry = { ids: failed.map((item) => item.id), today, titles: failed.map((item) => item.title) };
-            alMessage = text("dashPostponePartial", "已顺延 {done} 条，{failed} 条失败；可重试失败项", { done, failed: failed.length });
+            alMessage = text("dashPostponePartial", "", { done, failed: failed.length });
             alError = failed.map((item) => `${item.title}：${item.error}`).join("；");
         } else {
             overdueRetry = null;
@@ -1331,17 +1331,17 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 <div class="lvct-dash">
     {#if errorText}
-        <ViewState compact error title={text("dashLoadFailTitle", "仪表盘加载失败")} description={errorText}>
+        <ViewState compact error title={text("dashLoadFailTitle", "")} description={errorText}>
             <button class="b3-button b3-button--outline" disabled={refreshing} aria-busy={refreshing} onclick={refresh}>
-                {refreshing ? "正在重新加载…" : text("dashReload", "重新加载")}
+                {refreshing ? text("dashRefreshingReload", "") : text("dashReload", "")}
             </button>
         </ViewState>
     {/if}
     {#if data?.readFailures?.length}
         <StatusNotice
             error
-            message={text("dashReadFailure", "部分数据读取失败，以下模块可能显示不完整：{modules}", { modules: data.readFailures.map((key) => moduleLabel(key)).join("、") })}
-            actionLabel={refreshing ? "正在重新加载…" : text("dashReload", "重新加载")}
+            message={text("dashReadFailure", "", { modules: data.readFailures.map((key) => moduleLabel(key)).join("、") })}
+            actionLabel={refreshing ? text("dashRefreshingReload", "") : text("dashReload", "")}
             onAction={refresh}
             actionDisabled={refreshing}
         />
@@ -1349,22 +1349,22 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     {#if onboardingError}
         <StatusNotice
             error
-            message={text("onboardingSaveFailed", "快速开始状态保存失败：{msg}。请重试或稍后到设置中重新开启。", { msg: onboardingError })}
-            actionLabel={text("commonRetry", "重试")}
+            message={text("onboardingSaveFailed", "", { msg: onboardingError })}
+            actionLabel={text("commonRetry", "")}
             onAction={() => void dismissOnboarding()}
         />
     {/if}
     {#if data?.ordinaryScopeUnknown}
-        <StatusNotice error message={text("dashSelfUnknown", "本人身份尚未核实，普通联系人统计与提醒暂停。请在设置中核实身份后重新加载。")} />
+        <StatusNotice error message={text("dashSelfUnknown", "")} />
     {/if}
     {#if !data && !errorText}
-        <div class="lvct-dash__skeleton" aria-busy="true" aria-label={text("dashSkeletonLabel", "仪表盘加载中")}>
+        <div class="lvct-dash__skeleton" aria-busy="true" aria-label={text("dashSkeletonLabel", "")}>
             {#each Array(4) as _, index (index)}<span class="lvct-skeleton"></span>{/each}
             <span class="lvct-skeleton lvct-dash__skeleton-block"></span>
             <span class="lvct-skeleton lvct-dash__skeleton-block"></span>
         </div>
     {:else if data}
-        {#if refreshing}<p class="ft__smaller ft__on-surface" role="status" aria-live="polite">正在更新仪表盘…</p>{/if}
+        {#if refreshing}<p class="ft__smaller ft__on-surface" role="status" aria-live="polite">{text("dashRefreshingUpdate", "")}</p>{/if}
 
         <!-- Mobile Spec v1 专项 4：手机端首页置顶横幅（生日/纪念日临近 ≤7天） -->
         {#if isMobileScreen && upcomingCelebrations.length > 0}
@@ -1379,7 +1379,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     </span>
                     <div class="lvct-dash__celebration-text">
                         <b>{upcomingCelebrations[0].title}</b>
-                        <span>{upcomingCelebrations[0].detail}{upcomingCelebrations.length > 1 ? ` 等 ${upcomingCelebrations.length} 项重要日子` : ""}</span>
+                        <span>{upcomingCelebrations[0].detail}{upcomingCelebrations.length > 1 ? text("dashCelebrationMore", "", { n: upcomingCelebrations.length }) : ""}</span>
                     </div>
                 </div>
                 <div class="lvct-dash__celebration-actions">
@@ -1387,13 +1387,13 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         type="button"
                         class="b3-button b3-button--primary b3-button--small"
                         onclick={() => onOpenDetail(upcomingCelebrations[0].person)}
-                    >祝贺</button>
+                    >{text("dashCelebrationCongrats", "")}</button>
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={() => remindLaterCelebration(upcomingCelebrations[0])}
-                        title="推送到期提醒卡片并支持稍后提醒"
-                    ><Bell size={13} strokeWidth={1.6} /> 稍后提醒</button>
+                        title={text("dashCelebrationRemindLaterTitle", "")}
+                    ><Bell size={13} strokeWidth={1.6} /> {text("dashCelebrationRemindLater", "")}</button>
                 </div>
             </div>
         {/if}
@@ -1404,14 +1404,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 <span class="ft__smaller ft__on-surface">
                     {todayLabel}
                     {#if !data.ordinaryScopeUnknown}
-                        · 共 {data.people} 人 · 本周 {data.birthdaysThisWeek} 生日 · {pendingTodoCount} 待处理
+                        {text("dashWelcomeStats", "", { people: data.people, birthdays: data.birthdaysThisWeek, pending: pendingTodoCount })}
                     {/if}
                 </span>
             {/if}
             {#if todayBirthdays.length > 0}
-                <button class="lvct-dash__birthday-banner" onclick={openBirthdayPeople} aria-label="查看今天过生日的联系人">
+                <button class="lvct-dash__birthday-banner" onclick={openBirthdayPeople} aria-label={text("dashBirthdayBannerAria", "")}>
                     <Cake size={16} strokeWidth={1.6} aria-hidden="true" />
-                    <span><b>{text("dashBannerToday", "今天生日")}</b> · {todayBirthdays.slice(0, 3).map((item) => item.person.name).join("、")}{todayBirthdays.length > 3 ? ` 等 ${todayBirthdays.length} 人` : ""}</span>
+                    <span><b>{text("dashBannerToday", "")}</b> · {todayBirthdays.slice(0, 3).map((item) => item.person.name).join(", ")}{todayBirthdays.length > 3 ? text("dashBirthdayMore", "", { n: todayBirthdays.length }) : ""}</span>
                     <span aria-hidden="true">›</span>
                 </button>
             {/if}
@@ -1432,20 +1432,20 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         {/if}
 
         <!-- 移动端（<=640px / 手机端模式）首屏顶部收敛 2×2 四高频快捷操作卡 -->
-        <section class="lvct-dash__mobile-quick-grid" aria-label={text("dashMobileQuickGridAria", "高频快捷入口")}>
+        <section class="lvct-dash__mobile-quick-grid" aria-label={text("dashMobileQuickGridAria", "")}>
             <button
                 type="button"
                 class="lvct-dash__mobile-quick-card"
                 onclick={() => (mobileQuickRecordOpen = true)}
                 disabled={data.people === 0}
-                title={data.people === 0 ? "请先添加联系人" : "选择联系人并快速记录一笔互动"}
+                title={data.people === 0 ? text("dashQuickRecordDisabledEmpty", "") : text("dashQuickRecordHint", "")}
             >
                 <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--accent" aria-hidden="true">
                     <MessageSquare size={16} strokeWidth={1.6} />
                 </span>
                 <span class="lvct-dash__mobile-quick-body">
-                    <b>{text("dashQuickCardRecord", "快速记互动")}</b>
-                    <small>{currentMonthInteractionsCount > 0 ? `本月 ${currentMonthInteractionsCount} 次` : `${data.people} 位联系人`}</small>
+                    <b>{text("dashQuickCardRecord", "")}</b>
+                    <small>{currentMonthInteractionsCount > 0 ? text("dashQuickCardRecordMonth", "", { n: currentMonthInteractionsCount }) : text("dashQuickCardContacts", "", { n: data.people })}</small>
                 </span>
             </button>
 
@@ -1453,14 +1453,15 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 type="button"
                 class="lvct-dash__mobile-quick-card"
                 onclick={openMobileFollowUpList}
-                disabled={data.ordinaryScopeUnknown}
+                disabled={data.ordinaryScopeUnknown || data.people === 0}
+                title={data.people === 0 ? text("dashQuickCardReachEmptyFt", "") : undefined}
             >
                 <span class="lvct-dash__mobile-quick-icon lvct-dash__mobile-quick-icon--warn" aria-hidden="true">
                     <Bell size={16} strokeWidth={1.6} />
                 </span>
                 <span class="lvct-dash__mobile-quick-body">
-                    <b>{reachCount > 0 ? text("dashQuickCardReach", "待联系 {n} 人", { n: reachCount }) : text("dashQuickCardReachZero", "今天都联系过了")}</b>
-                    <small>{data.neverContacted > 0 ? text("dashQuickCardReachFt", "含 {n} 位从未互动", { n: data.neverContacted }) : text("dashQuickCardReachClear", "没有久未联系的人")}</small>
+                    <b>{data.people === 0 ? text("dashQuickCardReachEmptyTitle", "") : reachCount > 0 ? text("dashQuickCardReach", "", { n: reachCount }) : text("dashQuickCardReachZero", "")}</b>
+                    <small>{data.people === 0 ? text("dashQuickCardReachEmptyFt", "") : data.neverContacted > 0 ? text("dashQuickCardReachFt", "", { n: data.neverContacted }) : text("dashQuickCardReachClear", "")}</small>
                 </span>
             </button>
 
@@ -1474,8 +1475,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <FileText size={16} strokeWidth={1.6} />
                 </span>
                 <span class="lvct-dash__mobile-quick-body">
-                    <b>{text("dashQuickCardPreMeeting", "会前卡")}</b>
-                    <small>{preMeetingDossierCount !== null ? `${preMeetingDossierCount} 人有备忘` : "速查偏好与承诺"}</small>
+                    <b>{text("dashQuickCardPreMeeting", "")}</b>
+                    <small>{preMeetingDossierCount !== null ? text("dashPreMeetingDossierCount", "", { n: preMeetingDossierCount }) : text("dashPreMeetingDossierHint", "")}</small>
                 </span>
             </button>
 
@@ -1488,8 +1489,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <Search size={16} strokeWidth={1.6} />
                 </span>
                 <span class="lvct-dash__mobile-quick-body">
-                    <b>{text("dashQuickCardSearch", "全局搜索")}</b>
-                    <small>{data.people} 位联系人</small>
+                    <b>{text("dashQuickCardSearch", "")}</b>
+                    <small>{text("dashQuickCardContacts", "", { n: data.people })}</small>
                 </span>
             </button>
         </section>
@@ -1500,33 +1501,33 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             <button class="lvct-dash__stat lvct-dash__stat--people" onclick={() => onOpenPeople()}>
                 <span class="lvct-dash__stat-label">
                     <Users size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatPeople", "全部联系人")}</span>
+                    <span>{text("dashStatPeople", "")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : data.people}</b>
-                {#if data.neverContacted > 0}<span class="lvct-dash__stat-ft">{text("dashStatPeopleFt", "其中 {n} 人从未互动", { n: data.neverContacted })}</span>{/if}
+                {#if data.neverContacted > 0}<span class="lvct-dash__stat-ft">{text("dashStatPeopleFt", "", { n: data.neverContacted })}</span>{/if}
             </button>
             <button class="lvct-dash__stat lvct-dash__stat--birthdays" onclick={openBirthdayPeople} disabled={data.ordinaryScopeUnknown}
-                title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "请先在设置中核实本人身份") : undefined}>
+                title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "") : undefined}>
                 <span class="lvct-dash__stat-label">
                     <Cake size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatBirthdaysWeek", "本周生日")}</span>
+                    <span>{text("dashStatBirthdaysWeek", "")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : data.birthdaysThisWeek}</b>
-                {#if data.birthdays.length > data.birthdaysThisWeek}<span class="lvct-dash__stat-ft">{text("dashStatBirthdaysFt", "窗口内共 {n} 人", { n: data.birthdays.length })}</span>{/if}
+                {#if data.birthdays.length > data.birthdaysThisWeek}<span class="lvct-dash__stat-ft">{text("dashStatBirthdaysFt", "", { n: data.birthdays.length })}</span>{/if}
             </button>
             <button class="lvct-dash__stat lvct-dash__stat--relations" onclick={() => { actionFilter = "followup"; }}>
                 <span class="lvct-dash__stat-label">
                     <Pin size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatFollowups", "待跟进/逾期")}</span>
+                    <span>{text("dashStatFollowups", "")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : followUpActionCount}</b>
-                {#if overdueCount > 0}<span class="lvct-dash__stat-ft">{text("dashStatOverdueFt", "其中逾期 {n} 条", { n: overdueCount })}</span>{/if}
+                {#if overdueCount > 0}<span class="lvct-dash__stat-ft">{text("dashStatOverdueFt", "", { n: overdueCount })}</span>{/if}
             </button>
             <button class="lvct-dash__stat lvct-dash__stat--never" onclick={openNeverContactedPeople} disabled={data.ordinaryScopeUnknown}
-                title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "请先在设置中核实本人身份") : undefined}>
+                title={data.ordinaryScopeUnknown ? text("dashStatDisabledSelfHint", "") : undefined}>
                 <span class="lvct-dash__stat-label">
                     <UserX size={14} strokeWidth={1.6} aria-hidden="true" />
-                    <span>{text("dashStatNever", "该联系")}</span>
+                    <span>{text("dashStatNever", "")}</span>
                 </span>
                 <b>{data.ordinaryScopeUnknown ? "—" : data.staleTotal}</b>
             </button>
@@ -1538,8 +1539,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         <div id="lvct-dash-actions-card" class="lvct-home__card lvct-dash__actions">
             <div class="lvct-dash__actions-head">
                 <div class="lvct-dash__actions-title">
-                    <h3>{text("dashActionsTitle", "今日行动清单")}</h3>
-                    <p>{text("dashActionsSub", "按优先顺序排好，点一下就能记一笔或改天再联系")}</p>
+                    <h3>{text("dashActionsTitle", "")}</h3>
+                    <p>{text("dashActionsSub", "")}</p>
                 </div>
                 <div class="lvct-dash__actions-tools">
                     {#if weekGlanceDays.length > 0}
@@ -1554,35 +1555,35 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     {/if}
                     {#if overdueCount > 0 && !overdueRetry}
                         <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={postponeOverdueToToday} disabled={alBusy}
-                            aria-label={text("dashPostponeOverdue", "把 {n} 条逾期跟进顺延到今天", { n: overdueCount })}>
-                            {alBusy ? text("dashPostponing", "顺延中…") : text("dashPostponeOverdueShort", "逾期顺延 ({n})", { n: overdueCount })}
+                            aria-label={text("dashPostponeOverdue", "", { n: overdueCount })}>
+                            {alBusy ? text("dashPostponing", "") : text("dashPostponeOverdueShort", "", { n: overdueCount })}
                         </button>
                     {/if}
                     {#if overdueRetry}
                         <button class="b3-button b3-button--text lvct-dash__head-action" onclick={retryOverdue} disabled={alBusy} title={overdueRetry.titles.join("、")}>
-                            {text("dashRetryFailed", "重试失败项（{n}）", { n: overdueRetry.ids.length })}
+                            {text("dashRetryFailed", "", { n: overdueRetry.ids.length })}
                         </button>
                     {/if}
                     <details class="lvct-dash__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
-                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "探索更多 ▾")}</summary>
-                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label={text("dashMoreToolsAria", "更多工具")}>
+                        <summary class="b3-button b3-button--outline lvct-dash__head-action">{text("dashMoreTools", "")}</summary>
+                        <div class="lvct-dash__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label={text("dashMoreToolsAria", "")}>
                             {#if facade.loadAllPreMeetingDossiers}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__pre-meeting-btn"
                                     onclick={() => { moreToolsOpen = false; preMeetingOpen = true; }}
-                                    title={text("dashPreMeetingBtnTitle", "会前速查联系人饮食忌口、茶酒偏好、敏感雷区与待办约定")}
+                                    title={text("dashPreMeetingBtnTitle", "")}
                                 >
-                                    <Shield size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashPreMeetingBtn", "会前速查")}
+                                    <Shield size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashPreMeetingBtn", "")}
                                 </button>
                             {/if}
                             {#if facade.loadCoolingRadarSummary}
                                 <button
                                     type="button"
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__cooling-radar-btn"
-                                    title={text("dashCoolingRadarBtnTitle", "查看需破冰与降温中的联系人列表，快速发起互动或安排跟进")}
+                                    title={text("dashCoolingRadarBtnTitle", "")}
                                     onclick={() => { moreToolsOpen = false; coolingRadarOpen = true; }}
                                 >
-                                    <Snowflake size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCoolingRadarBtn", "降温预警")}
+                                    <Snowflake size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCoolingRadarBtn", "")}
                                 </button>
                             {/if}
                             <button
@@ -1596,40 +1597,40 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__discover-btn"
                                     onclick={() => { moreToolsOpen = false; discoveryOpen = true; void loadPotentialConnections(); }}
-                                    title={text("dashDiscoverBtnTitle", "智能发现同场活动或同属组织但未建链的潜在人脉")}
+                                    title={text("dashDiscoverBtnTitle", "")}
                                 >
-                                    <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashDiscoverBtn", "潜在关联")}
+                                    <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashDiscoverBtn", "")}
                                     {#if potentialConnections.length > 0}
                                         <span class="lvct-chip lvct-chip--tag" style="margin-left: 3px; padding: 0 4px; font-size: 12px;">{potentialConnections.length}</span>
                                     {/if}
                                 </button>
                             {/if}
-                            <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={() => { moreToolsOpen = false; reviewOpen = true; }}><TrendingUp size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashReview", "交往回顾")}</button>
+                            <button class="b3-button b3-button--outline lvct-dash__head-action" onclick={() => { moreToolsOpen = false; reviewOpen = true; }}><TrendingUp size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashReview", "")}</button>
                             {#if facade.loadExchangesSummary}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__exchanges-btn"
                                     onclick={() => { moreToolsOpen = false; exchangesHubOpen = true; }}
-                                    title={text("dashExchangesHubTitle", "全库礼尚往来与人情收支大账本")}
+                                    title={text("dashExchangesHubTitle", "")}
                                 >
-                                    <Gift size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashExchangesHub", "人情账本")}
+                                    <Gift size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashExchangesHub", "")}
                                 </button>
                             {/if}
                             {#if facade.listUpcomingAnniversaries}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__anniversaries-btn"
                                     onclick={() => { moreToolsOpen = false; anniversariesHubOpen = true; }}
-                                    title={text("dashAnniversariesHubTitle", "全库相识相聚重要周年纪念日与里程碑大盘，提供得体祝贺词与一键日历导出")}
+                                    title={text("dashAnniversariesHubTitle", "")}
                                 >
-                                    <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashAnniversariesHub", "近期纪念日")}
+                                    <Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashAnniversariesHub", "")}
                                 </button>
                             {/if}
                             {#if facade.listOccasions}
                                 <button
                                     class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__occasions-btn"
                                     onclick={() => { moreToolsOpen = false; occasionsHubOpen = true; }}
-                                    title={text("dashOccasionsHubTitle", "查看全部活动记录（聚餐、拜访、会议等）")}
+                                    title={text("dashOccasionsHubTitle", "")}
                                 >
-                                    <Calendar size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashOccasionsHub", "活动记录")}
+                                    <Calendar size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashOccasionsHub", "")}
                                 </button>
                             {/if}
                         </div>
@@ -1665,14 +1666,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     class="b3-button b3-button--text b3-button--small lvct-week-glance__digest-btn"
                                     onclick={handleGenerateWeeklyDigest}
                                     disabled={generatingDigest}
-                                    title={text("dashDigestBtnTitle", "将本周交往足迹、重点联络人与下周待办一键沉淀为思源周报笔记")}
+                                    title={text("dashDigestBtnTitle", "")}
                                 >
-                                    <FileText size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {generatingDigest ? text("dashDigestGenerating", "周报生成中…") : text("dashDigestCreate", "沉淀周报 ↗")}
+                                    <FileText size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {generatingDigest ? text("dashDigestGenerating", "") : text("dashDigestCreate", "")}
                                 </button>
                             {/if}
                             {#if selectedGlanceOffset !== null}
                                 <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (selectedGlanceOffset = null)}>
-                                    {text("dashViewAllActions", "查看全部行动")}
+                                    {text("dashViewAllActions", "")}
                                 </button>
                             {/if}
                         </div>
@@ -1688,7 +1689,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 onclick={() => {
                                     selectedGlanceOffset = selectedGlanceOffset === day.offset ? null : day.offset;
                                 }}
-                                title={text("dashDayGlanceTip", "{day} ({date})：{b} 个生日，{f} 条待办", { day: day.dayName, date: day.dateKey, b: day.birthdays.length, f: day.followUps.length })}
+                                title={text("dashDayGlanceTip", "", { day: day.dayName, date: day.dateKey, b: day.birthdays.length, f: day.followUps.length })}
                             >
                                 <span class="lvct-week-glance__day">{day.dayName}</span>
                                 <span class="lvct-week-glance__num">{day.dayNum}</span>
@@ -1703,9 +1704,9 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     {#if selectedGlanceDay}
                         <div class="lvct-week-glance__focus-bar fn__flex" style="flex-wrap: wrap; align-items: center; gap: 6px;">
                             <span class="lvct-week-glance__focus-label">
-                                <b>{text("dashDayScheduleTitle", "{day}（{date}）安排：", { day: selectedGlanceDay.dayName, date: selectedGlanceDay.dateKey })}</b>
+                                <b>{text("dashDayScheduleTitle", "", { day: selectedGlanceDay.dayName, date: selectedGlanceDay.dateKey })}</b>
                                 {#if selectedGlanceDay.totalEvents === 0}
-                                    {text("dashDayScheduleEmpty", "当天暂无生日或待办事项")}
+                                    {text("dashDayScheduleEmpty", "")}
                                 {/if}
                             </span>
                             {#if selectedGlanceDay.totalEvents > 0}
@@ -1714,7 +1715,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small"
                                         style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-heat-cool-soft); color: var(--lv-heat-cool); display: inline-flex; align-items: center;"
-                                        title={text("viewPersonDetailTip", "查看 {name} 详情", { name: b.person.name })}
+                                        title={text("viewPersonDetailTip", "", { name: b.person.name })}
                                         onclick={() => onOpenDetail(b.person)}
                                     ><Cake size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {b.person.name}</button>
                                 {/each}
@@ -1723,7 +1724,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         type="button"
                                         class="b3-button b3-button--text b3-button--small"
                                         style="padding: 2px 8px; font-size: 12px; border-radius: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text); display: inline-flex; align-items: center;"
-                                        title={f.person ? text("viewPersonDetailTip", "查看 {name} 详情", { name: f.person.name }) : f.item.title || "跟进"}
+                                        title={f.person ? text("viewPersonDetailTip", "", { name: f.person.name }) : f.item.title || "跟进"}
                                         onclick={() => { if (f.person) onOpenDetail(f.person); }}
                                     ><Pin size={11} strokeWidth={1.6} class="lvct-icon-inline" /> {f.item.title || "保持联系"}{f.person ? `（${f.person.name}）` : ""}</button>
                                 {/each}
@@ -1732,7 +1733,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     {/if}
                     {#if digestDocInfo}
                         <div class="lvct-week-glance__digest-notice fn__flex" style="align-items: center; justify-content: space-between; margin-top: 8px; padding: 6px 12px; background: color-mix(in srgb, var(--lvct-accent) 10%, var(--lvct-bg-surface)); border: 1px solid color-mix(in srgb, var(--lvct-accent) 30%, transparent); border-radius: 6px; font-size: 12px;">
-                            <span style="color: var(--lvct-text-2);">{text("dashDigestNotice", "📄 {week} 人脉周报 已生成至 {hpath}", { week: digestDocInfo.weekLabel, hpath: digestDocInfo.hpath })}</span>
+                            <span style="color: var(--lvct-text-2);">{text("dashDigestNotice", "", { week: digestDocInfo.weekLabel, hpath: digestDocInfo.hpath })}</span>
                             <div class="fn__flex" style="gap: 6px;">
                                 <button
                                     type="button"
@@ -1742,14 +1743,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         facade.openPersonDoc?.(digestDocInfo!.docId);
                                     }}
                                 >
-                                    {text("detailOpenInMainEditor", "在主编辑器打开 ↗")}
+                                    {text("detailOpenInMainEditor", "")}
                                 </button>
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
                                     style="padding: 0 4px; font-size: 12px;"
                                     onclick={() => (digestDocInfo = null)}
-                                    title={text("detailCloseNotice", "关闭提示")}
+                                    title={text("detailCloseNotice", "")}
                                 >
                                     ✕
                                 </button>
@@ -1762,18 +1763,18 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 </div>
             {/if}
 
-            <StatusNotice message={alError ? text("dashOpFailed", "操作失败：{msg}", { msg: alError }) : ""} error />
+            <StatusNotice message={alError ? text("dashOpFailed", "", { msg: alError }) : ""} error />
             <StatusNotice message={alMessage} actionLabel={undoAction ? "撤销" : undefined} onAction={undoAction ? runUndo : undefined} onDismiss={() => { alMessage = ""; undoAction = null; }} />
-            <StatusNotice message={quickError ? text("dashRecordFail", "记录失败：{msg}", { msg: quickError }) : ""} error />
+            <StatusNotice message={quickError ? text("dashRecordFail", "", { msg: quickError }) : ""} error />
             <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} />
             {#if data.ordinaryScopeUnknown}
-                <ViewState compact title={text("dashSelfUnverifiedTitle", "提醒范围尚未核实")} description={text("dashSelfUnverifiedDesc", "核实本人身份后可恢复统计和提醒；原始记录保留。")} />
+                <ViewState compact title={text("dashSelfUnverifiedTitle", "")} description={text("dashSelfUnverifiedDesc", "")} />
             {:else if filteredActions.length === 0}
-                    <ViewState compact icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "今天没有需要处理的事") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "生日、联系节奏和跟进计划都安顿好了。") : "可切换其他筛选胶囊或前往联系人列表。"}>
+                    <ViewState compact icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "") : "可切换其他筛选胶囊或前往联系人列表。"}>
                     {#if actionFilter !== "all"}
                         <button class="b3-button b3-button--outline" onclick={() => (actionFilter = "all")}>查看全部行动</button>
                     {:else}
-                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "浏览联系人")}</button>
+                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "")}</button>
                     {/if}
                 </ViewState>
             {:else}
@@ -1805,9 +1806,9 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             </button>
                             {#if quickPersonId === card.person.itemId}
                                 <div class="lvct-dash__quick-form">
-                                    <input bind:this={quickInputEl} class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "与{name}互动的备注", { name: card.person.name })} placeholder={text("dashQuickNotePlaceholder", "备注（可选）")} bind:value={quickNote} onkeydown={(event) => handleQuickRecordKeydown(event, card.person)} disabled={quickBusy} />
-                                    <button type="button" class="b3-button b3-button--text" onclick={() => void recordQuick(card.person)} disabled={quickBusy}>{quickBusy ? text("dashRecording", "记录中…") : text("dashRecord", "记录")}</button>
-                                    <button type="button" class="b3-button b3-button--cancel" onclick={() => void cancelQuickRecord()} disabled={quickBusy}>{text("dashCancel", "取消")}</button>
+                                    <input bind:this={quickInputEl} class="b3-text-field" type="text" aria-label={text("dashQuickNoteLabel", "", { name: card.person.name })} placeholder={text("dashQuickNotePlaceholder", "")} bind:value={quickNote} onkeydown={(event) => handleQuickRecordKeydown(event, card.person)} disabled={quickBusy} />
+                                    <button type="button" class="b3-button b3-button--text" onclick={() => void recordQuick(card.person)} disabled={quickBusy}>{quickBusy ? text("dashRecording", "") : text("dashRecord", "")}</button>
+                                    <button type="button" class="b3-button b3-button--cancel" onclick={() => void cancelQuickRecord()} disabled={quickBusy}>{text("dashCancel", "")}</button>
                                 </div>
                             {:else}
                                 <div class="lvct-dash__row-quick-ops">
@@ -1843,7 +1844,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 type="button"
                                 id={`lvct-dash-action-menu-btn-${card.person.docId}`}
                                 class="b3-button b3-button--outline lvct-dash__quick-button lvct-dash__quick-button--more"
-                                aria-label={text("dashMoreActionsAria", "更多处置：{name}", { name: card.person.name })}
+                                aria-label={text("dashMoreActionsAria", "", { name: card.person.name })}
                                 aria-expanded={rowMenuKey === `action:${card.person.docId}`}
                                 aria-controls={rowMenuKey === `action:${card.person.docId}` ? `lvct-dash-action-menu-${card.person.docId}` : undefined}
                                 data-row-menu-trigger="true"
@@ -1853,35 +1854,35 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         {#if rowMenuKey === `action:${card.person.docId}`}
                             <div id={`lvct-dash-action-menu-${card.person.docId}`} class="lvct-dash__quick-form lvct-dash__rowmenu" role="group" aria-labelledby={`lvct-dash-action-menu-btn-${card.person.docId}`}>
                                 {#if isNeverCard(card)}
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissNeverToday(card.person))}>{text("dashSkipToday", "今天先跳过")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissNeverToday(card.person))}>{text("dashSkipToday", "")}</button>
                                 {:else if card.bucket === "stale"}
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 3))}>{text("dashSnooze3Days", "顺延 3 天")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 7))}>{text("dashSnooze1Week", "顺延 1 周")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 30))}>{text("dashSnooze1Month", "顺延 1 个月")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 3))}>{text("dashSnooze3Days", "")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 7))}>{text("dashSnooze1Week", "")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeStale(card.person, 30))}>{text("dashSnooze1Month", "")}</button>
                                 {:else if card.reasons.some((reason) => reason.kind === "birthday")}
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(card.person))}>{text("dashDismissTodayRow", "今天不再提醒")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(card.person))}>{text("dashDismiss7Days", "未来 7 天不再提醒")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthday(card.person))}>{text("dashSkipThisYear", "跳过本年")}</button>
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(card.person))}>{text("dashDismissForever", "不再提醒")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(card.person))}>{text("dashDismissTodayRow", "")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(card.person))}>{text("dashDismiss7Days", "")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthday(card.person))}>{text("dashSkipThisYear", "")}</button>
+                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(card.person))}>{text("dashDismissForever", "")}</button>
                                 {:else if card.reasons.some((reason) => reason.kind === "followup")}
                                     {@const fuReason = card.reasons.find((r) => r.kind === "followup" && r.followUpId)}
                                     {#if fuReason?.followUpId}
                                         {@const fuTitle = fuReason.label || card.person.name}
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "threeDays", "3天后", fuTitle, toLocalToday()))}>{text("dashSnooze3Days", "顺延 3 天")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonday", "下周一", fuTitle, toLocalToday()))}>{text("dashSnooze1Week", "顺延 1 周")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonth", "1个月后", fuTitle, toLocalToday()))}>{text("dashSnooze1Month", "顺延 1 个月")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => completeFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashCompleteFollowUpNoRemind", "完成跟进（不再提醒）")}</button>
-                                        <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => skipFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashSkipFollowUpNoRemind", "取消计划（不再提醒）")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "threeDays", "3天后", fuTitle, toLocalToday()))}>{text("dashSnooze3Days", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonday", "下周一", fuTitle, toLocalToday()))}>{text("dashSnooze1Week", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonth", "1个月后", fuTitle, toLocalToday()))}>{text("dashSnooze1Month", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => completeFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashCompleteFollowUpNoRemind", "")}</button>
+                                        <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => skipFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashSkipFollowUpNoRemind", "")}</button>
                                     {/if}
                                 {:else if card.reasons.some((reason) => reason.kind === "anniversary")}
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(card.person))}>{text("dashDismissTodayRow", "今天不再提醒")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(card.person))}>{text("dashDismiss7Days", "未来 7 天不再提醒")}</button>
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(card.person))}>{text("dashDismissForever", "不再提醒")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(card.person))}>{text("dashDismissTodayRow", "")}</button>
+                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(card.person))}>{text("dashDismiss7Days", "")}</button>
+                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(card.person))}>{text("dashDismissForever", "")}</button>
                                 {/if}
-                                <button class="b3-button b3-button--primary" disabled={alBusy} onclick={() => onOpenDetail(card.person, "activity")}>{text("dashRecordInteractionRow", "记一笔互动")}</button>
-                                <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => createFollowUpFor(card.person))}>{text("dashCreateFollowUpRow", "建跟进（联系一下）")}</button>
+                                <button class="b3-button b3-button--primary" disabled={alBusy} onclick={() => onOpenDetail(card.person, "activity")}>{text("dashRecordInteractionRow", "")}</button>
+                                <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => createFollowUpFor(card.person))}>{text("dashCreateFollowUpRow", "")}</button>
                                 {#if card.bucket === "stale"}
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissStaleReminder(card.person))}>{text("dashDismissForever", "不再提醒")}</button>
+                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissStaleReminder(card.person))}>{text("dashDismissForever", "")}</button>
                                 {/if}
                             </div>
                         {/if}
@@ -1907,13 +1908,13 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 {#if group.key === "never" && !isGroupCollapsed(group)}
                                     <div class="lvct-dash__settle">
                                         <button class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy} onclick={settleNeverGroup}>
-                                            {text("dashSettleAllNever30", "全部顺延 30 天")}
+                                            {text("dashSettleAllNever30", "")}
                                         </button>
                                         {#if settleRetry}
-                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={retrySettle}>{text("dashRetryFailedSettle", "重试失败项（{n}）", { n: settleRetry.cards.length })}</button>
+                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={retrySettle}>{text("dashRetryFailedSettle", "", { n: settleRetry.cards.length })}</button>
                                         {/if}
                                         {#if settleUndo}
-                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={undoSettle}>{text("dashSettleUndo", "撤销")}</button>
+                                            <button class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy} onclick={undoSettle}>{text("dashSettleUndo", "")}</button>
                                         {/if}
                                     </div>
                                 {/if}
@@ -1939,7 +1940,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         </div><!-- /.lvct-dash__workspace-main -->
 
         <!-- 右侧静谧栏：常驻「快速记一笔」 + 「最近活动」 + 「历史上的今天」；手机端保留紧凑活动卡 -->
-        <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "快速记录、最近活动与往昔记忆")}>
+        <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "")}>
             {#if !isMobileScreen}
                 <div class="lvct-home__card lvct-dash__rail-quick">
                     <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
@@ -1978,20 +1979,20 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             {/if}
 
             <!-- 批注 1：右栏「快速记一笔」下方补「最近活动」（手机端在行动清单后保留紧凑版） -->
-            <section class="lvct-home__card lvct-dash__rail-activities" aria-label={text("dashRecentActivitiesAria", "最近活动")} data-testid="dash-recent-activities">
+            <section class="lvct-home__card lvct-dash__rail-activities" aria-label={text("dashRecentActivitiesAria", "")} data-testid="dash-recent-activities">
                 <div class="lvct-dash__rail-act-head">
-                    <h3><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecentActivitiesTitle", "最近活动")}</h3>
+                    <h3><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecentActivitiesTitle", "")}</h3>
                     {#if occasions.length > 0}
                         <button type="button" class="lvct-dash__link-btn" onclick={() => (occasionsHubOpen = true)}>
-                            {text("dashRecentActivitiesAll", "全部 {n} 场 ›", { n: occasions.length })}
+                            {text("dashRecentActivitiesAll", "", { n: occasions.length })}
                         </button>
                     {/if}
                 </div>
                 {#if occasionsError}
-                    <p class="lvct-dash__act-note lvct-text-danger" role="status">{text("dashRecentActivitiesLoadFailed", "活动记录暂时读取失败，可稍后重试")}</p>
+                    <p class="lvct-dash__act-note lvct-text-danger" role="status">{text("dashRecentActivitiesLoadFailed", "")}</p>
                 {:else if recentOccasions.length === 0}
                     <p class="lvct-dash__act-empty">
-                        {text("dashRecentActivitiesEmpty", "还没有活动记录。聚餐、拜访、会议等多人活动可以记在这里，顺便看到同行的人。")}
+                        {text("dashRecentActivitiesEmpty", "")}
                     </p>
                 {:else}
                     <ul class="lvct-dash__act-list">
@@ -2010,7 +2011,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     </ul>
                 {/if}
                 <button type="button" class="b3-button b3-button--outline lvct-dash__act-new" onclick={openNewOccasion}>
-                    <Plus size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecordNewOccasion", "记录新活动")}
+                    <Plus size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" /> {text("dashRecordNewOccasion", "")}
                 </button>
             </section>
 
@@ -2019,7 +2020,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <div class="lvct-dash__on-this-day-head">
                         <div class="lvct-dash__on-this-day-title">
                             <span class="lvct-dash__on-this-day-icon" aria-hidden="true"><Clock size={14} strokeWidth={1.6} /></span>
-                            <b>{text("dashOnThisDayTitle", "历史上的今天")}</b>
+                            <b>{text("dashOnThisDayTitle", "")}</b>
                             <span class="ft__smaller ft__on-surface">（{data.onThisDayMemories.length} 条）</span>
                         </div>
                     </div>
@@ -2039,7 +2040,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                                 if (memory.person) onOpenDetail(memory.person);
                                                 else onOpenPeople({ memberDocIds: [memory.personDocId] });
                                             }}
-                                            title={text("dashViewPersonDetail", "点击查看联系人画像")}
+                                            title={text("dashViewPersonDetail", "")}
                                         >
                                             <User size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {memory.personName}
                                         </button>
@@ -2053,12 +2054,12 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         type="button"
                                         class="b3-button b3-button--small b3-button--outline lvct-dash__memory-copy-btn"
                                         onclick={() => void handleCopyMemory(memory)}
-                                        title={text("dashCopyIcebreakerTitle", "复制带往昔回忆的破冰语录")}
+                                        title={text("dashCopyIcebreakerTitle", "")}
                                     >
                                         {#if copiedMemoryId === memory.eventId}
-                                            <Check size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("copied", "已复制")}
+                                            <Check size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("copied", "")}
                                         {:else}
-                                            <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCopyMemory", "复制回忆")}
+                                            <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashCopyMemory", "")}
                                         {/if}
                                     </button>
                                     <button
@@ -2068,9 +2069,9 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                             if (memory.person) onOpenDetail(memory.person, "activity");
                                             else onOpenPeople({ memberDocIds: [memory.personDocId] });
                                         }}
-                                        title={text("dashIcebreakerHint", "直达联系人互动时间流，记录新的问候破冰")}
+                                        title={text("dashIcebreakerHint", "")}
                                     >
-                                        <MessageSquare size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashIcebreakerAction", "去记录 ›")}
+                                        <MessageSquare size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("dashIcebreakerAction", "")}
                                     </button>
                                 </div>
                             </div>
@@ -2087,7 +2088,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 <div class="lvct-dash__insights-title-wrap">
                     <h3 id="lvct-dash-insights-title" class="lvct-dash__insights-title">
                         <Activity size={15} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
-                        {text("dashInsightsTitle", "人脉统计")}
+                        {text("dashInsightsTitle", "")}
                     </h3>
                     {#if insightsScopeText}
                         <span class="lvct-dash__insights-scope">{insightsScopeText}</span>
@@ -2100,7 +2101,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     aria-controls="lvct-dash-insights-body"
                     onclick={() => (statsExpanded = !statsExpanded)}
                 >
-                    {statsExpanded ? text("dashInsightsCollapse", "收起") : text("dashInsightsExpand", "展开")}
+                    {statsExpanded ? text("dashInsightsCollapse", "") : text("dashInsightsExpand", "")}
                     <span aria-hidden="true">{statsExpanded ? "▴" : "▾"}</span>
                 </button>
             </header>
@@ -2112,69 +2113,69 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             <div class="lvct-dash__insight-card-head">
                                 <h4 id="lvct-dash-temp-title" class="lvct-dash__insight-card-title">
                                     <Flame size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
-                                    {text("dashTempTitle", "联系温度")}
+                                    {text("dashTempTitle", "")}
                                 </h4>
-                                <span class="lvct-dash__insight-muted">{text("dashTempTotal", "共 {n} 人", { n: data.heatDistribution.total })}</span>
+                                <span class="lvct-dash__insight-muted">{text("dashTempTotal", "", { n: data.heatDistribution.total })}</span>
                             </div>
-                            <div class="lvct-dash__temp-bar" role="img" aria-label={text("dashTempBarAria", "联系温度分布条")}>
+                            <div class="lvct-dash__temp-bar" role="img" aria-label={text("dashTempBarAria", "")}>
                                 {#if data.heatDistribution.hot.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={text("dashTempSegHotTitle", "温热（近期常联系）：{n} 人", { n: data.heatDistribution.hot.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--hot" style={`width: ${data.heatDistribution.hot.percentage}%`} title={text("dashTempSegHotTitle", "", { n: data.heatDistribution.hot.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.warm.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={text("dashTempSegWarmTitle", "常温（状态良好）：{n} 人", { n: data.heatDistribution.warm.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--warm" style={`width: ${data.heatDistribution.warm.percentage}%`} title={text("dashTempSegWarmTitle", "", { n: data.heatDistribution.warm.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.cool.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={text("dashTempSegCoolTitle", "微凉（轻度疏远）：{n} 人", { n: data.heatDistribution.cool.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cool" style={`width: ${data.heatDistribution.cool.percentage}%`} title={text("dashTempSegCoolTitle", "", { n: data.heatDistribution.cool.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.cold.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={text("dashTempSegColdTitle", "渐冻（深度疏远）：{n} 人", { n: data.heatDistribution.cold.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--cold" style={`width: ${data.heatDistribution.cold.percentage}%`} title={text("dashTempSegColdTitle", "", { n: data.heatDistribution.cold.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.unknown.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={text("dashTempSegUnknownTitle", "未互动：{n} 人", { n: data.heatDistribution.unknown.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--unknown" style={`width: ${data.heatDistribution.unknown.percentage}%`} title={text("dashTempSegUnknownTitle", "", { n: data.heatDistribution.unknown.count })}></span>
                                 {/if}
                                 {#if data.heatDistribution.paused.count > 0}
-                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={text("dashTempSegPausedTitle", "已暂停提醒：{n} 人", { n: data.heatDistribution.paused.count })}></span>
+                                    <span class="lvct-dash__temp-seg lvct-dash__temp-seg--paused" style={`width: ${data.heatDistribution.paused.percentage}%`} title={text("dashTempSegPausedTitle", "", { n: data.heatDistribution.paused.count })}></span>
                                 {/if}
                             </div>
                             <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--2">
                                 {#if data.heatDistribution.hot.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("hot", text("dashTempHot", "温热"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--hot" aria-hidden="true"></i>{text("dashTempHot", "温热")}</span>
-                                        <b>{data.heatDistribution.hot.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("hot", text("dashTempHot", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--hot" aria-hidden="true"></i>{text("dashTempHot", "")}</span>
+                                        <b>{data.heatDistribution.hot.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.warm.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("warm", text("dashTempWarm", "常温"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--warm" aria-hidden="true"></i>{text("dashTempWarm", "常温")}</span>
-                                        <b>{data.heatDistribution.warm.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("warm", text("dashTempWarm", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--warm" aria-hidden="true"></i>{text("dashTempWarm", "")}</span>
+                                        <b>{data.heatDistribution.warm.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.cool.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cool", text("dashTempCool", "微凉"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cool" aria-hidden="true"></i>{text("dashTempCool", "微凉")}</span>
-                                        <b>{data.heatDistribution.cool.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cool", text("dashTempCool", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cool" aria-hidden="true"></i>{text("dashTempCool", "")}</span>
+                                        <b>{data.heatDistribution.cool.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.cold.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cold", text("dashTempCold", "渐冻"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cold" aria-hidden="true"></i>{text("dashTempCold", "渐冻")}</span>
-                                        <b>{data.heatDistribution.cold.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("cold", text("dashTempCold", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--cold" aria-hidden="true"></i>{text("dashTempCold", "")}</span>
+                                        <b>{data.heatDistribution.cold.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.unknown.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("unknown", text("dashTempUnknown", "未互动"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--unknown" aria-hidden="true"></i>{text("dashTempUnknown", "未互动")}</span>
-                                        <b>{data.heatDistribution.unknown.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("unknown", text("dashTempUnknown", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--unknown" aria-hidden="true"></i>{text("dashTempUnknown", "")}</span>
+                                        <b>{data.heatDistribution.unknown.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                                 {#if data.heatDistribution.paused.count > 0}
-                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("paused", text("dashTempPaused", "已暂停"))}>
-                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--paused" aria-hidden="true"></i>{text("dashTempPaused", "已暂停")}</span>
-                                        <b>{data.heatDistribution.paused.count}<small>{text("dashUnitPeople", "人")}</small></b>
+                                    <button type="button" class="lvct-dash__temp-tile" onclick={() => openHeatPeople("paused", text("dashTempPaused", ""))}>
+                                        <span class="lvct-dash__temp-tile-label"><i class="lvct-dash__temp-dot lvct-dash__temp-dot--paused" aria-hidden="true"></i>{text("dashTempPaused", "")}</span>
+                                        <b>{data.heatDistribution.paused.count}<small>{text("dashUnitPeople", "")}</small></b>
                                     </button>
                                 {/if}
                             </div>
-                            <p class="lvct-dash__insight-note">{text("dashTempNote", "点分类可以查看对应联系人")}</p>
+                            <p class="lvct-dash__insight-note">{text("dashTempNote", "")}</p>
                         </section>
                     {/if}
 
@@ -2183,26 +2184,26 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             <div class="lvct-dash__insight-card-head">
                                 <h4 id="lvct-dash-trend-title" class="lvct-dash__insight-card-title">
                                     <TrendingUp size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
-                                    {text("dashTrendTitle", "近半年互动")}
+                                    {text("dashTrendTitle", "")}
                                 </h4>
-                                <span class="lvct-dash__insight-muted">{text("dashTrendTotal", "共 {n} 次", { n: data.monthlyTrend.totalCount })}</span>
+                                <span class="lvct-dash__insight-muted">{text("dashTrendTotal", "", { n: data.monthlyTrend.totalCount })}</span>
                             </div>
                             <div class="lvct-dash__insight-tiles lvct-dash__insight-tiles--3">
                                 <div class="lvct-dash__insight-tile">
-                                    <span>{text("dashTrendThisMonth", "本月")}</span>
-                                    <b>{trendSummary.current}<small>{text("dashUnitTimes", "次")}</small></b>
+                                    <span>{text("dashTrendThisMonth", "")}</span>
+                                    <b>{trendSummary.current}<small>{text("dashUnitTimes", "")}</small></b>
                                 </div>
                                 <div class="lvct-dash__insight-tile">
-                                    <span>{text("dashTrendMax", "最多")}</span>
-                                    <b>{trendSummary.max}<small>{text("dashUnitTimes", "次")}</small></b>
+                                    <span>{text("dashTrendMax", "")}</span>
+                                    <b>{trendSummary.max}<small>{text("dashUnitTimes", "")}</small></b>
                                 </div>
                                 <div class="lvct-dash__insight-tile">
-                                    <span>{text("dashTrendActiveMonths", "活跃月")}</span>
-                                    <b>{trendSummary.active}<small>{text("dashUnitMonths", "个月")}</small></b>
+                                    <span>{text("dashTrendActiveMonths", "")}</span>
+                                    <b>{trendSummary.active}<small>{text("dashUnitMonths", "")}</small></b>
                                 </div>
                             </div>
                             <div class="lvct-dash__trend-chart">
-                                <svg viewBox={`0 0 ${trendChart.width} ${trendChart.height}`} role="img" aria-label={text("dashTrendChartAria", "近半年每月互动次数折线图")}>
+                                <svg viewBox={`0 0 ${trendChart.width} ${trendChart.height}`} role="img" aria-label={text("dashTrendChartAria", "")}>
                                     {#each trendChart.ticks as tick}
                                         <line class="lvct-dash__trend-grid" x1={trendChart.left} y1={tick.y} x2={trendChart.width - trendChart.right} y2={tick.y} />
                                         <text class="lvct-dash__trend-axis" x={trendChart.left - 5} y={tick.y + 4} text-anchor="end">{tick.value}</text>
@@ -2220,12 +2221,12 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         {/if}
                                     {/each}
                                 </svg>
-                                <div class="lvct-dash__trend-months" role="group" aria-label={text("dashTrendMonthsAria", "近半年各月互动次数，点击查看当月联系人")}>
+                                <div class="lvct-dash__trend-months" role="group" aria-label={text("dashTrendMonthsAria", "")}>
                                     {#each trendMonths as m (m.monthKey)}
                                         <button
                                             type="button"
                                             class="lvct-dash__trend-month"
-                                            title={text("dashTrendMonthTitle", "{month}：{count} 次互动（{people} 位联系人）", { month: m.label, count: m.count, people: m.personDocIds.length })}
+                                            title={text("dashTrendMonthTitle", "", { month: m.label, count: m.count, people: m.personDocIds.length })}
                                             onclick={() => openMonthTrendPeople(m.label, m.personDocIds)}
                                         >{m.label}</button>
                                     {/each}
@@ -2239,9 +2240,9 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             <div class="lvct-dash__insight-card-head">
                                 <h4 id="lvct-dash-city-title" class="lvct-dash__insight-card-title">
                                     <MapPin size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
-                                    {text("dashCityTitle", "城市分布")}
+                                    {text("dashCityTitle", "")}
                                 </h4>
-                                <button type="button" class="lvct-dash__link-btn" onclick={() => (regionExplorerOpen = true)}>{text("dashCityOpenMap", "查看地图 ›")}</button>
+                                <button type="button" class="lvct-dash__link-btn" onclick={() => (regionExplorerOpen = true)}>{text("dashCityOpenMap", "")}</button>
                             </div>
                             <div class="lvct-dash__city-chips">
                                 {#each data.topRegions.slice(0, 4) as reg}
@@ -2250,13 +2251,13 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         type="button"
                                         class="lvct-dash__city-chip"
                                         class:lvct-dash__city-chip--unknown={isUnknown}
-                                        onclick={() => openRegionPeople(isUnknown ? text("dashCityFillUnknown", "未填写") : reg.city, reg.people.map((p) => p.itemId))}
+                                        onclick={() => openRegionPeople(isUnknown ? text("dashCityFillUnknown", "") : reg.city, reg.people.map((p) => p.itemId))}
                                     >
-                                        {isUnknown ? text("dashCityUnknown", "还没填地址") : reg.city} <b>{reg.count}</b>
+                                        {isUnknown ? text("dashCityUnknown", "") : reg.city} <b>{reg.count}</b>
                                     </button>
                                 {/each}
                             </div>
-                            <p class="lvct-dash__insight-note">{text("dashCityNote", "按联系人填写的常住城市统计，共 {n} 位联系人。", { n: data.people })}</p>
+                            <p class="lvct-dash__insight-note">{text("dashCityNote", "", { n: data.people })}</p>
                         </section>
                     {/if}
                 </div>
@@ -2267,11 +2268,11 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         <div class="lvct-dash__heatmap-head">
                             <h4 id="lvct-dash-heatmap-title" class="lvct-dash__insight-card-title">
                                 <Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
-                                {text("dashHeatmapTitle", "年度交往记录")}
+                                {text("dashHeatmapTitle", "")}
                             </h4>
                             <span class="lvct-dash__insight-muted">{data.activityHeatmap.startDate} ~ {data.activityHeatmap.endDate}</span>
                         </div>
-                        <p class="lvct-dash__heatmap-desc">{text("dashHeatmapDesc", "每个格子代表一天，颜色越深表示当天联系的人越多。")}</p>
+                        <p class="lvct-dash__heatmap-desc">{text("dashHeatmapDesc", "")}</p>
                         <ActivityHeatmap
                             data={data.activityHeatmap}
                             {i18n}
@@ -2284,7 +2285,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     : undefined;
                                 await onOpenPeople({
                                     memberDocIds: docIds,
-                                    label: text("dashHeatmapDayFilterLabel", "{date} 互动联系人", { date: dateKey }),
+                                    label: text("dashHeatmapDayFilterLabel", "", { date: dateKey }),
                                     ...(matched ? { openDetailPerson: matched, openDetailInitialTab: "activity" as const } : {}),
                                 });
                             }}
@@ -2294,7 +2295,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
                 <div class="lvct-dash__insights-foot">
                     <span class="lvct-dash__insights-foot-note">{bridgeFootnote}</span>
-                    <button type="button" class="lvct-dash__link-btn" onclick={() => facade.openHostDoc()}>{text("dashOpenHostDocLink", "打开联系人总表 ›")}</button>
+                    <button type="button" class="lvct-dash__link-btn" onclick={() => facade.openHostDoc()}>{text("dashOpenHostDocLink", "")}</button>
                 </div>
             </div>
         </section>
@@ -2302,7 +2303,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 </div>
 
 {#if reviewOpen}
-    <LvctDialog title={text("dash.reviewReportTitle", "交往回顾报表")} closeLabel={text("dialog.close", "关闭")} wide onClose={() => (reviewOpen = false)}>
+    <LvctDialog title={text("dash.reviewReportTitle", "")} closeLabel={text("dialog.close", "")} wide onClose={() => (reviewOpen = false)}>
         <ReviewReportDialog
             i18n={facade.i18n}
             buildReport={(range) => facade.buildReviewReport(range.from, range.to)}
@@ -2320,7 +2321,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if regionExplorerOpen && data?.allPeople}
-    <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExplorerOpen = false)}>
+    <LvctDialog title={text("regionExplorerTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExplorerOpen = false)}>
         <LazyContactsLowFreq
             name="region-explorer"
             loadingTitle="正在加载城市人脉…"
@@ -2351,10 +2352,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if discoveryOpen}
-    <LvctDialog title={text("dashDiscoveryDialogTitle", "潜在人脉关联发现与智能建链")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (discoveryOpen = false)}>
+    <LvctDialog title={text("dashDiscoveryDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (discoveryOpen = false)}>
         <div class="lvct-discovery-panel">
             <p class="ft__smaller ft__on-surface" style="margin-top: 0;">
-                {text("dashDiscoveryDesc", "基于同场活动与共同从属机构的图算法智能挖掘。发现未登记为正式双向关系的好友，支持一键在双方文档追加双链并建立正式关联。")}
+                {text("dashDiscoveryDesc", "")}
             </p>
 
             {#if discoveryError}
@@ -2362,17 +2363,17 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             {/if}
             {#if discoveryLoading}
                 <div style="padding: 24px; text-align: center;" class="ft__smaller ft__on-surface">
-                    {text("dashDiscoveryLoading", "正在智能挖掘知识库共现事实…")}
+                    {text("dashDiscoveryLoading", "")}
                 </div>
             {:else if discoveryError && potentialConnections.length === 0}
                 <div style="padding: 16px; text-align: center;">
                     <button type="button" class="b3-button b3-button--outline" onclick={() => void loadPotentialConnections()}>
-                        {text("commonRetry", "重试")}
+                        {text("commonRetry", "")}
                     </button>
                 </div>
             {:else if potentialConnections.length === 0}
                 <div style="padding: 24px; text-align: center;" class="ft__smaller ft__on-surface">
-                    {text("dashDiscoveryEmpty", "当前没有发现频繁同场却未建链的潜在人物，人脉网络连接紧密。")}
+                    {text("dashDiscoveryEmpty", "")}
                 </div>
             {:else}
                 <div class="lvct-discovery-list">
@@ -2383,7 +2384,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     type="button"
                                     class="b3-button b3-button--text lvct-discovery-person-btn"
                                     onclick={() => onOpenDetail(pair.personA)}
-                                    title={text("viewPersonDetailTip", "查看 {name} 详情", { name: pair.personA.name })}
+                                    title={text("viewPersonDetailTip", "", { name: pair.personA.name })}
                                 >
                                     <div class="lvct-discovery-avatar">{pair.personA.name.slice(0, 1)}</div>
                                     <b>{pair.personA.name}</b>
@@ -2393,7 +2394,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     type="button"
                                     class="b3-button b3-button--text lvct-discovery-person-btn"
                                     onclick={() => onOpenDetail(pair.personB)}
-                                    title={text("viewPersonDetailTip", "查看 {name} 详情", { name: pair.personB.name })}
+                                    title={text("viewPersonDetailTip", "", { name: pair.personB.name })}
                                 >
                                     <div class="lvct-discovery-avatar">{pair.personB.name.slice(0, 1)}</div>
                                     <b>{pair.personB.name}</b>
@@ -2410,10 +2411,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     class="b3-button b3-button--outline b3-button--small"
                                     onclick={() => {
                                         discoveryOpen = false;
-                                        onOpenPeople({ itemIds: [pair.personA.itemId, pair.personB.itemId], label: text("dashPotentialConnectionLabel", "潜在关联 · {nameA} 与 {nameB}", { nameA: pair.personA.name, nameB: pair.personB.name }) });
+                                        onOpenPeople({ itemIds: [pair.personA.itemId, pair.personB.itemId], label: text("dashPotentialConnectionLabel", "", { nameA: pair.personA.name, nameB: pair.personB.name }) });
                                     }}
-                                    title={text("dashRosterCompareTip", "在名册中筛选并对比这两人")}
-                                >{text("dashRosterCompareBtn", "名册定位")}</button>
+                                    title={text("dashRosterCompareTip", "")}
+                                >{text("dashRosterCompareBtn", "")}</button>
                                 <button
                                     type="button"
                                     class="b3-button b3-button--primary"
@@ -2421,7 +2422,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     disabled={Boolean(establishingKey)}
                                     onclick={() => handleEstablishConnection(pair)}
                                 >
-                                    {#if establishingKey === pair.id}{text("establishingConnection", "建链中…")}{:else}{text("establishConnectionBtn", "一键正式建链")}{/if}
+                                    {#if establishingKey === pair.id}{text("establishingConnection", "")}{:else}{text("establishConnectionBtn", "")}{/if}
                                 </button>
                             </div>
                         </div>
@@ -2433,7 +2434,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if exchangesHubOpen}
-    <LvctDialog title={text("dashExchangesHubDialogTitle", "人情礼尚往来大账本")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (exchangesHubOpen = false)}>
+    <LvctDialog title={text("dashExchangesHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (exchangesHubOpen = false)}>
         <ExchangesHubDialog
             {facade}
             {i18n}
@@ -2448,7 +2449,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if preMeetingOpen}
-    <LvctDialog title={text("dashPreMeetingDialogTitle", "会前速查与偏好雷区大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (preMeetingOpen = false)}>
+    <LvctDialog title={text("dashPreMeetingDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (preMeetingOpen = false)}>
         <PreMeetingHubDialog
             {facade}
             {i18n}
@@ -2463,7 +2464,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if coolingRadarOpen}
-    <LvctDialog title={text("dashCoolingRadarDialogTitle", "关系降温预警与破冰重联中枢")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (coolingRadarOpen = false)}>
+    <LvctDialog title={text("dashCoolingRadarDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (coolingRadarOpen = false)}>
         <CoolingRadarDialog
             {facade}
             {i18n}
@@ -2478,7 +2479,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if anniversariesHubOpen}
-    <LvctDialog title={text("dashAnniversariesDialogTitle", "相识相聚周年纪念与重要里程碑大盘")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (anniversariesHubOpen = false)}>
+    <LvctDialog title={text("dashAnniversariesDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (anniversariesHubOpen = false)}>
         <AnniversariesHubDialog
             {facade}
             people={data?.allPeople ?? []}
@@ -2503,7 +2504,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if mobileQuickRecordOpen}
-    <LvctDialog title={text("dashQuickCardRecord", "快速记互动")} closeLabel={text("dialog.close", "关闭")} onClose={() => (mobileQuickRecordOpen = false)}>
+    <LvctDialog title={text("dashQuickCardRecord", "")} closeLabel={text("dialog.close", "")} onClose={() => (mobileQuickRecordOpen = false)}>
         <MobileQuickRecordModal
             {facade}
             people={data?.allPeople ?? []}
@@ -2514,7 +2515,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if mobileSearchOpen}
-    <LvctDialog title={text("dashQuickCardSearch", "全局搜索")} closeLabel={text("dialog.close", "关闭")} beforeClose={() => Promise.resolve(true)} onClose={() => (mobileSearchOpen = false)}>
+    <LvctDialog title={text("dashQuickCardSearch", "")} closeLabel={text("dialog.close", "")} beforeClose={() => Promise.resolve(true)} onClose={() => (mobileSearchOpen = false)}>
         <MobileGlobalSearchModal
             {facade}
             people={data?.allPeople ?? []}
@@ -2527,7 +2528,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if occasionsHubOpen}
-    <LvctDialog title={text("occasionsHubDialogTitle", "活动记录")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
+    <LvctDialog title={text("occasionsHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
         <OccasionsHubDialog
             people={data?.allPeople ?? []}
             onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
@@ -2540,11 +2541,11 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             onOpenPerson={async (docId) => {
                 occasionsHubOpen = false;
                 const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? text("dashOccasionDesignatedAttendee", "指定参会人"), ...(matched ? { openDetailPerson: matched } : {}) });
+                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? text("dashOccasionDesignatedAttendee", ""), ...(matched ? { openDetailPerson: matched } : {}) });
             }}
             onOpenPeople={(filter) => {
                 occasionsHubOpen = false;
-                onOpenPeople({ ...filter, label: filter.label ?? text("dashOccasionParticipantsFilter", "活动参与人") });
+                onOpenPeople({ ...filter, label: filter.label ?? text("dashOccasionParticipantsFilter", "") });
             }}
             onOpenDoc={(docId) => {
                 occasionsHubOpen = false;

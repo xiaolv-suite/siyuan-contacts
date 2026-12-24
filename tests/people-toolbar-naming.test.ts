@@ -21,12 +21,12 @@ test("人脉-17：名册桌面/手机入口与弹窗标题统一为「活动记�
     const entry = people.indexOf("lvct-people__occasions-btn");
     assert.ok(entry > 0);
     const block = people.slice(entry, entry + 600);
-    assert.match(block, /text\("peopleOccasion", "活动记录"\)/);
-    assert.match(block, /text\("peopleOccasionsHubTip", "查看全部活动记录（聚餐、拜访、会议等），可记录新活动"\)/);
+    assert.match(block, /text\("peopleOccasion", ""\)/);
+    assert.match(block, /text\("peopleOccasionsHubTip", ""\)/);
     const mobileEntry = people.indexOf("lvct-people__mobile-occasions-btn");
     const mobileBlock = people.slice(mobileEntry, mobileEntry + 700);
-    assert.match(mobileBlock, /text\("peopleOccasionsHubAria", "活动记录"\)/);
-    assert.match(people, /text\("occasionsHubDialogTitle", "活动记录"\)/);
+    assert.match(mobileBlock, /text\("peopleOccasionsHubAria", ""\)/);
+    assert.match(people, /text\("occasionsHubDialogTitle", ""\)/);
     assert.ok(!people.includes("活动大盘"), "名册与活动记录弹窗不再出现「活动大盘」");
     assert.ok(!people.includes("大事记大盘"), "不再出现「大事记大盘」行话");
     assert.equal(zh.peopleOccasion, "活动记录");

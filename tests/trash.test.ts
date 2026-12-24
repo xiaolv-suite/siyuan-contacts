@@ -374,7 +374,8 @@ test("E-33 可选归档：删除确认显式选择移动，默认选项保持原
     const detail = fs.readFileSync(path.join(root, "src/components/people/PersonDetail.svelte"), "utf8");
     assert.match(detail, /detailRemoveArchiveToggle/, "单人删除确认必须说明可选归档");
     assert.match(detail, /archiveDocument \? "archive-document" : "roster-only"/);
-    assert.match(detail, /30 天回收站快照只保存资料与关系/, "确认文案必须说明 30 天快照与文档的关系");
+    assert.ok(detail.includes('text("detailRemoveArchiveHint", ""'), "确认文案必须说明 30 天快照与文档的关系");
+    assert.match(JSON.parse(fs.readFileSync(path.join(root, "public/i18n/zh-CN.json"), "utf8")).detailRemoveArchiveHint, /30 天回收站快照只保存资料与关系/);
 
     const people = fs.readFileSync(path.join(root, "src/components/people/PeopleView.svelte"), "utf8");
     assert.match(people, /removeArchiveDocument \? "archive-document"/);

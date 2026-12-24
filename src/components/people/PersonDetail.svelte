@@ -797,9 +797,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         busy: () => busy || deleting || personNoteSaving || personNoteLegacyBusy || followUpBusy || cadenceSaving,
         dirty: () => noteText.trim().length > 0 || personNoteDirty || cadenceDirty,
         changes: () => [
-            ...(noteText.trim() ? [text("guardNoteDraft", "互动备注尚未记录：{text}", { text: noteText.trim() })] : []),
+            ...(noteText.trim() ? [text("guardNoteDraft", "", { text: noteText.trim() })] : []),
             ...(personNoteDirty ? ["人物独立备注尚未保存"] : []),
-            ...(cadenceDirty ? [text("guardCadenceDraft", "联系节奏尚未保存")] : []),
+            ...(cadenceDirty ? [text("guardCadenceDraft", "")] : []),
         ],
         save: async () => {
             if (noteText.trim()) await persistNote();
@@ -2332,10 +2332,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function handleConvertToInteraction(topic: import("../../domain/topics").PersonTopicItem) {
         if (noteText.trim() && noteText.trim() !== topic.text) {
             const ok = await confirmDialog({
-                title: text("topicsConvertConfirmTitle", "替换互动备注草稿"),
-                message: text("topicsConvertConfirmMsg", "当前已有未记录的互动备注草稿，转入谈资将替换当前草稿。确定继续吗？"),
-                confirmLabel: text("topicsConvertConfirmBtn", "确认替换"),
-                cancelLabel: text("topicsConvertCancelBtn", "取消"),
+                title: text("topicsConvertConfirmTitle", ""),
+                message: text("topicsConvertConfirmMsg", ""),
+                confirmLabel: text("topicsConvertConfirmBtn", ""),
+                cancelLabel: text("topicsConvertCancelBtn", ""),
             });
             if (!ok) return;
         }
@@ -2389,13 +2389,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 if (res) {
                     flashcardsDocInfo = res;
                 } else {
-                    flashcardsError = text("detailFlashcardsFailed", "生成闪卡文档失败，请检查笔记本设置");
+                    flashcardsError = text("detailFlashcardsFailed", "");
                 }
             }
         } catch (err) {
             if (detailAlive) {
                 flashcardsError = isEncryptedNotebookError(err)
-                    ? text("encryptedNotebookBlocked", "「{name}」是加密笔记本，暂不支持生成闪卡文档。请改用普通笔记本。", { name: err.notebookName })
+                    ? text("encryptedNotebookBlocked", "", { name: err.notebookName })
                     : requestErrorMessage(err);
             }
         } finally {
@@ -3539,7 +3539,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (res) {
                 briefingDocCreated = res;
             } else {
-                briefingDocError = text("briefingDocFail", "未能创建简报文档，请检查笔记本配置");
+                briefingDocError = text("briefingDocFail", "");
             }
         } catch (err: unknown) {
             briefingDocError = err instanceof Error ? err.message : String(err);
@@ -3639,8 +3639,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         busy: () => busy || deleting || personNoteSaving || followUpBusy || cadenceSaving,
         dirty: () => followUpDraftDirty,
         changes: () => [
-            ...(followUpPlanDirty ? [text("guardFollowUpDraft", "跟进计划草稿尚未添加")] : []),
-            ...(followUpSnoozeDirty ? [text("guardSnoozeDraft", "推迟日期尚未应用")] : []),
+            ...(followUpPlanDirty ? [text("guardFollowUpDraft", "")] : []),
+            ...(followUpSnoozeDirty ? [text("guardSnoozeDraft", "")] : []),
         ],
     });
 
@@ -3676,9 +3676,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const refreshed = await loadFollowUps();
         syncDocProfileInBackground();
         if (!refreshed && detailAlive) {
-            followUpRefreshWarning = text(
-                "fuSavedRefreshFail",
-                "已保存，但跟进列表刷新失败。请点击“重试”核实最新状态；不要重复提交。",
+            followUpRefreshWarning = text("fuSavedRefreshFail", "",
             );
         }
     }
@@ -3764,7 +3762,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         busy: () => addOrgBusy,
         dirty: () => Boolean(addOrgDocId || addOrgDepartment.trim() || addOrgTitle.trim() || addOrgJoinedOn || addOrgLeftOn || addOrgStatusLabel.trim() || addOrgNote.trim() || addOrgStatus !== "active" || addOrgAffiliationKind !== "unspecified"
             || editingOrgMembershipId || removingOrgMembershipId),
-        changes: () => [text("orgUnsaved", "组织管理中的修改尚未完成")],
+        changes: () => [text("orgUnsaved", "")],
     });
     async function loadOrgCandidates(): Promise<void> {
         if (!onLoadOrgCandidates) return;
@@ -3898,7 +3896,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     function affiliationLabel(kind: OrgAffiliationKind | undefined): string {
-        return kind === "family" ? "家庭" : kind === "work" ? text("orgAffiliationWork", "工作单位") : kind === "education" ? text("orgAffiliationEducation", "学校") : text("orgAffiliationUnspecified", "未分类");
+        return kind === "family" ? "家庭" : kind === "work" ? text("orgAffiliationWork", "") : kind === "education" ? text("orgAffiliationEducation", "") : text("orgAffiliationUnspecified", "");
     }
 
     function changeAddOrgStatus(status: OrgMembershipStatus): void {
@@ -4360,7 +4358,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (followUpBusy || !onSetFollowUpStatus) return;
         const confirmed = await confirmDialog({
             title: "取消跟进计划",
-            message: `取消跟进「${item.title || text("fuKeepInTouch", "保持联系")}」？取消后不再出现在待办中。`,
+            message: `取消跟进「${item.title || text("fuKeepInTouch", "")}」？取消后不再出现在待办中。`,
             confirmLabel: "取消计划",
             cancelLabel: "保留",
             danger: true,
@@ -5043,26 +5041,26 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 {#snippet recordDateRow()}
     <div class="lvct-detail__quick-date-row">
-        <span class="ft__smaller ft__on-surface">记录日期</span>
+        <span class="ft__smaller ft__on-surface">{text("detailRecordDateLabel", "")}</span>
         <input
             class="b3-text-field lvct-detail__quick-date"
             type="date"
-            aria-label="互动日期"
+            aria-label={text("detailInteractionDateAria", "")}
             bind:value={recordDate}
             max={recordToday}
             disabled={busy}
         />
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordToday} disabled={busy} onclick={() => { recordDate = recordToday; }}>今天</button>
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordYesterday} disabled={busy} onclick={() => { recordDate = recordYesterday; }}>昨天</button>
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordDayBeforeYesterday} disabled={busy} onclick={() => { recordDate = recordDayBeforeYesterday; }}>前天</button>
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordToday} disabled={busy} onclick={() => { recordDate = recordToday; }}>{text("quickRecordToday", "")}</button>
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordYesterday} disabled={busy} onclick={() => { recordDate = recordYesterday; }}>{text("quickRecordYesterday", "")}</button>
+        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordDayBeforeYesterday} disabled={busy} onclick={() => { recordDate = recordDayBeforeYesterday; }}>{text("quickRecordDayBefore", "")}</button>
     </div>
 {/snippet}
 
 {#snippet recordDirectionRow()}
     {@const directionMeta = INTERACTION_DIRECTION_LABELS[recordType]}
     {#if directionMeta}
-        <div class="lvct-detail__quick-type-row" role="group" aria-label="互动方向" style="margin-top: 6px;">
-            <span class="ft__smaller ft__on-surface" style="align-self: center;">方向</span>
+        <div class="lvct-detail__quick-type-row" role="group" aria-label={text("detailDirectionAria", "")} style="margin-top: 6px;">
+            <span class="ft__smaller ft__on-surface" style="align-self: center;">{text("detailDirectionLabel", "")}</span>
             <button
                 type="button"
                 class="lvct-detail__mini-pill"
@@ -5314,41 +5312,41 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 class="b3-button b3-button--outline lvct-detail__edit-btn"
                 onclick={() => (editing = true)}
                 disabled={busy || deleting}
-            >{text("detailEdit", "编辑资料")}</button>
+            >{text("detailEdit", "")}</button>
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-detail__icebreaker-btn"
                 onclick={() => (icebreakerModalOpen = true)}
-                title="打开会前 3 分钟破冰速览卡片（含最近 3 次互动、禁忌偏好与一键复制开场白）"
+                title={text("detailPreMeetingTitle", "")}
             >
-                <Sparkles size={14} strokeWidth={1.6} /> 会前破冰
+                <Sparkles size={14} strokeWidth={1.6} /> {text("detailPreMeeting", "")}
             </button>
             <details class="lvct-detail__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
-                <summary class="b3-button b3-button--outline lvct-detail__more-trigger" title="更多操作" aria-label="更多操作">
+                <summary class="b3-button b3-button--outline lvct-detail__more-trigger" title={text("detailMoreTitle", "")} aria-label={text("detailMoreTitle", "")}>
                     <MoreHorizontal size={15} strokeWidth={1.6} />
-                    <span>更多</span>
+                    <span>{text("detailMore", "")}</span>
                 </summary>
-                <div class="lvct-detail__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label="更多联系人操作">
+                <div class="lvct-detail__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label={text("detailMoreAria", "")}>
                     {#if previousPerson || nextPerson}
                         <div class="lvct-detail__more-nav-row">
-                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(previousPerson); }} disabled={!previousPerson || busy} title={previousPerson ? `上一位：${previousPerson.name} (Alt+←)` : undefined}>{text("detailPrevious", "上一位")}</button>
-                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(nextPerson); }} disabled={!nextPerson || busy} title={nextPerson ? `下一位：${nextPerson.name} (Alt+→)` : undefined}>{text("detailNext", "下一位")}</button>
+                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(previousPerson); }} disabled={!previousPerson || busy} title={previousPerson ? `上一位：${previousPerson.name} (Alt+←)` : undefined}>{text("detailPrevious", "")}</button>
+                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(nextPerson); }} disabled={!nextPerson || busy} title={nextPerson ? `下一位：${nextPerson.name} (Alt+→)` : undefined}>{text("detailNext", "")}</button>
                         </div>
                     {/if}
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={() => { moreToolsOpen = false; void handleOpenPersonDoc(current.docId); }}
-                    ><FileText size={13} strokeWidth={1.6} /> {text("detailOpenNoteDoc", "打开笔记文档")}</button>
+                    ><FileText size={13} strokeWidth={1.6} /> {text("detailOpenNoteDoc", "")}</button>
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={copySiyuanRef}
                     >
                         {#if siyuanRefCopied}
-                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailSiyuanRefCopied", "已复制双链引用")}
+                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailSiyuanRefCopied", "")}
                         {:else}
-                            <Link size={13} strokeWidth={1.6} /> {text("detailCopySiyuanRef", "复制双链引用")}
+                            <Link size={13} strokeWidth={1.6} /> {text("detailCopySiyuanRef", "")}
                         {/if}
                     </button>
                     <button
@@ -5357,9 +5355,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         onclick={copySiyuanUri}
                     >
                         {#if siyuanUriCopied}
-                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailSiyuanUriCopied", "已复制深度链接")}
+                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailSiyuanUriCopied", "")}
                         {:else}
-                            <ExternalLink size={13} strokeWidth={1.6} /> {text("detailCopySiyuanUri", "复制深度链接")}
+                            <ExternalLink size={13} strokeWidth={1.6} /> {text("detailCopySiyuanUri", "")}
                         {/if}
                     </button>
                     {#if onOpenGraphPerson}
@@ -5367,27 +5365,27 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             type="button"
                             class="b3-button b3-button--outline b3-button--small"
                             onclick={() => { moreToolsOpen = false; void (async () => { if (await canLeave.requestClose()) { onClose(); onOpenGraphPerson?.(current.docId); } })(); }}
-                        ><Network size={13} strokeWidth={1.6} /> {text("detailOpenGraph", "图谱聚焦")}</button>
+                        ><Network size={13} strokeWidth={1.6} /> {text("detailOpenGraph", "")}</button>
                     {/if}
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small lvct-detail__briefing-btn"
                         onclick={() => { moreToolsOpen = false; openBriefingExport(); }}
-                    ><CalendarDays size={13} strokeWidth={1.6} /> {text("detailExportBriefing", "导出会前简报")}</button>
+                    ><CalendarDays size={13} strokeWidth={1.6} /> {text("detailExportBriefing", "")}</button>
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small lvct-detail__business-card-btn"
                         onclick={() => { moreToolsOpen = false; cardModalOpen = true; }}
-                    ><Image size={13} strokeWidth={1.6} /> {text("detailGenerateCard", "生成名片海报")}</button>
+                    ><Image size={13} strokeWidth={1.6} /> {text("detailGenerateCard", "")}</button>
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
                         onclick={handleExportVcf}
                     >
                         {#if vcfExported}
-                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailVcfExported", "已导出名片")}
+                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailVcfExported", "")}
                         {:else}
-                            <ContactRound size={13} strokeWidth={1.6} /> {text("detailExportVcf", "导出名片 (.vcf)")}
+                            <ContactRound size={13} strokeWidth={1.6} /> {text("detailExportVcf", "")}
                         {/if}
                     </button>
                     <button
@@ -5396,9 +5394,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         onclick={handleCopyVcf}
                     >
                         {#if vcardCopied}
-                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailVcfCopied", "已复制名片")}
+                            <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailVcfCopied", "")}
                         {:else}
-                            <Copy size={13} strokeWidth={1.6} /> {text("detailCopyVcf", "复制名片文本")}
+                            <Copy size={13} strokeWidth={1.6} /> {text("detailCopyVcf", "")}
                         {/if}
                     </button>
                     {#if onCreateFlashcardsDoc}
@@ -5407,7 +5405,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             class="b3-button b3-button--outline b3-button--small lvct-detail__flashcard-btn"
                             onclick={() => { moreToolsOpen = false; void handleGenerateFlashcards(); }}
                             disabled={generatingFlashcards}
-                        ><Layers size={13} strokeWidth={1.6} /> {generatingFlashcards ? text("detailFlashcardsGenerating", "闪卡生成中…") : text("detailFlashcardsBtn", "生成复习闪卡")}</button>
+                        ><Layers size={13} strokeWidth={1.6} /> {generatingFlashcards ? text("detailFlashcardsGenerating", "") : text("detailFlashcardsBtn", "")}</button>
                     {/if}
                     {#if onSyncDocProfile}
                         <button
@@ -5417,9 +5415,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             disabled={docSyncing}
                         >
                             {#if docSynced}
-                                <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailDocSynced", "已同步到正文")}
+                                <Check size={13} strokeWidth={1.6} class="lvct-text-success" /> {text("detailDocSynced", "")}
                             {:else}
-                                <RefreshCw size={13} strokeWidth={1.6} /> {docSyncing ? text("detailDocSyncing", "同步中…") : text("detailSyncDocProfile", "同步档案到正文")}
+                                <RefreshCw size={13} strokeWidth={1.6} /> {docSyncing ? text("detailDocSyncing", "") : text("detailSyncDocProfile", "")}
                             {/if}
                         </button>
                     {/if}
@@ -5443,7 +5441,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         class="b3-button b3-button--cancel b3-button--small lvct-detail__delete"
                         onclick={() => { moreToolsOpen = false; confirmDelete(); }}
                         disabled={busy || deleting}
-                    ><Trash2 size={13} strokeWidth={1.6} /> {deleting ? text("detailRemoving", "移除中…") : text("detailRemove", "从人脉移除")}</button>
+                    ><Trash2 size={13} strokeWidth={1.6} /> {deleting ? text("detailRemoving", "") : text("detailRemove", "")}</button>
                     {/if}
                 </div>
             </details>
@@ -5452,12 +5450,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     {#if flashcardsDocInfo}
         <div class="lvct-detail__flashcards-notice" role="status">
-            <span>{text("detailFlashcardsNotice", "已生成 {count} 张人脉记忆闪卡至 {hpath}", { count: flashcardsDocInfo.count, hpath: flashcardsDocInfo.hpath })}</span>
+            <span>{text("detailFlashcardsNotice", "", { count: flashcardsDocInfo.count, hpath: flashcardsDocInfo.hpath })}</span>
             <div class="fn__flex" style="gap: 6px;">
                 <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => void handleOpenPersonDoc(flashcardsDocInfo!.docId)}>
-                    {text("detailOpenInMainEditor", "在主编辑器打开")}
+                    {text("detailOpenInMainEditor", "")}
                 </button>
-                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (flashcardsDocInfo = null)} title={text("detailCloseNotice", "关闭提示")}>✕</button>
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (flashcardsDocInfo = null)} title={text("detailCloseNotice", "")}>✕</button>
             </div>
         </div>
     {/if}
@@ -5467,14 +5465,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     <div class="lvct-detail__tabs" role="tablist" tabindex="-1" aria-label="人物详情内容" onkeydown={handleTabKeydown}>
         <button id="lvct-detail-tab-overview" type="button" role="tab" aria-controls="lvct-detail-panel-overview" aria-selected={activeTab === "overview"} tabindex={activeTab === "overview" ? 0 : -1} class:lvct-detail__tab--active={activeTab === "overview"} onclick={() => void selectTab("overview")}>
-            {text("detailOverview", "概览")}
+            {text("detailOverview", "")}
         </button>
         <button id="lvct-detail-tab-activity" type="button" role="tab" aria-controls="lvct-detail-panel-activity" aria-selected={activeTab === "activity"} tabindex={activeTab === "activity" ? 0 : -1} class:lvct-detail__tab--active={activeTab === "activity"} onclick={() => void selectTab("activity")}>
-            {text("detailActivity", "互动与时间轴")}
+            {text("detailActivity", "")}
             {#if activityTabCount > 0}<span class="lvct-detail__tab-num">{activityTabCount}</span>{/if}
         </button>
         <button id="lvct-detail-tab-records" type="button" role="tab" aria-controls="lvct-detail-panel-records" aria-selected={activeTab === "records"} tabindex={activeTab === "records" ? 0 : -1} class:lvct-detail__tab--active={activeTab === "records"} onclick={() => void selectTab("records")}>
-            {text("detailRecords", "完整档案")}
+            {text("detailRecords", "")}
             {#if recordsTabCount > 0}<span class="lvct-detail__tab-num">{recordsTabCount}</span>{/if}
         </button>
     </div>
@@ -5489,7 +5487,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <div class="lvct-detail__followup-strip" class:is-done={nextFollowUp.status === "done"}>
                         <div>
                             <div class="lvct-detail__followup-kicker">{dueLabel(nextFollowUp.dueDate, todayKey)} · {nextFollowUp.dueDate}</div>
-                            <div class="lvct-detail__followup-title">{nextFollowUp.title || text("fuKeepInTouch", "保持联系")}</div>
+                            <div class="lvct-detail__followup-title">{nextFollowUp.title || text("fuKeepInTouch", "")}</div>
                         </div>
                         <button
                             type="button"
@@ -5517,10 +5515,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         onApplyGreeting={async (greeting) => {
                             if (noteText.trim() && noteText.trim() !== greeting) {
                                 const ok = await confirmDialog({
-                                    title: text("topicsConvertConfirmTitle", "替换互动备注草稿"),
+                                    title: text("topicsConvertConfirmTitle", ""),
                                     message: "当前已有未记录的互动备注草稿，填入祝贺词将替换当前草稿。确定继续吗？",
-                                    confirmLabel: text("topicsConvertConfirmBtn", "确认替换"),
-                                    cancelLabel: text("topicsConvertCancelBtn", "取消"),
+                                    confirmLabel: text("topicsConvertConfirmBtn", ""),
+                                    cancelLabel: text("topicsConvertCancelBtn", ""),
                                 });
                                 if (!ok) return;
                             }
@@ -5583,8 +5581,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             bind:this={recordInputEl}
                             type="text"
                             class="lvct-detail__quick-note-input"
-                            placeholder={text("detailRecordPlaceholder", "顺手记一句刚聊过的事…")}
-                            aria-label={text("detailRecordLabel", "互动备注")}
+                            placeholder={text("detailRecordPlaceholder", "")}
+                            aria-label={text("detailRecordLabel", "")}
                             bind:value={noteText}
                             oninput={() => { recorded = false; quickSaveSuccessToast = false; }}
                             disabled={busy}
@@ -5595,7 +5593,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             class="lvct-detail__quick-note-enter"
                             disabled={busy}
                             onclick={() => void submitOverviewQuickNote()}
-                        >{recorded && factsSaveError ? text("detailRetryFactSave", "重试沉淀") : busy ? "保存中…" : "保存"}</button>
+                        >{recorded && factsSaveError ? text("detailRetryFactSave", "") : busy ? "保存中…" : "保存"}</button>
                     </div>
                     {@render recordDateRow()}
                     <div class="lvct-detail__quick-note-opts">
@@ -5675,15 +5673,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 class:is-on={privacyMaskActive && revealSeconds === 0}
                                 aria-pressed={privacyMaskActive}
                                 aria-label={!privacyMaskActive
-                                    ? text("detailPrivacyMaskTip", "开启隐私遮挡")
+                                    ? text("detailPrivacyMaskTip", "")
                                     : revealSeconds > 0
-                                        ? text("detailPrivacyClickToRemask", "点击立即重新遮挡，长按关闭遮挡")
-                                        : text("detailPrivacyLongPressHint", "点击暂时显形 5 秒，长按关闭遮挡")}
+                                        ? text("detailPrivacyClickToRemask", "")
+                                        : text("detailPrivacyLongPressHint", "")}
                                 title={!privacyMaskActive
-                                    ? text("detailPrivacyMaskTip", "开启隐私遮挡")
+                                    ? text("detailPrivacyMaskTip", "")
                                     : revealSeconds > 0
-                                        ? text("detailPrivacyRevealedTip", "已临时显形，将在 {seconds} 秒后重新自动掩盖", { seconds: revealSeconds })
-                                        : text("detailPrivacyLongPressHint", "点击暂时显形 5 秒，长按关闭遮挡")}
+                                        ? text("detailPrivacyRevealedTip", "", { seconds: revealSeconds })
+                                        : text("detailPrivacyLongPressHint", "")}
                                 onpointerdown={handlePrivacyPointerDown}
                                 onpointerup={handlePrivacyPointerUp}
                                 onpointerleave={handlePrivacyPointerUp}
@@ -5712,9 +5710,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </div>
                     {#if privacyUndoVisible}
                         <div class="lvct-privacy-shield-undo" role="status" aria-live="polite">
-                            <span>{text("detailPrivacyOffUndoHint", "隐私遮挡已关闭（5 秒内可撤销）")}</span>
+                            <span>{text("detailPrivacyOffUndoHint", "")}</span>
                             <button type="button" class="lvct-detail__link-action" onclick={undoPrivacyMaskDisable}>
-                                {text("detailPrivacyUndo", "撤销")}
+                                {text("detailPrivacyUndo", "")}
                             </button>
                         </div>
                     {/if}
@@ -5748,7 +5746,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <span class="lvct-detail__copy-hint" class:is-copied={copiedField === ch.id}>
                                             {#if copiedField === ch.id}
                                                 <Check size={12.5} strokeWidth={1.6} />
-                                                <span>{text("copied", "已复制")}</span>
+                                                <span>{text("copied", "")}</span>
                                             {:else}
                                                 <Copy size={12.5} strokeWidth={1.6} />
                                             {/if}
@@ -5956,7 +5954,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 bind:this={activityQuickInputEl}
                 type="text"
                 class="lvct-detail__quick-note-input"
-                placeholder={text("detailRecordPlaceholder", "在时间轴原地记一笔互动…")}
+                placeholder={text("detailRecordPlaceholder", "")}
                 aria-label="在互动与时间轴记一笔"
                 bind:value={noteText}
                 oninput={() => { recorded = false; quickSaveSuccessToast = false; }}
@@ -5980,10 +5978,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
             <div class="lvct-detail__record fn__flex lvct-detail__template-row" style="margin-bottom: 8px;">
                 <select class="b3-select fn__flex-1" aria-label="选用备注模板" bind:value={templateChoice} onchange={applyTemplate} disabled={busy || templates.length === 0}>
-                    <option value="">{templates.length === 0 ? text("tplEmptyHint", "暂无模板，点「管理模板」创建") : text("tplPick", "选用备注模板填入速记…")}</option>
+                    <option value="">{templates.length === 0 ? text("tplEmptyHint", "") : text("tplPick", "")}</option>
                     {#each templates as template (template.id)}<option value={template.id}>{template.name}</option>{/each}
                 </select>
-                <button class="b3-button b3-button--outline b3-button--small" onclick={() => (templateManagerOpen = true)} disabled={busy}>{text("tplManage", "管理模板")}</button>
+                <button class="b3-button b3-button--outline b3-button--small" onclick={() => (templateManagerOpen = true)} disabled={busy}>{text("tplManage", "")}</button>
             </div>
         {/if}
         <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="本条记录类型" style="margin-bottom: 8px;">
@@ -6050,7 +6048,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onclick={() => (activitySubTab = "log")}
                 >
                     <Clock size={13} strokeWidth={1.6} />
-                    <span>{text("activitySubTabLog", "往来明细流水")}</span>
+                    <span>{text("activitySubTabLog", "")}</span>
                 </button>
                 <button
                     type="button"
@@ -6060,7 +6058,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onclick={() => (activitySubTab = "milestones")}
                 >
                     <Flag size={13} strokeWidth={1.6} />
-                    <span>{text("activitySubTabMilestones", "历程编年史长卷")} ({contactMilestones.length})</span>
+                    <span>{text("activitySubTabMilestones", "")} ({contactMilestones.length})</span>
                 </button>
             </div>
         </div>
@@ -6136,7 +6134,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         {#if insights && insights.coAttendance.length > 0}
             <div class="lvct-strip__chips" style="margin-bottom: 6px;">
                 {#each insights.coAttendance.slice(0, 5) as item (item.otherDocId)}
-                    <span class="lvct-chip lvct-chip--group" style="font-variant-numeric: tabular-nums;">与 {item.name || text("unknownPerson", "未知联系人")} 同场 {item.count} 次</span>
+                    <span class="lvct-chip lvct-chip--group" style="font-variant-numeric: tabular-nums;">与 {item.name || text("unknownPerson", "")} 同场 {item.count} 次</span>
                 {/each}
             </div>
         {/if}
@@ -6144,7 +6142,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             <ViewState compact loading title="正在加载互动记录" />
         {:else if insightsError}
             <ViewState compact error title="互动记录加载失败" description={insightsError}>
-                <button class="b3-button b3-button--outline" onclick={loadInsights}>{text("commonRetry", "重试")}</button>
+                <button class="b3-button b3-button--outline" onclick={loadInsights}>{text("commonRetry", "")}</button>
             </ViewState>
         {:else if filteredTimeline.length > 0}
             <div class="lvct-detail__timeline">
@@ -6222,7 +6220,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             <div class="lvct-detail__timeline-edit-error" id={`lvct-timeline-edit-error-${item.eventId}`} role="alert">{timelineEditError}</div>
                                         {/if}
                                         <div class="lvct-detail__timeline-edit-actions">
-                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy} onclick={() => { editingTimeline = null; timelineEditError = ""; }}>{text("cancel", "取消")}</button>
+                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy} onclick={() => { editingTimeline = null; timelineEditError = ""; }}>{text("cancel", "")}</button>
                                             <button type="submit" class="b3-button b3-button--small" disabled={busy}>{busy ? "保存中…" : "保存修改"}</button>
                                         </div>
                                     </form>
@@ -6487,9 +6485,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         <div class="lvct-detail__activity-followup-split">
     {#if followUpSupported}
     <section class="lvct-detail__section">
-        <h4>{text("fuSectionTitle", "跟进计划")}</h4>
+        <h4>{text("fuSectionTitle", "")}</h4>
         {#if followUpActionError}
-            <div class="lvct-form__error" role="alert">{text("fuActionFail", "跟进操作失败：{msg}", { msg: followUpActionError })}</div>
+            <div class="lvct-form__error" role="alert">{text("fuActionFail", "", { msg: followUpActionError })}</div>
             {#if followUpFailedRequest}
                 <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={retryFailedFollowUp}>
                     使用原请求重试
@@ -6497,63 +6495,63 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
         {/if}
         {#if followUpRefreshWarning}
-            <StatusNotice error message={followUpRefreshWarning} actionLabel={text("commonRetry", "重试")} onAction={() => void loadFollowUps()} />
+            <StatusNotice error message={followUpRefreshWarning} actionLabel={text("commonRetry", "")} onAction={() => void loadFollowUps()} />
         {/if}
         {#if followUpError}
-            <ViewState compact error title={text("fuLoadFailTitle", "跟进计划加载失败")} description={followUpError}>
-                <button type="button" class="b3-button b3-button--outline" onclick={loadFollowUps}>{text("commonRetry", "重试")}</button>
+            <ViewState compact error title={text("fuLoadFailTitle", "")} description={followUpError}>
+                <button type="button" class="b3-button b3-button--outline" onclick={loadFollowUps}>{text("commonRetry", "")}</button>
             </ViewState>
         {:else if followUpsLoading}
-            <ViewState compact loading title={text("fuLoading", "正在加载跟进计划")} />
+            <ViewState compact loading title={text("fuLoading", "")} />
         {:else}
             {#if openFollowUps.length === 0}
-                <p class="ft__smaller ft__on-surface">{text("fuEmpty", "没有进行中的跟进计划。安排一个日期，到时来联系 TA。")}</p>
+                <p class="ft__smaller ft__on-surface">{text("fuEmpty", "")}</p>
             {:else}
                 <div class="lvct-detail__timeline">
                     {#each openFollowUps as item (item.id)}
                         <div class="lvct-detail__timeline-row">
                             <span class="ft__on-surface">{item.dueDate}</span>
-                            <span class="lvct-detail__timeline-note">{item.title || text("fuKeepInTouch", "保持联系")}</span>
-                            {#if item.docMissing}<span class="lvct-chip lvct-bucket--stale">{text("fuDocMissing", "任务块已移除")}</span>{/if}
+                            <span class="lvct-detail__timeline-note">{item.title || text("fuKeepInTouch", "")}</span>
+                            {#if item.docMissing}<span class="lvct-chip lvct-bucket--stale">{text("fuDocMissing", "")}</span>{/if}
                             <span class="lvct-chip {item.dueDate < todayKey ? "lvct-bucket--stale" : ""}">{dueLabel(item.dueDate, todayKey)}</span>
                         </div>
                         {#if snoozeForId === item.id}
                             <div class="lvct-detail__snooze">
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "tomorrow")}>{text("fuSnoozeTomorrow", "明天")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "threeDays")}>{text("fuSnoozeThreeDays", "三天后")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonday")}>{text("fuSnoozeNextMonday", "下周一")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonth")}>{text("fuSnoozeNextMonth", "一个月后")}</button>
+                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "tomorrow")}>{text("fuSnoozeTomorrow", "")}</button>
+                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "threeDays")}>{text("fuSnoozeThreeDays", "")}</button>
+                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonday")}>{text("fuSnoozeNextMonday", "")}</button>
+                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonth")}>{text("fuSnoozeNextMonth", "")}</button>
                                 <span class="lvct-detail__snooze-custom">
-                                    <input type="date" class="b3-text-field" aria-label={text("fuSnoozeDateLabel", "指定日期")} bind:value={snoozeCustomDate} />
-                                    <button type="button" class="b3-button b3-button--text" disabled={followUpBusy || !snoozeCustomDate} onclick={() => snooze(item, "custom")}>{text("fuSnoozeByDate", "按指定日期推迟")}</button>
+                                    <input type="date" class="b3-text-field" aria-label={text("fuSnoozeDateLabel", "")} bind:value={snoozeCustomDate} />
+                                    <button type="button" class="b3-button b3-button--text" disabled={followUpBusy || !snoozeCustomDate} onclick={() => snooze(item, "custom")}>{text("fuSnoozeByDate", "")}</button>
                                 </span>
                             </div>
                         {/if}
                         <div class="lvct-detail__followup-actions">
-                            <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => { snoozeForId = snoozeForId === item.id ? "" : item.id; snoozeCustomDate = ""; }} aria-expanded={snoozeForId === item.id}>{text("fuPostpone", "推迟")}</button>
-                            <button type="button" class="b3-button b3-button--text" aria-label="完成跟进" title="完成跟进；不会自动记录互动" disabled={followUpBusy} onclick={() => completeFollowUp(item)}>{text("fuComplete", "完成")}</button>
-                            <button type="button" class="b3-button b3-button--cancel" disabled={followUpBusy} onclick={() => cancelFollowUp(item)}>{text("fuCancelPlan", "取消计划")}</button>
+                            <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => { snoozeForId = snoozeForId === item.id ? "" : item.id; snoozeCustomDate = ""; }} aria-expanded={snoozeForId === item.id}>{text("fuPostpone", "")}</button>
+                            <button type="button" class="b3-button b3-button--text" aria-label="完成跟进" title="完成跟进；不会自动记录互动" disabled={followUpBusy} onclick={() => completeFollowUp(item)}>{text("fuComplete", "")}</button>
+                            <button type="button" class="b3-button b3-button--cancel" disabled={followUpBusy} onclick={() => cancelFollowUp(item)}>{text("fuCancelPlan", "")}</button>
                         </div>
                     {/each}
                 </div>
             {/if}
             {#if closedFollowUps.length > 0}
-                <p class="ft__smaller ft__on-surface">{text("fuRecentlyClosed", "最近关闭：")}{closedFollowUps.slice(0, 3).map((item) => `${item.title || text("fuKeepInTouch", "保持联系")}（${item.status === "done" ? "已完成" : "已取消"}）`).join("、")}</p>
+                <p class="ft__smaller ft__on-surface">{text("fuRecentlyClosed", "")}{closedFollowUps.slice(0, 3).map((item) => `${item.title || text("fuKeepInTouch", "")}（${item.status === "done" ? "已完成" : "已取消"}）`).join("、")}</p>
             {/if}
             {#if showFollowUpCreator}
                 <div class="lvct-detail__record fn__flex">
                     <input
                         class="b3-text-field fn__flex-1"
                         type="text"
-                        placeholder={text("fuTitlePlaceholder", "这次想联系什么？（可选，如：问问面试结果）")}
-                        aria-label={text("fuTitleLabel", "跟进标题")}
+                        placeholder={text("fuTitlePlaceholder", "")}
+                        aria-label={text("fuTitleLabel", "")}
                         bind:value={followUpTitle}
                         oninput={clearFailedFollowUpRequest}
                         disabled={followUpBusy}
                     />
-                    <input type="date" class="b3-text-field" aria-label={text("fuDateLabel", "计划日期")} bind:value={followUpDate} onchange={clearFailedFollowUpRequest} disabled={followUpBusy} />
+                    <input type="date" class="b3-text-field" aria-label={text("fuDateLabel", "")} bind:value={followUpDate} onchange={clearFailedFollowUpRequest} disabled={followUpBusy} />
                     <button class="b3-button b3-button--text" disabled={followUpBusy} onclick={createFollowUp}>
-                        {followUpBusy ? text("fuAdding", "添加中…") : followUpRecorded ? text("fuAddAnother", "再加一条") : text("fuAddPlan", "添加计划")}
+                        {followUpBusy ? text("fuAdding", "") : followUpRecorded ? text("fuAddAnother", "") : text("fuAddPlan", "")}
                     </button>
                     <button type="button" class="b3-button b3-button--cancel" onclick={() => (showFollowUpCreator = false)} disabled={followUpBusy}>收起</button>
                 </div>
@@ -6572,10 +6570,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     <section class="lvct-detail__section">
         <div class="fn__flex" style="align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
             <div class="fn__flex" style="align-items: center; gap: 8px;">
-                <h4 style="margin: 0;">{text("cadenceSectionTitle", "联系节奏")}</h4>
+                <h4 style="margin: 0;">{text("cadenceSectionTitle", "")}</h4>
                 {#if cadenceLoaded && !cadenceLoadError}
                     <span class="lvct-chip font-size-11">
-                        {cadenceMode === "paused" ? text("cadencePausedDesc", "已暂停提醒") : cadenceMode === "custom" ? text("cadenceCustomDesc", "每 {n} 天联络", { n: cadenceDays }) : `跟随全局 (${preferences?.staleThresholdDays ?? 30}天)`}
+                        {cadenceMode === "paused" ? text("cadencePausedDesc", "") : cadenceMode === "custom" ? text("cadenceCustomDesc", "", { n: cadenceDays }) : `跟随全局 (${preferences?.staleThresholdDays ?? 30}天)`}
                     </span>
                 {/if}
             </div>
@@ -6586,27 +6584,27 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
         </div>
         {#if cadenceLoadError}
-            <ViewState compact error title={text("cadenceLoadFailTitle", "联系节奏读取失败")} description={cadenceLoadError}>
-                <button type="button" class="b3-button b3-button--outline" onclick={loadCadence}>{text("commonRetry", "重试")}</button>
+            <ViewState compact error title={text("cadenceLoadFailTitle", "")} description={cadenceLoadError}>
+                <button type="button" class="b3-button b3-button--outline" onclick={loadCadence}>{text("commonRetry", "")}</button>
             </ViewState>
         {:else if !cadenceLoaded}
-            <ViewState compact loading title={text("cadenceLoading", "正在读取联系节奏")} />
+            <ViewState compact loading title={text("cadenceLoading", "")} />
         {:else if showCadenceEditor}
             {#if cadenceError}<div class="lvct-form__error" role="alert">{cadenceError}</div>{/if}
             <p class="ft__smaller ft__on-surface" style="margin-top: 6px;">
-                {text("cadenceLastLabel", "上次互动：")}{lastContactLabel || text("cadenceNoInteraction", "还没有互动记录")}
+                {text("cadenceLastLabel", "")}{lastContactLabel || text("cadenceNoInteraction", "")}
             </p>
             <div class="lvct-detail__record fn__flex">
-                <select class="b3-select fn__flex-1" aria-label={text("cadenceModeLabel", "联系节奏模式")} bind:value={cadenceMode} disabled={cadenceSaving}>
-                    <option value="global">{text("cadenceOptionGlobal", "跟随全局阈值")}</option>
-                    <option value="custom">{text("cadenceOptionCustom", "自定义天数")}</option>
-                    <option value="paused">{text("cadenceOptionPaused", "暂停提醒")}</option>
+                <select class="b3-select fn__flex-1" aria-label={text("cadenceModeLabel", "")} bind:value={cadenceMode} disabled={cadenceSaving}>
+                    <option value="global">{text("cadenceOptionGlobal", "")}</option>
+                    <option value="custom">{text("cadenceOptionCustom", "")}</option>
+                    <option value="paused">{text("cadenceOptionPaused", "")}</option>
                 </select>
                 {#if cadenceMode === "custom"}
                     <input type="number" inputmode="numeric" class="b3-text-field" min="1" max="365" aria-label="自定义天数" bind:value={cadenceDays} disabled={cadenceSaving} />
                 {/if}
                 <button class="b3-button b3-button--text" onclick={() => void saveCadence()} disabled={cadenceSaving}>
-                    {cadenceSaving ? text("cadenceSaving", "保存中…") : text("cadenceSave", "保存节奏")}
+                    {cadenceSaving ? text("cadenceSaving", "") : text("cadenceSave", "")}
                 </button>
             </div>
             <div class="lvct-cadence-tiers" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
@@ -6642,7 +6640,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </div>
             {/if}
             <StatusNotice message={cadenceMessage} onDismiss={() => (cadenceMessage = "")} />
-            <p class="ft__smaller ft__on-surface">{text("cadenceNote", "仅影响首页「久未联系」提醒，不写入联系人的数据库字段。")}</p>
+            <p class="ft__smaller ft__on-surface">{text("cadenceNote", "")}</p>
         {/if}
     </section>
     {/if}
@@ -6717,7 +6715,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (hometownDraft = next)} />
                             {#if locationError}<div class="lvct-form__error" role="alert">{locationError}</div>{/if}
                             <div class="fn__flex" style="justify-content: flex-end; gap: 8px;">
-                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>{text("cancel", "取消")}</button>
+                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>{text("cancel", "")}</button>
                                 <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={locationSaving} onclick={() => void handleSaveLocations()}>
                                     {locationSaving ? "保存中…" : "保存地区"}
                                 </button>
@@ -6749,7 +6747,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {#if (orgSectionSupported || Boolean(onLoadLightweightOrgs)) && (isModuleActive("orgs", orgMemberships.length + lightweightOrgs.length) || Boolean(orgReadError) || Boolean(lightweightOrgsError) || addUnitOpen)}
                 <section class="lvct-detail__section" aria-busy={addOrgBusy || lightweightOrgsLoading || lightweightOrgsBusy || Boolean(upgradingLightweightId)}>
                     <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <h4 class="fn__flex-1" style="margin: 0;">{text("orgSectionTitle", "单位与组织归属")}</h4>
+                        <h4 class="fn__flex-1" style="margin: 0;">{text("orgSectionTitle", "")}</h4>
                         {#if onSaveLightweightOrgs || orgAddSupported}
                             <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => { addUnitOpen = !addUnitOpen; lightweightOrgsError = ""; }}>
                                 {addUnitOpen ? "收起录入" : "+ 添加单位/职务"}
@@ -6757,7 +6755,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         {/if}
                         {#if onOpenOrgManager}
                             <button type="button" class="b3-button b3-button--text" onclick={onOpenOrgManager}>
-                                {text("orgSectionManage", "管理正式机构")}</button>
+                                {text("orgSectionManage", "")}</button>
                         {/if}
                     </div>
 
@@ -6877,10 +6875,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </p>
                     {/if}
                     {#if orgReadError}
-                        <p class="lvct-form__error" role="alert">{text("orgMembershipReadUnknown", "组织归属读取失败，结果尚未核实。")}{orgReadError}</p>
-                        <button class="b3-button b3-button--outline" disabled={addOrgBusy || orgLoading} onclick={() => void loadOrgMemberships()}>{text("orgMembershipReload", "重新读取归属")}</button>
+                        <p class="lvct-form__error" role="alert">{text("orgMembershipReadUnknown", "")}{orgReadError}</p>
+                        <button class="b3-button b3-button--outline" disabled={addOrgBusy || orgLoading} onclick={() => void loadOrgMemberships()}>{text("orgMembershipReload", "")}</button>
                     {:else if orgLoading}
-                        <p role="status">{text("orgMembersLoading", "正在加载成员…")}</p>
+                        <p role="status">{text("orgMembersLoading", "")}</p>
                     {:else if orgMemberships.length > 0}
                         <ul class="lvct-detail__timeline lvct-detail__org-list">
                             {#each orgMemberships as membership (membership.id)}
@@ -6897,15 +6895,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <div class="lvct-detail__org-badges">
                                             <span class="lvct-chip {membership.status === "former" ? "lvct-chip--muted" : "lvct-chip--success"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: effKind })}</span>
                                             {#if membership.removed}<span class="lvct-chip lvct-bucket--stale">组织已移除</span>
-                                            {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipArchived", "组织已归档")}</span>{/if}
-                                            {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipUnreachable", "组织待核实")}</span>{/if}
+                                            {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipArchived", "")}</span>{/if}
+                                            {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">{text("orgMembershipUnreachable", "")}</span>{/if}
                                             {#if membership.joinedOn || membership.leftOn}<span class="ft__smaller ft__on-surface lvct-detail__org-period">{membership.joinedOn || "?"}{membership.leftOn ? ` – ${membership.leftOn}` : " – 至今"}</span>{/if}
                                         </div>
                                     </div>
                                     {#if orgRemoveSupported || onUpdateOrgMembership}
                                         <span class="lvct-detail__org-actions">
-                                            {#if onUpdateOrgMembership}<button class="b3-button b3-button--text" disabled={addOrgBusy || membership.removed} onclick={() => startEditOrgMembership(membership)}>{text("orgMemberEdit", "编辑")}</button>{/if}
-                                            {#if orgRemoveSupported}<button type="button" class="b3-button b3-button--cancel" aria-label={`移除归属 ${membership.orgName}`} disabled={addOrgBusy || membership.removed} onclick={() => { removingOrgMembershipId = membership.id; removingOrgSnapshot = orgMembershipSnapshot(membership); }}>{text("orgMembershipRemove", "移除")}</button>{/if}
+                                            {#if onUpdateOrgMembership}<button class="b3-button b3-button--text" disabled={addOrgBusy || membership.removed} onclick={() => startEditOrgMembership(membership)}>{text("orgMemberEdit", "")}</button>{/if}
+                                            {#if orgRemoveSupported}<button type="button" class="b3-button b3-button--cancel" aria-label={`移除归属 ${membership.orgName}`} disabled={addOrgBusy || membership.removed} onclick={() => { removingOrgMembershipId = membership.id; removingOrgSnapshot = orgMembershipSnapshot(membership); }}>{text("orgMembershipRemove", "")}</button>{/if}
                                         </span>
                                     {/if}
                                     {#if editingOrgMembershipId === membership.id}
@@ -6918,18 +6916,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             <label class="lvct-org-add__field"><span>结束日期</span><input class="b3-text-field" type="date" bind:value={editOrgLeftOn} disabled={addOrgBusy || editOrgStatus === "active"} /></label>
                                             <div class="lvct-org-add__footer">
                                                 <div class="lvct-org-add__btns">
-                                                    <button class="b3-button b3-button--text" disabled={addOrgBusy} onclick={() => void saveEditOrgMembership()}>{addOrgBusy && orgAction === "edit" ? "保存中…" : text("orgMemberSave", "保存")}</button>
-                                                    <button class="b3-button b3-button--cancel" disabled={addOrgBusy} onclick={() => (editingOrgMembershipId = "")}>{text("orgMemberCancel", "取消")}</button>
+                                                    <button class="b3-button b3-button--text" disabled={addOrgBusy} onclick={() => void saveEditOrgMembership()}>{addOrgBusy && orgAction === "edit" ? "保存中…" : text("orgMemberSave", "")}</button>
+                                                    <button class="b3-button b3-button--cancel" disabled={addOrgBusy} onclick={() => (editingOrgMembershipId = "")}>{text("orgMemberCancel", "")}</button>
                                                 </div>
                                             </div>
                                         </div>
                                     {/if}
                                     {#if removingOrgMembershipId === membership.id}
                                         <div class="lvct-org-remove-confirm lvct-detail__org-full-row" role="group">
-                                            <p class="ft__smaller">{text("orgMembershipRemoveImpact", "将删除这段成员历史并重建双方当前双链。")}</p>
+                                            <p class="ft__smaller">{text("orgMembershipRemoveImpact", "")}</p>
                                             <div class="lvct-org-add__btns">
-                                                <button class="b3-button b3-button--cancel" disabled={addOrgBusy} onclick={() => void removeOrgMembership(membership.id)}>{text("orgMembershipRemoveConfirm", "确认移除这段成员历史")}</button>
-                                                <button class="b3-button b3-button--outline" disabled={addOrgBusy} onclick={() => (removingOrgMembershipId = "")}>{text("orgMemberCancel", "取消")}</button>
+                                                <button class="b3-button b3-button--cancel" disabled={addOrgBusy} onclick={() => void removeOrgMembership(membership.id)}>{text("orgMembershipRemoveConfirm", "")}</button>
+                                                <button class="b3-button b3-button--outline" disabled={addOrgBusy} onclick={() => (removingOrgMembershipId = "")}>{text("orgMemberCancel", "")}</button>
                                             </div>
                                         </div>
                                     {/if}
@@ -6943,7 +6941,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <div class="lvct-org-add">
                                 <label class="lvct-org-add__field lvct-org-add__field--wide"><span>选择组织</span>
                                     <select class="b3-select" value={addOrgDocId} onchange={(event) => changeAddOrg(event.currentTarget.value)} disabled={addOrgBusy || orgLoading || orgCandidatesLoading} bind:this={addOrganizationSelect}>
-                                        <option value="">{text("orgAddOrgPick", "选择已有组织…")}</option>
+                                        <option value="">{text("orgAddOrgPick", "")}</option>
                                         {#each orgCandidateOptions as org (org.docId)}
                                             <option value={org.docId}>{org.name}{org.archived ? "（已归档）" : ""}</option>
                                         {/each}
@@ -6957,8 +6955,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 <label class="lvct-org-add__field"><span>结束日期</span><input class="b3-text-field" type="date" bind:value={addOrgLeftOn} disabled={addOrgBusy || !addOrgDocId || addOrgStatus === "active"} /></label>
                                 <div class="lvct-org-add__footer">
                                     <div class="lvct-org-add__btns">
-                                        {#if onCreateOrganization}<button type="button" class="b3-button b3-button--outline" disabled={addOrgBusy} bind:this={createOrganizationTrigger} onclick={() => void createOrganizationFromDetail()}>{text("orgCreateFirst", "新建组织")}</button>{/if}
-                                        <button type="button" class="b3-button b3-button--primary" disabled={addOrgBusy || addOrgDocId === ""} onclick={() => void addOrgMembership()}>{text("orgAddSubmit", "添加归属")}</button>
+                                        {#if onCreateOrganization}<button type="button" class="b3-button b3-button--outline" disabled={addOrgBusy} bind:this={createOrganizationTrigger} onclick={() => void createOrganizationFromDetail()}>{text("orgCreateFirst", "")}</button>{/if}
+                                        <button type="button" class="b3-button b3-button--primary" disabled={addOrgBusy || addOrgDocId === ""} onclick={() => void addOrgMembership()}>{text("orgAddSubmit", "")}</button>
                                     </div>
                                 </div>
                             </div>
@@ -7224,20 +7222,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
             {#if showTopicsManager && topicsSupported}
                 <section class="lvct-detail__section lvct-detail__topics-section" aria-labelledby="lvct-topics-title">
-                    <h4 id="lvct-topics-title" style="margin: 0 0 6px 0;">{text("topicsTitle", "会面谈资与备忘")}</h4>
+                    <h4 id="lvct-topics-title" style="margin: 0 0 6px 0;">{text("topicsTitle", "")}</h4>
                     {#if topicsError}<p class="ft__smaller lvct-text-danger" role="alert">{topicsError}</p>{/if}
                     <div class="lvct-detail__topics-input-row">
                         <input
                             class="b3-text-field fn__flex-1"
                             type="text"
-                            placeholder={text("topicsPlaceholder", "添加一条下次见面想聊的话题或备忘…")}
-                            aria-label={text("topicsAddAria", "新增谈资备忘")}
+                            placeholder={text("topicsPlaceholder", "")}
+                            aria-label={text("topicsAddAria", "")}
                             bind:value={newTopicText}
                             disabled={addingTopic || topicsLoading}
                             onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") { event.preventDefault(); void handleAddTopic(); } }}
                         />
                         <button type="button" class="b3-button b3-button--outline" disabled={addingTopic || topicsLoading || !newTopicText.trim()} onclick={handleAddTopic}>
-                            {addingTopic ? text("topicsAdding", "添加中…") : text("topicsAddBtn", "添加备忘")}
+                            {addingTopic ? text("topicsAdding", "") : text("topicsAddBtn", "")}
                         </button>
                     </div>
                     {#if topics.length > 0}
@@ -7283,10 +7281,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         const draft = `${prefix}${prm.title}${prm.detail ? `：${prm.detail}` : ""}`;
                         if (noteText.trim() && noteText.trim() !== draft) {
                             const ok = await confirmDialog({
-                                title: text("topicsConvertConfirmTitle", "替换互动备注草稿"),
+                                title: text("topicsConvertConfirmTitle", ""),
                                 message: "当前已有未记录的互动备注草稿，填入信诺履约将替换当前草稿。确定继续吗？",
-                                confirmLabel: text("topicsConvertConfirmBtn", "确认替换"),
-                                cancelLabel: text("topicsConvertCancelBtn", "取消"),
+                                confirmLabel: text("topicsConvertConfirmBtn", ""),
+                                cancelLabel: text("topicsConvertCancelBtn", ""),
                             });
                             if (!ok) return;
                         }
@@ -7300,19 +7298,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {#if giftIdeasSupported && isModuleActive("gifts", giftIdeas.length)}
                 <section class="lvct-detail__section lvct-detail__gifts-section" aria-labelledby="lvct-gifts-title">
                     <div class="lvct-detail__section-head">
-                        <h4 id="lvct-gifts-title" style="margin: 0;">{text("giftsTitle", "礼物点子与偏好")} ({giftIdeas.length})</h4>
+                        <h4 id="lvct-gifts-title" style="margin: 0;">{text("giftsTitle", "")} ({giftIdeas.length})</h4>
                     </div>
                     {#if giftIdeasError}<p class="ft__smaller lvct-text-danger" role="alert">{giftIdeasError}</p>{/if}
                     <div class="lvct-detail__topics-input-row">
-                        <select class="b3-select" bind:value={newGiftType} aria-label={text("giftsTypeAria", "点子类型")}>
-                            <option value="idea">{text("giftsTypeIdea", "送礼点子")}</option>
-                            <option value="preference">{text("giftsTypePref", "喜好偏好")}</option>
+                        <select class="b3-select" bind:value={newGiftType} aria-label={text("giftsTypeAria", "")}>
+                            <option value="idea">{text("giftsTypeIdea", "")}</option>
+                            <option value="preference">{text("giftsTypePref", "")}</option>
                         </select>
                         <input
                             class="b3-text-field fn__flex-1"
                             type="text"
-                            placeholder={newGiftType === "idea" ? text("giftsPlaceholderIdea", "礼物名称，如：思源定制手账本") : text("giftsPlaceholderPref", "喜好偏好，如：喜欢黑咖啡无糖")}
-                            aria-label={text("giftsTitleAria", "礼物或偏好名称")}
+                            placeholder={newGiftType === "idea" ? text("giftsPlaceholderIdea", "") : text("giftsPlaceholderPref", "")}
+                            aria-label={text("giftsTitleAria", "")}
                             bind:value={newGiftTitle}
                             disabled={addingGift || giftIdeasLoading}
                             onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") { event.preventDefault(); void handleAddGiftIdea(); } }}
@@ -7321,7 +7319,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <input class="b3-text-field" style="width: 80px;" type="number" inputMode="numeric" min="0" placeholder="预算￥" bind:value={newGiftPrice} disabled={addingGift || giftIdeasLoading} />
                         {/if}
                         <button type="button" class="b3-button b3-button--outline" disabled={addingGift || giftIdeasLoading || !newGiftTitle.trim()} onclick={handleAddGiftIdea}>
-                            {addingGift ? text("giftsAdding", "添加中…") : text("giftsAddBtn", "添加")}
+                            {addingGift ? text("giftsAdding", "") : text("giftsAddBtn", "")}
                         </button>
                     </div>
                     {#if giftIdeas.length > 0}
@@ -7364,10 +7362,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         const draft = `【会面拜访】${loc}与 ${current.name} 会见交流。\n主题：${item.title}${item.attendees ? `\n参会人员：${item.attendees}` : ""}${item.note ? `\n备忘：${item.note}` : ""}`;
                         if (noteText.trim() && noteText.trim() !== draft) {
                             const ok = await confirmDialog({
-                                title: text("topicsConvertConfirmTitle", "替换互动备注草稿"),
+                                title: text("topicsConvertConfirmTitle", ""),
                                 message: "当前已有未记录的互动备注草稿，转为交往记录将替换当前草稿。确定继续吗？",
-                                confirmLabel: text("topicsConvertConfirmBtn", "确认替换"),
-                                cancelLabel: text("topicsConvertCancelBtn", "取消"),
+                                confirmLabel: text("topicsConvertConfirmBtn", ""),
+                                cancelLabel: text("topicsConvertCancelBtn", ""),
                             });
                             if (!ok) return;
                         }
@@ -7664,10 +7662,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onConvertToInteraction={async (content) => {
                         if (noteText.trim() && noteText.trim() !== content) {
                             const ok = await confirmDialog({
-                                title: text("topicsConvertConfirmTitle", "替换互动备注草稿"),
+                                title: text("topicsConvertConfirmTitle", ""),
                                 message: "当前已有未记录的互动备注草稿，转为互动记录将替换当前草稿。确定继续吗？",
-                                confirmLabel: text("topicsConvertConfirmBtn", "确认替换"),
-                                cancelLabel: text("topicsConvertCancelBtn", "取消"),
+                                confirmLabel: text("topicsConvertConfirmBtn", ""),
+                                cancelLabel: text("topicsConvertCancelBtn", ""),
                             });
                             if (!ok) return;
                         }
@@ -7803,22 +7801,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 </div>
 
 {#if deleteModalOpen}
-    <LvctDialog title={text("detailRemoveConfirmTitle", "移除联系人 · {name}", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; }}>
+    <LvctDialog title={text("detailRemoveConfirmTitle", "", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; }}>
         <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 16px;">
             <div style="line-height: 1.6; color: var(--lvct-text-2); font-size: 13.5px;">
-                {text("detailRemoveConfirmPrompt", "确定将「{name}」移入联系人回收站吗？", { name: current.name })}
+                {text("detailRemoveConfirmPrompt", "", { name: current.name })}
                 <p style="margin: 8px 0 0; font-size: 12px; color: var(--lvct-text-3);">
-                    {text("detailRemoveConfirmHint", "该联系人将从人脉视图中移除；完整资料与关系快照会保存到插件的人脉回收站，30 天内可一键恢复。默认不会移动或删除原人物文档，文档仍留在原位置。")}
+                    {text("detailRemoveConfirmHint", "")}
                 </p>
                 {#if onRemoveContactToTrash}
                     <label style="display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--b3-border-color); border-radius: 6px; cursor: pointer;">
                         <input type="checkbox" bind:checked={archiveDocument} disabled={deleting} style="margin-top: 2px;" />
                         <span>
                             <span style="color: var(--lvct-text-1); font-weight: 600;">
-                                {text("detailRemoveArchiveToggle", "同时把人物文档移动到「已删除人脉」")}
+                                {text("detailRemoveArchiveToggle", "")}
                             </span>
                             <span style="display: block; margin-top: 4px; font-size: 12px; color: var(--lvct-text-3);">
-                                {text("detailRemoveArchiveHint", "仅改变文档文件夹位置，不删除正文与关系；恢复联系人时会自动移回原位置。30 天回收站快照只保存资料与关系，和人物文档本身相互独立。")}
+                                {text("detailRemoveArchiveHint", "")}
                             </span>
                         </span>
                     </label>
@@ -7829,10 +7827,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
             <div class="lvct-form__actions" style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 10px;">
                 <button class="b3-button b3-button--cancel" onclick={() => { deleteModalOpen = false; }} disabled={deleting}>
-                    {text("closeDialog", "取消")}
+                    {text("closeDialog", "")}
                 </button>
                 <button class="b3-button b3-button--error" onclick={executeDeleteContact} disabled={deleting || busy}>
-                    {deleting ? text("detailRemoving", "移除中…") : text("detailRemoveConfirmTrash", "移入回收站（30 天内可恢复）")}
+                    {deleting ? text("detailRemoving", "") : text("detailRemoveConfirmTrash", "")}
                 </button>
             </div>
         </div>
@@ -7917,7 +7915,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if templateManagerOpen}
-    <LvctDialog title={text("tplManagerTitle", "管理互动备注模板")} beforeClose={() => templateManagerRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
+    <LvctDialog title={text("tplManagerTitle", "")} beforeClose={() => templateManagerRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
         <TemplateManager bind:this={templateManagerRef} {i18n} templates={templates} onSave={persistTemplates} onReload={reloadTemplates} onClose={() => (templateManagerOpen = false)} />
     </LvctDialog>
 {/if}
@@ -7955,7 +7953,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
             {#if briefingDocCreated}
                 <div class="b3-label b3-label--success ft__smaller" style="margin-bottom: 6px;">
-                    {text("briefingDocSuccess", "已生成简报实体文档：")}{briefingDocCreated.hpath}
+                    {text("briefingDocSuccess", "")}{briefingDocCreated.hpath}
                 </div>
             {/if}
             <div class="lvct-form__actions">
@@ -7974,7 +7972,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             })()}
                         >
                             <ExternalLink size={14} strokeWidth={1.6} style="margin-right: 4px;" />
-                            {text("briefingDocOpen", "在主编辑器中打开 ↗")}
+                            {text("briefingDocOpen", "")}
                         </button>
                     {:else}
                         <button
@@ -7986,7 +7984,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         >
                             <span class="fn__flex" style="align-items: center; gap: 4px;">
                                 <FileText size={14} strokeWidth={1.6} />
-                                {briefingDocBusy ? text("briefingDocCreating", "正在生成简报文档…") : text("briefingDocCreateBtn", "沉淀为思源文档")}
+                                {briefingDocBusy ? text("briefingDocCreating", "") : text("briefingDocCreateBtn", "")}
                             </span>
                         </button>
                     {/if}

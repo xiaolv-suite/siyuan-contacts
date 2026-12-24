@@ -15,6 +15,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { FileText, Mail, MessageCircle, Phone, Users, Utensils, Gift } from "@lucide/svelte";
     import { onMount } from "svelte";
+    import { useCloseGuard } from "../close-guard";
 
     let {
         facade,
@@ -77,11 +78,20 @@
         textareaEl?.focus();
     }
 
-    async function handleSubmit() {
-        if (busy) return;
+    const guardedClose = useCloseGuard({
+        busy: () => busy,
+        dirty: () => !interactionRecorded && (note.trim().length > 0 || type !== "meeting" || date !== todayStr || Boolean(direction) || saveAsFact),
+        save: async () => {
+            const ok = await handleSubmit(false);
+            if (!ok) throw new Error("mobile quick-record save failed");
+        },
+    });
+
+    async function handleSubmit(closeAfter = true): Promise<boolean> {
+        if (busy) return false;
         if (!selectedPerson) {
             errorMessage = "请先选择一位联系人";
-            return;
+            return false;
         }
         busy = true;
         errorMessage = "";
@@ -116,9 +126,11 @@
                 });
             }
             await onSaved();
-            onClose();
+            if (closeAfter) onClose();
+            return true;
         } catch (err) {
             errorMessage = requestErrorMessage(err);
+            return false;
         } finally {
             busy = false;
         }
@@ -257,7 +269,7 @@
     </div>
 
     <div class="lvct-form__actions">
-        <button type="button" class="b3-button b3-button--cancel" disabled={busy} onclick={onClose}>取消</button>
+        <button type="button" class="b3-button b3-button--cancel" disabled={busy} onclick={() => void guardedClose(onClose)}>取消</button>
         <button type="button" class="b3-button b3-button--primary" disabled={busy || !selectedPerson} onclick={() => void handleSubmit()}>
             {busy ? "保存中…" : "保存互动"}
         </button>

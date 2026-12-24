@@ -28,6 +28,7 @@
     import { resolveInteractionWritePlan } from "../../domain/interaction-write-target";
     import { onMount } from "svelte";
     import PersonPicker from "./PersonPicker.svelte";
+    import { useCloseGuard } from "../close-guard";
     import { Briefcase, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText, Gift } from "@lucide/svelte";
 
     let {
@@ -97,6 +98,15 @@
         textareaEl?.focus();
     });
 
+    const guardedClose = useCloseGuard({
+        busy: () => busy,
+        dirty: () => !interactionRecorded && (note.trim().length > 0 || type !== (defaultType || "meeting") || date !== todayStr || Boolean(direction) || saveAsFact),
+        save: async () => {
+            const ok = await handleSave(false);
+            if (!ok) throw new Error("quick-record save failed");
+        },
+    });
+
     // 档案同步串行化：保存后的正向同步与撤销回滚若并发，较慢的旧快照可能覆盖新内容。
     let docSyncTail: Promise<void> = Promise.resolve();
     function queueInteractionDocSync(
@@ -145,8 +155,8 @@
         }
     }
 
-    async function handleSave() {
-        if (busy) return;
+    async function handleSave(closeAfter = true): Promise<boolean> {
+        if (busy) return false;
         busy = true;
         errorMessage = "";
         try {
@@ -389,12 +399,14 @@
             if (factWriteError) {
                 onSaved?.();
                 errorMessage = `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(factWriteError)}`;
-                return;
+                return false;
             }
             onSaved?.();
-            onClose();
+            if (closeAfter) onClose();
+            return true;
         } catch (err) {
             errorMessage = requestErrorMessage(err);
+            return false;
         } finally {
             busy = false;
         }
@@ -407,7 +419,7 @@
             void handleSave();
         } else if (event.key === "Escape") {
             event.preventDefault();
-            onClose();
+            void guardedClose(onClose);
         }
     }
 </script>
@@ -423,14 +435,14 @@
 
     {#if people && people.length > 0}
         <div class="lvct-form__item" style="margin: 0;">
-            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogPerson", "联系人")}</span>
+            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogPerson", "")}</span>
             <PersonPicker
                 items={personPickerItems}
                 value={selectedPerson.itemId}
-                placeholder="选择联系人…"
-                emptyText="没有匹配的联系人"
-                searchText="搜姓名/单位/地区/电话或拼音"
-                ariaLabel="选择记录互动的联系人"
+                placeholder={text("quickRecordPickPlaceholder", "")}
+                emptyText={text("quickRecordPickEmpty", "")}
+                searchText={text("quickRecordPickSearch", "")}
+                ariaLabel={text("quickRecordPickAria", "")}
                 disabled={busy || interactionRecorded}
                 i18n={i18n}
                 onSelect={selectPerson}
@@ -440,7 +452,7 @@
 
     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
         <label class="lvct-form__item" style="margin: 0;">
-            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogDate", "互动日期")}</span>
+            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogDate", "")}</span>
             <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                 <input
                     class="b3-text-field"
@@ -450,14 +462,14 @@
                     disabled={busy}
                 />
                 <div style="display: flex; gap: 3px; align-items: center;">
-                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => (date = todayStr)}>今天</button>
-                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => (date = yesterdayStr)}>昨天</button>
-                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => (date = dayBeforeYesterdayStr)}>前天</button>
+                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => (date = todayStr)}>{text("quickRecordToday", "")}</button>
+                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => (date = yesterdayStr)}>{text("quickRecordYesterday", "")}</button>
+                    <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => (date = dayBeforeYesterdayStr)}>{text("quickRecordDayBefore", "")}</button>
                 </div>
             </div>
         </label>
         <div class="lvct-form__item fn__flex-1" style="margin: 0;">
-            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogType", "互动类型")}</span>
+            <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogType", "")}</span>
             <div style="display: flex; gap: 4px; flex-wrap: wrap;">
                 {#each INTERACTION_TYPES as itype}
                     <button
@@ -480,7 +492,7 @@
         {@const directionMeta = INTERACTION_DIRECTION_LABELS[type]}
         {#if directionMeta}
             <div class="lvct-form__item" style="margin: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                <span class="ft__smaller ft__on-surface">{text("dialogDirection", "互动方向")}</span>
+                <span class="ft__smaller ft__on-surface">{text("dialogDirection", "")}</span>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
@@ -503,30 +515,30 @@
 
     <div class="lvct-form__item" style="margin: 0;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span class="ft__smaller ft__on-surface">{text("dialogNote", "互动详情与备注")}</span>
+            <span class="ft__smaller ft__on-surface">{text("dialogNote", "")}</span>
             <!-- Mobile Spec v1 专项 3：常用快捷模板 chips -->
-            <div class="lvct-quick-template-chips" role="group" aria-label="快捷模板" style="display: flex; gap: 4px; flex-wrap: wrap;">
+            <div class="lvct-quick-template-chips" role="group" aria-label={text("quickRecordTemplatesAria", "")} style="display: flex; gap: 4px; flex-wrap: wrap;">
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("call", "电话联络 30 分钟")}
-                ><Phone size={11} strokeWidth={1.6} /> 电话 30m</button>
+                    onclick={() => applyQuickInteractionChip("call", text("quickRecordTemplateCallNote", ""))}
+                ><Phone size={11} strokeWidth={1.6} /> {text("quickRecordTemplateCall", "")}</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("message", "微信互动")}
-                ><MessageCircle size={11} strokeWidth={1.6} /> 微信互动</button>
+                    onclick={() => applyQuickInteractionChip("message", text("quickRecordTemplateWechat", ""))}
+                ><MessageCircle size={11} strokeWidth={1.6} /> {text("quickRecordTemplateWechat", "")}</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("meeting", "见面交流")}
-                ><Users size={11} strokeWidth={1.6} /> 见面交流</button>
+                    onclick={() => applyQuickInteractionChip("meeting", text("quickRecordTemplateMeeting", ""))}
+                ><Users size={11} strokeWidth={1.6} /> {text("quickRecordTemplateMeeting", "")}</button>
             </div>
         </div>
         <textarea
@@ -534,29 +546,29 @@
             class="b3-text-field fn__block"
             style="border-radius: var(--lvct-r-card, 12px);"
             rows="4"
-            placeholder={text("dialogNotePlaceholder", "记录这次交流的核心事实、沟通要点或约定事项…")}
+            placeholder={text("dialogNotePlaceholder", "")}
             bind:value={note}
             disabled={busy}
         ></textarea>
-        <span class="ft__smaller ft__on-surface lvct-desktop-kbd-hint" style="margin-top: 4px; display: block; opacity: 0.7;">支持按 Ctrl+Enter 快捷保存，Esc 快速关闭</span>
+        <span class="ft__smaller ft__on-surface lvct-desktop-kbd-hint" style="margin-top: 4px; display: block; opacity: 0.7;">{text("quickRecordHint", "")}</span>
     </div>
 
     <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--lvct-text-2); margin-top: -4px;">
         <input type="checkbox" bind:checked={syncToDailyNote} disabled={busy} />
-        <span>同步写入思源当日日记文档（带人物双链）</span>
+        <span>{text("quickRecordSyncDiary", "")}</span>
     </label>
 
     <div style="display: flex; flex-direction: column; gap: 6px; margin-top: -6px;">
         <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--lvct-text-2);">
             <input type="checkbox" bind:checked={saveAsFact} disabled={busy} />
-            <span style="display: inline-flex; align-items: center; gap: 4px;"><Sparkles size={12} strokeWidth={1.6} /> 同时沉淀为社交画像事实（提炼观点与关键备忘）</span>
+            <span style="display: inline-flex; align-items: center; gap: 4px;"><Sparkles size={12} strokeWidth={1.6} /> {text("quickRecordSaveFact", "")}</span>
         </label>
         {#if saveAsFact}
             <div style="display: flex; gap: 4px; padding-left: 20px; flex-wrap: wrap;">
-                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "quote"} disabled={busy} onclick={() => (factCategory = "quote")}><Lightbulb size={11} strokeWidth={1.6} /> 观点见解</button>
-                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "preference"} disabled={busy} onclick={() => (factCategory = "preference")}><Heart size={11} strokeWidth={1.6} /> 喜好忌口</button>
-                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "background"} disabled={busy} onclick={() => (factCategory = "background")}><Briefcase size={11} strokeWidth={1.6} /> 背景经历</button>
-                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "fact"} disabled={busy} onclick={() => (factCategory = "fact")}><Pin size={11} strokeWidth={1.6} /> 关键事实</button>
+                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "quote"} disabled={busy} onclick={() => (factCategory = "quote")}><Lightbulb size={11} strokeWidth={1.6} /> {text("quickRecordFactQuote", "")}</button>
+                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "preference"} disabled={busy} onclick={() => (factCategory = "preference")}><Heart size={11} strokeWidth={1.6} /> {text("quickRecordFactPreference", "")}</button>
+                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "background"} disabled={busy} onclick={() => (factCategory = "background")}><Briefcase size={11} strokeWidth={1.6} /> {text("quickRecordFactBackground", "")}</button>
+                <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={factCategory === "fact"} disabled={busy} onclick={() => (factCategory = "fact")}><Pin size={11} strokeWidth={1.6} /> {text("quickRecordFactFact", "")}</button>
             </div>
         {/if}
     </div>
@@ -567,15 +579,15 @@
             class="b3-button b3-button--cancel"
             style="border-radius: var(--lv-r-pill, 9999px);"
             disabled={busy}
-            onclick={onClose}
-        >{text("commonCancel", "取消")}</button>
+            onclick={() => void guardedClose(onClose)}
+        >{text("commonCancel", "")}</button>
         <button
             type="button"
             class="b3-button b3-button--primary"
             style="border-radius: var(--lv-r-pill, 9999px);"
             disabled={busy}
-            onclick={handleSave}
-        >{busy ? text("commonSaving", "保存中…") : text("commonSave", "保存互动")}</button>
+            onclick={() => void handleSave()}
+        >{busy ? text("commonSaving", "") : text("commonSave", "")}</button>
     </div>
 </div>
 

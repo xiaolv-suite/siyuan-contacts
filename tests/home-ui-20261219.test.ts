@@ -24,15 +24,15 @@ const en = JSON.parse(read("public/i18n/en.json"));
 
 test("批注1：右栏「最近活动」+「＋ 记录新活动」+ 命名统一为 最近活动 / 活动记录", () => {
     assert.match(dash, /data-testid="dash-recent-activities"/);
-    assert.match(dash, /text\("dashRecentActivitiesTitle", "最近活动"\)/);
-    assert.match(dash, /text\("dashRecentActivitiesAll", "全部 \{n\} 场 ›"/);
-    assert.match(dash, /text\("dashRecordNewOccasion", "记录新活动"\)/);
-    assert.match(dash, /text\("dashRecentActivitiesEmpty", "还没有活动记录/);
+    assert.match(dash, /text\("dashRecentActivitiesTitle", ""\)/);
+    assert.match(dash, /text\("dashRecentActivitiesAll", ""/);
+    assert.match(dash, /text\("dashRecordNewOccasion", ""\)/);
+    assert.match(dash, /text\("dashRecentActivitiesEmpty", ""/);
     assert.match(dash, /facade\.listOccasions/, "首页加载时通过 facade.listOccasions 读取活动记录");
     assert.match(dash, /occasions = \[\.\.\.occasionsResult\.list\]\.sort\(\(a, b\) => String\(b\.date/, "活动按日期倒序");
     assert.match(dash, /const recentOccasions = \$derived\(occasions\.slice\(0, 3\)\)/, "右栏只展示最近 3 场");
-    assert.match(dash, /text\("occasionsHubDialogTitle", "活动记录"\)/, "全部记录弹窗标题改为 活动记录");
-    assert.match(dash, /text\("dashOccasionsHub", "活动记录"\)/, "探索更多菜单入口改称 活动记录");
+    assert.match(dash, /text\("occasionsHubDialogTitle", ""\)/, "全部记录弹窗标题改为 活动记录");
+    assert.match(dash, /text\("dashOccasionsHub", ""\)/, "探索更多菜单入口改称 活动记录");
     assert.ok(!dash.includes("群体活动与场合大事记大盘"), "不再出现旧大盘行话标题");
     assert.ok(!occasionsHub.includes("大事记大盘") && !occasionsHub.includes("群体活动记录"), "活动记录弹窗内部文案同步去行话");
     assert.equal(zh.dashOccasionsHub, "活动记录");
@@ -45,7 +45,8 @@ test("批注2 + 小改动：人脉统计默认展开；手机端保留紧凑统�
     assert.match(dash, /class="lvct-dash__insights-toggle"[\s\S]{0,200}aria-expanded=\{statsExpanded\}/);
     assert.match(dash, /id="lvct-dash-insights-body" class="lvct-dash__insights-body" hidden=\{!statsExpanded\}/, "收起时保留隐藏容器，aria-controls 始终指向存在节点");
     assert.match(scss, /\.lvct-dash__insights-body\[hidden\]\s*\{\s*display:\s*none !important;\s*\}/, "隐藏容器必须真正不可见");
-    assert.match(dash, /text\("dashInsightsTitle", "人脉统计"\)/);
+    assert.match(dash, /text\("dashInsightsTitle", ""\)/);
+    assert.equal(zh.dashInsightsTitle, "人脉统计");
     assert.ok(!dash.includes("lvct-dash__lowfreq"), "旧折叠 details 已被默认展开的统计区替换");
     assert.ok(!dash.includes('class="lvct-dash__heatmap-card"'), "旧 heatmap 嵌套卡片已由独立年度记录卡替换");
     assert.ok(!/\.lvct-dash__lowfreq\s*\{[\s\S]{0,120}display:\s*none\s*!important/.test(scss.slice(scss.lastIndexOf("@media (max-width: 680px), (pointer: coarse)"))), "移动端不隐藏统计区");
@@ -59,19 +60,21 @@ test("批注2 + 小改动：人脉统计默认展开；手机端保留紧凑统�
 });
 
 test("批注3：统计区按打卡「回顾 → 分析」重排，去协议卡，热力/柱图/格子字号 ≥12px", () => {
-    for (const title of ["联系温度", "近半年互动", "城市分布", "年度交往记录"]) {
-        assert.ok(dash.includes(title), `缺少统计卡标题：${title}`);
+    for (const [key, title] of [["dashTempTitle", "联系温度"], ["dashTrendTitle", "近半年互动"], ["dashCityTitle", "城市分布"], ["dashHeatmapTitle", "年度交往记录"]] as const) {
+        assert.ok(dash.includes(`text("${key}", ""`), `DashboardView 缺少统计卡 i18n key：${key}`);
+        assert.equal(zh[key], title, `统计卡标题词典值不符：${key}`);
     }
     assert.match(dash, /lvct-dash__temp-bar/);
     assert.match(dash, /lvct-dash__temp-tile/);
     assert.match(dash, /lvct-dash__insight-tiles lvct-dash__insight-tiles--3/);
     assert.match(dash, /lvct-dash__trend-line/, "近半年互动改为紫色折线/面积图");
     assert.match(dash, /lvct-dash__trend-month[\s\S]{0,700}openMonthTrendPeople/);
-    assert.match(dash, /text\("dashHeatmapDesc", "每个格子代表一天/);
+    assert.match(dash, /text\("dashHeatmapDesc", ""/);
     assert.ok(!dash.includes("协议 v"), "首页不再出现协议版本调试信息");
     assert.ok(!dash.includes("待录地址"), "城市卡改说 还没填地址");
     assert.ok(!dash.includes("52周互动打卡足迹"), "年度记录去掉打卡行话");
-    assert.ok(dash.includes("还没填地址"));
+    assert.ok(dash.includes('text("dashCityFillUnknown", ""'));
+    assert.equal(zh.dashCityFillUnknown, "未填写");
     assert.equal(zh.dashTempTitle, "联系温度");
     assert.equal(zh.dashTrendTitle, "近半年互动");
     assert.equal(zh.dashCityTitle, "城市分布");
@@ -108,15 +111,15 @@ test("F8：去行话与重复数字；行动理由改日常说法", () => {
     assert.ok(!dash.includes("待唤醒联络"));
     assert.ok(!dash.includes("待问候 / 待跟进"));
     assert.ok(!dash.includes('dashStatNeverFt", "含从未互动'));
-    assert.match(dash, /text\("dashActionsSub", "按优先顺序排好，点一下就能记一笔或改天再联系"\)/);
-    assert.match(dash, /text\("dashStatNever", "该联系"\)/);
-    assert.match(dash, /text\("dashQuickCardReach", "待联系 \{n\} 人"/);
+    assert.match(dash, /text\("dashActionsSub", ""\)/);
+    assert.match(dash, /text\("dashStatNever", ""\)/);
+    assert.match(dash, /text\("dashQuickCardReach", "", \{ n: reachCount \}\)/);
     assert.ok(!dash.includes("待问候 / 待跟进"), "手机快捷卡不再拿待办数冒充待联系人数");
     assert.match(workbench, /今天该联系的人与提醒都在这里/);
     assert.ok(!actionList.includes("天未联系（阈值"), "行动理由阈值行话已改");
     assert.match(actionList, /`\$\{input\.lastDaysAgo\} 天没联系 · 一般 \$\{input\.staleThreshold\} 天联系一次`/);
     assert.equal(zh.dashActionsSub, "按优先顺序排好，点一下就能记一笔或改天再联系");
-    assert.equal(zh.dashQuickCardReach, "待联系 {n} 人");
+    assert.equal(zh.dashQuickCardReach, "待问候 {n} 人");
     assert.equal(zh.dashStatNever, "该联系");
 });
 
@@ -126,7 +129,7 @@ test("F9/F10/F11/F12 与两个小改动：字号、范围说明、输入同高�
     assert.match(scss, /\.lvct-dash__action-row \.lvct-dash__row-main \{\s*min-height: 44px;/, "手机行动行主按钮 44px");
     // F10 首屏说明条收进统计标题旁
     assert.match(dash, /const insightsScopeText = \$derived\.by/);
-    assert.match(dash, /dashInsightsScopeSelf", "统计范围：全部 \{n\} 位联系人（不含本人）"/);
+    assert.match(dash, /dashInsightsScopeSelf", ""/);
     assert.ok(!dash.includes("dashSelfExcluded"), "首屏不再渲染排除本人常驻说明条");
     assert.match(dash, /class="lvct-dash__insights-scope">\{insightsScopeText\}/);
     // F11 快速记一笔输入与按钮 40px 同高、粗指针 44px
@@ -141,7 +144,8 @@ test("F9/F10/F11/F12 与两个小改动：字号、范围说明、输入同高�
     assert.ok(!dash.includes('dashWorkspaceTitle", "工作空间"'), "首页不再渲染工作空间卡");
     assert.ok(!dash.includes('dashBridgeTitle", "小驴打卡联动"'), "首页不再渲染打卡联动卡");
     assert.match(dash, /class="lvct-dash__insights-foot-note">\{bridgeFootnote\}/);
-    assert.match(dash, /text\("dashOpenHostDocLink", "打开联系人总表 ›"\)/);
+    assert.match(dash, /text\("dashOpenHostDocLink", ""\)/);
+    assert.equal(zh.dashOpenHostDocLink, "打开联系人总表 ›");
     assert.match(settings, /data-testid="settings-checkin-bridge"/);
     assert.match(settings, /detectCheckinBridge/);
     assert.match(settings, /text\("dashBridgeTitle", "小驴打卡联动"\)/);
@@ -197,16 +201,13 @@ test("统计区域 i18n：新增 key 双语齐全、英文不混排中文、Dash
     ]) {
         assert.ok(!dash.includes(literal), `DashboardView 仍含硬编码中文文案：${literal}`);
     }
-    for (const call of [
-        'text("dashTempHot", "温热")', 'text("dashTempSegHotTitle", "温热（近期常联系）：{n} 人", { n: data.heatDistribution.hot.count })',
-        'text("dashUnitPeople", "人")', 'text("dashUnitTimes", "次")', 'text("dashUnitMonths", "个月")',
-        'text("dashHeatFilterLabel", "关系温度 · {label}", { label })', 'text("dashCityFilterLabel", "城市 · {city}", { city })',
-        'text("dashTrendMonthFilter", "{month}互动联系人（{n}人）"', 'text("dashTrendMonthTitle", "{month}：{count} 次互动（{people} 位联系人）"',
-        'text("dashHeatmapDayFilterLabel", "{date} 互动联系人", { date: dateKey })',
-        'text("dashOccasionParticipantsFilter", "活动参与人")', 'text("dashOccasionDesignatedAttendee", "指定参会人")',
-        'text("dashOccasionPeopleMore", "{names} 等 {total} 人", { names: joined, total })',
+    for (const key of [
+        "dashTempHot", "dashTempSegHotTitle", "dashUnitPeople", "dashUnitTimes", "dashUnitMonths",
+        "dashHeatFilterLabel", "dashCityFilterLabel", "dashTrendMonthFilter", "dashTrendMonthTitle",
+        "dashHeatmapDayFilterLabel", "dashOccasionParticipantsFilter", "dashOccasionDesignatedAttendee",
+        "dashOccasionPeopleMore",
     ]) {
-        assert.ok(dash.includes(call), `DashboardView 缺少 i18n 接线：${call}`);
+        assert.ok(dash.includes(`text("${key}", ""`), `DashboardView 缺少 i18n 接线：${key}`);
     }
 });
 

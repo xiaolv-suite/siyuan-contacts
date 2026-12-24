@@ -207,7 +207,7 @@
         isMobile?: boolean;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
-    const batchBusyLabel = $derived(text("batchBusyTip", "批量操作进行中，请稍候"));
+    const batchBusyLabel = $derived(text("batchBusyTip", ""));
 
     let people: ContactSummary[] = $state([]);
     let loading: boolean = $state(true);
@@ -717,7 +717,7 @@
     const guardedClose = useCloseGuard({
         busy: () => batchBusy || exportingSelected,
         dirty: () => batchOpen && (batchGroup !== GROUP_KEEP_OPTION || !!batchTagsText.trim()),
-        changes: () => [text("guardBatchDraft", "批量编辑尚未应用")],
+        changes: () => [text("guardBatchDraft", "")],
     });
     function closeBatch() {
         void guardedClose(() => {
@@ -1900,7 +1900,7 @@
     async function runBatchUpdate(onlyFailed = false) {
         if (batchBusy) return;
         if (batchScopePending) { batchError = pendingScopeMessage; return; }
-        if (!batchGroupValid) { batchError = text("groupCustomEmpty", "请输入分组名称。"); return; }
+        if (!batchGroupValid) { batchError = text("groupCustomEmpty", ""); return; }
         if (batchHiddenCount > 0 && !includeHidden) { batchError = "请确认包含筛选外的已选联系人，或取消后重新选择范围"; return; }
         if (batchAnchor !== JSON.stringify([settings.avId, settings.dbBlockId, settings.fieldMap])) { batchError = "数据库锚点已变化，请取消后重新核对目标"; return; }
         const tagsToAdd = parseTags(batchTagsText);
@@ -1971,7 +1971,7 @@
     async function handleBatchFlashcards(): Promise<void> {
         if (!onCreateBatchFlashcardsDoc || batchBusy || batchOrgBusy || batchFlashcardsBusy || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
-        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmFlashcardsHidden", "为选中的 {total} 人制作闪卡（含筛选外 {hidden} 人），继续吗？", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
+        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmFlashcardsHidden", "", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
 
         batchFlashcardsBusy = true;
         batchError = "";
@@ -1987,13 +1987,13 @@
                     batchFlashcardsDocInfo = res;
                     batchResult = `已成功为 ${selectedPeople.length} 位联系人生成 ${res.count} 张复习闪卡`;
                 } else {
-                    batchError = text("peopleBatchFlashcardsFailed", "生成批量复习闪卡失败，请检查笔记本设置");
+                    batchError = text("peopleBatchFlashcardsFailed", "");
                 }
             }
         } catch (error) {
             if (peopleAlive) {
                 batchError = isEncryptedNotebookError(error)
-                    ? text("encryptedNotebookBlocked", "「{name}」是加密笔记本，暂不支持生成闪卡文档。请改用普通笔记本。", { name: error.notebookName })
+                    ? text("encryptedNotebookBlocked", "", { name: error.notebookName })
                     : requestErrorMessage(error);
             }
         } finally {
@@ -2004,7 +2004,7 @@
     async function exportSelected() {
         if (batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
-        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmExportHidden", "导出手动选中的 {total} 人，包含筛选外 {hidden} 人；继续导出吗？", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
+        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmExportHidden", "", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
         exportingSelected = true;
         try {
             const text = await exportVcfText(settings, selectedIds);
@@ -2030,7 +2030,7 @@
     async function exportSelectedCsv() {
         if (batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
-        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmExportHidden", "导出手动选中的 {total} 人，包含筛选外 {hidden} 人；继续导出吗？", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
+        if (hiddenSelectionCount > 0 && !(await confirmDialog({ message: text("batchConfirmExportHidden", "", { total: selectedPeople.length, hidden: hiddenSelectionCount }) }))) return;
         try {
             const csvText = exportContactsToCsv(selectedPeople);
             const stamp = toLocalDateKey(new Date()).replaceAll("-", "");
@@ -2220,55 +2220,55 @@
             <select
                 class="b3-select lvct-people__sort-select"
                 value={sortMode}
-                aria-label={text("peopleSortLabel", "排序方式")}
-                title={text("peopleSortLabel", "排序方式")}
+                aria-label={text("peopleSortLabel", "")}
+                title={text("peopleSortLabel", "")}
                 onchange={(event) => handleSortSelectChange((event.currentTarget as HTMLSelectElement).value as PeopleSortMode)}
             >
-                <option value="name">{text("peopleSortName", "按姓名")}</option>
-                <option value="group">{text("peopleSortGroup", "按分组")}</option>
-                <option value="birthday">{text("peopleSortBirthday", "按生日临近")}</option>
-                <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? "按最近互动（读取失败）" : recentState === "loading" ? "按最近互动（读取中）" : text("peopleSortRecent", "按最近互动")}</option>
-                <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? "按交往密度（读取失败）" : recentState === "loading" ? "按交往密度（读取中）" : text("peopleSortFrequency", "按交往密度")}</option>
-                <option value="created">{text("peopleSortCreated", "按最新录入")}</option>
-                <option value="updated">{text("peopleSortUpdated", "按最近编辑")}</option>
-                <option value="stale" disabled={recentState !== "ready"}>{recentState === "error" ? text("peopleSortStaleError", "按久未联系（读取失败）") : recentState === "loading" ? text("peopleSortStaleLoading", "按久未联系（读取中）") : text("peopleSortStale", "按久未联系")}</option>
+                <option value="name">{text("peopleSortName", "")}</option>
+                <option value="group">{text("peopleSortGroup", "")}</option>
+                <option value="birthday">{text("peopleSortBirthday", "")}</option>
+                <option value="recent" disabled={recentState !== "ready"}>{recentState === "error" ? text("peopleSortRecentError", "") : recentState === "loading" ? text("peopleSortRecentLoading", "") : text("peopleSortRecent", "")}</option>
+                <option value="frequency" disabled={recentState !== "ready"}>{recentState === "error" ? text("peopleSortFrequencyError", "") : recentState === "loading" ? text("peopleSortFrequencyLoading", "") : text("peopleSortFrequency", "")}</option>
+                <option value="created">{text("peopleSortCreated", "")}</option>
+                <option value="updated">{text("peopleSortUpdated", "")}</option>
+                <option value="stale" disabled={recentState !== "ready"}>{recentState === "error" ? text("peopleSortStaleError", "") : recentState === "loading" ? text("peopleSortStaleLoading", "") : text("peopleSortStale", "")}</option>
             </select>
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-people__pin-starred-btn"
                 class:lvct-people__pin-starred-btn--active={pinStarredFirst}
                 aria-pressed={pinStarredFirst}
-                title={text("peoplePinStarredTip", "开启后星标常用联系人始终置顶显示")}
+                title={text("peoplePinStarredTip", "")}
                 onclick={togglePinStarredFirst}
             >
                 <Star size={14} strokeWidth={1.6} fill={pinStarredFirst ? "currentColor" : "none"} />
-                <span>{text("peoplePinStarred", "星标置顶")}</span>
+                <span>{text("peoplePinStarred", "")}</span>
             </button>
         </span>
     {/snippet}
     {#snippet viewMenuControl()}
         <span id="lvct-people-viewsmenu" bind:this={viewsMenuWrap} style="position:relative; display:inline-flex">
-            <button class="b3-button b3-button--outline" aria-label={text("peopleViews", "视图")} aria-expanded={viewsOpen} aria-controls={viewsOpen ? "lvct-people-viewsmenu-panel" : undefined} onclick={() => (viewsOpen = !viewsOpen)}>
-                <Bookmark size={16} strokeWidth={1.6} />{activeViewName ? `${text("peopleViews", "视图")}：${activeViewName}` : text("peopleViews", "视图")}
+            <button class="b3-button b3-button--outline" aria-label={text("peopleViews", "")} aria-expanded={viewsOpen} aria-controls={viewsOpen ? "lvct-people-viewsmenu-panel" : undefined} onclick={() => (viewsOpen = !viewsOpen)}>
+                <Bookmark size={16} strokeWidth={1.6} />{activeViewName ? `${text("peopleViews", "")}：${activeViewName}` : text("peopleViews", "")}
             </button>
             {#if viewsOpen}
                 <!-- Saved views expose independent apply, rename and delete actions;
                      keep native button semantics inside a labelled group. -->
-                <div id="lvct-people-viewsmenu-panel" class="lvct-people__moremenu lvct-people__viewsmenu" bind:this={viewsMenuPanel} role="group" aria-label="保存的视图">
+                <div id="lvct-people-viewsmenu-panel" class="lvct-people__moremenu lvct-people__viewsmenu" bind:this={viewsMenuPanel} role="group" aria-label={text("peopleSavedViewsLabel", "")}>
                     {#if localViews.length === 0}
-                        <p class="lvct-people__viewsmenu-empty">还没有保存的视图。设置筛选条件后，点下方「保存当前筛选为视图」。</p>
+                        <p class="lvct-people__viewsmenu-empty">{text("peopleSavedViewsEmpty", "")}</p>
                     {/if}
                     {#each localViews as view (view.id)}
                         <div class="lvct-people__viewsmenu-item">
-                            <button type="button" class="lvct-people__viewsmenu-apply" title={`应用视图 ${view.name}`} onclick={() => applySavedView(view)}>{view.name}</button>
+                            <button type="button" class="lvct-people__viewsmenu-apply" title={text("peopleSavedViewApplyTitle", "", { name: view.name })} onclick={() => applySavedView(view)}>{view.name}</button>
                             <span class="lvct-people__colmenu-actions">
-                                <button type="button" aria-label={`重命名视图 ${view.name}`} onclick={() => renameSavedView(view)}><Pencil size={14} strokeWidth={1.6} /></button>
-                                <button type="button" aria-label={`删除视图 ${view.name}`} onclick={() => deleteSavedView(view)}><Trash2 size={14} strokeWidth={1.6} /></button>
+                                <button type="button" aria-label={text("peopleSavedViewRenameAria", "", { name: view.name })} onclick={() => renameSavedView(view)}><Pencil size={14} strokeWidth={1.6} /></button>
+                                <button type="button" aria-label={text("peopleSavedViewDeleteAria", "", { name: view.name })} onclick={() => deleteSavedView(view)}><Trash2 size={14} strokeWidth={1.6} /></button>
                             </span>
                         </div>
                     {/each}
                     <div class="lvct-people__colmenu-footer">
-                        <button type="button" class="b3-button b3-button--text" onclick={saveCurrentAsView}>保存当前筛选为视图</button>
+                        <button type="button" class="b3-button b3-button--text" onclick={saveCurrentAsView}>{text("peopleSavedViewSave", "")}</button>
                     </div>
                 </div>
             {/if}
@@ -2278,11 +2278,11 @@
         <select
             class="b3-select"
             bind:value={groupFilter}
-            aria-label={text("peopleGroupLabel", "分组筛选")}
-            title={text("peopleGroupLabel", "分组筛选")}
+            aria-label={text("peopleGroupLabel", "")}
+            title={text("peopleGroupLabel", "")}
             onchange={() => (visibleCount = PAGE_SIZE)}
         >
-            <option value="">{text("peopleAllGroups", "全部分组")}</option>
+            <option value="">{text("peopleAllGroups", "")}</option>
             {#each groups as group (group)}
                 <option value={group}>{group}</option>
             {/each}
@@ -2294,7 +2294,7 @@
                 aria-controls={moreOpen ? "lvct-people-moremenu-panel" : undefined}
                 onclick={() => (moreOpen = !moreOpen)}
             >
-                <SlidersHorizontal size={16} strokeWidth={1.6} />{text("peopleMoreFilters", "更多筛选")}{isExtraFilterActive(extraFilter) || tagFilter.length > 0 ? " ·" : ""}
+                <SlidersHorizontal size={16} strokeWidth={1.6} />{text("peopleMoreFilters", "")}{isExtraFilterActive(extraFilter) || tagFilter.length > 0 ? " ·" : ""}
             </button>
             {#if moreOpen}
                 {@const advCount = ((extraFilter.occupation?.length ?? 0) > 0 ? 1 : 0) + (extraFilter.recentFrom || extraFilter.recentTo ? 1 : 0) + (extraFilter.workQuery?.trim() ? 1 : 0) + (extraFilter.educationQuery?.trim() ? 1 : 0) + (extraFilter.relationshipLabel?.trim() ? 1 : 0) + (extraFilter.lifecycleStage ? 1 : 0) + (extraFilter.profileGap ? 1 : 0) + (extraFilter.heatLevel && !["overdue", "hot", "cooling"].includes(extraFilter.heatLevel) ? 1 : 0)}
@@ -2355,16 +2355,16 @@
                         {/if}
                     </div>
                     <div class="lvct-form__item">
-                        <span>按关系状态</span>
-                        <div class="lvct-people__moremenu-tags" role="group" aria-label="按关系状态">
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterAll", "全部")}</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>待联系</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>近期常联</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? "最近互动读取中或读取失败，暂不能按关系状态筛选" : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>渐冷待破冰</button>
-                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.neverContacted} disabled={recentState !== "ready"} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: !extraFilter.neverContacted }; visibleCount = PAGE_SIZE; }}>从未联系</button>
+                        <span>{text("peopleFilterRelationStatusLabel", "")}</span>
+                        <div class="lvct-people__moremenu-tags" role="group" aria-label={text("peopleFilterRelationStatusLabel", "")}>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={!extraFilter.heatLevel && !extraFilter.neverContacted} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterAll", "")}</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "overdue" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? text("peopleFilterRecentUnavailable", "") : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "overdue", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterPendingContact", "")}</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "hot" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? text("peopleFilterRecentUnavailable", "") : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "hot", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterHot", "")}</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.heatLevel === "cooling" && !extraFilter.neverContacted} disabled={recentState !== "ready"} title={recentState !== "ready" ? text("peopleFilterRecentUnavailable", "") : undefined} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "cooling", neverContacted: false }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterCooling", "")}</button>
+                            <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={extraFilter.neverContacted} disabled={recentState !== "ready"} onclick={() => { extraFilter = { ...extraFilter, heatLevel: "", neverContacted: !extraFilter.neverContacted }; visibleCount = PAGE_SIZE; }}>{text("peopleFilterNever", "")}</button>
                         </div>
                     </div>
-                    <label class="lvct-form__item">按地区<input class="b3-text-field" type="text" maxlength="80" placeholder="如：上海、北京、杭州" value={extraFilter.region ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, region: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
+                    <label class="lvct-form__item">{text("peopleFilterRegionLabel", "")}<input class="b3-text-field" type="text" maxlength="80" placeholder={text("peopleFilterRegionPlaceholder", "")} value={extraFilter.region ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, region: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
                     <details class="lvct-people__moremenu-fold" open={advCount > 0}>
                         <summary class="lvct-people__moremenu-fold-sum">
                             <span>更多精确条件{advCount > 0 ? ` (${advCount})` : ""}</span>
@@ -2383,7 +2383,7 @@
                             <label class="lvct-form__item">学校<input class="b3-text-field" type="text" maxlength="200" value={extraFilter.educationQuery ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, educationQuery: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
                             <label class="lvct-form__item">与我的关系称谓<input class="b3-text-field" type="text" maxlength="80" value={extraFilter.relationshipLabel ?? ""} oninput={(event) => { extraFilter = { ...extraFilter, relationshipLabel: event.currentTarget.value }; visibleCount = PAGE_SIZE; }} /></label>
                             <label class="lvct-form__item">
-                                <span>{text("peopleFilterStage", "交往生命周期阶段")}</span>
+                                <span>{text("peopleFilterStage", "")}</span>
                                 <select
                                     class="b3-select fn__block"
                                     value={extraFilter.lifecycleStage ?? ""}
@@ -2392,14 +2392,14 @@
                                         visibleCount = PAGE_SIZE;
                                     }}
                                 >
-                                    <option value="">{text("peopleFilterStageAll", "全部阶段（不限）")}</option>
+                                    <option value="">{text("peopleFilterStageAll", "")}</option>
                                     {#each LIFECYCLE_STAGES as s (s.key)}
                                         <option value={s.key}>{s.icon} {s.label}</option>
                                     {/each}
                                 </select>
                             </label>
                             <label class="lvct-form__item">
-                                <span>{text("peopleFilterHeat", "细分关系温度")}</span>
+                                <span>{text("peopleFilterHeat", "")}</span>
                                 <select
                                     class="b3-select fn__block"
                                     value={extraFilter.heatLevel ?? ""}
@@ -2410,8 +2410,8 @@
                                         visibleCount = PAGE_SIZE;
                                     }}
                                 >
-                                    <option value="">{text("peopleFilterHeatAll", "全部温度（不限）")}</option>
-                                    <option value="overdue">⌛ 待问候（超期未联系）</option>
+                                    <option value="">{text("peopleFilterHeatAll", "")}</option>
+                                    <option value="overdue">{text("peopleFilterOverdueOption", "")}</option>
                                     <option value="cooling">❄️ 渐冷（需破冰重联）</option>
                                     <option value="hot">🔥 温热（近期常联系）</option>
                                     <option value="warm">🍃 常温（状态良好）</option>
@@ -2455,20 +2455,20 @@
     {/snippet}
     {#snippet actionControls()}
         <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); dupOpen = true; }}>
-            {text("peopleCleanup", "整理")}{duplicatePairs.length > 0 ? ` ·${duplicatePairs.length}${duplicatePairsCapped ? "（上限）" : ""}` : ""}
+            {text("peopleCleanup", "")}{duplicatePairs.length > 0 ? ` ·${duplicatePairs.length}${duplicatePairsCapped ? "（上限）" : ""}` : ""}
         </button>
         <button
             class="b3-button b3-button--outline lvct-people__tidy-btn"
             onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); tidyDrawerOpen = true; }}
-            title={text("peopleTidyTitle", "智能识别并归纳缺少分组或标签的待安顿无序联系人")}
+            title={text("peopleTidyTitle", "")}
         >
-            <Sparkles size={16} strokeWidth={1.6} />{text("peopleTidy", "待安顿整理")}{unorganizedCount > 0 ? ` ·${unorganizedCount}` : ""}
+            <Sparkles size={16} strokeWidth={1.6} />{text("peopleTidy", "")}{unorganizedCount > 0 ? ` ·${unorganizedCount}` : ""}
         </button>
-        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); importing = true; }}><FolderInput size={16} strokeWidth={1.6} />{text("peopleImportDocs", "导入已有文档")}</button>
-        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); vcarding = true; }}><ContactRound size={16} strokeWidth={1.6} />{text("peopleVcard", "批量导入/导出 (Excel/vCard)")}</button>
-        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); regionInitialMode = "map"; regionExploring = true; }}><Compass size={16} strokeWidth={1.6} />{text("peopleRegionExplorer", "城市与行程")}</button>
+        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); importing = true; }}><FolderInput size={16} strokeWidth={1.6} />{text("peopleImportDocs", "")}</button>
+        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); vcarding = true; }}><ContactRound size={16} strokeWidth={1.6} />{text("peopleVcard", "")}</button>
+        <button class="b3-button b3-button--outline" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); regionInitialMode = "map"; regionExploring = true; }}><Compass size={16} strokeWidth={1.6} />{text("peopleRegionExplorer", "")}</button>
         {#if onListTrash}
-            <button class="b3-button b3-button--outline lvct-people__trash-btn" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); trashDrawerOpen = true; }} title={text("peopleTrashBtnTip", "查看回收站与近期软删除联系人，支持一键恢复")}><Trash2 size={16} strokeWidth={1.6} />{text("peopleTrashBtn", "回收站")}</button>
+            <button class="b3-button b3-button--outline lvct-people__trash-btn" onclick={() => { toolsOpen = false; if (isMobile) closeMobileSheet(false); trashDrawerOpen = true; }} title={text("peopleTrashBtnTip", "")}><Trash2 size={16} strokeWidth={1.6} />{text("peopleTrashBtn", "")}</button>
         {/if}
     {/snippet}
     <div class="lvct-people__toolbar lvct-people__control-surface fn__flex">
@@ -2477,8 +2477,8 @@
                 <input
                     class="b3-text-field fn__flex-1 lvct-people__mobile-search"
                     type="search"
-                    aria-label={text("peopleMobileSearchPlaceholder", "搜姓名/单位/地区")}
-                    placeholder={text("peopleMobileSearchPlaceholder", "搜姓名/单位/地区")}
+                    aria-label={text("peopleMobileSearchPlaceholder", "")}
+                    placeholder={text("peopleMobileSearchPlaceholder", "")}
                     value={searchInput}
                     oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                     onkeydown={(event) => {
@@ -2495,28 +2495,28 @@
                 <button
                     class="b3-button b3-button--outline lvct-people__mobile-filter-btn"
                     class:lvct-people__mobile-filter-btn--active={mobileSheetOpen || conditionChips.length > 0 || activeLetterFilter !== "" || isExtraFilterActive(extraFilter)}
-                    aria-label={text("peopleMobileTools", "筛选与整理")}
+                    aria-label={text("peopleMobileTools", "")}
                     aria-expanded={mobileSheetOpen}
                     aria-controls={mobileSheetOpen ? "lvct-people-mobile-tools-sheet" : undefined}
                     bind:this={mobileSheetTrigger}
                     onclick={openMobileSheet}
                 >
                     <SlidersHorizontal size={15} strokeWidth={1.6} />
-                    <span aria-hidden="true">{text("peopleFilterShort", "筛选")}{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""}{isExtraFilterActive(extraFilter) || duplicatePairs.length > 0 ? " ·" : ""} ▾</span>
-                    <span class="lvct-sr-only">{text("peopleMobileTools", "筛选与整理")}</span>
+                    <span aria-hidden="true">{text("peopleFilterShort", "")}{conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : ""}{isExtraFilterActive(extraFilter) || duplicatePairs.length > 0 ? " ·" : ""} ▾</span>
+                    <span class="lvct-sr-only">{text("peopleMobileTools", "")}</span>
                 </button>
                 <button
                     type="button"
                     class="b3-button b3-button--outline lvct-people__mobile-occasions-btn"
                     aria-haspopup="dialog"
-                    aria-label={text("peopleOccasionsHubAria", "活动记录")}
-                    title={text("peopleOccasionsHubTip", "查看全部活动记录（聚餐、拜访、会议等），可记录新活动")}
+                    aria-label={text("peopleOccasionsHubAria", "")}
+                    title={text("peopleOccasionsHubTip", "")}
                     onclick={() => { closeMobileSheet(false); occasionsHubOpen = true; }}
                 >
                     <Calendar size={15} strokeWidth={1.6} />
-                    <span aria-hidden="true">{text("peopleOccasionShort", "活动")}</span>
+                    <span aria-hidden="true">{text("peopleOccasionShort", "")}</span>
                 </button>
-                <button class="b3-button b3-button--primary lvct-people__create lvct-people__mobile-create-btn" onclick={() => (adding = true)} aria-label={text("peopleCreate", "新建联系人")}><UserPlus size={15} strokeWidth={1.6} />{text("peopleCreate", "新建")}</button>
+                <button class="b3-button b3-button--primary lvct-people__create lvct-people__mobile-create-btn" onclick={() => (adding = true)} aria-label={text("peopleCreate", "")}><UserPlus size={15} strokeWidth={1.6} />{text("peopleCreate", "")}</button>
             </div>
         {:else}
             <!-- 桌面端搜索输入框：order -1 独占第一行，固定高度拒绝纵向拉伸 -->
@@ -2524,8 +2524,8 @@
                 bind:this={searchInputElement}
                 class="b3-text-field lvct-people__desktop-search"
                 type="search"
-                aria-label={text("peopleSearchPlaceholder", "搜姓名/单位/地区/电话")}
-                placeholder={text("peopleSearchPlaceholder", "搜姓名/单位/地区/电话")}
+                aria-label={text("peopleSearchPlaceholder", "")}
+                placeholder={text("peopleSearchPlaceholder", "")}
                 title="支持搜索姓名、别名、单位、部门、职位、学校、分组、标签、电话、微信、邮箱、地区、关系称谓及拼音简拼（空格分隔多词）"
                 value={searchInput}
                 oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
@@ -2570,21 +2570,21 @@
                         class:lvct-seg__item--active={viewMode === "cards"}
                         aria-pressed={viewMode === "cards"}
                         onclick={() => setViewMode("cards")}
-                    ><LayoutGrid size={14} strokeWidth={1.6} />{text("peopleCards", "卡片")}</button>
+                    ><LayoutGrid size={14} strokeWidth={1.6} />{text("peopleCards", "")}</button>
                     <button
                         type="button"
                         class="lvct-seg__item"
                         class:lvct-seg__item--active={viewMode === "table"}
                         aria-pressed={viewMode === "table"}
                         onclick={() => setViewMode("table")}
-                    ><List size={14} strokeWidth={1.6} />{text("peopleTable", "表格")}</button>
+                    ><List size={14} strokeWidth={1.6} />{text("peopleTable", "")}</button>
                     <button
                         type="button"
                         class="lvct-seg__item"
                         class:lvct-seg__item--active={viewMode === "map"}
                         aria-pressed={viewMode === "map"}
                         onclick={() => setViewMode("map")}
-                    ><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "地图")}</button>
+                    ><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "")}</button>
                 </span>
                 {#if viewMode === "table"}
                     <span id="lvct-people-colmenu" bind:this={colMenuWrap} style="position:relative; display:inline-flex">
@@ -2595,14 +2595,14 @@
                             aria-label="表格列设置"
                             title="表格列设置"
                             onclick={() => (colMenuOpen = !colMenuOpen)}
-                        ><Columns3 size={16} strokeWidth={1.6} />{text("peopleColumnSettings", "列设置")}</button>
+                        ><Columns3 size={16} strokeWidth={1.6} />{text("peopleColumnSettings", "")}</button>
                         {#if colMenuOpen}
                             <div id="lvct-people-colmenu-panel" class="lvct-people__colmenu" bind:this={colMenuPanel} role="group" aria-label="表格列显隐与顺序">
                                 <p class="lvct-people__menu-title">显示字段</p>
                                 <p class="lvct-people__menu-hint">拖动顺序只影响当前表格。</p>
                                 <label class="lvct-people__colmenu-row" title="姓名列固定显示">
                                     <input type="checkbox" checked disabled />
-                                    <span>{text("peopleName", "姓名")}</span>
+                                    <span>{text("peopleName", "")}</span>
                                     <small>固定</small>
                                 </label>
                                 {#each PEOPLE_TABLE_COLUMNS as key (key)}
@@ -2643,15 +2643,15 @@
                 type="button"
                 class="b3-button b3-button--outline lvct-people__occasions-btn"
                 aria-haspopup="dialog"
-                title={text("peopleOccasionsHubTip", "查看全部活动记录（聚餐、拜访、会议等），可记录新活动")}
+                title={text("peopleOccasionsHubTip", "")}
                 onclick={() => { toolsOpen = false; occasionsHubOpen = true; }}
             >
-                <Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "活动记录")}
+                <Calendar size={16} strokeWidth={1.6} />{text("peopleOccasion", "")}
             </button>
-            <button class="b3-button b3-button--primary lvct-people__create" onclick={() => (adding = true)}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "新建联系人")}</button>
+            <button class="b3-button b3-button--primary lvct-people__create" onclick={() => (adding = true)}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "")}</button>
             <details class="lvct-people__tools-fold" bind:open={toolsOpen} bind:this={toolsMenuWrap}>
                 <summary class="b3-button b3-button--outline lvct-people__tools-trigger">
-                    <SlidersHorizontal size={15} strokeWidth={1.6} />{text("peopleToolsMenu", "整理与导入")}{duplicatePairs.length + unorganizedCount > 0 ? ` ·${duplicatePairs.length + unorganizedCount}` : ""}
+                    <SlidersHorizontal size={15} strokeWidth={1.6} />{text("peopleToolsMenu", "")}{duplicatePairs.length + unorganizedCount > 0 ? ` ·${duplicatePairs.length + unorganizedCount}` : ""}
                 </summary>
                 <div class="lvct-people__moremenu lvct-people__tools-popover" bind:this={toolsMenuPanel} role="group" aria-label="整理与导入工具">
                     {@render actionControls()}
@@ -2662,19 +2662,19 @@
 
     <!-- 手机端人脉子视图切换条：卡片 / 表格 / 地图 / 组织 -->
     {#if isMobile}
-        <div class="lvct-people__mobile-subnav" role="tablist" aria-label={text("peopleMobileSubnavAria", "人脉子视图")}>
+        <div class="lvct-people__mobile-subnav" role="tablist" aria-label={text("peopleMobileSubnavAria", "")}>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "cards"} aria-selected={viewMode === "cards"} onclick={() => setViewMode("cards")}>
-                <LayoutGrid size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleCards", "卡片")}
+                <LayoutGrid size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleCards", "")}
             </button>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "table"} aria-selected={viewMode === "table"} onclick={() => setViewMode("table")}>
-                <List size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleTable", "表格")}
+                <List size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleTable", "")}
             </button>
             <button type="button" role="tab" class="lvct-people__group-tab" class:lvct-people__group-tab--active={viewMode === "map"} aria-selected={viewMode === "map"} onclick={() => setViewMode("map")}>
-                <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMap", "地图")}
+                <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMap", "")}
             </button>
             {#if onOpenOrgs}
                 <button type="button" class="lvct-people__group-tab" onclick={() => onOpenOrgs?.()}>
-                    <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMobileOrgs", "组织")}
+                    <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMobileOrgs", "")}
                 </button>
             {/if}
         </div>
@@ -2691,8 +2691,8 @@
                             class="lvct-people__group-tab lvct-people__group-tab--starred"
                             class:lvct-people__group-tab--active={filterStarredOnly}
                             onclick={() => { filterStarredOnly = !filterStarredOnly; visibleCount = PAGE_SIZE; }}
-                            title={text("starredOnlyTip", "只看星标常用联系人")}
-                        ><Star size={12} strokeWidth={1.6} class="lvct-icon-inline" fill={filterStarredOnly ? "currentColor" : "none"} />{text("starredGroupTab", "常用 ({n})", { n: starredCount })}</button>
+                            title={text("starredOnlyTip", "")}
+                        ><Star size={12} strokeWidth={1.6} class="lvct-icon-inline" fill={filterStarredOnly ? "currentColor" : "none"} />{text("starredGroupTab", "", { n: starredCount })}</button>
                     {/if}
                     {#if overduePeopleCount > 0}
                         <button
@@ -2707,15 +2707,15 @@
                                 filterStarredOnly = false;
                                 visibleCount = PAGE_SIZE;
                             }}
-                            title={text("overdueHeatTip", "只看超过联络周期或需要破冰问候的联系人")}
-                        ><Clock size={12} strokeWidth={1.6} class="lvct-icon-inline" />{text("overdueGroupTab", "待问候 ({n})", { n: overduePeopleCount })}</button>
+                            title={text("overdueHeatTip", "")}
+                        ><Clock size={12} strokeWidth={1.6} class="lvct-icon-inline" />{text("overdueGroupTab", "", { n: overduePeopleCount })}</button>
                     {/if}
                     <button
                         type="button"
                         class="lvct-people__group-tab"
                         class:lvct-people__group-tab--active={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
                         onclick={() => { groupFilter = ""; filterStarredOnly = false; if (extraFilter.heatLevel === "overdue") extraFilter = { ...extraFilter, heatLevel: "" }; visibleCount = PAGE_SIZE; }}
-                    >{text("allGroupTab", "全部 ({n})", { n: people.length })}</button>
+                    >{text("allGroupTab", "", { n: people.length })}</button>
                     {#each groups as g}
                         {@const count = people.filter((p) => p.group === g).length}
                         <button
@@ -2752,13 +2752,13 @@
 
     {#snippet alphabetBarBlock()}
         {#if people.length > 8}
-            <div class="lvct-people__alphabet-bar" class:lvct-people__alphabet-bar--compact={people.length > 60} role="navigation" aria-label={text("alphabetBarAria", "首字母拼音快速跳转")}>
+            <div class="lvct-people__alphabet-bar" class:lvct-people__alphabet-bar--compact={people.length > 60} role="navigation" aria-label={text("alphabetBarAria", "")}>
                 <button
                     type="button"
                     class="lvct-people__alphabet-btn lvct-people__alphabet-btn--all"
                     class:lvct-people__alphabet-btn--active={activeLetterFilter === ""}
                     onclick={clearLetterFilter}
-                    title={text("alphabetAllTip", "全部首字母")}
+                    title={text("alphabetAllTip", "")}
                 >A-Z</button>
                 {#each ALPHABET_LETTERS as letter}
                     {@const hasItems = alphabetData.activeLetters.has(letter)}
@@ -2768,7 +2768,7 @@
                         class:lvct-people__alphabet-btn--active={activeLetterFilter === letter}
                         disabled={!hasItems}
                         onclick={() => selectLetterFilter(letter)}
-                        title={hasItems ? text("alphabetFilterTip", "只看首字母为 {letter} 的联系人", { letter }) : text("alphabetFilterEmptyTip", "暂无首字母为 {letter} 的联系人", { letter })}
+                        title={hasItems ? text("alphabetFilterTip", "", { letter }) : text("alphabetFilterEmptyTip", "", { letter })}
                     >{letter}</button>
                 {/each}
                 {#if alphabetData.activeLetters.has("#")}
@@ -2777,7 +2777,7 @@
                         class="lvct-people__alphabet-btn"
                         class:lvct-people__alphabet-btn--active={activeLetterFilter === "#"}
                         onclick={() => selectLetterFilter("#")}
-                        title={text("alphabetOtherTip", "其它非字母开头的联系人")}
+                        title={text("alphabetOtherTip", "")}
                     >#</button>
                 {/if}
             </div>
@@ -2788,7 +2788,7 @@
         {#if tags.length > 0}
             <div class="lvct-people__filters" class:lvct-people__filters--grouped={tagsExpanded && tags.length > TAG_PREVIEW_LIMIT} aria-label="标签筛选">
                 {#if !tagsExpanded || tags.length <= TAG_PREVIEW_LIMIT}
-                    <span class="ft__smaller ft__on-surface">{text("peopleTags", "标签")}</span>
+                    <span class="ft__smaller ft__on-surface">{text("peopleTags", "")}</span>
                     {#each previewTags as tag (tag)}
                         <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={tagFilter.includes(tag)} aria-pressed={tagFilter.includes(tag)} onclick={() => toggleTag(tag)}>{tag}</button>
                     {/each}
@@ -2808,7 +2808,7 @@
                 {:else}
                     <div class="lvct-people__tag-groups">
                         <div class="lvct-people__tag-groups-head">
-                            <span class="ft__smaller ft__on-surface"><b>{text("peopleTags", "标签分组筛选")}</b>（共 {tags.length} 个）</span>
+                            <span class="ft__smaller ft__on-surface"><b>{text("peopleTags", "")}</b>（共 {tags.length} 个）</span>
                             <div class="fn__flex" style="gap: 8px; align-items: center;">
                                 {#if tagFilter.length > 0}
                                     <button type="button" class="lvct-people__filter-clear" onclick={() => { tagFilter = []; visibleCount = PAGE_SIZE; }}>清除筛选 ({tagFilter.length})</button>
@@ -2877,8 +2877,8 @@
         >
             <div class="lvct-sheet__handle" aria-hidden="true"></div>
             <div class="lvct-sheet__bar">
-                <b id={mobileSheetTitleId}>{text("peopleMobileTools", "筛选与整理")}</b>
-                <button type="button" class="b3-button b3-button--text" bind:this={mobileSheetCloseButton} onclick={() => closeMobileSheet()}>{text("dashCollapse", "收起")}</button>
+                <b id={mobileSheetTitleId}>{text("peopleMobileTools", "")}</b>
+                <button type="button" class="b3-button b3-button--text" bind:this={mobileSheetCloseButton} onclick={() => closeMobileSheet()}>{text("dashCollapse", "")}</button>
             </div>
             <div class="lvct-sheet__body">
                 {@render sortControls()}
@@ -2886,9 +2886,9 @@
                 {@render filterControls()}
                 <div class="lvct-people__sheet-viewmode">
                     <span class="lvct-seg" role="group" aria-label="切换卡片/表格/地图">
-                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "cards"} aria-pressed={viewMode === "cards"} onclick={() => setViewMode("cards")}><LayoutGrid size={14} strokeWidth={1.6} />{text("peopleCards", "卡片")}</button>
-                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "table"} aria-pressed={viewMode === "table"} onclick={() => setViewMode("table")}><List size={14} strokeWidth={1.6} />{text("peopleTable", "表格")}</button>
-                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "map"} aria-pressed={viewMode === "map"} onclick={() => { setViewMode("map"); closeMobileSheet(false); }}><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "地图")}</button>
+                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "cards"} aria-pressed={viewMode === "cards"} onclick={() => setViewMode("cards")}><LayoutGrid size={14} strokeWidth={1.6} />{text("peopleCards", "")}</button>
+                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "table"} aria-pressed={viewMode === "table"} onclick={() => setViewMode("table")}><List size={14} strokeWidth={1.6} />{text("peopleTable", "")}</button>
+                        <button type="button" class="lvct-seg__item" class:lvct-seg__item--active={viewMode === "map"} aria-pressed={viewMode === "map"} onclick={() => { setViewMode("map"); closeMobileSheet(false); }}><MapIcon size={14} strokeWidth={1.6} />{text("peopleMap", "")}</button>
                     </span>
                     {#if viewMode === "cards"}
                         <span class="lvct-seg" role="group" aria-label="卡片密度">
@@ -2900,7 +2900,7 @@
                 {@render alphabetBarBlock()}
                 {@render tagFiltersBlock()}
                 {@render actionControls()}
-                <button class="b3-button b3-button--outline" onclick={() => { closeMobileSheet(false); adding = true; }}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "新建联系人")}</button>
+                <button class="b3-button b3-button--outline" onclick={() => { closeMobileSheet(false); adding = true; }}><UserPlus size={16} strokeWidth={1.6} />{text("peopleCreate", "")}</button>
             </div>
         </div>
     {/if}
@@ -2957,16 +2957,16 @@
             {/if}
             <span class="ft__smaller ft__on-surface">{recentFiltersPaused ? `· 已显示 ${filtered.length} 人，筛选范围待核实` : `· 共 ${filtered.length} 人`}</span>
             <span style="flex:1"></span>
-            <button type="button" class="lvct-people__filter-clear" onclick={clearAllConditions}>清除全部</button>
+            <button type="button" class="lvct-people__filter-clear" onclick={clearAllConditions}>{text("peopleClearAll", "")}</button>
         </div>
     {/if}
 
     {#if selectedIds.length > 0}
-        <div class="lvct-people__batchbar" role="toolbar" aria-label="批量操作">
-            <b>{text("batchSelectedCount", "已选 {n} 人", { n: selectedIds.length })}</b>
-            <span>{selectionScopeLabel}；{text("batchHiddenCount", "筛选外 {n} 人", { n: hiddenSelectionCount })}</span>
-            <button class="b3-button b3-button--outline" onclick={openBatch} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchEdit", "批量编辑")}</button>
-            <button class="b3-button b3-button--outline" onclick={() => void openBatchOrganization()} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchJoinOrg", "加入组织")}</button>
+        <div class="lvct-people__batchbar" role="toolbar" aria-label={text("batchBarAria", "")}>
+            <b>{text("batchSelectedCount", "", { n: selectedIds.length })}</b>
+            <span>{selectionScopeLabel}；{text("batchHiddenCount", "", { n: hiddenSelectionCount })}</span>
+            <button class="b3-button b3-button--outline" onclick={openBatch} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchEdit", "")}</button>
+            <button class="b3-button b3-button--outline" onclick={() => void openBatchOrganization()} disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchJoinOrg", "")}</button>
             {#if onBatchUpdateLifecycleStages}
                 <button
                     class="b3-button b3-button--outline lvct-people__batch-stage-btn"
@@ -2974,7 +2974,7 @@
                     disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending}
                     title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}
                 >
-                    {text("peopleBatchStage", "设交往阶段")}
+                    {text("peopleBatchStage", "")}
                 </button>
             {/if}
             {#if onOpenGraphPerson}
@@ -2985,29 +2985,29 @@
                         if (target) onOpenGraphPerson?.(target.docId);
                     }}
                     disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending}
-                    title={text("peopleBatchViewInGraphTip", "在关系图谱中聚焦已选联系人")}
-                ><Network size={14} strokeWidth={1.6} /> {text("peopleBatchViewInGraph", "在图谱中查看")}</button>
+                    title={text("peopleBatchViewInGraphTip", "")}
+                ><Network size={14} strokeWidth={1.6} /> {text("peopleBatchViewInGraph", "")}</button>
             {/if}
-            <button class="b3-button b3-button--outline" onclick={exportSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchExportVcard", "导出 vCard")}</button>
+            <button class="b3-button b3-button--outline" onclick={exportSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchExportVcard", "")}</button>
             <button
                 class="b3-button b3-button--outline lvct-people__batch-csv-btn"
                 onclick={exportSelectedCsv}
                 disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending}
-                title={text("peopleBatchCsvTitle", "将已选联系人导出为自带 BOM 的标准 CSV 表格文件（Excel/WPS 打开不乱码）")}
+                title={text("peopleBatchCsvTitle", "")}
             >
-                <FileSpreadsheet size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleBatchCsv", "导出 CSV")}
+                <FileSpreadsheet size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleBatchCsv", "")}
             </button>
             <button
                 class="b3-button b3-button--outline lvct-people__batch-md-btn"
                 onclick={copySelectedMarkdownTable}
                 disabled={batchBusy || batchOrgBusy || exportingSelected || selectionScopePending}
-                title={text("peopleBatchMdTitle", "将已选联系人复制为排版清晰的 Markdown 宽表")}
+                title={text("peopleBatchMdTitle", "")}
             >
                 {#if copiedMdTable}
                     <Check size={14} strokeWidth={1.6} class="lvct-icon-inline ft__primary" />
-                    <span class="ft__primary">{text("copied", "已复制 ✓")}</span>
+                    <span class="ft__primary">{text("copied", "")}</span>
                 {:else}
-                    <Copy size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleBatchMdTable", "复制表格")}
+                    <Copy size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleBatchMdTable", "")}
                 {/if}
             </button>
             {#if onCreateBatchFlashcardsDoc}
@@ -3015,9 +3015,9 @@
                     class="b3-button b3-button--outline lvct-people__batch-flashcards-btn"
                     onclick={handleBatchFlashcards}
                     disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending}
-                    title={text("peopleBatchFlashcardsTitle", "将选中联系人一键批量汇编为思源复习闪卡（Riff Cards）")}
+                    title={text("peopleBatchFlashcardsTitle", "")}
                 >
-                    <Layers size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {batchFlashcardsBusy ? text("peopleBatchFlashcardsBusy", "闪卡生成中…") : text("peopleBatchFlashcards", "制作复习闪卡")}
+                    <Layers size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {batchFlashcardsBusy ? text("peopleBatchFlashcardsBusy", "") : text("peopleBatchFlashcards", "")}
                 </button>
             {/if}
             {#if batchFlashcardsDocInfo}
@@ -3029,13 +3029,13 @@
                         onOpenPersonDoc?.(batchFlashcardsDocInfo!.docId);
                     }}
                 >
-                    {text("openFlashcardsDocBtn", "打开闪卡文档 ↗")}
+                    {text("openFlashcardsDocBtn", "")}
                 </button>
             {/if}
-            <button class="b3-button b3-button--cancel lvct-people__remove" onclick={removeSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchRemoveFromContacts", "从人脉移除")}</button>
-            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || visible.length === 0} onclick={selectVisibleScope}>全选本页 ({visible.length})</button>
-            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || !allFilteredScopeReady || filtered.length === 0} onclick={selectAllFiltered}>全选筛选 ({filtered.length})</button>
-            <button class="b3-button b3-button--text" onclick={() => (selectedIds = [])} disabled={batchBusy || batchOrgBusy || exportingSelected} title={batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchCancelSelection", "取消选择")}</button>
+            <button class="b3-button b3-button--cancel lvct-people__remove" onclick={removeSelected} disabled={batchBusy || batchOrgBusy || exportingSelected || batchFlashcardsBusy || selectionScopePending} title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchRemoveFromContacts", "")}</button>
+            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || visible.length === 0} onclick={selectVisibleScope}>{text("batchSelectVisible", "", { n: visible.length })}</button>
+            <button class="b3-button b3-button--text" disabled={batchBusy || batchOrgBusy || exportingSelected || !allFilteredScopeReady || filtered.length === 0} onclick={selectAllFiltered}>{text("batchSelectFiltered", "", { n: filtered.length })}</button>
+            <button class="b3-button b3-button--text" onclick={() => (selectedIds = [])} disabled={batchBusy || batchOrgBusy || exportingSelected} title={batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}>{text("batchCancelSelection", "")}</button>
             {#if selectionScopePending}<span role="status">{pendingScopeMessage}</span>{/if}
         </div>
     {/if}
@@ -3078,15 +3078,15 @@
         {@const isSameHometownFocus = focusLabel.startsWith("同乡人脉 · ")}
         {@const isCityFocus = isSameCityFocus || focusLabel.startsWith("城市 · ") || focusLabel.includes("城市")}
         <div class="lvct-people__focusbar">
-            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isSameCityFocus ? text("focusSameCity", "同城筛选") : isSameHometownFocus ? text("focusSameHometown", "同乡筛选") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}：{focusLabel}（{filtered.length} 人）</span>
-            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isSameCityFocus ? text("focusClearSameCity", "清除同城筛选") : isSameHometownFocus ? text("focusClearSameHometown", "清除同乡筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
+            <span>{isOrgFocus ? text("focusFromOrg", "") : isOccasionFocus ? text("focusFromOccasion", "") : isSameCityFocus ? text("focusSameCity", "") : isSameHometownFocus ? text("focusSameHometown", "") : isCityFocus ? text("focusFromCity", "") : text("focusFromDashboard", "")}：{focusLabel}（{filtered.length} 人）</span>
+            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "") : isOccasionFocus ? text("focusClearOccasion", "") : isSameCityFocus ? text("focusClearSameCity", "") : isSameHometownFocus ? text("focusClearSameHometown", "") : isCityFocus ? text("focusClearCity", "") : text("focusClearDashboard", "")}</button>
         </div>
     {/if}
 
     {#if errorText}
         <div class="lvct-form__error" role="alert">
             <p>联系人加载失败：{errorText}</p>
-            <button type="button" class="b3-button b3-button--outline" disabled={loading} onclick={() => void refresh()}>{text("peopleReload", "重新加载")}</button>
+            <button type="button" class="b3-button b3-button--outline" disabled={loading} onclick={() => void refresh()}>{text("peopleReload", "")}</button>
         </div>
     {:else if loading && (people.length === 0 || filtered.length === 0)}
         <div class="lvct-people__skeleton" aria-busy="true" aria-label="联系人加载中">
@@ -3122,30 +3122,30 @@
                     <ContactRound size={24} strokeWidth={1.8}/>
                 {/if}
             </div>
-            <b>{people.length === 0 && rosterTotal === 0 && rosterComplete ? "还没有联系人" : rosterHasMore ? "联系人读取未完成" : queryProjectionIncomplete ? "搜索资料尚未核实" : !rosterComplete ? "正在核实联系人" : "当前筛选下没有联系人"}</b>
-            <p>{people.length === 0 && rosterTotal === 0 && rosterComplete ? "从新建第一个联系人开始，也可以收编笔记或导入 vCard。" : rosterHasMore ? `已读取 ${people.length} / ${rosterTotal} 人，已读范围没有命中，读取完成后再判断。` : queryProjectionIncomplete ? "别名、组织或称谓资料读取未完成，请重新读取核实；当前没有已知命中，不表示没有匹配的联系人。" : !rosterComplete ? "请等待本轮名册核实完成，当前结果尚不能作为完整筛选范围。" : "换个关键词、分组或标签试试。"}</p>
+            <b>{people.length === 0 && rosterTotal === 0 && rosterComplete ? text("peopleEmptyNoContactsTitle", "") : rosterHasMore ? text("peopleEmptyRosterMoreTitle", "") : queryProjectionIncomplete ? text("peopleEmptyProjectionIncompleteTitle", "") : !rosterComplete ? text("peopleEmptyRosterIncompleteTitle", "") : text("peopleEmptyFilteredTitle", "")}</b>
+            <p>{people.length === 0 && rosterTotal === 0 && rosterComplete ? text("peopleEmptyNoContactsDesc", "") : rosterHasMore ? text("peopleEmptyRosterMoreDesc", "", { loaded: people.length, total: rosterTotal }) : queryProjectionIncomplete ? text("peopleEmptyProjectionIncompleteDesc", "") : !rosterComplete ? text("peopleEmptyRosterIncompleteDesc", "") : text("peopleEmptyFilteredDesc", "")}</p>
             {#if people.length === 0 && rosterTotal === 0}
                 <div class="lvct-empty__actions">
-                    <button class="b3-button b3-button--text" onclick={() => (adding = true)}>＋ 新建联系人</button>
-                    <button class="b3-button b3-button--outline" onclick={() => (importing = true)}>收编文档</button>
-                    <button class="b3-button b3-button--outline" onclick={() => (vcarding = true)}>导入 vCard</button>
+                    <button class="b3-button b3-button--text" onclick={() => (adding = true)}>＋ {text("peopleCreate", "")}</button>
+                    <button class="b3-button b3-button--outline" onclick={() => (importing = true)}>{text("peopleEmptyCollectDocs", "")}</button>
+                    <button class="b3-button b3-button--outline" onclick={() => (vcarding = true)}>{text("peopleEmptyImportVcard", "")}</button>
                 </div>
             {:else if rosterHasMore}
                 <div class="lvct-empty__actions">
                     {#if rosterLoadingMore}
-                        <button class="b3-button b3-button--outline" onclick={stopRosterLoading}>停止继续读取</button>
+                        <button class="b3-button b3-button--outline" onclick={stopRosterLoading}>{text("peopleEmptyStopLoading", "")}</button>
                     {:else}
-                        <button class="b3-button b3-button--outline" onclick={resumeRosterLoading}>继续读取</button>
+                        <button class="b3-button b3-button--outline" onclick={resumeRosterLoading}>{text("peopleEmptyResumeLoading", "")}</button>
                     {/if}
                 </div>
             {:else}
                 <div class="lvct-empty__actions">
                     {#if searchText.trim()}
                         <button class="b3-button b3-button--primary" onclick={() => openAddWithName(searchText.trim())}>
-                            <UserPlus size={15} strokeWidth={1.6} /> 快捷录入建档 “{searchText.trim()}”
+                            <UserPlus size={15} strokeWidth={1.6} /> {text("peopleEmptyQuickCreate", "", { name: searchText.trim() })}
                         </button>
                     {/if}
-                    <button class="b3-button b3-button--outline" onclick={clearAllConditions}>清除所有筛选</button>
+                    <button class="b3-button b3-button--outline" onclick={clearAllConditions}>{text("peopleEmptyClearFilters", "")}</button>
                 </div>
             {/if}
         </div>
@@ -3213,13 +3213,13 @@
                             <input
                                 type="checkbox"
                                 bind:this={visibleSelectionToggle}
-                                aria-label={allVisibleSelected ? text("deselectVisibleContacts", "取消选择当前列表联系人") : text("selectVisibleContacts", "选择当前列表联系人")}
+                                aria-label={allVisibleSelected ? text("deselectVisibleContacts", "") : text("selectVisibleContacts", "")}
                                 aria-checked={someVisibleSelected ? "mixed" : allVisibleSelected ? "true" : "false"}
                                 checked={allVisibleSelected}
                                 onchange={(event) => toggleAllVisible((event.currentTarget as HTMLInputElement).checked)}
                             />
                         </th>
-                        <th>{text("peopleName", "姓名")}</th>
+                        <th>{text("peopleName", "")}</th>
                         {#each tableColumns as column (column)}<th>{columnLabel(column)}</th>{/each}
                     </tr>
                 </thead>
@@ -3318,12 +3318,12 @@
                         onOpenDetail(person, "records");
                     } else {
                         lvNotify.capsule({
-                            source: text("tabTitle", "小驴人脉"),
-                            message: text("contactCreatedToast", "已新建联系人「{name}」", { name: person.name }),
+                            source: text("tabTitle", ""),
+                            message: text("contactCreatedToast", "", { name: person.name }),
                             level: "success",
                             duration: 4500,
                             action: {
-                                label: text("viewDetailAction", "查看详情"),
+                                label: text("viewDetailAction", ""),
                                 onClick: () => onOpenDetail(person, "records"),
                             },
                         });
@@ -3385,7 +3385,7 @@
                     <div class="lvct-form__error" role="alert">{removeDialogError}</div>
                 {/if}
                 <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px;">
-                    <button class="b3-button b3-button--cancel" onclick={closeRemoveDialog} disabled={batchBusy}>{text("cancel", "取消")}</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeRemoveDialog} disabled={batchBusy}>{text("cancel", "")}</button>
                     <button class="b3-button b3-button--error" onclick={() => void executeRemoveSelected()} disabled={batchBusy}>
                         {batchBusy ? "移除中…" : removeArchiveDocument ? "移动文档并移除" : "仅从名册移除"}
                     </button>
@@ -3422,7 +3422,7 @@
                 {#if batchHiddenCount > 0}<label><input type="checkbox" bind:checked={includeHidden} disabled={batchBusy} />确认包含筛选外 {batchHiddenCount} 人</label>{/if}
                 <details><summary>核对目标文档</summary>{#each batchTargets as person (person.itemId)}<p>{person.name} · {person.docId} · {person.itemId}</p>{/each}</details>
                 <p class="ft__smaller ft__on-surface">分组会覆盖所选联系人当前值；标签会追加到现有标签并自动去重。</p>
-                <GroupField {i18n} value={batchGroup} onValueChange={(value) => (batchGroup = value)} onValidityChange={(valid) => (batchGroupValid = valid)} label={text("batchGroupLabel", "统一分组")} ungroupedLabel={text("formUngrouped", "未分组")} availableGroups={groups} allowKeep allowClear allowUngrouped={false} disabled={batchBusy} />
+                <GroupField {i18n} value={batchGroup} onValueChange={(value) => (batchGroup = value)} onValidityChange={(valid) => (batchGroupValid = valid)} label={text("batchGroupLabel", "")} ungroupedLabel={text("formUngrouped", "")} availableGroups={groups} allowKeep allowClear allowUngrouped={false} disabled={batchBusy} />
                 <label class="lvct-form__item">
                     <span>追加标签（空格/逗号分隔）</span>
                     <input class="b3-text-field fn__block" type="text" bind:value={batchTagsText} placeholder="重点 客户" disabled={batchBusy} />
@@ -3437,9 +3437,9 @@
                     <div class="ft__smaller ft__on-surface">已有 {Object.keys(batchFailedFieldsByItem).length} 人存在失败字段，可只重试这些字段。</div>
                 {/if}
                 <div class="lvct-form__actions">
-                    <button class="b3-button b3-button--cancel" onclick={closeBatch} disabled={batchBusy}>{text("cancel", "取消")}</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeBatch} disabled={batchBusy}>{text("cancel", "")}</button>
                     {#if Object.keys(batchFailedFieldsByItem).length > 0}
-                        <button class="b3-button b3-button--outline" onclick={() => runBatchUpdate(true)} disabled={batchBusy || !batchGroupValid || batchScopePending} title={batchScopePending ? pendingScopeMessage : !batchGroupValid ? "请选择有效的分组后再重试" : undefined}>{batchBusy ? "重试中…" : text("formRetryFailed", "核实并重试未完成字段")}</button>
+                        <button class="b3-button b3-button--outline" onclick={() => runBatchUpdate(true)} disabled={batchBusy || !batchGroupValid || batchScopePending} title={batchScopePending ? pendingScopeMessage : !batchGroupValid ? "请选择有效的分组后再重试" : undefined}>{batchBusy ? "重试中…" : text("formRetryFailed", "")}</button>
                     {/if}
                     <button class="b3-button b3-button--text" onclick={() => runBatchUpdate()} disabled={batchBusy || !batchGroupValid || batchScopePending || batchHiddenCount > 0 && !includeHidden} title={batchScopePending ? pendingScopeMessage : batchBusy ? "批量修改保存中" : !batchGroupValid ? "请选择有效的分组后再应用" : batchHiddenCount > 0 && !includeHidden ? "请先确认包含筛选外联系人" : undefined}>{batchBusy ? "保存中…" : "应用到所选联系人"}</button>
                 </div>
@@ -3482,9 +3482,9 @@
                     </details>
                 {/if}
                 <div class="lvct-form__actions">
-                    <button class="b3-button b3-button--cancel" onclick={closeBatchOrganization} disabled={batchOrgBusy}>{text("cancel", "取消")}</button>
+                    <button class="b3-button b3-button--cancel" onclick={closeBatchOrganization} disabled={batchOrgBusy}>{text("cancel", "")}</button>
                     {#if onCreateOrganization}
-                        <button class="b3-button b3-button--outline" onclick={() => void createBatchOrganization()} disabled={batchOrgBusy || batchOrgLoading || Boolean(batchOrgIntent)} title={batchOrgIntent ? "本批次已固定原组织，改目标请取消后重新建立批次" : undefined}>{text("orgCreate", "新建组织")}</button>
+                        <button class="b3-button b3-button--outline" onclick={() => void createBatchOrganization()} disabled={batchOrgBusy || batchOrgLoading || Boolean(batchOrgIntent)} title={batchOrgIntent ? "本批次已固定原组织，改目标请取消后重新建立批次" : undefined}>{text("orgCreate", "")}</button>
                     {/if}
                     {#if onLoadOrgCandidates}
                         <button class="b3-button b3-button--outline" onclick={() => void reloadBatchOrganizations()} disabled={batchOrgBusy || batchOrgLoading}>重新读取组织</button>
@@ -3575,7 +3575,7 @@
     {/if}
 
     {#if occasioning}
-        <LvctDialog title={text("occDialogTitle", "记录群体活动与场合")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasioning = false)}>
+        <LvctDialog title={text("occDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasioning = false)}>
             <LazyContactsLowFreq
                 name="occasion"
                 loadingTitle="正在加载活动记录…"
@@ -3626,7 +3626,7 @@
     {/if}
 
     {#if regionExploring}
-        <LvctDialog title={text("regionExplorerTitle", "城市人脉与行程助手")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExploring = false)}>
+        <LvctDialog title={text("regionExplorerTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (regionExploring = false)}>
             <LazyContactsLowFreq
                 name="region-explorer"
                 loadingTitle="正在加载城市人脉…"
@@ -3662,7 +3662,7 @@
     {/if}
 
     {#if batchStageModalOpen}
-        <LvctDialog title={text("batchStageTitle", "批量设置交往生命周期阶段")} beforeClose={() => Promise.resolve(true)} onClose={() => (batchStageModalOpen = false)}>
+        <LvctDialog title={text("batchStageTitle", "")} beforeClose={() => Promise.resolve(true)} onClose={() => (batchStageModalOpen = false)}>
             <BatchLifecycleStageModal
                 selectedPeopleCount={selectedIds.length}
                 onConfirm={async (stage, note) => {
@@ -3685,7 +3685,7 @@
     {/if}
 
     {#if tidyDrawerOpen}
-        <LvctDialog title={text("tidyDrawerTitle", "人脉待安顿整理与智能归纳")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (tidyDrawerOpen = false)}>
+        <LvctDialog title={text("tidyDrawerTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (tidyDrawerOpen = false)}>
             <TidyDrawer
                 {people}
                 availableGroups={groups}
@@ -3725,7 +3725,7 @@
     {/if}
 
     {#if trashDrawerOpen}
-        <LvctDialog title={text("peopleTrashDialogTitle", "🗑️ 联系人回收站（30天安全缓冲）")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (trashDrawerOpen = false)}>
+        <LvctDialog title={text("peopleTrashDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (trashDrawerOpen = false)}>
             <TrashDrawer
                 {onListTrash}
                 onRestoreContact={onRestoreContactFromTrash}
@@ -3742,7 +3742,7 @@
     {/if}
 
     {#if occasionsHubOpen}
-        <LvctDialog title={text("occasionsHubDialogTitle", "活动记录")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
+        <LvctDialog title={text("occasionsHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
             <OccasionsHubDialog
                 {people}
                 {onListOccasions}
@@ -3761,7 +3761,7 @@
                     if (filter.memberDocIds) {
                         const docSet = new Set(filter.memberDocIds);
                         focusIds = people.filter((p) => docSet.has(p.docId)).map((p) => p.itemId);
-                        focusLabel = filter.label ?? text("occasionAttendeesFallback", "群体活动参会人");
+                        focusLabel = filter.label ?? text("occasionAttendeesFallback", "");
                         visibleCount = PAGE_SIZE;
                     }
                 }}

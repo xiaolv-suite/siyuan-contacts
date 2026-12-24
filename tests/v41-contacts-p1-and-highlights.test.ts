@@ -287,7 +287,7 @@ test("P1-3 · PersonDetail 删除分支统一走 removeContactToTrash 30 天回�
     const detailSrc = readSrc("components/people/PersonDetail.svelte");
     assert.equal(detailSrc.includes("deleteBlock("), false, "PersonDetail 不得绕过回收站直调 deleteBlock");
     assert.match(detailSrc, /onRemoveContactToTrash/);
-    assert.match(detailSrc, /30\s*天.*恢复/);
+    assert.match(detailSrc, /detailRemoveConfirmHint/);
 });
 
 test("P1-4 · init.ts 加密笔记本 openNotebook 后改用 retryWhileDocMetadataNotReady 轮询替代固定 sleep(1200)", async () => {

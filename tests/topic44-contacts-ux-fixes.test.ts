@@ -174,8 +174,8 @@ test("5. PeopleView 更多筛选打通标签胶囊联动（>=2 个才出全部/�
     assert.match(panel, /同时满足全部/);
     assert.match(panel, /满足任一/);
     assert.match(panel, /还没有给联系人打标签，可在人物详情页随时添加/);
-    assert.match(panel, /按关系状态/);
-    assert.match(panel, /按地区/);
+    assert.match(panel, /text\("peopleFilterRelationStatusLabel"/);
+    assert.match(panel, /text\("peopleFilterRegionLabel"/);
     assert.match(panel, /<details class="lvct-people__moremenu-fold"/);
     assert.match(panel, /更多精确条件/);
     assert.match(panel, /重置筛选/);

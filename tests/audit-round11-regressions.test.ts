@@ -128,7 +128,7 @@ test("R11 P2: commonSave 还原为保存/Save 并专设 lifecycleConfirm，Perso
     const prefsSrc = readFileSync(path.join(SRC, "components", "people", "PersonSocialPreferences.svelte"), "utf8");
     const quickSrc = readFileSync(path.join(SRC, "components", "people", "QuickRecordDialog.svelte"), "utf8");
     assert.match(prefsSrc, /text\("commonSave",\s*"保存记录"\)/);
-    assert.match(quickSrc, /text\("commonSave",\s*"保存互动"\)/);
+    assert.match(quickSrc, /text\("commonSave",\s*""\)/);
 });
 
 test("R11 P2: RegionExplorerDialog 补齐 try/catch 与错误反馈，ImportDialog Ctrl+Enter 补齐顶层面板/确认框与 !queue 守卫", () => {

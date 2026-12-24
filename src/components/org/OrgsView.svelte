@@ -246,26 +246,26 @@
 <div class="lvct-orgs-view">
     <!-- 顶部组织概览与人脉指标条 -->
     {#if orgs.length > 0 && !errorText}
-        <div class="lvct-orgs-overview-bar fn__flex" role="region" aria-label="组织数据全貌">
+        <div class="lvct-orgs-overview-bar fn__flex" role="region" aria-label={text("orgsOverviewAria", "")}>
             <div class="lvct-orgs-overview-item">
                 <span class="lvct-orgs-overview-num">{orgs.filter(o => !o.archived).length}</span>
-                <span class="lvct-orgs-overview-label">活跃组织</span>
+                <span class="lvct-orgs-overview-label">{text("orgsOverviewActive", "")}</span>
             </div>
             <div class="lvct-orgs-overview-divider"></div>
             <div class="lvct-orgs-overview-item">
                 <span class="lvct-orgs-overview-num">{totalActiveMembers}</span>
-                <span class="lvct-orgs-overview-label">在职/在学人脉</span>
+                <span class="lvct-orgs-overview-label">{text("orgsOverviewActiveMembers", "")}</span>
             </div>
             <div class="lvct-orgs-overview-divider"></div>
             <div class="lvct-orgs-overview-item">
                 <span class="lvct-orgs-overview-num">{totalFormerMembers}</span>
-                <span class="lvct-orgs-overview-label">历史经历记录</span>
+                <span class="lvct-orgs-overview-label">{text("orgsOverviewFormerMembers", "")}</span>
             </div>
             {#if orgs.some(o => o.archived)}
                 <div class="lvct-orgs-overview-divider"></div>
                 <div class="lvct-orgs-overview-item">
                     <span class="lvct-orgs-overview-num">{orgs.filter(o => o.archived).length}</span>
-                    <span class="lvct-orgs-overview-label">已归档组织</span>
+                    <span class="lvct-orgs-overview-label">{text("orgsOverviewArchived", "")}</span>
                 </div>
             {/if}
         </div>
@@ -273,16 +273,16 @@
     <div class="lvct-people__toolbar lvct-people__control-surface fn__flex">
         <span class="ft__smaller ft__on-surface">
             {#if loading || errorText}
-                <span role="status">{text("orgsCountUnknown", "组织数量待核实")}</span>
+                <span role="status">{text("orgsCountUnknown", "")}</span>
             {:else if organizationLoadingMore}
-                <span role="status">已读取 {orgs.length} 个组织，正在继续读取…</span>
+                <span role="status">{text("orgsLoadingMoreStatus", "", { n: orgs.length })}</span>
             {:else if organizationLoadError}
-                <span role="alert">后续组织读取失败：{organizationLoadError}</span>
+                <span role="alert">{text("orgsLoadMoreFailed", "", { error: organizationLoadError })}</span>
             {:else if organizationHasMore}
-                <span role="status">已读取 {orgs.length} 个组织，仍有后续组织待读取。</span>
+                <span role="status">{text("orgsHasMoreStatus", "", { n: orgs.length })}</span>
             {:else}
-                {text("orgsViewSummary", "共 {total} 个组织，{archived} 个已归档。成员的加入与离开在组织管理中维护。", { total: orgs.length, archived: orgs.filter((org) => org.archived).length })}
-                {#if organizationFilterActive} · {text("orgsFilteredSummary", "当前显示 {shown} 个", { shown: filteredOrgs.length })}{/if}
+                {text("orgsViewSummary", "", { total: orgs.length, archived: orgs.filter((org) => org.archived).length })}
+                {#if organizationFilterActive} · {text("orgsFilteredSummary", "", { shown: filteredOrgs.length })}{/if}
             {/if}
         </span>
         <span class="fn__flex-1"></span>
@@ -290,31 +290,31 @@
             class="b3-text-field lvct-orgs-view__filter"
             style="border-radius: var(--lv-r-pill, 9999px);"
             type="search"
-            aria-label={text("orgsSearchLabel", "搜索组织")}
-            placeholder={text("orgsSearchPlaceholder", "按组织名称搜索")}
+            aria-label={text("orgsSearchLabel", "")}
+            placeholder={text("orgsSearchPlaceholder", "")}
             bind:value={organizationQuery}
             disabled={loading || !!errorText}
             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}
         />
-        <select class="b3-select lvct-orgs-view__filter" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={text("orgsStatusLabel", "组织状态")} bind:value={organizationStatus} disabled={loading || !!errorText}
+        <select class="b3-select lvct-orgs-view__filter" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={text("orgsStatusLabel", "")} bind:value={organizationStatus} disabled={loading || !!errorText}
             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}>
-            <option value="all">{text("orgsStatusAll", "全部状态")}</option>
-            <option value="active">{text("orgsStatusActive", "仅活跃")}</option>
-            <option value="archived">{text("orgsStatusArchived", "仅已归档")}</option>
+            <option value="all">{text("orgsStatusAll", "")}</option>
+            <option value="active">{text("orgsStatusActive", "")}</option>
+            <option value="archived">{text("orgsStatusArchived", "")}</option>
         </select>
         {#if organizationFilterActive}
             <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => { organizationQuery = ""; organizationStatus = "all"; }}>
-                {text("orgsClearFilters", "清除筛选")}
+                {text("orgsClearFilters", "")}
             </button>
         {/if}
         <!-- B13.8：手动对账入口（外部编辑无通知时，打开时对账 + 手动刷新兜底） -->
         <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void refresh()} disabled={loading}
             title={loading ? "组织列表正在读取，请稍候" : undefined}>
-            {text("graphReload", "重新加载")}</button>
+            {text("graphReload", "")}</button>
         <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => onOpenOrgManager()}>
-            {text("orgsManage", "组织管理")}
+            {text("orgsManage", "")}
         </button>
-        {#if onCreateOrganization && !(filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError)}<button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" onclick={onCreateOrganization}><Plus size={15} />{text("orgsCreateFirst", "新建组织")}</button>{/if}
+        {#if onCreateOrganization && !(filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError)}<button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" onclick={onCreateOrganization}><Plus size={15} />{text("orgsCreateFirst", "")}</button>{/if}
         {#if organizationLoadError}
             <button type="button" class="b3-button b3-button--text" onclick={retryRemainingOrganizations} disabled={organizationLoadingMore}
                 title={organizationLoadingMore ? "组织列表正在继续读取，请稍候" : undefined}>
@@ -324,12 +324,12 @@
     </div>
 
     {#if errorText}
-        <ViewState error title={text("orgsLoadFailTitle", "组织列表加载失败")} description={errorText}>
-            <button type="button" class="b3-button b3-button--outline" onclick={() => void refresh()}>{text("graphReload", "重新加载")}</button>
+        <ViewState error title={text("orgsLoadFailTitle", "")} description={errorText}>
+            <button type="button" class="b3-button b3-button--outline" onclick={() => void refresh()}>{text("graphReload", "")}</button>
         </ViewState>
     {/if}
     {#if loading && orgs.length === 0 && !errorText}
-        <ViewState loading title={text("orgsLoading", "正在加载组织…")} />
+        <ViewState loading title={text("orgsLoading", "")} />
     {:else if filteredOrgs.length === 0 && !errorText && !loading && organizationLoadError}
         <ViewState error title="组织列表读取未完成" description={`已读取 ${orgs.length} 个组织，后续读取失败：${organizationLoadError}`}>
             <button type="button" class="b3-button b3-button--outline" disabled={organizationLoadingMore}
@@ -338,22 +338,22 @@
             </button>
         </ViewState>
     {:else if filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError && organizationFilterActive}
-        <ViewState title={text("orgsNoMatchTitle", "没有匹配的组织")}
-            description={text("orgsNoMatchDesc", "试试其他名称或清除筛选条件。")}>
+        <ViewState title={text("orgsNoMatchTitle", "")}
+            description={text("orgsNoMatchDesc", "")}>
             <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
                 {#if onCreateOrganization}
                     <button type="button" class="b3-button b3-button--primary" onclick={onCreateOrganization}>
                         <Plus size={14} class="lvct-icon-inline" /> {organizationQuery.trim() ? `新建组织（${organizationQuery.trim()}）` : "新建组织"}
                     </button>
                 {/if}
-                <button type="button" class="b3-button b3-button--outline" onclick={() => { organizationQuery = ""; organizationStatus = "all"; }}>{text("orgsClearFilters", "清除筛选")}</button>
+                <button type="button" class="b3-button b3-button--outline" onclick={() => { organizationQuery = ""; organizationStatus = "all"; }}>{text("orgsClearFilters", "")}</button>
             </div>
         </ViewState>
     {:else if filteredOrgs.length === 0 && !errorText && !loading && !organizationLoadError}
-        <ViewState title={text("orgsEmptyTitle", "还没有组织")}
-            description={text("orgsEmptyDesc", "在组织管理中新建组织（公司/学校等），再为联系人登记归属。")}>
-            <button type="button" class="b3-button b3-button--outline" onclick={() => onOpenOrgManager()}>{text("orgsManage", "打开组织管理")}</button>
-            {#if onCreateOrganization}<button type="button" class="b3-button b3-button--primary" onclick={onCreateOrganization}>{text("orgsCreateFirst", "新建组织")}</button>{/if}
+        <ViewState title={text("orgsEmptyTitle", "")}
+            description={text("orgsEmptyDesc", "")}>
+            <button type="button" class="b3-button b3-button--outline" onclick={() => onOpenOrgManager()}>{text("orgsManage", "")}</button>
+            {#if onCreateOrganization}<button type="button" class="b3-button b3-button--primary" onclick={onCreateOrganization}>{text("orgsCreateFirst", "")}</button>{/if}
         </ViewState>
     {:else if filteredOrgs.length > 0}
         <div class="lvct-orgs-view__grid">
@@ -380,41 +380,41 @@
                         {/if}
                         <b class="lvct-orgs-view__card-name" title={org.docId}>{org.name}{#if duplicateNames.has(org.name)}<small class="ft__smaller ft__on-surface-light font-weight-normal font-size-11" style="margin-left: 4px;">…{org.docId.slice(-6)}</small>{/if}</b>
                         {#if org.profile?.shortName}<span class="lvct-chip lvct-chip--group">{org.profile.shortName}</span>{/if}
-                        {#if org.archived}<span class="lvct-chip lvct-chip--group">{text("orgArchivedTag", "已归档")}</span>{/if}
+                        {#if org.archived}<span class="lvct-chip lvct-chip--group">{text("orgArchivedTag", "")}</span>{/if}
                     </div>
                     {#if org.profile?.description}<p class="lvct-orgs-view__card-description">{org.profile.description}</p>{/if}
                     <div class="ft__smaller ft__on-surface">
-                        {text("orgsCardMembers", "{n} 名在职/在读成员", { n: activeCountOf(org) })}
+                        {text("orgsCardMembers", "", { n: activeCountOf(org) })}
                         {#if formerCountOf(org) > 0}<span class="lvct-orgs-view__card-history"> · {formerCountOf(org)} 条历史</span>{/if}
                     </div>
                     <div class="lvct-orgs-view__card-actions">
                         <button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}
                             onclick={() => onOpenOrgManager(org.docId)}>
-                            {text("orgsManageOrg", "管理")}</button>
+                            {text("orgsManageOrg", "")}</button>
                         {#if onEditOrganization}<button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}
                             onclick={() => onEditOrganization?.(org.docId)}>
-                            {text("orgsEditProfile", "编辑资料")}</button>{/if}
+                            {text("orgsEditProfile", "")}</button>{/if}
                         {#if onOpenPeople}<button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title="在名册中筛选属于该组织的成员"
                             onclick={() => {
                                 const memberDocIds = org.memberships.map((m) => m.personDocId);
                                 const label = duplicateNames.has(org.name)
-                                    ? text("orgFilterDisambigLabel", "组织 · {name}（…{id}）", { name: org.name, id: org.docId.slice(-6) })
-                                    : text("orgFilterLabel", "组织 · {name}", { name: org.name });
+                                    ? text("orgFilterDisambigLabel", "", { name: org.name, id: org.docId.slice(-6) })
+                                    : text("orgFilterLabel", "", { name: org.name });
                                 onOpenPeople?.({ workQuery: org.name, memberDocIds, label });
                             }}>
-                            <Users size={13} /> {text("orgsViewMembers", "成员")}</button>{/if}
+                            <Users size={13} /> {text("orgsViewMembers", "")}</button>{/if}
                         {#if onOpenGraphOrg}<button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title="在关系图谱中聚焦该组织的人脉网络"
                             onclick={() => onOpenGraphOrg?.(org.docId)}>
-                            <Network size={13} /> {text("orgsViewGraph", "图谱")}</button>{/if}
+                            <Network size={13} /> {text("orgsViewGraph", "")}</button>{/if}
                         {#if activeOrg?.openDoc}<button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title="在思源笔记中打开该组织的实体文档，撰写会议记录与组织随笔（右键呼出原生菜单）"
                             onclick={() => activeOrg.openDoc?.(org.docId)}
                             oncontextmenu={(e) => { e.preventDefault(); void activeOrg.openDocMenu?.(org.docId, e); }}>
-                            <ExternalLink size={13} /> {text("detailOpenDoc", "文档")}</button>{/if}
+                            <ExternalLink size={13} /> {text("detailOpenDoc", "")}</button>{/if}
                     </div>
                 </div>
             {/each}

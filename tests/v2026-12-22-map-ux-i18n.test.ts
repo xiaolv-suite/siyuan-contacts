@@ -95,13 +95,13 @@ test("CT-B2b PeopleView 移动子导航与筛选按钮走 i18n：英文页地图
     const subnavEnd = peopleSrc.indexOf("</div>", subnavStart);
     assert.ok(subnavStart > 0 && subnavEnd > subnavStart);
     const subnav = peopleSrc.slice(subnavStart, subnavEnd);
-    assert.match(subnav, /aria-label=\{text\("peopleMobileSubnavAria", "人脉子视图"\)\}/);
-    assert.match(subnav, /text\("peopleCards", "卡片"\)/);
-    assert.match(subnav, /text\("peopleTable", "表格"\)/);
-    assert.match(subnav, /text\("peopleMap", "地图"\)/);
-    assert.match(subnav, /text\("peopleMobileOrgs", "组织"\)/);
+    assert.match(subnav, /aria-label=\{text\("peopleMobileSubnavAria", ""\)\}/);
+    assert.match(subnav, /text\("peopleCards", ""\)/);
+    assert.match(subnav, /text\("peopleTable", ""\)/);
+    assert.match(subnav, /text\("peopleMap", ""\)/);
+    assert.match(subnav, /text\("peopleMobileOrgs", ""\)/);
     assert.doesNotMatch(subnav, />\s*(?:卡片|表格|地图|组织)\s*</, "移动子导航不应再硬编码中文");
-    assert.match(peopleSrc, /<span aria-hidden="true">\{text\("peopleFilterShort", "筛选"\)\}/);
+    assert.match(peopleSrc, /<span aria-hidden="true">\{text\("peopleFilterShort", ""\)\}/);
     for (const [key, zhText, enText] of [
         ["peopleMap", "地图", "Map"],
         ["peopleFilterShort", "筛选", "Filter"],

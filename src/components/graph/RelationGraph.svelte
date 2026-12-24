@@ -460,17 +460,17 @@
         selectedDayIndex = totalDays;
     }
     const snapshotStatusText = $derived.by(() => loading || nativeLoading
-        ? text("graphSnapshotLoading", "正在核实图查询…")
+        ? text("graphSnapshotLoading", "")
         : snapshot.state === "unknown" || snapshot.state === "center_missing" ? "范围尚未核实"
             : snapshot.state === "partial" ? "已显示核实部分" : "查询完成");
     const canvasCanRender = $derived(snapshot.state !== "unknown" && snapshot.state !== "center_missing");
     const orgOverlay = $derived({ nodes: snapshot.organizations });
     const searchNeedle = $derived(debouncedSearchText.trim().toLowerCase());
     const emptyStateDescription = $derived.by(() => {
-        if (graphMode === "native" && people.length === 0) return text("graphEmptyNativeNoPeopleDesc", "还没有可绘制的登记文档。创建或导入联系人后，可查看其与本人或组织文档之间的双链；没有引用不代表没有关联。");
-        if (graphMode === "native") return text("graphEmptyNoNativeMatchDesc", "当前文档引用范围没有匹配节点。请调整引用范围、搜索关键词或组织范围；没有引用不代表没有关联。");
-        if (people.length === 0) return text("graphEmptyNoPeopleDesc", "创建或导入联系人后，在人物详情中建立关系。");
-        return text("graphEmptyNoMatchDesc", "当前关系范围没有匹配节点。请清除搜索、分组、组织或无关系筛选。");
+        if (graphMode === "native" && people.length === 0) return text("graphEmptyNativeNoPeopleDesc", "");
+        if (graphMode === "native") return text("graphEmptyNoNativeMatchDesc", "");
+        if (people.length === 0) return text("graphEmptyNoPeopleDesc", "");
+        return text("graphEmptyNoMatchDesc", "");
     });
     /* B14 原生模式：搜索只按节点 label/ID 过滤，再统一走规模裁剪 */
     const truncated = $derived(snapshot.truncated);
@@ -2075,24 +2075,24 @@
     <div class="lvct-people__toolbar lvct-people__control-surface lvct-graph-toolbar">
         <!-- B14.5 数据源模式：关系图（related 边）/ 文档引用图（内核原生图数据） -->
         <div class="lvct-graph-toolbar__primary">
-            <div class="lvct-graph-mode" role="group" aria-label={text("graphModeLabel", "图谱数据源")}>
+            <div class="lvct-graph-mode" role="group" aria-label={text("graphModeLabel", "")}>
                 <button
                     class="b3-button b3-button--small"
                     class:b3-button--outline={graphMode === "relations"}
                     class:b3-button--text={graphMode !== "relations"}
                     aria-pressed={graphMode === "relations"}
                     onclick={() => void switchGraphMode("relations")}
-                >{text("graphModeRelations", "关系图")}</button>
+                >{text("graphModeRelations", "")}</button>
                 <button
                     class="b3-button b3-button--small"
                     class:b3-button--outline={graphMode === "native"}
                     class:b3-button--text={graphMode !== "native"}
                     aria-pressed={graphMode === "native"}
                     onclick={() => void switchGraphMode("native")}
-                >{text("graphModeNative", "文档引用")}</button>
+                >{text("graphModeNative", "")}</button>
             </div>
-            <input class="b3-text-field" type="search" placeholder={text("graphSearchPlaceholder", "搜姓名/单位/地区/组织")} title="支持搜索姓名、别名、单位、部门、职位、学校、地区、标签、电话、组织及拼音简拼（空格分隔多词）" aria-label={text("graphSearchNodes", "搜索关系图谱节点")} aria-controls="lvct-graph-results" aria-describedby="lvct-graph-status" value={searchInput} oninput={handleSearchInput} />
-            {#if searchNeedle}<span class="ft__smaller ft__on-surface">{text("graphSnapshotHits", "筛选后 {n} 个节点（含保留中心）", { n: snapshot.counts.filteredNodes })}</span>{/if}
+            <input class="b3-text-field" type="search" placeholder={text("graphSearchPlaceholder", "")} title="支持搜索姓名、别名、单位、部门、职位、学校、地区、标签、电话、组织及拼音简拼（空格分隔多词）" aria-label={text("graphSearchNodes", "")} aria-controls="lvct-graph-results" aria-describedby="lvct-graph-status" value={searchInput} oninput={handleSearchInput} />
+            {#if searchNeedle}<span class="ft__smaller ft__on-surface">{text("graphSnapshotHits", "", { n: snapshot.counts.filteredNodes })}</span>{/if}
         </div>
         <div class="lvct-graph-toolbar__actions">
             <button
@@ -2103,17 +2103,17 @@
                     timelineEnabled = !timelineEnabled;
                     if (!timelineEnabled) resetTimeline();
                 }}
-                title={text("graphTimelineToggleTitle", "按年份切片观察人脉关系网络随时间的生长演化")}
+                title={text("graphTimelineToggleTitle", "")}
             >
-                <Clock size={13.5} strokeWidth={1.6} /> {text("graphTimelineBtn", "时间演化")}
+                <Clock size={13.5} strokeWidth={1.6} /> {text("graphTimelineBtn", "")}
             </button>
-            <div role="group" aria-label={text("graphPresentation", "图谱阅读方式")}>
-                <button class="b3-button b3-button--text" aria-pressed={presentation === "text"} onclick={() => (presentation = "text")}>{text("graphTextView", "文本视图")}</button>
-                <button class="b3-button b3-button--text" aria-pressed={presentation === "canvas"} onclick={() => (presentation = "canvas")}>{text("graphCanvasView", "画布视图")}</button>
+            <div role="group" aria-label={text("graphPresentation", "")}>
+                <button class="b3-button b3-button--text" aria-pressed={presentation === "text"} onclick={() => (presentation = "text")}>{text("graphTextView", "")}</button>
+                <button class="b3-button b3-button--text" aria-pressed={presentation === "canvas"} onclick={() => (presentation = "canvas")}>{text("graphCanvasView", "")}</button>
             </div>
             <button class="b3-button b3-button--outline" onclick={exportResultMarkdown}
                 disabled={loading || nativeLoading}
-                title={loading || nativeLoading ? text("graphExportDisabled", "图谱仍在加载，核实完成后才能导出") : undefined}>{text("graphSnapshotExport", "导出 Markdown")}</button>
+                title={loading || nativeLoading ? text("graphExportDisabled", "") : undefined}>{text("graphSnapshotExport", "")}</button>
             {#if presentation === "canvas"}
                 <button class="b3-button b3-button--outline" onclick={exportResultSvg}
                     disabled={loading || nativeLoading || !graphInstance}
@@ -2124,47 +2124,47 @@
             {/if}
         </div>
         <details class="lvct-graph-advanced" bind:open={graphFiltersOpen}>
-            <summary>{text("graphFiltersSummary", "范围、分组与图例")}{#if activeFilterCount} · {activeFilterCount} 项条件{/if}</summary>
+            <summary>{text("graphFiltersSummary", "")}{#if activeFilterCount} · {activeFilterCount} 项条件{/if}</summary>
             <div class="lvct-graph-toolbar__filters">
             <div class="lvct-graph-toolbar__filter-group lvct-graph-toolbar__filter-group--scope">
                 {#if orgOverlay.nodes.length > 0 || orgNarrowId}
                 <!-- B14.8 按组织收窄：两模式共享（画布人物/登记白名单收窄到所选组织成员） -->
-                <select class="b3-select" bind:value={orgNarrowId} aria-label={text("graphOrgNarrowLabel", "按组织收窄")}>
-                    <option value="">{text("graphOrgNarrowAll", "全部组织")}</option>
-                    {#if orgNarrowId && !orgOverlay.nodes.some((org) => org.id === orgNarrowId)}<option value={orgNarrowId}>{text("graphOrgUnverified", "所选组织待核实")} · {orgNarrowId}</option>{/if}
+                <select class="b3-select" bind:value={orgNarrowId} aria-label={text("graphOrgNarrowLabel", "")}>
+                    <option value="">{text("graphOrgNarrowAll", "")}</option>
+                    {#if orgNarrowId && !orgOverlay.nodes.some((org) => org.id === orgNarrowId)}<option value={orgNarrowId}>{text("graphOrgUnverified", "")} · {orgNarrowId}</option>{/if}
                     {#each orgOverlay.nodes as org (org.id)}
                         <option value={org.id}>{org.label}</option>
                     {/each}
                 </select>
                 {/if}
                 {#if graphMode === "native"}
-                    <select class="b3-select" value={nativeScope} aria-label={text("graphNativeScopeLabel", "引用图范围")} onchange={(event) => void switchNativeScope(event.currentTarget.value)}>
-                        <option value="self">{text("graphNativeScopeSelf", "以本人为中心（一度引用）")}</option>
-                        <option value="person">{text("graphNativeScopePerson", "以联系人为中心（一度引用）")}</option>
-                        <option value="global">{text("graphNativeScopeGlobal", "全部登记文档")}</option>
-                        <option value="org">{text("graphScopeOrg", "以组织为中心（一度引用）")}</option>
+                    <select class="b3-select" value={nativeScope} aria-label={text("graphNativeScopeLabel", "")} onchange={(event) => void switchNativeScope(event.currentTarget.value)}>
+                        <option value="self">{text("graphNativeScopeSelf", "")}</option>
+                        <option value="person">{text("graphNativeScopePerson", "")}</option>
+                        <option value="global">{text("graphNativeScopeGlobal", "")}</option>
+                        <option value="org">{text("graphScopeOrg", "")}</option>
                     </select>
                     {#if nativeScope === "person"}
                         <!-- B03 可搜索选人器：中心人物（B14.8 中心保留） -->
                         <PersonPicker
                             items={nativeCenterItems}
                             value={nativeCenterDocId}
-                            placeholder={text("graphPickNone", "未选择")}
-                            emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
-                            ariaLabel={text("graphNativePickCenter", "中心人物")}
+                            placeholder={text("graphPickNone", "")}
+                            emptyText={text("graphPickerEmpty", "")}
+                            ariaLabel={text("graphNativePickCenter", "")}
                             loadAliasIndex={hostBridge?.loadAliasIndex}
                             onSelect={(id) => void pickNativeCenter(id)}
                         />
                     {/if}
-                    <span class="ft__smaller ft__on-surface">{text("graphNativeEdgeNote", "边=文档间块引用（双向一度，含回链），非 related 关系")}</span>
+                    <span class="ft__smaller ft__on-surface">{text("graphNativeEdgeNote", "")}</span>
                 {:else}
-                    <select class="b3-select" bind:value={relationScope} aria-label={text("graphRelationsScope", "关系图范围")}>
-                        <option value="global">{text("graphScopeGlobal", "全部登记文档")}</option>
-                        <option value="self">{text("graphScopeSelf", "以本人为中心")}</option>
-                        <option value="person">{text("graphScopePerson", "以人物为中心")}</option>
-                        <option value="org">{text("graphScopeOrganization", "以组织为中心")}</option>
+                    <select class="b3-select" bind:value={relationScope} aria-label={text("graphRelationsScope", "")}>
+                        <option value="global">{text("graphScopeGlobal", "")}</option>
+                        <option value="self">{text("graphScopeSelf", "")}</option>
+                        <option value="person">{text("graphScopePerson", "")}</option>
+                        <option value="org">{text("graphScopeOrganization", "")}</option>
                     </select>
-                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "范围中心人物")} loadAliasIndex={hostBridge?.loadAliasIndex} onSelect={(id) => (relationCenterDocId = id)} />{/if}
+                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "")} loadAliasIndex={hostBridge?.loadAliasIndex} onSelect={(id) => (relationCenterDocId = id)} />{/if}
                     {#if relationScope === "person" || relationScope === "self"}
                         <div class="lvct-graph-toolbar__depth-tabs" style="display: inline-flex; gap: 4px; margin-left: 6px;">
                             <button
@@ -2173,36 +2173,36 @@
                                 class:b3-chip--primary={relationDepth === "direct"}
                                 onclick={() => (relationDepth = "direct")}
                                 title="仅展示直接相关的一度联系人"
-                            >{text("graphDepthDirect", "直接关系")}</button>
+                            >{text("graphDepthDirect", "")}</button>
                             <button
                                 type="button"
                                 class="b3-chip"
                                 class:b3-chip--primary={relationDepth === "second"}
                                 onclick={() => (relationDepth = "second")}
                                 title="拓展展示二度关联人脉（朋友的朋友）"
-                            >{text("graphDepthSecond", "二度关系")}</button>
+                            >{text("graphDepthSecond", "")}</button>
                         </div>
                     {/if}
                 {/if}
             </div>
             {#if graphMode === "relations"}
                 <div class="lvct-graph-toolbar__filter-group lvct-graph-toolbar__filter-group--refine">
-                    <select class="b3-select" bind:value={groupFilter} aria-label={text("graphFilterByGroup", "按分组过滤")}>
-                        <option value="">{text("graphAllGroups", "全部分组")}</option>
+                    <select class="b3-select" bind:value={groupFilter} aria-label={text("graphFilterByGroup", "")}>
+                        <option value="">{text("graphAllGroups", "")}</option>
                         {#each groups as group (group)}
                             <option value={group}>{group}</option>
                         {/each}
                     </select>
                     {#if allTags.length > 0}
-                        <select class="b3-select" bind:value={tagFilter} aria-label={text("graphFilterByTag", "按标签过滤")}>
-                            <option value="">{text("graphAllTags", "全部标签")}</option>
+                        <select class="b3-select" bind:value={tagFilter} aria-label={text("graphFilterByTag", "")}>
+                            <option value="">{text("graphAllTags", "")}</option>
                             {#each allTags as tag (tag)}
                                 <option value={tag}>#{tag}</option>
                             {/each}
                         </select>
                     {/if}
-                    <label class="lvct-graph-isolated"><input type="checkbox" bind:checked={isolatedOnly} />{text("graphIsolatedOnly", "仅无关系人物（{n}）", { n: snapshot.counts.isolatedPeople })}</label>
-                    <label class="lvct-graph-isolated"><input type="checkbox" bind:checked={showOrgs} />{text("graphShowOrgs", "显示组织（{n}）", { n: orgOverlay?.nodes.length ?? 0 })}</label>
+                    <label class="lvct-graph-isolated"><input type="checkbox" bind:checked={isolatedOnly} />{text("graphIsolatedOnly", "", { n: snapshot.counts.isolatedPeople })}</label>
+                    <label class="lvct-graph-isolated"><input type="checkbox" bind:checked={showOrgs} />{text("graphShowOrgs", "", { n: orgOverlay?.nodes.length ?? 0 })}</label>
                 </div>
             {/if}
             <div class="lvct-graph-toolbar__filter-group lvct-graph-toolbar__filter-group--legend">
@@ -2251,7 +2251,7 @@
 
     {#if truncated}
         <div class="ft__smaller ft__on-surface lvct-graph-note">
-            {text("graphSnapshotTruncated", "节点预算 {max}（含人物与组织），裁剪 {nodes} 节点 / {edges} 边；中心已保留，请搜索或按组织收窄。", { max: GRAPH_MAX_NODES, nodes: snapshot.counts.clippedNodes, edges: snapshot.counts.clippedEdges })}
+            {text("graphSnapshotTruncated", "", { max: GRAPH_MAX_NODES, nodes: snapshot.counts.clippedNodes, edges: snapshot.counts.clippedEdges })}
         </div>
     {/if}
 
@@ -2259,61 +2259,61 @@
         <StatusNotice error message="图谱只显示已核实的数据，部分来源读取失败，结果可能不完整。" actionLabel="重新核实" onAction={() => void refresh()} actionDisabled={loading || refreshInFlight} />
     {/if}
     {#if errorText}
-        <ViewState error title={text("graphLoadFailTitle", "图谱加载失败")} description={errorText}>
-            <button class="b3-button b3-button--outline" disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}>{refreshInFlight ? "正在重新加载…" : text("graphReload", "重新加载")}</button>
+        <ViewState error title={text("graphLoadFailTitle", "")} description={errorText}>
+            <button class="b3-button b3-button--outline" disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}>{refreshInFlight ? "正在重新加载…" : text("graphReload", "")}</button>
         </ViewState>
     {:else if loading || nativeLoading}
-        <ViewState loading title={text("graphLoadingTitle", "正在加载关系图谱")} />
+        <ViewState loading title={text("graphLoadingTitle", "")} />
     {:else if snapshot.state === "unknown" || snapshot.state === "center_missing"}
-        <ViewState error title={text("graphSnapshotUnknown", "图查询范围尚未核实")} description={snapshot.diagnostics.map((entry) => entry.message).join("；")}>
-            <button class="b3-button b3-button--outline" disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}>{refreshInFlight ? "正在重新核实…" : text("graphReverify", "重新核实来源")}</button>
-            <button class="b3-button b3-button--text" onclick={() => void switchToGlobalScope()}>{text("graphUseGlobal", "切换全局范围")}</button>
-            {#if graphMode === "native"}<button class="b3-button b3-button--text" onclick={() => void switchGraphMode("relations")}>{text("graphUseRelations", "切换关系图")}</button>{/if}
+        <ViewState error title={text("graphSnapshotUnknown", "")} description={snapshot.diagnostics.map((entry) => entry.message).join("；")}>
+            <button class="b3-button b3-button--outline" disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}>{refreshInFlight ? "正在重新核实…" : text("graphReverify", "")}</button>
+            <button class="b3-button b3-button--text" onclick={() => void switchToGlobalScope()}>{text("graphUseGlobal", "")}</button>
+            {#if graphMode === "native"}<button class="b3-button b3-button--text" onclick={() => void switchGraphMode("relations")}>{text("graphUseRelations", "")}</button>{/if}
         </ViewState>
     {:else if snapshot.graph.nodes.length === 0}
-        <ViewState title={people.length === 0 ? text("graphEmptyNoPeopleTitle", "还没有联系人") : text("graphEmptyNoMatchTitle", "没有匹配的节点")}
+        <ViewState title={people.length === 0 ? text("graphEmptyNoPeopleTitle", "") : text("graphEmptyNoMatchTitle", "")}
             description={emptyStateDescription}>
             {#if people.length > 0}
-                <button class="b3-button b3-button--primary" onclick={clearFilters}>{text("graphClearFilters", "清除筛选")}</button>
+                <button class="b3-button b3-button--primary" onclick={clearFilters}>{text("graphClearFilters", "")}</button>
             {/if}
             {#if people.length === 0 && onOpenCreatePerson}
-                <button class="b3-button b3-button--outline" onclick={onOpenCreatePerson}>{text("graphCreatePerson", "新建联系人")}</button>
+                <button class="b3-button b3-button--outline" onclick={onOpenCreatePerson}>{text("graphCreatePerson", "")}</button>
             {/if}
-            <button class="b3-button b3-button--text" onclick={() => onOpenPeople()}>{text("graphGoContacts", "前往联系人")}</button>
+            <button class="b3-button b3-button--text" onclick={() => onOpenPeople()}>{text("graphGoContacts", "")}</button>
         </ViewState>
     {:else if displayGraph.nodes.length === 0 && !timelineEnabled}
         <ViewState
-            title={text("graphFilteredZeroTitle", "当前视图下节点已归零")}
+            title={text("graphFilteredZeroTitle", "")}
             description={timelineEnabled
-                ? text("graphFilteredZeroTimelineDesc", "当前时间切片或边类型过滤后暂无可见节点，可重置时间轴或清除筛选以恢复显示。")
-                : text("graphFilteredZeroDesc", "当前边类型过滤后暂无可见节点，可清除筛选以恢复显示。")}
+                ? text("graphFilteredZeroTimelineDesc", "")
+                : text("graphFilteredZeroDesc", "")}
         >
             {#if timelineEnabled}
-                <button class="b3-button b3-button--primary" onclick={resetTimeline}>{text("graphTimelineAll", "查看全部时间")}</button>
+                <button class="b3-button b3-button--primary" onclick={resetTimeline}>{text("graphTimelineAll", "")}</button>
             {/if}
             {#if hiddenEdgeKinds.size > 0 || activeFilterCount > 0}
-                <button class="b3-button b3-button--outline" onclick={clearFilters}>{text("graphClearFilters", "清除筛选")}</button>
+                <button class="b3-button b3-button--outline" onclick={clearFilters}>{text("graphClearFilters", "")}</button>
             {/if}
         </ViewState>
     {:else if presentation === "text"}
-        <section class="lvct-graph-text" aria-label={text("graphTextResults", "图谱文本结果")}>
-            <h3>{text("graphTextNodes", "节点")}（{displayGraph.nodes.length}）</h3>
+        <section class="lvct-graph-text" aria-label={text("graphTextResults", "")}>
+            <h3>{text("graphTextNodes", "")}（{displayGraph.nodes.length}）</h3>
             <ul class="lvct-graph-text__nodes">
                 {#each displayGraph.nodes.slice(0, textLimit) as node (node.id)}
                     <li>
                         <button class="b3-button b3-button--text" data-graph-id={node.id} title={node.id} onclick={() => openTextNode(node)} aria-label={`${node.kind === "org" ? "聚焦组织" : "打开人物"} ${node.label} ${node.id}`}>{node.label}</button>
                         <span>{node.kind === "org" ? "组织" : "人物"} · 图内连接 {node.degree}</span>
-                        <button class="b3-button b3-button--outline" onclick={() => void locateNode(node.id)}>{text("graphLocateCanvas", "定位画布")}</button>
-                        {#if node.kind === "org" && onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(node.id)}>{text("graphOrgHoverOpen", "打开组织视图")}</button>{/if}
+                        <button class="b3-button b3-button--outline" onclick={() => void locateNode(node.id)}>{text("graphLocateCanvas", "")}</button>
+                        {#if node.kind === "org" && onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(node.id)}>{text("graphOrgHoverOpen", "")}</button>{/if}
                         {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === node.id} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => void openSourceDocument(node.id)} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); void facade.openDocMenu?.(node.id, e); }}>{sourceOpeningDocId === node.id ? "正在打开…" : "打开来源文档"}</button>{/if}
                     </li>
                 {/each}
             </ul>
-            <h3>{text("graphTextEdges", "边及来源")}（{displayGraph.edges.length}）</h3>
+            <h3>{text("graphTextEdges", "")}（{displayGraph.edges.length}）</h3>
             <ul>{#each displayGraph.edges.slice(0, textLimit) as edge}<li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>{/each}</ul>
-            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "related 路径链")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{nodeName(id)}</li>{/each}</ol>{/if}
+            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{nodeName(id)}</li>{/each}</ol>{/if}
             <p role="status">文本已列出 {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} 节点，{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} 边；导出包含完整展示快照。</p>
-            {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "继续列出节点与边")}</button>{/if}
+            {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "")}</button>{/if}
         </section>
     {:else}
         <div class="lvct-graph-view__canvas-wrap" class:lvct-graph-view__canvas-wrap--expanded={graphExpanded}>
@@ -2342,12 +2342,12 @@
                         type="button"
                         class="b3-button b3-button--small b3-button--text lvct-graph-timeline-play-btn"
                         onclick={togglePlayTimeline}
-                        title={isPlayingTimeline ? text("graphTimelinePause", "暂停回放") : text("graphTimelinePlay", "播放网络生长动画")}
+                        title={isPlayingTimeline ? text("graphTimelinePause", "") : text("graphTimelinePlay", "")}
                     >
                         {#if isPlayingTimeline}
-                            <Pause size={14} strokeWidth={1.6} /> {text("graphTimelinePause", "暂停")}
+                            <Pause size={14} strokeWidth={1.6} /> {text("graphTimelinePause", "")}
                         {:else}
-                            <Play size={14} strokeWidth={1.6} /> {text("graphTimelinePlay", "播放")}
+                            <Play size={14} strokeWidth={1.6} /> {text("graphTimelinePlay", "")}
                         {/if}
                     </button>
 
@@ -2462,14 +2462,14 @@
                         type="button"
                         class="b3-button b3-button--small b3-button--text lvct-graph-timeline-reset"
                         onclick={resetTimeline}
-                        title={text("graphTimelineReset", "查看全部时间完整图谱")}
+                        title={text("graphTimelineReset", "")}
                     >
-                        <RotateCcw size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("graphTimelineAll", "全部")}
+                        <RotateCcw size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("graphTimelineAll", "")}
                     </button>
                 </div>
             {/if}
             <!-- UX-02.13 视图操作收进画布右下角浮动簇（地图应用范式），工具栏只留筛选 -->
-            <div class="lvct-graph__fab" role="toolbar" aria-label={text("graphViewTools", "图谱视图操作")}>
+            <div class="lvct-graph__fab" role="toolbar" aria-label={text("graphViewTools", "")}>
                 <div style="position: relative; display: inline-flex;">
                     <button
                         class="lvct-graph__fab-btn"
@@ -2505,17 +2505,17 @@
                 </div>
                 <button
                     class="lvct-graph__fab-btn lvct-graph__fab-btn--hubs"
-                    title={text("graphHubsBtnTitle", "人脉网络核心枢纽与跨界桥梁人分析")}
-                    aria-label={text("graphHubsBtn", "网络枢纽与桥梁分析")}
+                    title={text("graphHubsBtnTitle", "")}
+                    aria-label={text("graphHubsBtn", "")}
                     disabled={!graphInstance}
                     onclick={() => (hubsModalOpen = true)}
                 ><Share2 size={15} strokeWidth={1.6} /></button>
-                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphFit", "适应")} (0)` : text("graphToolUnavailable", "画布尚未准备好")} aria-label={text("graphFit", "适应")} disabled={!graphInstance} onclick={() => graphInstance?.fit()}><Scan size={15} strokeWidth={1.6} /></button>
-                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphZoomIn", "放大")} (+)` : text("graphToolUnavailable", "画布尚未准备好")} aria-label={text("graphZoomIn", "放大")} disabled={!graphInstance} onclick={() => zoomBy(1.2)}><ZoomIn size={15} strokeWidth={1.6} /></button>
-                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphZoomOut", "缩小")} (-)` : text("graphToolUnavailable", "画布尚未准备好")} aria-label={text("graphZoomOut", "缩小")} disabled={!graphInstance} onclick={() => zoomBy(1 / 1.2)}><ZoomOut size={15} strokeWidth={1.6} /></button>
-                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphRelayout", "重新布局")} (R)` : text("graphToolUnavailable", "画布尚未准备好")} aria-label={text("graphRelayout", "重新布局")} disabled={!graphInstance} onclick={relayout}><Network size={15} strokeWidth={1.6} /></button>
+                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphFit", "")} (0)` : text("graphToolUnavailable", "")} aria-label={text("graphFit", "")} disabled={!graphInstance} onclick={() => graphInstance?.fit()}><Scan size={15} strokeWidth={1.6} /></button>
+                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphZoomIn", "")} (+)` : text("graphToolUnavailable", "")} aria-label={text("graphZoomIn", "")} disabled={!graphInstance} onclick={() => zoomBy(1.2)}><ZoomIn size={15} strokeWidth={1.6} /></button>
+                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphZoomOut", "")} (-)` : text("graphToolUnavailable", "")} aria-label={text("graphZoomOut", "")} disabled={!graphInstance} onclick={() => zoomBy(1 / 1.2)}><ZoomOut size={15} strokeWidth={1.6} /></button>
+                <button class="lvct-graph__fab-btn" title={graphInstance ? `${text("graphRelayout", "")} (R)` : text("graphToolUnavailable", "")} aria-label={text("graphRelayout", "")} disabled={!graphInstance} onclick={relayout}><Network size={15} strokeWidth={1.6} /></button>
                 <button class="lvct-graph__fab-btn" title={graphExpanded ? "收起大图 (F)" : "展开大图 (F)"} aria-label={graphExpanded ? "收起大图" : "展开大图"} aria-pressed={graphExpanded} onclick={() => void toggleGraphExpanded()}>{#if graphExpanded}<Minimize2 size={16} strokeWidth={1.6} />{:else}<Maximize2 size={16} strokeWidth={1.6} />{/if}</button>
-                <button class="lvct-graph__fab-btn" title={text("graphRefresh", "刷新")} aria-label={text("graphRefresh", "刷新")} disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}><RefreshCw size={15} strokeWidth={1.6} /></button>
+                <button class="lvct-graph__fab-btn" title={text("graphRefresh", "")} aria-label={text("graphRefresh", "")} disabled={loading || refreshInFlight} aria-busy={refreshInFlight} onclick={() => void refresh()}><RefreshCw size={15} strokeWidth={1.6} /></button>
             </div>
             {#if activeEvidence}
                 <div
@@ -2606,7 +2606,7 @@
                                     onclick={() => {
                                         onOpenPeople({ itemIds: [p1.itemId, p2.itemId], label: `关联核对 · ${activeEvidence?.sourceName} 与 ${activeEvidence?.targetName}` });
                                     }}
-                                >{text("graphCompareInPeople", "在名册中比对二人")}</button>
+                                >{text("graphCompareInPeople", "")}</button>
                             {/if}
                         {/if}
                         <button
@@ -2630,12 +2630,12 @@
                 >
                     <div class="lvct-graph-view__hover-name">
                         <b>{displayedOrg.label}</b>
-                        <span class="lvct-chip lvct-chip--group">{text("graphOrgChip", "组织")}</span>
+                        <span class="lvct-chip lvct-chip--group">{text("graphOrgChip", "")}</span>
                     </div>
-                    <div class="ft__smaller ft__on-surface">{graphMode === "native" ? text("graphOrgHoverConnections", "图内引用连接：{n}", { n: displayedOrg.degree }) : text("graphOrgHoverMembers", "图内成员连接：{n}", { n: displayedOrg.degree })}</div>
-                    <button class="b3-button b3-button--text" onclick={() => { const id = displayedOrg?.id; clearHover(); if (id) focusOrganization(id); }}>{text("graphOrgFocus", "聚焦该组织")}</button>
+                    <div class="ft__smaller ft__on-surface">{graphMode === "native" ? text("graphOrgHoverConnections", "", { n: displayedOrg.degree }) : text("graphOrgHoverMembers", "", { n: displayedOrg.degree })}</div>
+                    <button class="b3-button b3-button--text" onclick={() => { const id = displayedOrg?.id; clearHover(); if (id) focusOrganization(id); }}>{text("graphOrgFocus", "")}</button>
                     <button class="b3-button b3-button--text" onclick={() => { selectedOrgId = ""; clearHover(); }}>关闭组织信息</button>
-                    {#if onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(displayedOrg?.id)}>{text("graphOrgHoverOpen", "打开组织视图")}</button>{/if}
+                    {#if onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(displayedOrg?.id)}>{text("graphOrgHoverOpen", "")}</button>{/if}
                     {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === displayedOrg.id} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => { if (displayedOrg) void openSourceDocument(displayedOrg.id); }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); if (displayedOrg) void facade.openDocMenu?.(displayedOrg.id, e); }}>{sourceOpeningDocId === displayedOrg.id ? "正在打开…" : "打开来源文档"}</button>{/if}
                 </div>
             {:else if hoveredPerson}
@@ -2655,30 +2655,30 @@
                         {#if hoveredPerson.group}<span class="lvct-chip lvct-chip--group">{hoveredPerson.group}</span>{/if}
                     </div>
                     {#if hoveredNativeDegree >= 0}
-                        <div class="ft__smaller ft__on-surface">{text("graphNativeDegree", "图内连接：{n}", { n: hoveredNativeDegree })}</div>
+                        <div class="ft__smaller ft__on-surface">{text("graphNativeDegree", "", { n: hoveredNativeDegree })}</div>
                     {:else}
-                        <div class="ft__smaller ft__on-surface">{text("graphDegreeLabel", "关系度数：{n}", { n: snapshot.relationGraph.nodes.find((node) => node.id === hoveredPerson?.docId)?.degree ?? 0 })}</div>
+                        <div class="ft__smaller ft__on-surface">{text("graphDegreeLabel", "", { n: snapshot.relationGraph.nodes.find((node) => node.id === hoveredPerson?.docId)?.degree ?? 0 })}</div>
                     {/if}
-                    {#if hoveredPerson.phone}<div class="ft__smaller ft__on-surface">{text("graphPhoneLabel", "电话：{n}", { n: hoveredPerson.phone })}</div>{/if}
-                    {#if hoveredPerson.tags && hoveredPerson.tags.length > 0}<div class="ft__smaller ft__on-surface">{text("graphTagsLabel", "标签：{n}", { n: hoveredPerson.tags.join(" · ") })}</div>{/if}
+                    {#if hoveredPerson.phone}<div class="ft__smaller ft__on-surface">{text("graphPhoneLabel", "", { n: hoveredPerson.phone })}</div>{/if}
+                    {#if hoveredPerson.tags && hoveredPerson.tags.length > 0}<div class="ft__smaller ft__on-surface">{text("graphTagsLabel", "", { n: hoveredPerson.tags.join(" · ") })}</div>{/if}
                     {#if facade}
                         <div class="lvct-graph-view__hover-insights">
                             {#if hoverInsightsLoading}
-                                <span class="ft__smaller ft__on-surface">{text("graphHoverLoading", "正在读取互动…")}</span>
+                                <span class="ft__smaller ft__on-surface">{text("graphHoverLoading", "")}</span>
                             {:else if hoverInsightsError}
-                                <span class="ft__smaller ft__on-surface">{text("graphHoverUnavailable", "互动摘要暂时不可用")}</span>
+                                <span class="ft__smaller ft__on-surface">{text("graphHoverUnavailable", "")}</span>
                             {:else if hoverInsights}
-                                <span class="ft__smaller ft__on-surface">{text("graphHoverLast", "最近互动：{n}", { n: hoverInsights.timeline[0]?.localDate ?? text("graphHoverNone", "暂无记录") })}</span>
-                                <span class="ft__smaller ft__on-surface">{text("graphHoverCoAttend", "共同出席：{n}", { n: hoverInsights.coAttendance.slice(0, 3).map((item) => item.name).join("、") || text("graphHoverNone", "暂无记录") })}</span>
+                                <span class="ft__smaller ft__on-surface">{text("graphHoverLast", "", { n: hoverInsights.timeline[0]?.localDate ?? text("graphHoverNone", "") })}</span>
+                                <span class="ft__smaller ft__on-surface">{text("graphHoverCoAttend", "", { n: hoverInsights.coAttendance.slice(0, 3).map((item) => item.name).join("、") || text("graphHoverNone", "") })}</span>
                             {/if}
                         </div>
                     {/if}
-                    <button class="b3-button b3-button--text" onclick={openHoveredPerson}>{text("graphOpenDetail", "查看人物详情")}</button>
+                    <button class="b3-button b3-button--text" onclick={openHoveredPerson}>{text("graphOpenDetail", "")}</button>
                     <div style="display: flex; gap: 4px; margin: 2px 0;">
                         <button type="button" class="b3-chip font-size-11" onclick={() => { const p = hoveredPerson; clearHover(); if (p) openSnapshotPerson(p, "activity"); }} title="直达交往互动时间流并记录"><Zap size={11} strokeWidth={1.6} /> 记互动</button>
                         <button type="button" class="b3-chip font-size-11" onclick={() => { const docId = hoveredPerson?.docId; clearHover(); if (docId) { focusId = docId; compareId = ""; } }} title="将该节点设为关系分析中心"><Target size={11} strokeWidth={1.6} /> 设为中心</button>
                     </div>
-                    <button class="b3-button b3-button--text" onclick={() => { if (hoveredPerson) onOpenPeople({ itemIds: [hoveredPerson.itemId], label: `图谱定位 · ${hoveredPerson.name}` }); }}>{text("graphFocusInPeople", "在名册中定位")}</button>
+                    <button class="b3-button b3-button--text" onclick={() => { if (hoveredPerson) onOpenPeople({ itemIds: [hoveredPerson.itemId], label: `图谱定位 · ${hoveredPerson.name}` }); }}>{text("graphFocusInPeople", "")}</button>
                     {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === hoveredPerson.docId} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => { if (hoveredPerson) void openSourceDocument(hoveredPerson.docId); }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); if (hoveredPerson) void facade.openDocMenu?.(hoveredPerson.docId, e); }}>{sourceOpeningDocId === hoveredPerson.docId ? "正在打开…" : "打开来源文档"}</button>{/if}
                 </div>
             {/if}
@@ -2890,9 +2890,9 @@
             {/if}
         </div>
     {/if}
-    <section class="lvct-graph-summary" id="lvct-graph-status" aria-label={text("graphSnapshotSummary", "图查询范围与计数")} aria-busy={loading || nativeLoading}>
+    <section class="lvct-graph-summary" id="lvct-graph-status" aria-label={text("graphSnapshotSummary", "")} aria-busy={loading || nativeLoading}>
         <div class="lvct-graph-summary__head">
-            <h2 tabindex="-1" bind:this={resultHeading}>{text("graphSnapshotTitle", "当前图查询")}</h2>
+            <h2 tabindex="-1" bind:this={resultHeading}>{text("graphSnapshotTitle", "")}</h2>
             <p
                 class="lvct-graph-summary__status lvct-graph-summary__status--{loading || nativeLoading ? "loading" : snapshot.state === "ready" || snapshot.state === "empty" ? "complete" : snapshot.state}"
                 role="status"
@@ -2900,11 +2900,11 @@
                 aria-atomic="true"
             >{snapshotStatusText}<span class="lvct-graph-summary__status-counts"> · 展示 {snapshot.counts.displayedNodes} 节点 / {snapshot.counts.displayedEdges} 边</span></p>
         </div>
-        <dl class="lvct-graph-summary__stats" aria-label={text("graphSnapshotStats", "图谱统计")}>
-            <div><dt>{text("graphDisplayedNodes", "展示节点")}</dt><dd>{snapshot.counts.displayedNodes}</dd></div>
-            <div><dt>{text("graphDisplayedEdges", "展示边")}</dt><dd>{snapshot.counts.displayedEdges}</dd></div>
+        <dl class="lvct-graph-summary__stats" aria-label={text("graphSnapshotStats", "")}>
+            <div><dt>{text("graphDisplayedNodes", "")}</dt><dd>{snapshot.counts.displayedNodes}</dd></div>
+            <div><dt>{text("graphDisplayedEdges", "")}</dt><dd>{snapshot.counts.displayedEdges}</dd></div>
         </dl>
-        <p>{text("graphScopeLabel", "范围")}：{query.scope === "global" ? "全部登记文档" : query.scope === "self" ? "本人中心" : query.scope === "person" ? "人物中心" : "组织中心"} · {snapshot.center.status === "none" ? "中心：无中心" : `${snapshot.center.label} · ${snapshot.center.status === "verified" ? snapshot.center.id : "中心待核实"}`}</p>
+        <p>{text("graphScopeLabel", "")}：{query.scope === "global" ? "全部登记文档" : query.scope === "self" ? "本人中心" : query.scope === "person" ? "人物中心" : "组织中心"} · {snapshot.center.status === "none" ? "中心：无中心" : `${snapshot.center.label} · ${snapshot.center.status === "verified" ? snapshot.center.id : "中心待核实"}`}</p>
     </section>
     <div class="lvct-graph-reading-note">
         <span>{graphMode === "relations" ? "人物：实线 · 组织成员：虚线" : "思源双链引用：点线 · 只读文档引用索引"}</span>
@@ -2922,15 +2922,15 @@
             <summary>关系探索 · 直接关系、共同联系人与最短路径{#if focusId}（已选 {nodeName(focusId)}）{/if}</summary>
         <div class="lvct-graph-query">
             <div class="lvct-graph-query__fields">
-            <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCenterLabel", "关系中心")}>
-                <span class="lvct-graph-query__picker-label" aria-hidden="true">{text("graphCenterLabel", "关系中心")}</span>
+            <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCenterLabel", "")}>
+                <span class="lvct-graph-query__picker-label" aria-hidden="true">{text("graphCenterLabel", "")}</span>
                 <!-- B03 可搜索选人器：输入即筛替换全量长列表 -->
                 <PersonPicker
                     items={graphPickerItems}
                     value={focusId}
-                    placeholder={text("graphPickNone", "未选择")}
-                    emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
-                    ariaLabel={text("graphCenterLabel", "关系中心")}
+                    placeholder={text("graphPickNone", "")}
+                    emptyText={text("graphPickerEmpty", "")}
+                    ariaLabel={text("graphCenterLabel", "")}
                     loadAliasIndex={hostBridge?.loadAliasIndex}
                     onSelect={(id) => {
                         /* 更换关系中心会使旧对比人物失去语义；清空它，避免
@@ -2940,43 +2940,43 @@
                     }}
                 />
             </div>
-            <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCompareLabel", "对比人物")}>
-                <span class="lvct-graph-query__picker-label" aria-hidden="true">{text("graphCompareLabel", "对比人物")}</span>
+            <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCompareLabel", "")}>
+                <span class="lvct-graph-query__picker-label" aria-hidden="true">{text("graphCompareLabel", "")}</span>
                 <PersonPicker
                     items={graphPickerItems.filter((item) => item.id !== focusId)}
                     value={compareId}
-                    placeholder={text("graphPickNone", "未选择")}
-                    emptyText={text("graphPickerEmpty", "当前图内没有匹配的人物")}
-                    ariaLabel={text("graphCompareLabel", "对比人物")}
+                    placeholder={text("graphPickNone", "")}
+                    emptyText={text("graphPickerEmpty", "")}
+                    ariaLabel={text("graphCompareLabel", "")}
                     disabled={!focusId}
                     loadAliasIndex={hostBridge?.loadAliasIndex}
                     onSelect={(id) => (compareId = id)}
                 />
             </div>
             {#if focusId && !compareId}
-                <select class="b3-select" bind:value={relationDepth} aria-label={text("graphDepthLabel", "关系层级")}>
-                    <option value="direct">{text("graphDepthDirect", "直接关系")}</option>
-                    <option value="second">{text("graphDepthSecond", "二度关系")}</option>
+                <select class="b3-select" bind:value={relationDepth} aria-label={text("graphDepthLabel", "")}>
+                    <option value="direct">{text("graphDepthDirect", "")}</option>
+                    <option value="second">{text("graphDepthSecond", "")}</option>
                 </select>
             {/if}
             {#if compareId}
-                <select class="b3-select" bind:value={queryMode} aria-label={text("graphQueryModeLabel", "关系查询模式")}>
-                    <option value="common">{text("graphModeCommon", "共同联系人")}</option>
-                    <option value="path">{text("graphModePath", "最短路径")}</option>
+                <select class="b3-select" bind:value={queryMode} aria-label={text("graphQueryModeLabel", "")}>
+                    <option value="common">{text("graphModeCommon", "")}</option>
+                    <option value="path">{text("graphModePath", "")}</option>
                 </select>
             {/if}
             </div>
             {#if focusId}
                 <div class="lvct-graph-query__result">
                 {#if snapshot.result.status === "unknown" || snapshot.result.status === "center_missing"}
-                    <span class="ft__smaller ft__on-surface">{text("graphQueryUnverified", "关系查询结果待核实")}</span>
+                    <span class="ft__smaller ft__on-surface">{text("graphQueryUnverified", "")}</span>
                 {:else if pathMode}
-                    <span class="ft__smaller ft__on-surface">{pathIds.length > 0 ? text("graphPathCount", "最短路径：{n} 段关系（当前图内）", { n: pathIds.length - 1 }) : text("graphPathNone", "最短路径：无连接（当前图内）")}</span>
+                    <span class="ft__smaller ft__on-surface">{pathIds.length > 0 ? text("graphPathCount", "", { n: pathIds.length - 1 }) : text("graphPathNone", "")}</span>
                 {:else}
-                    <span class="ft__smaller ft__on-surface">{compareId ? text("graphCommonCount", "共同联系人：{n} 人（当前图内）", { n: resultPeople.length }) : secondMode ? text("graphSecondCount", "二度关系：{n} 人（当前图内）", { n: resultPeople.length }) : text("graphDirectCount", "直接关系：{n} 人（当前图内）", { n: resultPeople.length })}</span>
+                    <span class="ft__smaller ft__on-surface">{compareId ? text("graphCommonCount", "", { n: resultPeople.length }) : secondMode ? text("graphSecondCount", "", { n: resultPeople.length }) : text("graphDirectCount", "", { n: resultPeople.length })}</span>
                 {/if}
-                <button class="b3-button b3-button--text" onclick={() => { focusId = ""; compareId = ""; }}>{text("graphClearSelection", "清除选择")}</button>
-                <button class="b3-button b3-button--outline" title={text("graphExportTitle", "导出查询结果说明（Markdown）")} onclick={exportResultMarkdown}>{text("graphExportButton", "导出结果说明")}</button>
+                <button class="b3-button b3-button--text" onclick={() => { focusId = ""; compareId = ""; }}>{text("graphClearSelection", "")}</button>
+                <button class="b3-button b3-button--outline" title={text("graphExportTitle", "")} onclick={exportResultMarkdown}>{text("graphExportButton", "")}</button>
                 </div>
             {/if}
         </div>
@@ -2989,13 +2989,13 @@
                         {#if index > 0}<span class="lvct-graph-path-arrow" aria-hidden="true">→</span>{/if}
                         <button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>
                     {:else}
-                        <span class="ft__smaller ft__on-surface">{text("graphNoPath", "当前图内没有连接路径")}</span>
+                        <span class="ft__smaller ft__on-surface">{text("graphNoPath", "")}</span>
                     {/each}
                 {:else}
                     {#each resultPeople as person (person.docId)}
                         <button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>
                     {:else}
-                        <span class="ft__smaller ft__on-surface">{compareId ? text("graphNoCommon", "当前图内没有共同联系人") : secondMode ? text("graphNoSecond", "当前图内没有二度关系") : text("graphNoDirect", "当前图内没有直接关系")}</span>
+                        <span class="ft__smaller ft__on-surface">{compareId ? text("graphNoCommon", "") : secondMode ? text("graphNoSecond", "") : text("graphNoDirect", "")}</span>
                     {/each}
                 {/if}
             </div>
@@ -3005,17 +3005,17 @@
 
     <section class="lvct-graph-evidence" aria-label="图谱来源与诊断">
         <details class="lvct-graph-summary__details" open={snapshot.state === "unknown" || snapshot.state === "center_missing"}>
-            <summary>{text("graphSummaryDetails", "来源与排除详情")}</summary>
+            <summary>{text("graphSummaryDetails", "")}</summary>
             <p>登记 {snapshot.counts.registered ?? "未知"} · 来源节点 {snapshot.counts.sourceNodes ?? "未知"} / 边 {snapshot.counts.sourceEdges ?? "未知"} · 范围内 {snapshot.counts.rangeNodes} · 筛选后 {snapshot.counts.filteredNodes} · 范围排除 {snapshot.counts.rangeExcluded ?? "未知"} · 筛选排除 {snapshot.counts.filterExcluded}</p>
             <p>{graphMode === "relations" ? `${graphEdgeLabel("related")}；${graphEdgeLabel("co_occurrence")}（细虚线）；${graphEdgeLabel("member", "active")}（虚线）、${graphEdgeLabel("member", "former")}（点线）、${graphEdgeLabel("member", "mixed")}（加粗虚线）。只有 related 参与关系查询。` : `${graphEdgeLabel("ref")}（含回链）；只读思源双链索引，只展示登记文档之间的引用，不是整库图，不修改思源图谱设置。`}</p>
             {#if graphMode === "native"}<p>使用思源自己的图谱或反链：打开节点的来源文档，再从思源文档菜单进入关系图或反链。此处采用同一份双链索引独立绘制，不代替思源原生面板。</p>{/if}
             {#if graphMode === "native" && (groupFilter || isolatedOnly)}<p>已保留关系图分组/无关系筛选；这些条件不应用于文档引用图。</p>{/if}
-            {#if snapshot.retainedByRange.length}<p>{text("graphRangeRetained", "范围外中心优先保留：{names}（不属于当前范围或组织成员集合，不新增关系事实）", { names: snapshot.retainedByRange.map(nodeName).join("、") })}</p>{/if}
+            {#if snapshot.retainedByRange.length}<p>{text("graphRangeRetained", "", { names: snapshot.retainedByRange.map(nodeName).join("、") })}</p>{/if}
             {#if snapshot.retainedByFilter.length}<p>中心优先保留：{snapshot.retainedByFilter.map(nodeName).join("、")}（未满足全部筛选）</p>{/if}
         </details>
         {#if snapshot.result.status !== "none"}<p role={snapshot.result.status === "unknown" || snapshot.result.status === "center_missing" ? "alert" : "status"}>{snapshot.result.reason}</p>{/if}
         {#if snapshot.diagnostics.length}<details class="lvct-graph-diagnostics" open={snapshot.state === "unknown" || snapshot.state === "center_missing"}>
-            <summary>{text("graphDiagnostics", "待核实与诊断")}（{snapshot.diagnostics.length}）</summary>
+            <summary>{text("graphDiagnostics", "")}（{snapshot.diagnostics.length}）</summary>
             <ul>{#each snapshot.diagnostics as diagnostic}<li>{diagnostic.message}</li>{/each}</ul>
         </details>{/if}
         {#if preferenceError}
@@ -3031,7 +3031,7 @@
     </section>
 
     {#if hubsModalOpen}
-        <LvctDialog title={text("graphHubsModalTitle", "🌐 人脉网络核心枢纽与跨界桥梁人分析")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (hubsModalOpen = false)}>
+        <LvctDialog title={text("graphHubsModalTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (hubsModalOpen = false)}>
             <NetworkHubsModal
                 people={displayHubPeople}
                 graph={displayGraph}

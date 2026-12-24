@@ -244,7 +244,7 @@ test("UI 接线契约 4：RegionPicker 高频置顶 optgroup、3 处组件透传
 
     // 4. PeopleView 识别同乡筛选 + 保留清空旧搜索词纪律
     assert.match(peopleViewSrc, /const isSameHometownFocus = focusLabel\.startsWith\("同乡人脉 · "\)/);
-    assert.match(peopleViewSrc, /同乡筛选/);
-    assert.match(peopleViewSrc, /清除同乡筛选/);
+    assert.match(peopleViewSrc, /focusSameHometown/);
+    assert.match(peopleViewSrc, /focusClearSameHometown/);
     assert.match(workbenchSrc, /if \(focus\) \{\s*globalSearch = "";\s*peopleFocusResetSeq \+= 1;\s*peopleView\?\.clearSearchForFocus\(\);/);
 });
