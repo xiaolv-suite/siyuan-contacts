@@ -1,6 +1,7 @@
 # 当前开发状态（唯一短摘要）
 
-更新：2026-12-24（v2026.12.28、v2026.12.29、v2026.12.30、v2026.12.31、v2026.12.32、v2026.12.33、v2026.12.33.1、v2026.12.34 已发布 GitHub Release；v2026.12.36 八仓统一版本已由 tag CI 自动发布（release id 493094692），run success；v2026.12.37 八仓统一版本已由 tag CI 自动发布（release id 494516414），run success；v2026.12.38 八仓统一版本已由 tag CI 自动发布（release id 495467135），run success；v2026.12.39 本仓版本已由 tag CI 自动发布（release id 495810066），run success；v2026.12.40 本仓版本已由 tag CI 自动发布（release id 496086038），run success；本机 live 同步由后续发布流程执行）。
+更新：2026-12-25（v2026.12.28、v2026.12.29、v2026.12.30、v2026.12.31、v2026.12.32、v2026.12.33、v2026.12.33.1、v2026.12.34 已发布 GitHub Release；v2026.12.36 八仓统一版本已由 tag CI 自动发布（release id 493094692），run success；v2026.12.37 八仓统一版本已由 tag CI 自动发布（release id 494516414），run success；v2026.12.38 八仓统一版本已由 tag CI 自动发布（release id 495467135），run success；v2026.12.39 本仓版本已由 tag CI 自动发布（release id 495810066），run success；v2026.12.40 本仓版本已由 tag CI 自动发布（release id 496086038），run success；现进入 v2026.12.41 版本与文档升版：随八仓统一发版，无功能改动/维护性同步，未 push、未打 tag；本机 live 同步由后续发布流程执行）。
+- 本地构建（2026-12-25，Windows，v2026.12.41 发版准备）：待回填（见随后 build 提交）；
 - Release 实际构建（2026-12-24，v2026.12.40 tag CI Linux，release id 496086038）：`package.zip` 2634406 B / SHA-256 `d017d83b0a9522e47dcfd0e385a06e9a7b84cfeb4171b429b2538b7052c20bf8`；`package.zip.sha256` 已按 Release 实际资产回写，发行校验以 GitHub Release 实际资产为准（本地 Windows 快照 2634406 B / SHA-256 `68d17ba864d79df60f0d69593e692a11071f5c85c5505820ced6ab6ebadaba62`，size 相同、Linux SHA 不同，内容等价）。
 - 本地构建（2026-12-24，Windows，v2026.12.40 发版准备）：`package.zip` 2634406 B / SHA-256 `68d17ba864d79df60f0d69593e692a11071f5c85c5505820ced6ab6ebadaba62`（本地快照留档）；`dist/index.js` 2345060 B（gzip 715955 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（715955 ≤ 721162，ratchet 707022 +2% 余 5207 B；700000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 1847/1847 + 生态可靠性 81/81，`pnpm test:ui` / `test:ui:mobile` 各 531/531，`check:release` PASS，`audit:tokens` PASS；
 - Release 实际构建（2026-12-24，v2026.12.39 tag CI Linux，release id 495810066）：`package.zip` 2631122 B / SHA-256 `3afb3c6408faec8dd101d8afa3a47b39dba014f33359437059c1c3b2ad2466d1`；`package.zip.sha256` 已按 Release 实际资产回写，发行校验以 GitHub Release 实际资产为准（本地 Windows 快照 2631122 B / SHA-256 `32fa8f64d480297f39ec82d737c61341e83caf0e784826f025745d0cede7365c`，size 相同、Linux SHA 不同，内容等价）。
@@ -21,8 +22,9 @@
 - 本地构建（2026-12-21，Windows，v2026.12.33.1 发版准备）：`package.zip` 2646132 B / SHA-256 `a4757524f06bf0a27929259d47983ba337525e2fd2de33af357545c05d2b8ea3`（`package.zip.sha256` 已回填本地真值）；`dist/index.js` 2353680 B（gzip 721089 B）、`dist/index.css` 724226 B、`dist/plugin.json` 2213 B；`check:bundle` PASS（721089 ≤ 721162，ratchet 707022 +2% 余 73 B；700000 warn 线仅告警）。最终发行资产以 `v2026.12.33.1` tag CI Release 为准并另行回写。
 - 本地构建（2026-12-20，Windows，v2026.12.33 发版准备）：`package.zip` 2610550 B / SHA-256 `42bc9fc95689f5c36837829e4b52910ec40df8a34fe334d64d0ca205463cab17`（`package.zip.sha256` 已回填本地真值）；`dist/index.js` 2351842 B（gzip 721134 B）、`dist/index.css` 724125 B、`dist/plugin.json` 2180 B；`check:bundle` PASS（721134 ≤ 721162，ratchet 707022 +2% 余 28 B；700000 warn 线仅告警）。最终发行资产以 `v2026.12.33` tag CI Release 为准并另行回写。
 
-- 源码版本：`2026.12.40`（本仓已发布 GitHub Release；本次发行以 Release 实际资产为准，release id 496086038）。v2026.12.39 已发布 GitHub Release（release id 495810066）；本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
-- v2026.12.40 本版范围：城市助手（地区探索）搜索框图标留白与虚线选中 chip 对比度、行程类型改 lucide 图标并带 `aria-pressed`、联系人卡片可打开详情时改为真实 `<button>`（`aria-label`/`:focus-visible`）否则静态卡；年度人脉交往热力图桌面流式铺满/窄屏横滚，合法 ARIA grid 语义、单一 Tab 停靠点、方向键/Home/End 导航与空日/未来日读屏文案；紧凑模式卡片 48px 最小高度与名称/单位/电话比例截断、密度切换选中态 accent 色调并补 `aria-pressed`；移动端通讯条目表单 ≤560px 两行网格 + `aria-label` + 44px 触控；Workbench 向 DashboardView 透传 `i18n` 并统一状态提示透传修复英文回归；不涉及共享底座代码变更，不改用户原始 Markdown、数据模型、预算 JSON。
+- 源码版本：`2026.12.41`（发版准备中；承接已发布 `v2026.12.40`，本仓 12.40 已发布 GitHub Release，release id 496086038）。本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
+- v2026.12.41 本版范围：随 2026.12.41 八仓统一发版做维护性同步，无功能、交互、样式、数据模型与预算改动；仅版本号与发布文档基线同步，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+- v2026.12.40 历史本版范围：城市助手（地区探索）搜索框图标留白与虚线选中 chip 对比度、行程类型改 lucide 图标并带 `aria-pressed`、联系人卡片可打开详情时改为真实 `<button>`（`aria-label`/`:focus-visible`）否则静态卡；年度人脉交往热力图桌面流式铺满/窄屏横滚，合法 ARIA grid 语义、单一 Tab 停靠点、方向键/Home/End 导航与空日/未来日读屏文案；紧凑模式卡片 48px 最小高度与名称/单位/电话比例截断、密度切换选中态 accent 色调并补 `aria-pressed`；移动端通讯条目表单 ≤560px 两行网格 + `aria-label` + 44px 触控；Workbench 向 DashboardView 透传 `i18n` 并统一状态提示透传修复英文回归；不涉及共享底座代码变更，不改用户原始 Markdown、数据模型、预算 JSON。
 - v2026.12.39 历史本版范围：快速记一笔脏稿关闭三选一并走关闭守卫（覆盖取消/Esc/外层 X/遮罩，`QuickRecordDialog`/`MobileQuickRecordModal`，CT-UX-05）；首页空名册引导与待联系/待问候卡片标题、数字、列表同一数据源口径统一（CT-UX-07/08）；英文主流程文案/筛选/快捷记录/详情 i18n 扩展并同步 zh/en（CT-UX-01）；不涉及共享底座代码变更，不改用户原始 Markdown、数据模型、预算 JSON。
 - v2026.12.38 历史本版范围：紧凑卡姓名区改为可聚焦详情按钮并补 `:focus-visible` 样式（CT-UX-04）；新建联系人聚焦姓名、编辑联系人懒加载后聚焦电话，普通 Enter 提交并保护 IME/组合键/下拉，底部补充 Enter 提示（CT-UX-06）；不涉及共享底座代码变更，不改用户原始 Markdown、数据模型、预算 JSON。
 - v2026.12.37 历史本版范围（八仓统一）：同步小驴共享底座 AI 安全修复（显式/共享 Key 一律过 source 白名单、错误脱敏且不回显模型原始输出、等待浮层唯一 id/栈自清理/焦点陷阱与恢复）+ 8 个 legacy 分包 TypeScript 重建清零 + B-01 速记安全加固 + focus-trap `parentNode` 判重 + 8 仓 `release.yml` 切换 `reusable-plugin-release` 模板；不改用户原始 Markdown、数据模型、预算 JSON。
@@ -34,7 +36,7 @@
 - 历史版本内容（v2026.12.31）：P1 快修 CT-02/03/04/05 与共享层 KIT-02 快照/DR 无损化（非 UI 文案 i18n 与 error-code 映射、互动/跟进→打卡持久化对账、整篇识别改走 exportMdContent、地图外链统一高德通道）；不改用户 Markdown。
 - 历史版本内容（v2026.12.30）：首页重排收口与统计区双语/断点无缝、全仓字号 ≥12px 与对比度 ≥4.5:1、补齐 125 个缺失 i18n key 与共享 lv-kit B「现代卡片」；不改用户 Markdown。
 - 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录；本地测试不替代真实宿主/真机验收。
-- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 随版本同步到 `v2026.12.40`。
+- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 随版本同步到 `v2026.12.41`。
 - 已知边界：高德在线底图真实 Key 在线效果未用真实 Key 验证；真实宿主/真机走查与 6806/6807 同步待 lead 另行安排；v2026.12.28 tag/Release 已发布并完成 sidecar 回写。
 - 下一步：live 同步与发版后复核由 lead 另行安排。
 

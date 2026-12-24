@@ -1,5 +1,15 @@
 # 更新日志 / Changelog
 
+## v2026.12.41 - 2026-12-25
+
+### 维护性同步 · 随 2026.12.41 八仓统一发版，无功能改动
+
+> 承接 `v2026.12.40`。本版为 2026.12.41 八仓统一发版之人脉仓维护性版本：无功能、交互、样式、数据模型与预算改动，仅同步版本号与发布文档基线；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+
+- **版本同步**：`package.json` / `plugin.json` 与 `src/domain/app-version.ts`、`src/domain/model.ts` 版本常量升至 `2026.12.41`。
+- **文档基线**：README、README.en-US、CHANGELOG 与 `docs/CURRENT-STATUS.md` 同步 2026.12.41 口径。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
+
 ## v2026.12.40 - 2026-12-24
 
 ### 城市助手与年度热力图体验修复、紧凑模式与移动端可用性收口
