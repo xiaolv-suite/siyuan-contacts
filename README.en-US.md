@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.38** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.39** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.39) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,17 +24,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.38 (Compact-Card Keyboard Access, Initial Focus for Add/Edit and Enter Submit)
+## 🚀 What's New in v2026.12.39 (Quick-Record Dirty Guard, Home Count Consistency and Expanded English Flow)
 
-> Follows the previous release. This release focuses on keyboard-accessibility fixes for adding/editing contacts and compact person cards (no shared-base changes): the compact-card name area becomes a focusable detail button, the add-contact dialog focuses the name field, the edit-contact dialog focuses the phone field after lazy loading, and plain Enter submits while protecting IME composition, modifier keys and open dropdowns; user Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows the previous release. This release focuses on quick-record protection, empty-home guidance and count consistency, and English coverage for main flows (no shared-base changes): closing a quick-record dialog with an unsaved draft uses the close guard with a three-way choice, the home view shows guidance for an empty directory and aligns "to contact / to greet" counts with the same data source, and main-flow copy gains English coverage; user Markdown, data model, budget JSON and shared kit are unchanged.
 
-- **Compact-card detail button**: the compact-card name area is now a focusable detail button (`lvct-person-card__compact-open`) with `:focus-visible` styling, so keyboard and screen-reader users can open details directly (CT-UX-04).
-- **Initial focus and Enter submit for add/edit**: the add-contact dialog focuses the name input on open; the edit-contact dialog focuses the phone input once lazy loading completes; plain Enter submits while IME composition, modifier keys and open dropdowns are guarded; the dialog footer adds an Enter hint (CT-UX-06).
+- **Quick-record dirty-draft protection**: when a quick-record dialog has an unsaved draft, Cancel, Esc, outer X and overlay closes all go through the close guard with "Save and close / Discard changes / Keep editing"; closing is blocked while saving, and an empty form closes directly (CT-UX-05).
+- **Empty home and to-contact / to-greet consistency**: with 0 contacts the home view shows empty-directory guidance; the "to contact / to greet" card titles, numbers and clicked lists share one data source and definition, instead of showing misleading counts in the empty state (CT-UX-07/08).
+- **Expanded English main flows**: main-flow copy, filters, quick-record and detail views are migrated to bilingual keys with zh/en parity (CT-UX-01); remaining long-tail copy stays conservatively described in the capability matrix.
 - **Verification**: `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are in `docs/CURRENT-STATUS.md`; local build numbers are backfilled in the build commit.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.38 (2026-12-24)**: Compact-card keyboard access, initial focus for add/edit and Enter submit — the compact-card name area becomes a focusable detail button (`lvct-person-card__compact-open`) with `:focus-visible` styling; add-contact focuses the name input and edit-contact focuses the phone input after lazy loading, while plain Enter submits and protects IME/composition keys/dropdowns; no shared-base changes, user Markdown, data model, budget JSON and shared kit untouched.
 - **v2026.12.37 (2026-12-23)**: Shared base AI security hardening, legacy zero-out and release workflow close-out — explicit/shared API keys must pass the authorized source allowlist, errors are redacted without echoing raw model output, AI wait overlays use unique per-instance ids, clean only their own stack layer and support initial focus and focus-trap restore; all 8 former legacy chunks are rebuilt from TypeScript (`legacyPatches: []`), `lv-kit-compass` aligns B-02 (hide only, no click-through) and fixes 51 stray C-08 parentheses, `lv-kit-capture` escapes title/data-doc-id and whitelists upload extensions; all 8 `release.yml` files switch to the org `reusable-plugin-release` template with dry-run validation; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.36 (2026-12-22)**: Shared base batch 0 security hotfix and release-gate close-out — vault cross-year combined backups/quarantine/fail-closed, reconcile empty-shell batching and SQL fail-closed, Block Assistant 3.9 encrypted-notebook fail-closed/read-only/attribute preservation/formatting rollback, AI official-ID whitelist/cache source isolation/fail-closed secret writes/Tier2 allowedHosts/URL private-network redirect path validation/public-pool expectedOrigin egress binding, native/third-party `#message` snackbars stay visible while the notice center archives silently, and release-gate files-schema budget rules; user Markdown, data model, budget JSON and shared kit unchanged.
 
@@ -119,7 +121,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.38](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38).
+1. Download `package.zip` from the [latest stable Release v2026.12.39](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.39).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
