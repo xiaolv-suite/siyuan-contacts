@@ -1,5 +1,15 @@
 # 更新日志 / Changelog
 
+## v2026.12.38 - 2026-12-24
+
+### 紧凑卡键盘可达、新建/编辑初始焦点与 Enter 提交
+
+> 承接 `v2026.12.37`。本版聚焦联系人新建/编辑与紧凑卡片的键盘可达性修复，不涉及共享底座代码变更；不改用户原始 Markdown、数据模型，不改预算数值（`bundle-budget.json` 未改）。
+
+- **紧凑卡片详情按钮**：紧凑卡片姓名区改为可聚焦的详情按钮（`lvct-person-card__compact-open`）并补 `:focus-visible` 样式，键盘与读屏可直达详情（CT-UX-04）。
+- **新建/编辑初始焦点与 Enter**：新建联系人打开后聚焦姓名（`#lvct-contact-name`），编辑联系人懒加载完成后聚焦电话（`#lvct-person-edit-phone`）；普通 Enter 提交并保护 IME/组合键/下拉，弹窗底部补充 Enter 提示（CT-UX-06）。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
+
 ## v2026.12.37 - 2026-12-23
 
 ### 共享底座 AI 安全加固、legacy 清零与发布工作流收口

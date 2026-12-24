@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.37** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.37](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37)
+**当前版本：v2026.12.38** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.38](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,17 +26,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.37 · 共享底座 AI 安全加固、legacy 清零与发布工作流收口）
+## 🚀 本次更新要点（v2026.12.38 · 紧凑卡键盘可达、新建/编辑初始焦点与 Enter 提交）
 
-> 承接上一版。本版同步小驴共享底座 AI 安全修复、8 个 legacy 分包 TypeScript 重建清零、B-01 速记安全加固与统一 reusable 发布工作流；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+> 承接上一版。本版聚焦联系人新建/编辑与紧凑卡片的键盘可达性修复（不涉及共享底座代码变更）：紧凑卡姓名区改为可聚焦详情按钮，新建联系人聚焦姓名、编辑联系人懒加载后聚焦电话，普通 Enter 提交并保护 IME/组合键/下拉；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 
-- **AI 安全与共享底座**：所有显式/共享 API Key 一律必须通过已授权 source 白名单；模型原始响应不再进入错误文案，错误脱敏 Bearer/sk-/手机号/邮箱/身份证/URL query；AI 等待浮层每实例唯一 id、只清自身栈层并支持初始焦点/Tab 焦点陷阱/关闭恢复焦点；8 个 legacy `lv-kit` 分包全部由 TypeScript 重建清零（`legacyPatches: []`），`lv-kit-compass` 对齐 B-02 只隐藏不代点并修复 C-08 51 处多余右括号，`lv-kit-capture` 补 title/data-doc-id 转义与上传扩展名白名单，`mountPortalOverlay` 改用 `parentNode` 判重。
-- **发版工作流与门禁**：8 仓 `release.yml` 切换组织 `reusable-plugin-release` 模板并完成 dry-run 演练；共享发布预检/预算门禁保持全绿；本仓 `release.yml` 迁移与 Linux 预检 Node 24 对齐随本版生效。
+- **紧凑卡片详情按钮**：紧凑卡片姓名区改为可聚焦的详情按钮（`lvct-person-card__compact-open`）并补 `:focus-visible` 样式，键盘与读屏可直达详情（CT-UX-04）。
+- **新建/编辑初始焦点与 Enter**：新建联系人打开后自动聚焦姓名输入框；编辑联系人懒加载完成后自动聚焦电话输入框；普通 Enter 直接提交，IME 组合、修饰键与下拉展开时不误触发，并在弹窗底部补充 Enter 提示（CT-UX-06）。
 - **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.37（2026-12-23）**：共享底座 AI 安全加固、legacy 清零与发布工作流收口——显式/共享 API Key 一律过已授权 source 白名单、错误脱敏且不回显模型原始输出、AI 等待浮层每实例唯一 id/只清自身栈层并支持初始焦点与焦点陷阱恢复；8 个 legacy 分包全部由 TypeScript 重建清零（`legacyPatches: []`），`lv-kit-compass` 对齐 B-02 只隐藏不代点并修复 C-08 51 处多余右括号，`lv-kit-capture` 补 title/data-doc-id 转义与上传扩展名白名单；8 仓 `release.yml` 切换 `reusable-plugin-release` 模板并完成 dry-run 演练；不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.36（2026-12-22）**：共享底座批次 0 安全热修与发布门禁修复——vault 跨年联合备份/坏行隔离 quarantine/fail-closed、reconcile 空壳分批核验与 SQL fail-closed、块助手 3.9 加密本写入 fail-closed/只读/保留属性/排版回滚、AI 官方 ID 白名单/缓存源隔离/secret 写入 fail-closed/Tier2 allowedHosts/URL 私网重定向路径校验/公共池 expectedOrigin 外发绑定、原生/第三方 `#message` snackbar 保留显示并由通知中心静默归档、release-gate files-schema 预算口径；不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
 
 - **v2026.12.34（2026-12-21）**：可访问性与动效收口——触控热区 44px、划词浮层/移动 sheet 入场动效与 reduced-motion、32 文件文本对比度达标、10 处裸中文迁双语键；不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
@@ -149,7 +150,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.37](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.38](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

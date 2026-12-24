@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.37** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.38** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,17 +24,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.37 (Shared Base AI Security, Legacy Zero-out & Release Workflow Close-out)
+## 🚀 What's New in v2026.12.38 (Compact-Card Keyboard Access, Initial Focus for Add/Edit and Enter Submit)
 
-> Follows the previous release. This release syncs the Xiaolv shared-base AI security fixes, TypeScript rebuild of all eight former legacy chunks (legacy zeroed), B-01 capture hardening and the unified reusable release workflow; user Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows the previous release. This release focuses on keyboard-accessibility fixes for adding/editing contacts and compact person cards (no shared-base changes): the compact-card name area becomes a focusable detail button, the add-contact dialog focuses the name field, the edit-contact dialog focuses the phone field after lazy loading, and plain Enter submits while protecting IME composition, modifier keys and open dropdowns; user Markdown, data model, budget JSON and shared kit are unchanged.
 
-- **AI security and shared base**: every explicit/shared API key must pass the authorized source allowlist; raw model output is no longer echoed in errors, and error text redacts Bearer/sk-/phone/email/ID-card/URL query values; AI wait overlays use unique per-instance ids, clean only their own stack layer, focus an initial control, trap Tab, and restore focus on close; all 8 former legacy `lv-kit` chunks are rebuilt from TypeScript (`legacyPatches: []`), `lv-kit-compass` aligns B-02 (hide only, no click-through) and fixes 51 stray C-08 parentheses, `lv-kit-capture` escapes title/data-doc-id and whitelists upload extensions, and `mountPortalOverlay` deduplicates via `parentNode`.
-- **Release workflow and gates**: all 8 `release.yml` files switch to the org `reusable-plugin-release` template with dry-run validation; shared release preflight and budget gates stay green; this repo's `release.yml` migration and Node 24 preflight alignment take effect in this release.
+- **Compact-card detail button**: the compact-card name area is now a focusable detail button (`lvct-person-card__compact-open`) with `:focus-visible` styling, so keyboard and screen-reader users can open details directly (CT-UX-04).
+- **Initial focus and Enter submit for add/edit**: the add-contact dialog focuses the name input on open; the edit-contact dialog focuses the phone input once lazy loading completes; plain Enter submits while IME composition, modifier keys and open dropdowns are guarded; the dialog footer adds an Enter hint (CT-UX-06).
 - **Verification**: `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are in `docs/CURRENT-STATUS.md`; local build numbers are backfilled in the build commit.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.37 (2026-12-23)**: Shared base AI security hardening, legacy zero-out and release workflow close-out — explicit/shared API keys must pass the authorized source allowlist, errors are redacted without echoing raw model output, AI wait overlays use unique per-instance ids, clean only their own stack layer and support initial focus and focus-trap restore; all 8 former legacy chunks are rebuilt from TypeScript (`legacyPatches: []`), `lv-kit-compass` aligns B-02 (hide only, no click-through) and fixes 51 stray C-08 parentheses, `lv-kit-capture` escapes title/data-doc-id and whitelists upload extensions; all 8 `release.yml` files switch to the org `reusable-plugin-release` template with dry-run validation; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.36 (2026-12-22)**: Shared base batch 0 security hotfix and release-gate close-out — vault cross-year combined backups/quarantine/fail-closed, reconcile empty-shell batching and SQL fail-closed, Block Assistant 3.9 encrypted-notebook fail-closed/read-only/attribute preservation/formatting rollback, AI official-ID whitelist/cache source isolation/fail-closed secret writes/Tier2 allowedHosts/URL private-network redirect path validation/public-pool expectedOrigin egress binding, native/third-party `#message` snackbars stay visible while the notice center archives silently, and release-gate files-schema budget rules; user Markdown, data model, budget JSON and shared kit unchanged.
 
 - **v2026.12.34 (2026-12-21)**: accessibility & motion close-out — 44px touch targets, selection-popover/mobile-sheet entrance motion and reduced-motion, AA text contrast across 32 files, 10 bare-Chinese strings migrated to bilingual keys; user Markdown, data model, budget JSON and shared kit unchanged.
@@ -118,7 +119,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.37](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.37).
+1. Download `package.zip` from the [latest stable Release v2026.12.38](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.38).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
