@@ -9,7 +9,8 @@
 - **版本同步**：`package.json` / `plugin.json` 与 `src/domain/app-version.ts`、`src/domain/model.ts` 版本常量升至 `2026.12.41`。
 - **文档基线**：README、README.en-US、CHANGELOG 与 `docs/CURRENT-STATUS.md` 同步 2026.12.41 口径。
 - **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
-- **本地构建（2026-12-25）**：`package.zip` 2633402 B / SHA-256 `ba127f37241760e6691cc4125bc869f9a51c6d777c2a8b602ac2152024ff68bd`（`package.zip.sha256` 已按本地构建回填）；`dist/index.js` 2345060 B（gzip 715957 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（715957 ≤ 721162，ratchet 707022 +2% 余 5207 B；700000 warn 线仅告警）。
+- **本地构建（2026-12-25）**：`package.zip` 2633402 B / SHA-256 `ba127f37241760e6691cc4125bc869f9a51c6d777c2a8b602ac2152024ff68bd`（本地快照留档）；`dist/index.js` 2345060 B（gzip 715957 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（715957 ≤ 721162，ratchet 707022 +2% 余 5207 B；700000 warn 线仅告警）。
+- **发布资产**：v2026.12.41 Release（2026-12-25，tag CI Linux，release id 496458343，published 2026-12-24T18:11:08Z）：`package.zip` 2633402 B / SHA-256 `f9c62ac0a2f146af689307a4761b649aa22fda57e39c3cf0b66a8a71aa06d0b6`（`package.zip.sha256` 已按 Release 实际资产回写）；本地 Windows 快照 2633402 B / SHA-256 `ba127f37241760e6691cc4125bc869f9a51c6d777c2a8b602ac2152024ff68bd`（平台构建差异，大小相同、哈希不同，以 Release 为准）。
 
 ## v2026.12.40 - 2026-12-24
 
