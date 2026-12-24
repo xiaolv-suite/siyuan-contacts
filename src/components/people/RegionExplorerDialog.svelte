@@ -15,7 +15,7 @@
     import { extractCityOrganizations } from "../../domain/city-topic.ts";
     import { formatPreMeetingRedlineSummary, type ContactPreMeetingDossier } from "../../domain/pre-meeting-hub.ts";
     import { onDestroy, onMount, untrack } from "svelte";
-    import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Phone, FileText, ExternalLink, Sparkles, Map as MapIcon, List } from "@lucide/svelte";
+    import { MapPin, Search, Copy, Check, Filter, Compass, Briefcase, Plane, Car, Phone, FileText, ExternalLink, Sparkles, Map as MapIcon, List } from "@lucide/svelte";
     import OfflineContactsMapLoader from "./OfflineContactsMapLoader.svelte";
     import { syncCityTopicDocument, createTripItineraryDoc } from "../../services/city-topic";
     import { safeDocTitleFromHPath } from "../../libs/lv-notice-kit";
@@ -241,11 +241,11 @@
     type TripContext = "general" | "business" | "travel" | "transit";
     let tripContext = $state<TripContext>("general");
 
-    const TRIP_CONTEXTS: { id: TripContext; label: string; icon: string; titlePrefix: string }[] = [
-        { id: "general", label: "全部探访", icon: "📍", titlePrefix: "城市人脉探访备忘" },
-        { id: "business", label: "商务出差", icon: "💼", titlePrefix: "出差人脉拜访清单" },
-        { id: "travel", label: "度假出游", icon: "✈️", titlePrefix: "出游好友小聚备忘" },
-        { id: "transit", label: "顺路途经", icon: "🚗", titlePrefix: "顺路探望联络清单" },
+    const TRIP_CONTEXTS: { id: TripContext; label: string; icon: typeof Compass; titlePrefix: string }[] = [
+        { id: "general", label: "全部探访", icon: Compass, titlePrefix: "城市人脉探访备忘" },
+        { id: "business", label: "商务出差", icon: Briefcase, titlePrefix: "出差人脉拜访清单" },
+        { id: "travel", label: "度假出游", icon: Plane, titlePrefix: "出游好友小聚备忘" },
+        { id: "transit", label: "顺路途经", icon: Car, titlePrefix: "顺路探望联络清单" },
     ];
 
     // 复制行程探访备忘录为 Markdown 格式
@@ -256,7 +256,7 @@
             const cityName = selectedCity || "未知地区";
             const currentCtx = TRIP_CONTEXTS.find((c) => c.id === tripContext) ?? TRIP_CONTEXTS[0];
             const lines: string[] = [
-                `# ${currentCtx.icon} ${currentCtx.titlePrefix} - ${cityName} (共 ${currentContacts.length} 人)`,
+                `# ${currentCtx.titlePrefix} - ${cityName} (共 ${currentContacts.length} 人)`,
                 `> 行程类型：${currentCtx.label} · 生成日期：${toLocalDateKey()}`,
                 "",
             ];
@@ -551,14 +551,17 @@
                 <div class="lvct-region-dialog__trip-contexts">
                     <span class="lvct-region-dialog__trip-contexts-label">行程类型：</span>
                     {#each TRIP_CONTEXTS as ctx}
+                        {@const TripContextIcon = ctx.icon}
                         <button
                             type="button"
                             class="b3-chip font-size-11 lvct-region-dialog__context-chip"
                             class:b3-chip--primary={tripContext === ctx.id}
+                            aria-pressed={tripContext === ctx.id}
                             onclick={() => (tripContext = ctx.id)}
                             title={`切换为${ctx.label}模式`}
                         >
-                            {ctx.icon} {ctx.label}
+                            <TripContextIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" aria-hidden="true" />
+                            <span>{ctx.label}</span>
                         </button>
                     {/each}
                 </div>
@@ -841,6 +844,9 @@
     }
     .lvct-region-dialog__context-chip {
         border-radius: var(--lv-r-pill, 9999px) !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
     }
     .lvct-region-dialog__contacts-wrap {
         flex: 1;

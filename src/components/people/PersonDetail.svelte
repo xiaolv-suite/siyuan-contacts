@@ -7554,8 +7554,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 {/each}
                             </div>
                             <div class="lvct-channel-form__row">
-                                <input type="text" class="b3-text-field b3-text-field--small" style="width: 110px;" placeholder="标签名称" bind:value={draftLabel} />
-                                <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
+                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="条目标签" placeholder="标签名称" bind:value={draftLabel} />
+                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`${CHANNEL_TYPE_MAP[draftType].label}内容`} maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
                                 <label class="fn__flex lvct-channel-form__primary-toggle" style="align-items: center; gap: 4px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>设为主条目</span></label>
                             </div>
                             {#if draftType === "address"}
@@ -7578,9 +7578,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         {@const actionHref = getChannelActionHref(ch)}
                         {#if editingChannelId === ch.id}
                             <div class="lvct-channel-form-card lvct-channel-form-card--edit">
-                                <div class="lvct-channel-form__row">
-                                    <input type="text" class="b3-text-field b3-text-field--small" style="width: 100px;" bind:value={editLabel} />
-                                    <input type="text" class="b3-text-field b3-text-field--small fn__flex-1" maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
+                                <div class="lvct-channel-form__row lvct-channel-form__row--edit">
+                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="编辑条目标签" bind:value={editLabel} />
+                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`编辑${CHANNEL_TYPE_MAP[editType].label}内容`} maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
                                     <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={() => void handleSaveEditedChannel(ch.id)}>保存</button>
                                     <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; editPickedLocation = undefined; editPickedAddress = ""; }}>取消</button>
                                 </div>
@@ -7605,8 +7605,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     {/if}
                                 </div>
                                 <div class="lvct-channel-item__actions">
-                                    <button type="button" class="b3-button b3-button--text b3-button--small" disabled={channelsReadFailed} onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
-                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" disabled={channelsReadFailed} onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" disabled={channelsReadFailed} aria-label={`编辑${ch.label}`} title="编辑条目" onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" disabled={channelsReadFailed} aria-label={`删除${ch.label}`} title="删除条目" onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
                                 </div>
                             </div>
                         {/if}

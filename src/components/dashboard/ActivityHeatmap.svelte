@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy, tick } from "svelte";
+    import { onDestroy, tick, untrack } from "svelte";
     import type { ActivityHeatmapData, HeatmapDay } from "../../domain/activity-heatmap.ts";
     import { translateText } from "../../domain/translation";
 
@@ -26,6 +26,34 @@
     }
 
     const WEEKDAY_LABELS = ["一", "", "三", "", "五", "", "日"];
+    const WEEKDAY_FULL = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
+    /** 读屏用完整日期标签：空日期必须可听到「无记录」，未来日期明确不可选。 */
+    function dayAriaLabel(day: HeatmapDay, weekdayIndex: number): string {
+        const weekday = WEEKDAY_FULL[weekdayIndex] ?? "";
+        if (day.isFuture) return `${day.dateKey} ${weekday}：未来日期，无记录`;
+        const names = day.personNames && day.personNames.length > 0
+            ? `（${day.personNames.join("、")}${day.peopleCount > day.personNames.length ? ` 等 ${day.peopleCount} 人` : ""}）`
+            : "";
+        if (day.count === 0) return `${day.dateKey} ${weekday}：无记录`;
+        return `${day.dateKey} ${weekday}：${day.count} 次互动${names}`;
+    }
+
+    /** 默认 roving 停靠点：最近一个非未来日期（避免落在未来占位格）。 */
+    function findInitialCell(input: ActivityHeatmapData): { row: number; col: number } {
+        for (let col = input.weeks.length - 1; col >= 0; col--) {
+            for (let row = 0; row < 7; row++) {
+                const day = input.weeks[col]?.[row];
+                if (day && !day.isFuture) return { row, col };
+            }
+        }
+        return { row: 0, col: 0 };
+    }
+
+    const initialCell = untrack(() => findInitialCell(data));
+    let activeRow = $state(initialCell.row);
+    let activeCol = $state(initialCell.col);
+    let gridEl = $state<HTMLElement | null>(null);
 
     let hoveredDay = $state<HeatmapDay | null>(null);
     let tooltipEl = $state<HTMLElement | null>(null);
@@ -68,6 +96,65 @@
     function handleCellLeave() {
         hoveredDay = null;
         tooltipCoords = null;
+    }
+
+    function focusHeatCell(row: number, col: number): void {
+        activeRow = row;
+        activeCol = col;
+        void tick().then(() => {
+            const target = gridEl?.querySelector<HTMLElement>(
+                `[data-heat-row="${row}"][data-heat-col="${col}"]`,
+            );
+            target?.focus();
+        });
+    }
+
+    /** 整张热力图仅一个 Tab 停靠点：方向键按周/星期移动，Home/End 到当前星期行首尾，Ctrl+Home/End 到全表首尾。 */
+    function handleGridKeydown(event: KeyboardEvent): void {
+        const target = event.target as HTMLElement | null;
+        const rowAttr = target?.dataset.heatRow;
+        const colAttr = target?.dataset.heatCol;
+        if (rowAttr === undefined || colAttr === undefined) return;
+        let row = Number(rowAttr);
+        let col = Number(colAttr);
+        if (!Number.isFinite(row) || !Number.isFinite(col)) return;
+        const maxRow = 6;
+        const maxCol = Math.max(0, data.weeks.length - 1);
+        switch (event.key) {
+            case "ArrowRight":
+                col = Math.min(maxCol, col + 1);
+                break;
+            case "ArrowLeft":
+                col = Math.max(0, col - 1);
+                break;
+            case "ArrowDown":
+                row = Math.min(maxRow, row + 1);
+                break;
+            case "ArrowUp":
+                row = Math.max(0, row - 1);
+                break;
+            case "Home":
+                if (event.ctrlKey || event.metaKey) {
+                    row = 0;
+                    col = 0;
+                } else {
+                    col = 0;
+                }
+                break;
+            case "End":
+                if (event.ctrlKey || event.metaKey) {
+                    row = maxRow;
+                    col = maxCol;
+                } else {
+                    col = maxCol;
+                }
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        focusHeatCell(row, col);
     }
 
     /** 热力图提示浮层迁入 body：祖先弹窗的 transform/filter 会让 fixed 定位偏移。 */
@@ -132,23 +219,47 @@
                 {/each}
             </div>
 
-            <div class="lvct-heatmap__grid" role="grid" aria-label="年度每日互动记录">
-                {#each data.weeks as week, wIndex (wIndex)}
-                    <div class="lvct-heatmap__col" role="row">
-                        {#each week as day (day.dateKey)}
-                            <button
-                                type="button"
-                                class="lvct-heatmap__cell lvct-heatmap__cell--lvl-{day.level}"
-                                class:lvct-heatmap__cell--future={day.isFuture}
-                                title={dayTooltip(day)}
-                                aria-label={dayTooltip(day)}
-                                disabled={day.isFuture || day.count === 0}
-                                onclick={() => onSelectDate?.(day.dateKey)}
-                                onmouseenter={(e) => handleCellEnter(day, e)}
-                                onmouseleave={handleCellLeave}
-                                onfocus={(e) => handleCellEnter(day, e)}
-                                onblur={handleCellLeave}
-                            ></button>
+            <div
+                class="lvct-heatmap__grid"
+                role="grid"
+                aria-label="年度每日互动记录"
+                aria-rowcount={7}
+                aria-colcount={Math.max(1, data.weeks.length)}
+                tabindex="-1"
+                bind:this={gridEl}
+                onkeydown={handleGridKeydown}
+            >
+                {#each WEEKDAY_FULL as _weekday, rowIndex (rowIndex)}
+                    <div class="lvct-heatmap__row" role="row" aria-rowindex={rowIndex + 1}>
+                        {#each data.weeks as week, weekIndex (weekIndex)}
+                            {@const day = week[rowIndex]}
+                            {#if day}
+                                {@const canSelect = !day.isFuture && day.count > 0}
+                                <button
+                                    type="button"
+                                    role="gridcell"
+                                    class="lvct-heatmap__cell lvct-heatmap__cell--lvl-{day.level}"
+                                    class:lvct-heatmap__cell--future={day.isFuture}
+                                    data-heat-row={rowIndex}
+                                    data-heat-col={weekIndex}
+                                    title={dayTooltip(day)}
+                                    aria-label={dayAriaLabel(day, rowIndex)}
+                                    aria-colindex={weekIndex + 1}
+                                    aria-disabled={!canSelect}
+                                    tabindex={rowIndex === activeRow && weekIndex === activeCol ? 0 : -1}
+                                    onclick={() => {
+                                        if (canSelect) onSelectDate?.(day.dateKey);
+                                    }}
+                                    onmouseenter={(e) => handleCellEnter(day, e)}
+                                    onmouseleave={handleCellLeave}
+                                    onfocus={(e) => {
+                                        activeRow = rowIndex;
+                                        activeCol = weekIndex;
+                                        handleCellEnter(day, e);
+                                    }}
+                                    onblur={handleCellLeave}
+                                ></button>
+                            {/if}
                         {/each}
                     </div>
                 {/each}

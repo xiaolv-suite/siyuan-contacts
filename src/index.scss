@@ -12855,14 +12855,17 @@ button.lvct-people__privacy-reveal:hover {
     }
 
     &__grid {
-        display: flex;
+        display: grid;
+        grid-template-rows: repeat(7, auto);
         gap: 3px;
+        min-width: 0;
     }
 
-    &__col {
+    &__row {
         display: grid;
-        grid-template-rows: repeat(7, 12px);
+        grid-template-columns: repeat(52, 12px);
         gap: 3px;
+        min-width: 0;
     }
 
     &__cell {
@@ -12875,9 +12878,15 @@ button.lvct-people__privacy-reveal:hover {
         cursor: pointer;
         transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), filter 0.12s ease;
 
-        &:hover:not(:disabled) {
+        &:hover:not([aria-disabled="true"]) {
             transform: scale(1.3);
             filter: brightness(1.15);
+            z-index: 2;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--lvct-accent-text, #4756bc);
+            outline-offset: 2px;
             z-index: 2;
         }
 
@@ -14458,6 +14467,86 @@ button.lvct-people__privacy-reveal:hover {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.lvct-channel-form__label-input {
+    flex: 0 0 110px;
+    width: 110px !important;
+    min-width: 0;
+}
+
+.lvct-channel-form__row--edit .lvct-channel-form__label-input {
+    flex-basis: 100px;
+    width: 100px !important;
+}
+
+.lvct-channel-form__value-input {
+    min-width: 0;
+}
+
+@media (max-width: 560px) {
+    /* 390 窄屏：标签输入与「设为主条目」一行，内容输入独立一行；编辑态标签/内容各占整行 */
+    .lvct-channel-form__row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .lvct-channel-form__row .lvct-channel-form__label-input {
+        grid-column: 1;
+        grid-row: 1;
+        width: auto !important;
+        min-width: 0;
+    }
+
+    .lvct-channel-form__row .lvct-channel-form__value-input {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .lvct-channel-form__row .lvct-channel-form__primary-toggle {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        white-space: nowrap;
+    }
+
+    .lvct-channel-form__row--edit {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .lvct-channel-form__row--edit .lvct-channel-form__label-input,
+    .lvct-channel-form__row--edit .lvct-channel-form__value-input {
+        grid-column: 1 / -1;
+        width: 100% !important;
+    }
+
+    .lvct-channel-form__row--edit .lvct-channel-form__label-input {
+        grid-row: 1;
+    }
+
+    .lvct-channel-form__row--edit .lvct-channel-form__value-input {
+        grid-row: 2;
+    }
+
+    .lvct-channel-form__row--edit .b3-button {
+        grid-row: 3;
+    }
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+    .lvct-channel-form__label-input,
+    .lvct-channel-form__value-input {
+        min-height: 44px;
+    }
+
+    .lvct-channel-form__row .b3-button,
+    .lvct-channel-form__actions .b3-button {
+        min-height: 44px;
+    }
 }
 
 .lvct-channel-form__actions {
@@ -23455,12 +23544,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     flex: 1 1 auto;
     min-width: 0;
 }
-.lvct-heatmap__col {
-    flex: 1 1 0;
-    min-width: 10px;
-    grid-template-rows: repeat(7, auto);
+.lvct-heatmap__row {
+    grid-template-columns: repeat(var(--lvct-heatmap-weeks, 52), minmax(0, 1fr));
 }
-.lvct-heatmap__col .lvct-heatmap__cell {
+.lvct-heatmap__row .lvct-heatmap__cell {
     width: 100%;
     height: auto;
     aspect-ratio: 1;
