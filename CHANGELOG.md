@@ -8,7 +8,8 @@
 
 - **紧凑卡片详情按钮**：紧凑卡片姓名区改为可聚焦的详情按钮（`lvct-person-card__compact-open`）并补 `:focus-visible` 样式，键盘与读屏可直达详情（CT-UX-04）。
 - **新建/编辑初始焦点与 Enter**：新建联系人打开后聚焦姓名（`#lvct-contact-name`），编辑联系人懒加载完成后聚焦电话（`#lvct-person-edit-phone`）；普通 Enter 提交并保护 IME/组合键/下拉，弹窗底部补充 Enter 提示（CT-UX-06）。
-- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值已回填）。
+- **本地构建（2026-12-24）**：`package.zip` 2631066 B / SHA-256 `0c0698da49b4df971c7cb017fc0623e51ea13f16b0accb5e54cfc23b9b2e30fe`（`package.zip.sha256` 已按本地构建回填）；`dist/index.js` 2350831 B（gzip 721131 B）、`dist/index.css` 725373 B；`check:bundle` PASS（721131 ≤ 721162，ratchet 707022 +2% 余 31 B；700000 warn 线仅告警）。
 
 ## v2026.12.37 - 2026-12-23
 
