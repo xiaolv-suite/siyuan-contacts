@@ -12,6 +12,7 @@
 - **移动端通讯条目表单**：≤560px 两行网格（标签 + 设为主条目一行、内容独立一行），编辑态两行布局；输入补 `aria-label`，粗指针/窄屏 44px 触控热区（P1-a）。
 - **i18n 主链路**：Workbench 向 DashboardView 透传 `i18n`，SettingsView/DashboardView/ReviewReportDialog/RelationGraph 等状态提示统一透传，修复英文界面空文案/回退中文回归；为 `loadPersonNote` 缺失场景补安全降级。
 - **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm test:ui`/`test:ui:mobile`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
+- **本地构建（2026-12-24）**：`package.zip` 2634406 B / SHA-256 `68d17ba864d79df60f0d69593e692a11071f5c85c5505820ced6ab6ebadaba62`（`package.zip.sha256` 已按本地构建回填）；`dist/index.js` 2345060 B（gzip 715955 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（715955 ≤ 721162，ratchet 707022 +2% 余 5207 B；700000 warn 线仅告警）。
 
 ## v2026.12.39 - 2026-12-24
 
