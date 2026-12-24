@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.39** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.39](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.39)
+**当前版本：v2026.12.40** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.39](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.40)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,18 +26,21 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.39 · 快速记一笔防丢稿、首页口径统一与英文主流程扩容）
+## 🚀 本次更新要点（v2026.12.40 · 城市助手与年度热力图体验修复、紧凑模式与移动端可用性收口）
 
-> 承接上一版。本版聚焦联系人快速记录、首页空态与统计口径以及英文界面主流程体验修复（不涉及共享底座代码变更）：快速记一笔草稿关闭统一三选一并走关闭守卫，首页空名册给出引导、待联系/待问候口径与数据源统一，主流程文案扩展英文覆盖；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+> 承接上一版。本版聚焦城市助手搜索与联系人卡片可达性、年度热力图流体布局与 ARIA 网格键盘导航、紧凑模式可读性以及移动端通讯条目表单/i18n 主链路修复（不涉及共享底座代码变更）：搜索框图标留白、行程类型改 lucide 图标、联系人卡可键盘打开；热力图流式铺满并支持方向键与读屏网格语义；紧凑卡与密度切换选中态更清晰；通讯条目移动端两行网格 + 44px 触控；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 
-- **快速记一笔防丢稿**：快速记一笔弹窗在存在未保存草稿时，取消、Esc、外层 X 与遮罩关闭统一走关闭守卫并提示「保存并关闭 / 放弃修改 / 继续编辑」，保存中禁止关闭，空表单直接关闭（CT-UX-05）。
-- **首页空名册与待联系/待问候口径**：首页在 0 联系人时显示空名册引导；「待联系 / 待问候」卡片标题、数字与点击列表使用同一数据源与口径，空态不再误显示计数（CT-UX-07/08）。
-- **英文主流程扩展**：主流程文案、筛选、快捷记录与详情等迁移为双语键并同步 zh/en（CT-UX-01）；长尾文案仍按能力矩阵保守说明。
-- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
+- **城市助手（地区探索）**：搜索框为左侧图标预留 34px 内边距；选中态虚线主体 chip 使用主按钮前景色；行程类型改用 lucide 图标（替代 emoji）并带 `aria-pressed`，复制行程备忘标题去掉 emoji；联系人卡片在可打开详情时改为真实 `<button>`（含 `aria-label` 与 `:focus-visible`），无跳转时保持静态卡无虚假 hover。
+- **年度人脉交往热力图**：桌面流式铺满、窄屏保留横滚；合法网格语义（`role="grid"`/`role="row"`/`role="gridcell"` + `aria-rowcount`/`aria-colcount`），整表单一 Tab 停靠点，方向键/Home/End 导航，空日与未来日读屏文案明确。
+- **紧凑模式与密度切换**：紧凑卡最小高度 48px、内边距 6px×10px，名称/单位/电话比例截断不重叠；密度切换选中态强化为 accent 色调并补 `aria-pressed`。
+- **移动端通讯条目表单**：≤560px 两行网格（标签 + 设为主条目一行、内容独立一行），编辑态两行布局，输入补 `aria-label`，窄屏/粗指针 44px 触控热区。
+- **i18n 主链路**：Workbench 向 DashboardView 透传 `i18n`，SettingsView/DashboardView/ReviewReportDialog/RelationGraph 等状态提示统一透传，修复英文界面空文案/回退中文回归。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm test:ui`/`test:ui:mobile`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.39（2026-12-24）**：快速记一笔防丢稿、首页口径统一与英文主流程扩容——有未保存草稿时取消/Esc/外层 X/遮罩统一走关闭守卫三选一并保护保存中关闭；首页 0 联系人显示空名册引导，待联系/待问候卡片标题、数字与点击列表同源同口径；主流程文案/筛选/快捷记录/详情扩展英文覆盖；不涉及共享底座变更，不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.38（2026-12-24）**：紧凑卡键盘可达、新建/编辑初始焦点与 Enter 提交——紧凑卡片姓名区改为可聚焦详情按钮（`lvct-person-card__compact-open`）并补 `:focus-visible` 样式；新建联系人聚焦姓名、编辑联系人懒加载后聚焦电话，普通 Enter 提交并保护 IME/组合键/下拉；不涉及共享底座代码变更，不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.37（2026-12-23）**：共享底座 AI 安全加固、legacy 清零与发布工作流收口——显式/共享 API Key 一律过已授权 source 白名单、错误脱敏且不回显模型原始输出、AI 等待浮层每实例唯一 id/只清自身栈层并支持初始焦点与焦点陷阱恢复；8 个 legacy 分包全部由 TypeScript 重建清零（`legacyPatches: []`），`lv-kit-compass` 对齐 B-02 只隐藏不代点并修复 C-08 51 处多余右括号，`lv-kit-capture` 补 title/data-doc-id 转义与上传扩展名白名单；8 仓 `release.yml` 切换 `reusable-plugin-release` 模板并完成 dry-run 演练；不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.36（2026-12-22）**：共享底座批次 0 安全热修与发布门禁修复——vault 跨年联合备份/坏行隔离 quarantine/fail-closed、reconcile 空壳分批核验与 SQL fail-closed、块助手 3.9 加密本写入 fail-closed/只读/保留属性/排版回滚、AI 官方 ID 白名单/缓存源隔离/secret 写入 fail-closed/Tier2 allowedHosts/URL 私网重定向路径校验/公共池 expectedOrigin 外发绑定、原生/第三方 `#message` snackbar 保留显示并由通知中心静默归档、release-gate files-schema 预算口径；不改用户 Markdown、数据模型、预算 JSON 与共享 kit。
@@ -152,7 +155,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.39](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.39) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.40](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.40) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

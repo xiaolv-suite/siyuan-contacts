@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.40 - 2026-12-24
+
+### 城市助手与年度热力图体验修复、紧凑模式与移动端可用性收口
+
+> 承接 `v2026.12.39`。本版聚焦城市助手搜索与联系人卡片可达性、年度热力图流体布局与 ARIA 网格键盘导航、紧凑模式可读性以及移动端通讯条目表单/i18n 主链路修复，不涉及共享底座代码变更；不改用户原始 Markdown、数据模型，不改预算数值（`bundle-budget.json` 未改）。
+
+- **城市助手（地区探索）**：搜索框为左侧图标预留 34px 内边距并撑满宽度；选中态虚线主体 chip 改用主按钮前景色保证对比度；行程类型改用 lucide 图标（替代 emoji）并带 `aria-pressed` 与可访问标签，复制行程备忘标题去掉 emoji；联系人卡片在可打开详情时改为真实 `<button>`（含 `aria-label` 与 `:focus-visible` 焦点环），无跳转时保持静态卡不再有虚假 hover 暗示；窄屏标题/动作区换行自适应（P1-c/P1-d）。
+- **年度人脉交往热力图**：桌面按面板宽度流式铺满、窄屏保留横向滚动保底；重构为合法网格语义（`role="grid"` + 7 行 `role="row"` + `role="gridcell"` 与 `aria-rowcount`/`aria-colcount`/`aria-rowindex`/`aria-colindex`），整表单一 Tab 停靠点，支持方向键按周/星期移动及 Home/End（Ctrl+Home/End 到全表首尾），空日/未来日读屏文案明确，补 `:focus-visible` 样式（P1-b）。
+- **紧凑模式与密度切换**：紧凑卡片压过通用卡片最小高度/内边距（48px / 6px×10px），名称、单位与电话按比例截断避免重叠；密度切换选中态强化为 accent 色调并补 `aria-pressed`。
+- **移动端通讯条目表单**：≤560px 两行网格（标签 + 设为主条目一行、内容独立一行），编辑态两行布局；输入补 `aria-label`，粗指针/窄屏 44px 触控热区（P1-a）。
+- **i18n 主链路**：Workbench 向 DashboardView 透传 `i18n`，SettingsView/DashboardView/ReviewReportDialog/RelationGraph 等状态提示统一透传，修复英文界面空文案/回退中文回归；为 `loadPersonNote` 缺失场景补安全降级。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm test:ui`/`test:ui:mobile`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
+
 ## v2026.12.39 - 2026-12-24
 
 ### 快速记一笔防丢稿、首页口径统一与英文主流程扩容
