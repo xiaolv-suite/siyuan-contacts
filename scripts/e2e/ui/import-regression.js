@@ -10,6 +10,7 @@ import ImportDialog from "../../../src/components/people/ImportDialog.svelte";
 import ProfileCompletionDialog from "../../../src/components/people/ProfileCompletionDialog.svelte";
 import QuickFillDialog from "../../../src/components/people/QuickFillDialog.svelte";
 import { parseContactText } from "../../../src/domain/quick-fill.ts";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 export function configureImportKernel(kernel, settings) {
     const state = configureVcardKernel(kernel, settings);
@@ -182,7 +183,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-002 收编界面显示扫描范围与稳定 ID，继续不勾选新页", async () => {
         const state = configureImportKernel(kernel, settings);
         for (let index = 1; index <= 1001; index++) state.addDoc(index, `候选 ${index}`, state.sourceNotebookId);
-        const component = mount(ImportDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const component = mount(ImportDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             await until(() => fixture.textContent.includes("已扫描 1000 篇"), "未显示截断扫描范围");
             const checkbox = fixture.querySelectorAll('input[type="checkbox"]')[1];
@@ -209,7 +211,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
             { id: secondNotebook, name: "来源二" },
         ];
         state.addDoc(1, "来源二人物", secondNotebook);
-        const component = mount(ImportDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const component = mount(ImportDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             await until(() => fixture.querySelector('select[aria-label="选择待收编文档的笔记本"]')?.value === firstNotebook, "初始来源未选择");
             const source = fixture.querySelector('select[aria-label="选择待收编文档的笔记本"]');
@@ -245,7 +248,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-002 路径筛选无匹配提供清除入口且保留已选对象", async () => {
         const state = configureImportKernel(kernel, settings);
         state.addDoc(1, "路径人物", state.sourceNotebookId);
-        const component = mount(ImportDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const component = mount(ImportDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             await until(() => fixture.textContent.includes("路径人物"), "初始候选未加载");
             const checkbox = fixture.querySelectorAll('input[type="checkbox"]')[1];
@@ -265,7 +269,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-002 补录队列不随父层数组变更，暂停保留输入", async () => {
         configureImportKernel(kernel, settings);
         const people = [{ ...emptyDraft(), name: "原人物", docId: "20261004000000-person1", itemId: "原行", relatedItemIds: [] }];
-        const component = mount(ProfileCompletionDialog, { target: fixture, props: { settings, people, onClose() {} } });
+        const component = mount(ProfileCompletionDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, people, onClose() {} } });
         try {
             await until(() => fixture.textContent.includes("原人物"), "补录未加载");
             people[0].name = "父层新名字";
@@ -280,7 +285,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     });
 
     await test("AG-IMP-002 补录空范围显示完成出口", async () => {
-        const component = mount(ProfileCompletionDialog, { target: fixture, props: { settings, people: [], onClose() {} } });
+        const component = mount(ProfileCompletionDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, people: [], onClose() {} } });
         try {
             await until(() => fixture.textContent.includes("保存 0 人，跳过 0 人"), "空队列没有明确出口");
             assert([...fixture.querySelectorAll("button")].some((node) => node.textContent.includes("完成")), "空队列不能关闭");
@@ -290,7 +296,8 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-001 粘贴同字段冲突无默认选择，应用仅回填选中草稿", async () => {
         const parsed = parseContactText("电话：13800000001\n电话：13800000002");
         let applied = null;
-        const component = mount(QuickFillDialog, { target: fixture, props: { existing: emptyDraft(), initialResult: parsed, onApply(value) { applied = value; }, onClose() {} } });
+        const component = mount(QuickFillDialog, { target: fixture, props: {
+        i18n: zhCNMessages, existing: emptyDraft(), initialResult: parsed, onApply(value) { applied = value; }, onClose() {} } });
         try {
             await until(() => fixture.querySelectorAll('input[type="checkbox"]').length === 2, "冲突候选未展示");
             assert(fixture.querySelectorAll('input[type="checkbox"]:checked').length === 0 && applied === null, "冲突默认选中或隐藏写入");
@@ -304,6 +311,7 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-001 粘贴公历生日同时回填 false 历法，不沿用旧农历", async () => {
         let applied = null;
         const component = mount(QuickFillDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             existing: { ...emptyDraft(), isLunar: true }, initialResult: parseContactText("生日：1990-01-01"),
             onApply(value) { applied = value; }, onClose() {},
         } });
@@ -317,6 +325,7 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-001 识别预览可返回修改原文并重新识别", async () => {
         let applied = null;
         const component = mount(QuickFillDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             existing: emptyDraft(), initialText: "姓名：甲\n电话：13800000001",
             initialResult: parseContactText("姓名：甲\n电话：13800000001"),
             onApply(value) { applied = value; }, onClose() {},
@@ -345,6 +354,7 @@ export async function runImportRegression({ test, assert, kernel, settings, fixt
     await test("AG-IMP-001 同日期换历法明确提示并默认不覆盖", async () => {
         let applied = null;
         const component = mount(QuickFillDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             existing: { ...emptyDraft(), birthday: "1990-01-01", isLunar: false },
             initialResult: { items: [{ field: "birthday", value: "1990-01-01", raw: "农历生日", note: "农历", confidence: "certain" }], unrecognized: [] },
             onApply(value) { applied = value; }, onClose() {},

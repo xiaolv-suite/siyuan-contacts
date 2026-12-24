@@ -10,6 +10,7 @@ import AddPersonDialog from "../../../src/components/people/AddPersonDialog.svel
 import PersonPicker from "../../../src/components/people/PersonPicker.svelte";
 import VCardDialog from "../../../src/components/people/VCardDialog.svelte";
 import CaptureDialog from "../../../src/components/capture/CaptureDialog.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 async function failure(operation) {
     try { await operation(); } catch (error) { return error; }
@@ -195,7 +196,8 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
             { id: "row-first", docId: "20261004000000-other01", itemId: "row-first", label: "同名", hint: "公司甲 · 13800000006" },
             { id: "row-second", docId: "20261004000000-other02", itemId: "row-second", label: "同名", hint: "公司乙 · 13800000007" },
         ];
-        const component = mount(PersonPicker, { target: fixture, props: { items, onSelect: (id) => { selected = id; } } });
+        const component = mount(PersonPicker, { target: fixture, props: {
+        i18n: zhCNMessages, items, onSelect: (id) => { selected = id; } } });
         try {
             fixture.querySelector(".lvct-picker__trigger").click();
             await until(() => document.body.querySelector(".lvct-picker__search"), "选人器未打开");
@@ -214,7 +216,8 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
         state.sameName("界面同名");
         const draft = { ...emptyDraft(), name: "界面同名", phone: "13800000008" };
         let created;
-        const component = mount(AddPersonDialog, { target: fixture, props: { settings, initial: draft, onCreated: (person) => { created = person; }, onClose() {} } });
+        const component = mount(AddPersonDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, initial: draft, onCreated: (person) => { created = person; }, onClose() {} } });
         try {
             button("创建联系人").click();
             await until(() => fixture.textContent.includes("同名候选，请核对"), "未显示同名核对");
@@ -243,7 +246,8 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
         const state = configureVcardKernel(kernel, settings);
         state.sameName("界面导入");
         let imported = 0;
-        const component = mount(VCardDialog, { target: fixture, props: { settings, onImported: (count) => { imported += count; }, onClose() {} } });
+        const component = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported: (count) => { imported += count; }, onClose() {} } });
         try {
             const source = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:界面导入\r\nEND:VCARD\r\n";
             const transfer = new DataTransfer();
@@ -307,7 +311,8 @@ export async function runPersonIdentityRegression({ test, assert, kernel, settin
             updatePersonCandidateFields: async () => { facadeWrites += 1; throw new Error("候选决定不得写入"); },
             createFollowUp: async () => { facadeWrites += 1; throw new Error("候选决定不得创建跟进"); },
         };
-        const component = mount(CaptureDialog, { target: fixture, props: { facade, docId: sourceDocId, onClose() {} } });
+        const component = mount(CaptureDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade, docId: sourceDocId, onClose() {} } });
         try {
             await until(() => [...fixture.querySelectorAll("button")].some((item) => item.textContent.includes("AI 分析本页")), "捕获预览未加载");
             [...fixture.querySelectorAll("button")].find((item) => item.textContent.includes("AI 分析本页")).click();

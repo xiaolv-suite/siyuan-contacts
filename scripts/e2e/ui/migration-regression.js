@@ -6,6 +6,7 @@ import SettingsView from "../../../src/components/SettingsView.svelte";
 import { mount, unmount } from "svelte";
 import { projectionFixture } from "./organization-projection-regression.js";
 import { addOrgMembership, loadOrgMembershipStore, mergeOrgMembershipStore, removeOrgMembership, ORG_MEMBERSHIP_STORAGE_KEY } from "../../../src/data/org-membership";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function memoryStore(initial = []) {
     const files = new Map(initial);
@@ -241,6 +242,7 @@ export async function runMigrationRegression({ test, assert, person, settings, k
         target.failKey = "exchange-records.json";
         target.failReadsAfterSave = true;
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
                 checkSettingsHealth: async () => ({ ok: true, issues: [] }),

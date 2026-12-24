@@ -5,6 +5,7 @@ import { bindSelfIdentityStorage } from "../../../src/data/self-identity";
 import { bindPeopleProfileStorage } from "../../../src/services/people-profiles";
 import { bindContactAliasStorage } from "../../../src/services/contact-aliases";
 import { configureVcardKernel } from "./vcard-regression.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function addPerson(state, index) {
     const suffix = String(index).padStart(4, "0");
@@ -47,6 +48,7 @@ function configureBatchSelection(kernel, settings, count) {
 
 function mountPeople(fixture, settings) {
     return mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
         initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
         onPreferencesChange: async (next) => next,
@@ -123,6 +125,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         const state = configureBatchSelection(kernel, settings, 2);
         const calls = [];
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
             initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
             onPreferencesChange: async (next) => next,
@@ -148,6 +151,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         const calls = [];
         let failFirst = true;
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
             initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
             onPreferencesChange: async (next) => next,
@@ -181,6 +185,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         let release;
         const gate = new Promise((resolve) => { release = resolve; });
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
             initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
             onPreferencesChange: async (next) => next,
@@ -215,6 +220,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         const calls = [];
         let firstFailure = true;
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
             initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
             onPreferencesChange: async (next) => next, onLoadOrgCandidates: async () => organizations.map((org) => ({ ...org })),
@@ -261,6 +267,7 @@ export async function runBatchSelectionRegression({ test, assert, kernel, settin
         let candidates = [original, other], readFails = false, firstFailure = true;
         const calls = [];
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" }, revision: 0,
             initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {}, onPreferencesChange: async (next) => next,
             onLoadOrgCandidates: async () => { if (readFails) throw new Error("目录核实失败"); return candidates.map((org) => ({ ...org })); },

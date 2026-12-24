@@ -6495,7 +6495,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
         {/if}
         {#if followUpRefreshWarning}
-            <StatusNotice error message={followUpRefreshWarning} actionLabel={text("commonRetry", "")} onAction={() => void loadFollowUps()} />
+            <StatusNotice error message={followUpRefreshWarning} actionLabel={text("commonRetry", "")} onAction={() => void loadFollowUps()} {i18n} />
         {/if}
         {#if followUpError}
             <ViewState compact error title={text("fuLoadFailTitle", "")} description={followUpError}>
@@ -6561,7 +6561,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </div>
             {/if}
             {#if followUpFailedRequest && followUpFailedRequest.title === followUpTitle.trim() && followUpFailedRequest.dueDate === followUpDate}
-                <StatusNotice error message="该跟进请求尚未完全核实。使用原请求重试会先核对已有记录，避免重复创建。" actionLabel="用原请求重试" onAction={retryFailedFollowUp} actionDisabled={followUpBusy} />
+                <StatusNotice error message="该跟进请求尚未完全核实。使用原请求重试会先核对已有记录，避免重复创建。" actionLabel="用原请求重试" onAction={retryFailedFollowUp} actionDisabled={followUpBusy} {i18n} />
             {/if}
         {/if}
     </section>
@@ -6639,7 +6639,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {/if}
                 </div>
             {/if}
-            <StatusNotice message={cadenceMessage} onDismiss={() => (cadenceMessage = "")} />
+            <StatusNotice message={cadenceMessage} onDismiss={() => (cadenceMessage = "")} {i18n} />
             <p class="ft__smaller ft__on-surface">{text("cadenceNote", "")}</p>
         {/if}
     </section>
@@ -6810,7 +6810,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {/if}
 
                     {#if upgradeLightweightMessage}
-                        <StatusNotice message={upgradeLightweightMessage} onDismiss={() => (upgradeLightweightMessage = "")} />
+                        <StatusNotice message={upgradeLightweightMessage} onDismiss={() => (upgradeLightweightMessage = "")} {i18n} />
                     {/if}
                     {#if lightweightOrgsError}
                         <p class="lvct-form__error" role="alert">{lightweightOrgsError}</p>

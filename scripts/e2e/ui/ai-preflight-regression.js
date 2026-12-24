@@ -1,6 +1,7 @@
 import { mount, unmount, tick } from "svelte";
 import CaptureDialog from "../../../src/components/capture/CaptureDialog.svelte";
 import { aiFixtureSourceDocId as sourceDocId, configureAiKernel } from "./ai-extraction-fixture.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function findButton(root, label) {
     const element = [...root.querySelectorAll("button")].find((candidate) => candidate.textContent.includes(label));
@@ -21,7 +22,8 @@ async function waitFor(check, state) {
 }
 async function mounted(fixture, facade, operation) {
     fixture.innerHTML = "";
-    const component = mount(CaptureDialog, { target: fixture, props: { facade, docId: sourceDocId, onClose: () => {} } });
+    const component = mount(CaptureDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade, docId: sourceDocId, onClose: () => {} } });
     try {
         await waitFor(() => fixture.textContent.includes("新人员名单"));
         await operation();
@@ -175,7 +177,8 @@ export async function runAiPreflightRegression({ test, assert, kernel, settings,
             if (mode === "timeout") state.timeoutMs = 20;
             let component;
             fixture.innerHTML = "";
-            component = mount(CaptureDialog, { target: fixture, props: { facade: state.facade, docId: sourceDocId, onClose: () => {} } });
+            component = mount(CaptureDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade, docId: sourceDocId, onClose: () => {} } });
             try {
                 await waitFor(() => fixture.textContent.includes("新人员名单"));
                 findButton(fixture, "AI 分析本页").click();

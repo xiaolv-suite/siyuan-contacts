@@ -6,6 +6,7 @@ import { FIELD_SPECS } from "../../../src/domain/fields";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { invalidateRoster } from "../../../src/services/roster";
 import { kernel } from "./siyuan-mock.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const person = {
     docId: "20261011000000-person1", itemId: "20261011000000-row0001", name: "卡片资料核对",
@@ -208,6 +209,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             { id: "00000000-0000-4000-8000-000000000001", kind: "entry", label: "电话", value: "11001" },
         ] } };
         const instance = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person, onRecord: async () => { otherWrites.push("interaction"); },
             onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
@@ -365,6 +367,7 @@ export async function runProfileCardRegression({ test, assert, fixture }) {
             { id: "00000000-0000-4000-8000-000000000001", kind: "entry", label: "电话", value: "11001" },
         ] } };
         const instance = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person, onRecord: async () => { writes.push("interaction"); },
             onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),

@@ -87,7 +87,7 @@
     });
 </script>
 
-<div class="lvct-heatmap" role="region" aria-label="年度人脉交往活跃热力图">
+<div class="lvct-heatmap" role="region" aria-label="年度人脉交往活跃热力图" style={`--lvct-heatmap-weeks: ${data.weeks.length}`}>
     <div class="lvct-heatmap__summary fn__flex">
         <span class="lvct-heatmap__stat-item">
             {text("heatmapActiveDays", "年度活跃")} <b>{data.activeDays}</b> {text("heatmapDaysUnit", "天")}

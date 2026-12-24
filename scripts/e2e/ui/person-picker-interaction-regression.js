@@ -2,6 +2,7 @@ import { mount, unmount, tick } from "svelte";
 import PersonPicker from "../../../src/components/people/PersonPicker.svelte";
 import OrgManagerDialog from "../../../src/components/org/OrgManagerDialog.svelte";
 import { svelteDialog } from "../../../src/libs/dialog";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 export async function runPersonPickerInteractionRegression({ test, assert, fixture, until, person }) {
     await test("人员选择一致性：原生窗口 Esc 只关闭选择浮层，再次 Esc 才关闭外层", async () => {
@@ -44,7 +45,8 @@ export async function runPersonPickerInteractionRegression({ test, assert, fixtu
     await test("人员选择一致性：候选缺失仍展示原ID并允许明确清除", async () => {
         const value = "20261017000000-miss001";
         const selected = [];
-        const instance = mount(PersonPicker, { target: fixture, props: { items: [], value, onSelect: (id) => selected.push(id) } });
+        const instance = mount(PersonPicker, { target: fixture, props: {
+        i18n: zhCNMessages, items: [], value, onSelect: (id) => selected.push(id) } });
         try {
             await tick();
             const control = fixture.querySelector(".lvct-picker__trigger");
@@ -59,7 +61,8 @@ export async function runPersonPickerInteractionRegression({ test, assert, fixtu
 
     await test("人员选择一致性：外点关闭浮层后焦点回到触发器", async () => {
         const items = [{ id: "person-outside-001", label: "外点焦点测试人物" }];
-        const instance = mount(PersonPicker, { target: fixture, props: { items, onSelect: () => {} } });
+        const instance = mount(PersonPicker, { target: fixture, props: {
+        i18n: zhCNMessages, items, onSelect: () => {} } });
         const outside = document.createElement("button");
         outside.type = "button";
         outside.textContent = "浮层外按钮";
@@ -107,7 +110,8 @@ export async function runPersonPickerInteractionRegression({ test, assert, fixtu
             { id: "person/aria-001", label: "语义测试甲", docId: "doc-aria-001" },
             { id: "person/aria-002", label: "语义测试乙", docId: "doc-aria-002" },
         ];
-        const instance = mount(PersonPicker, { target: fixture, props: { items, onSelect: () => {} } });
+        const instance = mount(PersonPicker, { target: fixture, props: {
+        i18n: zhCNMessages, items, onSelect: () => {} } });
         try {
             await tick();
             const trigger = fixture.querySelector(".lvct-picker__trigger");

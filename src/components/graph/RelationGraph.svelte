@@ -2154,7 +2154,7 @@
                             ariaLabel={text("graphNativePickCenter", "")}
                             loadAliasIndex={hostBridge?.loadAliasIndex}
                             onSelect={(id) => void pickNativeCenter(id)}
-                        />
+                        {i18n} />
                     {/if}
                     <span class="ft__smaller ft__on-surface">{text("graphNativeEdgeNote", "")}</span>
                 {:else}
@@ -2164,7 +2164,7 @@
                         <option value="person">{text("graphScopePerson", "")}</option>
                         <option value="org">{text("graphScopeOrganization", "")}</option>
                     </select>
-                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "")} loadAliasIndex={hostBridge?.loadAliasIndex} onSelect={(id) => (relationCenterDocId = id)} />{/if}
+                    {#if relationScope === "person"}<PersonPicker items={graphPickerItems} value={relationCenterDocId} ariaLabel={text("graphScopeCenter", "")} loadAliasIndex={hostBridge?.loadAliasIndex} onSelect={(id) => (relationCenterDocId = id)} {i18n} />{/if}
                     {#if relationScope === "person" || relationScope === "self"}
                         <div class="lvct-graph-toolbar__depth-tabs" style="display: inline-flex; gap: 4px; margin-left: 6px;">
                             <button
@@ -2256,7 +2256,7 @@
     {/if}
 
     {#if snapshot.state === "partial" && !errorText}
-        <StatusNotice error message="图谱只显示已核实的数据，部分来源读取失败，结果可能不完整。" actionLabel="重新核实" onAction={() => void refresh()} actionDisabled={loading || refreshInFlight} />
+        <StatusNotice error message="图谱只显示已核实的数据，部分来源读取失败，结果可能不完整。" actionLabel="重新核实" onAction={() => void refresh()} actionDisabled={loading || refreshInFlight} {i18n} />
     {/if}
     {#if errorText}
         <ViewState error title={text("graphLoadFailTitle", "")} description={errorText}>
@@ -2938,7 +2938,7 @@
                         focusId = id;
                         compareId = "";
                     }}
-                />
+                {i18n} />
             </div>
             <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCompareLabel", "")}>
                 <span class="lvct-graph-query__picker-label" aria-hidden="true">{text("graphCompareLabel", "")}</span>
@@ -2951,7 +2951,7 @@
                     disabled={!focusId}
                     loadAliasIndex={hostBridge?.loadAliasIndex}
                     onSelect={(id) => (compareId = id)}
-                />
+                {i18n} />
             </div>
             {#if focusId && !compareId}
                 <select class="b3-select" bind:value={relationDepth} aria-label={text("graphDepthLabel", "")}>

@@ -1,5 +1,6 @@
 import { mount, unmount, tick } from "svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const copy = (value) => structuredClone(value);
 
@@ -11,6 +12,7 @@ export async function runOrganizationHistoryRegression({ test, assert, settings,
             department: "研发", title: "工程师", joinedOn: "2024-01-01", leftOn: "", status: "active" }];
         const addCalls = [];
         const instance = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
             onLoadOrgMemberships: async () => copy(memberships),

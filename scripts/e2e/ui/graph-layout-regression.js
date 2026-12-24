@@ -3,6 +3,7 @@ import RelationGraph from "../../../src/components/graph/RelationGraph.svelte";
 import { createRelationGraphHostBridge } from "../../../src/components/graph/graph-host-bridge";
 import { invalidateRoster } from "../../../src/services/roster";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const personId = (index) => `20261012000000-l${String(index).padStart(6, "0")}`;
 const itemId = (index) => `20261012000000-j${String(index).padStart(6, "0")}`;
@@ -68,7 +69,8 @@ export async function runGraphLayoutRegression({ test, assert, kernel, settings,
     }
     function mountGraph(callbacks = {}) {
         const { facade: facadeOverrides = {}, preferences: preferenceOverrides = {}, ...handlers } = callbacks;
-        return mount(RelationGraph, { target: fixture, props: { settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, ...preferenceOverrides },
+        return mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, ...preferenceOverrides },
             hostBridge: createRelationGraphHostBridge(),
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail() {}, onOpenOrgs() {},
             facade: { listOrganizations: async () => organizations(), loadSelfIdentity: async () => ({ selfDocId: personId(0) }),

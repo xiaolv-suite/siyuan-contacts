@@ -6,6 +6,7 @@ import { auditWorkspaceData, auditWorkspaceDataReport, retryFailedHealthAuditMod
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { kernel } from "./siyuan-mock.js";
 import "../../../src/index.scss";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const personDocId = "20261004000000-person1";
 const selfDocId = "20261004000000-self001";
@@ -169,6 +170,7 @@ export async function runHealthAuditRegression({ test, assert, fixture, until, b
         state.files.set("interaction-events.json", "{broken");
         state.readFailures.set("follow-ups.json", () => new Promise(() => {}));
         const component = mount(ReviewReportDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             buildAuditReport: () => auditWorkspaceDataReport(state.plugin, settings, { timeoutMs: 50 }),
             retryFailedAuditModules: (report) => retryFailedHealthAuditModules(state.plugin, settings, report),
         } });
@@ -197,6 +199,7 @@ export async function runHealthAuditRegression({ test, assert, fixture, until, b
         };
         let focus;
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onSettingsUpdated: () => {}, onPreferencesUpdated: () => {}, onBack: () => {},
             onOpenPeople: (value) => { focus = value; },
@@ -223,6 +226,7 @@ export async function runHealthAuditRegression({ test, assert, fixture, until, b
     await test("AG-P0-012 交往回顾初次读取错误只显示错误态，恢复后才能显示报表", async () => {
         let failRead = true;
         const component = mount(ReviewReportDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             buildReport: async () => {
                 if (failRead) throw new Error("互动读取失败");
                 return { total: 0, contactedPeople: 0, activities: 0, delta: 0, topPeople: [], entries: [], bySource: { manual: 0, diary: 0, api: 0 } };

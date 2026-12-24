@@ -3356,16 +3356,16 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     &:active { transform: none; }
 }
 
-.lvct-person-card--compact {
-    min-height: 46px;
-    padding: 5px 8px;
+.lvct-person-card.lvct-person-card--compact {
+    min-height: 48px;
+    padding: 6px 10px;
     gap: 0;
 
     .lvct-person-card__compact-body {
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 3px;
+        gap: 2px;
         width: 100%;
         min-width: 0;
     }
@@ -3375,7 +3375,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
         align-items: center;
         width: 100%;
         min-width: 0;
-        gap: 5px;
+        gap: 6px;
 
         &--primary {
             justify-content: space-between;
@@ -3401,9 +3401,9 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        flex: 1;
+        flex: 1 1 auto;
         min-width: 0;
-        padding: 2px;
+        padding: 2px 0;
         border: 0;
         border-radius: 4px;
         background: transparent;
@@ -3418,13 +3418,18 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     }
 
     .lvct-person-card__compact-name-wrap {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
         min-width: 0;
-        flex: 1;
+        flex: 1 1 auto;
+        overflow: hidden;
 
         strong {
+            display: block;
+            flex: 0 1 auto;
+            min-width: 0;
+            max-width: 62%;
             font-size: 12.5px;
             font-weight: 600;
             color: var(--lvct-text-1);
@@ -3454,6 +3459,9 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     }
 
     .lvct-person-card__compact-org {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 38%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -3465,6 +3473,9 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
         display: inline-flex;
         align-items: center;
         gap: 2px;
+        flex: 0 0 auto;
+        min-width: 0;
+        max-width: 45%;
         color: var(--lvct-text-2);
         white-space: nowrap;
         overflow: hidden;
@@ -4198,6 +4209,11 @@ body[data-theme-mode="dark"] .lvct-notice,
         &--dashed {
             border-style: dashed;
             color: var(--lvct-text-3);
+        }
+
+        &--dashed.b3-chip--primary {
+            color: var(--lvct-btn-primary-fg);
+            border-color: var(--lvct-btn-primary-bg);
         }
     }
 }
@@ -11069,6 +11085,10 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
 
 .lvct-people__cards {
     gap: 16px;
+}
+
+.lvct-people__cards.lvct-people__cards--compact {
+    gap: 8px;
 }
 
 .lvct-person-card {
@@ -18016,8 +18036,8 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 
     .lvct-people__density-seg {
-        height: 28px;
-        min-height: 28px;
+        height: 32px;
+        min-height: 32px;
         padding: 2px;
         gap: 2px;
         border-radius: 8px;
@@ -18027,17 +18047,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         box-sizing: border-box;
 
         .lvct-seg__item {
-            min-height: 22px;
-            height: 22px;
-            padding: 0 9px;
+            min-height: 26px;
+            height: 26px;
+            padding: 0 10px;
             border-radius: 6px;
             font-size: 12px;
+            color: var(--lvct-text-2);
 
             &--active {
-                background: var(--lvct-bg-surface);
-                color: var(--lvct-text-1);
-                font-weight: 600;
-                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+                background: var(--lvct-accent-soft);
+                color: var(--lvct-accent-text);
+                font-weight: 650;
+                box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lvct-accent) 28%, transparent), 0 1px 2px rgba(15, 23, 42, 0.06);
             }
         }
     }
@@ -23418,6 +23439,31 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     font-size: 12px;
     line-height: 1.45;
     color: var(--lvct-text-3);
+}
+
+/* 年度热力图自适应面板宽度：桌面撑满卡片消除右侧大片留白，窄屏保持横向滚动 */
+.lvct-heatmap__months,
+.lvct-heatmap__body {
+    width: 100%;
+    min-width: calc(var(--lvct-heatmap-weeks, 52) * 13px + 24px);
+}
+.lvct-heatmap__months-track {
+    flex: 1 1 auto;
+    grid-template-columns: repeat(var(--lvct-heatmap-weeks, 52), minmax(0, 1fr));
+}
+.lvct-heatmap__grid {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.lvct-heatmap__col {
+    flex: 1 1 0;
+    min-width: 10px;
+    grid-template-rows: repeat(7, auto);
+}
+.lvct-heatmap__col .lvct-heatmap__cell {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
 }
 
 /* F9/F12 + 小改动：手机端紧凑统计与触控 44px；桌面紧凑控件 12px 字 / 28px 高 */

@@ -6,6 +6,7 @@ import { emptyDraft } from "../../../src/domain/person";
 import { kernelConfig } from "../../../src/api/client";
 import { configureImportKernel } from "./import-regression.js";
 import { configureVcardKernel } from "./vcard-regression.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function existingPerson(kernel, settings, index = 71) {
     const state = configureImportKernel(kernel, settings);
@@ -22,6 +23,7 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
         const { state, person } = existingPerson(kernel, settings);
         let closed = 0;
         const app = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, person, initialPatch: { phone: "13800000071", tags: ["识别预填"] },
             onLoadRelationshipLabels: async () => ({ selfDocId: "", record: null }), onSaved() {}, onClose() { closed++; },
         } });
@@ -45,6 +47,7 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
         const { state, person } = existingPerson(kernel, settings, 72);
         let relationAttempts = 0, closed = 0;
         const app = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, person,
             onLoadRelationshipLabels: async () => ({ selfDocId: "20261017000000-self001", record: null }),
             onSaveRelationshipLabels: async (personDocId, selfDocId, labels) => {
@@ -68,7 +71,8 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
 
     await test("表单保存边界：补录邮箱校验失败可修正，未发请求前不锁住输入", async () => {
         const { state, person } = existingPerson(kernel, settings, 73);
-        const app = mount(ProfileCompletionDialog, { target: fixture, props: { settings, people: [person], onClose() {} } });
+        const app = mount(ProfileCompletionDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, people: [person], onClose() {} } });
         try {
             await until(() => fixture.querySelector('input[type="email"]'), "补录邮箱未显示");
             input(fixture.querySelector('input[type="email"]'), "错误邮箱");
@@ -97,7 +101,8 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
         };
         const originalTimeout = kernelConfig.timeoutMs;
         kernelConfig.timeoutMs = 50;
-        const app = mount(ProfileCompletionDialog, { target: fixture, props: { settings, people: [person], onClose() {} } });
+        const app = mount(ProfileCompletionDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, people: [person], onClose() {} } });
         try {
             await until(() => fixture.querySelector('input[type="tel"]'), "未知补录电话未显示");
             input(fixture.querySelector('input[type="tel"]'), "13800000074");
@@ -116,6 +121,7 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
         let extendedAttempts = 0, closed = 0;
         const details = [], created = [];
         const app = mount(AddPersonDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, initial: { ...emptyDraft(), name: "创建后续写边界", phone: "13800000075", group: "同事", tags: ["原标签"] },
             onSaveExtended: async (person, detail) => {
                 details.push({ person: structuredClone(person), detail: structuredClone(detail) });

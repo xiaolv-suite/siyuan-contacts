@@ -1344,7 +1344,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             actionLabel={refreshing ? text("dashRefreshingReload", "") : text("dashReload", "")}
             onAction={refresh}
             actionDisabled={refreshing}
-        />
+        {i18n} />
     {/if}
     {#if onboardingError}
         <StatusNotice
@@ -1352,10 +1352,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             message={text("onboardingSaveFailed", "", { msg: onboardingError })}
             actionLabel={text("commonRetry", "")}
             onAction={() => void dismissOnboarding()}
-        />
+        {i18n} />
     {/if}
     {#if data?.ordinaryScopeUnknown}
-        <StatusNotice error message={text("dashSelfUnknown", "")} />
+        <StatusNotice error message={text("dashSelfUnknown", "")} {i18n} />
     {/if}
     {#if !data && !errorText}
         <div class="lvct-dash__skeleton" aria-busy="true" aria-label={text("dashSkeletonLabel", "")}>
@@ -1763,10 +1763,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 </div>
             {/if}
 
-            <StatusNotice message={alError ? text("dashOpFailed", "", { msg: alError }) : ""} error />
-            <StatusNotice message={alMessage} actionLabel={undoAction ? "撤销" : undefined} onAction={undoAction ? runUndo : undefined} onDismiss={() => { alMessage = ""; undoAction = null; }} />
-            <StatusNotice message={quickError ? text("dashRecordFail", "", { msg: quickError }) : ""} error />
-            <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} />
+            <StatusNotice message={alError ? text("dashOpFailed", "", { msg: alError }) : ""} error {i18n} />
+            <StatusNotice message={alMessage} actionLabel={undoAction ? "撤销" : undefined} onAction={undoAction ? runUndo : undefined} onDismiss={() => { alMessage = ""; undoAction = null; }} {i18n} />
+            <StatusNotice message={quickError ? text("dashRecordFail", "", { msg: quickError }) : ""} error {i18n} />
+            <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} {i18n} />
             {#if data.ordinaryScopeUnknown}
                 <ViewState compact title={text("dashSelfUnverifiedTitle", "")} description={text("dashSelfUnverifiedDesc", "")} />
             {:else if filteredActions.length === 0}
@@ -1953,7 +1953,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         ariaLabel="快速记一笔选择联系人"
                         disabled={railBusy}
                         onSelect={(id) => { railPersonId = id; railError = ""; railNotice = ""; }}
-                    />
+                    {i18n} />
                     <div class="lvct-dash__rail-types">
                         <button type="button" class="b3-chip" class:b3-chip--primary={railType === "message"} onclick={() => (railType = "message")}>微信</button>
                         <button type="button" class="b3-chip" class:b3-chip--primary={railType === "call"} onclick={() => (railType = "call")}>电话</button>
@@ -2359,7 +2359,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             </p>
 
             {#if discoveryError}
-                <StatusNotice message={discoveryError} error onDismiss={() => (discoveryError = "")} />
+                <StatusNotice message={discoveryError} error onDismiss={() => (discoveryError = "")} {i18n} />
             {/if}
             {#if discoveryLoading}
                 <div style="padding: 24px; text-align: center;" class="ft__smaller ft__on-surface">

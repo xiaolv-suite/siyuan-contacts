@@ -454,7 +454,7 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             await until(() => fixture.querySelector(".lvct-person-card"), "工作台人物入口未读取");
             fixture.querySelector(".lvct-person-card").click();
             await until(() => fixture.querySelector(".lvct-detail__header-actions button"), "工作台人物详情未打开");
-            button("编辑资料", fixture.querySelector(".lvct-detail__header-actions")).click();
+            button("编辑", fixture.querySelector(".lvct-detail__header-actions")).click();
             await select([ORGS[0]]); set(ORGS[0].docId, "成员备注", "创建前组织草稿");
             input(relationInput(fixture), "创建前称谓"); input(fixture.querySelector('.lvct-form input[type="tel"]'), "13800000123");
             await openPicker(fixture, until); input(searchInput(fixture), created.name); await tick();

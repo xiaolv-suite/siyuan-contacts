@@ -5,6 +5,7 @@ import { kernelConfig } from "../../../src/api/client";
 import { invalidateRoster } from "../../../src/services/roster";
 import { mount, unmount } from "svelte";
 import VCardDialog from "../../../src/components/people/VCardDialog.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 let vcardFixtureNumber = 0;
 
@@ -107,7 +108,8 @@ export async function runVcardRegression({ test, assert, kernel, settings, fixtu
     await test("vCard 批量选择非同名项保留逐卡确认的同名选择", async () => {
         const state = configureVcardKernel(kernel, settings);
         state.sameName("手动确认同名");
-        const app = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const app = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             const source = ["手动确认同名", "批量候选甲", "批量候选乙"].map((name) => `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nEND:VCARD`).join("\n");
             const transfer = new DataTransfer();
@@ -139,7 +141,8 @@ export async function runVcardRegression({ test, assert, kernel, settings, fixtu
     await test("vCard 批量选择状态仅计算可选非同名项，待核实卡片不参与全选", async () => {
         const state = configureVcardKernel(kernel, settings);
         state.docs.set("20261004000000-pend001", { id: "20261004000000-pend001", name: "待核实原文档", requestId: "unbound-source" });
-        const app = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const app = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             const load = async (names) => {
                 const source = names.map((name) => `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nEND:VCARD`).join("\n");
@@ -168,7 +171,8 @@ export async function runVcardRegression({ test, assert, kernel, settings, fixtu
     await test("vCard 多联系方式预览选择主值后按单值写入，未知重试沿用已选草稿", async () => {
         const state = configureVcardKernel(kernel, settings);
         state.failField = true;
-        const app = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const app = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         try {
             const fileInput = fixture.querySelector('input[type="file"]');
             const transfer = new DataTransfer();
@@ -210,7 +214,8 @@ export async function runVcardRegression({ test, assert, kernel, settings, fixtu
     });
     await test("vCard 多联系方式默认保留合并电话，切换文件后重置主值选择", async () => {
         const state = configureVcardKernel(kernel, settings);
-        const app = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+        const app = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
         const source = (name, prefix) => `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nTEL:${prefix}001\nTEL:${prefix}002\nEMAIL:first-${prefix}@example.test\nEMAIL:second-${prefix}@example.test\nURL:https://first-${prefix}.example.test\nURL:https://second-${prefix}.example.test\nEND:VCARD`;
         const upload = (text) => {
             const fileInput = fixture.querySelector('input[type="file"]');
@@ -364,7 +369,8 @@ export async function runVcardRegression({ test, assert, kernel, settings, fixtu
         URL.createObjectURL = (blob) => { downloaded = blob; return "blob:vcard-diagnostic"; };
         URL.revokeObjectURL = () => {};
         HTMLAnchorElement.prototype.click = function () { downloads += 1; };
-        const app = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() { closed += 1; } } });
+        const app = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() { closed += 1; } } });
         try {
             const fileInput = fixture.querySelector('input[type="file"]');
             const transfer = new DataTransfer();

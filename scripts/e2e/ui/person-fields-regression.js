@@ -7,6 +7,7 @@ import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { invalidateRoster } from "../../../src/services/roster";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { kernel } from "./siyuan-mock.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const DOC_A = "20261017000000-fields1";
 const DOC_B = "20261017000000-fields2";
@@ -364,6 +365,7 @@ export async function runPersonFieldsRegression({ test, assert, fixture, until, 
         const readDocs = [];
         const openDocs = [];
         const instance = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
             onOpenPersonDoc: (docId) => { openDocs.push(docId); }, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},

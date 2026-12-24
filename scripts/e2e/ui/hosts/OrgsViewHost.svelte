@@ -7,11 +7,12 @@
     import { setContext } from "svelte";
     import OrgsView from "../../../../src/components/org/OrgsView.svelte";
     import { CONTACTS_CONTEXT_KEY, type IOrgContext } from "../../../../src/core/context";
+    import zhCNMessages from "../../../../public/i18n/zh-CN.json";
 
     let {
         facade,
         revision = 0,
-        i18n,
+        i18n = zhCNMessages,
         onOpenOrgManager,
         onCreateOrganization,
         onEditOrganization,

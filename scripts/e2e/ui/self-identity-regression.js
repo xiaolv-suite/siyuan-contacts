@@ -10,6 +10,7 @@ import DashboardView from "../../../src/components/dashboard/DashboardView.svelt
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "../../../src/services/migration-bundle";
 import { getRoster, invalidateRoster } from "../../../src/services/roster";
 import { FIELD_SPECS } from "../../../src/domain/fields";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const identity = { schemaVersion: 1, selfDocId: "20261004000000-self001", selfItemId: "20261004000000-row0001", createdAt: "2026-10-04" };
 
@@ -165,6 +166,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
         state.files.set(SELF_IDENTITY_STORAGE_KEY, { ...identity, selfItemId: "20261004000000-row0002" });
         const data = await loadDashboard(state.plugin, settings);
         const mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: { loadDashboard: async () => data }, preferences: DEFAULT_VIEW_PREFERENCES,
             onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         } });
@@ -234,6 +236,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
             applySelfIdentityChange: (preview) => applySelfIdentityChange(state.plugin, settings, preview),
         };
         const mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade, settings, preferences: DEFAULT_VIEW_PREFERENCES, onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
         } });
         try {
@@ -287,6 +290,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
         let broken = true;
         let creates = 0;
         const mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: { loadSelfIdentity: async () => { if (broken) throw new Error("本人坏版本"); return null; }, listContacts: async () => [], createSelfProfile: async () => { creates += 1; } },
             settings, preferences: DEFAULT_VIEW_PREFERENCES, onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
         } });
@@ -391,6 +395,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
         let submitted;
         let entered = false;
         const mounted = mount(InitWizard, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: { previewInitialize: async () => ({ notebooks: [], notebook: null, hostDocId: null, dbBlockId: null, avId: null, existingFields: [] }), initialize: async (_name, progress, options) => {
                 submitted = options;
                 progress({ key: "wizardStepSelfPending", values: { message: "原本人结果未知" } });
@@ -410,6 +415,7 @@ export async function runSelfIdentityRegression({ test, assert, kernel, settings
     });
     await test("AG-B11-002 设置页无本人时显示创建失败原因，保留安全重试", async () => {
         const mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: { loadSelfIdentity: async () => null, listContacts: async () => [],
                 createSelfProfile: async () => { throw new Error("原本人请求结果未知，未再次创建"); } },
             settings, preferences: DEFAULT_VIEW_PREFERENCES, onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},

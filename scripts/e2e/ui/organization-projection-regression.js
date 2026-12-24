@@ -14,6 +14,7 @@ import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { ORGANIZATION_MEMBERS_ATTR, PERSON_ORGANIZATIONS_ATTR } from "../../../src/domain/org-projections";
 import { kernelConfig } from "../../../src/api/client";
 import { emitDataChanged } from "../../../src/libs/data-events";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 export function projectionFixture(kernel, settings) {
     const orgDocId = "20261004000000-org0001";
@@ -289,6 +290,7 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
     await test("组织双链界面：设置入口先只读，焦点到核对结果，取消零写入，广播后需重新预览", async () => {
         const state = projectionFixture(kernel, settings);
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: state.facade, settings, preferences: structuredClone(DEFAULT_VIEW_PREFERENCES),
             onSettingsUpdated: () => {}, onPreferencesUpdated: () => {}, onBack: () => {},
         } });
@@ -316,6 +318,7 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         let backCalls = 0;
         const facade = { ...state.facade, previewOrganizationProjections: () => new Promise((resolve) => { releasePreview = resolve; }) };
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade, settings, preferences: structuredClone(DEFAULT_VIEW_PREFERENCES),
             onSettingsUpdated: () => {}, onPreferencesUpdated: () => {}, onBack: () => { backCalls += 1; },
         } });
@@ -329,7 +332,8 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
             assert(backCalls === 0, "核对期间关闭守卫失效");
         } finally { await unmount(component); }
         fixture.replaceChildren();
-        const next = mount(OrgProjectionRepair, { target: fixture, props: { facade: state.facade } });
+        const next = mount(OrgProjectionRepair, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade } });
         try {
             releasePreview(preview);
             await tick();
@@ -460,6 +464,7 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
         let fail = true;
         let removes = 0;
         const component = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person: contact, onClose: () => {}, onChanged: () => {}, onDeleted: () => {}, onNavigate: () => {},
             onOpenPersonDoc: () => {}, onRecord: async () => {}, onLoadInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
@@ -498,7 +503,8 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
     await test("成员维护组织界面：分类、结束与恢复沿用原成员 ID，结果焦点和历史候选可核对", async () => {
         const state = projectionFixture(kernel, settings);
         const id = state.membership().id;
-        const component = mount(OrgManagerDialog, { target: fixture, props: { facade: state.facade, onClose: () => {} } });
+        const component = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade, onClose: () => {} } });
         const change = (node, value) => { node.value = value; node.dispatchEvent(new Event(node.tagName === "SELECT" ? "change" : "input", { bubbles: true })); };
         try {
             await until(() => fixture.querySelector(".lvct-org-manager__member"), "组织成员未显示");
@@ -559,7 +565,8 @@ export async function runOrganizationProjectionRegression({ test, assert, kernel
 
     await test("成员维护组织界面：广播重读保持筛选，编辑草稿不会被外部更新覆盖", async () => {
         const state = projectionFixture(kernel, settings);
-        const component = mount(OrgManagerDialog, { target: fixture, props: { facade: state.facade, onClose: () => {} } });
+        const component = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade, onClose: () => {} } });
         try {
             await until(() => fixture.querySelector(".lvct-org-manager__member"), "组织成员未显示");
             const search = fixture.querySelector('input[type="search"]');

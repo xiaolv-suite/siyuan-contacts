@@ -9,6 +9,7 @@ import { listOrganizationMembersPage } from "../../../src/services/org";
 import { listContacts } from "../../../src/services/contacts";
 import { invalidateRoster } from "../../../src/services/roster";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 export async function runOrganizationPageRegression({ test, assert, kernel, settings, fixture, until, button }) {
     await test("分组选项：已有自定义分组进入选择器并去重，内部选项不泄漏", async () => {
@@ -384,7 +385,8 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
             listOrganizationMembers: async () => (await listOrganizationMembersPage(plugin, settings, orgDocId, { limit: 500 })).items,
             listOrganizationMembersPage: (docId, options) => listOrganizationMembersPage(plugin, settings, docId, options),
         };
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { facade, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade, onClose() {} } });
         try {
             await until(() => fixture.querySelectorAll(".lvct-org-manager__member").length === 20
                 && fixture.textContent.includes("1–20 / 1001 条"), "首屏未按默认每页 20 条记录");
@@ -455,7 +457,8 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
         };
         const page = (items) => ({ items, offset: 0, limit: 200, total: items.length, hasMore: false,
             personDocIds: items.map((item) => item.personDocId), activePersonDocIds: items.map((item) => item.personDocId) });
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { onClose() {}, facade: {
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, onClose() {}, facade: {
             listContacts: async () => [],
             listOrganizations: async () => [{ docId: orgA, name: "慢组织", memberships: [], archived: false }, { docId: orgB, name: "新组织", memberships: [], archived: false }],
             listOrganizationMembersPage: async (docId, options) => {
@@ -505,7 +508,8 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
         host.style.width = "390px";
         host.style.maxWidth = "100%";
         fixture.append(host);
-        const instance = mount(OrgManagerDialog, { target: host, props: { facade, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: host, props: {
+        i18n: zhCNMessages, facade, onClose() {} } });
         try {
             await until(() => host.querySelector(`[data-membership-id="${member.id}"]`), "长文字成员行未加载");
             const row = host.querySelector(`[data-membership-id="${member.id}"]`);
@@ -566,7 +570,8 @@ export async function runOrganizationPageRegression({ test, assert, kernel, sett
                 return { fact: "verified", membership: { ...member, orgDocId: targetOrgDocId }, projections: [] };
             },
         };
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { facade, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade, onClose() {} } });
         try {
             await until(() => fixture.querySelector('.lvct-org-manager__member[data-membership-id="20261017000000-move001"]'), "待移动成员未加载");
             const row = fixture.querySelector('.lvct-org-manager__member[data-membership-id="20261017000000-move001"]');

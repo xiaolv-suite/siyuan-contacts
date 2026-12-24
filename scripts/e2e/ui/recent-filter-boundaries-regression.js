@@ -6,6 +6,7 @@ import { bindSelfIdentityStorage } from "../../../src/data/self-identity";
 import { bindPeopleProfileStorage } from "../../../src/services/people-profiles";
 import { bindContactAliasStorage } from "../../../src/services/contact-aliases";
 import { configureVcardKernel } from "./vcard-regression.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function deferred() {
     let resolve, reject;
@@ -43,6 +44,7 @@ function configure(kernel, settings) {
 function mountPeople(fixture, settings, state, never = false) {
     const query = { search: "", group: "", tags: [], tagMatch: "all", recentFrom: never ? "" : "2026-10-01", recentTo: never ? "" : "2026-10-31", neverContacted: never, sort: "name" };
     return mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, savedViews: [{ id: "recent-scope", name: "互动范围视图", query }] },
         get revision() { return state.revisions.get("value"); }, initialSort: "name", onOpenDetail() {},
         loadRecentInteractions: async () => { state.reads += 1; return state.read(); }, onPreferencesChange: async (next) => next,

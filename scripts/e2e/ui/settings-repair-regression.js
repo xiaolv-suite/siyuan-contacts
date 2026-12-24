@@ -4,6 +4,7 @@ import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences.ts";
 import { SETTINGS_REPAIR_STORAGE_KEY } from "../../../src/domain/settings-repair.ts";
 import { checkSettingsHealth, previewMissingFields, rebuildMissingFields, previewRebindSettings, rebindSettings } from "../../../src/services/settings-health.ts";
 import { configureSettingsRepairKernel, runSettingsRepairServiceRegression } from "./settings-repair-fixture.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 export { configureSettingsRepairKernel } from "./settings-repair-fixture.js";
 
@@ -38,7 +39,8 @@ export async function runSettingsRepairRegression(context) {
         state.targets[0].columns = state.targets[0].columns.filter((column) => ![settings.fieldMap.phone, settings.fieldMap.email].includes(column.id));
         const facade = settingsFacade(state, settings);
         let saved = null;
-        const component = mount(SettingsView, { target: fixture, props: { facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
+        const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages, facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onSettingsUpdated(value) { saved = value; }, onPreferencesUpdated() {}, onBack() {} } });
         try {
             button("数据与字段").click();
@@ -74,7 +76,8 @@ export async function runSettingsRepairRegression(context) {
         const target = state.addTarget("20261004000000-book002");
         const facade = settingsFacade(state, settings);
         let saved = null;
-        const component = mount(SettingsView, { target: fixture, props: { facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
+        const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages, facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onSettingsUpdated(value) { saved = value; }, onPreferencesUpdated() {}, onBack() {} } });
         try {
             button("数据与字段").click();

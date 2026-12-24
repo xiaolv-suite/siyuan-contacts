@@ -6,6 +6,7 @@ import { bindSelfIdentityStorage } from "../../../src/data/self-identity";
 import { bindPeopleProfileStorage } from "../../../src/services/people-profiles";
 import PeopleView from "../../../src/components/people/PeopleView.svelte";
 import SettingsView from "../../../src/components/SettingsView.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function batchFixture(kernel, settings) {
     bindSelfIdentityStorage({ loadData: async () => "" });
@@ -38,6 +39,7 @@ export async function runOperationResultRegression({ test, assert, kernel, setti
     await test("批量联系人界面：范围文本、隐藏行确认、固定队列与取消零写入", async () => {
         const state = batchFixture(kernel, settings);
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES, revision: 0, initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {}, onPreferencesChange: async (next) => next,
         } });
         try {
@@ -71,6 +73,7 @@ export async function runOperationResultRegression({ test, assert, kernel, setti
             failed: [{ key: "aliases", label: "人物别名", status: "unknown", message: "写后核实失败" }],
             skipped: { interactions: 0, followUps: 0 }, issues: [{ key: "orgMemberships", label: "组织成员", id: "20261004000000-member1", personDocId: "20261004000000-person1", orgDocId: "20261004000000-org0001", reason: "unreachable", message: "组织不可达" }] };
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES,
             facade: { checkSettingsHealth: async () => ({ ok: true, issues: [] }), loadExportSummary: async () => ({ peopleCount: 1, interactionCount: 0 }), loadReminderDismissals: async () => [],
                 previewMigrationImport: async () => [{ key: "aliases", label: "人物别名", count: 1 }], importMigrationBundle: async () => report },

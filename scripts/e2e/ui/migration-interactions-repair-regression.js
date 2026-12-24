@@ -2,6 +2,7 @@ import { mount, unmount } from "svelte";
 import SettingsView from "../../../src/components/SettingsView.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { previewMigrationImport, importMigrationBundle } from "../../../src/services/migration-bundle";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const KEY = "interaction-events.json";
 const event = (id) => ({ id, personDocId: "20261018000000-person1", occurredAt: 1792252800000, localDate: "2026-10-18", source: "manual" });
@@ -23,6 +24,7 @@ function memory(current) {
 
 export async function runMigrationInteractionsRepairRegression({ test, assert, settings, fixture, until, button }) {
     const mountSettings = (state) => mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         facade: {
             checkSettingsHealth: async () => ({ ok: true, issues: [] }),

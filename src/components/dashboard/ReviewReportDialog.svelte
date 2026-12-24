@@ -198,7 +198,7 @@
 
 <div class="lvct-form lvct-review">
     {#if buildAuditReport}
-        <StatusNotice message={auditErrorText ? `资料体检读取失败：${auditErrorText}` : ""} error />
+        <StatusNotice message={auditErrorText ? `资料体检读取失败：${auditErrorText}` : ""} error {i18n} />
         {#if auditLoading}
             <ViewState compact loading title="正在读取体检模块" />
         {:else if auditErrorText && !auditReport}
@@ -300,7 +300,7 @@
         {/if}
     </div>
 
-    <StatusNotice message={errorText ? text("reviewFail", "报表生成失败：{msg}", { msg: errorText }) : ""} error />
+    <StatusNotice message={errorText ? text("reviewFail", "报表生成失败：{msg}", { msg: errorText }) : ""} error {i18n} />
 
     {#if loading}
         <ViewState compact loading title={text("reviewLoading", "正在生成报表")} />

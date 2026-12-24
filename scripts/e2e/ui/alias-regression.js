@@ -8,6 +8,7 @@ import { captureFromDoc } from "../../../src/services/capture";
 import { invalidateRoster } from "../../../src/services/roster";
 import { FIELD_SPECS } from "../../../src/domain/fields";
 import { emptyDraft } from "../../../src/domain/person";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const sourceDocId = "20261004000000-source1";
 const person = { ...emptyDraft(), docId: "20261004000000-person1", itemId: "20261004000000-item001", name: "张三", relatedItemIds: [] };
@@ -96,6 +97,7 @@ export async function runAliasRegression({ test, assert, kernel, settings, fixtu
             assert(filterContacts(people, "老张").length === 2, "列表未同时显示姓名与别名候选");
             let selected = "";
             component = mount(PersonPicker, { target: fixture, props: {
+        i18n: zhCNMessages,
                 items: people.map((entry) => ({ id: entry.itemId, docId: entry.docId, itemId: entry.itemId, label: entry.name })),
                 onSelect: (id) => { selected = id; },
             } });
@@ -124,6 +126,7 @@ export async function runAliasRegression({ test, assert, kernel, settings, fixtu
             state.failAliases = false;
             await addPersonAlias(plugin, person.docId, "Alice", settings);
             component = mount(PersonAliases, { target: fixture, props: {
+        i18n: zhCNMessages,
                 personDocId: person.docId, onLoad: (docId) => listPersonAliases(plugin, docId),
                 onAdd: (docId, alias) => addPersonAlias(plugin, docId, alias, settings), onRemove: async () => {}, onChanged: () => {},
             } });
@@ -150,6 +153,7 @@ export async function runAliasRegression({ test, assert, kernel, settings, fixtu
         let component;
         try {
             component = mount(PersonAliases, { target: fixture, props: {
+        i18n: zhCNMessages,
                 personDocId: person.docId,
                 onLoad: async () => aliases,
                 onAdd: async () => { throw new Error("用例不涉及新增"); },

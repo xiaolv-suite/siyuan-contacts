@@ -1,6 +1,7 @@
 import { addRelation, removeRelation, retryRelationProjections } from "../../../src/services/relations";
 import { mount, tick, unmount } from "svelte";
 import PersonDetail from "../../../src/components/people/PersonDetail.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function relationFixture(kernel, settings) {
     const people = ["甲", "乙", "丙"].map((name, index) => ({
@@ -173,6 +174,7 @@ export async function runRelationRegression({ test, assert, kernel, settings }) 
             group: "朋友", tags: [],
         };
         const component = mount(PersonDetail, { target: host, props: {
+        i18n: zhCNMessages,
             settings,
             person: contact,
             onRecord: async () => {},

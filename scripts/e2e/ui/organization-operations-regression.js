@@ -1,6 +1,7 @@
 import { mount, unmount, tick } from "svelte";
 import OrgManagerDialog from "../../../src/components/org/OrgManagerDialog.svelte";
 import OrgOperationRecovery from "../../../src/components/org/OrgOperationRecovery.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function pendingReport(state = "pending") {
     return {
@@ -20,6 +21,7 @@ export async function runOrganizationOperationsRegression({ test, assert, fixtur
             listOrganizationMembers: async () => [],
         };
         const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade,
             onClose() {},
             onCreateOrganization: () => { createRequested += 1; },
@@ -49,7 +51,8 @@ export async function runOrganizationOperationsRegression({ test, assert, fixtur
             createOrganization: async () => { created = true; return { docId: createdId }; },
             listOrganizationMembers: async (docId) => { selected.push(docId); return []; },
         };
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { facade, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade, onClose() {} } });
         try {
             await until(() => fixture.querySelector(".lvct-org-manager__create input") && selected.length > 0, "新建表单未加载");
             const input = fixture.querySelector(".lvct-org-manager__create input");

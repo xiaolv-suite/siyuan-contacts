@@ -1654,7 +1654,7 @@ const interactionWriteOptions = [
         </div>
 
         <div class="lvct-settings__body">
-            <StatusNotice message={errorText ? `操作失败：${errorText}` : ""} error />
+            <StatusNotice message={errorText ? `操作失败：${errorText}` : ""} error {i18n} />
 
             {#if activeSection === "general"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
@@ -1848,7 +1848,7 @@ const interactionWriteOptions = [
                             <button class="b3-button b3-button--text" disabled={selfBusy} onclick={() => { selfPreview = null; selfMessage = ""; selfMessageError = false; }}>{text("selfCancelPreview", "取消本人预览")}</button>
                         </section>
                     {/if}
-                    <StatusNotice message={selfMessage} error={selfMessageError} onDismiss={() => { selfMessage = ""; selfMessageError = false; }} />
+                    <StatusNotice message={selfMessage} error={selfMessageError} onDismiss={() => { selfMessage = ""; selfMessageError = false; }} {i18n} />
 
                     <div class="lvct-settings__form-grid">
                         <label class="lvct-form__item">
@@ -1996,7 +1996,7 @@ const interactionWriteOptions = [
                         <button class="b3-button b3-button--outline" onclick={savePreferences} disabled={savingPreferences || !preferencesDirty} title={!preferencesDirty ? "当前没有待保存的偏好修改" : undefined}>
                             {savingPreferences ? "保存中…" : "保存偏好"}
                         </button>
-                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} />
+                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} {i18n} />
                     </div>
                 </section>
             {:else if activeSection === "data"}
@@ -2038,7 +2038,7 @@ const interactionWriteOptions = [
                                 </button>
                             </div>
                             {#if managedReviewError}<div class="lvct-form__error" role="alert">{managedReviewError}</div>{/if}
-                            {#if managedReviewMessage}<StatusNotice message={managedReviewMessage} onDismiss={() => (managedReviewMessage = "")} />{/if}
+                            {#if managedReviewMessage}<StatusNotice message={managedReviewMessage} onDismiss={() => (managedReviewMessage = "")} {i18n} />{/if}
                             {#if managedReviewFeedback.length > 0}
                                 <ul class="lvct-settings__missing" data-testid="managed-section-review-feedback" aria-label="逐项复核结果">
                                     {#each managedReviewFeedback as fb (`${fb.action}:${fb.key}`)}
@@ -2149,7 +2149,7 @@ const interactionWriteOptions = [
                             </div>
                             <div class="lvct-settings__actions">
                                 <button class="b3-button b3-button--outline" onclick={runRebind} disabled={rebinding}>{rebinding ? "验证并保存中…" : "验证并重新绑定"}</button>
-                                <StatusNotice message={rebindMessage} onDismiss={() => (rebindMessage = "")} />
+                                <StatusNotice message={rebindMessage} onDismiss={() => (rebindMessage = "")} {i18n} />
                             </div>
                             {#if rebindPreview}
                                 <section class="lvct-settings__rebind" tabindex="-1" bind:this={rebindPreviewElement} aria-label="数据库重绑影响预览">
@@ -2180,7 +2180,7 @@ const interactionWriteOptions = [
                     </div>
                     <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。</p>
                     {#if trashError}<div class="lvct-form__error" role="alert">{trashError}</div>{/if}
-                    {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} />{/if}
+                    {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} {i18n} />{/if}
                     {#if !facade.listTrash}
                         <p class="lvct-settings__inline-hint">当前版本未提供回收站能力。</p>
                     {:else if trashEntries === null}
@@ -2253,8 +2253,8 @@ const interactionWriteOptions = [
                                 打开全生态跨机恢复向导
                             </button>
                         </div>
-                        <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} />
-                        <StatusNotice message={vaultMessage} onDismiss={() => (vaultMessage = "")} />
+                        <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} {i18n} />
+                        <StatusNotice message={vaultMessage} onDismiss={() => (vaultMessage = "")} {i18n} />
                     </div>
 
                     <div class="lvct-settings__row" style="margin-top: 10px;">
@@ -2274,8 +2274,8 @@ const interactionWriteOptions = [
                             {/if}
                         </div>
                     </div>
-                    <StatusNotice message={docRebuildError} error onDismiss={() => (docRebuildError = "")} />
-                    <StatusNotice message={docRebuildMessage} onDismiss={() => (docRebuildMessage = "")} />
+                    <StatusNotice message={docRebuildError} error onDismiss={() => (docRebuildError = "")} {i18n} />
+                    <StatusNotice message={docRebuildMessage} onDismiss={() => (docRebuildMessage = "")} {i18n} />
                     {#if docRebuildPreview && docRebuildPreview.items.length > 0}
                         <details class="lvct-settings__rebind" style="margin-bottom: 10px;">
                             <summary>预览将补回的互动明细（共 {docRebuildPreview.restoreCount} 条，展示前 {Math.min(15, docRebuildPreview.items.length)} 条）</summary>
@@ -2321,7 +2321,7 @@ const interactionWriteOptions = [
                     {#if exportSummary && exportSummary.peopleCount === 0}
                         <p class="lvct-settings__inline-hint">名册为空：先在联系人页新建或收编联系人，再来导出。</p>
                     {/if}
-                    <StatusNotice message={rosterExportMessage} onDismiss={() => (rosterExportMessage = "")} actionLabel="再次导出" onAction={runExportRoster} />
+                    <StatusNotice message={rosterExportMessage} onDismiss={() => (rosterExportMessage = "")} actionLabel="再次导出" onAction={runExportRoster} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
                             <b>全量纪念日与日历 iCal</b>
@@ -2331,7 +2331,7 @@ const interactionWriteOptions = [
                             {exportingIcs ? "导出中…" : "导出 .ics"}
                         </button>
                     </div>
-                    <StatusNotice message={icsExportMessage} onDismiss={() => (icsExportMessage = "")} actionLabel="再次导出" onAction={runExportIcs} />
+                    <StatusNotice message={icsExportMessage} onDismiss={() => (icsExportMessage = "")} actionLabel="再次导出" onAction={runExportIcs} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
                             <b>互动事件 JSON</b>
@@ -2341,7 +2341,7 @@ const interactionWriteOptions = [
                             {exportingInteractions ? "导出中…" : "导出 JSON"}
                         </button>
                     </div>
-                    <StatusNotice message={exportMessage} onDismiss={() => (exportMessage = "")} actionLabel="再次导出" onAction={runExportInteractions} />
+                    <StatusNotice message={exportMessage} onDismiss={() => (exportMessage = "")} actionLabel="再次导出" onAction={runExportInteractions} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
                             <b>跟进事项 JSON</b>
@@ -2351,7 +2351,7 @@ const interactionWriteOptions = [
                             {exportingFollowUps ? "导出中…" : "导出 JSON"}
                         </button>
                     </div>
-                    <StatusNotice message={followUpsExportMessage} onDismiss={() => (followUpsExportMessage = "")} actionLabel="再次导出" onAction={runExportFollowUps} />
+                    <StatusNotice message={followUpsExportMessage} onDismiss={() => (followUpsExportMessage = "")} actionLabel="再次导出" onAction={runExportFollowUps} {i18n} />
 
                     {#if migrationHost}
                     <div class="lvct-settings__row" data-testid="one-doc-migration-panel">
@@ -2373,7 +2373,7 @@ const interactionWriteOptions = [
                             {/if}
                         </div>
                     </div>
-                    <StatusNotice message={oneDocMessage} onDismiss={() => (oneDocMessage = "")} />
+                    <StatusNotice message={oneDocMessage} onDismiss={() => (oneDocMessage = "")} {i18n} />
                     {#if oneDocPreview}
                         <div class="lvct-settings__migration-result" style="font-size: 12px; margin-bottom: 10px;">
                             <p style="margin: 4px 0;">
@@ -2461,7 +2461,7 @@ const interactionWriteOptions = [
                     </div>
                     <p class="lvct-settings__fine-print">本人身份按原文档 ID 核实当前绑定，不覆盖不同本人；组织成员含任职分类、离职历史及删除标记。关系称谓保留原本人参照和明确空值，不转移给其他本人。人物与组织原文、组织归档状态、数据库及原生任务请另行备份思源工作区；界面偏好与数据库锚点不自动恢复。成员恢复后，可在组织双链核对中预览并逐文档重建关联段落。</p>
                     <div class="lvct-settings__migration-result" style="overflow-wrap:anywhere" tabindex="-1" bind:this={bundleResultElement} aria-label="迁移模块结果">
-                        <StatusNotice message={bundleMessage} onDismiss={() => (bundleMessage = "")} />
+                        <StatusNotice message={bundleMessage} onDismiss={() => (bundleMessage = "")} {i18n} />
                         {#if bundleResult}
                             <ul aria-label="已核实模块">
                                 {#each bundleResult.modules as module (module.key)}
@@ -2572,7 +2572,7 @@ const interactionWriteOptions = [
                             title={!importPreview && !previewingImport && !importingInteractions ? "请先读取并确认互动备份预览" : undefined}>
                             {importingInteractions ? "合并中…" : "确认合并备份"}
                         </button>
-                        <StatusNotice message={importMessage} onDismiss={() => (importMessage = "")} />
+                        <StatusNotice message={importMessage} onDismiss={() => (importMessage = "")} {i18n} />
                     </div>
 
                     <div class="lvct-settings__sub-heading"><b>合并跟进备份</b></div>
@@ -2589,7 +2589,7 @@ const interactionWriteOptions = [
                             title={!fuImportPreview && !fuPreviewing && !fuImporting ? "请先读取并确认跟进备份预览" : undefined}>
                             {fuImporting ? "合并中…" : "确认合并备份"}
                         </button>
-                        <StatusNotice message={fuImportMessage} onDismiss={() => (fuImportMessage = "")} />
+                        <StatusNotice message={fuImportMessage} onDismiss={() => (fuImportMessage = "")} {i18n} />
                     </div>
 
                     <div class="lvct-settings__sub-heading">
@@ -2771,7 +2771,7 @@ const interactionWriteOptions = [
                         >
                             {savingPreferences ? text("commonSaving", "保存中…") : text("settingsSavePreferencesBtn", "保存偏好")}
                         </button>
-                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} />
+                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} {i18n} />
                     </div>
                 </section>
             {:else if activeSection === "ai"}
@@ -2807,7 +2807,7 @@ const interactionWriteOptions = [
                         <button class="b3-button b3-button--outline" onclick={savePreferences} disabled={savingPreferences || !preferencesDirty} title={!preferencesDirty ? "当前没有待保存的偏好修改" : undefined}>
                             {savingPreferences ? "保存中…" : "保存偏好"}
                         </button>
-                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} />
+                        <StatusNotice message={preferencesMessage} onDismiss={() => (preferencesMessage = "")} {i18n} />
                     </div>
                 </section>
             {:else if activeSection === "bridge"}
@@ -2850,7 +2850,7 @@ const interactionWriteOptions = [
                         {text("settingsBridgeWriteState", "当前状态")}：{bridgeWriteEnabled ? text("settingsBridgeGateOn", "已开启") : text("settingsBridgeGateOff", "已关闭（写入类请求会被拒绝）")}
                     </p>
                     {#if bridgeGateMessage}
-                        <StatusNotice message={bridgeGateMessage} onDismiss={() => (bridgeGateMessage = "")} />
+                        <StatusNotice message={bridgeGateMessage} onDismiss={() => (bridgeGateMessage = "")} {i18n} />
                     {/if}
 
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="bridge-sync-summary">

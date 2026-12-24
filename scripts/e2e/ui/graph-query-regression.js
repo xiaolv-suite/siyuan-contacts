@@ -12,6 +12,7 @@ import { buildGraphQuerySnapshot } from "../../../src/domain/graph-query";
 import { renderGraphSnapshotMarkdown } from "../../../src/domain/graph-export";
 import { KernelPermissionError } from "../../../src/api/kernel-contract";
 import { nativeRefsFixture, nativeRefsQueryCenter } from "./native-refs-fixture";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const personId = (index) => `20261004000000-p${String(index).padStart(6, "0")}`;
 const itemId = (index) => `20261004000000-i${String(index).padStart(6, "0")}`;
@@ -53,7 +54,8 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
             return { view: { columns: [], rows: rows(3) } };
         };
         invalidateRoster();
-        const instance = mount(RelationGraph, { target: fixture, props: { settings, preferences: DEFAULT_VIEW_PREFERENCES,
+        const instance = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail() {} } });
         try {
             await until(() => fixture.textContent.includes("图谱加载失败"), "首次图谱读取失败态未显示");
@@ -77,7 +79,8 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
         let resolveOld;
         let rejectOld;
         const preferenceCalls = [];
-        const instance = mount(RelationGraph, { target: fixture, props: { settings, preferences: DEFAULT_VIEW_PREFERENCES,
+        const instance = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onPreferencesChange: async (next) => {
                 preferenceCalls.push(next);
                 if (next.graphMode === "native") return new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject; });
@@ -160,7 +163,8 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
         const textOrganizations = organizations(1001);
         textOrganizations[0].memberships.push({ id: "20261004000000-mixed-text", orgDocId: orgId, personDocId: personId(0),
             status: "former", joinedOn: "2024-01-01", leftOn: "2025-01-01", department: "", title: "" });
-        const instance = mount(RelationGraph, { target: fixture, props: { settings, preferences: DEFAULT_VIEW_PREFERENCES,
+        const instance = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail: (person) => {
                 opened.push(person.docId);
                 detailDialog = mount(LvctDialog, { target: document.body, props: { title: person.name, wide: true,
@@ -223,7 +227,8 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
             throw new Error(`图未知夹具拒绝请求：${route}`);
         };
         invalidateRoster();
-        const instance = mount(RelationGraph, { target: fixture, props: { settings,
+        const instance = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings,
             preferences: { ...DEFAULT_VIEW_PREFERENCES, nativeScope: "person", nativeCenterDocId: personId(99) },
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail() {},
             facade: { listOrganizations: async () => {
@@ -270,7 +275,8 @@ export async function runGraphQueryRegression({ test, assert, kernel, settings, 
             throw new Error(`图迟到夹具拒绝请求：${route}`);
         };
         invalidateRoster();
-        let instance = mount(RelationGraph, { target: fixture, props: { settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, graphMode: "native" },
+        let instance = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages, settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, graphMode: "native" },
             onPreferencesChange: async (next) => next, onOpenPeople() {}, onOpenDetail() {},
             facade: { listOrganizations: async () => organizations(3), loadSelfIdentity: async () => ({ selfDocId: personId(0) }) } } });
         try {

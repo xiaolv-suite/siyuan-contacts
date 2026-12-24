@@ -945,9 +945,9 @@
                 >✕</button>
             </div>
         </header>
-        <StatusNotice message={dataChangeNotice} onDismiss={() => (dataChangeNotice = "")} />
-        <StatusNotice message={preferencesNotice} error />
-        <StatusNotice message={navigationError} error onDismiss={() => (navigationError = "")} />
+        <StatusNotice message={dataChangeNotice} onDismiss={() => (dataChangeNotice = "")} i18n={facade.i18n} />
+        <StatusNotice message={preferencesNotice} error i18n={facade.i18n} />
+        <StatusNotice message={navigationError} error onDismiss={() => (navigationError = "")} i18n={facade.i18n} />
         {#if preferencesNotice}
             <button class="b3-button b3-button--outline" onclick={() => preferenceRequests.load().catch(() => {})}>{text("reloadPreferencesBtn", "重新读取偏好")}</button>
         {/if}
@@ -969,7 +969,7 @@
                     onOpenOrganizations={() => void selectView("orgs")}
                     onOpenSettings={() => void selectView("settings")}
                     {isMobile}
-                />
+                i18n={facade.i18n} />
             {:else if current === "people"}
                 <PeopleView
                     bind:this={peopleView}
@@ -1110,7 +1110,7 @@
                             }
                         }
                         if (details.note.trim()) {
-                            const currentNote = await facade.loadPersonNote(person.docId);
+                            const currentNote = typeof facade.loadPersonNote === "function" ? await facade.loadPersonNote(person.docId) : "";
                             if (currentNote !== details.note.trim()) await facade.savePersonNote(person.docId, details.note.trim(), currentNote);
                         }
                     }}
@@ -1223,7 +1223,7 @@
             onDeleteInteraction={(personDocId, eventId) => facade.deleteInteraction(personDocId, eventId)}
             onAmendInteraction={(personDocId, eventId, amendment) => facade.amendInteraction(personDocId, eventId, amendment)}
             onLoadInsights={(docId) => facade.loadPersonInsights(docId)}
-            onLoadPersonNote={(docId) => facade.loadPersonNote(docId)}
+            onLoadPersonNote={(docId) => (typeof facade.loadPersonNote === "function" ? facade.loadPersonNote(docId) : Promise.resolve(""))}
             onSavePersonNote={(docId, note, expected) => facade.savePersonNote(docId, note, expected)}
             onInspectLegacyPersonNote={facade.inspectLegacyPersonNote ? (docId) => facade.inspectLegacyPersonNote(docId) : undefined}
             onDetachLegacyPersonNote={facade.detachLegacyPersonNote ? (docId, expected) => facade.detachLegacyPersonNote(docId, expected) : undefined}

@@ -3,6 +3,7 @@ import SettingsView from "../../../src/components/SettingsView.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { invalidateRoster } from "../../../src/services/roster";
 import { sqlCoalescer } from "../../../src/api/sql-coalescer";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 /**
  * RM3 桌面回归：设置页「一人一档」预检 → 迁入 → 30 天回滚 → 重复回滚零新增。
@@ -101,6 +102,7 @@ export async function runOneDocMigrationRegression({ test, assert, person, setti
         invalidateRoster();
 
         const component = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {

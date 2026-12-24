@@ -8,6 +8,7 @@
     import { setContext } from "svelte";
     import Workbench from "../../../../src/components/Workbench.svelte";
     import { CONTACTS_CONTEXT_KEY } from "../../../../src/core/context";
+    import zhCNMessages from "../../../../public/i18n/zh-CN.json";
     import type { ContactsSettings } from "../../../../src/domain/model";
     import type { ViewPreferences } from "../../../../src/domain/preferences";
     import type { WorkbenchView } from "../../../../src/types";
@@ -33,6 +34,9 @@
         hostCloseChannel?: { request?: (close: () => void) => void };
     } = $props();
 
+    if (!facade.i18n || Object.keys(facade.i18n).length === 0) {
+        facade.i18n = zhCNMessages;
+    }
     setContext(CONTACTS_CONTEXT_KEY, facade);
 </script>
 

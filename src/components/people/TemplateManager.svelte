@@ -268,7 +268,7 @@
         <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => void save()} disabled={busy}>{busy ? text("tplManagerSaving", "保存中…") : text("tplManagerSave", "保存模板")}</button>
     </div>
     {#if draft.length >= TEMPLATES_LIMIT}<p class="ft__smaller ft__on-surface" role="status">{text("tplManagerLimit", "最多保存 {limit} 条模板；删除一条后可继续新增。", { limit: TEMPLATES_LIMIT })}</p>{/if}
-    <StatusNotice message={savedMessage} onDismiss={() => (savedMessage = "")} />
+    <StatusNotice message={savedMessage} onDismiss={() => (savedMessage = "")} {i18n} />
     {#if errorText}<div class="lvct-form__error" role="alert">{text("tplManagerSaveFail", "保存失败：{msg}", { msg: errorText })}</div>{/if}
     {#if latestTemplates !== null}
         <details open class="lvct-templates__latest">

@@ -12,6 +12,7 @@ import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { exportMigrationBundle, importMigrationBundle, previewMigrationImport } from "../../../src/services/migration-bundle";
 import RelationshipLabels from "../../../src/components/people/RelationshipLabels.svelte";
 import PeopleView from "../../../src/components/people/PeopleView.svelte";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function profileFixture(kernel, settings) {
     const state = projectionFixture(kernel, settings);
@@ -180,6 +181,7 @@ export async function runPeopleProfileRegression({ test, assert, kernel, setting
         await savePersonRelationshipLabels(state.plugin, settings, state.personDocId, state.selfDocId, ["同学"], null);
         bindPeopleProfileStorage(state.plugin);
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "table", tableColumns: ["org", "school", "relationship"] },
             revision: 0, initialSort: "name", loadRecentInteractions: async () => ({}), onOpenDetail() {},
             onPreferencesChange: async (next) => next,
@@ -214,6 +216,7 @@ export async function runPeopleProfileRegression({ test, assert, kernel, setting
             [state.selfDocId]: { occurredAt: 20, localDate: "2026-10-02" },
         };
         const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES, get revision() { return currentRevision.current; }, initialSort: "name",
             loadRecentInteractions: async () => {
                 if (recentReadFails) throw new Error("最近互动服务不可用");

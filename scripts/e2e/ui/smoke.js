@@ -98,6 +98,7 @@ import { runRecentFilterBoundariesRegression } from "./recent-filter-boundaries-
 import { buildAiPreflight } from "../../../src/domain/ai-preflight";
 import { buildAiCandidateDrafts } from "../../../src/domain/ai-candidates";
 import "./lowfreq-chunk-dev.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 /* 数据层写入要求真实的思源人物文档 ID；UI 夹具仍使用短中文名时，统一映射到稳定测试身份。 */
 const TEST_PERSON_DOC_IDS = {
@@ -650,6 +651,7 @@ await test("设置页实际扫描：未知读取可重试，候选跨轮去重�
     });
     state.failColumns = "20261003000000-av00002";
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade: {
             settings, viewPreferences: DEFAULT_VIEW_PREFERENCES,
             scanAnchorCandidates: (options) => scanAnchorCandidates({ ...options, pageSize: 2, maxDocuments: 3 }),
@@ -713,7 +715,7 @@ await test("首页搜索保持独立输入并通过 Enter 或按钮提交，清�
     await until(() => fixture.querySelector('.lvct-people__conditions')?.textContent.includes("不存在的人"), "首页搜索未下推到联系人页");
     [...fixture.querySelectorAll('.lvct-people__condition')].find((node) => node.textContent.includes("不存在的人")).click();
     await until(() => fixture.querySelector('.lvct-person-card'), "清除搜索条件未恢复联系人");
-    navButton(["今日"]).click();
+    navButton(["首页"]).click();
     await until(() => homeSearch(), "清除搜索后未返回首页");
     assert(homeSearch().value === "", "联系人页清除条件后首页搜索框仍保留旧值");
     input(homeSearch(), "候选乙");
@@ -992,6 +994,7 @@ await test("相关人选择走可搜索选人器：电话关键词筛选、空�
         return null; /* 文档区块同步等后续调用宽松放行 */
     });
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
@@ -1071,6 +1074,7 @@ await test("资料完整度筛选与串行补录：缺电话列表、逐个保�
         return null;
     });
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name", isMobile,
@@ -1164,6 +1168,7 @@ await test("移动端工具栏收纳：常驻搜索/视图切换/新建，其余
         return null;
     };
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name", isMobile: true,
@@ -1439,6 +1444,7 @@ await test("移动端人物卡片内容自适应，min-height 收缩且空 chips
         return null;
     };
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name", isMobile: window.innerWidth <= 640,
@@ -1604,6 +1610,7 @@ await test("近期生日行：主按钮可聚焦打开详情，跳过按钮不�
         name: "键盘寿星",
     };
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES,
         onOpenDetail(value) { opened.push(value.docId); },
         onOpenPeople() {}, onOpenGraph() {},
@@ -2537,6 +2544,7 @@ await test("账本界面：已写未知保留原输入与请求，读取失败�
         if (failAfterSave) failRead = true;
     } };
     mounted = mount(ExchangeLedger, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: person.docId, onLoad: (docId) => listPersonExchanges(plugin, docId),
         onCreate: (input) => { requests.push(structuredClone(input)); return createExchangeRecord(plugin, input); },
         onChangeStatus: async () => {}, onChanged: () => { changed += 1; },
@@ -2575,6 +2583,7 @@ await test("账本界面：确认写入后陈旧列表回读仍立即显示新�
         settledOn: "", note: "", createdAt: 1, updatedAt: 1,
     };
     mounted = mount(ExchangeLedger, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: person.docId,
         onLoad: async () => [],
         onCreate: async () => created,
@@ -2597,6 +2606,7 @@ await test("账本界面：连续写入期间陈旧列表回读不丢已确认�
         occurredOn: "2026-10-04", dueOn: "", status: "open", settledOn: "", note: "", createdAt: 1, updatedAt: 1,
     });
     mounted = mount(ExchangeLedger, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: person.docId,
         onLoad: async () => [],
         onCreate: async () => {
@@ -2624,6 +2634,7 @@ await test("账本界面：状态写入后陈旧列表回读仍立即显示最�
     };
     const settled = { ...open, status: "settled", settledOn: "2026-10-16", updatedAt: 2 };
     mounted = mount(ExchangeLedger, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: person.docId,
         onLoad: async () => [open],
         onCreate: async () => open,
@@ -2650,6 +2661,7 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
             } : { id: "20261004000000-alias01", personDocId: docId, alias: "老张", createdAt: 1, updatedAt: 1 };
         };
         mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             settings, person, navigationOrder: [person, { ...person, docId: "20260927000000-person2", itemId: "row-2", name: "回归测试乙" }],
             onRecord: async () => {}, onLoadInsights: async () => emptyInsights(), onOpenPersonDoc() {},
@@ -2666,7 +2678,7 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
         input(draft, module === "exchange" ? "草稿" : "老张");
         if (module === "exchange") input(ledger.querySelector('input[type="number"]'), "35");
         await tick();
-        for (const label of ["互动与时间轴", "下一位"]) {
+        for (const label of ["互动", "下一位"]) {
             button(label).click();
             await until(() => document.querySelector(".lvct-closeguard"), "子面板草稿离开未触发守卫");
             document.querySelector('.lvct-closeguard button[data-choice="cancel"]').click();
@@ -2676,7 +2688,7 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
         }
         button(module === "exchange" ? "记一笔往来" : "添加").click();
         await until(() => writes === 1, "挂起保存未开始");
-        for (const label of ["互动与时间轴", "下一位"]) button(label).click();
+        for (const label of ["互动", "下一位"]) button(label).click();
         await tick();
         assert(!closed && navigated === 0 && !document.querySelector(".lvct-closeguard") && button("完整档案").getAttribute("aria-selected") === "true",
             "保存挂起仍允许离开子面板");
@@ -2687,8 +2699,8 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
                 : fixture.querySelector('input[aria-label="新增别名"]');
             return currentDraft && !currentDraft.disabled;
         }, "保存结束仍阻断输入");
-        button("互动与时间轴").click();
-        await until(() => button("互动与时间轴").getAttribute("aria-selected") === "true", "保存结束后无法切换标签");
+        button("互动").click();
+        await until(() => button("互动").getAttribute("aria-selected") === "true", "保存结束后无法切换标签");
         await unmount(mounted);
         mounted = undefined;
     }
@@ -2699,6 +2711,7 @@ await test("人物独立备注：详情加载、保存失败重试与清空写�
     let saveAttempts = 0;
     const saves = [];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadPersonNote: async (docId) => {
@@ -2776,6 +2789,7 @@ await test("详情子面板：甲乙加载乱序与卸载后的保存回调均�
     assert(changed === 0, "卸载后保存仍通知旧实例");
     releaseSave = undefined;
     mounted = mount(ExchangeLedger, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: firstDocId, onLoad: async () => [], onChangeStatus: async () => {},
         onCreate: async (input) => {
             await new Promise((resolve) => { releaseSave = resolve; });
@@ -2800,6 +2814,7 @@ await test("别名界面实际服务：重复添加已有别名只保留同一�
     let writes = 0;
     const plugin = { loadData: async () => structuredClone(raw), saveData: async (_key, value) => { writes += 1; raw = structuredClone(value); } };
     mounted = mount(PersonAliases, { target: fixture, props: {
+        i18n: zhCNMessages,
         personDocId: person.docId, onLoad: (docId) => listPersonAliases(plugin, docId),
         onAdd: (docId, alias) => createPersonAlias(plugin, docId, alias), onRemove: async () => {}, onChanged() {},
     } });
@@ -2881,7 +2896,7 @@ await test("人物详情窗口：居中宽版、焦点循环、嵌套 Esc 与相
     first.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }));
     assert(panel.contains(document.activeElement), "人物详情首项 Shift+Tab 没有保持焦点在窗口内");
     const editTrigger = [...panel.querySelectorAll(".lvct-detail__header-actions button")]
-        .find((node) => node.textContent.trim() === "编辑资料");
+        .find((node) => node.textContent.trim() === "编辑");
     editTrigger.focus();
     editTrigger.click();
     await until(() => fixture.querySelectorAll(".lvct-dialog-panel").length === 2, "人物详情内编辑窗口未打开");
@@ -3055,6 +3070,7 @@ await test("字段编辑界面：未知结果保留生日草稿，核实已保�
     let saved = 0;
     let closed = false;
     mounted = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person, onSaved: () => { saved += 1; }, onClose: () => { closed = true; },
     } });
     input(fixture.querySelector('input[type="date"]'), "1950-01-02");
@@ -3074,6 +3090,7 @@ await test("字段编辑界面：邮箱和生日校验关联到字段并聚焦�
     let saved = 0;
     let closed = false;
     mounted = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person, onSaved: () => { saved += 1; }, onClose: () => { closed = true; },
     } });
     const email = fixture.querySelector('input[type="email"]');
@@ -3090,6 +3107,7 @@ await test("字段编辑界面：邮箱和生日校验关联到字段并聚焦�
     resetKernel();
     const birthdayState = configureContactVerificationKernel();
     mounted = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person: { ...person, birthday: "2026-02-30" }, onSaved: () => { saved += 1; }, onClose: () => { closed = true; },
     } });
     /* 日期控件会拒绝显示非法日历值；修改其他字段触发整表保存前校验。 */
@@ -3186,6 +3204,7 @@ await test("B12 组织归属投影：Peek 组织区块按成员记录渲染（�
     ];
     const calls = [];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadOrgMemberships: async (docId) => {
@@ -3205,6 +3224,7 @@ await test("B12 组织归属投影：Peek 组织区块按成员记录渲染（�
     let orgManagerOpened = 0;
     await unmount(mounted);
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadOrgMemberships: async () => orgMemberships,
@@ -3213,12 +3233,13 @@ await test("B12 组织归属投影：Peek 组织区块按成员记录渲染（�
     } });
     await openRecordGroups(fixture);
     await until(() => fixture.textContent.includes("组织归属"), "组织归属区块未挂载");
-    button("管理正式机构").click();
+    button("管理归属").click();
     await tick();
     assert(orgManagerOpened === 1, "管理归属按钮未回调");
     /* 未接线时按钮不显示 */
     await unmount(mounted);
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadOrgMemberships: async () => orgMemberships,
@@ -3226,7 +3247,7 @@ await test("B12 组织归属投影：Peek 组织区块按成员记录渲染（�
     } });
     await openRecordGroups(fixture);
     await until(() => fixture.textContent.includes("组织归属"), "组织归属区块未挂载");
-    assert(![...fixture.querySelectorAll("button")].some((node) => node.textContent.includes("管理正式机构")), "未接线时不应显示管理按钮");
+    assert(![...fixture.querySelectorAll("button")].some((node) => node.textContent.includes("管理归属")), "未接线时不应显示管理按钮");
 });
 
 await test("B13.5 双向编辑完整版：人物详情内添加/移除组织归属（facade 全链路）", async () => {
@@ -3242,6 +3263,7 @@ await test("B13.5 双向编辑完整版：人物详情内添加/移除组织归�
     const removeCalls = [];
     let changedCount = 0;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadOrgMemberships: async () => [...memberships],
@@ -3329,6 +3351,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     let navigatedTo = null;
     let fail = true;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => {
@@ -3343,6 +3366,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     await unmount(mounted);
     fail = false;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => background,
@@ -3372,6 +3396,7 @@ await test("B13.6 共同背景：同组织联系人按重叠期间展示（同�
     /* 无背景时不渲染区块（onLoadCommonOrgs 接线但数据为空） */
     await unmount(mounted);
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person, onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
         onLoadCommonOrgs: async () => [],
@@ -3582,7 +3607,7 @@ await test("工作台浏览器历史：保留宿主状态、前进后退、重�
         assert(workbenchEntry()?.view === "settings", "重挂载覆盖了已保存的工作台视图");
         assertHostState();
 
-        navButton(["今日"]).click();
+        navButton(["首页"]).click();
         await until(() => fixture.querySelector("h1")?.textContent === "首页", "回到首页失败");
         navButton(["联系人"]).click();
         await until(() => fixture.querySelector("h1")?.textContent === "联系人", "再次进入联系人页失败");
@@ -3697,6 +3722,7 @@ await test("B14.8 按组织收窄：关系图人物与组织节点收窄、文�
     let openedOrgs = 0;
     let currentPrefs = { ...DEFAULT_VIEW_PREFERENCES };
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings,
         preferences: currentPrefs,
         onPreferencesChange: async (next) => { currentPrefs = next; return next; },
@@ -3925,6 +3951,7 @@ await test("图谱邻接、共同联系人与最短路径不重建画布，筛�
     };
     let opened;
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES, onPreferencesChange: async (next) => next,
         facade: { listOrganizations: async () => [], loadSelfIdentity: async () => null },
         onOpenDetail(value) { opened = value.docId; }, onOpenPeople() {},
@@ -4033,6 +4060,7 @@ await test("图谱邻接、共同联系人与最短路径不重建画布，筛�
 await test("图谱稳定挂载，悬停卡保留人物，筛选清空后可恢复", async () => {
     let opened;
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES, onPreferencesChange: async (next) => next,
         onOpenDetail: (value) => { opened = value; }, onOpenPeople() {},
     } });
@@ -4098,6 +4126,7 @@ await test("图谱文档引用模式：内核局部图按登记集合过滤，�
     let opened = "";
     let currentPrefs = { ...DEFAULT_VIEW_PREFERENCES };
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings,
         preferences: currentPrefs,
         onPreferencesChange: async (next) => { currentPrefs = next; savedGraphMode = next.graphMode; return next; },
@@ -4153,6 +4182,7 @@ await test("关系图组织增强：组织节点与成员边分源展示，开�
     };
     let opened = "";
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings,
         preferences: DEFAULT_VIEW_PREFERENCES,
         onPreferencesChange: async (next) => next,
@@ -4245,6 +4275,7 @@ await test("引用图范围切换：联系为中心一度、全部登记文档�
     let savedNativeScope = "";
     let savedCenter = "";
     mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings,
         preferences: currentPrefs,
         onPreferencesChange: async (next) => { currentPrefs = next; savedNativeScope = next.nativeScope; savedCenter = next.nativeCenterDocId; return next; },
@@ -4292,6 +4323,7 @@ await test("详情加载失败可重试，空记录可跳转记一笔，写入�
     let recorded = false;
     let changes = 0;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person, onRecord: async () => { recorded = true; },
         onLoadInsights: async () => {
             if (fail) throw new Error("测试读取失败");
@@ -4347,7 +4379,8 @@ await test("从首页打开详情并记录互动后，首页统计同步刷新",
 
 await test("vCard 切换文件解析失败时清空旧计划，禁止误导入", async () => {
     configureVcardKernel(kernel, settings);
-    mounted = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+    mounted = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
     const fileInput = fixture.querySelector('input[type="file"]');
     function selectFile(name) {
         const transfer = new DataTransfer();
@@ -4377,7 +4410,8 @@ await test("快速修改收编关键词时，迟到的旧查询不能覆盖新�
         if (route === "/api/av/getAttributeViewItemIDsByBoundIDs") return {};
         throw new Error(`非预期请求：${route}`);
     };
-    mounted = mount(ImportDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+    mounted = mount(ImportDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
     await until(() => queries === 1, "初始扫描未开始");
     input(fixture.querySelector('input[type="text"]'), "乙");
     await until(() => fixture.textContent.includes("收编乙"), "新查询结果未展示");
@@ -4398,6 +4432,7 @@ await test("首页快捷互动失败保留备注，重试成功后更新提醒",
     let recorded = false;
     const notes = [];
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 1, relations: 0, birthdays: [], birthdaysThisWeek: 0,
@@ -4434,6 +4469,7 @@ await test("首页超过首屏上限时不再静默截断，行动队列直接�
         ...person, name: `久联人${index + 1}`, docId: `20260927000000-stale${index + 1}`, itemId: `row-stale-${index + 1}`,
     }));
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 10, relations: 0, birthdays: [], birthdaysThisWeek: 0,
@@ -4471,6 +4507,7 @@ await test("首页生日/跟进「查看全部」携带联系人深链集合与�
     }));
     const opened = [];
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople(focus) { opened.push(focus); }, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: people.length, relations: 0, birthdays, birthdaysThisWeek: 9,
@@ -4524,6 +4561,7 @@ await test("设置页可按列类型手动恢复字段映射并拒绝空提交",
         openHostDoc() {},
     };
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
     } });
@@ -4571,6 +4609,7 @@ await test("表格列显隐与顺序偏好持久化，姓名列固定，恢复�
     const sameList = (list, expected, message) => assert(JSON.stringify(list) === JSON.stringify(expected), `${message}（实际：${JSON.stringify(list)}）`);
     const preferenceCalls = [];
     const mountPeople = (prefs) => mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: prefs,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name",
@@ -4707,6 +4746,7 @@ await test("组合筛选数量与生效条件一致，单项清除与清除全�
         throw new Error(`回归测试不允许请求 ${route}`);
     };
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         loadRecentInteractions: async () => ({
             "doc-a": { occurredAt: 1, localDate: "2026-09-01" },
@@ -4782,6 +4822,7 @@ await test("保存视图：命名保存与应用、重名覆盖确认、改名�
     const originalConfirm = window.confirm;
     let savedPrefs = null;
     const mountPeople = (prefs) => mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: prefs,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name",
@@ -4877,6 +4918,7 @@ await test("保存视图达到 50 条：新增明确拒绝且保留当前视图�
         throw new Error(`保存视图上限回归不允许请求 ${route}`);
     };
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, savedViews },
         loadRecentInteractions: async () => ({}), revision: 0, initialSort: "name", onOpenDetail() {},
         onPreferencesChange: async (next) => { saves += 1; saved = next; return next; },
@@ -4944,6 +4986,7 @@ await test("首页待办跟进：分桶展示，处理仅限可达人物，推�
     ];
     const dropActions = (id) => { actionCards = actionCards.filter((card) => card.reasons.every((reason) => reason.followUpId !== id)); };
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES, isMobile: window.innerWidth <= 640,
         onOpenDetail(p) { opened.push(p.docId); }, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
@@ -4998,6 +5041,7 @@ await test("人物跟进计划：创建防重复提交，推迟菜单语义选�
     let releaseCreate;
     const gate = new Promise((resolve) => { releaseCreate = resolve; });
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -5077,6 +5121,7 @@ await test("人物跟进计划：写入成功但回读失败时提示核实，�
     let createCalls = 0;
     const statusCalls = [];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -5211,6 +5256,7 @@ await test("人物联系节奏设置：显示当前规则，自定义/暂停/清
     let savedDocId;
     let cadence = null;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -5270,6 +5316,7 @@ await test("人物联系节奏设置：显示当前规则，自定义/暂停/清
 await test("人物联系节奏读取失败：显示错误态并可重试，不停留在 loading", async () => {
     let failCadence = true;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -5316,6 +5363,7 @@ await test("今日行动清单：多原因单卡徽标，逾期跟进批量顺�
     const shifted = new Set();
     let failFu2 = true;
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES,
         onOpenDetail(p) { opened.push(p.docId); }, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
@@ -5375,6 +5423,7 @@ await test("打开摘要：开关与当日忽略抑制、次日恢复、空清�
     };
     const mountDash = (prefs, withActions = true) => {
         const view = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
             preferences: prefs,
             onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
             onPreferencesChange: saveSummaryPreferences,
@@ -5392,6 +5441,7 @@ await test("打开摘要：开关与当日忽略抑制、次日恢复、空清�
 
     // ① 有行动 + 未忽略 → 横幅出现且数量同源
     mountedViews.push(mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES,
         onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         onPreferencesChange: saveSummaryPreferences,
@@ -5486,6 +5536,7 @@ await test("Peek 备注模板：选用填入备注且变量替换，已有草稿
     window.confirm = () => confirmAnswer;
     try {
         mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "activity",
             settings, person,
             onRecord: async () => {},
@@ -5530,6 +5581,7 @@ await test("管理模板弹窗：删除与新增保存落盘，取消不写入",
     window.confirm = () => confirmAnswer;
     try {
         mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             initialTab: "activity",
             settings, person,
             onRecord: async () => {},
@@ -5576,7 +5628,8 @@ await test("管理模板弹窗：50 条上限说明与禁新增，删除后可�
     const originalConfirm = window.confirm;
     window.confirm = () => true;
     try {
-        mounted = mount(TemplateManager, { target: fixture, props: { templates,
+        mounted = mount(TemplateManager, { target: fixture, props: {
+        i18n: zhCNMessages, templates,
             onSave: async (list) => { saved = JSON.parse(JSON.stringify(list)); return list; }, onClose() {},
         } });
         const add = [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim() === "＋ 新增模板");
@@ -5603,6 +5656,7 @@ await test("管理模板弹窗：保存并离开失败保留草稿，取消丢�
     window.confirm = () => false;
     try {
         mounted = mount(TemplateManager, { target: fixture, props: {
+        i18n: zhCNMessages,
             templates: [{ id: "original", name: "模板", content: "旧内容" }],
             onSave: async () => { saveCalls += 1; throw new Error("模拟存储失败"); }, onClose() { closed += 1; },
         } });
@@ -5627,6 +5681,7 @@ await test("管理模板弹窗：保存并离开失败保留草稿，取消丢�
 
 await test("诊断模板弹窗", async () => {
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -5659,6 +5714,7 @@ await test("互动日期回顾：按月分组、日期范围与快捷项、历�
         mk("2026-07-20", "七月的事"),
     ];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person,
         onRecord: async () => {},
         onLoadInsights: async () => ({ timeline, coAttendance: [], totalEvents: timeline.length }),
@@ -5720,6 +5776,7 @@ await test("会面简报导出：预览与范围一致，特殊字符转义，�
     HTMLAnchorElement.prototype.click = function () { downloads += 1; filename = this.download; };
     try {
         mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, person,
             onRecord: async () => {},
             onLoadInsights: async () => ({ timeline, coAttendance: [{ otherDocId: "doc-b", name: "周子昂", count: 3 }], totalEvents: timeline.length }),
@@ -5771,6 +5828,7 @@ await test("交往回顾报表：区间统计与明细渲染，切换区间重�
     let calls = [];
     let useEmpty = false;
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         preferences: DEFAULT_VIEW_PREFERENCES, onOpenDetail() {}, onOpenPeople() {}, onOpenGraph() {},
         facade: { settings, loadDashboard: async () => ({
             people: 0, relations: 0, birthdays: [], birthdaysThisWeek: 0, stale: [], neverContacted: 0, neverContactedItemIds: [], followUps: [], actions: [],
@@ -5821,6 +5879,7 @@ await test("重复候选检查：并排资料与理由展示，查看跳转零�
     };
     const opened = [];
     mounted = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         loadRecentInteractions: async () => ({}),
         revision: 0, initialSort: "name",
@@ -5854,7 +5913,8 @@ await test("vCard 导入诊断：三段报告区分失败与待核对，重试�
         }
         return handle(route, body);
     };
-    mounted = mount(VCardDialog, { target: fixture, props: { settings, onImported() {}, onClose() {} } });
+    mounted = mount(VCardDialog, { target: fixture, props: {
+        i18n: zhCNMessages, settings, onImported() {}, onClose() {} } });
     const fileInput = fixture.querySelector('input[type="file"]');
     const selectFile = (names) => {
         const transfer = new DataTransfer();
@@ -5901,6 +5961,7 @@ await test("备份差异明细：展开新增/跳过/删除标记影响，合计
         incomingTotal: 3,
     };
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade: {
             settings, viewPreferences: DEFAULT_VIEW_PREFERENCES,
             previewInteractionImport: async () => ({ added: 2, skipped: 1, removed: 1, tombstonesAdded: 2 }),
@@ -5965,6 +6026,7 @@ await test("关系结果导出：路径链 Markdown、无路径兜底与图规�
     try {
         setupHandler(false);
         mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES, onPreferencesChange: async (next) => next,
             facade: { listOrganizations: async () => [], loadSelfIdentity: async () => null },
             onOpenDetail() {}, onOpenPeople() {},
@@ -5996,6 +6058,7 @@ await test("关系结果导出：路径链 Markdown、无路径兜底与图规�
         invalidateRoster();
         await unmount(mounted);
         mounted = mount(RelationGraph, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, preferences: DEFAULT_VIEW_PREFERENCES, onPreferencesChange: async (next) => next,
             facade: { listOrganizations: async () => [], loadSelfIdentity: async () => null },
             onOpenDetail() {}, onOpenPeople() {},
@@ -6560,6 +6623,7 @@ await test("设置页无变化禁用保存，修改后只提交一次并显示�
     let calls = 0;
     let finishSave;
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade: {
             saveViewPreferences: async (value) => {
                 calls += 1;
@@ -6609,6 +6673,7 @@ await test("设置页无变化禁用保存，修改后只提交一次并显示�
 await test("设置页数值校验：三个提醒天数分别关联错误并聚焦，非法值不保存", async () => {
     let saveCalls = 0;
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade: { saveViewPreferences: async (value) => { saveCalls += 1; return value; } },
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
@@ -6657,6 +6722,7 @@ await test("设置页备份读取失败不下载，重试后下载完整快照",
     HTMLAnchorElement.prototype.click = function () { downloads += 1; filename = this.download; };
     try {
         mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: { exportInteractionJson: () => exportInteractionJson(plugin) },
             settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
@@ -6707,6 +6773,7 @@ await test("设置页导出中心显示数量与范围，失败不下载可重�
             openHostDoc() {},
         };
         mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
             onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
         } });
@@ -6784,6 +6851,7 @@ await test("设置页备份合并先预览，坏文件清空旧计划，取消�
         importInteractionJson: (text) => importInteractionJson(plugin, text),
     };
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {}, onInteractionsUpdated() { refreshed += 1; },
     } });
@@ -6870,6 +6938,7 @@ await test("人物互动支持加载更多、筛选及安全删除，取消/失�
         saveData: async (_key, value) => { if (!failDelete) saved = JSON.parse(JSON.stringify(value)); },
     };
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, person, onRecord: async () => {},
         onLoadInsights: async () => {
             const store = await loadInteractionStore(plugin);
@@ -7074,6 +7143,7 @@ await test("存储锁实际双上下文：旧保存超过全部等待后恢复�
         const writesBeforeRelease = second.writes();
         const heldBeforeRelease = (await navigator.locks.query()).held.some((lock) => lock.name === "lvct-interaction-events.json");
         mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
             settings, person,
             onRecord: (personDocId, note) => second.record({ personDocId, note, source: "api", externalRef: "waiting-writer" }),
             onLoadInsights: async () => emptyInsights(),
@@ -7424,6 +7494,7 @@ await test("读取故障显式化：跟进计划读取失败显示错误态与�
     let fail = true;
     const items = [{ id: "fu-1", personDocId: person.docId, title: "召回提醒", dueDate: "2026-10-20", status: "open", createdAt: 1, updatedAt: 1 }];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async () => {},
@@ -7450,6 +7521,7 @@ await test("E-32 会面谈资与备忘：空态、添加置顶、复制反馈与
     let topicsList = [];
     let loadCount = 0;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person,
         onRecord: async () => {},
@@ -7524,6 +7596,7 @@ await test("E-32 会面谈资转互动备注：一键填入草稿、防覆盖守
         { id: "top-101", text: "聊聊开源组件", createdAt: 1000 },
     ];
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person,
         onRecord: async (_docId, note) => {
@@ -7627,6 +7700,7 @@ await test("E-33 联系人回收站：列表渲染、一键恢复、清空确认
         emptyTrash: async () => { emptied += 1; entries = []; },
     };
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade, settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
     } });
@@ -7673,6 +7747,7 @@ await test("E-33 联系人回收站：列表渲染、一键恢复、清空确认
 
 await test("E-33 联系人回收站能力降级：facade 未提供时显示不可用说明且不渲染操作", async () => {
     mounted = mount(SettingsView, { target: fixture, props: {
+        i18n: zhCNMessages,
         facade: { settings, viewPreferences: DEFAULT_VIEW_PREFERENCES },
         settings, preferences: DEFAULT_VIEW_PREFERENCES,
         onSettingsUpdated() {}, onPreferencesUpdated() {}, onBack() {},
@@ -7787,6 +7862,7 @@ await test("E-26 礼物点子与偏好：录入点子与偏好、状态推进、
     let gifts = [];
     let exchangeCreated = null;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person,
         onRecord: async () => {},
@@ -7942,6 +8018,7 @@ await test("E-87 笔记与日志反链（Backlinks）视窗：双模感知、直
         ],
     };
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async (_docId, note, type, options) => {
@@ -8029,6 +8106,7 @@ await test("E-87 反链批量转录与视窗折叠：一键全转入与清爽折
         ],
     };
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "activity",
         settings, person,
         onRecord: async (_docId, note, type, options) => {
@@ -8091,6 +8169,7 @@ await test("D-01 文档档案条快捷记互动弹窗：QuickRecordDialog 分类
     kernel.handler = async () => ({ code: 0, msg: "", data: {} });
 
     mounted = mount(QuickRecordDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
         plugin: mockPlugin,
         person,
         onSaved: () => { savedTriggered = true; },
@@ -8113,7 +8192,7 @@ await test("D-01 文档档案条快捷记互动弹窗：QuickRecordDialog 分类
     input(textarea, "电话沟通下周签约事宜");
 
     // 点击保存
-    const saveBtn = [...fixture.querySelectorAll("button")].find((b) => b.textContent.includes("保存互动"));
+    const saveBtn = [...fixture.querySelectorAll("button")].find((b) => b.textContent.trim() === "保存");
     assert(saveBtn, "未找到保存互动按钮");
     saveBtn.click();
 
@@ -8159,6 +8238,7 @@ await test("D-01.1 快捷记互动随路沉淀事实画像（saveAsFact）：勾
     };
 
     mounted = mount(QuickRecordDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
         plugin: mockPlugin,
         person,
         onSaved: () => { savedTriggered = true; },
@@ -8181,7 +8261,7 @@ await test("D-01.1 快捷记互动随路沉淀事实画像（saveAsFact）：勾
     prefChip.click();
     await tick();
 
-    const saveBtn = [...fixture.querySelectorAll("button")].find((b) => b.textContent.includes("保存互动"));
+    const saveBtn = [...fixture.querySelectorAll("button")].find((b) => b.textContent.trim() === "保存");
     saveBtn.click();
 
     await until(() => savedTriggered, "未触发 onSaved 回调");
@@ -8206,6 +8286,7 @@ await test("E-36 纪念日免打扰开关（remindDisabled）：开启后不再�
     ];
     let updatedPatch = null;
     mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages,
         initialTab: "records",
         settings, person,
         onLoadInsights: async () => emptyInsights(),
@@ -8264,6 +8345,7 @@ await test("F-07 首页行动清单：跟进与纪念日支持【顺延】与【
         followUps: [],
     };
     mounted = mount(DashboardView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings,
         dashboardData: testDashboardData,
         facade: {
@@ -8349,6 +8431,7 @@ await test("F-10 首页仪表盘：历史上的今天时光记忆胶囊（On Thi
     mounted = mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
                 loadDashboard: async () => testDashboardData,
@@ -8426,6 +8509,7 @@ await test("F-12 首页仪表盘：周度人脉交往简报实体文档生成（
     mounted = mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
                 loadDashboard: async () => testDashboardData,
@@ -8516,6 +8600,7 @@ await test("F-14 首页仪表盘：年度人脉交往活跃热力图（Activity 
     mounted = mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
                 loadDashboard: async () => testDashboardData,
@@ -8621,6 +8706,7 @@ await test("E-34 相关人面板：潜在交集伙伴推荐与一键建立双向
     mounted = mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person: personA,
             initialTab: "records",
             settings,
@@ -8694,6 +8780,7 @@ await test("D-03 联系人详情页：思源标准复习闪卡（Flashcards）�
     mounted = mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person,
             settings,
             onClose() {},
@@ -8764,6 +8851,7 @@ await test("G-16 关系图谱：时间轴演化回放滑块（Timeline Evolution
     mounted = mount(RelationGraph, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
@@ -8822,6 +8910,7 @@ await test("B-09 联系人名册：批量制作思源复习闪卡（Batch Flashc
     mounted = mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -8924,6 +9013,7 @@ await test("F-16 首页仪表盘：全库人情礼尚往来大账本（Exchanges
     mounted = mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             preferences: DEFAULT_VIEW_PREFERENCES,
             facade: {
                 loadDashboard: async () => testDashboardData,
@@ -8985,6 +9075,7 @@ await test("D-0040 人物详情：互动时间线可就地编辑（修改内容�
     mounted = mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person: {
                 docId: "doc-amend-ui-1",
                 itemId: "item-amend-ui-1",
@@ -9106,6 +9197,7 @@ await test("D-05 联系人详情页：家庭与亲属关系树谱（Family & Kin
     mounted = mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -9210,6 +9302,7 @@ await test("D-06 联系人详情页双向承诺与信诺履约本（PersonPromis
     mounted = mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -9288,6 +9381,7 @@ await test("D-07 联系人详情页：会面全景简报沉淀为思源实体文
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -9347,6 +9441,7 @@ await test("D-0040 人物详情：偏好忌口并入人物文档事实段，同�
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person: {
                 docId: "doc-facts-taboo-1",
@@ -9406,6 +9501,7 @@ await test("B-10 联系人名册：交往生命周期阶段高级筛选与条件
     mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -9459,6 +9555,7 @@ await test("B-11 联系人名册：关系温度（heatLevel）多维交叉筛选
     mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -9515,6 +9612,7 @@ await test("B-12 联系人名册：批量操作栏扩展「批量设置交往生
     mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -9586,6 +9684,7 @@ await test("B-13 联系人名册：批量导出带有 BOM 的 CSV 与复制 Mark
     mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -9667,6 +9766,7 @@ await test("B-14 联系人名册：待安顿联系人智能推荐与批量归纳
     mount(PeopleView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
             loadRecentInteractions: async () => ({}),
@@ -9760,6 +9860,7 @@ await test("D-09 联系人详情页：闪念速记便签板（PersonScratchpad�
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -9856,6 +9957,7 @@ await test("D-10 联系人详情页：重要日期与纪念日导出 .ics 标准
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -9926,6 +10028,7 @@ await test("S-11 设置页：全量重要日期与纪念日 iCalendar (.ics) 日
         mount(SettingsView, {
             target: fixture,
             props: {
+        i18n: zhCNMessages,
                 facade,
                 settings,
                 preferences: DEFAULT_VIEW_PREFERENCES,
@@ -10018,6 +10121,7 @@ await test("D-11 联系人详情页：往来活动与历程编年史长卷（Per
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person,
             settings,
             initialTab: "activity",
@@ -10096,6 +10200,7 @@ await test("D-12 联系人详情页：交往历程编年史沉淀为思源实体
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person,
             settings,
             initialTab: "activity",
@@ -10186,6 +10291,7 @@ await test("D-13 联系人详情页：交往历程编年史一键复制 Markdown
         mount(PersonDetail, {
             target: fixture,
             props: {
+        i18n: zhCNMessages,
                 person,
                 settings,
                 initialTab: "activity",
@@ -10268,6 +10374,7 @@ await test("D-14 联系人详情页：视觉名片海报与社交微卡片（Bus
         mount(PersonDetail, {
             target: fixture,
             props: {
+        i18n: zhCNMessages,
                 person,
                 settings,
                 onClose() {},
@@ -10364,6 +10471,7 @@ await test("D-15 联系人详情页：自管社交偏好与交往忌口档案（
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -10478,6 +10586,7 @@ await test("F-17 首页仪表盘：会前备忘与偏好雷区大盘（PreMeetin
     mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             facade,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
@@ -10557,6 +10666,7 @@ await test("D-16 联系人详情页：画像标签智能推断建议与一键采
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -10602,6 +10712,7 @@ await test("D-17 互动备注模板管理：场景变量插入器与精选预置
         mount(TemplateManager, {
             target: fixture,
             props: {
+        i18n: zhCNMessages,
                 templates: [
                     { id: "custom-1", name: "自定义测试", content: "初次交流" },
                 ],
@@ -10764,6 +10875,7 @@ await test("F-18 首页仪表盘：关系降温预警与破冰重联中枢（Coo
     mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             facade,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
@@ -10833,6 +10945,7 @@ await test("D-18 联系人详情页：会客拜访行程与行前准备（Person
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -10948,6 +11061,7 @@ await test("G-17 关系图谱：网络核心枢纽与跨圈层引荐桥梁人分
     mount(NetworkHubsModal, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             people: testPeople,
             graph: testGraph,
             onClose() {},
@@ -11015,6 +11129,7 @@ await test("D-0040/D-0043 首页首屏收敛：不展示无依据激励横幅与
     mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             facade: {
                 settings,
                 viewPreferences: DEFAULT_VIEW_PREFERENCES,
@@ -11076,6 +11191,7 @@ await test("D-20 联系人详情页：相识相聚周年纪念里程碑提醒挂
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             person,
             settings,
             onClose() {},
@@ -11120,6 +11236,7 @@ await test("D-21 联系人详情页：核心社交偏好与红线禁忌速览微
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -11174,6 +11291,7 @@ await test("D-22 联系人详情页：协作项目状态流转与进度指示（
     mount(PersonDetail, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             initialTab: "records",
             person,
             settings,
@@ -11320,6 +11438,7 @@ await test("F-20 首页仪表盘：相识相聚重要周年纪念日与里程碑
     mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             facade,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
@@ -11442,6 +11561,7 @@ await test("F-21 首页仪表盘与名册：活动记录（OccasionsHubDialog）
     mount(DashboardView, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             facade,
             settings,
             preferences: DEFAULT_VIEW_PREFERENCES,
@@ -11506,6 +11626,7 @@ await test("B-15 联系人名册：软删除回收站抽屉（TrashDrawer）30�
     mount(TrashDrawer, {
         target: fixture,
         props: {
+        i18n: zhCNMessages,
             onListTrash: async () => mockTrash,
             onRestoreContact: async (id) => {
                 restoredId = id;

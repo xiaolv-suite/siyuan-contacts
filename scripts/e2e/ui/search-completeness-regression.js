@@ -9,6 +9,7 @@ import { ORG_MEMBERSHIP_STORAGE_KEY } from "../../../src/data/org-membership";
 import { bindPeopleProfileStorage } from "../../../src/services/people-profiles";
 import { bindContactAliasStorage } from "../../../src/services/contact-aliases";
 import { configureVcardKernel } from "./vcard-regression.js";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const person = (index, name = `普通人物${String(index).padStart(4, "0")}`, related = []) => ({
@@ -85,6 +86,7 @@ function mountPeople(fixture, settings, query = "") {
     const revision = writable(0);
     const currentRevision = fromStore(revision);
     const component = mount(PeopleView, { target: fixture, props: {
+        i18n: zhCNMessages,
         settings, preferences: { ...DEFAULT_VIEW_PREFERENCES, peopleView: "card" },
         get revision() { return currentRevision.current; }, externalSearch: query,
         initialSort: "name", loadRecentInteractions: async () => ({}),

@@ -6,6 +6,7 @@ import WorkbenchHost from "./hosts/WorkbenchHost.svelte";
 import { DEFAULT_VIEW_PREFERENCES } from "../../../src/domain/preferences";
 import { emitDataChanged } from "../../../src/libs/data-events";
 import { invalidateRoster } from "../../../src/services/roster";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 function contextFixture() {
     const orgA = "20261004000000-ctxorga";
@@ -159,7 +160,8 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
     await test("组织管理：首次读取失败显示独立错误态，重试后恢复组织列表", async () => {
         const state = contextFixture();
         state.failOrganizations = true;
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { facade: state.facade, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade, onClose() {} } });
         try {
             await until(() => fixture.querySelector(".lvct-org-manager__list .lvct-view-state__content")
                 ?.textContent.includes("组织列表加载失败"), "首次读取失败没有显示独立错误态");
@@ -179,6 +181,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
     await test("组织管理：确认放弃切换组织时清空成员备注草稿", async () => {
         const state = contextFixture();
         const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: state.facade, initialOrgDocId: state.orgB, onClose() {},
         } });
         try {
@@ -209,6 +212,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
         const target = writable(state.orgB);
         const currentTarget = fromStore(target);
         const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: state.facade, get initialOrgDocId() { return currentTarget.current; }, onClose() {},
         } });
         try {
@@ -256,6 +260,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
         const currentTarget = fromStore(target);
         const missing = "20261004000000-ctxgone";
         const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
             facade: state.facade, get initialOrgDocId() { return currentTarget.current; }, onClose() {},
         } });
         try {
@@ -284,6 +289,7 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             scrollHost.style.overflow = "auto";
             fixture.append(scrollHost);
             const instance = mount(OrgManagerDialog, { target: scrollHost, props: {
+        i18n: zhCNMessages,
                 facade: state.facade, initialOrgDocId: state.orgB, onClose() {}, onEditOrganization() {},
             } });
             const originalRaf = window.requestAnimationFrame;
@@ -368,7 +374,8 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
             scrollHost.style.height = "240px";
             scrollHost.style.overflow = "auto";
             fixture.append(scrollHost);
-            const instance = mount(OrgManagerDialog, { target: scrollHost, props: { facade: state.facade, initialOrgDocId: state.orgB, onClose() {} } });
+            const instance = mount(OrgManagerDialog, { target: scrollHost, props: {
+        i18n: zhCNMessages, facade: state.facade, initialOrgDocId: state.orgB, onClose() {} } });
             try {
                 await filterAndExpand({ root: scrollHost, until, button });
                 const manager = scrollHost.querySelector(".lvct-org-manager");
@@ -424,7 +431,8 @@ export async function runOrganizationContextRegression({ test, assert, kernel, s
         const state = contextFixture();
         let releaseWrite;
         state.updateHook = () => new Promise((resolve) => { releaseWrite = resolve; });
-        const instance = mount(OrgManagerDialog, { target: fixture, props: { facade: state.facade, initialOrgDocId: state.orgB, onClose() {} } });
+        const instance = mount(OrgManagerDialog, { target: fixture, props: {
+        i18n: zhCNMessages, facade: state.facade, initialOrgDocId: state.orgB, onClose() {} } });
         try {
             await filterAndExpand({ root: fixture, until, button });
             const row = fixture.querySelector(".lvct-org-manager__member");

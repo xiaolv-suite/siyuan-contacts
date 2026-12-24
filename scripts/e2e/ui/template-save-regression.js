@@ -2,6 +2,7 @@ import { mount, unmount } from "svelte";
 import TemplateManager from "../../../src/components/people/TemplateManager.svelte";
 import { listTemplates, saveTemplates } from "../../../src/services/templates";
 import { mergeTemplatesStore, TEMPLATES_STORAGE_KEY } from "../../../src/data/templates";
+import zhCNMessages from "../../../public/i18n/zh-CN.json" with { type: "json" };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const namedButton = (root, label) => [...root.querySelectorAll("button")].find((node) => node.textContent.trim() === label);
@@ -84,6 +85,7 @@ export async function runTemplateSaveRegression({ test, assert, fixture, until }
         const store = memoryTemplates(null);
         let closed = 0;
         const instance = mount(TemplateManager, { target: fixture, props: {
+        i18n: zhCNMessages,
             templates: await listTemplates(store.plugin),
             onSave: (draft, expected) => saveTemplates(store.plugin, draft, expected),
             onReload: () => listTemplates(store.plugin), onClose() { closed += 1; },
@@ -108,6 +110,7 @@ export async function runTemplateSaveRegression({ test, assert, fixture, until }
         const base = [{ id: "base", name: "已有", content: "原内容" }];
         const store = memoryTemplates({ schemaVersion: 1, templates: base });
         const instance = mount(TemplateManager, { target: fixture, props: {
+        i18n: zhCNMessages,
             templates: await listTemplates(store.plugin),
             onSave: (draft, expected) => saveTemplates(store.plugin, draft, expected),
             onReload: () => listTemplates(store.plugin), onClose() {},

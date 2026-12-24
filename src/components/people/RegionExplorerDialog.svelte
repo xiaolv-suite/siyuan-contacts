@@ -647,9 +647,27 @@
         flex-shrink: 0;
     }
     .lvct-region-dialog__header-search {
-        min-width: 220px;
+        min-width: 240px;
 
+        :global(.b3-form__icon) {
+            position: relative;
+            display: flex;
+            align-items: center;
+            width: 100%;
+        }
+        :global(.b3-form__icon-icon) {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--lvct-text-3);
+            pointer-events: none;
+            z-index: 1;
+        }
         input {
+            width: 100%;
+            box-sizing: border-box;
+            padding-left: 34px !important;
             border-radius: var(--lv-r-pill, 9999px);
         }
     }
@@ -945,6 +963,18 @@
         }
         .lvct-region-dialog__body {
             flex-direction: column;
+        }
+        .lvct-region-dialog__target-header {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .lvct-region-dialog__target-title {
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        .lvct-region-dialog__actions {
+            width: 100%;
+            flex-wrap: wrap;
         }
         .lvct-region-dialog__sidebar {
             width: 100%;

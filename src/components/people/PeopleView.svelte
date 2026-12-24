@@ -3177,7 +3177,7 @@
             }}
         />
     {:else if viewMode === "cards"}
-        <div class="lvct-people__cards" bind:this={peopleListElement} tabindex="-1" aria-label="联系人列表">
+        <div class="lvct-people__cards" class:lvct-people__cards--compact={cardDensity === "compact"} bind:this={peopleListElement} tabindex="-1" aria-label="联系人列表">
             {#if virtualized && virtualTopSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualTopSpacer}px`} aria-hidden="true"></div>{/if}
             {#each renderedVisible as person (person.itemId)}
                 <PersonCard
