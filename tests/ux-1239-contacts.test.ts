@@ -3,11 +3,62 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { translateText } from "../src/domain/translation.ts";
+import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 const zh = JSON.parse(read("public/i18n/zh-CN.json")) as Record<string, string>;
 const en = JSON.parse(read("public/i18n/en.json")) as Record<string, string>;
+
+function quickRecordController(props: Record<string, unknown> = {}) {
+    const source = read("src/components/people/QuickRecordDialog.svelte");
+    const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)![1]
+        .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "");
+    const js = ts.transpileModule(script, {compilerOptions: {target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None}}).outputText;
+    const cleanups: Array<() => void> = [];
+    const closed: string[] = [];
+    let guardInvocations = 0;
+    let guardedClose: ((close: () => void) => Promise<void>) | undefined;
+    const hostCloseChannel: {request?: (close: () => void) => void} = {};
+    const person = {docId: "doc-1", itemId: "person-1", name: "Alice", group: "", phone: "", email: "", tags: [] as string[]};
+    const allProps = {
+        plugin: {},
+        person,
+        people: [person],
+        i18n: {},
+        onClose: () => closed.push("closed"),
+        hostCloseChannel,
+        ...props,
+    };
+    const derived = Object.assign((value: unknown) => value, {by: (fn: () => unknown) => fn});
+    const api = new Function(
+        "$props", "$state", "$derived", "$effect", "onMount", "useCloseGuard", "toLocalDateKey",
+        `${js}\nreturn { setNote(value) { note = value; }, setBusy(value) { busy = value; } };`,
+    )(
+        () => allProps,
+        (value: unknown) => value,
+        derived,
+        (effect: () => unknown) => { const cleanup = effect(); if (typeof cleanup === "function") cleanups.push(cleanup as () => void); },
+        (mount: () => unknown) => { mount(); },
+        (config: {dirty: () => boolean; busy: () => boolean}) => {
+            guardedClose = async (close: () => void) => {
+                guardInvocations += 1;
+                if (config.busy() || config.dirty()) return;
+                close();
+            };
+            return guardedClose;
+        },
+        () => "2026-12-24",
+    );
+    return {
+        api,
+        hostCloseChannel,
+        closed,
+        guardInvocations: () => guardInvocations,
+        guardedClose: () => guardedClose,
+        dispose: () => { for (const cleanup of cleanups.splice(0)) cleanup(); },
+    };
+}
 
 test("CT-UX-05: 快速记一笔 dirty 关闭走 useCloseGuard 三选一，保存中禁关、空备注 Esc 直关", () => {
     const quick = read("src/components/people/QuickRecordDialog.svelte");
@@ -107,4 +158,33 @@ test("CT-UX-01: 主流程扩容 i18n 词条，zh/en 键与占位符同步且英�
     const orgs = read("src/components/org/OrgsView.svelte");
     assert.match(orgs, /text\("orgsOverviewActiveMembers", ""\)/);
     assert.match(orgs, /text\("orgsLoadMoreFailed", "", \{ error: organizationLoadError \}\)/);
+});
+
+test("CT-UX-05b: QuickRecordDialog 注册 hostCloseChannel.request 并走 guardedClose，卸载清理通道", async () => {
+    const ctrl = quickRecordController();
+    assert.equal(typeof ctrl.hostCloseChannel.request, "function", "宿主关闭通道必须注册 request");
+    assert.equal(typeof ctrl.guardedClose(), "function", "注册的 request 必须复用 guardedClose");
+
+    let cleanClosed = 0;
+    ctrl.hostCloseChannel.request!(() => { cleanClosed += 1; });
+    await Promise.resolve();
+    assert.equal(cleanClosed, 1, "空备注未改动时宿主关闭应放行");
+
+    ctrl.api.setNote("follow up next week");
+    let dirtyClosed = 0;
+    ctrl.hostCloseChannel.request!(() => { dirtyClosed += 1; });
+    await Promise.resolve();
+    assert.equal(dirtyClosed, 0, "dirty 时宿主 X/遮罩/Esc 关闭必须被 guardedClose 拦截");
+    assert.ok(ctrl.guardInvocations() >= 2, "宿主 request 每次都进入 useCloseGuard 守卫");
+
+    ctrl.api.setNote("");
+    ctrl.api.setBusy(true);
+    let busyClosed = 0;
+    ctrl.hostCloseChannel.request!(() => { busyClosed += 1; });
+    await Promise.resolve();
+    assert.equal(busyClosed, 0, "保存 busy 时宿主关闭必须被拦截");
+
+    ctrl.dispose();
+    assert.equal(ctrl.hostCloseChannel.request, undefined, "组件销毁/effect cleanup 必须清掉 request");
+    assert.equal(ctrl.closed.length, 0, "宿主关闭通道不得绕过守卫直接触发 onClose");
 });

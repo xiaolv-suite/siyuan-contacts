@@ -40,6 +40,7 @@
         defaultNote = "",
         onSaved,
         onClose,
+        hostCloseChannel,
     }: {
         plugin: Plugin;
         person: ContactSummary;
@@ -50,6 +51,7 @@
         defaultNote?: string;
         onSaved?: () => void;
         onClose: () => void;
+        hostCloseChannel?: { request?: (close: () => void) => void };
     } = $props();
 
     // svelte-ignore state_referenced_locally
@@ -105,6 +107,15 @@
             const ok = await handleSave(false);
             if (!ok) throw new Error("quick-record save failed");
         },
+    });
+
+    $effect(() => {
+        if (!hostCloseChannel) return;
+        const request = (close: () => void) => { void guardedClose(close); };
+        hostCloseChannel.request = request;
+        return () => {
+            if (hostCloseChannel.request === request) hostCloseChannel.request = undefined;
+        };
     });
 
     // 档案同步串行化：保存后的正向同步与撤销回滚若并发，较慢的旧快照可能覆盖新内容。
