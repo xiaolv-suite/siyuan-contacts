@@ -9,7 +9,8 @@
 - **快速记一笔防丢稿**：快速记一笔弹窗存在未保存草稿时，取消、Esc、外层 X 与遮罩关闭统一走关闭守卫并提示三选一（保存并关闭 / 放弃修改 / 继续编辑），保存中禁止关闭，空表单直接关闭（`QuickRecordDialog`/`MobileQuickRecordModal`，CT-UX-05）。
 - **首页空名册与待联系/待问候口径**：首页 0 联系人显示空名册引导；待联系/待问候卡片标题、数字与点击列表使用同一数据源与口径，空态不再误显示计数（CT-UX-07/08）。
 - **英文主流程扩展**：主流程文案、筛选、快捷记录与详情迁双语键，zh/en 同步（`public/i18n/zh-CN.json`/`en.json`，CT-UX-01）；长尾文案未宣称全部覆盖。
-- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值已回填）。
+- **本地构建（2026-12-24）**：`package.zip` 2631122 B / SHA-256 `32fa8f64d480297f39ec82d737c61341e83caf0e784826f025745d0cede7365c`（`package.zip.sha256` 已按本地构建回填）；`dist/index.js` 2342153 B（gzip 715057 B）、`dist/index.css` 725373 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（715057 ≤ 721162，ratchet 707022 +2% 余 6105 B；700000 warn 线仅告警）。
 
 ## v2026.12.38 - 2026-12-24
 
