@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.42** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.42) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.43** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,18 +24,20 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.42 (Maintenance Patch: Unified 2026.12.42 Release, No Functional Changes)
+## 🚀 What's New in v2026.12.43 (Wave 1 Core UX: Editable Relation Edges and Path-Finding Bar)
 
-> Follows the previous release. This is the Lv Contacts maintenance version for the unified 2026.12.42 eight-plugin maintenance patch: no functional, interaction, styling, data-model or budget changes; only version numbers, release documentation and the current-status baseline are synchronized. The patch fixes post-release CI gate compatibility in the ecosystem; this repository has no source or behavior changes. User Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows the previous release. The 2026.12.43 Wave 1 core-UX release for Lv Contacts adds editable relation edges in the graph (type/closeness/introducer/note stored in sidecar JSON without changing the AV structure) and a top path-finding bar (1/2/3 hops, relation chips, evidence links), while duplicate merges preserve relation edge metadata; user Markdown, data model, budget JSON and shared kit are unchanged.
 
-- **Version sync**: `package.json` / `plugin.json`, `PLUGIN_VERSION` and `CONTACTS_PLUGIN_VERSION` are bumped to `2026.12.42`.
-- **Docs baseline**: README, README.en-US, CHANGELOG and `docs/CURRENT-STATUS.md` now describe 2026.12.42.
-- **Scope**: no functional, interaction, styling or data-model changes; budget JSON, release gates and shared kit are untouched.
-- **Verification**: `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are recorded in `docs/CURRENT-STATUS.md`; local build numbers are backfilled in the build commit.
+- **Editable relation edges & path-finding bar**: relation type, closeness, introducer and note are stored in `relation-edge-meta.json` without touching the AV structure or person documents; the graph gains a "How do I know them" bar (formal/referral/shared-org/shared-event chips, 1/2/3 hops, evidence jumps) and an edge editor dialog.
+- **Merge safety**: duplicate contact merge keeps sidecar relation edge metadata so graph relationships are not lost.
+- **Regression tests**: new `tests/w1-1243-contacts-ui.test.ts` and related tests cover relation metadata pure functions, sidecar storage, path-bar wiring and merge preservation.
+- **Docs & verification**: `package.json` / `plugin.json`, `PLUGIN_VERSION` and `CONTACTS_PLUGIN_VERSION` move to 2026.12.43; README, CHANGELOG and `docs/CURRENT-STATUS.md` follow; `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are in `docs/CURRENT-STATUS.md`.
+
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.42 (2026-12-25)**: unified eight-plugin maintenance patch: version numbers and release documentation baseline bumped to 2026.12.42; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.41 (2026-12-25)**: unified eight-plugin maintenance release: version numbers and release documentation baseline bumped to 2026.12.41; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.40 (2026-12-24)**: City assistant search/contact-card accessibility, annual activity heatmap fluid layout and ARIA grid keyboard navigation, compact-mode readability and density-toggle state, mobile channel-entry two-row grid with 44px touch targets, and i18n main-flow passthrough fixes; no shared-base changes, user Markdown, data model, budget JSON and shared kit untouched.
 - **v2026.12.39 (2026-12-24)**: Quick-record dirty-draft guard, home count consistency and expanded English flow — closing a quick-record dialog with an unsaved draft uses the close guard with a three-way choice (Cancel/Esc/outer X/overlay) and blocks close while saving; the home view shows empty-directory guidance at 0 contacts and aligns to-contact/to-greet card titles, numbers and clicked lists to one source; main-flow copy, filters, quick-record and detail views expand English coverage; no shared-base changes, user Markdown, data model, budget JSON and shared kit untouched.
@@ -124,7 +126,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.42](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.42).
+1. Download `package.zip` from the [latest stable Release v2026.12.43](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

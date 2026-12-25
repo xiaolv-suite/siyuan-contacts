@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.43 - 2026-12-25
+
+### 第一波核心流程打磨 · 关系边旁路元数据、可编辑关系边与寻路栏（人脉）
+
+> 承接 `v2026.12.42`。本版为 2026.12.43 第一波核心流程打磨之人脉仓：关系图谱新增可编辑关系边（关系类型/亲近程度/引荐人/备注，旁路 JSON 存储不改 AV 结构）与顶部寻路栏（1/2/3 跳、关系筹码、证据跳转），重复合并防丢并补齐关系边旁路元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+
+- **可编辑关系边**：新增 `src/domain/relation-meta.ts` 与 `src/services/relation-meta.ts`，按无序 docId 键存储关系类型/亲近程度/引荐人/备注（白名单 + 长度上限 + 坏数据归一化 + 二次确认解除关系），只写旁路 JSON `relation-edge-meta.json`，不改 AV 结构与人物文档。
+- **寻路栏与图谱 UI**：`RelationGraph.svelte` 增加「我怎么认识」寻路栏（正式关系/引荐/共同组织/同场活动筹码、1/2/3 跳、证据查看），接通图谱路径查询参数与关系边弹窗，移动/深浅主题与 44px 触控达标。
+- **合并防丢**：`src/services/duplicate-merge.ts` 合并重复联系人时保留关系边旁路元数据与图谱关系，避免合并后关系丢失。
+- **回归测试**：新增 `tests/w1-1243-contacts-ui.test.ts` 与 `tests/contact-write-services.test.ts` / `tests/graph.test.ts` 覆盖关系边元数据纯函数、旁路 JSON 存储、寻路栏接线与合并保留。
+- **验证与构建**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
+
 ## v2026.12.42 - 2026-12-25
 
 ### 维护补丁 · 8 仓统一维护性版本同步，无功能改动（修正发版后 CI 门禁兼容）
