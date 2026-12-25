@@ -5,10 +5,13 @@
     import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../../domain/contact-search";
     import { Search, User, Building2, MessageSquare } from "@lucide/svelte";
     import { onDestroy, onMount, tick } from "svelte";
+    import { translateText } from "../../domain/translation";
+    import { requestErrorMessage } from "../../shared/error-presenter";
 
     let {
         facade,
         people,
+        i18n,
         onOpenPerson,
         onOpenPersonActivity,
         onOpenOrg,
@@ -16,14 +19,19 @@
     }: {
         facade: ContactsPluginFacade;
         people: readonly ContactSummary[];
+        i18n?: Readonly<Record<string, string>>;
         onOpenPerson: (person: ContactSummary) => void;
         onOpenPersonActivity: (person: ContactSummary) => void;
         onOpenOrg?: () => void;
         onClose: () => void;
     } = $props();
 
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
+
     let keyword = $state("");
     let loading = $state(false);
+    let searchError = $state("");
     let results = $state<LvSearchResultItem[]>([]);
     let inputEl = $state<HTMLInputElement | undefined>(undefined);
     let requestSeq = 0;
@@ -72,10 +80,12 @@
         const seq = ++requestSeq;
         if (!trimmed) {
             results = [];
+            searchError = "";
             loading = false;
             return;
         }
         loading = true;
+        searchError = "";
         try {
             let items: LvSearchResultItem[];
             if (typeof facade.searchOmniContacts === "function") {
@@ -85,8 +95,9 @@
             }
             if (!alive || seq !== requestSeq) return;
             results = items;
-        } catch {
+        } catch (err) {
             if (!alive || seq !== requestSeq) return;
+            searchError = requestErrorMessage(err);
             results = buildLocalFallback(trimmed);
         } finally {
             if (alive && seq === requestSeq) loading = false;
@@ -99,6 +110,7 @@
         if (!q.trim()) {
             requestSeq += 1;
             results = [];
+            searchError = "";
             loading = false;
             return;
         }
@@ -159,6 +171,11 @@
         />
     </div>
 
+    {#if searchError}
+        <div class="lvct-form__error" role="alert">
+            {text("wb2_globalSearchError", "全局搜索失败，已显示本地联系人匹配结果：{err}", { err: searchError })}
+        </div>
+    {/if}
     <div class="lvct-mobile-search__results">
         {#if !keyword.trim()}
             <p class="ft__smaller ft__on-surface">输入关键词秒搜联系人档案、组织机构与历史互动记录。</p>

@@ -33,11 +33,14 @@ test("D4 罗盘快捷栏：注册稳定 action openQuickRecordDialog 并可直�
     assert.match(ui, /props:\s*\{\s*\n\s*plugin: this,\s*\n\s*person: options\.currentPerson,\s*\n\s*people: options\.people,/);
 });
 
-test("D4 快速记录弹层：罗盘直达时提供联系人选择器且默认选中传入联系人", () => {
+test("D4 快速记录弹层：罗盘直达时提供联系人选择器且默认选中传入联系人（统一 Composer）", () => {
     const quick = read("src/components/people/QuickRecordDialog.svelte");
-    assert.match(quick, /import PersonPicker from "\.\/PersonPicker\.svelte"/);
-    assert.match(quick, /people\?: readonly ContactSummary\[\]/);
-    assert.match(quick, /let selectedPerson = \$state<ContactSummary>\(person\)/);
-    assert.match(quick, /\{#if people && people\.length > 0\}[\s\S]*?<PersonPicker/);
-    assert.match(quick, /disabled=\{busy \|\| interactionRecorded\}/);
+    const composer = read("src/components/people/QuickRecordComposer.svelte");
+    assert.match(quick, /import QuickRecordComposer/);
+    assert.match(quick, /showPersonPicker=\{Boolean\(people && people\.length > 0\)\}/);
+    assert.match(composer, /import PersonPicker from "\.\/PersonPicker\.svelte"/);
+    assert.match(composer, /people\?: readonly ContactSummary\[\]/);
+    assert.match(composer, /let selectedPerson = \$state<ContactSummary \| null>\(person \?\? null\)/);
+    assert.match(composer, /\{#if canSwitchPerson\}[\s\S]*?<PersonPicker/);
+    assert.match(composer, /disabled=\{busy \|\| interactionRecorded\}/);
 });

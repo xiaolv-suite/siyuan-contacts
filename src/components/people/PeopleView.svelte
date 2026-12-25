@@ -302,6 +302,28 @@
     let viewHint = $state("");
     let dupOpen = $state(false);
     let mergeTarget: DuplicatePair | null = $state(null);
+    let mergeWizardLazyRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
+    type MergeReceipt = { primaryName: string; secondaryName: string; migratedSummary: string; warnings: string[]; pair: DuplicatePair | null };
+    let mergeReceipt = $state<MergeReceipt | null>(null);
+    const MERGE_MIGRATED_LABEL_KEYS: Record<string, string> = {
+        interactions: "wb2_migrated_interactions", followUps: "wb2_migrated_followUps", topics: "wb2_migrated_topics", giftIdeas: "wb2_migrated_giftIdeas",
+        exchanges: "wb2_migrated_exchanges", memberships: "wb2_migrated_memberships", anniversaries: "wb2_migrated_anniversaries", promises: "wb2_migrated_promises",
+        kinships: "wb2_migrated_kinships", preferences: "wb2_migrated_preferences", scratchpads: "wb2_migrated_scratchpads", itineraries: "wb2_migrated_itineraries",
+        projects: "wb2_migrated_projects", cadences: "wb2_migrated_cadences", lifecycle: "wb2_migrated_lifecycle", aliases: "wb2_migrated_aliases",
+        origins: "wb2_migrated_origins", relationshipLabels: "wb2_migrated_relationshipLabels", occasions: "wb2_migrated_occasions", channels: "wb2_migrated_channels",
+        locations: "wb2_migrated_locations", facts: "wb2_migrated_facts", personFields: "wb2_migrated_personFields", occupations: "wb2_migrated_occupations",
+        avatar: "wb2_migrated_avatar", businessCard: "wb2_migrated_businessCard", lightweightOrgs: "wb2_migrated_lightweightOrgs", personNote: "wb2_migrated_personNote",
+        relationMeta: "wb2_migrated_relationMeta", reminderDismissals: "wb2_migrated_reminderDismissals", registry: "wb2_migrated_registry",
+    };
+    function formatMergeMigrated(migrated: Record<string, number> | null | undefined): string {
+        if (!migrated) return text("wb2_mergeReceiptNoMigrated", "基础资料已合并，未产生额外关联迁移。");
+        const parts = Object.entries(migrated)
+            .filter(([, count]) => Number(count) > 0)
+            .map(([key, count]) => `${MERGE_MIGRATED_LABEL_KEYS[key] ? text(MERGE_MIGRATED_LABEL_KEYS[key], key) : key} ${count}`);
+        return parts.length > 0
+            ? text("wb2_mergeReceiptMigrated", "已迁移：{items}", { items: parts.join("、") })
+            : text("wb2_mergeReceiptNoMigrated", "基础资料已合并，未产生额外关联迁移。");
+    }
     let occasioning = $state(false);
     let occasionsHubOpen = $state(false);
     let trashDrawerOpen = $state(false);
@@ -2206,6 +2228,28 @@
     {#if dropHintState.visible}
         <PeopleDropHint {i18n} onDismiss={() => (dropHintState = dismissPeopleDropHint(dropHintState))} />
     {/if}
+    {#if mergeReceipt}
+        <div class="lvct-people__merge-receipt" role="status" aria-live="polite" style="margin: 8px 0; padding: 10px 14px; border-radius: var(--lvct-r-card, 16px); border: 1px solid var(--lvct-border-subtle); background: var(--lvct-bg-surface); display: flex; flex-direction: column; gap: 6px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <b>{mergeReceipt.warnings.length > 0 ? text("wb2_mergeReceiptWarnTitle", "合并已完成，但有告警") : text("wb2_mergeReceiptDoneTitle", "合并已完成")}</b>
+                <span class="ft__smaller ft__on-surface">{mergeReceipt.primaryName} ← {mergeReceipt.secondaryName}</span>
+            </div>
+            <p class="ft__smaller" style="margin:0;">{mergeReceipt.migratedSummary}</p>
+            {#if mergeReceipt.warnings.length > 0}
+                <ul class="ft__smaller lvct-text-danger" style="margin:0; padding-left:18px;">
+                    {#each mergeReceipt.warnings as warning}
+                        <li>{warning}</li>
+                    {/each}
+                </ul>
+            {/if}
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="b3-button b3-button--outline b3-button--small" style="min-height:44px;" onclick={() => (mergeReceipt = null)}>{text("wb2_mergeReceiptKnow", "知道了")}</button>
+                {#if mergeReceipt.warnings.length > 0 && mergeReceipt.pair}
+                    <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height:44px;" onclick={() => { const pair = mergeReceipt?.pair ?? null; mergeReceipt = null; if (pair) mergeTarget = pair; }}>{text("wb2_mergeReceiptRetryLater", "稍后重试")}</button>
+                {/if}
+            </div>
+        </div>
+    {/if}
     <!-- B09-1：工具栏控件 snippet 化——桌面原位渲染；移动端收进「筛选与整理」底部弹层（互斥渲染，popover 单挂载） -->
     {#snippet sortControls()}
         <span class="lvct-people__sort-group">
@@ -3558,8 +3602,9 @@
     {/if}
 
     {#if mergeTarget}
-        <LvctDialog title={`合并联系人 · ${mergeTarget.a.name} ↔ ${mergeTarget.b.name}`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (mergeTarget = null)}>
+        <LvctDialog title={`合并联系人 · ${mergeTarget.a.name} ↔ ${mergeTarget.b.name}`} wide beforeClose={() => mergeWizardLazyRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (mergeTarget = null)}>
             <LazyContactsLowFreq
+                bind:this={mergeWizardLazyRef}
                 name="contact-merge-wizard"
                 loadingTitle="正在加载合并联系人向导…"
                 props={{
@@ -3570,9 +3615,21 @@
                         if (plan.primary.docId !== primaryDocId || plan.secondary.docId !== removedSecondaryDocId) {
                             throw new Error("合并主次对象校验不一致，已中止合并");
                         }
-                        if (onExecuteMerge) {
-                            await onExecuteMerge(plan);
-                        }
+                        const pair = mergeTarget;
+                        const result = onExecuteMerge ? await onExecuteMerge(plan) : null;
+                        const migrated = result && typeof result === "object" && "migrated" in result
+                            ? (result as { migrated?: Record<string, number> }).migrated
+                            : null;
+                        const warnings = result && typeof result === "object" && Array.isArray((result as { warnings?: unknown }).warnings)
+                            ? ((result as { warnings: string[] }).warnings)
+                            : [];
+                        mergeReceipt = {
+                            primaryName: plan.primary.name,
+                            secondaryName: plan.secondary.name,
+                            migratedSummary: formatMergeMigrated(migrated),
+                            warnings,
+                            pair,
+                        };
                         mergeTarget = null;
                         refresh();
                     },
@@ -3751,6 +3808,13 @@
                     existingPeople: people,
                     isMobile,
                     onEmptyTrash,
+                    onOpenPerson: (docId: string) => {
+                        const person = people.find((p) => p.docId === docId);
+                        if (person) {
+                            trashDrawerOpen = false;
+                            onOpenDetail(person);
+                        }
+                    },
                     onClose: () => (trashDrawerOpen = false),
                     onRestored: () => {
                         void refresh();

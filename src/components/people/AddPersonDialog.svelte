@@ -383,6 +383,15 @@
         extraError = "";
         await openExtended();
     }
+    function isSelfProfileRequiredError(error: unknown): boolean {
+        const message = error instanceof Error ? error.message : String(error ?? "");
+        const expected = [
+            text("err.self.requiredForCreateRelation", ""),
+            text("err.self.requiredForSaveRelation", ""),
+        ].filter(Boolean);
+        return expected.some((item) => message === item);
+    }
+
     async function openSelfSetup(): Promise<void> {
         selfSetupOpen = true;
         selfSetupError = "";
@@ -482,7 +491,7 @@
     }
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
-        busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization),
+        busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null,
         dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || occupationsText.trim() || note.trim() || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: async () => {
@@ -522,7 +531,7 @@
             onClose();
         } catch (error) {
             errorText = requestErrorMessage(error);
-            if (errorText.includes("请先在设置中指定“我”的档案")) void openSelfSetup();
+            if (isSelfProfileRequiredError(error)) void openSelfSetup();
         } finally {
             running = false;
         }
@@ -726,12 +735,24 @@
         <fieldset class="lvct-form__fields" disabled={running}>
             <legend>{text("contactSameNameReview", "同名候选，请核对人物身份")}</legend>
             {#each currentPreview.existing as person (person.docId)}
-                <p class="ft__smaller">{person.name} · {person.phone || person.email || person.group || "—"}<br />{person.docId} · {person.itemId}</p>
+                <p class="ft__smaller">
+                    {person.name} · {person.phone || person.email || person.group || "—"}
+                    <details class="ft__smaller">
+                        <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                        <span>{person.docId} · {person.itemId}</span>
+                    </details>
+                </p>
             {/each}
             {#each currentPreview.unbound as doc (doc.docId)}
                 <label class="lvct-form__item lvct-form__item--inline">
                     <input type="radio" name="lvct-contact-choice" value={doc.docId} bind:group={creationChoice} />
-                    <span>{text("contactReuseDocument", "收编这个文档")}：{doc.hpath}<br /><small>{doc.docId}</small></span>
+                    <span>
+                        {text("contactReuseDocument", "收编这个文档")}：{doc.hpath}
+                        <details class="ft__smaller">
+                            <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                            <small>{doc.docId}</small>
+                        </details>
+                    </span>
                 </label>
             {/each}
             <label class="lvct-form__item lvct-form__item--inline">
@@ -743,7 +764,11 @@
 
     {#if creationRequest}
         <p class="ft__smaller" role="status">{text("contactCheckpointFrozen", "已保留原请求，资料暂时锁定；继续将先核实原文档和绑定行。")}
-            <br />{creationRequest.checkpoint.requestId}{creationRequest.checkpoint.docId ? ` · ${creationRequest.checkpoint.docId}` : ""}</p>
+            <details class="ft__smaller">
+                <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                <span>{creationRequest.checkpoint.requestId}{creationRequest.checkpoint.docId ? ` · ${creationRequest.checkpoint.docId}` : ""}</span>
+            </details>
+        </p>
     {/if}
 
         {#if errorText}

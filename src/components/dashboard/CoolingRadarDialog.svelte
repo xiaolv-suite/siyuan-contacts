@@ -6,6 +6,7 @@
         type CoolingRadarFilterType,
     } from "../../domain/cooling-radar.ts";
     import { heatLevelColorClass } from "../../domain/cadence.ts";
+    import { toLocalDateKey } from "../../domain/interactions.ts";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import ViewState from "../ViewState.svelte";
@@ -40,6 +41,40 @@
     let items = $state<CoolingContactItem[]>([]);
     let searchQuery = $state("");
     let filterType: CoolingRadarFilterType = $state("all");
+    let actionNotice = $state("");
+    let actionError = $state("");
+    let snoozedDocIds = $state<Set<string>>(new Set());
+
+    function addDays(days: number): string {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        return toLocalDateKey(d);
+    }
+
+    function openQuickRecord(item: CoolingContactItem): void {
+        const f = facade as any;
+        if (typeof f.openQuickRecordDialog === "function") {
+            f.openQuickRecordDialog({ currentPerson: item.person, defaultType: "message", onSaved: () => reloadCoolingRadar() });
+        } else {
+            onOpenPerson?.(item.person.docId);
+            onClose?.();
+        }
+    }
+
+    async function snoozeItem(item: CoolingContactItem): Promise<void> {
+        actionError = "";
+        actionNotice = "";
+        try {
+            await facade.dismissReminder(item.person.docId, "stale", addDays(7));
+            if (!alive) return;
+            const next = new Set(snoozedDocIds);
+            next.add(item.person.docId);
+            snoozedDocIds = next;
+            actionNotice = text("wb2_coolingSnoozed", "已将「{name}」延后 7 天", { name: item.person.name });
+        } catch (err) {
+            if (alive) actionError = requestErrorMessage(err);
+        }
+    }
 
     function reloadCoolingRadar() {
         if (!facade.loadCoolingRadarSummary) {
@@ -69,7 +104,7 @@
     });
 
     const filteredItems = $derived(
-        filterCoolingRadarItems(items, searchQuery, filterType)
+        filterCoolingRadarItems(items, searchQuery, filterType).filter((item) => !snoozedDocIds.has(item.person.docId))
     );
 
     const totalCooling = $derived(items.length);
@@ -178,6 +213,9 @@
         </div>
     </div>
 
+    {#if actionNotice}<div class="ft__smaller lvct-text-success" role="status">{actionNotice}</div>{/if}
+    {#if actionError}<div class="lvct-form__error" role="alert">{actionError}</div>{/if}
+
     <!-- 降温候选卡片列表 -->
     <div class="cooling-content">
         {#if loading}
@@ -262,6 +300,20 @@
                         </div>
 
                         <div class="cooling-card-actions">
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline btn-quick-record"
+                                onclick={() => openQuickRecord(item)}
+                            >
+                                {text("wb2_quickRecordAction", "记一笔")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline btn-snooze-cooling"
+                                onclick={() => void snoozeItem(item)}
+                            >
+                                {text("wb2_snooze7Action", "延后 7 天")}
+                            </button>
                             <button
                                 type="button"
                                 class="b3-button b3-button--text btn-open-person"

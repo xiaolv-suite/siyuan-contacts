@@ -65,6 +65,7 @@
     let previewToken: number = 0;
     let createSelf = $state(true);
     let selfPending = $state(false);
+    let familyPending = $state(false);
     let completedSettings: import("../domain/model").ContactsSettings | null = $state(null);
     useCloseGuard({ busy: () => running, dirty: () => false });
 
@@ -103,18 +104,20 @@
 
     function pushLog(step: InitProgressStep) {
         if (step.key === "wizardStepSelfPending") selfPending = true;
+        if (step.key === "wizardStepFamilyPending") familyPending = true;
         logLines = [...logLines, text(step.key, STEP_FALLBACKS[step.key] ?? step.key, step.values)];
     }
 
     async function run() {
-        if (running || previewLoading || previewError || !snapshot) return;
+        if (running || previewLoading || previewError || !snapshot || completedSettings) return;
         running = true;
         errorText = "";
         logLines = [];
         selfPending = false;
+        familyPending = false;
         try {
             const settings = await facade.initialize(notebookName, pushLog, { createSelf });
-            if (selfPending) completedSettings = settings;
+            if (selfPending || familyPending) completedSettings = settings;
             else onInitialized(settings);
         } catch (error) {
             const message = requestErrorMessage(error);
@@ -155,10 +158,12 @@
 
     <label class="lvct-wizard__field">
         <span class="ft__on-surface">{text("wizardNotebookLabel", "人脉笔记本名称")}</span>
-        <input class="b3-text-field" type="text" bind:value={notebookName} disabled={running} />
+        <input class="b3-text-field" type="text" bind:value={notebookName} disabled={running || completedSettings !== null} />
     </label>
     <p class="b3-label ft__smaller ft__on-surface">
-        {text("wizardNotebookDesc", "将在工作空间新建一个笔记本存放联系人文档；每个联系人是一篇文档，可正常双链、搜索。")}
+        {snapshot?.notebook
+            ? text("wb2_wizardNotebookReuseDesc", "将复用已有笔记本「{name}」中已建成的部分，不会删除或覆盖已有内容。", { name: notebookName.trim() })
+            : text("wizardNotebookDesc", "将在工作空间新建一个笔记本存放联系人文档；每个联系人是一篇文档，可正常双链、搜索。")}
     </p>
     <label class="b3-label">
         <input type="checkbox" bind:checked={createSelf} disabled={running || completedSettings !== null} />
@@ -197,7 +202,7 @@
                     })}
                 </p>
             {/if}
-            <button class="b3-button b3-button--text ft__smaller" onclick={() => void refreshPreview()} disabled={running}>
+            <button class="b3-button b3-button--text ft__smaller" onclick={() => void refreshPreview()} disabled={running || completedSettings !== null}>
                 {text("wizardRecheck", "重新检测")}
             </button>
         </div>
@@ -224,7 +229,13 @@
     {/if}
 
     {#if completedSettings}
-        <div class="lvct-wizard__error" role="status">{text("wizardSelfPending", "工作空间已经初始化，本人档案尚未确认。进入后可在设置中继续或指定已有联系人。")}</div>
+        <div class="lvct-wizard__error" role="status">
+            {familyPending && selfPending
+                ? text("wb2_wizardFamilyAndSelfPending", "工作空间已经初始化，默认组织「家庭」与本人档案尚未确认。可先进入工作空间，稍后在组织页与设置中继续。")
+                : familyPending
+                    ? text("wb2_wizardFamilyPendingStay", "工作空间已经初始化，默认组织「家庭」尚未建立。可先进入工作空间，稍后在组织页手动新建。")
+                    : text("wizardSelfPending", "工作空间已经初始化，本人档案尚未确认。进入后可在设置中继续或指定已有联系人。")}
+        </div>
         <button class="b3-button lvct-wizard__cta" onclick={() => { if (completedSettings) onInitialized(completedSettings); }}>
             {text("wizardEnterWorkspace", "进入工作空间")}
         </button>

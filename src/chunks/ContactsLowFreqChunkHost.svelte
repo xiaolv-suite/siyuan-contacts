@@ -118,7 +118,7 @@
     <CoolingRadarDialog {...chunkProps} />
 {:else if current.name === "contact-merge-wizard"}
     {@const chunkProps = current.props as any}
-    <ContactMergeWizard {...chunkProps} />
+    <ContactMergeWizard bind:this={activeChild} {...chunkProps} />
 {:else if current.name === "template-manager"}
     {@const chunkProps = current.props as any}
     <TemplateManager bind:this={activeChild} {...chunkProps} />

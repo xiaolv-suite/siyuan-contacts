@@ -49,18 +49,18 @@ test("Doctor 预算常量与 bundle-budget.json 同源", () => {
     assert.doesNotMatch(index, /686751/);
 });
 
-test("首页：纪念日不再误用生日跳过/提醒接口，仍保留安全问候与 Wave B 注释", () => {
+test("首页：纪念日独立提醒不误用生日通道，保留安全问候与预填速记弹窗", () => {
     const src = dashboard();
-    assert.match(src, /const anniversaryOnly = hasAnniversary && !hasBirthday\}/);
-    assert.match(src, /\{#if !isNeverCard\(card\) && \(!anniversaryOnly \|\| Boolean\(topFollowUp\?\.followUpId\)\)\}/);
-    // 纪念日分支内不得出现生日通道的跳过/不再提醒按钮
-    const branchStart = src.indexOf('{:else if card.reasons.some((reason) => reason.kind === "anniversary")}');
+    assert.match(src, /dismissAnniversaryUntil/);
+    assert.match(src, /dismissAnniversaryReminder/);
+    assert.match(src, /resumeAnniversaryReminder/);
+    // 纪念日分支不得出现生日通道的跳过/不再提醒按钮
+    const branchStart = src.indexOf("{#if anniversaryReason}");
     assert.ok(branchStart > 0);
     const branchEnd = src.indexOf("{/if}", branchStart);
     const branch = src.slice(branchStart, branchEnd);
     assert.doesNotMatch(branch, /dismissBirthday/);
-    assert.match(branch, /Wave B/);
-    assert.match(branch, /annivReminderWaveBHint/);
+    assert.match(branch, /dismissAnniversaryUntil/);
     // 仅纪念日卡只打开问候草稿，不直写互动/不触碰 birthday 提醒
     const greetStart = src.indexOf("async function greetBirthdayOrAnniversary");
     const greetEnd = src.indexOf("async function handleGenerateWeeklyDigest", greetStart);
@@ -68,8 +68,7 @@ test("首页：纪念日不再误用生日跳过/提醒接口，仍保留安全�
     assert.match(greet, /if \(!isBirthday\) return;/);
     assert.match(greet, /await facade\.dismissReminder\(person\.docId, "birthday"/);
     assert.match(src, /onOpenDetail\(card\.person, "activity"\);\s*\}\s*\}\}>\s*\{hasBirthday \? "已微信问候" : text\("annivOpenGreetingDraft"/);
-    assert.match(src, /onLogInteraction: async \(person: ContactSummary, defaultNote\?: string\) => \{[\s\S]{0,1400}confirmDialog\(/);
-    assert.match(src, /annivLogConfirmMessage/);
+    assert.match(src, /onLogInteraction: async \(person: ContactSummary, defaultNote\?: string\) => \{[\s\S]{0,900}openQuickRecordDialog/);
 });
 
 test("首页：逾期跟进延后 7 天为真实 custom +7，撤销恢复真实原到期日", () => {
@@ -80,12 +79,13 @@ test("首页：逾期跟进延后 7 天为真实 custom +7，撤销恢复真实�
     assert.doesNotMatch(src, /snoozeFollowUp\([^)]*"nextMonday", "7天后"/);
 });
 
-test("首页：第 4 张统计卡口径与点击一致，右栏速记接入关闭守卫", () => {
+test("首页：第 4 张统计卡口径与点击一致，右栏速记统一复用 Composer 关闭守卫", () => {
     const src = dashboard();
     assert.match(src, /lvct-dash__stat--never[\s\S]{0,900}data\.neverContacted/);
     assert.match(src, /dashStatNeverFt/);
-    assert.match(src, /guardRailQuickInteraction/);
-    assert.match(src, /busy: \(\) => railBusy,\s*dirty: \(\) => Boolean\(railNote\.trim\(\)\)/);
+    assert.match(src, /<QuickRecordComposer[\s\S]{0,600}inputWrapClass="lvct-dash__rail-input-row"/);
+    const composer = read("src/components/people/QuickRecordComposer.svelte");
+    assert.match(composer, /const guardedClose = useCloseGuard\(guardItem\)/);
 });
 
 test("人物详情：7 个子模块读取失败均有可读错误+重试，不再静默空态", () => {
@@ -164,17 +164,24 @@ test("首页各中心弹窗：读取失败可读错误+重试，操作失败与�
     assert.match(exchanges, /\{#if actionError\}/);
 });
 
-test("速记弹窗：模板非空不覆盖、空备注禁存要点、互动已保存与要点待重试分态", () => {
+test("统一速记 Composer：模板非空不覆盖、空备注禁存要点、互动已保存与要点待重试分态", () => {
+    const composer = read("src/components/people/QuickRecordComposer.svelte");
+    assert.match(composer, /const existing = note\.trim\(\);/);
+    assert.match(composer, /if \(!existing\) \{\s*note = chipNote;/);
+    assert.match(composer, /confirmDialog\(\{[\s\S]{0,300}quickRecordTemplateAppendMsg/);
+    assert.match(composer, /quickRecordEmptyNoteCannotFact/);
+    assert.match(composer, /factPendingRetry = \$state\(false\)/);
+    assert.match(composer, /quickRecordInteractionSaved/);
+    assert.match(composer, /quickRecordFactPending/);
     for (const rel of ["src/components/people/QuickRecordDialog.svelte", "src/components/dashboard/MobileQuickRecordModal.svelte"]) {
         const src = read(rel);
-        assert.match(src, /const existing = note\.trim\(\);/);
-        assert.match(src, /if \(!existing\) \{\s*note = (chipNote|chipText);/, `${rel} 空备注直填`);
-        assert.match(src, /confirmDialog\(\{[\s\S]{0,300}quickRecordTemplateAppendMsg/, `${rel} 非空备注询问追加`);
-        assert.match(src, /quickRecordEmptyNoteCannotFact/, `${rel} 空备注禁存要点`);
-        assert.match(src, /factPendingRetry = \$state\(false\)/, `${rel} 独立待重试态`);
-        assert.match(src, /quickRecordInteractionSaved/, `${rel} 互动已保存状态`);
-        assert.match(src, /quickRecordFactPending/, `${rel} 要点待重试提示`);
+        assert.match(src, /import QuickRecordComposer/);
+        assert.match(src, /onSave=\{handleComposerSave\}/);
     }
+    const dash = dashboard();
+    assert.match(dash, /<QuickRecordComposer/);
+    const detail = personDetail();
+    assert.equal((detail.match(/<QuickRecordComposer/g) ?? []).length, 2);
 });
 
 test("主包瘦身：22 个低频弹窗/抽屉进入 contacts-lowfreq 懒分包，主包不再静态导入", () => {

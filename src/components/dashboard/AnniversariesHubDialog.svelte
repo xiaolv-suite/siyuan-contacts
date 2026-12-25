@@ -13,6 +13,7 @@
         type AnniversaryHubItem,
     } from "../../domain/anniversary-milestones.ts";
     import { toLocalDateKey } from "../../domain/interactions.ts";
+    import { isAnniversaryDismissed, type AnyReminderDismissal } from "../../domain/reminder-dismissals.ts";
     import { translateText } from "../../domain/translation.ts";
     import { copyPlainText } from "../../shared/clipboard.ts";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
@@ -55,6 +56,9 @@
     let loadVersion = $state(0);
     let syncError = $state("");
     let rawProjections = $state<AnniversaryProjection[]>([]);
+    let dismissals = $state<AnyReminderDismissal[]>([]);
+    let dismissNotice = $state("");
+    let lastDismissed = $state<{ personDocId: string; anniversaryId: string; previous?: AnyReminderDismissal } | null>(null);
     let searchQuery = $state("");
     let windowFilter = $state<MilestoneWindowFilter>("all");
     let categoryFilter = $state<AnniversaryCategory | "all">("all");
@@ -73,8 +77,17 @@
         loading = true;
         loadError = "";
         try {
-            const res = await facade.listUpcomingAnniversaries(90);
-            if (alive) rawProjections = res || [];
+            const loadAllDismissals = (facade as any).loadAllReminderDismissals ?? facade.loadReminderDismissals;
+            const [res, dismissalList] = await Promise.all([
+                facade.listUpcomingAnniversaries(90),
+                typeof loadAllDismissals === "function"
+                    ? loadAllDismissals.call(facade).catch(() => [] as AnyReminderDismissal[])
+                    : Promise.resolve([] as AnyReminderDismissal[]),
+            ]);
+            if (alive) {
+                rawProjections = res || [];
+                dismissals = Array.isArray(dismissalList) ? dismissalList : [];
+            }
         } catch (err) {
             if (alive) {
                 rawProjections = [];
@@ -110,7 +123,9 @@
 
     const allHubItems = $derived.by(() => {
         const items: AnniversaryHubItem[] = [];
+        const todayKey = toLocalDateKey(new Date());
         for (const proj of rawProjections) {
+            if (isAnniversaryDismissed(dismissals, proj.item.personDocId, proj.item.id, todayKey)) continue;
             const p = peopleByDocId.get(proj.item.personDocId);
             const personName = p?.name || "好友";
             const greeting = generateAnniversaryGreeting(
@@ -194,6 +209,59 @@
             onLogInteraction(person, defaultNote);
         } else {
             onOpenPerson(item.personDocId);
+        }
+    }
+
+    function addDays(days: number): string {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        return toLocalDateKey(d);
+    }
+
+    async function handleDismiss(item: AnniversaryHubItem, until: string, label: string): Promise<void> {
+        const previous = dismissals.find((entry) => entry.personDocId === item.personDocId && entry.kind === "anniversary" && entry.anniversaryId === item.id);
+        const previousAnniversary = previous && previous.kind === "anniversary" ? previous : undefined;
+        const f = facade as any;
+        try {
+            if (typeof f.dismissAnniversaryReminder === "function") {
+                await f.dismissAnniversaryReminder(item.personDocId, item.id, until, item.title, item.nextDateKey);
+            } else {
+                await f.dismissReminder(item.personDocId, "anniversary", until, item.id, item.title, item.nextDateKey);
+            }
+            if (!alive) return;
+            dismissals = [
+                ...dismissals.filter((entry) => !(entry.personDocId === item.personDocId && entry.kind === "anniversary" && entry.anniversaryId === item.id)),
+                { personDocId: item.personDocId, kind: "anniversary", until, anniversaryId: item.id, anniversaryTitle: item.title, anniversaryDate: item.nextDateKey },
+            ];
+            lastDismissed = { personDocId: item.personDocId, anniversaryId: item.id, previous: previousAnniversary };
+            dismissNotice = text("wb2_annivDismissed", "已{label}「{name}」的纪念日提醒", { label, name: item.personName });
+        } catch (err) {
+            if (alive) dismissNotice = `${text("wb2_annivDismissFailed", "纪念日提醒暂缓失败：")}${requestErrorMessage(err)}`;
+        }
+    }
+
+    async function undoDismiss(): Promise<void> {
+        const last = lastDismissed;
+        if (!last) return;
+        const f = facade as any;
+        try {
+            if (last.previous && last.previous.kind === "anniversary") {
+                if (typeof f.dismissAnniversaryReminder === "function") {
+                    await f.dismissAnniversaryReminder(last.personDocId, last.anniversaryId, last.previous.until, last.previous.anniversaryTitle, last.previous.anniversaryDate);
+                } else {
+                    await f.dismissReminder(last.personDocId, "anniversary", last.previous.until, last.anniversaryId, last.previous.anniversaryTitle, last.previous.anniversaryDate);
+                }
+            } else if (typeof f.resumeAnniversaryReminder === "function") {
+                await f.resumeAnniversaryReminder(last.personDocId, last.anniversaryId);
+            } else {
+                await f.resumeReminder(last.personDocId, "anniversary", last.anniversaryId);
+            }
+            if (!alive) return;
+            dismissals = dismissals.filter((entry) => !(entry.personDocId === last.personDocId && entry.kind === "anniversary" && entry.anniversaryId === last.anniversaryId));
+            lastDismissed = null;
+            dismissNotice = text("wb2_annivDismissUndone", "已恢复该纪念日提醒");
+        } catch (err) {
+            if (alive) dismissNotice = `${text("wb2_annivDismissFailed", "纪念日提醒暂缓失败：")}${requestErrorMessage(err)}`;
         }
     }
 
@@ -301,6 +369,14 @@
     {#if syncError}
         <div class="lvct-form__error" role="alert">{syncError}</div>
     {/if}
+    {#if dismissNotice}
+        <div class="ft__smaller" role="status" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>{dismissNotice}</span>
+            {#if lastDismissed}
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => void undoDismiss()}>{text("detailPrivacyUndo", "撤销")}</button>
+            {/if}
+        </div>
+    {/if}
 
     <!-- 纪念日列表 -->
     <div class="anniv-content">
@@ -405,6 +481,30 @@
                             >
                                 <MessageSquarePlus size={12} style="margin-right: 2px;" />
                                 {text("annivLogActivity", "记一笔")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--small b3-button--outline"
+                                onclick={() => void handleDismiss(item, addDays(7), text("wb2_annivSnooze7", "延后 7 天"))}
+                                title={text("wb2_annivSnooze7Tip", "仅暂缓这条纪念日提醒 7 天，不影响生日提醒")}
+                            >
+                                {text("wb2_annivSnooze7", "延后 7 天")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--small b3-button--outline"
+                                onclick={() => void handleDismiss(item, `${new Date().getFullYear()}-12-31`, text("wb2_annivSkipYear", "跳过本年"))}
+                                title={text("wb2_annivSkipYearTip", "仅跳过这条纪念日本年提醒，不影响生日提醒")}
+                            >
+                                {text("wb2_annivSkipYear", "跳过本年")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--small b3-button--cancel"
+                                onclick={() => void handleDismiss(item, "", text("wb2_annivMute", "不再提醒"))}
+                                title={text("wb2_annivMuteTip", "仅关闭这条纪念日提醒，不影响生日提醒")}
+                            >
+                                {text("wb2_annivMute", "不再提醒")}
                             </button>
 
                             {#if facade?.syncAnniversariesToHome}
