@@ -366,7 +366,7 @@ test("R10 UI/安全回归静态门禁：弹窗守卫/快捷键/转义/对比度/
     assert.ok(dialogSrc.includes("hasHigherBlockingOverlay"));
     assert.ok(dialogSrc.includes(".lvct-card-viewer-modal"));
 
-    const qrSrc = readFileSync(path.join(SRC, "components", "people", "QuickRecordDialog.svelte"), "utf8");
+    const qrSrc = readFileSync(path.join(SRC, "components", "people", "QuickRecordComposer.svelte"), "utf8");
     assert.ok(qrSrc.includes("event.isComposing || event.keyCode === 229"));
 
     const selSrc = readFileSync(path.join(SRC, "components", "capture", "SelectionToInteractionModal.svelte"), "utf8");

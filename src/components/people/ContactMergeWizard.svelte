@@ -12,6 +12,8 @@
     import { translateText } from "../../domain/translation";
     import { confirmDialog } from "../../libs/confirm-dialog";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
+    import { ContactMergeIncompleteError, type MergeStepFailure } from "../../services/duplicate-merge";
     import { tick } from "svelte";
     import type { ContactSummary } from "../../domain/person";
     import { BirthDateCodec } from "../../domain/birth-date-codec.ts";
@@ -47,6 +49,46 @@
     let submitting = $state(false);
     let errorText = $state("");
     let liveAnnounce = $state("");
+    let incomplete = $state<{ failures: MergeStepFailure[]; migrated: Record<string, number> } | null>(null);
+
+    const MIGRATED_LABEL_KEYS: Record<string, string> = {
+        interactions: "wb2_migrated_interactions", followUps: "wb2_migrated_followUps", topics: "wb2_migrated_topics", giftIdeas: "wb2_migrated_giftIdeas",
+        exchanges: "wb2_migrated_exchanges", memberships: "wb2_migrated_memberships", anniversaries: "wb2_migrated_anniversaries", promises: "wb2_migrated_promises",
+        kinships: "wb2_migrated_kinships", preferences: "wb2_migrated_preferences", scratchpads: "wb2_migrated_scratchpads", itineraries: "wb2_migrated_itineraries",
+        projects: "wb2_migrated_projects", cadences: "wb2_migrated_cadences", lifecycle: "wb2_migrated_lifecycle", aliases: "wb2_migrated_aliases",
+        origins: "wb2_migrated_origins", relationshipLabels: "wb2_migrated_relationshipLabels", occasions: "wb2_migrated_occasions", channels: "wb2_migrated_channels",
+        locations: "wb2_migrated_locations", facts: "wb2_migrated_facts", personFields: "wb2_migrated_personFields", occupations: "wb2_migrated_occupations",
+        avatar: "wb2_migrated_avatar", businessCard: "wb2_migrated_businessCard", lightweightOrgs: "wb2_migrated_lightweightOrgs", personNote: "wb2_migrated_personNote",
+        relationMeta: "wb2_migrated_relationMeta", reminderDismissals: "wb2_migrated_reminderDismissals", registry: "wb2_migrated_registry",
+    };
+    function migratedLabel(key: string): string {
+        const labelKey = MIGRATED_LABEL_KEYS[key];
+        return labelKey ? text(labelKey, key) : key;
+    }
+
+    function isDirty(): boolean {
+        const base = buildDefaultMergePlan(primary, secondary);
+        return JSON.stringify({ fields: plan.fields, tagsMode: plan.tagsMode, additionalTags: plan.additionalTags ?? [] })
+            !== JSON.stringify({ fields: base.fields, tagsMode: base.tagsMode, additionalTags: [] })
+            || tagsInput.trim().length > 0;
+    }
+    const guardItem = {
+        busy: () => submitting,
+        dirty: () => !incomplete && isDirty(),
+        changes: () => [text("wb2_mergeUnsaved", "合并选择尚未执行")],
+    };
+    const guardedClose = useCloseGuard(guardItem);
+    export function requestClose(): Promise<boolean> {
+        return checkCloseGuardItem(guardItem);
+    }
+
+    function resetDefault(): void {
+        plan = buildDefaultMergePlan(primary, secondary);
+        tagsInput = plan.additionalTags?.join("、") ?? "";
+        errorText = "";
+        incomplete = null;
+        liveAnnounce = text("wb2_mergeResetDone", "已重置为默认合并方案");
+    }
 
     $effect(() => {
         if (propPairKey !== activePairKey) {
@@ -76,7 +118,43 @@
     const secondaryValue = (key: keyof ContactMergePlan["fields"]): string => (effectiveSecondary as never)[key] ?? "";
 
     function updateFieldChoice(key: keyof ContactMergePlan["fields"], choice: FieldMergeSelection["choice"], customValue?: string): void {
-        plan = { ...plan, fields: { ...plan.fields, [key]: { choice, customValue } } };
+        if (key === "birthday" && choice === "custom") {
+            const prev = plan.fields.birthday;
+            const base = prev.choice === "custom" && prev.customValue !== undefined
+                ? prev.customValue
+                : (primaryValue("birthday") || secondaryValue("birthday"));
+            plan = {
+                ...plan,
+                fields: {
+                    ...plan.fields,
+                    birthday: {
+                        choice: "custom",
+                        customValue: customValue ?? base,
+                        customIsLunar: prev.choice === "custom" ? prev.customIsLunar === true : Boolean(effectivePrimary.isLunar),
+                        customLunarLeap: prev.choice === "custom" ? prev.customLunarLeap === true : Boolean(effectivePrimary.lunarLeap),
+                    },
+                },
+            };
+            return;
+        }
+        plan = { ...plan, fields: { ...plan.fields, [key]: { choice, customValue: choice === "custom" ? (customValue ?? "") : undefined } } };
+    }
+
+    function updateBirthdayCustom(patch: Partial<FieldMergeSelection>): void {
+        const prev = plan.fields.birthday;
+        plan = {
+            ...plan,
+            fields: {
+                ...plan.fields,
+                birthday: {
+                    choice: "custom",
+                    customValue: prev.customValue ?? "",
+                    customIsLunar: prev.customIsLunar === true,
+                    customLunarLeap: prev.customLunarLeap === true,
+                    ...patch,
+                },
+            },
+        };
     }
 
     function mergeBothValues(key: keyof ContactMergePlan["fields"]): void {
@@ -126,6 +204,7 @@
         if (!confirm) return;
         submitting = true;
         errorText = "";
+        incomplete = null;
         try {
             await onConfirm({
                 primaryDocId: targetPrimary.docId,
@@ -136,7 +215,13 @@
             });
             onClose();
         } catch (error) {
-            errorText = requestErrorMessage(error);
+            if (error instanceof ContactMergeIncompleteError) {
+                incomplete = { failures: error.failures, migrated: error.migrated as Record<string, number> };
+            } else if (error && typeof error === "object" && Array.isArray((error as any).failures) && (error as any).migrated) {
+                incomplete = { failures: (error as any).failures, migrated: (error as any).migrated };
+            } else {
+                errorText = requestErrorMessage(error);
+            }
         } finally {
             submitting = false;
         }
@@ -168,8 +253,11 @@
             并排比对 <b>{effectivePrimary.name}</b> 与 <b>{effectiveSecondary.name}</b>，逐字段选择保留方。可随时重置默认值。人物文档与互动、关系历史会保留。
         </p>
         <div class="lvct-merge__switch" role="group" aria-label="切换主次人物">
-            <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={switchPrimarySecondary}>
+            <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={switchPrimarySecondary} disabled={submitting}>
                 <ChevronLeft size={14} strokeWidth={1.6} /> 切换主次 <ChevronRight size={14} strokeWidth={1.6} />
+            </button>
+            <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={resetDefault} disabled={submitting}>
+                {text("wb2_mergeResetDefault", "重置默认")}
             </button>
         </div>
     </header>
@@ -228,13 +316,40 @@
                     >保留两者</button>
                 {/if}
                 {#if sel.choice === "custom"}
-                    <input
-                        class="b3-text-field fn__block lvct-merge__custom"
-                        type="text"
-                        value={sel.customValue ?? ""}
-                        oninput={(event) => updateFieldChoice(field as keyof ContactMergePlan["fields"], "custom", (event.currentTarget as HTMLInputElement).value)}
-                        aria-label={`${label} 自定义值`}
-                    />
+                    {#if field === "birthday"}
+                        <div class="lvct-merge__birthday-custom" style="display:flex;flex-direction:column;gap:4px;flex:1 1 100%;">
+                            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                                <button type="button" class="b3-chip font-size-10" style="min-height:44px;" onclick={() => updateFieldChoice("birthday", "custom", primaryValue("birthday"))}>{text("wb2_mergeUsePrimaryBirthday", "用主人物生日")}</button>
+                                <button type="button" class="b3-chip font-size-10" style="min-height:44px;" onclick={() => updateFieldChoice("birthday", "custom", secondaryValue("birthday"))}>{text("wb2_mergeUseSecondaryBirthday", "用次人物生日")}</button>
+                            </div>
+                            <input
+                                class="b3-text-field lvct-merge__custom"
+                                type="date"
+                                value={sel.customValue ?? ""}
+                                oninput={(event) => updateBirthdayCustom({ customValue: (event.currentTarget as HTMLInputElement).value })}
+                                aria-label={text("wb2_mergeCustomBirthdayAria", "自定义生日日期")}
+                            />
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                                <label class="lvct-merge__radio" style="min-height:44px;">
+                                    <input type="checkbox" checked={sel.customIsLunar === true} onchange={(event) => updateBirthdayCustom({ customIsLunar: (event.currentTarget as HTMLInputElement).checked, customLunarLeap: (event.currentTarget as HTMLInputElement).checked ? sel.customLunarLeap === true : false })} />
+                                    <span>{text("wb2_mergeLunarBirthday", "农历生日")}</span>
+                                </label>
+                                <label class="lvct-merge__radio" style="min-height:44px;">
+                                    <input type="checkbox" checked={sel.customLunarLeap === true} disabled={sel.customIsLunar !== true} onchange={(event) => updateBirthdayCustom({ customLunarLeap: (event.currentTarget as HTMLInputElement).checked })} />
+                                    <span>{text("wb2_mergeLunarLeap", "闰月")}</span>
+                                </label>
+                            </div>
+                            <span class="ft__smaller ft__on-surface">{BirthDateCodec.formatDisplay({ birthday: sel.customValue ?? "", isLunar: sel.customIsLunar === true, lunarLeap: sel.customLunarLeap === true })}</span>
+                        </div>
+                    {:else}
+                        <input
+                            class="b3-text-field fn__block lvct-merge__custom"
+                            type="text"
+                            value={sel.customValue ?? ""}
+                            oninput={(event) => updateFieldChoice(field as keyof ContactMergePlan["fields"], "custom", (event.currentTarget as HTMLInputElement).value)}
+                            aria-label={text("wb2_mergeCustomValueAria", "{label} 自定义值", { label })}
+                        />
+                    {/if}
                 {/if}
             </div>
         </div>
@@ -290,13 +405,35 @@
         </div>
     {/if}
 
+    {#if incomplete}
+        <section class="lvct-merge__incomplete" role="alert" aria-label={text("wb2_mergeIncompleteTitle", "合并未完成")}>
+            <h4 style="margin:0 0 6px;">{text("wb2_mergeIncompleteTitle", "合并未完成")}</h4>
+            <p class="ft__smaller" style="margin:0 0 6px;">{text("wb2_mergeIncompleteDesc", "已中止合并并保护次人物未移入回收站；请核对失败步骤后重试。")}</p>
+            <div class="ft__smaller" style="margin-bottom:6px;">
+                <b>{text("wb2_mergeCompletedSteps", "已完成步骤")}：</b>
+                {#if Object.entries(incomplete.migrated).some(([, count]) => count > 0)}
+                    {Object.entries(incomplete.migrated).filter(([, count]) => count > 0).map(([key, count]) => `${migratedLabel(key)} ${count}`).join("、")}
+                {:else}
+                    {text("wb2_mergeNoneCompleted", "暂无")}
+                {/if}
+            </div>
+            <ul style="margin:0 0 8px;padding-left:18px;">
+                {#each incomplete.failures as failure}
+                    <li class="ft__smaller lvct-text-danger"><b>{failure.label}</b>：{failure.message}</li>
+                {/each}
+            </ul>
+            <button type="button" class="b3-button b3-button--outline b3-button--small" style="min-height:44px;" onclick={() => void handleConfirm()} disabled={submitting}>
+                {text("wb2_mergeRetryIncomplete", "重试合并")}
+            </button>
+        </section>
+    {/if}
     {#if errorText}<p class="lvct-form__error" role="alert">{errorText}</p>{/if}
     <p class="ft__smaller ft__on-surface" role="status" aria-live="polite">{liveAnnounce}</p>
 
     <footer class="lvct-merge__footer">
-        <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={onClose} disabled={submitting}>取消</button>
+        <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={() => void guardedClose(onClose)} disabled={submitting}>{text("commonCancel", "取消")}</button>
         <button class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={handleConfirm} disabled={submitting || validationErrors.length > 0}>
-            {submitting ? "执行中…" : "执行合并"}
+            {submitting ? text("commonSaving", "执行中…") : text("wb2_mergeExecute", "执行合并")}
         </button>
     </footer>
 </div>
@@ -314,7 +451,16 @@
     gap: 4px;
 }
 .lvct-merge__title {
-    display: none;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--lvct-text-1);
+}
+.lvct-merge__incomplete {
+    border: 1px solid color-mix(in srgb, var(--lvct-danger, #e11d48) 30%, transparent);
+    background: var(--lvct-danger-soft, rgba(225, 29, 72, 0.08));
+    border-radius: var(--lvct-r-card, 16px);
+    padding: 10px 14px;
 }
 .lvct-merge__switch {
     display: flex;

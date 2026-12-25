@@ -17,6 +17,7 @@
     import { acquireModalBodyClass } from "../../shared/modal-host";
     import { attachPopover } from "../../libs/popover";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { swipeDismiss } from "../../shared/swipe-dismiss.ts";
 
     let {
         initialText = "",
@@ -140,11 +141,16 @@
         }
     }
 
+    function requestDismiss(): void {
+        if (saving) return;
+        onClose();
+    }
+
     function handleKeydown(e: KeyboardEvent) {
         if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
         if (e.key === "Escape") {
             e.preventDefault();
-            onClose();
+            if (!saving) onClose();
             return;
         }
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -165,7 +171,7 @@
     onclick={(e) => {
         const target = backdropPointerDownTarget;
         backdropPointerDownTarget = null;
-        if (e.target === e.currentTarget && (target === null || target === e.currentTarget)) onClose();
+        if (e.target === e.currentTarget && (target === null || target === e.currentTarget)) requestDismiss();
     }}
 >
     <div
@@ -177,6 +183,7 @@
         role="dialog"
         aria-label="人脉：记一笔互动"
         aria-modal="true"
+        use:swipeDismiss={{ onDismiss: requestDismiss, threshold: 90, enabled: isMobile }}
     >
         {#if isMobile}
             <div class="lvct-sheet__handle" aria-hidden="true"></div>
@@ -190,7 +197,8 @@
             <button
                 type="button"
                 class="lvct-selection-modal__close-btn"
-                onclick={onClose}
+                onclick={requestDismiss}
+                disabled={saving}
                 aria-label="关闭"
             ><X size={15} strokeWidth={1.8} /></button>
         </div>
@@ -296,7 +304,7 @@
             </div>
 
             {#if errorMessage}
-                <div class="lvct-selection-modal__error ft__smaller lvct-text-danger">
+                <div class="lvct-selection-modal__error ft__smaller lvct-text-danger" role="alert">
                     {errorMessage}
                 </div>
             {/if}
@@ -306,7 +314,7 @@
             <button
                 type="button"
                 class="b3-button b3-button--cancel lvct-selection-modal__btn"
-                onclick={onClose}
+                onclick={requestDismiss}
                 disabled={saving}
             >取消</button>
             <button

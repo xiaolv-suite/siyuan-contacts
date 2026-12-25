@@ -24,6 +24,7 @@
         existingPeople = [],
         isMobile = false,
         onEmptyTrash,
+        onOpenPerson,
         onClose,
         onRestored,
         i18n,
@@ -33,6 +34,7 @@
         existingPeople?: readonly ContactSummary[];
         isMobile?: boolean;
         onEmptyTrash?: () => Promise<void>;
+        onOpenPerson?: (docId: string) => void;
         onClose: () => void;
         onRestored?: () => void;
         i18n?: Readonly<Record<string, string>>;
@@ -146,8 +148,17 @@
         return [...matched.values()];
     }
 
+    function mergedTargetName(entry: TrashContactEntry): string {
+        if (!entry.mergedIntoDocId) return "";
+        return existingPeople.find((p) => p.docId === entry.mergedIntoDocId)?.name || text("wb2_trashMergedTargetFallback", "主档联系人");
+    }
+
     async function executeRestoreWithResolution(entry: TrashContactEntry, options?: RestoreTrashOptions) {
         if (!onRestoreContact || restoringId || emptying) return;
+        if (entry.mergedIntoDocId) {
+            errorText = text("wb2_trashMergedCannotRestore", "该条目已并入主档，不能再次恢复成空壳；请查看主档联系人。");
+            return;
+        }
         restoringId = entry.id;
         errorText = "";
         successText = "";
@@ -194,6 +205,10 @@
 
     async function handleRestore(entry: TrashContactEntry) {
         if (!onRestoreContact || restoringId || emptying) return;
+        if (entry.mergedIntoDocId) {
+            errorText = text("wb2_trashMergedCannotRestore", "该条目已并入主档，不能再次恢复成空壳；请查看主档联系人。");
+            return;
+        }
         const duplicates = findDuplicatesForTrashEntry(entry);
         if (duplicates.length > 0) {
             pendingDuplicateRestore = { entry, duplicates };
@@ -341,9 +356,13 @@
                                     {#if entry.snapshot.group}
                                         <span class="lvct-chip lvct-chip--group font-size-11">{entry.snapshot.group}</span>
                                     {/if}
-                                    <span class="trash-days-pill {daysRemaining <= 3 ? 'is-urgent' : ''}">
-                                        <Clock size={11} class="lvct-icon-inline" /> {text("trashDaysRemaining", "剩余 {n} 天", { n: daysRemaining })}
-                                    </span>
+                                    {#if entry.mergedIntoDocId}
+                                        <span class="lvct-chip lvct-chip--tag font-size-11">{text("wb2_trashMergedBadge", "已并入「{name}」", { name: mergedTargetName(entry) })}</span>
+                                    {:else}
+                                        <span class="trash-days-pill {daysRemaining <= 3 ? 'is-urgent' : ''}">
+                                            <Clock size={11} class="lvct-icon-inline" /> {text("trashDaysRemaining", "剩余 {n} 天", { n: daysRemaining })}
+                                        </span>
+                                    {/if}
                                 </div>
                                 <div class="trash-item-meta ft__smaller ft__on-surface-light">
                                     {#if entry.snapshot.phone}
@@ -369,16 +388,30 @@
                         </div>
 
                         <div class="trash-item-actions">
-                            <button
-                                type="button"
-                                class="b3-button b3-button--outline b3-button--small btn-restore-contact"
-                                onclick={() => void handleRestore(entry)}
-                                disabled={Boolean(restoringId) || emptying}
-                                title={text("restoreContactTip", "一键将联系人及历史数据完整恢复至数据库与名册")}
-                            >
-                                <RotateCcw size={12} class="lvct-icon-inline" />
-                                {restoringId === entry.id ? text("restoringContact", "恢复中…") : text("restoreContactBtn", "恢复联系人")}
-                            </button>
+                            {#if entry.mergedIntoDocId}
+                                <span class="ft__smaller ft__on-surface">{text("wb2_trashMergedHint", "已并入主档，不会再次恢复成空壳")}</span>
+                                {#if onOpenPerson}
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--outline b3-button--small btn-open-merged-target"
+                                        style="min-height:44px;"
+                                        onclick={() => { onClose(); onOpenPerson?.(entry.mergedIntoDocId!); }}
+                                    >
+                                        {text("wb2_trashOpenMergedTarget", "查看主档联系人")}
+                                    </button>
+                                {/if}
+                            {:else}
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline b3-button--small btn-restore-contact"
+                                    onclick={() => void handleRestore(entry)}
+                                    disabled={Boolean(restoringId) || emptying}
+                                    title={text("restoreContactTip", "一键将联系人及历史数据完整恢复至数据库与名册")}
+                                >
+                                    <RotateCcw size={12} class="lvct-icon-inline" />
+                                    {restoringId === entry.id ? text("restoringContact", "恢复中…") : text("restoreContactBtn", "恢复联系人")}
+                                </button>
+                            {/if}
                         </div>
                     </div>
                 {/each}

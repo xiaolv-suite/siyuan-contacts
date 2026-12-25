@@ -131,7 +131,10 @@ import { emitDataChanged } from "../../libs/data-events";
 import PersonBusinessCardSection from "./detail/PersonBusinessCardSection.svelte";
 import PersonOrgCommonSection from "./detail/PersonOrgCommonSection.svelte";
 import PersonRelationsTab from "./detail/PersonRelationsTab.svelte";
+import PersonPicker from "./PersonPicker.svelte";
 import type { PickerItem } from "./PersonPicker.svelte";
+import QuickRecordComposer, { type QuickRecordPayload, type QuickRecordSaveResult } from "./QuickRecordComposer.svelte";
+import { searchDocuments, type DocumentSearchHit } from "../../api/blocks";
 import { buildContactSearchKeywords } from "../../domain/contact-search";
 import { attachPopover } from "../../libs/popover";
 import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/connections-discovery.ts";
@@ -547,32 +550,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     const canLeave = createCloseScope(() => (detailRootEl?.closest(".lvct-dialog-panel") as HTMLElement | null) ?? undefined);
     const editCloseChannel: { request?: (close: () => void) => void; check?: () => Promise<boolean> } = {};
     let templateManagerLazyRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
-    // B06：互动备注草稿给出明细与「保存并离开」（保存=记录这条互动）
-    function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
-        lvLaunchpad.haptic(8);
-        setRecordType(itype);
-        recordDirection = undefined;
-        noteText = chipNote;
-        recorded = false;
-        if (activeTab === "activity") {
-            activityQuickInputEl?.focus();
-        } else {
-            recordInputEl?.focus();
-        }
-    }
-
-    function handleQuickNoteKeydown(e: KeyboardEvent) {
-        if (e.isComposing || e.keyCode === 229) return;
-        if (e.key === "Enter" || ((e.ctrlKey || e.metaKey) && e.key === "Enter")) {
-            e.preventDefault();
-            void submitOverviewQuickNote();
-        } else if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            (e.currentTarget as HTMLInputElement).blur();
-        }
-    }
-
     async function persistNote(): Promise<void> {
         if (!current) throw new Error("当前没有人物");
         const targetDocId = current.docId;
@@ -793,14 +770,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
     useCloseGuard({
         busy: () => busy || deleting || personNoteSaving || personNoteLegacyBusy || followUpBusy || cadenceSaving,
-        dirty: () => noteText.trim().length > 0 || personNoteDirty || cadenceDirty,
+        dirty: () => personNoteDirty || cadenceDirty,
         changes: () => [
-            ...(noteText.trim() ? [text("guardNoteDraft", "", { text: noteText.trim() })] : []),
             ...(personNoteDirty ? ["人物独立备注尚未保存"] : []),
             ...(cadenceDirty ? [text("guardCadenceDraft", "")] : []),
         ],
         save: async () => {
-            if (noteText.trim()) await persistNote();
             if (personNoteDirty) await savePersonNoteState(true);
             if (cadenceDirty) await saveCadence(true);
         },
@@ -871,16 +846,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function focusOverviewQuickNote(): Promise<void> {
         switchTabInternal("overview");
         await tick();
-        recordInputEl?.scrollIntoView?.({
-            behavior: (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) ? "auto" : "smooth",
-            block: "center",
-        });
-        recordInputEl?.focus();
+        overviewComposerRef?.scrollInputIntoView?.();
+        overviewComposerRef?.focusInput?.();
     }
     async function focusActivityQuickNote(): Promise<void> {
         switchTabInternal("activity");
         await tick();
-        activityQuickInputEl?.focus();
+        activityComposerRef?.focusInput?.();
     }
     async function selectTab(next: typeof activeTab): Promise<boolean> {
         if (next === activeTab) return true;
@@ -907,9 +879,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
     // 行内速记日期入口（②）：默认今天，可回填昨天/前天或手选；提交时转成 occurredAt。
     let recordDate = $state(toLocalDateKey(new Date()));
-    const recordToday = toLocalDateKey(new Date());
-    const recordYesterday = toLocalDateKey(new Date(Date.now() - 86400000));
-    const recordDayBeforeYesterday = toLocalDateKey(new Date(Date.now() - 86400000 * 2));
     let activityLimit = $state(20);
     // 日期回顾（F10）
     let activityFrom = $state("");
@@ -3044,6 +3013,58 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let newProjDocId = $state("");
     let addingProj = $state(false);
     let busyProjectId = $state("");
+    let projectDocQuery = $state("");
+    let projectDocHits = $state<DocumentSearchHit[]>([]);
+    let projectDocSearching = $state(false);
+    let projectDocSearchError = $state("");
+    let projectDocSearchSeq = 0;
+    let projectDocTimer: ReturnType<typeof setTimeout> | null = null;
+    let selectedProjectDoc = $state<DocumentSearchHit | null>(null);
+
+    function handleProjectDocInput(value: string): void {
+        projectDocQuery = value;
+        if (projectDocTimer) clearTimeout(projectDocTimer);
+        if (!value.trim()) {
+            projectDocHits = [];
+            projectDocSearchError = "";
+            projectDocSearching = false;
+            return;
+        }
+        projectDocTimer = setTimeout(() => void runProjectDocSearch(value), 220);
+    }
+
+    async function runProjectDocSearch(query: string): Promise<void> {
+        const seq = ++projectDocSearchSeq;
+        projectDocSearching = true;
+        projectDocSearchError = "";
+        try {
+            const hits = await searchDocuments(query.trim(), 8);
+            if (seq === projectDocSearchSeq && detailAlive) projectDocHits = hits;
+        } catch (err) {
+            if (seq === projectDocSearchSeq && detailAlive) {
+                projectDocHits = [];
+                projectDocSearchError = requestErrorMessage(err);
+            }
+        } finally {
+            if (seq === projectDocSearchSeq && detailAlive) projectDocSearching = false;
+        }
+    }
+
+    function selectProjectDoc(hit: DocumentSearchHit): void {
+        selectedProjectDoc = hit;
+        newProjDocId = hit.id;
+        projectDocQuery = hit.content;
+        projectDocHits = [];
+        projectDocSearchError = "";
+    }
+
+    function clearProjectDoc(): void {
+        selectedProjectDoc = null;
+        newProjDocId = "";
+        projectDocQuery = "";
+        projectDocHits = [];
+        projectDocSearchError = "";
+    }
 
     async function loadProjects() {
         if (!onLoadProjects) return;
@@ -3070,7 +3091,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 id: newProjectId(),
                 personDocId: current.docId,
                 title: newProjTitle.trim(),
-                docId: newProjDocId.trim() || undefined,
+                docId: selectedProjectDoc?.id || newProjDocId.trim() || undefined,
                 status: "active",
                 role: newProjRole.trim() || undefined,
                 createdAt: Date.now(),
@@ -3082,6 +3103,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 newProjTitle = "";
                 newProjRole = "";
                 newProjDocId = "";
+                selectedProjectDoc = null;
+                projectDocQuery = "";
+                projectDocHits = [];
                 onChanged();
             }
         } catch (error) {
@@ -3173,8 +3197,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     let convertedBlockIds = $state<string[]>([]);
-    let recordInputEl: HTMLInputElement | undefined = $state();
-    let activityQuickInputEl: HTMLInputElement | undefined = $state();
+    let overviewComposerRef: { focusInput?: () => void; scrollInputIntoView?: () => void } | undefined = $state();
+    let activityComposerRef: { focusInput?: () => void } | undefined = $state();
 
     async function scrollToRecordSection() {
         if (activeTab === "activity") {
@@ -3183,8 +3207,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
         if (await selectTab("overview")) {
             await tick();
-            recordInputEl?.scrollIntoView({ behavior: (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) ? "auto" : "smooth", block: "center" });
-            recordInputEl?.focus();
+            overviewComposerRef?.scrollInputIntoView?.();
+            overviewComposerRef?.focusInput?.();
         }
     }
     const allConvertedBlockIds = $derived.by(() => {
@@ -4534,6 +4558,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (!currentOrigin?.introducedByDocId) return null;
         return others.find((p) => p.docId === currentOrigin?.introducedByDocId) ?? null;
     });
+    const originPickerItems = $derived(others
+        .filter((p) => p.docId !== current.docId)
+        .map((p) => ({
+            id: p.docId,
+            label: p.name,
+            docId: p.docId,
+            itemId: p.itemId,
+            hint: [p.group, p.phone || p.email].filter(Boolean).join(" · ") || undefined,
+            person: p,
+        })));
 
     const preMeetingBrief = $derived.by((): PreMeetingBrief => {
         const relLabelRaw = profileText(current.profile, "relationship");
@@ -4700,6 +4734,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         ...others.filter((p) => p.itemId !== current.itemId),
     ]);
     const isStarred = $derived(preferences ? isPersonStarred(preferences, current.docId) : false);
+    let starError = $state("");
+    async function handleToggleStar(): Promise<void> {
+        if (!preferences || !onPreferencesChange) return;
+        starError = "";
+        try {
+            const next = togglePersonStarred(preferences, current.docId);
+            await onPreferencesChange(next);
+        } catch (err) {
+            if (detailAlive) starError = `${text("wb2_starFailed", "星标操作失败：")}${requestErrorMessage(err)}`;
+        }
+    }
     const detailSuggestedTags = $derived(inferPersonaTags({
         name: current.name,
         workText: profileText(current.profile, "work"),
@@ -4714,6 +4759,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let adoptingTags = $state(false);
     let tagAddOpen = $state(false);
     let newTagDraft = $state("");
+    // Tab 3 完整档案：通讯/轻量单位/地区/纪念日/项目/标签编辑态统一纳入关闭守卫（初识溯源已有独立守卫）
+    useCloseGuard({
+        busy: () => busy || channelsSaving || lightweightOrgsBusy || locationSaving || addingAnniv || Boolean(busyAnnivId) || addingProj || Boolean(busyProjectId) || adoptingTags,
+        dirty: () => addingChannel || Boolean(editingChannelId) || Boolean(editingLightweightId) || locationEditing || addingAnniv || Boolean(editingAnnivId) || addingProj || (tagAddOpen && newTagDraft.trim().length > 0),
+        changes: () => [
+            ...(addingChannel || editingChannelId ? [text("wb2_guardChannelEdit", "通讯条目编辑尚未保存")] : []),
+            ...(editingLightweightId ? [text("wb2_guardLightweightEdit", "常用单位编辑尚未保存")] : []),
+            ...(locationEditing ? [text("wb2_guardLocationEdit", "常住地/籍贯编辑尚未保存")] : []),
+            ...(addingAnniv || editingAnnivId ? [text("wb2_guardAnnivEdit", "纪念日编辑尚未保存")] : []),
+            ...(addingProj ? [text("wb2_guardProjectEdit", "协作项目编辑尚未保存")] : []),
+            ...(tagAddOpen && newTagDraft.trim() ? [text("wb2_guardTagEdit", "标签编辑尚未保存")] : []),
+        ],
+    });
     const frequentHistoryTags = $derived.by(() => {
         const counts = new Map<string, number>();
         for (const p of others) {
@@ -4972,17 +5030,46 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (quickSaveSuccessTimer) clearTimeout(quickSaveSuccessTimer);
     });
 
-    async function submitOverviewQuickNote() {
-        if (busy) return;
-        await mutate(persistNote);
-        if (detailAlive && recorded) {
-            recordDate = toLocalDateKey(new Date());
-            recordDirection = undefined;
-            quickSaveSuccessToast = true;
-            if (quickSaveSuccessTimer) clearTimeout(quickSaveSuccessTimer);
-            quickSaveSuccessTimer = setTimeout(() => {
-                if (detailAlive) quickSaveSuccessToast = false;
-            }, 2400);
+    async function handleDetailComposerSave(payload: QuickRecordPayload): Promise<QuickRecordSaveResult> {
+        if (busy) return { ok: false, errorMessage: text("commonSaving", "") };
+        busy = true;
+        errorText = "";
+        noteText = payload.note;
+        recordType = payload.type;
+        recordDirection = payload.direction;
+        recordDate = payload.date;
+        detailSaveAsFact = payload.saveAsFact;
+        detailFactCategory = payload.factCategory;
+        try {
+            await persistNote();
+            if (!detailAlive) return { ok: true, interactionRecorded: true, factRecorded: payload.saveAsFact };
+            onChanged();
+            const fresh = await refreshPerson(settings, current);
+            if (detailAlive && fresh) {
+                if (current.avatar && !fresh.avatar) fresh.avatar = current.avatar;
+                current = fresh;
+            }
+            if (detailAlive && recorded) {
+                recordDate = toLocalDateKey(new Date());
+                recordDirection = undefined;
+                quickSaveSuccessToast = true;
+                if (quickSaveSuccessTimer) clearTimeout(quickSaveSuccessTimer);
+                quickSaveSuccessTimer = setTimeout(() => {
+                    if (detailAlive) quickSaveSuccessToast = false;
+                }, 2400);
+            }
+            return { ok: true, interactionRecorded: true, factRecorded: payload.saveAsFact };
+        } catch (err) {
+            const message = requestErrorMessage(err);
+            if (detailAlive) errorText = message;
+            return {
+                ok: false,
+                interactionRecorded: recorded,
+                factPendingRetry: recorded && payload.saveAsFact,
+                errorMessage: message,
+            };
+        } finally {
+            if (detailAlive) busy = false;
         }
     }
 
@@ -5153,48 +5240,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 <svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />
 
-{#snippet recordDateRow()}
-    <div class="lvct-detail__quick-date-row">
-        <span class="ft__smaller ft__on-surface">{text("detailRecordDateLabel", "")}</span>
-        <input
-            class="b3-text-field lvct-detail__quick-date"
-            type="date"
-            aria-label={text("detailInteractionDateAria", "")}
-            bind:value={recordDate}
-            max={recordToday}
-            disabled={busy}
-        />
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordToday} disabled={busy} onclick={() => { recordDate = recordToday; }}>{text("quickRecordToday", "")}</button>
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordYesterday} disabled={busy} onclick={() => { recordDate = recordYesterday; }}>{text("quickRecordYesterday", "")}</button>
-        <button type="button" class="lvct-detail__mini-pill" class:is-active={recordDate === recordDayBeforeYesterday} disabled={busy} onclick={() => { recordDate = recordDayBeforeYesterday; }}>{text("quickRecordDayBefore", "")}</button>
-    </div>
-{/snippet}
-
-{#snippet recordDirectionRow()}
-    {@const directionMeta = INTERACTION_DIRECTION_LABELS[recordType]}
-    {#if directionMeta}
-        <div class="lvct-detail__quick-type-row" role="group" aria-label={text("detailDirectionAria", "")} style="margin-top: 6px;">
-            <span class="ft__smaller ft__on-surface" style="align-self: center;">{text("detailDirectionLabel", "")}</span>
-            <button
-                type="button"
-                class="lvct-detail__mini-pill"
-                class:is-active={recordDirection === "outbound"}
-                aria-pressed={recordDirection === "outbound"}
-                disabled={busy}
-                onclick={() => { recordDirection = recordDirection === "outbound" ? undefined : "outbound"; }}
-            >{directionMeta.outbound}</button>
-            <button
-                type="button"
-                class="lvct-detail__mini-pill"
-                class:is-active={recordDirection === "inbound"}
-                aria-pressed={recordDirection === "inbound"}
-                disabled={busy}
-                onclick={() => { recordDirection = recordDirection === "inbound" ? undefined : "inbound"; }}
-            >{directionMeta.inbound}</button>
-        </div>
-    {/if}
-{/snippet}
-
 {#snippet sharedPersonNoteCard(title: string, extraClass = "")}
     <PersonNoteCard
         {title}
@@ -5285,17 +5330,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             class:is-starred={isStarred}
                             title={isStarred ? "取消星标常用" : "设为星标常用"}
                             aria-label={isStarred ? `取消 ${current.name} 的星标` : `将 ${current.name} 设为星标`}
-                            onclick={() => {
-                                if (preferences && onPreferencesChange) {
-                                    const next = togglePersonStarred(preferences, current.docId);
-                                    void onPreferencesChange(next);
-                                }
-                            }}
+                            onclick={() => void handleToggleStar()}
                         >
                             <Star size={14} strokeWidth={1.6} fill={isStarred ? "currentColor" : "none"} />
                         </button>
                     {/if}
                 </div>
+                {#if starError}<span class="ft__smaller ft__error" role="alert">{starError}</span>{/if}
                 {#if heroIdentityLine || hasResidentCity || hasHometownCity || insights?.backlinks?.length}
                     <p class="lvct-detail__hero-subtitle">
                         {#if heroIdentityLine}<span>{heroIdentityLine}</span>{:else if hometownKey}<span>籍贯 · {hometownKey.city}</span>{/if}
@@ -5413,6 +5454,28 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         </div>
 
         <div class="lvct-detail__header-actions lvct-detail__hero-actions">
+            {#if previousPerson || nextPerson}
+                <div class="lvct-detail__header-nav" role="group" aria-label={text("wb2_detailNavAria", "上一位 / 下一位联系人")}>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn"
+                        style="min-height:44px;min-width:44px;"
+                        onclick={() => void navigate(previousPerson)}
+                        disabled={!previousPerson || busy}
+                        aria-label={previousPerson ? text("wb2_detailPreviousAria", "上一位：{name}", { name: previousPerson.name }) : text("detailPrevious", "")}
+                        title={previousPerson ? text("wb2_detailPreviousTitle", "上一位：{name} (Alt+←)", { name: previousPerson.name }) : undefined}
+                    >{text("detailPrevious", "")}</button>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn"
+                        style="min-height:44px;min-width:44px;"
+                        onclick={() => void navigate(nextPerson)}
+                        disabled={!nextPerson || busy}
+                        aria-label={nextPerson ? text("wb2_detailNextAria", "下一位：{name}", { name: nextPerson.name }) : text("detailNext", "")}
+                        title={nextPerson ? text("wb2_detailNextTitle", "下一位：{name} (Alt+→)", { name: nextPerson.name }) : undefined}
+                    >{text("detailNext", "")}</button>
+                </div>
+            {/if}
             <button
                 type="button"
                 class="b3-button b3-button--primary lvct-detail__quick-record-btn"
@@ -5441,12 +5504,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <span>{text("detailMore", "")}</span>
                 </summary>
                 <div class="lvct-detail__more-tools-panel" bind:this={moreToolsPanelEl} role="group" aria-label={text("detailMoreAria", "")}>
-                    {#if previousPerson || nextPerson}
-                        <div class="lvct-detail__more-nav-row">
-                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(previousPerson); }} disabled={!previousPerson || busy} title={previousPerson ? `上一位：${previousPerson.name} (Alt+←)` : undefined}>{text("detailPrevious", "")}</button>
-                            <button type="button" class="b3-button b3-button--outline b3-button--small lvct-detail__nav-btn" onclick={() => { moreToolsOpen = false; void navigate(nextPerson); }} disabled={!nextPerson || busy} title={nextPerson ? `下一位：${nextPerson.name} (Alt+→)` : undefined}>{text("detailNext", "")}</button>
-                        </div>
-                    {/if}
                     <button
                         type="button"
                         class="b3-button b3-button--outline b3-button--small"
@@ -5643,7 +5700,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 if (!ok) return;
                             }
                             noteText = greeting;
-                            recordInputEl?.focus();
+                            overviewComposerRef?.focusInput?.();
                         }}
                         {i18n}
                     />
@@ -5693,48 +5750,31 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     />
                 </div>
 
-                <!-- 行内极简速记框（保留 Round 2 IME 守卫、失败保草稿与 Enter/Esc 体验） -->
+                <!-- 行内极简速记框：统一复用 QuickRecordComposer（保留 IME 守卫、失败保草稿与日期/方向/要点） -->
                 <div class="lvct-detail__main-section">
-                    <div class="lvct-detail__record lvct-detail__quick-note-wrap">
-                        <Pencil size={13.5} strokeWidth={1.6} class="lvct-detail__quick-note-ic" />
-                        <input
-                            bind:this={recordInputEl}
-                            type="text"
-                            class="lvct-detail__quick-note-input"
-                            placeholder={text("detailRecordPlaceholder", "")}
-                            aria-label={text("detailRecordLabel", "")}
-                            bind:value={noteText}
-                            oninput={() => { recorded = false; quickSaveSuccessToast = false; }}
-                            disabled={busy}
-                            onkeydown={handleQuickNoteKeydown}
-                        />
-                        <button
-                            type="button"
-                            class="lvct-detail__quick-note-enter"
-                            disabled={busy}
-                            onclick={() => void submitOverviewQuickNote()}
-                        >{recorded && factsSaveError ? text("detailRetryFactSave", "") : busy ? "保存中…" : "保存"}</button>
-                    </div>
-                    {@render recordDateRow()}
-                    <div class="lvct-detail__quick-note-opts">
-                        <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="互动类型">
-                            {#each INTERACTION_TYPES as itype}
-                                <button
-                                    type="button"
-                                    class="lvct-detail__mini-pill"
-                                    class:is-active={recordType === itype}
-                                    role="radio"
-                                    aria-checked={recordType === itype}
-                                    onclick={() => setRecordType(itype)}
-                                >{INTERACTION_TYPE_LABELS[itype].label}</button>
-                            {/each}
-                        </div>
-                        <label class="lvct-detail__fact-toggle">
-                            <input type="checkbox" bind:checked={detailSaveAsFact} disabled={busy} />
-                            <span>同时沉淀为要点</span>
-                        </label>
-                    </div>
-                    {@render recordDirectionRow()}
+                    <QuickRecordComposer
+                        bind:this={overviewComposerRef}
+                        mode="compact"
+                        multiline={false}
+                        person={current}
+                        {i18n}
+                        bind:note={noteText}
+                        bind:type={recordType}
+                        bind:direction={recordDirection}
+                        bind:date={recordDate}
+                        bind:saveAsFact={detailSaveAsFact}
+                        bind:factCategory={detailFactCategory}
+                        showPersonPicker={false}
+                        showDiarySync={false}
+                        showFactOption={true}
+                        showTemplates={false}
+                        inputWrapClass="lvct-detail__record lvct-detail__quick-note-wrap"
+                        inputClass="lvct-detail__quick-note-input"
+                        submitClass="lvct-detail__quick-note-enter"
+                        submitLabel={recorded && factsSaveError ? text("detailRetryFactSave", "") : text("commonSave", "")}
+                        onNoteInput={() => { recorded = false; quickSaveSuccessToast = false; }}
+                        onSave={handleDetailComposerSave}
+                    />
                     {#if noteText.trim().length >= 4}
                         <div class="lvct-detail__quick-type-row" style="margin-top: 6px; justify-content: space-between;">
                             <button type="button" class="lvct-detail__link-action" disabled={busy} onclick={handleAutoExtractFacts}>
@@ -5753,15 +5793,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     <span>{ef.text}</span>
                                     <button type="button" class="lvct-detail__link-action" disabled={factsSaving} onclick={() => void adoptExtractedFact(ef)}>+ 采纳</button>
                                 </div>
-                            {/each}
-                        </div>
-                    {/if}
-                    {#if detailSaveAsFact}
-                        <div class="lvct-detail__quick-type-row" style="margin-top: 6px;">
-                            {#each (["quote", "preference", "background", "fact"] as const) as cat}
-                                <button type="button" class="lvct-detail__mini-pill" class:is-active={detailFactCategory === cat} disabled={busy} onclick={() => (detailFactCategory = cat)}>
-                                    {FACT_CATEGORY_META[cat].label}
-                                </button>
                             {/each}
                         </div>
                     {/if}
@@ -5828,6 +5859,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             </button>
                         </div>
                     </div>
+                    {#if privacyMaskActive}
+                        <p class="ft__smaller ft__on-surface lvct-privacy-shield-hint" style="margin: 2px 0 6px;">
+                            {revealSeconds > 0
+                                ? text("wb2_privacyRevealedHint", "已临时显示 {seconds} 秒；点击可重新遮挡，长按或右键切换常显", { seconds: revealSeconds })
+                                : text("wb2_privacyClickRevealHint", "点击临时显示，长按或右键切换常显")}
+                        </p>
+                    {/if}
                     {#if privacyUndoVisible}
                         <div class="lvct-privacy-shield-undo" role="status" aria-live="polite">
                             <span>{text("detailPrivacyOffUndoHint", "")}</span>
@@ -6068,27 +6106,29 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
     <section id="lvct-detail-panel-activity" class="lvct-detail__tab-panel" role="tabpanel" aria-labelledby="lvct-detail-tab-activity" tabindex="0">
     <div class="lvct-detail__activity-quickbar">
-        <div class="lvct-detail__record lvct-detail__quick-note-wrap" style="margin-bottom: 8px;">
-            <Pencil size={13.5} strokeWidth={1.6} class="lvct-detail__quick-note-ic" />
-            <input
-                bind:this={activityQuickInputEl}
-                type="text"
-                class="lvct-detail__quick-note-input"
-                placeholder={text("detailRecordPlaceholder", "")}
-                aria-label="在互动与时间轴记一笔"
-                bind:value={noteText}
-                oninput={() => { recorded = false; quickSaveSuccessToast = false; }}
-                disabled={busy}
-                onkeydown={handleQuickNoteKeydown}
-            />
-            <button
-                type="button"
-                class="lvct-detail__quick-note-enter"
-                disabled={busy}
-                onclick={() => void submitOverviewQuickNote()}
-            >{busy ? "保存中…" : "记一笔"}</button>
-        </div>
-        {@render recordDateRow()}
+        <QuickRecordComposer
+            bind:this={activityComposerRef}
+            mode="compact"
+            multiline={false}
+            person={current}
+            {i18n}
+            bind:note={noteText}
+            bind:type={recordType}
+            bind:direction={recordDirection}
+            bind:date={recordDate}
+            bind:saveAsFact={detailSaveAsFact}
+            bind:factCategory={detailFactCategory}
+            showPersonPicker={false}
+            showDiarySync={false}
+            showFactOption={true}
+            showTemplates={true}
+            inputWrapClass="lvct-detail__record lvct-detail__quick-note-wrap"
+            inputClass="lvct-detail__quick-note-input"
+            submitClass="lvct-detail__quick-note-enter"
+            submitLabel={text("dashRecord", "记一笔")}
+            onNoteInput={() => { recorded = false; quickSaveSuccessToast = false; }}
+            onSave={handleDetailComposerSave}
+        />
         {#if templatesSupported}
             {#if templateLoadError}
                 <div class="lvct-form__error" role="alert">
@@ -6104,26 +6144,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <button class="b3-button b3-button--outline b3-button--small" onclick={() => (templateManagerOpen = true)} disabled={busy}>{text("tplManage", "")}</button>
             </div>
         {/if}
-        <div class="lvct-detail__quick-type-row" role="radiogroup" aria-label="本条记录类型" style="margin-bottom: 8px;">
-            <span class="ft__smaller ft__on-surface" style="align-self: center;">记录为</span>
-            {#each INTERACTION_TYPES as itype}
-                <button
-                    type="button"
-                    class="lvct-detail__mini-pill"
-                    class:is-active={recordType === itype}
-                    role="radio"
-                    aria-checked={recordType === itype}
-                    disabled={busy}
-                    onclick={() => setRecordType(itype)}
-                >{INTERACTION_TYPE_LABELS[itype].label}</button>
-            {/each}
-        </div>
-        {@render recordDirectionRow()}
-        <div class="lvct-quick-template-chips" role="group" aria-label="快捷互动填入">
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => applyQuickInteractionChip("call", "电话联络 30 分钟")}>电话联络 30 分钟</button>
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => applyQuickInteractionChip("message", "微信互动")}>微信互动</button>
-            <button type="button" class="lvct-detail__mini-pill" disabled={busy} onclick={() => applyQuickInteractionChip("meeting", "见面交流")}>见面交流</button>
-        </div>
     </div>
     <section class="lvct-detail__section">
         <div class="lvct-detail__section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -7627,7 +7647,41 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") { e.preventDefault(); void handleAddProject(); } }}
                         />
                         <input class="b3-text-field" type="text" style="width: 120px;" placeholder="角色分工（可选）" bind:value={newProjRole} disabled={addingProj || projectsLoading} />
-                        <input class="b3-text-field" type="text" style="width: 150px;" placeholder="关联文档 ID（可选）" bind:value={newProjDocId} disabled={addingProj || projectsLoading} />
+                        <div class="lvct-detail__project-doc-picker" style="flex: 1 1 180px; min-width: 0; position: relative;">
+                            {#if selectedProjectDoc}
+                                <div class="lvct-chip" style="display: inline-flex; align-items: center; gap: 6px; max-width: 100%;">
+                                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{selectedProjectDoc.content || selectedProjectDoc.hpath}</span>
+                                    <button type="button" class="lvct-detail__link-action" aria-label={text("wb2_projectDocClear", "清除关联文档")} onclick={clearProjectDoc}>×</button>
+                                </div>
+                            {:else}
+                                <input
+                                    class="b3-text-field fn__block"
+                                    type="search"
+                                    placeholder={text("wb2_projectDocSearchPlaceholder", "搜索并关联思源文档（可选）")}
+                                    aria-label={text("wb2_projectDocSearchAria", "搜索要关联的项目文档")}
+                                    value={projectDocQuery}
+                                    oninput={(e) => handleProjectDocInput((e.currentTarget as HTMLInputElement).value)}
+                                    disabled={addingProj || projectsLoading}
+                                />
+                                {#if projectDocSearching}
+                                    <p class="ft__smaller ft__on-surface" role="status">{text("wb2_projectDocSearching", "正在搜索文档…")}</p>
+                                {:else if projectDocSearchError}
+                                    <p class="ft__smaller lvct-text-danger" role="alert">{projectDocSearchError}</p>
+                                {:else if projectDocHits.length > 0}
+                                    <ul class="lvct-detail__project-doc-hits" role="listbox" aria-label={text("wb2_projectDocHitsAria", "匹配的文档")} style="list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--lvct-border-subtle);border-radius:8px;max-height:160px;overflow:auto;">
+                                        {#each projectDocHits as hit (hit.id)}
+                                            <li>
+                                                <button type="button" class="b3-button b3-button--text b3-button--small" style="width:100%;justify-content:flex-start;text-align:left;min-height:44px;" onclick={() => selectProjectDoc(hit)}>
+                                                    {hit.content || hit.hpath}
+                                                </button>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                {:else if projectDocQuery.trim()}
+                                    <p class="ft__smaller ft__on-surface">{text("wb2_projectDocNoMatch", "未找到匹配文档，可留空不关联。")}</p>
+                                {/if}
+                            {/if}
+                        </div>
                         <button type="button" class="b3-button b3-button--outline" disabled={addingProj || projectsLoading || !newProjTitle.trim()} onclick={handleAddProject}>添加项目</button>
                     </div>
                     {#if projects.length > 0}
@@ -7781,12 +7835,27 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <div class="lvct-origin-edit-box">
                             {#if originError}<div class="lvct-form__error" role="alert">{originError}</div>{/if}
                             <label class="lvct-form__item"><span>初识场合或时间：</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={metAtDraft} disabled={originSaving} /></label>
-                            <label class="lvct-form__item"><span>引荐人（库内好友）：</span>
-                                <select class="b3-select fn__block" bind:value={introducedByDraft} disabled={originSaving}>
-                                    <option value="">无引荐人（自主结识）</option>
-                                    {#each others as p (p.docId)}{#if p.docId !== current.docId}<option value={p.docId}>{p.name}</option>{/if}{/each}
-                                </select>
-                            </label>
+                            <div class="lvct-form__item">
+                                <span>{text("wb2_originIntroducerLabel", "引荐人（库内好友）：")}</span>
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    <div style="flex:1 1 220px;min-width:0;">
+                                        <PersonPicker
+                                            items={originPickerItems}
+                                            value={introducedByDraft}
+                                            placeholder={text("wb2_originIntroducerPlaceholder", "搜索并选择引荐人（可留空）")}
+                                            emptyText={text("wb2_originIntroducerEmpty", "暂无可选联系人")}
+                                            searchText={text("wb2_originIntroducerSearch", "输入姓名/单位/电话筛选")}
+                                            ariaLabel={text("wb2_originIntroducerAria", "选择引荐人")}
+                                            disabled={originSaving}
+                                            {i18n}
+                                            onSelect={(id) => { introducedByDraft = id; }}
+                                        />
+                                    </div>
+                                    {#if introducedByDraft}
+                                        <button type="button" class="b3-button b3-button--text b3-button--small" disabled={originSaving} onclick={() => { introducedByDraft = ""; }}>{text("wb2_originIntroducerClear", "清除引荐人")}</button>
+                                    {/if}
+                                </div>
+                            </div>
                             <label class="lvct-form__item"><span>初识偏好备忘：</span><textarea class="b3-text-field fn__block" rows="2" maxlength="2000" bind:value={preferencesDraft} disabled={originSaving}></textarea></label>
                             <div class="lvct-origin-actions" style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;">
                                 <button type="button" class="b3-button b3-button--cancel" disabled={originSaving} onclick={() => { originEditing = false; originError = ""; }}>取消</button>

@@ -31,18 +31,17 @@ test("【P0-2】移动端首页指标带 .lvct-dash__stats 移除 4 列 !importa
     assert.ok(!compiled.includes(":has("), "compiled CSS 必须保持 0 :has(");
 });
 
-test("【P0-3】PersonDetail 跨页签转入与互动页签快捷芯片原地聚焦，不触发 canLeave 拦截", () => {
+test("【P0-3】PersonDetail 跨页签转入与互动页签统一 Composer 原地聚焦，不触发 canLeave 拦截", () => {
     const detail = readSrc("components/people/PersonDetail.svelte");
+    const composer = readSrc("components/people/QuickRecordComposer.svelte");
     assert.ok(detail.includes("function switchTabInternal("));
     assert.ok(detail.includes("async function focusOverviewQuickNote()"));
     assert.ok(detail.includes("async function focusActivityQuickNote()"));
-    // 互动与时间轴页签内的快捷芯片原地聚焦，不再误跳回概览 Tab
+    // 互动与时间轴页签统一复用 Composer，模板芯片由 Composer 非空询问/追加，不再误跳回概览 Tab
+    assert.equal(detail.match(/<QuickRecordComposer/g)?.length, 2);
+    assert.ok(composer.includes("async function applyTemplateChip("));
+    assert.ok(composer.includes("quickRecordTemplateAppendMsg"));
     assert.ok(!detail.includes('applyQuickInteractionChip("call", "电话联络 30 分钟"); await focusOverviewQuickNote()'));
-    assert.ok(!detail.includes('applyQuickInteractionChip("message", "微信互动"); await focusOverviewQuickNote()'));
-    assert.ok(!detail.includes('applyQuickInteractionChip("meeting", "见面交流"); await focusOverviewQuickNote()'));
-    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("call", "电话联络 30 分钟")}'));
-    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("message", "微信互动")}'));
-    assert.ok(detail.includes('onclick={() => applyQuickInteractionChip("meeting", "见面交流")}'));
     // 行程 / 便签 / 承诺 / 谈资 / 模板调用受控内部聚焦
     const focusMatches = detail.match(/await focus(?:Overview|Activity)QuickNote\(\)/g) ?? [];
     assert.ok(focusMatches.length >= 6, `应至少 6 处跨页签/快捷转入调用 focus*QuickNote，实际 ${focusMatches.length}`);
@@ -55,8 +54,9 @@ test("【P0-4】PeopleView 向 <PersonCard> 透传 {isMobile}", () => {
 
 test("【P0-5】PersonDetail 速记 Escape 阻止穿透，概览/首页更多菜单与行菜单支持 Esc 与点击外部关闭", () => {
     const detail = readSrc("components/people/PersonDetail.svelte");
+    const composer = readSrc("components/people/QuickRecordComposer.svelte");
     const dashboard = readSrc("components/dashboard/DashboardView.svelte");
-    assert.match(detail, /e\.key === "Escape"[\s\S]*?e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
+    assert.match(composer, /event\.key === "Escape"[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
     assert.ok(detail.includes("handleDetailPointerDown"));
     assert.ok(detail.includes("moreToolsOpen = false"));
     assert.ok(dashboard.includes("handleGlobalPointerDown"));

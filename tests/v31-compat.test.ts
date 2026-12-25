@@ -317,6 +317,6 @@ test("v3.1-06: msg#6464 全量真机与桌面窄分栏回归（不透明底栏/�
     assert.ok(modalSrc.includes("requestErrorMessage(err)"));
     const detailSrc = fs.readFileSync(path.join(ROOT, "src/components/people/PersonDetail.svelte"), "utf8");
     assert.ok(!detailSrc.includes('"回车保存"'));
-    const quickRecordSrc = fs.readFileSync(path.join(ROOT, "src/components/people/QuickRecordDialog.svelte"), "utf8");
+    const quickRecordSrc = fs.readFileSync(path.join(ROOT, "src/components/people/QuickRecordComposer.svelte"), "utf8");
     assert.ok(quickRecordSrc.includes("lvct-desktop-kbd-hint"));
 });

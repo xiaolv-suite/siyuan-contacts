@@ -200,10 +200,11 @@ test("小驴人脉 · 重复合并向导与快捷记互动弹窗对齐细线图�
 
     // 2. 快捷记互动弹窗
     const quickRecordSvelte = fs.readFileSync(path.join(SRC, "components", "people", "QuickRecordDialog.svelte"), "utf8");
+    const quickComposerSvelte = fs.readFileSync(path.join(SRC, "components", "people", "QuickRecordComposer.svelte"), "utf8");
     assert.match(quickRecordSvelte, /\.lvct-quick-record-dialog\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*16px\)/);
-    assert.match(quickRecordSvelte, /input\[type="date"\]\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
-    assert.match(quickRecordSvelte, /\.b3-chip\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
-    assert.match(quickRecordSvelte, /\.b3-button\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
+    assert.match(quickComposerSvelte, /input\[type="date"\]\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
+    assert.match(quickComposerSvelte, /\.b3-chip\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
+    assert.match(quickComposerSvelte, /\.b3-button\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
 });
 
 test("小驴人脉 · 主资料编辑弹窗与新建联系人弹窗对齐细线图标、全胶囊体系、12px大圆角与防连发快捷键", () => {

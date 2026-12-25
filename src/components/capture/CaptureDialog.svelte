@@ -333,6 +333,37 @@
         if (errorText && errorEl) errorEl.focus();
     });
 
+    async function applyFactToTargets(targetDocIds: readonly string[]): Promise<void> {
+        if (!factText.trim() || !facade.appendPersonFact) return;
+        const unique = [...new Set(targetDocIds.filter(Boolean))];
+        for (const targetId of unique) {
+            try {
+                await facade.appendPersonFact(targetId, {
+                    text: factText.trim(),
+                    category: factCategory,
+                    date: date || toLocalDateKey(),
+                    sourceRef: `siyuan://blocks/${docId}`,
+                });
+                factsWrittenCount += 1;
+                factFailures = factFailures.filter((id) => id !== targetId);
+            } catch (e) {
+                console.warn("[LvContacts] 随路沉淀事实失败：", targetId, e);
+                if (!factFailures.includes(targetId)) factFailures = [...factFailures, targetId];
+            }
+        }
+    }
+
+    async function retryFailedFacts(): Promise<void> {
+        if (running || factFailures.length === 0) return;
+        running = true;
+        errorText = "";
+        try {
+            await applyFactToTargets(factFailures);
+        } finally {
+            running = false;
+        }
+    }
+
     async function submit() {
         if (running || !hasTarget) return;
         running = true;
@@ -365,23 +396,8 @@
                 await applyAiExtras();
                 aiExtrasApplied = !extrasError;
             }
-            if (factText.trim() && facade.appendPersonFact) {
-                const targetDocIds = checkedIds;
-                for (const targetId of targetDocIds) {
-                    try {
-                        await facade.appendPersonFact(targetId, {
-                            text: factText.trim(),
-                            category: factCategory,
-                            date: date || toLocalDateKey(),
-                            sourceRef: `siyuan://blocks/${docId}`,
-                        });
-                        factsWrittenCount += 1;
-                    } catch (e) {
-                        console.warn("[LvContacts] 随路沉淀事实失败：", targetId, e);
-                        factFailures.push(targetId);
-                    }
-                }
-            }
+            /* factText 覆盖本次勾选的已有联系人 + 本次新建联系人，避免只写老联系人漏掉新人 */
+            await applyFactToTargets([...checkedIds, ...(result.createdDocIds ?? [])]);
             step = 3;
         } catch (error) {
             errorText = requestErrorMessage(error);
@@ -401,6 +417,7 @@
                 await applyAiExtras();
                 aiExtrasApplied = !extrasError;
             }
+            if (factFailures.length > 0) await applyFactToTargets(factFailures);
         } catch (error) {
             errorText = requestErrorMessage(error);
         } finally {
@@ -474,7 +491,12 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 {#if result.occasionLinksWritten > 0}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneOccasionLinks", "已完成 {n} 个事项双链区块", { n: result.occasionLinksWritten })}</p>{/if}
                 {#if result.dateDocId || result.placeDocId}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneOccasionDocuments", "已关联当日人脉事项（快照）与地点文档")}</p>{/if}
                 {#if factsWrittenCount > 0}<p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureDoneFacts", "已为 {n} 位参与人员沉淀关键观点与事实", { n: factsWrittenCount })}</p>{/if}
-                {#if factFailures.length > 0}<p class="lvct-capture__done-line lvct-text-danger" role="alert">{text("captureDoneFactFailures", "部分人员事实沉淀未成功（{count} 位），可后续在人物详情手动补充", { count: factFailures.length })}</p>{/if}
+                {#if factFailures.length > 0}
+                    <p class="lvct-capture__done-line lvct-text-danger" role="alert">{text("captureDoneFactFailures", "部分人员事实沉淀未成功（{count} 位），可重试失败事实或稍后在人物详情手动补充", { count: factFailures.length })}</p>
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" style="min-height:44px;" onclick={() => void retryFailedFacts()} disabled={running}>
+                        {running ? text("captureRetrying", "核实并重试中…") : text("wb2_captureRetryFailedFacts", "重试失败事实")}
+                    </button>
+                {/if}
             </div>
             {#if result.occasionLinkFailures.length > 0}
                 <p class="ft__smaller lvct-text-danger">
@@ -506,14 +528,19 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 {#if candidate.checked}
                     <div class="lvct-capture__candidate">
                         <p class="ft__smaller">AI 已接受草稿 · {candidate.personName} · {candidate.kind === "profile" ? `${candidate.field}：${candidate.value}` : `${candidate.title} · ${candidate.dueDate}`} · {stageText(candidate.status)}</p>
-                        {#if candidate.writeCheckpoint}<p class="ft__smaller">目标 {candidate.writeCheckpoint.docId} · {candidate.writeCheckpoint.itemId}</p>{/if}
+                        {#if candidate.writeCheckpoint}
+                            <details class="ft__smaller">
+                                <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                                <span>目标 {candidate.writeCheckpoint.docId} · {candidate.writeCheckpoint.itemId}</span>
+                            </details>
+                        {/if}
                         {#if !candidate.writeCheckpoint && candidate.status === "pending"}
                             <label class="lvct-form__item">
                                 <span>{text("captureSelectTargetTitle", "选择已建立的人物目标（不按姓名自动关联）")}</span>
                                 <select class="b3-select" bind:value={candidate.selectedDocId} disabled={running}>
-                                    <option value="">{text("capturePendingTargetDoc", "待选择稳定人物 ID")}</option>
+                                    <option value="">{text("wb2_capturePendingTarget", "请选择对应联系人")}</option>
                                     {#each aiAvailableTargets as target (target.docId)}
-                                        <option value={target.docId}>{target.name} · {target.docId} · {target.itemId}</option>
+                                        <option value={target.docId}>{target.name}{target.group ? ` · ${target.group}` : ""}</option>
                                     {/each}
                                 </select>
                             </label>
@@ -584,7 +611,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                             <input class="b3-switch" type="checkbox" bind:checked={checked[person.docId]} />
                             <span><b>{person.name}</b></span>
                             {#if allCandidates.filter((candidate) => candidate.name === person.name).length > 1}
-                                <small>{person.phone || person.email || "—"} · {person.docId} · {person.itemId}</small>
+                                <small>{[person.phone, person.email, person.group].filter(Boolean).join(" · ") || "—"}</small>
                             {/if}
                             <span class="ft__smaller ft__on-surface">{person.group || text("captureUngrouped", "未分组")}</span>
                             {#if linkedDocIds.includes(person.docId)}<span class="lvct-capture__source-badge">{text("captureBadgeLink", "双链")}</span>{/if}
@@ -631,9 +658,13 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 </fieldset>
                 <p class="ft__smaller">{text("captureAiPreflightPrivacyNotice", "只发送下方最终全文，名册仅本地核对。去除策略不能保证识别自由文本中的微信号或秘密，请自行核对。原文/回复不写日志。")}</p>
                 {#if aiPreflight}
-                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b> · POST {aiPreflight.endpoint}（旧版宿主自动回退 /api/ai/chatGPT；均为思源内置 AI，不暗中改道外部网关）</p>
-                    <p class="ft__smaller">来源 {aiPreflight.sourceDocId} · {aiPreflight.sourceKind} · 字段 {aiPreflight.fields.join("、")}</p>
+                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b>（均为思源内置 AI，不暗中改道外部网关）</p>
                     <p class="ft__smaller">最终 {aiPreflight.characters} 字符 / {aiPreflight.bytes} UTF-8 字节；去除联系方式 {aiPreflight.removed.contacts} 项、元数据 {aiPreflight.removed.metadata} 项；截断 {aiPreflight.removed.truncated} 字符</p>
+                    <details class="ft__smaller">
+                        <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                        <p>POST {aiPreflight.endpoint}（旧版宿主自动回退 /api/ai/chatGPT）</p>
+                        <p>来源 {aiPreflight.sourceDocId} · {aiPreflight.sourceKind} · 字段 {aiPreflight.fields.join("、")}</p>
+                    </details>
                     <label class="lvct-form__item"><span>{text("captureAiFinalPromptLabel", "最终实际发送文本（包含提示词）")}</span><textarea class="b3-text-field fn__block" rows="9" readonly value={aiPreflight.msg}></textarea></label>
                 {/if}
                 <div class="lvct-form__actions">
@@ -656,7 +687,10 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 {#each aiCandidates as candidate (candidate.id)}
                     <section class="lvct-capture__candidate" data-ai-kind={candidate.kind}>
                         <p><b>{candidate.personName || "场合"}</b> · {candidate.kind} / {candidate.field} · {candidate.decision}</p>
-                        <p class="ft__smaller">来源 {candidate.evidence.sourceKind} · {candidate.evidence.sourceDocId} · 证据 {candidate.evidence.status} · 位置 {candidate.evidence.start ?? "未知"}</p>
+                        <details class="ft__smaller">
+                            <summary>{text("wb2_techDetails", "技术详情")}</summary>
+                            <p>来源 {candidate.evidence.sourceKind} · {candidate.evidence.sourceDocId} · 证据 {candidate.evidence.status} · 位置 {candidate.evidence.start ?? "未知"}</p>
+                        </details>
                         <blockquote>{candidate.evidence.quote || "无可核实原文证据；需人工核对。"}</blockquote>
                         {#if candidate.conflict}<p class="ft__smaller lvct-text-danger">同人同字段存在不同建议，只能接受一项。</p>{/if}
                         {#if candidate.kind === "relation"}
@@ -670,16 +704,16 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                             {/if}
                             {#if candidate.kind !== "occasion" && candidate.targets.length > 0}
                                 <label class="lvct-form__item">
-                                    <span>{text("captureTargetDocLabel", "人物目标（docId / itemId）")}</span>
+                                    <span>{text("wb2_captureTargetLabel", "人物目标")}</span>
                                     <select class="b3-select" bind:value={candidate.selectedDocId} onchange={() => editCandidate(candidate)}>
-                                        <option value="">{text("captureDisambigPending", "待消歧，请选稳定 ID")}</option>
+                                        <option value="">{text("wb2_captureDisambigPending", "待确认，请选择对应联系人")}</option>
                                         {#each candidate.targets as target (target.docId)}
-                                            <option value={target.docId}>{target.name} · {target.docId} · {target.itemId}</option>
+                                            <option value={target.docId}>{target.name}{target.group ? ` · ${target.group}` : ""}</option>
                                         {/each}
                                     </select>
                                 </label>
                             {:else if candidate.kind === "profile" || candidate.kind === "followup"}
-                                <p class="ft__smaller">{text("captureUnboundTargetNotice", "新人/未绑定目标草稿保留，主捕获完成后选择已建立人物 ID 才能写入。")}</p>
+                                <p class="ft__smaller">{text("wb2_captureUnboundTargetNotice", "新人/未绑定目标草稿会保留，主捕获完成后选择对应联系人才能写入。")}</p>
                             {/if}
                             <button class="b3-button b3-button--outline" onclick={() => decideCandidate(candidate, "accepted")} disabled={!aiCandidateCanAccept(candidate) || candidate.checked}>{text("captureAcceptDraft", "接受本项")}</button>
                         {/if}
@@ -741,7 +775,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 bind:value={factText}
                 disabled={running}
             />
-            <small class="ft__smaller ft__on-surface">{text("captureFactHint", "选填。勾选的参与人员文档中将自动追加此条事实（带本文来源链接出处）。")}</small>
+            <small class="ft__smaller ft__on-surface">{text("wb2_captureFactHint", "选填。将追加到本次勾选的参与人员及本次新建联系人（带本文来源链接出处）。")}</small>
         </div>
 
         {#if errorText}

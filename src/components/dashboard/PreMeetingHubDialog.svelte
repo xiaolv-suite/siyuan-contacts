@@ -5,6 +5,7 @@
         type ContactPreMeetingDossier,
     } from "../../domain/pre-meeting-hub.ts";
     import { profileText } from "../../domain/people-profiles.ts";
+    import { toLocalDateKey } from "../../domain/interactions.ts";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter.ts";
     import ViewState from "../ViewState.svelte";
@@ -38,6 +39,40 @@
     let allDossiers = $state<ContactPreMeetingDossier[]>([]);
     let searchQuery = $state("");
     let filterType: "all" | "taboo_only" | "promise_only" = $state("all");
+    let actionNotice = $state("");
+    let actionError = $state("");
+    let snoozedDocIds = $state<Set<string>>(new Set());
+
+    function addDays(days: number): string {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        return toLocalDateKey(d);
+    }
+
+    function openQuickRecord(d: ContactPreMeetingDossier): void {
+        const f = facade as any;
+        if (typeof f.openQuickRecordDialog === "function") {
+            f.openQuickRecordDialog({ currentPerson: d.person, defaultType: "meeting", onSaved: () => { loadVersion += 1; } });
+        } else {
+            onClose?.();
+            onOpenPerson?.(d.person.docId);
+        }
+    }
+
+    async function snoozeDossier(d: ContactPreMeetingDossier): Promise<void> {
+        actionError = "";
+        actionNotice = "";
+        try {
+            await facade.dismissReminder(d.person.docId, "stale", addDays(7));
+            if (!alive) return;
+            const next = new Set(snoozedDocIds);
+            next.add(d.person.docId);
+            snoozedDocIds = next;
+            actionNotice = text("wb2_preMeetingSnoozed", "已将「{name}」延后 7 天", { name: d.person.name });
+        } catch (err) {
+            if (alive) actionError = requestErrorMessage(err);
+        }
+    }
 
     async function loadDossiers(): Promise<void> {
         if (!facade.loadAllPreMeetingDossiers) {
@@ -71,11 +106,12 @@
     // 默认优先展示具有实际偏好、忌口、承诺、谈资或未结人情的人物
     const activeDossiers = $derived(
         allDossiers.filter((d) =>
-            d.taboos.length > 0 ||
+            !snoozedDocIds.has(d.person.docId) &&
+            (d.taboos.length > 0 ||
             d.normalPreferences.length > 0 ||
             d.pendingPromises.length > 0 ||
             d.topics.length > 0 ||
-            (d.openExchanges?.length ?? 0) > 0
+            (d.openExchanges?.length ?? 0) > 0)
         )
     );
 
@@ -147,6 +183,9 @@
         </div>
     </div>
 
+    {#if actionNotice}<div class="ft__smaller lvct-text-success" role="status">{actionNotice}</div>{/if}
+    {#if actionError}<div class="lvct-form__error" role="alert">{actionError}</div>{/if}
+
     <!-- 档案卡片列表 -->
     <div class="premeeting-content">
         {#if loading}
@@ -179,6 +218,20 @@
                                 {/if}
                             </div>
                             <div class="dossier-actions">
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline b3-button--small btn-quick-record"
+                                    onclick={() => openQuickRecord(d)}
+                                >
+                                    {text("wb2_quickRecordAction", "记一笔")}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--outline b3-button--small btn-snooze-premeeting"
+                                    onclick={() => void snoozeDossier(d)}
+                                >
+                                    {text("wb2_snooze7Action", "延后 7 天")}
+                                </button>
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small open-person-btn"

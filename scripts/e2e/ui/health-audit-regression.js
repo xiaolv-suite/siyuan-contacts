@@ -176,14 +176,14 @@ export async function runHealthAuditRegression({ test, assert, fixture, until, b
         } });
         try {
             await until(() => fixture.textContent.includes("未知 · 超时"), "模块状态未显示");
-            assert(fixture.textContent.includes("失败 · 坏 JSON") && !fixture.textContent.includes("所有模块均已核实，未发现资料质量问题"), "页面故障冒充空态");
+            assert(fixture.textContent.includes("失败 · 数据文件损坏") && !fixture.textContent.includes("所有模块均已核实，未发现资料质量问题"), "页面故障冒充空态");
             button("预览修复范围").click();
             await until(() => fixture.textContent.includes("修复预览："), "修复预览未打开");
-            assert(fixture.textContent.includes("row-health-1") && fixture.textContent.includes("确认前写入数：0"), "未展示目标或零写入边界");
+            assert(fixture.textContent.includes("体检联系人") && fixture.textContent.includes("确认前不会写入任何数据"), "未展示目标或零写入边界");
             state.files.delete("interaction-events.json");
             const before = state.reads.length;
             button("只重试失败模块").click();
-            await until(() => !fixture.textContent.includes("失败 · 坏 JSON"), "失败模块未恢复");
+            await until(() => !fixture.textContent.includes("失败 · 数据文件损坏"), "失败模块未恢复");
             assert(state.reads.slice(before).join() === "interaction-events.json" && fixture.textContent.includes("未知 · 超时"), "UI重试扩大范围或清除了未知状态");
             assert(state.writes.length === 0, "预览或UI重试写入");
         } finally { await unmount(component); }

@@ -40,8 +40,9 @@ test("IME 守卫: PeopleView 移动端与桌面双搜索框及移动弹层 Escap
     assert.equal(count(read("src/components/people/PeopleView.svelte")), 3);
 });
 
-test("IME 守卫: PersonDetail 十二类输入提交与取消让路 (含快捷加标签、时间线与联系方式 Esc)", () => {
-    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 12);
+test("IME 守卫: PersonDetail 十一类输入提交与取消让路 + 统一速记 Composer 让路", () => {
+    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 11);
+    assert.equal(count(read("src/components/people/QuickRecordComposer.svelte")), 1);
 });
 
 test("IME 守卫: 通用 promptDialog 输入回车/Escape 不吞掉输入法选词", () => {

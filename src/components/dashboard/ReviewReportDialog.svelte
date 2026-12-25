@@ -49,6 +49,10 @@
         createError = "";
         try {
             const range = currentRange();
+            if (mode === "custom" && range.from && range.to && range.from > range.to) {
+                createError = text("wb2_reviewRangeInvalid", "开始日期不能晚于结束日期，请调整区间后重试。");
+                return;
+            }
             const res = await createDocReport(range);
             if (!alive) return;
             if (!res) {
@@ -109,6 +113,14 @@
                 if (current === request) { report = null; loading = false; }
                 return;
             }
+            if (mode === "custom" && range.from > range.to) {
+                if (current === request) {
+                    report = null;
+                    loading = false;
+                    errorText = text("wb2_reviewRangeInvalid", "开始日期不能晚于结束日期，请调整区间后重试。");
+                }
+                return;
+            }
             const result = await buildReport(range);
             if (current === request) report = result;
         } catch (error) {
@@ -119,7 +131,7 @@
     }
 
     async function loadAudit() {
-        if (!buildAuditReport) return;
+        if (!buildAuditReport || auditLoading) return;
         const current = ++auditRequest;
         auditLoading = true;
         auditErrorText = "";
@@ -160,7 +172,9 @@
     }
 
     function moduleStateLabel(module: AuditModuleResult): string {
-        if (module.state === "failed") return module.readStatus === "bad_json" ? "失败 · 坏 JSON" : "失败 · 读取失败";
+        if (module.state === "failed") return module.readStatus === "bad_json"
+            ? text("wb2_reviewBadJson", "失败 · 数据文件损坏")
+            : text("wb2_reviewReadFailed", "失败 · 读取失败");
         if (module.state === "unknown") return module.readStatus === "timed_out" ? "未知 · 超时" : "未知 · 未核实";
         return module.readStatus === "not_found" ? "已核实 · 未发现" : "成功 · 已核实";
     }
@@ -218,7 +232,7 @@
         {:else if auditReport}
             <div class="lvct-review__section">
                 <b>资料体检</b>
-                <p class="ft__smaller ft__on-surface">只读检查；当前报告写入数：{auditReport.writes}。修复预览不会修改任何数据。</p>
+                <p class="ft__smaller ft__on-surface">{text("wb2_reviewAuditReadOnly", "只读检查，不会写入或修改任何数据；修复预览仅展示范围，确认前零写入。")}</p>
                 <button type="button" class="b3-button b3-button--outline" onclick={loadAudit} disabled={auditLoading}>重新核实全部模块</button>
                 {#if retryFailedAuditModules && Object.values(auditReport.modules).some((module) => module.state === "failed")}
                     <button type="button" class="b3-button b3-button--text" onclick={retryFailedAudit} disabled={auditLoading}>只重试失败模块</button>
@@ -257,26 +271,35 @@
                 </section>
             {/each}
             {#if auditPreviewIssue}
+                {@const previewLabels = auditPreviewIssue.samples.length > 0 ? auditPreviewIssue.samples : []}
+                {@const previewTotal = auditPreviewIssue.repair.targetIds.length}
                 <div class="lvct-review__section" role="status">
                     <b>修复预览：{auditPreviewIssue.repair.action}</b>
-                    <p class="ft__smaller ft__on-surface">目标 {auditPreviewIssue.repair.targetIds.length} 项；{auditPreviewIssue.repair.impact}确认前写入数：{auditPreviewIssue.repair.writes}。</p>
-                    <ul class="lvct-audit-preview-targets">
-                        {#each auditPreviewIssue.repair.targetIds as target, idx}
-                            <li>
-                                <span>{target}</span>
-                                <div style="display: flex; gap: 4px;">
-                                    {#if onOpenPeople && auditPreviewIssue.itemIds && auditPreviewIssue.itemIds[idx]}
-                                        <button type="button" class="b3-button b3-button--small b3-button--outline" onclick={() => onOpenPeople?.({ itemIds: [auditPreviewIssue!.itemIds[idx]], label: `修补 · ${target}` })}>直达修补</button>
-                                    {/if}
-                                    {#if onOpenDoc && auditPreviewIssue.repair.targetDocIds && auditPreviewIssue.repair.targetDocIds[idx]}
-                                        <button type="button" class="b3-button b3-button--small b3-button--text" onclick={() => onOpenDoc?.(auditPreviewIssue!.repair.targetDocIds![idx])}>打开原文档</button>
-                                    {/if}
-                                </div>
-                            </li>
-                        {/each}
-                    </ul>
+                    <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewSummary", "共涉及 {count} 项；{impact} 确认前不会写入任何数据。", { count: previewTotal, impact: auditPreviewIssue.repair.impact })}</p>
+                    {#if previewLabels.length > 0}
+                        <ul class="lvct-audit-preview-targets">
+                            {#each previewLabels as label, idx}
+                                <li>
+                                    <span>{label}</span>
+                                    <div style="display: flex; gap: 4px;">
+                                        {#if onOpenPeople && auditPreviewIssue.itemIds && auditPreviewIssue.itemIds[idx]}
+                                            <button type="button" class="b3-button b3-button--small b3-button--outline" onclick={() => onOpenPeople?.({ itemIds: [auditPreviewIssue!.itemIds[idx]], label: text("wb2_reviewPatchLabel", "修补 · {label}", { label }) })}>{text("wb2_reviewJumpFix", "直达修补")}</button>
+                                        {/if}
+                                        {#if onOpenDoc && auditPreviewIssue.repair.targetDocIds && auditPreviewIssue.repair.targetDocIds[idx]}
+                                            <button type="button" class="b3-button b3-button--small b3-button--text" onclick={() => onOpenDoc?.(auditPreviewIssue!.repair.targetDocIds![idx])}>{text("wb2_reviewOpenDoc", "打开原文")}</button>
+                                        {/if}
+                                    </div>
+                                </li>
+                            {/each}
+                        </ul>
+                        {#if previewTotal > previewLabels.length}
+                            <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewRest", "其余 {count} 项可在下方一键直达全部待修补联系人。", { count: previewTotal - previewLabels.length })}</p>
+                        {/if}
+                    {:else}
+                        <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewEmpty", "涉及 {count} 项，可通过下方按钮直达处理。", { count: previewTotal })}</p>
+                    {/if}
                     {#if auditPreviewIssue.repair.targetDocIds?.length}
-                        <p class="ft__smaller ft__on-surface">涉及文档：{auditPreviewIssue.repair.targetDocIds.join("、")}</p>
+                        <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewDocs", "涉及 {count} 份原文档，可在下方逐项打开。", { count: auditPreviewIssue.repair.targetDocIds.length })}</p>
                     {/if}
                     <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
                         {#if onOpenPeople && auditPreviewIssue.itemIds && auditPreviewIssue.itemIds.length > 0}

@@ -118,7 +118,7 @@ import type { SnoozeOption } from "../domain/followups";
 import { loadFollowUpStoreStrict } from "../data/followups";
 import { savePersonCadence, loadCadenceMapStrict } from "../data/cadences";
 import { dismissReminder, resumeReminder, loadReminderDismissalsStrict } from "../data/reminder-dismissals";
-import type { ReminderKind } from "../data/reminder-dismissals";
+import type { ReminderDismissalKind } from "../data/reminder-dismissals";
 import type { PersonCadence } from "../domain/cadence";
 import { listTemplates, saveTemplates } from "./templates";
 import type { NoteTemplate } from "../domain/interaction-templates";
@@ -1308,21 +1308,42 @@ export const contactFacadeMethods = {
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
-    async dismissReminder(this: any, personDocId: string, kind: ReminderKind, until: string) {
+    async dismissReminder(this: any, personDocId: string, kind: ReminderDismissalKind, until: string, anniversaryId?: string, anniversaryTitle?: string, anniversaryDate?: string) {
         const token = this.lifecycleToken;
-        await dismissReminder(this, personDocId, kind, until);
+        await dismissReminder(this, personDocId, kind, until, anniversaryId, anniversaryTitle, anniversaryDate);
         void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
-    async resumeReminder(this: any, personDocId: string, kind: ReminderKind) {
+    async resumeReminder(this: any, personDocId: string, kind: ReminderDismissalKind, anniversaryId?: string) {
         const token = this.lifecycleToken;
-        await resumeReminder(this, personDocId, kind);
+        await resumeReminder(this, personDocId, kind, anniversaryId);
+        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+    },
+
+    /** 独立纪念日提醒：仅按纪念日 id 暂缓/恢复，绝不触碰 birthday 提醒 */
+    async dismissAnniversaryReminder(this: any, personDocId: string, anniversaryId: string, until: string, anniversaryTitle?: string, anniversaryDate?: string) {
+        const token = this.lifecycleToken;
+        await dismissReminder(this, personDocId, "anniversary", until, anniversaryId, anniversaryTitle, anniversaryDate);
+        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
+    },
+
+    async resumeAnniversaryReminder(this: any, personDocId: string, anniversaryId: string) {
+        const token = this.lifecycleToken;
+        await resumeReminder(this, personDocId, "anniversary", anniversaryId);
         void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async loadReminderDismissals(this: any) {
+        /* 兼容既有设置页类型：仅返回生日/久未联系条目；纪念日独立提醒走 loadAllReminderDismissals */
+        const all = await loadReminderDismissalsStrict(this);
+        return all.filter((entry) => entry.kind !== "anniversary");
+    },
+
+    async loadAllReminderDismissals(this: any) {
         return loadReminderDismissalsStrict(this);
     },
 
