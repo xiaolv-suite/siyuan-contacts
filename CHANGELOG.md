@@ -13,7 +13,8 @@
 - **390px 组织成员操作行横向溢出**：`src/index.scss:9688` 组织成员卡片操作行被 `flex-wrap: nowrap` 强制不换行、按钮可收缩，新增「晋升/调岗」后文字溢出；改为可换行、`max-width:100%; min-width:0` 且按钮 `flex-shrink:0`。
 - **关闭守卫层级注释收口**：`src/components/close-guard.ts:354`（`z-index:1361`）与 `src/index.scss:6490`（`--lvct-z-guard:1360`）补规范行内 `layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死` 注释，不降层级；根仓 `check-layers` 无需豁免即可通过。
 - **回归测试**：隔离 UI 回归桌面 `test:ui` 531/531、移动 `test:ui:mobile` 531/531 全绿（含旧断言/夹具漂移同步，不弱化断言）；`pnpm check` 0 errors / 0 warnings、`pnpm build`、`pnpm run check:bundle`、`node scripts/check-release.mjs`、`pnpm test`（单测 1928/1928 + 生态可靠性 81/81）、`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`、`release.py bazaar-check` `BAZAAR_GATE_OK` 均通过。
-- **本地构建（2026-12-25）**：`package.zip` 2723522 B / SHA-256 `d43568ee0e8b889780fbd1398eb110214e7c19c830430ae59cbeb6ae141aa88a`（本地快照留档；`package.zip.sha256` 已回填本地真值，Release 实际资产以 tag CI 为准并另行回写）；`dist/index.js` 2085950 B（gzip 635540 B）、`dist/index.css` 688070 B、`dist/plugin.json` 2211 B；`check:bundle` PASS（635540 ≤ 721162，ratchet 707022 +2% 余 85622 B；700000 warn 线仅告警）。
+- **本地构建（2026-12-25）**：`package.zip` 2723522 B / SHA-256 `d43568ee0e8b889780fbd1398eb110214e7c19c830430ae59cbeb6ae141aa88a`（本地快照留档）；`dist/index.js` 2085950 B（gzip 635540 B）、`dist/index.css` 688070 B、`dist/plugin.json` 2211 B；`check:bundle` PASS（635540 ≤ 721162，ratchet 707022 +2% 余 85622 B；700000 warn 线仅告警）。
+- **发布资产**：v2026.12.45 Release（2026-12-25，release id 497428649，published 2026-12-25T14:58:42Z）：`package.zip` 2723523 B / SHA-256 `3b8efc3700e507085a593ad08ce7a07209321228915a79a59cadcd4a316c7097`（`package.zip.sha256` 已按 Release 实际资产回写）；本地 Windows 快照 2723522 B / SHA-256 `d43568ee0e8b889780fbd1398eb110214e7c19c830430ae59cbeb6ae141aa88a`（差 1 B、哈希不同，以 Release 为准）。
 
 ## v2026.12.44 - 2026-12-25
 
