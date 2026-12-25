@@ -116,7 +116,7 @@
         {#if actionError}
             <div class="lvct-form__error" role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <span>{actionError}</span>
-                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (actionError = "")}>关闭</button>
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (actionError = "")}>{text("close", "关闭")}</button>
             </div>
         {/if}
         <!-- 顶部指标大盘 -->
