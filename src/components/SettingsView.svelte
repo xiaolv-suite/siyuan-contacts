@@ -19,10 +19,13 @@ import type { ViewPreferences } from "../domain/preferences";
     import type { ExportSummary } from "../services/export-center";
     import type { InteractionImportDiff } from "../domain/interaction-backup";
     import type { HealthAuditReport } from "../domain/health-audit";
+    import type { HealthAuditReportWithCoverage, StorageAuditCheck, SystemAuditCheck } from "../services/health-audit";
     import ReviewReportDialog from "./dashboard/ReviewReportDialog.svelte";
-    import type { ReminderDismissal } from "../domain/reminder-dismissals";
+    import type { AnyReminderDismissal } from "../domain/reminder-dismissals";
     import type { TrashContactEntry } from "../domain/trash";
     import { daysUntilTrashExpiration } from "../domain/trash";
+    import { isUnorganizedPerson } from "../domain/unorganized-tidy";
+    import { findDuplicatePairs } from "../domain/duplicate-check";
     import { confirmDialog } from "../libs/confirm-dialog";
     import { emitDataChanged, subscribeDataChanged } from "../libs/data-events";
     import type { SelfIdentityChangePreview } from "../domain/self-identity";
@@ -363,20 +366,29 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     let cityRepairBusy = $state(false);
     let auditAlive = true;
     onDestroy(() => { auditAlive = false; });
-    // B08：已暂缓提醒（reminder-dismissals）恢复入口
-    let dismissedReminders: ReminderDismissal[] | null = $state(null);
+    // B08 / B2：已暂缓提醒（含独立纪念日提醒）查看与恢复入口
+    let dismissedReminders: AnyReminderDismissal[] | null = $state(null);
     let dismissalsLoading = $state(false);
     let dismissalsBusy = $state(false);
     let dismissalsError = $state("");
     let dismissalsRequest = 0;
     onDestroy(() => { dismissalsRequest += 1; });
+    type ReminderFacadeApi = ContactsPluginFacade & {
+        loadAllReminderDismissals?: () => Promise<AnyReminderDismissal[]>;
+        resumeAnniversaryReminder?: (personDocId: string, anniversaryId: string) => Promise<void>;
+    };
+    async function fetchAllDismissedReminders(): Promise<AnyReminderDismissal[]> {
+        const api = facade as ReminderFacadeApi;
+        if (typeof api.loadAllReminderDismissals === "function") return api.loadAllReminderDismissals();
+        return facade.loadReminderDismissals();
+    }
     async function loadDismissedReminders(): Promise<void> {
         if (dismissalsLoading || dismissalsBusy) return;
         const request = ++dismissalsRequest;
         dismissalsLoading = true;
         dismissalsError = "";
         try {
-            const result = await facade.loadReminderDismissals();
+            const result = await fetchAllDismissedReminders();
             if (!selfAlive || request !== dismissalsRequest) return;
             dismissedReminders = result;
         } catch (error) {
@@ -387,14 +399,27 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
             if (selfAlive) dismissalsLoading = false;
         }
     }
-    async function resumeOne(personDocId: string, kind: "birthday" | "stale"): Promise<void> {
+    async function resumeOne(entry: AnyReminderDismissal): Promise<void> {
         if (dismissalsBusy || dismissalsLoading) return;
         const request = ++dismissalsRequest;
         dismissalsBusy = true;
         dismissalsError = "";
         try {
-            await facade.resumeReminder(personDocId, kind);
-            const result = await facade.loadReminderDismissals();
+            const api = facade as ReminderFacadeApi;
+            if (entry.kind === "anniversary") {
+                if (typeof api.resumeAnniversaryReminder === "function") {
+                    await api.resumeAnniversaryReminder(entry.personDocId, entry.anniversaryId);
+                } else {
+                    await (facade.resumeReminder as unknown as (personDocId: string, kind: string, anniversaryId?: string) => Promise<void>)(
+                        entry.personDocId,
+                        "anniversary",
+                        entry.anniversaryId,
+                    );
+                }
+            } else {
+                await facade.resumeReminder(entry.personDocId, entry.kind);
+            }
+            const result = await fetchAllDismissedReminders();
             if (!selfAlive || request !== dismissalsRequest) return;
             dismissedReminders = result;
         } catch (error) {
@@ -760,10 +785,24 @@ const interactionWriteOptions = [
         }
     }
 
+    let auditCoverage = $state<{ storageChecks: StorageAuditCheck[]; systemChecks: SystemAuditCheck[] } | null>(null);
+    let cleanupBusy = $state<"" | "tidy" | "duplicates">("");
+    let cleanupMessage = $state("");
+    function captureAuditCoverage(report: HealthAuditReport): void {
+        const candidate = report as Partial<HealthAuditReportWithCoverage>;
+        if (Array.isArray(candidate.storageChecks) && Array.isArray(candidate.systemChecks)) {
+            auditCoverage = {
+                storageChecks: candidate.storageChecks,
+                systemChecks: candidate.systemChecks,
+            };
+        }
+    }
     async function runDataAudit(previous?: HealthAuditReport): Promise<HealthAuditReport> {
         auditBusy = true;
         try {
-            return await facade.runHealthAuditReport(previous);
+            const report = await facade.runHealthAuditReport(previous);
+            if (auditAlive) captureAuditCoverage(report);
+            return report;
         } finally {
             if (auditAlive) auditBusy = false;
         }
@@ -772,10 +811,55 @@ const interactionWriteOptions = [
     async function retryDataAudit(previous: HealthAuditReport): Promise<HealthAuditReport> {
         auditBusy = true;
         try {
-            return await facade.retryFailedHealthAuditModules(previous);
+            const report = await facade.retryFailedHealthAuditModules(previous);
+            if (auditAlive) captureAuditCoverage(report);
+            return report;
         } finally {
             if (auditAlive) auditBusy = false;
         }
+    }
+
+    async function openPeopleCleanup(kind: "tidy" | "duplicates"): Promise<void> {
+        if (cleanupBusy) return;
+        cleanupBusy = kind;
+        cleanupMessage = "";
+        try {
+            const people = typeof facade.listContacts === "function" ? await facade.listContacts() : [];
+            let ids: string[] = [];
+            if (kind === "tidy") {
+                ids = people.filter((person) => isUnorganizedPerson(person)).map((person) => person.itemId);
+                if (ids.length === 0) {
+                    cleanupMessage = text("wc1_cleanupEmptyTidy", "当前没有待安顿联系人。");
+                    return;
+                }
+            } else {
+                const pairs = findDuplicatePairs(people);
+                ids = [...new Set(pairs.flatMap((pair) => [pair.a.itemId, pair.b.itemId]))];
+                if (ids.length === 0) {
+                    cleanupMessage = text("wc1_cleanupEmptyDuplicates", "当前没有疑似重复联系人。");
+                    return;
+                }
+            }
+            const label = kind === "tidy"
+                ? text("wc1_cleanupTidyFocus", "待安顿整理")
+                : text("wc1_cleanupDuplicateFocus", "重复合并候选");
+            const focus = { itemIds: ids, label };
+            if (onOpenPeople) onOpenPeople(focus);
+            else window.dispatchEvent(new CustomEvent("lvct-workbench-view", { detail: { view: "people", focus } }));
+        } catch (error) {
+            cleanupMessage = requestErrorMessage(error);
+        } finally {
+            cleanupBusy = "";
+        }
+    }
+
+    function jumpToTrash(): void {
+        void loadTrash();
+        void tick().then(() => {
+            if (typeof document !== "undefined") {
+                document.querySelector('[data-testid="data-trash-section"]')?.scrollIntoView({ block: "start" });
+            }
+        });
     }
 
     async function runRebuild() {
@@ -2003,7 +2087,130 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-data" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-data" tabindex="0">
                     <h2 tabindex="-1">{text("settingsData", "数据与字段")}</h2>
-                    <p class="lvct-settings__desc">字段 ID 固化在设置中，列名可在思源里自由修改；若列被删除可在此恢复或补建。</p>
+
+                    <p class="lvct-settings__desc">{text("wc1_dataHubDesc", "数据健康与维护中心：先体检、再预览修复；备份恢复与整理去重集中为三张卡片。")}</p>
+
+                    <!-- ① 一键体检与安全自愈 -->
+                    <section class="lvct-settings__rebind lvct-settings__card" data-testid="data-health-card" style="margin-top: 12px;" aria-label={text("wc1_healthCardTitle", "一键体检与安全自愈")}>
+                        <div class="lvct-settings__row" style="border-top: 0; padding-top: 0;">
+                            <div>
+                                <b>{text("wc1_healthCardTitle", "一键体检与安全自愈")}</b>
+                                <small>{text("wc1_healthCardDesc", "先只读体检全部数据、字段与投影；发现异常只给出预览与修复入口，确认前不写入。")}</small>
+                            </div>
+                            <span class="lvct-settings__status">{text("wc1_healthCardBadge", "26 项存储全覆盖")}</span>
+                        </div>
+                        {#if auditCoverage}
+                            <div class="lvct-settings__rebind" data-testid="health-audit-coverage" style="margin-top: 8px;">
+                                <div class="lvct-settings__row" style="border-top: 0;">
+                                    <div>
+                                        <b>{text("wc1_coverageTitle", "体检覆盖摘要")}</b>
+                                        <small>{text("wc1_coverageStorageSummary", "已核实 {ok}/{total} 项数据文件，异常 {bad} 项。", { ok: auditCoverage.storageChecks.filter((item) => item.state === "success").length, total: auditCoverage.storageChecks.length, bad: auditCoverage.storageChecks.filter((item) => item.state !== "success").length })}</small>
+                                    </div>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (auditCoverage = null)}>{text("wc1_coverageHide", "收起摘要")}</button>
+                                </div>
+                                <ul class="lvct-settings__missing" style="margin-top: 4px;">
+                                    {#each auditCoverage.systemChecks as check (check.key)}
+                                        <li>{check.label}：{check.state === "success" ? (check.issueCount > 0 ? text("wc1_systemIssueCount", "发现 {count} 项待核对", { count: check.issueCount }) : text("wc1_systemOk", "正常")) : text("wc1_systemUnknown", "未核实/读取异常")}{check.message ? ` · ${check.message}` : ""}</li>
+                                    {/each}
+                                </ul>
+                                <details style="margin-top: 4px;">
+                                    <summary>{text("wc1_coverageStorageDetails", "查看 26 项数据检查明细")}</summary>
+                                    <ul class="lvct-settings__missing" style="margin-top: 4px;">
+                                        {#each auditCoverage.storageChecks as check (check.key)}
+                                            <li>{check.label}：{check.state === "success" ? (check.readStatus === "not_found" ? text("wc1_storageEmpty", "未建立或为空") : text("wc1_storageCount", "已核实 {count} 条", { count: check.count ?? 0 })) : (check.message ?? text("wc1_storageIssue", "读取异常"))}</li>
+                                        {/each}
+                                    </ul>
+                                </details>
+                            </div>
+                        {/if}
+                    <div class="lvct-settings__sub-heading">
+                        <b>字段健康检查</b>
+                        <button class="b3-button b3-button--outline" onclick={runHealthCheck} disabled={checking}>{checking ? "检查中…" : "检查字段健康"}</button>
+                    </div>
+
+                    {#if health}
+                        <div class:lvct-settings__health--ok={health.ok} class="lvct-settings__health">
+                            <b>{health.ok ? "字段完整" : `发现字段问题：缺失 ${health.missing.length} 项、结构异常 ${health.problems.length} 项`}</b>
+                            <span>当前数据库列：{health.columns}</span>
+                        </div>
+                        {#if health.problems.length > 0}
+                            <!-- CODE-02.4：结构问题（重复映射/列不存在/类型不一致）以修复态呈现，不静默自愈 -->
+                            <ul class="lvct-settings__missing">
+                                {#each health.problems as item (item.key + item.message)}<li>{item.message}</li>{/each}
+                            </ul>
+                        {/if}
+                        {#if health.missing.length > 0}
+                            <ul class="lvct-settings__missing">
+                                {#each health.missing as item (item.key)}<li>{item.expectedName} · {item.keyId} · {item.type}</li>{/each}
+                            </ul>
+                            <div class="lvct-settings__mapping">
+                                <div class="lvct-between" style="margin-bottom: 8px;">
+                                    <b>从现有列恢复映射</b>
+                                    <div style="display: flex; gap: 8px; align-items: center;">
+                                        {#if mappingFeedback}
+                                            <span class="ft__smaller" style="color: var(--lvct-success, #16a34a);">{mappingFeedback}</span>
+                                        {/if}
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--text b3-button--small"
+                                            onclick={autoMatchColumns}
+                                            title="根据字段中文、拼音或英文语义自动匹配并填入建议列"
+                                        ><Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 智能匹配列</button>
+                                    </div>
+                                </div>
+                                {#each health.missing as item (item.key)}
+                                    <label class="lvct-form__item">
+                                        <span>{item.expectedName}（{item.type}）</span>
+                                        <select class="b3-select fn__block" bind:value={mappingDraft[item.key]}>
+                                            <option value="">不映射</option>
+                                            {#each health.availableColumns.filter((column) => column.type === item.type) as column (column.id)}
+                                                <option value={column.id}>{column.name || column.id}</option>
+                                            {/each}
+                                        </select>
+                                    </label>
+                                {/each}
+                                <div class="lvct-settings__actions">
+                                    <button class="b3-button b3-button--outline" onclick={runFieldMapRepair} disabled={mappingBusy}>{mappingBusy ? "保存映射中…" : "保存字段映射"}</button>
+                                </div>
+                            </div>
+                            <div class="lvct-settings__actions">
+                                <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>{rebuilding ? "重建中…" : "补建缺失字段"}</button>
+                                <span class="ft__smaller ft__on-surface">只补建缺失列，不修改已有字段或联系人数据。</span>
+                            </div>
+                        {/if}
+                        {#if rebuildPreview}
+                            <section class="lvct-settings__rebind" tabindex="-1" bind:this={rebuildPreviewElement} aria-label="补列影响预览">
+                                <b>补列影响预览（只读）</b>
+                                <p>数据库：{rebuildPreview.anchors.avId} · 本次核实 {rebuildPreview.missing.length} 项缺失映射。</p>
+                                <ul class="lvct-settings__missing">{#each rebuildPreview.missing as field (field.key)}<li>{field.expectedName} · {field.type} · 原映射 {field.keyId}</li>{/each}</ul>
+                                {#if rebuildPreview.requestId}<p>原请求：{rebuildPreview.requestId}。先核实原列；结果未知时保留断点，不重复建列。</p>{/if}
+                                <p>确认后逐列补建并回读核实，相关人同时核实双向回链。已完成的列保留，失败后重新核实预览再继续。</p>
+                                <div class="lvct-settings__actions">
+                                    <button class="b3-button" onclick={confirmRebuild} disabled={rebuilding}>确认补建并核实</button>
+                                    <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>重新核实补列预览</button>
+                                    <button class="b3-button b3-button--cancel" onclick={() => (rebuildPreview = null)} disabled={rebuilding}>取消补列预览</button>
+                                </div>
+                            </section>
+                        {/if}
+                    {:else}
+                        <p class="lvct-settings__inline-hint">建议运行一次检查，确认数据库列没有被删除。</p>
+                    {/if}
+
+
+                    <div class="lvct-settings__sub-heading">
+                        <b>资料体检（只读巡检）</b>
+                        {#if !auditOpen}<button class="b3-button b3-button--outline" onclick={() => (auditOpen = true)}>运行资料体检</button>{/if}
+                    </div>
+                    {#if auditOpen}
+                        <ReviewReportDialog {i18n} buildAuditReport={runDataAudit} retryFailedAuditModules={retryDataAudit} {onOpenPeople} {onOpenDoc} />
+                    {:else}
+                        <p class="lvct-settings__inline-hint">检查数据内容质量：缺关键字段、悬空关系、跟进/互动指向不存在的人物等。</p>
+                    {/if}
+
+                    {#if facade.previewOrganizationProjections && facade.repairOrganizationProjection}
+                        <OrgProjectionRepair {facade} {i18n} onBusyChange={(busy) => (orgProjectionBusy = busy)} />
+                    {/if}
+                    <CityRepairPanel {facade} {settings} {i18n} onBusyChange={(busy) => (cityRepairBusy = busy)} />
 
                     <!-- P-01 受控区块批量复核：对照原文与最新模板，逐条/批量保留原文或采用模板，并保留逐项反馈 -->
                     <div class="lvct-settings__row">
@@ -2075,6 +2282,7 @@ const interactionWriteOptions = [
                             {/each}
                         </div>
                     {/if}
+
 
                     <div class="lvct-settings__row">
                         <div><b>数据锚点</b><small>文档、数据库块和属性视图 ID</small></div>
@@ -2172,90 +2380,6 @@ const interactionWriteOptions = [
                         </div>
                     {/if}
 
-                    <div class="lvct-settings__sub-heading">
-                        <b>联系人回收站</b>
-                        <button class="b3-button b3-button--outline" onclick={loadTrash} disabled={!facade.listTrash || trashLoading || trashBusy}>
-                            {trashLoading ? "读取中…" : "刷新列表"}
-                        </button>
-                    </div>
-                    <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。</p>
-                    {#if trashError}<div class="lvct-form__error" role="alert">{trashError}</div>{/if}
-                    {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} {i18n} />{/if}
-                    {#if !facade.listTrash}
-                        <p class="lvct-settings__inline-hint">当前版本未提供回收站能力。</p>
-                    {:else if trashEntries === null}
-                        <p class="lvct-settings__inline-hint">点击「刷新列表」查看缓冲中的联系人；移除后 30 天内可在此恢复。</p>
-                    {:else if trashEntries.length === 0}
-                        <p class="lvct-settings__inline-hint" role="status">回收站是空的。移除联系人后会在这里出现，30 天后自动清理；人物文档默认留在原位置，只有明确选择归档时才会移动到「已删除人脉」。</p>
-                    {:else}
-                        <ul class="lvct-settings__missing">
-                            {#each trashEntries as entry (entry.id)}
-                                <li>
-                                    <div>
-                                        <b>{entry.name}</b>
-                                        {#if entry.snapshot.group} · {entry.snapshot.group}{/if}
-                                        <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text);">{text("trashDaysRemaining", "剩余 {n} 天", { n: daysUntilTrashExpiration(entry) })}</span>
-                                    </div>
-                                    <div class="ft__smaller ft__on-surface">
-                                        {#if entry.snapshot.phone}电话 {entry.snapshot.phone}{/if}
-                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} · 标签 {entry.snapshot.tags.join("、")}{/if}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        class="b3-button b3-button--outline"
-                                        disabled={trashBusy || trashLoading || !facade.restoreContactFromTrash}
-                                        onclick={() => void restoreTrashEntry(entry.id)}
-                                    ><RotateCcw size={12} strokeWidth={1.6} class="lvct-icon-inline" style="margin-right: 4px;" />{text("restoreContactBtn", "恢复联系人")}</button>
-                                </li>
-                            {/each}
-                        </ul>
-                        <div class="lvct-settings__actions">
-                            <button class="b3-button b3-button--cancel" onclick={() => void emptyTrashBin()} disabled={trashBusy || trashLoading || !facade.emptyTrash}>
-                                {trashBusy ? text("emptyingTrash", "处理中…") : text("emptyTrashBtn", "清空回收站")}
-                            </button>
-                        </div>
-                    {/if}
-
-                    <div class="lvct-settings__sub-heading">
-                        <b>跨机容灾保护与文档兜底恢复</b>
-                        {#if vaultLoading}<span class="ft__smaller ft__on-surface">读取状态中…</span>{/if}
-                    </div>
-                    <div class="lvct-vault-card" role="region" aria-label="跨机容灾保护">
-                        <div class="lvct-vault-card__header">
-                            <span class="lvct-vault-card__badge" class:is-active={vaultStatus?.enabled !== false}>
-                                <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
-                                <span>{vaultStatus?.enabled === false ? "自动快照已暂停（可在小驴罗盘开启）" : "跨机自动容灾保护已开启"}</span>
-                            </span>
-                            <span class="ft__smaller ft__on-surface">
-                                {#if vaultStatus?.lastUpdatedAt}
-                                    上次快照：{new Date(vaultStatus.lastUpdatedAt).toLocaleString("zh-CN")} · 第 {vaultStatus.localRevision || vaultStatus.remoteRevision || 1} 版
-                                {:else if vaultStatus?.remoteAvailable}
-                                    云端已有快照：第 {vaultStatus.remoteRevision} 版（{vaultStatus.remoteRecordCount} 条）
-                                {:else}
-                                    尚未生成快照（保存重要资料后 60 秒自动生成）
-                                {/if}
-                            </span>
-                        </div>
-                        <p class="lvct-settings__fine-print" style="margin: 6px 0 8px;">
-                            <b>备份保护说明：</b>联系人笔记与数据库保存在思源笔记本内；互动、跟进、关系称谓、人情账本等 24 类扩展记录会自动压缩成轻量容灾包，并由共享索引文档（<b>{vaultStatus?.pointerDocHint ?? "/🐴 小驴生态/跨机容灾快照中心"}</b>）引用保护，防止“清理未引用资源”误删。随思源同步自动带到新设备，绝不包含任何私密密钥或密码；空库绝不会覆盖已有备份。
-                        </p>
-                        {#if vaultStatus}
-                            <p class="ft__smaller ft__on-surface" style="margin: 0 0 10px;">
-                                当前状态：{vaultStatus.summary || `本机 ${vaultStatus.localRecordCount} 条记录`}
-                            </p>
-                        {/if}
-                        <div class="lvct-settings__actions" style="flex-wrap: wrap;">
-                            <button type="button" class="b3-button b3-button--primary" onclick={() => void runVaultSyncNow()} disabled={vaultSyncing}>
-                                <RefreshCw size={13} strokeWidth={1.6} class="lvct-icon-inline" />
-                                {vaultSyncing ? "正在同步快照…" : "立即同步跨机快照"}
-                            </button>
-                            <button type="button" class="b3-button b3-button--outline" onclick={() => void openEcosystemRestoreWizard()} disabled={vaultSyncing}>
-                                打开全生态跨机恢复向导
-                            </button>
-                        </div>
-                        <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} {i18n} />
-                        <StatusNotice message={vaultMessage} onDismiss={() => (vaultMessage = "")} {i18n} />
-                    </div>
 
                     <div class="lvct-settings__row" style="margin-top: 10px;">
                         <div>
@@ -2289,70 +2413,10 @@ const interactionWriteOptions = [
                         </details>
                     {/if}
 
-                    <div class="lvct-settings__sub-heading">
-                        <b>导出中心</b>
-                        {#if loadingSummary}<span class="ft__smaller ft__on-surface">统计中…</span>{/if}
-                    </div>
-                    <p class="lvct-settings__fine-print">人物文档与联系人数据库是思源原生数据，随工作区保留；以下导出文件都不是完整备份。</p>
-                    {#if summaryError}
-                        <div class="lvct-settings__notice lvct-settings__notice--error" role="alert">
-                            <p>{summaryError}</p>
-                            <button class="b3-button b3-button--outline" disabled={loadingSummary} onclick={() => void refreshExportSummary()}>
-                                {loadingSummary ? "正在重新读取…" : "重新读取导出数量"}
-                            </button>
-                        </div>
-                    {/if}
-                    <div class="lvct-settings__row">
-                        <div>
-                            <b>全量名册 vCard</b>
-                            <small>{#if exportSummary}{exportSummary.peopleCount} 位联系人 · {/if}标准 vCard 3.0，通讯录可导入；不含互动与关系，微信号不导出</small>
-                        </div>
-                        <button class="b3-button b3-button--outline" onclick={runExportRoster} title={exportSummary?.peopleCount === 0 ? "名册为空，请先在联系人页新建或收编联系人" : undefined} disabled={exportingRoster || (exportSummary !== null && exportSummary.peopleCount === 0)}>
-                            {exportingRoster ? "导出中…" : "导出 .vcf"}
-                        </button>
-                    </div>
-                    <div class="lvct-settings__row lvct-settings__row--status" role="status" aria-label="在线通讯录同步状态">
-                        <div>
-                            <b>在线通讯录同步</b>
-                            <small>CardDAV 尚未接入；当前通过 .vcf 文件交换。后续同步会单独选择地址簿、方向、字段和冲突策略。</small>
-                        </div>
-                        <span class="ft__smaller ft__on-surface">未接入</span>
-                    </div>
-                    {#if exportSummary && exportSummary.peopleCount === 0}
-                        <p class="lvct-settings__inline-hint">名册为空：先在联系人页新建或收编联系人，再来导出。</p>
-                    {/if}
-                    <StatusNotice message={rosterExportMessage} onDismiss={() => (rosterExportMessage = "")} actionLabel="再次导出" onAction={runExportRoster} {i18n} />
-                    <div class="lvct-settings__row">
-                        <div>
-                            <b>全量纪念日与日历 iCal</b>
-                            <small>标准 RFC 5545 iCalendar (.ics)，全量联系人生日与纪念日（公历/农历双轨），可导入 Apple Calendar、Google、Outlook</small>
-                        </div>
-                        <button class="b3-button b3-button--outline" onclick={runExportIcs} disabled={exportingIcs || !facade.exportAllAnniversariesIcs}>
-                            {exportingIcs ? "导出中…" : "导出 .ics"}
-                        </button>
-                    </div>
-                    <StatusNotice message={icsExportMessage} onDismiss={() => (icsExportMessage = "")} actionLabel="再次导出" onAction={runExportIcs} {i18n} />
-                    <div class="lvct-settings__row">
-                        <div>
-                            <b>互动事件 JSON</b>
-                            <small>{#if exportSummary}{exportSummary.interactionCount} 条事件 · {/if}原始数据快照、事件与墓碑；不含人物文档与数据库</small>
-                        </div>
-                        <button class="b3-button b3-button--outline" onclick={runExportInteractions} disabled={exportingInteractions}>
-                            {exportingInteractions ? "导出中…" : "导出 JSON"}
-                        </button>
-                    </div>
-                    <StatusNotice message={exportMessage} onDismiss={() => (exportMessage = "")} actionLabel="再次导出" onAction={runExportInteractions} {i18n} />
-                    <div class="lvct-settings__row">
-                        <div>
-                            <b>跟进事项 JSON</b>
-                            <small>日期型联系计划（含原始快照）；不含人物文档与互动记录</small>
-                        </div>
-                        <button class="b3-button b3-button--outline" onclick={runExportFollowUps} disabled={exportingFollowUps}>
-                            {exportingFollowUps ? "导出中…" : "导出 JSON"}
-                        </button>
-                    </div>
-                    <StatusNotice message={followUpsExportMessage} onDismiss={() => (followUpsExportMessage = "")} actionLabel="再次导出" onAction={runExportFollowUps} {i18n} />
 
+                        <details class="lvct-settings__rebind" data-testid="history-upgrade-tools" style="margin-top: 10px;">
+                            <summary><b>{text("wc1_historyToolsTitle", "历史升级工具")}</b></summary>
+                            <p class="lvct-settings__fine-print">{text("wc1_historyToolsDesc", "仅老版本升级时使用：把旧版散落数据迁入一人一档，或回滚 30 天内迁移；日常维护无需打开。")}</p>
                     {#if migrationHost}
                     <div class="lvct-settings__row" data-testid="one-doc-migration-panel">
                         <div>
@@ -2450,6 +2514,60 @@ const interactionWriteOptions = [
                     {/if}
                     {/if}
 
+
+                        </details>
+                    </section>
+
+                    <!-- ② 备份、恢复与导出 -->
+                    <section class="lvct-settings__rebind lvct-settings__card" data-testid="data-backup-card" style="margin-top: 12px;" aria-label={text("wc1_backupCardTitle", "备份、恢复与导出")}>
+                        <div class="lvct-settings__row" style="border-top: 0; padding-top: 0;">
+                            <div>
+                                <b>{text("wc1_backupCardTitle", "备份、恢复与导出")}</b>
+                                <small>{text("wc1_backupCardDesc", "跨机容灾快照覆盖全部 26 个扩展数据模块；vCard/iCal 用于通讯录与日历交换，互动/跟进 JSON 是局部快照，完整恢复插件扩展数据请用「插件数据迁移包」。")}</small>
+                            </div>
+                        </div>
+                    <div class="lvct-settings__sub-heading">
+                        <b>跨机容灾保护与文档兜底恢复</b>
+                        {#if vaultLoading}<span class="ft__smaller ft__on-surface">读取状态中…</span>{/if}
+                    </div>
+                    <div class="lvct-vault-card" role="region" aria-label="跨机容灾保护">
+                        <div class="lvct-vault-card__header">
+                            <span class="lvct-vault-card__badge" class:is-active={vaultStatus?.enabled !== false}>
+                                <ShieldCheck size={14} strokeWidth={1.6} aria-hidden="true" />
+                                <span>{vaultStatus?.enabled === false ? "自动快照已暂停（可在小驴罗盘开启）" : "跨机自动容灾保护已开启"}</span>
+                            </span>
+                            <span class="ft__smaller ft__on-surface">
+                                {#if vaultStatus?.lastUpdatedAt}
+                                    上次快照：{new Date(vaultStatus.lastUpdatedAt).toLocaleString("zh-CN")} · 第 {vaultStatus.localRevision || vaultStatus.remoteRevision || 1} 版
+                                {:else if vaultStatus?.remoteAvailable}
+                                    云端已有快照：第 {vaultStatus.remoteRevision} 版（{vaultStatus.remoteRecordCount} 条）
+                                {:else}
+                                    尚未生成快照（保存重要资料后 60 秒自动生成）
+                                {/if}
+                            </span>
+                        </div>
+                        <p class="lvct-settings__fine-print" style="margin: 6px 0 8px;">
+                            <b>备份保护说明：</b>联系人笔记与数据库保存在思源笔记本内；互动、跟进、关系称谓、人情账本等 26 个扩展数据模块会自动压缩成轻量容灾包，并由共享索引文档（<b>{vaultStatus?.pointerDocHint ?? "/🐴 小驴生态/跨机容灾快照中心"}</b>）引用保护，防止“清理未引用资源”误删。随思源同步自动带到新设备，绝不包含任何私密密钥或密码；空库绝不会覆盖已有备份。
+                        </p>
+                        {#if vaultStatus}
+                            <p class="ft__smaller ft__on-surface" style="margin: 0 0 10px;">
+                                当前状态：{vaultStatus.summary || `本机 ${vaultStatus.localRecordCount} 条记录`}
+                            </p>
+                        {/if}
+                        <div class="lvct-settings__actions" style="flex-wrap: wrap;">
+                            <button type="button" class="b3-button b3-button--primary" onclick={() => void runVaultSyncNow()} disabled={vaultSyncing}>
+                                <RefreshCw size={13} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {vaultSyncing ? "正在同步快照…" : "立即同步跨机快照"}
+                            </button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={() => void openEcosystemRestoreWizard()} disabled={vaultSyncing}>
+                                打开全生态跨机恢复向导
+                            </button>
+                        </div>
+                        <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} {i18n} />
+                        <StatusNotice message={vaultMessage} onDismiss={() => (vaultMessage = "")} {i18n} />
+                    </div>
+
+
                     <div class="lvct-settings__row">
                         <div>
                             <b>插件数据迁移包</b>
@@ -2510,6 +2628,72 @@ const interactionWriteOptions = [
                     {#if bundlePreview && bundlePreview.length > 0}
                         <p class="ft__smaller ft__on-surface">先恢复人物与组织原文并重绑数据库；按双方文档 ID 核对，不按姓名自动关联。互动、别名与成员删除标记优先，旧包不会复活已删除记录。只恢复成员事实，关联段落需另行预览重建；未核实项会保留供手动重试。</p>
                     {/if}
+
+
+                    <div class="lvct-settings__sub-heading">
+                        <b>导出中心</b>
+                        {#if loadingSummary}<span class="ft__smaller ft__on-surface">统计中…</span>{/if}
+                    </div>
+                    <p class="lvct-settings__fine-print">{text("wc1_exportSemantics", "人物文档与联系人数据库是思源原生数据，随工作区保留。vCard 用于通讯录交换、iCal 用于日历交换、互动/跟进 JSON 是局部数据快照，均不是完整备份；完整恢复插件扩展数据请用「插件数据迁移包」。")}</p>
+                    {#if summaryError}
+                        <div class="lvct-settings__notice lvct-settings__notice--error" role="alert">
+                            <p>{summaryError}</p>
+                            <button class="b3-button b3-button--outline" disabled={loadingSummary} onclick={() => void refreshExportSummary()}>
+                                {loadingSummary ? "正在重新读取…" : "重新读取导出数量"}
+                            </button>
+                        </div>
+                    {/if}
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>全量名册 vCard</b>
+                            <small>{#if exportSummary}{exportSummary.peopleCount} 位联系人 · {/if}标准 vCard 3.0，通讯录可导入；不含互动与关系，微信号不导出</small>
+                        </div>
+                        <button class="b3-button b3-button--outline" onclick={runExportRoster} title={exportSummary?.peopleCount === 0 ? "名册为空，请先在联系人页新建或收编联系人" : undefined} disabled={exportingRoster || (exportSummary !== null && exportSummary.peopleCount === 0)}>
+                            {exportingRoster ? "导出中…" : "导出 .vcf"}
+                        </button>
+                    </div>
+                    <div class="lvct-settings__row lvct-settings__row--status" role="status" aria-label="在线通讯录同步状态">
+                        <div>
+                            <b>在线通讯录同步</b>
+                            <small>CardDAV 尚未接入；当前通过 .vcf 文件交换。后续同步会单独选择地址簿、方向、字段和冲突策略。</small>
+                        </div>
+                        <span class="ft__smaller ft__on-surface">未接入</span>
+                    </div>
+                    {#if exportSummary && exportSummary.peopleCount === 0}
+                        <p class="lvct-settings__inline-hint">名册为空：先在联系人页新建或收编联系人，再来导出。</p>
+                    {/if}
+                    <StatusNotice message={rosterExportMessage} onDismiss={() => (rosterExportMessage = "")} actionLabel="再次导出" onAction={runExportRoster} {i18n} />
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>全量纪念日与日历 iCal</b>
+                            <small>标准 RFC 5545 iCalendar (.ics)，全量联系人生日与纪念日（公历/农历双轨），可导入 Apple Calendar、Google、Outlook</small>
+                        </div>
+                        <button class="b3-button b3-button--outline" onclick={runExportIcs} disabled={exportingIcs || !facade.exportAllAnniversariesIcs}>
+                            {exportingIcs ? "导出中…" : "导出 .ics"}
+                        </button>
+                    </div>
+                    <StatusNotice message={icsExportMessage} onDismiss={() => (icsExportMessage = "")} actionLabel="再次导出" onAction={runExportIcs} {i18n} />
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>互动事件 JSON</b>
+                            <small>{#if exportSummary}{exportSummary.interactionCount} 条事件 · {/if}原始数据快照、事件与墓碑；不含人物文档与数据库</small>
+                        </div>
+                        <button class="b3-button b3-button--outline" onclick={runExportInteractions} disabled={exportingInteractions}>
+                            {exportingInteractions ? "导出中…" : "导出 JSON"}
+                        </button>
+                    </div>
+                    <StatusNotice message={exportMessage} onDismiss={() => (exportMessage = "")} actionLabel="再次导出" onAction={runExportInteractions} {i18n} />
+                    <div class="lvct-settings__row">
+                        <div>
+                            <b>跟进事项 JSON</b>
+                            <small>日期型联系计划（含原始快照）；不含人物文档与互动记录</small>
+                        </div>
+                        <button class="b3-button b3-button--outline" onclick={runExportFollowUps} disabled={exportingFollowUps}>
+                            {exportingFollowUps ? "导出中…" : "导出 JSON"}
+                        </button>
+                    </div>
+                    <StatusNotice message={followUpsExportMessage} onDismiss={() => (followUpsExportMessage = "")} actionLabel="再次导出" onAction={runExportFollowUps} {i18n} />
+
 
                     <div class="lvct-settings__row">
                         <label for="lvct-interaction-backup"><b>合并互动备份</b></label>
@@ -2575,6 +2759,7 @@ const interactionWriteOptions = [
                         <StatusNotice message={importMessage} onDismiss={() => (importMessage = "")} {i18n} />
                     </div>
 
+
                     <div class="lvct-settings__sub-heading"><b>合并跟进备份</b></div>
                     <div class="lvct-settings__row">
                         <label for="lvct-followup-backup"><b>选择跟进备份文件</b><small>现状优先按事项 ID，只新增缺失条目</small></label>
@@ -2592,93 +2777,72 @@ const interactionWriteOptions = [
                         <StatusNotice message={fuImportMessage} onDismiss={() => (fuImportMessage = "")} {i18n} />
                     </div>
 
-                    <div class="lvct-settings__sub-heading">
-                        <b>字段健康检查</b>
-                        <button class="b3-button b3-button--outline" onclick={runHealthCheck} disabled={checking}>{checking ? "检查中…" : "检查字段健康"}</button>
-                    </div>
 
-                    {#if health}
-                        <div class:lvct-settings__health--ok={health.ok} class="lvct-settings__health">
-                            <b>{health.ok ? "字段完整" : `发现字段问题：缺失 ${health.missing.length} 项、结构异常 ${health.problems.length} 项`}</b>
-                            <span>当前数据库列：{health.columns}</span>
+                    </section>
+
+                    <!-- ③ 整理与去重 -->
+                    <section class="lvct-settings__rebind lvct-settings__card" data-testid="data-cleanup-card" style="margin-top: 12px;" aria-label={text("wc1_cleanupCardTitle", "整理与去重")}>
+                        <div class="lvct-settings__row" style="border-top: 0; padding-top: 0;">
+                            <div>
+                                <b>{text("wc1_cleanupCardTitle", "整理与去重")}</b>
+                                <small>{text("wc1_cleanupCardDesc", "统一入口：查看待安顿联系人、疑似重复候选，或恢复 30 天内移除的联系人。")}</small>
+                            </div>
                         </div>
-                        {#if health.problems.length > 0}
-                            <!-- CODE-02.4：结构问题（重复映射/列不存在/类型不一致）以修复态呈现，不静默自愈 -->
-                            <ul class="lvct-settings__missing">
-                                {#each health.problems as item (item.key + item.message)}<li>{item.message}</li>{/each}
-                            </ul>
-                        {/if}
-                        {#if health.missing.length > 0}
-                            <ul class="lvct-settings__missing">
-                                {#each health.missing as item (item.key)}<li>{item.expectedName} · {item.keyId} · {item.type}</li>{/each}
-                            </ul>
-                            <div class="lvct-settings__mapping">
-                                <div class="lvct-between" style="margin-bottom: 8px;">
-                                    <b>从现有列恢复映射</b>
-                                    <div style="display: flex; gap: 8px; align-items: center;">
-                                        {#if mappingFeedback}
-                                            <span class="ft__smaller" style="color: var(--lvct-success, #16a34a);">{mappingFeedback}</span>
-                                        {/if}
-                                        <button
-                                            type="button"
-                                            class="b3-button b3-button--text b3-button--small"
-                                            onclick={autoMatchColumns}
-                                            title="根据字段中文、拼音或英文语义自动匹配并填入建议列"
-                                        ><Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 智能匹配列</button>
-                                    </div>
-                                </div>
-                                {#each health.missing as item (item.key)}
-                                    <label class="lvct-form__item">
-                                        <span>{item.expectedName}（{item.type}）</span>
-                                        <select class="b3-select fn__block" bind:value={mappingDraft[item.key]}>
-                                            <option value="">不映射</option>
-                                            {#each health.availableColumns.filter((column) => column.type === item.type) as column (column.id)}
-                                                <option value={column.id}>{column.name || column.id}</option>
-                                            {/each}
-                                        </select>
-                                    </label>
-                                {/each}
-                                <div class="lvct-settings__actions">
-                                    <button class="b3-button b3-button--outline" onclick={runFieldMapRepair} disabled={mappingBusy}>{mappingBusy ? "保存映射中…" : "保存字段映射"}</button>
-                                </div>
-                            </div>
-                            <div class="lvct-settings__actions">
-                                <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>{rebuilding ? "重建中…" : "补建缺失字段"}</button>
-                                <span class="ft__smaller ft__on-surface">只补建缺失列，不修改已有字段或联系人数据。</span>
-                            </div>
-                        {/if}
-                        {#if rebuildPreview}
-                            <section class="lvct-settings__rebind" tabindex="-1" bind:this={rebuildPreviewElement} aria-label="补列影响预览">
-                                <b>补列影响预览（只读）</b>
-                                <p>数据库：{rebuildPreview.anchors.avId} · 本次核实 {rebuildPreview.missing.length} 项缺失映射。</p>
-                                <ul class="lvct-settings__missing">{#each rebuildPreview.missing as field (field.key)}<li>{field.expectedName} · {field.type} · 原映射 {field.keyId}</li>{/each}</ul>
-                                {#if rebuildPreview.requestId}<p>原请求：{rebuildPreview.requestId}。先核实原列；结果未知时保留断点，不重复建列。</p>{/if}
-                                <p>确认后逐列补建并回读核实，相关人同时核实双向回链。已完成的列保留，失败后重新核实预览再继续。</p>
-                                <div class="lvct-settings__actions">
-                                    <button class="b3-button" onclick={confirmRebuild} disabled={rebuilding}>确认补建并核实</button>
-                                    <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>重新核实补列预览</button>
-                                    <button class="b3-button b3-button--cancel" onclick={() => (rebuildPreview = null)} disabled={rebuilding}>取消补列预览</button>
-                                </div>
-                            </section>
-                        {/if}
+                        <div class="lvct-settings__actions" style="flex-wrap: wrap;">
+                            <button type="button" class="b3-button b3-button--outline" data-testid="data-cleanup-tidy" disabled={cleanupBusy !== ""} onclick={() => void openPeopleCleanup("tidy")}>{cleanupBusy === "tidy" ? text("wc1_cleanupBusy", "正在查找…") : text("wc1_cleanupTidyBtn", "查看待安顿联系人")}</button>
+                            <button type="button" class="b3-button b3-button--outline" data-testid="data-cleanup-duplicates" disabled={cleanupBusy !== ""} onclick={() => void openPeopleCleanup("duplicates")}>{cleanupBusy === "duplicates" ? text("wc1_cleanupBusy", "正在查找…") : text("wc1_cleanupDuplicatesBtn", "查看重复合并候选")}</button>
+                            <button type="button" class="b3-button b3-button--outline" data-testid="data-cleanup-trash" onclick={() => jumpToTrash()}>{text("wc1_cleanupTrashBtn", "查看回收站")}</button>
+                        </div>
+                        <p class="lvct-settings__fine-print">{text("wc1_cleanupNavigationHint", "待安顿与重复合并会跳转到联系人页并筛选出对应联系人，可在联系人页工具栏继续整理或合并；回收站入口在下方。")}</p>
+                        {#if cleanupMessage}<p class="lvct-settings__inline-hint" role="status">{cleanupMessage}</p>{/if}
+                        <div data-testid="data-trash-section">
+                    <div class="lvct-settings__sub-heading">
+                        <b>联系人回收站</b>
+                        <button class="b3-button b3-button--outline" onclick={loadTrash} disabled={!facade.listTrash || trashLoading || trashBusy}>
+                            {trashLoading ? "读取中…" : "刷新列表"}
+                        </button>
+                    </div>
+                    <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。</p>
+                    {#if trashError}<div class="lvct-form__error" role="alert">{trashError}</div>{/if}
+                    {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} {i18n} />{/if}
+                    {#if !facade.listTrash}
+                        <p class="lvct-settings__inline-hint">当前版本未提供回收站能力。</p>
+                    {:else if trashEntries === null}
+                        <p class="lvct-settings__inline-hint">点击「刷新列表」查看缓冲中的联系人；移除后 30 天内可在此恢复。</p>
+                    {:else if trashEntries.length === 0}
+                        <p class="lvct-settings__inline-hint" role="status">回收站是空的。移除联系人后会在这里出现，30 天后自动清理；人物文档默认留在原位置，只有明确选择归档时才会移动到「已删除人脉」。</p>
                     {:else}
-                        <p class="lvct-settings__inline-hint">建议运行一次检查，确认数据库列没有被删除。</p>
+                        <ul class="lvct-settings__missing">
+                            {#each trashEntries as entry (entry.id)}
+                                <li>
+                                    <div>
+                                        <b>{entry.name}</b>
+                                        {#if entry.snapshot.group} · {entry.snapshot.group}{/if}
+                                        <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text);">{text("trashDaysRemaining", "剩余 {n} 天", { n: daysUntilTrashExpiration(entry) })}</span>
+                                    </div>
+                                    <div class="ft__smaller ft__on-surface">
+                                        {#if entry.snapshot.phone}电话 {entry.snapshot.phone}{/if}
+                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} · 标签 {entry.snapshot.tags.join("、")}{/if}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="b3-button b3-button--outline"
+                                        disabled={trashBusy || trashLoading || !facade.restoreContactFromTrash}
+                                        onclick={() => void restoreTrashEntry(entry.id)}
+                                    ><RotateCcw size={12} strokeWidth={1.6} class="lvct-icon-inline" style="margin-right: 4px;" />{text("restoreContactBtn", "恢复联系人")}</button>
+                                </li>
+                            {/each}
+                        </ul>
+                        <div class="lvct-settings__actions">
+                            <button class="b3-button b3-button--cancel" onclick={() => void emptyTrashBin()} disabled={trashBusy || trashLoading || !facade.emptyTrash}>
+                                {trashBusy ? text("emptyingTrash", "处理中…") : text("emptyTrashBtn", "清空回收站")}
+                            </button>
+                        </div>
                     {/if}
 
-                    <div class="lvct-settings__sub-heading">
-                        <b>资料体检（只读巡检）</b>
-                        {#if !auditOpen}<button class="b3-button b3-button--outline" onclick={() => (auditOpen = true)}>运行资料体检</button>{/if}
-                    </div>
-                    {#if auditOpen}
-                        <ReviewReportDialog {i18n} buildAuditReport={runDataAudit} retryFailedAuditModules={retryDataAudit} {onOpenPeople} {onOpenDoc} />
-                    {:else}
-                        <p class="lvct-settings__inline-hint">检查数据内容质量：缺关键字段、悬空关系、跟进/互动指向不存在的人物等。</p>
-                    {/if}
-                    {#if facade.previewOrganizationProjections && facade.repairOrganizationProjection}
-                        <OrgProjectionRepair {facade} {i18n} onBusyChange={(busy) => (orgProjectionBusy = busy)} />
-                    {/if}
-                    <CityRepairPanel {facade} {settings} {i18n} onBusyChange={(busy) => (cityRepairBusy = busy)} />
-                </section>
+
+                        </div>
+                    </section>                </section>
             {:else if activeSection === "reminder"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-reminder" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-reminder" tabindex="0">
@@ -2698,17 +2862,22 @@ const interactionWriteOptions = [
                             <p class="lvct-settings__inline-hint" role="status">{text("settingsDismissedEmpty", "当前没有暂缓中的提醒。生日「跳过本年」与「不再提醒」会出现在这里。")}</p>
                         {:else}
                             <ul class="lvct-settings__missing">
-                                {#each dismissedReminders as entry (entry.personDocId + entry.kind)}
+                                {#each dismissedReminders as entry (entry.kind === "anniversary" ? `${entry.personDocId}|anniversary|${entry.anniversaryId}` : `${entry.personDocId}|${entry.kind}`)}
                                     <li>
-                                        <div>{entry.kind === "birthday" ? text("birthdayReminder", "生日提醒") : text("cadenceReminder", "久未联系/从未互动提醒")} · {text("settingsDismissedDocHint", "文档 …{docId}", { docId: entry.personDocId.slice(-6) })}</div>
+                                        <div>{entry.kind === "birthday"
+                                            ? text("birthdayReminder", "生日提醒")
+                                            : entry.kind === "anniversary"
+                                                ? (entry.anniversaryTitle ? text("wc1_anniversaryReminderNamed", "纪念日提醒 · {title}", { title: entry.anniversaryTitle }) : text("wc1_anniversaryReminder", "纪念日提醒"))
+                                                : text("cadenceReminder", "久未联系/从未互动提醒")} · {text("settingsDismissedDocHint", "文档 …{docId}", { docId: entry.personDocId.slice(-6) })}</div>
                                         <div class="ft__smaller ft__on-surface">
+                                            {entry.kind === "anniversary" && entry.anniversaryDate ? `${text("wc1_anniversaryDate", "纪念日：{date}", { date: entry.anniversaryDate })} · ` : ""}
                                             {entry.until === "" ? text("settingsDismissedPerm", "长期暂缓（直到手动恢复）") : text("settingsDismissedUntil", "暂缓至 {date}", { date: entry.until })}
                                         </div>
                                         <button
                                             type="button"
                                             class="b3-button b3-button--outline"
                                             disabled={dismissalsBusy || dismissalsLoading}
-                                            onclick={() => resumeOne(entry.personDocId, entry.kind)}
+                                            onclick={() => resumeOne(entry)}
                                         >{text("settingsResumeReminderBtn", "恢复提醒")}</button>
                                     </li>
                                 {/each}

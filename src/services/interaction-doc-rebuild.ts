@@ -58,8 +58,8 @@ async function scanDailyNoteInteractionsReadOnly(
             if (!nextId || nextId === lastId || page.length < DAILY_SQL_PAGE_SIZE) break;
             lastId = nextId;
         }
-    } catch {
-        return [];
+    } catch (error) {
+        throw new Error(`读取思源日记中的互动记录失败，未按空结果处理：${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
     return parseDailyNoteInteractionBlocks(rows, knownPeopleByDocId);
 }

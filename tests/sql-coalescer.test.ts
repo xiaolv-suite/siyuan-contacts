@@ -343,3 +343,71 @@ test("SQLQueryCoalescer: 批查失败进入单条降级挂起期间，再查同 
     assert.equal((await coalescer.queryBlockRecord("doc-1"))?.updated, "20261203160000");
     assert.equal(sqlExecutionCount, 2);
 });
+
+test("SQLQueryCoalescer: IAL 查询仅选必要列且不把 IAL 缓存冒充完整记录", async () => {
+    const stmts: string[] = [];
+    const coalescer = new SQLQueryCoalescer({
+        sqlExecutor: async (stmt: string) => {
+            stmts.push(stmt);
+            if (stmt.includes("content")) {
+                return [{ id: "doc-1", ial: "full-ial", content: "FULL-BODY", updated: "u1", created: "c1" }];
+            }
+            return [{ id: "doc-1", ial: "ial-only" }];
+        },
+        timeoutMs: 1000,
+        cacheTTL: 5000,
+    });
+
+    assert.equal(await coalescer.queryBlockIal("doc-1"), "ial-only");
+    assert.equal(stmts.length, 1);
+    assert.ok(!stmts[0].includes("content"), "仅查 IAL 时不得拉取完整 content 列");
+    assert.match(stmts[0], /SELECT id, ial FROM blocks/);
+
+    const record = await coalescer.queryBlockRecord("doc-1");
+    assert.equal(record?.content, "FULL-BODY");
+    assert.equal(stmts.length, 2, "IAL 缓存不得冒充完整记录缓存");
+
+    assert.equal(await coalescer.queryBlockIal("doc-1"), "full-ial");
+    assert.equal(stmts.length, 2, "完整记录缓存应可回答后续 IAL 查询");
+});
+
+test("SQLQueryCoalescer: cacheMaxEntries 按 LRU 淘汰最久未访问条目", async () => {
+    let calls = 0;
+    const coalescer = new SQLQueryCoalescer({
+        cacheTTL: 5000,
+        cacheMaxEntries: 2,
+        sqlExecutor: async (stmt: string) => {
+            calls += 1;
+            const ids = [...stmt.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+            return ids.map((id) => ({ id, ial: `ial-${id}`, content: `body-${id}` }));
+        },
+    });
+    const [a, b] = await Promise.all([coalescer.queryBlockIal("a"), coalescer.queryBlockIal("b")]);
+    assert.equal(a, "ial-a");
+    assert.equal(b, "ial-b");
+    assert.equal(calls, 1);
+    // 命中 a 后刷新其 LRU 顺序，b 成为最旧条目
+    assert.equal(await coalescer.queryBlockIal("a"), "ial-a");
+    assert.equal(await coalescer.queryBlockIal("c"), "ial-c");
+    assert.equal(calls, 2);
+    assert.equal(await coalescer.queryBlockIal("a"), "ial-a");
+    assert.equal(calls, 2, "刚访问过的 a 不应被 c 淘汰");
+    assert.equal(await coalescer.queryBlockIal("b"), "ial-b");
+    assert.equal(calls, 3, "最久未访问的 b 应已被淘汰并重新查询");
+});
+
+test("SQLQueryCoalescer: 单条降级使用收紧后的 fallbackTimeoutMs，不被慢锁表拖住", async () => {
+    const coalescer = new SQLQueryCoalescer({
+        timeoutMs: 5000,
+        fallbackTimeoutMs: 30,
+        fallbackConcurrency: 1,
+        sqlExecutor: async (stmt: string) => {
+            if (stmt.includes("WHERE id IN")) throw new Error("Simulated batch failure");
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            return [];
+        },
+    });
+    const started = Date.now();
+    await assert.rejects(coalescer.queryBlockRecord("locked-doc"), /individual query timed out/);
+    assert.ok(Date.now() - started < 250, "单条降级应按 fallbackTimeoutMs 快速超时");
+});

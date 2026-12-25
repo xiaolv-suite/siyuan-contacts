@@ -44,6 +44,124 @@ export {
 /** 内核请求等待上限；宿主卡顿时以超时拒绝，用户可在界面重试（写入严禁自动重试） */
 export const kernelConfig = { timeoutMs: 15_000 };
 
+/**
+ * 可注入的最小 HTTP 传输接口：默认实现走思源 SDK（桌面/移动行为不变）；
+ * 无头 MCP / 测试可注入基于 HTTP + Token 的 `createHttpKernelTransport`，从而在
+ * 不挂载 contact-facade-methods.ts 的前提下复用 src/domain/* 与 JSON 存储。
+ */
+export interface KernelTransport {
+    /** 发送单次内核 API 请求，返回原始响应（通常为 { code, msg, data } 信封）。 */
+    post(route: string, body: Record<string, unknown>, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<unknown>;
+}
+
+export interface HttpKernelTransportOptions {
+    /** 思源内核地址，如 http://127.0.0.1:6806 */
+    baseUrl: string;
+    /** 思源 API Token（Authorization: Token <token>） */
+    token: string;
+    fetchImpl?: typeof fetch;
+    headers?: Record<string, string>;
+}
+
+const handleSdkResponse = (response: unknown): unknown => response;
+
+function createSiYuanSdkTransport(): KernelTransport {
+    return {
+        post(route, body) {
+            return new Promise<unknown>((resolve, reject) => {
+                const handleResponse = (response: unknown) => resolve(handleSdkResponse(response));
+                const handleFailure = (response: unknown) => {
+                    if (typeof response === "object" && response !== null &&
+                        ("code" in response || "msg" in response || "data" in response)) {
+                        handleResponse(response);
+                        return;
+                    }
+                    reject(new KernelTransportError(route, response));
+                };
+
+                try {
+                    // 关键优化：严禁对 AI 类长请求调用 fetchSyncPost，杜绝全屏 Requesting... 遮罩与假死；统一使用无遮罩的异步 fetchPost
+                    const isAi = route.startsWith("/api/ai/") || route.includes("/ai/chat");
+
+                    const isRealHost = typeof window !== "undefined"
+                        && Boolean((window as unknown as { siyuan?: { ws?: unknown } }).siyuan?.ws)
+                        && typeof siyuanSdk.fetchSyncPost === "function";
+                    if (isRealHost && !isAi) {
+                        (siyuanSdk.fetchSyncPost as (
+                            url: string,
+                            data?: unknown,
+                            headers?: unknown,
+                            showMsg?: boolean,
+                        ) => Promise<unknown>)(route, body, undefined, false).then(handleResponse, handleFailure);
+                    } else {
+                        siyuanSdk.fetchPost(
+                            route,
+                            body,
+                            handleResponse,
+                            undefined,
+                            handleFailure,
+                        );
+                    }
+                } catch (error) {
+                    reject(new KernelTransportError(route, error));
+                }
+            });
+        },
+    };
+}
+
+export function createHttpKernelTransport(options: HttpKernelTransportOptions): KernelTransport {
+    const baseUrl = String(options.baseUrl ?? "").trim().replace(/\/+$/, "");
+    const token = String(options.token ?? "").trim();
+    if (!baseUrl) throw new Error("HTTP kernel transport requires baseUrl");
+    if (!token) throw new Error("HTTP kernel transport requires Token");
+    const fetchImpl = options.fetchImpl ?? (typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : undefined);
+    if (!fetchImpl) throw new Error("fetch is unavailable; cannot create HTTP kernel transport");
+    const auth = /^Token\s+/i.test(token) ? token : `Token ${token}`;
+    return {
+        async post(route, body, requestOptions = {}) {
+            const url = `${baseUrl}${route.startsWith("/") ? route : `/${route}`}`;
+            let response: Response;
+            try {
+                response = await fetchImpl(url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: auth,
+                        ...(options.headers ?? {}),
+                    },
+                    body: JSON.stringify(body ?? {}),
+                    signal: requestOptions.signal,
+                });
+            } catch (error) {
+                throw new KernelTransportError(route, error);
+            }
+            if (!response.ok) throw new KernelTransportError(route, `HTTP ${response.status}`);
+            try {
+                return await response.json();
+            } catch (error) {
+                throw new KernelTransportError(route, error);
+            }
+        },
+    };
+}
+
+const defaultSiYuanSdkTransport = createSiYuanSdkTransport();
+let activeTransport: KernelTransport | null = null;
+
+/** 注入传输层；传 null 恢复默认思源 SDK 传输。 */
+export function setKernelTransport(transport: KernelTransport | null): void {
+    activeTransport = transport;
+}
+
+export function getKernelTransport(): KernelTransport {
+    return activeTransport ?? defaultSiYuanSdkTransport;
+}
+
+export function createDefaultKernelTransport(): KernelTransport {
+    return createSiYuanSdkTransport();
+}
+
 /** 只允许明确的读取端点共享并发请求/进行一次传输失败重试。 */
 const SAFE_READ_ROUTES = new Set([
     "/api/notebook/lsNotebooks",
@@ -141,47 +259,7 @@ function kernelPost<T>(
     // A caller-supplied signal belongs to that consumer. It cannot safely control a
     // request shared with other readers, so signalled reads stay independent.
     const canShareRead = safeRead && options.dedupe !== false && !options.signal;
-    const sendOnce = () => new Promise<unknown>((resolve, reject) => {
-            const handleResponse = (response: unknown) => {
-                resolve(response);
-            };
-
-            const handleFailure = (response: unknown) => {
-                if (typeof response === "object" && response !== null &&
-                    ("code" in response || "msg" in response || "data" in response)) {
-                    handleResponse(response);
-                    return;
-                }
-                reject(new KernelTransportError(route, response));
-            };
-
-            try {
-                // 关键优化：严禁对 AI 类长请求调用 fetchSyncPost，杜绝全屏 Requesting... 遮罩与假死；统一使用无遮罩的异步 fetchPost
-                const isAi = route.startsWith("/api/ai/") || route.includes("/ai/chat");
-
-                const isRealHost = typeof window !== "undefined"
-                    && Boolean((window as unknown as { siyuan?: { ws?: unknown } }).siyuan?.ws)
-                    && typeof siyuanSdk.fetchSyncPost === "function";
-                if (isRealHost && !isAi) {
-                    (siyuanSdk.fetchSyncPost as (
-                        url: string,
-                        data?: unknown,
-                        headers?: unknown,
-                        showMsg?: boolean,
-                    ) => Promise<unknown>)(route, body, undefined, false).then(handleResponse, handleFailure);
-                } else {
-                    siyuanSdk.fetchPost(
-                        route,
-                        body,
-                        handleResponse,
-                        undefined,
-                        handleFailure,
-                    );
-                }
-            } catch (error) {
-                reject(new KernelTransportError(route, error));
-            }
-        });
+    const sendOnce = () => getKernelTransport().post(route, body, { timeoutMs, signal: options.signal });
 
     // SDK transport shims used by unit tests and isolated previews do not expose
     // the live SiYuan websocket. The production host does, and always runs the

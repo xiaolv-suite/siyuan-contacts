@@ -123,5 +123,6 @@ test("严格导入拒绝空、截断、全无名和损坏卡片，混合文件�
     assert.ok(cards[0].unsupportedProperties?.includes("EMAIL（第 2 项起）"));
     const mappings = draftImportMappings("vcard", { ...baseline(), email: cards[0].email }, cards[0].unsupportedProperties);
     assert.ok(mappings.some((mapping) => mapping.sourceField === "EMAIL" && mapping.targetField === "email"));
-    assert.equal(mappings.filter((mapping) => mapping.state === "ignored").length, 3);
+    assert.equal(mappings.filter((mapping) => mapping.state === "ignored").length, 2);
+    assert.ok(cards[0].unsupportedProperties?.includes("PHOTO"));
 });
