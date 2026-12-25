@@ -1848,3 +1848,46 @@ test("PersonDetail 互动沉淀失败保留草稿，并重试时不重复写互�
     assert.equal(controller.state().facts.length, 1);
     assert.equal(controller.state().factsSaveError, "");
 });
+
+test("终审修复：合并提醒暂缓按完整键迁移多条纪念日，并清理被主人物覆盖的次级孤儿条目", async () => {
+    const { state, settings, plugin } = fixture();
+    const primary = personDocId;
+    const secondary = "20261004000000-doc0002";
+    const secondaryItemId = "20261004000000-row0002";
+    state.docs.add(secondary);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [
+            { valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondary, content: "次要人物" } } },
+        ],
+    } as AvRow);
+    state.store.set("reminder-dismissals.json", {
+        schemaVersion: 1,
+        dismissals: [
+            { personDocId: primary, kind: "birthday", until: "2026-12-31" },
+            { personDocId: primary, kind: "anniversary", anniversaryId: "anniv-a", anniversaryTitle: "相识纪念", until: "" },
+            { personDocId: primary, kind: "anniversary", anniversaryId: "anniv-b", anniversaryTitle: "合作纪念", until: "2026-11-30" },
+            // 次级人物：birthday 与 primary 冲突 → 应删除孤儿；anniv-a 与 primary 冲突 → 应删除；anniv-c 独有 → 改绑 primary
+            { personDocId: secondary, kind: "birthday", until: "2026-10-31" },
+            { personDocId: secondary, kind: "anniversary", anniversaryId: "anniv-a", anniversaryTitle: "相识纪念", until: "" },
+            { personDocId: secondary, kind: "anniversary", anniversaryId: "anniv-c", anniversaryTitle: "项目纪念", until: "2026-10-31" },
+        ],
+    });
+    const primaryContact: ContactSummary = {
+        docId: primary, itemId: personItemId, name: "主要人物", phone: "13800001111", email: "", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: [], relatedItemIds: [],
+    };
+    const secondaryContact: ContactSummary = {
+        docId: secondary, itemId: secondaryItemId, name: "次要人物", phone: "13900002222", email: "", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: [], relatedItemIds: [],
+    };
+    const result = await executeContactMerge(plugin, settings, buildDefaultMergePlan(primaryContact, secondaryContact));
+    assert.equal(result.migrated.reminderDismissals, 1, "仅独有 anniv-c 改绑计入迁移");
+    const stored = (state.store.get("reminder-dismissals.json") as { dismissals: Array<{ personDocId: string; kind: string; anniversaryId?: string; until: string }> }).dismissals;
+    assert.equal(stored.some((entry) => entry.personDocId === secondary), false, "次级人物提醒暂缓不得留下孤儿");
+    assert.deepEqual(
+        stored.map((entry) => `${entry.kind}:${entry.anniversaryId ?? ""}:${entry.until}`).sort(),
+        ["anniversary:anniv-a:", "anniversary:anniv-b:2026-11-30", "anniversary:anniv-c:2026-10-31", "birthday::2026-12-31"],
+        "主人物已有两条纪念日与 birthday 必须全部保留，独有 anniv-c 改绑且次级孤儿删除",
+    );
+});

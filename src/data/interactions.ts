@@ -118,12 +118,31 @@ export async function amendInteraction(
 export async function appendInteractionBatch(
     plugin: Plugin,
     events: readonly InteractionEvent[],
+    options: { allowSameExternalRef?: boolean; replaceSameIdentity?: boolean } = {},
 ): Promise<{ added: number; total: number }> {
     if (events.length === 0) return { added: 0, total: 0 };
     return withStoreLock(INTERACTION_STORAGE_KEY, async () => {
         let current = normalizeInteractionStoreForWrite(await loadJsonStrict(plugin, INTERACTION_STORAGE_KEY));
         let added = 0;
         for (const event of events) {
+            if (options.allowSameExternalRef) {
+                // 活动派生事件重算：新版本需先安全落盘，再墓碑旧版本；此时允许与旧事件共享 externalRef。
+                if (current.tombstones.includes(event.id) || current.events.some((existing) => existing.id === event.id)) continue;
+                if (options.replaceSameIdentity && event.externalRef !== undefined) {
+                    const previous = current.events.find((existing) => existing.personDocId === event.personDocId
+                        && existing.source === event.source && existing.externalRef === event.externalRef);
+                    if (previous) {
+                        current = {
+                            ...current,
+                            events: current.events.filter((existing) => existing.id !== previous.id),
+                            tombstones: current.tombstones.includes(previous.id) ? current.tombstones : [...current.tombstones, previous.id],
+                        };
+                    }
+                }
+                current = { ...current, events: [...current.events, event] };
+                added += 1;
+                continue;
+            }
             const next = appendEvent(current, event);
             if (next !== current) {
                 current = next;

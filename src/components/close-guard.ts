@@ -87,17 +87,81 @@ function combineSummaries(summaries: Array<CloseGuardSummary | null>): CloseGuar
 }
 
 const REMOTE_GUARD_KEY = "__lvctCloseGuardRemoteItems";
-/** 跨分包守卫桥：低频分包自带独立 Svelte 运行时拿不到主包 context，凭共享 window Set 把守卫项并入主包弹窗作用域。 */
+const REMOTE_GUARD_OWNERS_KEY = "__lvctCloseGuardRemoteOwners";
+const REMOTE_GUARD_MOUNT_KEY = "__lvctCloseGuardMountOwner";
+export type RemoteGuardScopeMode = "panel" | "root" | "all";
+type GuardGlobals = typeof globalThis & {
+    __lvctCloseGuardRemoteItems?: Set<CloseGuardItem>;
+    __lvctCloseGuardRemoteOwners?: Map<CloseGuardItem, HTMLElement | null>;
+    __lvctCloseGuardMountOwner?: HTMLElement | null;
+};
+/** 跨分包守卫桥：低频分包自带独立 Svelte 运行时拿不到主包 context，凭共享 window Set 把守卫项并入所属主包作用域。 */
 function remoteGuardItems(): Set<CloseGuardItem> {
-    const g = globalThis as typeof globalThis & { [REMOTE_GUARD_KEY]?: Set<CloseGuardItem> };
+    const g = globalThis as GuardGlobals;
     return (g[REMOTE_GUARD_KEY] ??= new Set<CloseGuardItem>());
 }
+function remoteGuardOwners(): Map<CloseGuardItem, HTMLElement | null> {
+    const g = globalThis as GuardGlobals;
+    return (g[REMOTE_GUARD_OWNERS_KEY] ??= new Map<CloseGuardItem, HTMLElement | null>());
+}
+/** 在 LazyContactsLowFreq 挂载/更新分包组件期间标记所属宿主容器，供分包内的 remote guard 绑定归属。 */
+export function withRemoteGuardOwner<T>(owner: HTMLElement | null | undefined, run: () => T): T {
+    const g = globalThis as GuardGlobals;
+    const previous = g[REMOTE_GUARD_MOUNT_KEY] ?? null;
+    const current = owner ?? null;
+    g[REMOTE_GUARD_MOUNT_KEY] = current;
+    let result: T;
+    try {
+        result = run();
+    } catch (error) {
+        if (g[REMOTE_GUARD_MOUNT_KEY] === current) g[REMOTE_GUARD_MOUNT_KEY] = previous;
+        throw error;
+    }
+    // Svelte 5 的 onMount 用户效果可能在本轮挂载微任务中才执行；延迟到微任务末尾再恢复，
+    // 让分包组件的远端守卫项仍能读取到本次挂载宿主容器。
+    queueMicrotask(() => {
+        if (g[REMOTE_GUARD_MOUNT_KEY] === current) g[REMOTE_GUARD_MOUNT_KEY] = previous;
+    });
+    return result;
+}
+/** 只返回属于当前作用域面板的远端守卫项：避免无关 LvctDialog 全局吞入其它分包/弹窗的守卫。 */
+export function selectRemoteGuardItems(panel?: HTMLElement | null, mode: RemoteGuardScopeMode = "panel"): CloseGuardItem[] {
+    const items = [...remoteGuardItems()];
+    if (mode === "all") return items;
+    const owners = remoteGuardOwners();
+    return items.filter((item) => {
+        const owner = owners.get(item) ?? null;
+        if (!owner) return mode === "root";
+        if (owner.isConnected === false) return false;
+        if (!panel) return mode === "root";
+        let inPanel = owner === panel;
+        if (!inPanel) {
+            try { inPanel = panel.contains(owner); } catch { inPanel = false; }
+        }
+        if (!inPanel) return false;
+        let closestDialogPanel: Element | null = null;
+        try {
+            closestDialogPanel = owner.closest?.(".lvct-dialog-panel") ?? null;
+        } catch { /* ignore */ }
+        if (mode === "panel") {
+            // 嵌套弹窗只归属最近一层面板，避免外层弹窗重复吞入内层低分包守卫。
+            return !closestDialogPanel || closestDialogPanel === panel;
+        }
+        if (mode === "root") {
+            return !closestDialogPanel;
+        }
+        return true;
+    });
+}
 
-function createRegistryScope(getPanel?: () => HTMLElement | undefined): CloseScope & ScopeInternals {
+function createRegistryScope(
+    getPanel?: () => HTMLElement | undefined,
+    remoteMode: RemoteGuardScopeMode = getPanel ? "panel" : "all",
+): CloseScope & ScopeInternals {
     const items = new Set<CloseGuardItem>();
     const children = new Set<CloseScope & ScopeInternals>();
-    // 仅带 panel 的弹窗作用域直接吸收远端项；工作台根作用域经子作用域汇总，避免同一项重复弹两次。
-    const includeRemote = typeof getPanel === "function";
+    const remoteFor = (panel?: HTMLElement | null): CloseGuardItem[] =>
+        selectRemoteGuardItems(panel ?? getPanel?.() ?? null, remoteMode);
     const sameOrUnscopedPanel = (child: CloseScope & ScopeInternals, panel?: HTMLElement | null): boolean => {
         if (!panel) return true;
         const childPanel = child.getPanel?.() ?? null;
@@ -108,11 +172,11 @@ function createRegistryScope(getPanel?: () => HTMLElement | undefined): CloseSco
         getPanel,
         hasBlocked: (panel?: HTMLElement | null) =>
             [...items].some((item) => decideClose(readGuardState(item)) === "blocked")
-            || (includeRemote && [...remoteGuardItems()].some((item) => decideClose(readGuardState(item)) === "blocked"))
+            || remoteFor(panel).some((item) => decideClose(readGuardState(item)) === "blocked")
             || [...children].some((child) => sameOrUnscopedPanel(child, panel) && child.hasBlocked(panel)),
         dirtyChanges: (panel?: HTMLElement | null) => combineSummaries([
             aggregate(items),
-            ...(includeRemote ? [aggregate(remoteGuardItems())] : []),
+            aggregate(remoteFor(panel)),
             ...[...children]
                 .filter((child) => sameOrUnscopedPanel(child, panel))
                 .map((child) => child.dirtyChanges(panel)),
@@ -152,9 +216,12 @@ export function anyDirtyChanges(): CloseGuardSummary | null {
 /** 无上下文的独立挂载内容（svelteDialog 直挂的弹窗等）兜底作用域 */
 const orphanScope: CloseScope & ScopeInternals = createRegistryScope();
 
-export function createCloseScope(getPanel?: () => HTMLElement | undefined): CloseScope {
+export function createCloseScope(
+    getPanel?: () => HTMLElement | undefined,
+    options: { remote?: RemoteGuardScopeMode } = {},
+): CloseScope {
     const parent = getContext<CloseScope & ScopeInternals | undefined>(KEY) ?? orphanScope;
-    const scope = createRegistryScope(getPanel);
+    const scope = createRegistryScope(getPanel, options.remote ?? (getPanel ? "panel" : "all"));
     const withParent = scope as CloseScope & ScopeInternals;
     withParent.parent = parent;
     parent.children.add(withParent);
@@ -248,10 +315,15 @@ export async function checkCloseGuardItem(item: CloseGuardItem): Promise<boolean
 export function useCloseGuard(item: CloseGuardItem): (close: () => void) => Promise<void> {
     const scope = getContext<CloseScope | undefined>(KEY);
     if (!scope) {
-        /* 跨分包挂载（或独立孤儿弹窗）：登记到共享远端集合，由主包弹窗/工作台作用域汇总守卫。 */
+        /* 跨分包挂载（或独立孤儿弹窗）：登记到共享远端集合并绑定所属宿主容器，由对应主包作用域按面板汇总。 */
         onMount(() => {
-            remoteGuardItems().add(item);
-            return () => { remoteGuardItems().delete(item); };
+            const itemSet = remoteGuardItems();
+            itemSet.add(item);
+            remoteGuardOwners().set(item, (globalThis as GuardGlobals)[REMOTE_GUARD_MOUNT_KEY] ?? null);
+            return () => {
+                itemSet.delete(item);
+                remoteGuardOwners().delete(item);
+            };
         });
         return async (close: () => void) => {
             if (await checkCloseGuardItem(item)) close();

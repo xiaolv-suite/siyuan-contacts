@@ -230,7 +230,7 @@ function resolveRelationMetaPlugin(plugin?: Plugin): Plugin | undefined {
         if (!Array.isArray(plugins)) return undefined;
         const candidates = plugins.filter((p): p is Plugin => Boolean(p) && typeof (p as Plugin).loadData === "function"
             && typeof (p as Plugin).saveData === "function");
-        return candidates.find((p) => (p as { name?: unknown }).name === "siyuan-contacts") ?? candidates[0];
+        return candidates.find((p) => (p as { name?: unknown }).name === "siyuan-contacts");
     } catch {
         return undefined;
     }

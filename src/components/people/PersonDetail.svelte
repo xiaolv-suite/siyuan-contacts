@@ -567,6 +567,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 id: `fact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 text: note,
                 category: detailFactCategory,
+                ...(detailFactCategory === "preference" && detailFactIsTaboo ? { isTaboo: true } : {}),
                 date: toLocalDateKey(new Date()),
             };
             try {
@@ -1813,6 +1814,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let newFactSource = $state("");
     let detailSaveAsFact = $state(false);
     let detailFactCategory: FactCategory = $state("quote");
+    let detailFactIsTaboo = $state(false);
 
     const mergedSocialPreferences = $derived.by<PersonSocialPreferenceItem[]>(() => {
         const seen = new Set(socialPreferences.map((item) => item.content.trim()));
@@ -5040,6 +5042,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         recordDate = payload.date;
         detailSaveAsFact = payload.saveAsFact;
         detailFactCategory = payload.factCategory;
+        detailFactIsTaboo = payload.factCategory === "preference" && Boolean(payload.isTaboo);
         try {
             await persistNote();
             if (!detailAlive) return { ok: true, interactionRecorded: true, factRecorded: payload.saveAsFact };
@@ -5764,6 +5767,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         bind:date={recordDate}
                         bind:saveAsFact={detailSaveAsFact}
                         bind:factCategory={detailFactCategory}
+                        bind:isTaboo={detailFactIsTaboo}
                         showPersonPicker={false}
                         showDiarySync={false}
                         showFactOption={true}
@@ -6118,6 +6122,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             bind:date={recordDate}
             bind:saveAsFact={detailSaveAsFact}
             bind:factCategory={detailFactCategory}
+            bind:isTaboo={detailFactIsTaboo}
             showPersonPicker={false}
             showDiarySync={false}
             showFactOption={true}

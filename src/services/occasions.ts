@@ -18,7 +18,12 @@ import {
     saveOccasionEntity,
     updateOccasionEntity,
 } from "../data/occasions.ts";
-import { appendInteractionBatch, removeInteractionsByExternalRef } from "../data/interactions.ts";
+import {
+    appendInteractionBatch,
+    deleteInteraction,
+    loadInteractionStoreStrict,
+    removeInteractionsByExternalRef,
+} from "../data/interactions.ts";
 import { appendOccasionToDailyNote } from "./diary";
 import type { ContactsSettings } from "../domain/model";
 import { findBlockIdByCustomAttr, upsertMarkedBlock, deleteBlock } from "../api/blocks.ts";
@@ -61,7 +66,7 @@ function resolveOccasionPlugin(plugin?: Plugin): Plugin {
     const plugins = host.window?.siyuan?.ws?.app?.plugins;
     if (Array.isArray(plugins)) {
         const candidates = plugins.filter(usable);
-        const hit = candidates.find((item) => (item as { name?: unknown }).name === "siyuan-contacts") ?? candidates[0];
+        const hit = candidates.find((item) => (item as { name?: unknown }).name === "siyuan-contacts");
         if (hit) return hit;
     }
     throw new Error("人脉插件实例尚未就绪，无法读取或保存活动记录；请重新加载人脉插件后重试");
@@ -234,18 +239,21 @@ export async function updateOccasion(
         ...before.attendees.map((attendee) => attendee.personDocId),
         ...updated.attendees.map((attendee) => attendee.personDocId),
     ]);
-    for (const personDocId of affectedDocIds) {
-        if (!personDocId) continue;
-        // 先移出旧派生事件（含墓碑，防同步重放复活旧内容），再按更新后的活动重算新事件。
-        await removeInteractionsByExternalRef(activePlugin, personDocId, occasionId);
-    }
     if (deriveInteractions) {
+        // 先读取待替换的旧派生事件，再先写新事件、成功后才墓碑旧事件：
+        // 1) 批量追加失败时旧互动全部保留；2) 未勾选自动派生时不触碰既有互动时间线。
+        const oldDerivedEvents = (await loadInteractionStoreStrict(activePlugin)).events.filter(
+            (event) => event.externalRef === occasionId && affectedDocIds.has(event.personDocId),
+        );
         const events = deriveOccasionInteractionEvents(updated).map((event, index) => ({
             ...event,
-            // 更新后的派生事件使用新 ID，避免被上一步移除产生的墓碑拦截。
+            // 更新后的派生事件使用新 ID，避免被旧事件移除产生的墓碑拦截。
             id: `${event.id}-u${updated.updatedAt.toString(36)}${index > 0 ? `-${index}` : ""}-${Math.random().toString(36).slice(2, 6)}`,
         }));
-        await appendInteractionBatch(activePlugin, events);
+        await appendInteractionBatch(activePlugin, events, { allowSameExternalRef: true, replaceSameIdentity: true });
+        for (const oldEvent of oldDerivedEvents) {
+            await deleteInteraction(activePlugin, oldEvent.id, oldEvent.personDocId);
+        }
     }
 
     return updated;

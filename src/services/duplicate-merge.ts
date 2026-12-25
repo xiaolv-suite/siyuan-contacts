@@ -80,7 +80,7 @@ import { loadPersonNote, savePersonNote } from "./person-note.ts";
 import { MAX_PERSON_NOTE_LENGTH } from "../domain/person-note.ts";
 import { migrateRelationEdgeMetaForMerge } from "./relation-meta.ts";
 import { REMINDER_DISMISSALS_STORAGE_KEY } from "../data/reminder-dismissals.ts";
-import { normalizeDismissalStoreForWrite } from "../domain/reminder-dismissals.ts";
+import { normalizeDismissalStoreForWrite, reminderDismissalKey } from "../domain/reminder-dismissals.ts";
 import { REGISTRY_STORAGE_KEY } from "../data/registry.ts";
 import { normalizeRegistryStoreForWrite } from "../domain/registry.ts";
 
@@ -1187,19 +1187,27 @@ async function runContactMerge(
     // 20.11 迁移提醒暂缓（reminder-dismissals.json）：主人物已有同类项优先，其余改绑主人物
     await runStep("reminderDismissals", "提醒暂缓", () => withStoreLock(REMINDER_DISMISSALS_STORAGE_KEY, async () => {
         const store = normalizeDismissalStoreForWrite(await loadJsonStrict(plugin, REMINDER_DISMISSALS_STORAGE_KEY));
+        const mergeKey = (entry: (typeof store.dismissals)[number]) => reminderDismissalKey({
+            personDocId: primary.docId,
+            kind: entry.kind,
+            anniversaryId: entry.kind === "anniversary" ? entry.anniversaryId : undefined,
+        });
         const primaryExisting = new Map(
-            store.dismissals.filter((entry) => entry.personDocId === primary.docId).map((entry) => [entry.kind, entry]),
+            store.dismissals.filter((entry) => entry.personDocId === primary.docId).map((entry) => [mergeKey(entry), entry]),
         );
         const next = store.dismissals.filter((entry) => entry.personDocId !== secondary.docId);
         let moved = 0;
         for (const entry of store.dismissals) {
             if (entry.personDocId !== secondary.docId) continue;
-            if (primaryExisting.has(entry.kind)) continue;
+            const key = mergeKey(entry);
+            if (primaryExisting.has(key)) continue;
             next.push({ ...entry, personDocId: primary.docId });
-            primaryExisting.set(entry.kind, entry);
+            primaryExisting.set(key, entry);
             moved += 1;
         }
-        if (moved > 0) {
+        // 次级人物独有条目（如双方都有 birthday 时被主人物优先覆盖的次级条目）也必须从存储移除，
+        // 否则合并后会留下仍挂在次人物上的孤儿暂缓项。
+        if (moved > 0 || next.length !== store.dismissals.length) {
             await saveJsonVerified(plugin, REMINDER_DISMISSALS_STORAGE_KEY, { schemaVersion: 1, dismissals: next });
             migrated.reminderDismissals = moved;
         }

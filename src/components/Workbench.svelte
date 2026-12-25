@@ -98,7 +98,8 @@
     const messages = $derived(facade.i18n);
     const text = (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(messages, key, fallback, values);
-    const canLeave = createCloseScope();
+    let workbenchElement: HTMLDivElement | undefined = $state();
+    const canLeave = createCloseScope(() => workbenchElement, { remote: "root" });
     onMount(() => {
         if (!hostCloseChannel) return;
         hostCloseChannel.request = (close) => {
@@ -231,7 +232,6 @@
     let organizationProfileEditor: { requestClose?: () => Promise<boolean> } | undefined = $state();
     let returnToContactAfterOrganizationProfile = $state(false);
     let organizationProfileCompletion: ((created?: { docId: string; name: string }) => void) | null = $state(null);
-    let workbenchElement: HTMLDivElement | undefined = $state();
     let keyboardOpen = $state(false);
     let containerNarrow = $state(false);
     const shouldHideBottomNav = $derived(

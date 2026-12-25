@@ -417,13 +417,15 @@ test("B1 共同活动服务：updateOccasion 更新 endDate/角色并重算派�
     assert.equal(secondEvents.length, 1);
     assert.equal(secondEvents[0].personDocId, A);
 
-    // deriveInteractions=false 时不保留派生互动
+    // 取消勾选「自动生成互动时间线」时不触碰既有派生互动（不得清空/墓碑旧事件）
     await updateOccasion(plugin, occasion.id, {
         title: "不派生互动",
         attendees: [{ personDocId: A, name: "甲", role: "host" }],
         deriveInteractions: false,
     }, { syncInteractions: false, syncDocument: false });
-    assert.equal((memory.get(INTERACTION_STORAGE_KEY) as any).events.length, 0);
+    const retainedEvents = (memory.get(INTERACTION_STORAGE_KEY) as any).events;
+    assert.equal(retainedEvents.length, 1, "取消自动派生不得删除既有互动时间线");
+    assert.equal(retainedEvents[0].id, secondEvents[0].id);
 
     // 删除时显式勾选同时移除派生互动
     const toDelete = await createOccasion(plugin, {
@@ -432,8 +434,28 @@ test("B1 共同活动服务：updateOccasion 更新 endDate/角色并重算派�
         date: "2026-12-05",
         attendees: [{ personDocId: A, name: "甲" }, { personDocId: B, name: "乙" }],
     });
-    assert.equal((memory.get(INTERACTION_STORAGE_KEY) as any).events.length, 2);
+    assert.equal((memory.get(INTERACTION_STORAGE_KEY) as any).events.length, 3);
     await deleteOccasion(plugin, toDelete.id, { removeDerivedInteractions: true });
-    assert.equal((memory.get(INTERACTION_STORAGE_KEY) as any).events.length, 0, "勾选同时移除后派生互动清空");
+    const afterDelete = (memory.get(INTERACTION_STORAGE_KEY) as any).events;
+    assert.equal(afterDelete.length, 1, "仅移除被删活动派生的互动，既有活动互动保留");
+    assert.equal(afterDelete[0].id, secondEvents[0].id);
     assert.equal((await listOccasions(plugin)).some((item) => item.id === toDelete.id), false);
+
+    // 批量追加新事件失败时，旧派生互动必须完整保留（先追加成功、再墓碑旧事件）
+    const beforeFailure = structuredClone((memory.get(INTERACTION_STORAGE_KEY) as any).events);
+    const failingPlugin = {
+        loadData: plugin.loadData,
+        async saveData(key: string, value: unknown) {
+            if (key === INTERACTION_STORAGE_KEY) throw new Error("模拟互动批量追加失败");
+            memory.set(key, structuredClone(value));
+        },
+    } as any;
+    await assert.rejects(
+        () => updateOccasion(failingPlugin, occasion.id, {
+            title: "追加失败不应清空互动",
+            attendees: [{ personDocId: A, name: "甲", role: "host" }],
+        }, { syncInteractions: true, syncDocument: false }),
+        /模拟互动批量追加失败/,
+    );
+    assert.deepEqual((memory.get(INTERACTION_STORAGE_KEY) as any).events, beforeFailure, "追加失败必须保留旧派生互动");
 });

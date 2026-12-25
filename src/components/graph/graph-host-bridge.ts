@@ -26,7 +26,7 @@ function resolveHostPlugin(plugin?: unknown): Plugin {
     const plugins = host.window?.siyuan?.ws?.app?.plugins;
     if (Array.isArray(plugins)) {
         const candidates = plugins.filter(usable);
-        const hit = candidates.find((item) => (item as { name?: unknown }).name === "siyuan-contacts") ?? candidates[0];
+        const hit = candidates.find((item) => (item as { name?: unknown }).name === "siyuan-contacts");
         if (hit) return hit;
     }
     throw new Error("关系边补充信息宿主插件尚未就绪，请重新加载人脉插件后重试");

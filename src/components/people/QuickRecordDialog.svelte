@@ -72,6 +72,7 @@
             const saved = await appendPersonFact(plugin, payload.person.docId, {
                 text: payload.note.trim(),
                 category: payload.factCategory,
+                ...(payload.factCategory === "preference" && payload.isTaboo ? { isTaboo: true } : {}),
                 date: targetDate,
             });
             savedFactId = saved.item.id;

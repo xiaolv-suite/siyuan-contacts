@@ -2014,6 +2014,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         people={data?.allPeople ?? []}
                         {i18n}
                         defaultType="message"
+                        clearOnSuccess={true}
                         showPersonPicker={true}
                         showDiarySync={false}
                         showFactOption={false}
@@ -2021,7 +2022,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         inputWrapClass="lvct-dash__rail-input-row"
                         submitLabel={text("dashRecord", "")}
                         onSave={async (payload) => {
-                            await facade.recordInteraction(payload.person.docId, payload.note.trim() || undefined, payload.type);
+                            const targetDate = payload.date || toLocalDateKey(new Date());
+                            const occurredAt = targetDate === toLocalDateKey(new Date())
+                                ? Date.now()
+                                : new Date(`${targetDate}T12:00:00`).getTime();
+                            await facade.recordInteraction(payload.person.docId, payload.note.trim() || undefined, payload.type, {
+                                occurredAt,
+                                ...(payload.direction ? { direction: payload.direction } : {}),
+                            });
                             return { ok: true };
                         }}
                         onSaved={refresh}

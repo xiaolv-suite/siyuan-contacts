@@ -7,6 +7,7 @@
     import { onDestroy, onMount, tick } from "svelte";
     import ViewState from "./ViewState.svelte";
     import { loadContactsChunk } from "../libs/chunk-loader";
+    import { withRemoteGuardOwner } from "./close-guard";
     import { requestErrorMessage } from "../shared/error-presenter";
     import type { ContactsLowFreqComponentName } from "../chunks/contacts-lowfreq-types";
 
@@ -52,9 +53,10 @@
             if (!alive || seq !== loadSeq) return;
             loading = false;
             await tick();
-            if (!alive || seq !== loadSeq || !mountTarget) return;
+            const target = mountTarget;
+            if (!alive || seq !== loadSeq || !target) return;
             mountedHandle?.destroy();
-            mountedHandle = mod.mount(mountTarget, buildChunkProps());
+            mountedHandle = withRemoteGuardOwner(target, () => mod.mount(target, buildChunkProps()));
         } catch (err) {
             if (!alive || seq !== loadSeq) return;
             error = `低频界面分包加载失败：${requestErrorMessage(err)}。请确认插件 chunks/contacts-lowfreq.js 完整后重试。`;
@@ -65,7 +67,7 @@
     $effect(() => {
         const nextProps = buildChunkProps();
         if (mountedHandle && !loading && !error) {
-            mountedHandle.update?.(nextProps);
+            withRemoteGuardOwner(mountTarget, () => mountedHandle?.update?.(nextProps));
         }
     });
 

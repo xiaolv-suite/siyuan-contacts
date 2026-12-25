@@ -317,23 +317,34 @@ export class OrganizationService {
         if (!settings) throw new Error("人脉工作空间尚未初始化");
         const result = await mergeOrganizationsWithProjection(this.host.plugin, settings, sourceDocId, targetDocId);
         invalidateOrganizationScan();
-        const source = (await scanOrganizations()).find((entry) => entry.docId === sourceDocId);
-        let archivedSource = Boolean(source?.archived);
-        if (source && !source.archived) {
+        let archiveFailure: Error | null = null;
+        let archivedSource = false;
+        try {
+            const source = (await scanOrganizations()).find((entry) => entry.docId === sourceDocId);
+            archivedSource = Boolean(source?.archived);
+            if (source && !source.archived) {
+                try {
+                    await archiveOrganization(sourceDocId);
+                    archivedSource = true;
+                } catch (error) {
+                    const reason = error instanceof Error ? error.message : String(error);
+                    archiveFailure = new Error(`成员已迁移 ${result.moved} 条，但归档副组织失败：${reason}`);
+                }
+            }
+        } finally {
+            invalidateOrganizationScan();
             try {
-                await archiveOrganization(sourceDocId);
-                archivedSource = true;
-            } catch (error) {
-                const reason = error instanceof Error ? error.message : String(error);
-                throw new Error(`成员已迁移 ${result.moved} 条，但归档副组织失败：${reason}`);
+                // 成员已迁移：无论副组织归档是否成功，都必须刷新受影响文档投影并广播事件，
+                // 避免 UI/文档长时间停留在过期归属。
+                const refreshed = await refreshOrganizationMemberDocuments(this.host.plugin, settings, result.docIds);
+                result.archivedSource = archivedSource;
+                result.docIds = refreshed.docIds;
+                result.projections = refreshed.projections;
+            } finally {
+                emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: result.docIds }, this.host.lifecycleToken);
             }
         }
-        invalidateOrganizationScan();
-        const refreshed = await refreshOrganizationMemberDocuments(this.host.plugin, settings, result.docIds);
-        result.archivedSource = archivedSource;
-        result.docIds = refreshed.docIds;
-        result.projections = refreshed.projections;
-        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: result.docIds }, this.host.lifecycleToken);
+        if (archiveFailure) throw archiveFailure;
         return result;
     }
 
