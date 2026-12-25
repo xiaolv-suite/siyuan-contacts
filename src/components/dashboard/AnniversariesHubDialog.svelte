@@ -351,16 +351,16 @@
 
             <!-- 分类选择下拉 -->
             <select
-                class="b3-select font-size-12"
+                class="b3-select font-size-12 anniv-category-select"
                 bind:value={categoryFilter}
                 aria-label={text("annivCategorySelect", "按分类筛选")}
             >
                 <option value="all">{text("annivAllCategories", "全部分类")}</option>
-                <option value="acquaintance">🤝 {ANNIVERSARY_CATEGORY_LABELS.acquaintance}</option>
-                <option value="wedding">💍 {ANNIVERSARY_CATEGORY_LABELS.wedding}</option>
-                <option value="work">💼 {ANNIVERSARY_CATEGORY_LABELS.work}</option>
-                <option value="memorial">🎗️ {ANNIVERSARY_CATEGORY_LABELS.memorial}</option>
-                <option value="other">🎉 {ANNIVERSARY_CATEGORY_LABELS.other}</option>
+                <option value="acquaintance">🤝 {ANNIVERSARY_CATEGORY_LABELS.acquaintance.label}</option>
+                <option value="wedding">💍 {ANNIVERSARY_CATEGORY_LABELS.wedding.label}</option>
+                <option value="work">💼 {ANNIVERSARY_CATEGORY_LABELS.work.label}</option>
+                <option value="memorial">🎗️ {ANNIVERSARY_CATEGORY_LABELS.memorial.label}</option>
+                <option value="other">🎉 {ANNIVERSARY_CATEGORY_LABELS.other.label}</option>
             </select>
 
         </div>
@@ -424,7 +424,7 @@
                                     </div>
                                     <div class="anniv-title-row">
                                         <span class="anniv-category-tag">
-                                            {getCategoryEmoji(item.category)} {ANNIVERSARY_CATEGORY_LABELS[item.category] || "纪念日"}
+                                            {getCategoryEmoji(item.category)} {ANNIVERSARY_CATEGORY_LABELS[item.category]?.label || "纪念日"}
                                         </span>
                                         <strong class="anniv-item-title">{item.title}</strong>
                                         {#if item.id.startsWith("kinship:")}
@@ -638,6 +638,16 @@
         gap: 8px;
         align-items: center;
         justify-content: space-between;
+
+        .anniv-category-select {
+            height: 32px;
+            min-height: 32px;
+            padding-top: 0;
+            padding-bottom: 0;
+            border-radius: var(--lv-r-pill, 9999px);
+            font-size: 12px;
+            box-sizing: border-box;
+        }
     }
 
     .search-input-box {
@@ -649,6 +659,9 @@
     .search-input-box input {
         padding-left: 28px;
         border-radius: var(--lv-r-pill, 9999px);
+        min-height: 32px;
+        height: 32px;
+        box-sizing: border-box;
     }
 
     .search-icon {
@@ -672,6 +685,9 @@
     .filter-pills {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
+        min-height: 32px;
+        box-sizing: border-box;
         gap: 4px;
         background: var(--lvct-bg-app, var(--lvct-bg-surface));
         padding: 3px;
@@ -682,8 +698,10 @@
     .filter-pill {
         background: transparent;
         border: none;
-        padding: 4px 12px;
+        height: 24px;
+        padding: 0 12px;
         font-size: 12px;
+        line-height: 24px;
         border-radius: var(--lv-r-pill, 9999px);
         color: var(--lvct-text-2, var(--lvct-text-2));
         cursor: pointer;
@@ -738,6 +756,7 @@
 
     .anniv-card-top {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: flex-start;
         gap: 8px;
@@ -745,6 +764,8 @@
 
     .anniv-person-info {
         display: flex;
+        flex: 1 1 160px;
+        min-width: 0;
         gap: 8px;
         align-items: center;
     }
@@ -793,9 +814,16 @@
 
     .anniv-title-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
+        min-width: 0;
         font-size: 12px;
+    }
+
+    .anniv-item-title {
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
 
     .anniv-category-tag {

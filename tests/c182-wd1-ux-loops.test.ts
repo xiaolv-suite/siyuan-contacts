@@ -239,6 +239,22 @@ test("D1-5 行动卡原因键包含完整原因标识，多纪念日/亲属生�
     assert.match(dash, /\{#each card\.reasons as reason \(`\$\{reason\.kind\}\|\$\{reason\.followUpId \?\? ""\}\|\$\{reason\.dueDate \?\? ""\}\|\$\{reason\.label\}/);
 });
 
+test("D1 真核实拍修复：图谱工具栏/路径文案、详情锚点条、单一已保存视图条、纪念日分类标签", () => {
+    const graph = read("src/components/graph/RelationGraph.svelte");
+    assert.doesNotMatch(graph, /\.lvct-graph-view > \.lvct-graph-toolbar \{\s*display: grid;/);
+    assert.match(graph, /function formatHopDetail\(/);
+    assert.match(graph, /formatHopDetail\(hop\)/);
+    const css = read("src/index.scss");
+    assert.match(css, /\.lvct-graph-timeline-player \{[\s\S]*?flex-wrap: wrap;[\s\S]*?\.lvct-graph-timeline-archive-hint \{[\s\S]*?white-space: normal;/);
+    assert.match(css, /\.lvct-detail__anchor-pill \{[\s\S]*?flex: 0 0 auto;/);
+    assert.match(css, /\.lvct-detail__anchor-pill \{[\s\S]*?min-height: 44px;/);
+    const people = read("src/components/people/PeopleView.svelte");
+    assert.equal((people.match(/lvct-people__savedviews-manage/g) ?? []).length, 1, "已保存视图条只保留 toolbar 下快捷芯片一处");
+    const anniv = read("src/components/dashboard/AnniversariesHubDialog.svelte");
+    assert.match(anniv, /ANNIVERSARY_CATEGORY_LABELS\[item\.category\]\?\.label/);
+    assert.doesNotMatch(anniv, /ANNIVERSARY_CATEGORY_LABELS\.(acquaintance|wedding|work|memorial|other)\}/);
+});
+
 test("D1-6 联系人：单一组织区块/former 去重、要点就地编辑、项目打开文档、已存视图/批量节奏/查重忽略", () => {
     const add = read("src/components/people/AddPersonDialog.svelte");
     assert.match(add, /let orgHistoryOpen = \$state\(false\)/);

@@ -659,11 +659,24 @@
         }
     });
 
+    function formatHopDetail(hop: { label?: string; evidence?: string }): string {
+        const seen = new Set<string>();
+        const parts: string[] = [];
+        for (const raw of `${hop.label ?? ""} · ${hop.evidence ?? ""}`.split("·")) {
+            const part = raw.trim();
+            if (part && !seen.has(part)) {
+                seen.add(part);
+                parts.push(part);
+            }
+        }
+        return parts.join(" · ");
+    }
+
     async function copyPathIntroDraft(): Promise<void> {
         if (pathIds.length === 0 || pathWithEdges.hops.length === 0) return;
         const chain = pathIds.map(pathNodeLabel).join(" → ");
         const targetName = pathNodeLabel(pathIds[pathIds.length - 1] ?? "");
-        const reasons = pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${hop.label} · ${hop.evidence}）`).join("；");
+        const reasons = pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${formatHopDetail(hop)}）`).join("；");
         const draft = text("wd1_graphIntroDraft", "我想认识「{target}」。我们的链路是：{chain}。依据：{reasons}。方便的话帮我引荐一下，或约个时间一起喝杯茶？", {
             target: targetName,
             chain,
@@ -2214,8 +2227,12 @@
         background: var(--lvct-bg-surface);
     }
     .lvct-graph-view > .lvct-graph-toolbar {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--lvct-sp-2);
         padding: var(--lvct-sp-2);
     }
     .lvct-graph-toolbar__primary,
@@ -2912,7 +2929,7 @@
                             {#each pathIds as id, index}
                                 {#if index > 0}
                                     {@const hop = pathWithEdges.hops[index - 1]}
-                                    <span class="lvct-graph-pathbar__arrow" aria-hidden="true" title={hop ? `${hop.label} · ${hop.evidence}` : undefined}>→</span>
+                                    <span class="lvct-graph-pathbar__arrow" aria-hidden="true" title={hop ? formatHopDetail(hop) : undefined}>→</span>
                                 {/if}
                                 {#if pathNodeKind(id) === "person"}
                                     <button type="button" class="lvct-graph-pathbar__node" onclick={() => { const p = allPeopleByDocId.get(id); if (p) openSnapshotPerson(p); }}>{pathNodeLabel(id)}</button>
@@ -2932,7 +2949,7 @@
                                 <div class="ft__smaller ft__on-surface lvct-graph-pathbar__hop-evidence" style="flex-basis: 100%;">
                                     {#each pathWithEdges.hops as hop, hopIndex (hopIndex)}
                                         {#if hopIndex > 0} · {/if}
-                                        {pathNodeLabel(hop.from)} → {pathNodeLabel(hop.to)}（{hop.label} · {hop.evidence}）
+                                        {pathNodeLabel(hop.from)} → {pathNodeLabel(hop.to)}（{formatHopDetail(hop)}）
                                     {/each}
                                 </div>
                             {/if}
@@ -3657,7 +3674,7 @@
                         <span class="ft__smaller ft__on-surface">{text("graphNoPath", "")}</span>
                     {/each}
                     {#if pathWithEdges.hops.length > 0}
-                        <p class="ft__smaller ft__on-surface" style="flex-basis: 100%; margin: 2px 0 0;">{pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${hop.label} · ${hop.evidence}）`).join("；")}</p>
+                        <p class="ft__smaller ft__on-surface" style="flex-basis: 100%; margin: 2px 0 0;">{pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${formatHopDetail(hop)}）`).join("；")}</p>
                     {/if}
                 {:else}
                     {#each resultPeople as person (person.docId)}

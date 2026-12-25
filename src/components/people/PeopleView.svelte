@@ -2981,24 +2981,6 @@
             <div class="lvct-people__filter-drawer-row">
                 {@render viewMenuControl()}
                 {@render filterControls()}
-                {#if localViews.length > 0}
-                    <div class="lvct-people__savedviews" aria-label="已保存视图">
-                        <span class="lvct-people__savedviews-label">已保存视图</span>
-                        {#each localViews.slice(0, 3) as view (view.id)}
-                            <button
-                                type="button"
-                                class="lvct-people__savedview"
-                                class:lvct-people__savedview--active={currentViewId === view.id}
-                                aria-pressed={currentViewId === view.id}
-                                title={`应用视图 ${view.name}`}
-                                onclick={() => applySavedView(view)}
-                            >{view.name}</button>
-                        {/each}
-                        <button type="button" class="b3-button b3-button--text lvct-people__savedviews-manage" onclick={() => (viewsOpen = true)}>
-                            管理视图
-                        </button>
-                    </div>
-                {/if}
             </div>
             {@render alphabetBarBlock()}
             {@render tagFiltersBlock()}

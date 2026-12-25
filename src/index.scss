@@ -5019,6 +5019,7 @@ body[data-theme-mode="dark"] .lvct-dialog-panel,
 
 .lvct-graph-toolbar {
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
@@ -11384,20 +11385,31 @@ button.lvct-people__privacy-reveal:hover {
 .lvct-graph-timeline-player {
     position: absolute;
     bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 12px;
+    right: 12px;
+    transform: none;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
-    gap: 12px;
-    padding: 8px 18px;
+    gap: 8px 12px;
+    padding: 10px 14px;
     background: var(--lvct-bg-surface);
     border: 1px solid var(--lvct-color-border-200);
-    border-radius: 9999px;
+    border-radius: var(--lvct-r-lg, 18px);
     box-shadow: 0 8px 30px -4px rgba(28, 24, 21, 0.12), 0 2px 8px rgba(28, 24, 21, 0.04);
     z-index: 10;
     backdrop-filter: blur(12px);
-    max-width: calc(100% - 32px);
-    overflow-x: auto;
+    max-width: none;
+    overflow: visible;
+
+    .lvct-graph-timeline-archive-hint {
+        flex: 1 1 100%;
+        min-width: 0;
+        text-align: center;
+        white-space: normal;
+        line-height: 1.5;
+    }
 
     .lvct-graph-timeline-play-btn {
         padding: 4px 12px;
@@ -17464,6 +17476,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
 .lvct-detail__anchor-pill {
     appearance: none;
+    flex: 0 0 auto;
     border: 1px solid var(--lvct-border-hairline);
     background: var(--lvct-bg-rail, var(--lvct-surface-inset));
     color: var(--lvct-text-2);
@@ -17835,6 +17848,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     .lvct-detail__anchor-bar {
         flex-wrap: nowrap;
+        justify-content: flex-start;
         overflow-x: auto;
         scrollbar-width: none;
         &::-webkit-scrollbar { display: none; }
@@ -17842,6 +17856,14 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     .lvct-detail__anchor-pills {
         flex-wrap: nowrap;
+        min-width: max-content;
+    }
+
+    .lvct-detail__anchor-pill {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 6px 12px;
+        white-space: nowrap;
     }
 }
 
