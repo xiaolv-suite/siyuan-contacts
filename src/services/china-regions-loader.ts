@@ -13,7 +13,7 @@ import {
     type RegionProvinceNode,
 } from "../domain/china-regions.ts";
 import { fetchLocalMapAssetJson } from "../api/map-asset";
-import { resolveLvAssetBase } from "../libs/lv-notice-kit";
+import { resolveLvAssetBase } from "../libs/lv-asset-base.ts";
 
 let inflightPromise: Promise<readonly RegionProvinceNode[]> | null = null;
 

@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
@@ -149,16 +150,16 @@ test("R11 P2: RegionExplorerDialog 补齐 try/catch 与错误反馈，ImportDial
 });
 
 test("R11 P2: OrgsView 窄视口工具栏允许换行防溢出，SCSS 保持 0 :has( 与 0 blur>=15px", () => {
-    const scss = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const scss = readStyleSources();
     const toolbarBlock = scss.match(/\.lvct-orgs-view\s*>\s*\.lvct-people__toolbar\s*\{[\s\S]*?\.lvct-orgs-view__filter:not\(\[type="search"\]\),[\s\S]*?\}/);
     assert.ok(toolbarBlock, "应存在 .lvct-orgs-view > .lvct-people__toolbar 窄视口规则");
     assert.match(toolbarBlock[0], /flex:\s*1\s+1\s+auto;/);
     assert.match(toolbarBlock[0], /min-width:\s*0;/);
     assert.equal(/flex:\s*1\s+1\s+0;/.test(toolbarBlock[0]), false, "不得继续使用导致不换行溢出的 flex: 1 1 0");
 
-    const compiled = sass.compile(path.join(SRC, "index.scss"), { style: "compressed" });
-    assert.equal((compiled.css.match(/:has\(/g) ?? []).length, 0);
-    const blurs = [...compiled.css.matchAll(/blur\(\s*(\d+(?:\.\d+)?)px\s*\)/g)].map((m) => Number(m[1]));
+    const compiledCss = compileStyleSources();
+    assert.equal((compiledCss.match(/:has\(/g) ?? []).length, 0);
+    const blurs = [...compiledCss.matchAll(/blur\(\s*(\d+(?:\.\d+)?)px\s*\)/g)].map((m) => Number(m[1]));
     assert.equal(blurs.some((px) => px >= 15), false, `不得包含 >=15px 的 blur，实际: ${blurs.join(",")}`);
 });
 

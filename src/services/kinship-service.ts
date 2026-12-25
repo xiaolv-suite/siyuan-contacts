@@ -136,10 +136,16 @@ export class KinshipService {
      */
     scheduleDefaultFamilyInit(settings: ContactsSettings, delayMs = 3000): () => void {
         this.cancelScheduledFamilyInit();
-        if (typeof window === "undefined") return () => {};
+        const runtimeWindow = (globalThis as {
+            window?: { setTimeout?: typeof setTimeout; clearTimeout?: typeof clearTimeout };
+        }).window;
+        const timerHost = runtimeWindow && typeof runtimeWindow.setTimeout === "function"
+            ? runtimeWindow
+            : globalThis;
+        if (typeof timerHost.setTimeout !== "function") return () => {};
 
         const scheduledGen = this.familyInitGeneration;
-        this.familyInitTimer = window.setTimeout(() => {
+        const onTimer = () => {
             this.familyInitTimer = 0;
             if (
                 !this.host.isLifecycleActive() ||
@@ -149,7 +155,10 @@ export class KinshipService {
                 return;
             }
             void this.runDefaultFamilyInit(settings);
-        }, delayMs);
+        };
+        this.familyInitTimer = (timerHost === globalThis
+            ? globalThis.setTimeout(onTimer, delayMs)
+            : runtimeWindow!.setTimeout!(onTimer, delayMs)) as unknown as number;
 
         return () => this.cancelScheduledFamilyInit();
     }
@@ -158,10 +167,12 @@ export class KinshipService {
     cancelScheduledFamilyInit(): void {
         this.familyInitGeneration += 1;
         if (this.familyInitTimer) {
-            if (typeof window !== "undefined") {
-                window.clearTimeout(this.familyInitTimer);
-            } else {
-                clearTimeout(this.familyInitTimer as any);
+            const runtimeWindow = (globalThis as {
+                window?: { clearTimeout?: typeof clearTimeout };
+            }).window;
+            globalThis.clearTimeout(this.familyInitTimer as any);
+            if (runtimeWindow && typeof runtimeWindow.clearTimeout === "function") {
+                runtimeWindow.clearTimeout(this.familyInitTimer as any);
             }
             this.familyInitTimer = 0;
         }

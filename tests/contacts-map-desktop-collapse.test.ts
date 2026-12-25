@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 /**
  * 人脉-15（A 批）· 地图页桌面默认折叠控制台，首屏优先露出地图画布。
  * 静态契约：组件默认 layersDrawerOpen=false；末尾收口规则让桌面也收起抽屉，
@@ -12,8 +13,8 @@ import * as sass from "sass";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
 const map = read("src/components/people/OfflineContactsMap.svelte");
-const scss = read("src/index.scss");
-const compiled = sass.compile(path.join(ROOT, "src/index.scss"), { style: "compressed" }).css;
+const scss = readStyleSources();
+const compiled = compileStyleSources();
 
 test("人脉-15：地图控制台抽屉默认关闭，开关常驻可展开（含桌面）", () => {
     assert.match(map, /let layersDrawerOpen = \$state\(false\);/);

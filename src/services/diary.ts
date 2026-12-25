@@ -86,6 +86,29 @@ export class DailyNoteCreateUnknownError extends Error {
 
 export type DailyNoteAppendFailureReason = "create-failed" | "write-failed";
 
+/** 日记块锚点属性写入失败时的显式错误态（不阻断正文写入，但不再静默丢失导航锚点）。 */
+export interface DailyNoteAnchorWarning {
+    blockId: string;
+    attributes: string[];
+    error: string;
+}
+
+async function applyDiaryBlockAnchors(
+    blockId: string,
+    attrs: Record<string, string>,
+    scene: string,
+): Promise<DailyNoteAnchorWarning | undefined> {
+    try {
+        await setBlockAttrs(blockId, attrs);
+        return undefined;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const warning: DailyNoteAnchorWarning = { blockId, attributes: Object.keys(attrs), error: message };
+        console.warn(`[LvContacts] 日记块锚点写入失败（${scene}，blockId=${blockId}）：`, error, warning);
+        return warning;
+    }
+}
+
 /** 日记追加的可解释失败：区分「创建日记文档失败」与「写入/回读失败」，供 UI 明确提示。 */
 export class DailyNoteAppendError extends Error {
     constructor(readonly reason: DailyNoteAppendFailureReason, message: string, options?: ErrorOptions) {
@@ -208,7 +231,7 @@ export interface AppendInteractionToDailyNoteInput {
 export async function appendInteractionToDailyNote(
     notebookId: string,
     input: AppendInteractionToDailyNoteInput,
-): Promise<{ dailyDocId: string; blockId: string } | null> {
+): Promise<{ dailyDocId: string; blockId: string; anchorWarning?: DailyNoteAnchorWarning } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.personDocId || !input.localDate) return null;
     await assertNotebookWritable(targetNb, "写入日记");
@@ -270,13 +293,13 @@ export async function appendInteractionToDailyNote(
             refDocId: input.personDocId,
             refDocTitle: input.personName,
         });
-        await setBlockAttrs(blockId, {
+        const anchorWarning = await applyDiaryBlockAnchors(blockId, {
             ...unifiedAttrs,
             "custom-lv-biz-date": input.localDate,
             ...(input.eventId ? { "custom-lvct-event-id": input.eventId } : {}),
-        }).catch(() => {});
+        }, "写入互动日记");
         await flushBlockIndex();
-        return { dailyDocId, blockId };
+        return { dailyDocId, blockId, ...(anchorWarning ? { anchorWarning } : {}) };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError || err instanceof DailyNoteAppendError) throw err;
         if (isEncryptedNotebookError(err)) throw err;
@@ -296,7 +319,7 @@ export interface AppendOccasionToDailyNoteInput {
 export async function appendOccasionToDailyNote(
     notebookId: string,
     input: AppendOccasionToDailyNoteInput,
-): Promise<{ dailyDocId: string; blockId: string } | null> {
+): Promise<{ dailyDocId: string; blockId: string; anchorWarning?: DailyNoteAnchorWarning } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.title || !input.date) return null;
     await assertNotebookWritable(targetNb, "写入日记活动");
@@ -327,9 +350,9 @@ export async function appendOccasionToDailyNote(
             source: "siyuan-contacts",
             module: "occasions",
         });
-        await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
+        const anchorWarning = await applyDiaryBlockAnchors(blockId, unifiedAttrs, "写入活动日记");
         await flushBlockIndex();
-        return { dailyDocId, blockId };
+        return { dailyDocId, blockId, ...(anchorWarning ? { anchorWarning } : {}) };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError) throw err;
         if (isEncryptedNotebookError(err)) throw err;
@@ -345,7 +368,7 @@ export async function appendOccasionToDailyNote(
 export async function appendFollowUpToDailyNote(
     notebookId: string,
     input: DiaryFollowUpTaskInput,
-): Promise<{ dailyDocId: string; blockId: string } | null> {
+): Promise<{ dailyDocId: string; blockId: string; anchorWarning?: DailyNoteAnchorWarning } | null> {
     const targetNb = await resolveSafeDailyNotebookId(notebookId);
     if (!targetNb || !input.personDocId || !input.dueDate) return null;
     await assertNotebookWritable(targetNb, "写入日记跟进");
@@ -372,9 +395,9 @@ export async function appendFollowUpToDailyNote(
             refDocId: input.personDocId,
             refDocTitle: input.personName,
         });
-        await setBlockAttrs(blockId, unifiedAttrs).catch(() => {});
+        const anchorWarning = await applyDiaryBlockAnchors(blockId, unifiedAttrs, "写入跟进日记");
         await flushBlockIndex();
-        return { dailyDocId, blockId };
+        return { dailyDocId, blockId, ...(anchorWarning ? { anchorWarning } : {}) };
     } catch (err) {
         if (err instanceof DailyNoteCreateUnknownError) throw err;
         if (isEncryptedNotebookError(err)) throw err;

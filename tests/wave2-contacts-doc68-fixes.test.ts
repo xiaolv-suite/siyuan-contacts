@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
@@ -46,7 +47,7 @@ test("doc#68 小驴人脉 (3) & P0 竖排文字挤压守卫: 中英文 README �
         assert.match(readme, /`Enter`/);
     }
 
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     assert.match(scss, /\.lvct-exchanges-hub\s*\{[\s\S]*?&__row\s*\{\s*flex-wrap:\s*wrap;/);
     assert.match(scss, /\.lvct-exchanges-hub\s*\{[\s\S]*?&__row-main\s*\{\s*flex:\s*1 1 180px;/);
     assert.match(scss, /\.lvct-offline-map__person-name\s*\{[\s\S]*?min-width:\s*0;\s*flex:\s*1 1 auto;/);

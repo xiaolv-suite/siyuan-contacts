@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -336,7 +337,7 @@ test("地图组件接线：多人先选人、单人自动、补充弹窗保存/�
     assert.match(explorer, /onLoadChannels/);
     assert.match(explorer, /onSaveChannels/);
     assert.match(explorer, /amapEnabled/);
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     assert.match(scss, /\.lvct-offline-map__person-actions :is\(\.b3-button, button\)/);
     assert.match(scss, /\.lvct-offline-map__drawer-actions :is\(\.b3-button, button\)/);
     assert.match(mapSrc, /city=\{navDialogCity\}/);

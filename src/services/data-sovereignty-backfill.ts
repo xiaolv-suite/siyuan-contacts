@@ -11,7 +11,36 @@ import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { readMarkedBlocks, readMarkedBlocksByRoots, setBlockAttrs } from "../api/blocks.ts";
-import { syncFullPersonDocument, syncChannelsDocSection, syncPersonProfileDocSection, profileSectionMarkdown, computeManagedSectionHash, ManagedSectionUserEditError, runManagedSectionBlockedBatch, CHANNELS_SECTION_ATTR, PROJECTS_SECTION_ATTR, PROFILE_SECTION_ATTR } from "./doc-section.ts";
+import {
+    syncFullPersonDocument,
+    syncChannelsDocSection,
+    syncPersonProfileDocSection,
+    profileSectionMarkdown,
+    computeManagedSectionHash,
+    ManagedSectionUserEditError,
+    runManagedSectionBlockedBatch,
+    MANAGED_SECTION_ATTRS,
+    PROFILE_SECTION_ATTR,
+    CHANNELS_SECTION_ATTR,
+    INTERACTIONS_SECTION_ATTR,
+    FOLLOWUPS_SECTION_ATTR,
+    EXCHANGES_SECTION_ATTR,
+    ANNIVERSARIES_SECTION_ATTR,
+    SOCIAL_PREFERENCES_SECTION_ATTR,
+    PROMISES_SECTION_ATTR,
+    PROJECTS_SECTION_ATTR,
+    TOPICS_SECTION_ATTR,
+    GIFT_IDEAS_SECTION_ATTR,
+    SCRATCHPAD_SECTION_ATTR,
+    CADENCE_SECTION_ATTR,
+    ITINERARIES_SECTION_ATTR,
+    LIFECYCLE_STAGE_SECTION_ATTR,
+    ALIASES_SECTION_ATTR,
+    RELATIONSHIP_LABELS_SECTION_ATTR,
+    REMINDER_DISMISSALS_SECTION_ATTR,
+    REGISTRY_SECTION_ATTR,
+    LIGHTWEIGHT_ORGS_SECTION_ATTR,
+} from "./doc-section.ts";
 import { querySql, assertKernelRecord } from "../api/client.ts";
 import { normalizeChannels } from "../domain/person-channels.ts";
 import { LOCATIONS_ATTR, serializeContactLocationsAttr } from "../domain/china-regions.ts";
@@ -20,6 +49,23 @@ import { loadPersonProjectsStore } from "../data/projects.ts";
 import { loadKinshipStore } from "../data/kinship.ts";
 import { loadPersonOrigin } from "../data/person-origins.ts";
 import { getManagedSectionHash } from "../data/section-hashes.ts";
+import { loadInteractionStore } from "../data/interactions.ts";
+import { loadFollowUpStore } from "../data/followups.ts";
+import { loadExchangeStore } from "../data/exchanges.ts";
+import { loadAnniversaryStore } from "../data/anniversaries.ts";
+import { loadSocialPreferencesStore } from "../data/social-preferences.ts";
+import { loadPromisesStore } from "../data/promises.ts";
+import { loadTopicsStore } from "../data/topics.ts";
+import { loadGiftIdeaStore } from "../data/gift-ideas.ts";
+import { loadScratchpadStore } from "../data/person-scratchpad.ts";
+import { loadCadenceMap } from "../data/cadences.ts";
+import { loadItinerariesStore } from "../data/itineraries.ts";
+import { loadLifecycleStore } from "../data/lifecycle-stage.ts";
+import { loadPersonAliasStore } from "../data/person-aliases.ts";
+import { loadRelationshipLabelStore } from "../data/person-relationship-labels.ts";
+import { loadReminderDismissals } from "../data/reminder-dismissals.ts";
+import { loadRegistry } from "../data/registry.ts";
+import { loadSelfIdentity } from "../data/self-identity.ts";
 
 export interface DataSovereigntyReport {
     totalPeople: number;
@@ -55,43 +101,131 @@ export async function checkDataSovereigntyStatus(
         return { totalPeople: people.length, syncedChannelsCount: 0, pendingChannelsCount: 0, pendingKinshipNotesCount: 0, pendingDocIds: [] };
     }
 
-    // 批量探测已经落盘了 ## 📞 通讯与联系方式、## 📁 协作项目与主题 与 ## 人脉基本档案 的文档块
-    const [markedByRoots, markedProjectsByRoots, markedProfileByRoots, projectsStore, kinshipStore] = await Promise.all([
-        readMarkedBlocksByRoots(docIds, CHANNELS_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
-        readMarkedBlocksByRoots(docIds, PROJECTS_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
-        readMarkedBlocksByRoots(docIds, PROFILE_SECTION_ATTR).catch(() => ({} as Record<string, string>)),
+    // 覆盖全部 20 项受控区块：批量读取每项标记块，确保各 JSON 领域数据在正文的存在性都被核对。
+    const markedByAttr: Record<string, Record<string, string>> = {};
+    const markedEntries = await Promise.all(
+        MANAGED_SECTION_ATTRS.map(async (attr) => {
+            const marked = await readMarkedBlocksByRoots(docIds, attr).catch(() => ({} as Record<string, string>));
+            return [attr, marked] as const;
+        }),
+    );
+    for (const [attr, marked] of markedEntries) markedByAttr[attr] = marked;
+
+    // 并发加载所有领域 JSON 存储（每项内部已按 fail-safe 归一，损坏时降级为空库而不是伪造“已同步”）。
+    const [
+        projectsStore,
+        kinshipStore,
+        interactionStore,
+        followUpStore,
+        exchangeStore,
+        anniversaryStore,
+        socialPreferencesStore,
+        promisesStore,
+        topicsStore,
+        giftIdeaStore,
+        scratchpadStore,
+        cadenceMap,
+        itinerariesStore,
+        lifecycleStore,
+        aliasStore,
+        relationshipLabelStore,
+        dismissals,
+        registryStore,
+        selfIdentity,
+    ] = await Promise.all([
         loadPersonProjectsStore(plugin).catch(() => ({ schemaVersion: 1 as const, projects: {} as Record<string, unknown[]> })),
         loadKinshipStore(plugin).catch(() => ({ schemaVersion: 1 as const, kinships: {} as Record<string, Array<{ note?: string }>> })),
+        loadInteractionStore(plugin).catch(() => ({ schemaVersion: 1 as const, events: [] as any[], tombstones: [] as string[] })),
+        loadFollowUpStore(plugin).catch(() => ({ schemaVersion: 1 as const, items: [] as any[] })),
+        loadExchangeStore(plugin).catch(() => ({ schemaVersion: 1 as const, records: [] as any[] })),
+        loadAnniversaryStore(plugin).catch(() => ({ schemaVersion: 1 as const, anniversaries: {} as Record<string, any[]> })),
+        loadSocialPreferencesStore(plugin).catch(() => ({ schemaVersion: 1 as const, preferences: {} as Record<string, any[]> })),
+        loadPromisesStore(plugin).catch(() => ({ schemaVersion: 1 as const, promises: {} as Record<string, any[]> })),
+        loadTopicsStore(plugin).catch(() => ({ schemaVersion: 1 as const, topics: {} as Record<string, any[]> })),
+        loadGiftIdeaStore(plugin).catch(() => ({ schemaVersion: 1 as const, ideas: {} as Record<string, any[]> })),
+        loadScratchpadStore(plugin).catch(() => ({ schemaVersion: 1 as const, notes: {} as Record<string, any[]> })),
+        loadCadenceMap(plugin).catch(() => ({} as Record<string, any>)),
+        loadItinerariesStore(plugin).catch(() => ({ schemaVersion: 1 as const, itineraries: {} as Record<string, any[]> })),
+        loadLifecycleStore(plugin).catch(() => ({ schemaVersion: 1 as const, records: {} as Record<string, any> })),
+        loadPersonAliasStore(plugin).catch(() => ({ schemaVersion: 1 as const, aliases: [] as any[], tombstones: [] as string[] })),
+        loadRelationshipLabelStore(plugin).catch(() => ({ schemaVersion: 1 as const, labels: [] as any[] })),
+        loadReminderDismissals(plugin).catch(() => [] as any[]),
+        loadRegistry(plugin).catch(() => ({ schemaVersion: 1 as const, registeredAt: {} as Record<string, string> })),
+        loadSelfIdentity(plugin).catch(() => null),
     ]);
-    const syncedDocIds = new Set(Object.keys(markedByRoots));
-    const syncedProjectDocIds = new Set(Object.keys(markedProjectsByRoots));
-    const syncedProfileDocIds = new Set(Object.keys(markedProfileByRoots));
+
+    const docHasSection = (docId: string, attr: string): boolean => Boolean(markedByAttr[attr]?.[docId]);
+    const tombstoneSet = new Set(interactionStore.tombstones ?? []);
+    const interactionTarget = settings.interactionWriteTarget ?? "diary";
+    const selfDocId = selfIdentity?.selfDocId;
+    const syncedChannelsCount = Object.keys(markedByAttr[CHANNELS_SECTION_ATTR] || {}).length;
 
     const pendingDocIdSet = new Set<string>();
     let pendingKinshipNotesCount = 0;
 
     for (const person of people) {
         if (!person.docId) continue;
-        const hasProjects = (projectsStore.projects[person.docId]?.length ?? 0) > 0;
-        const missingProjects = hasProjects && !syncedProjectDocIds.has(person.docId);
+        const docId = person.docId;
+
+        // 对每一项受控区块，按“该人是否有对应领域数据”推导应有区块（与 sync*DocSection 的空数据早退契约一致）。
+        const expectedAttrs = new Set<string>();
+        const hasProfileData = Boolean(
+            person.phone || person.wechat || person.email || person.birthday
+            || person.group || (person.tags && person.tags.length > 0)
+            || person.locations?.resident || person.locations?.hometown,
+        );
+        if (hasProfileData) expectedAttrs.add(PROFILE_SECTION_ATTR);
         // 没有额外通讯方式的联系人永远不会生成通讯受控区块；不能因此永久计入 pending。
         const hasChannels = (person.channels?.length ?? 0) > 0;
-        const missingChannels = hasChannels && !syncedDocIds.has(person.docId);
-        if (missingChannels || missingProjects) {
-            pendingDocIdSet.add(person.docId);
+        if (hasChannels) expectedAttrs.add(CHANNELS_SECTION_ATTR);
+        if (interactionTarget !== "off" && interactionStore.events.some((event) => event.personDocId === docId && !tombstoneSet.has(event.id))) {
+            expectedAttrs.add(INTERACTIONS_SECTION_ATTR);
         }
+        if (followUpStore.items.some((item) => item.personDocId === docId && !item.docBlockId)) {
+            expectedAttrs.add(FOLLOWUPS_SECTION_ATTR);
+        }
+        if (exchangeStore.records.some((record) => record.personDocId === docId && record.status !== "cancelled")) {
+            expectedAttrs.add(EXCHANGES_SECTION_ATTR);
+        }
+        if ((anniversaryStore.anniversaries[docId]?.length ?? 0) > 0) expectedAttrs.add(ANNIVERSARIES_SECTION_ATTR);
+        if ((socialPreferencesStore.preferences[docId]?.length ?? 0) > 0) expectedAttrs.add(SOCIAL_PREFERENCES_SECTION_ATTR);
+        if ((promisesStore.promises[docId]?.length ?? 0) > 0) expectedAttrs.add(PROMISES_SECTION_ATTR);
+        if ((projectsStore.projects[docId]?.length ?? 0) > 0) expectedAttrs.add(PROJECTS_SECTION_ATTR);
+        if ((topicsStore.topics[docId]?.length ?? 0) > 0) expectedAttrs.add(TOPICS_SECTION_ATTR);
+        if ((giftIdeaStore.ideas[docId]?.length ?? 0) > 0) expectedAttrs.add(GIFT_IDEAS_SECTION_ATTR);
+        if ((scratchpadStore.notes[docId]?.length ?? 0) > 0) expectedAttrs.add(SCRATCHPAD_SECTION_ATTR);
+        if (cadenceMap[docId]) expectedAttrs.add(CADENCE_SECTION_ATTR);
+        if ((itinerariesStore.itineraries[docId]?.length ?? 0) > 0) expectedAttrs.add(ITINERARIES_SECTION_ATTR);
+        if (lifecycleStore.records[docId]) expectedAttrs.add(LIFECYCLE_STAGE_SECTION_ATTR);
+        if (aliasStore.aliases.some((alias) => alias.personDocId === docId)) expectedAttrs.add(ALIASES_SECTION_ATTR);
+        const hasRelationshipLabel = selfDocId
+            ? relationshipLabelStore.labels.some((label) => label.personDocId === docId && label.selfDocId === selfDocId && Array.isArray(label.labels) && label.labels.length > 0)
+            : relationshipLabelStore.labels.some((label) => label.personDocId === docId && Array.isArray(label.labels) && label.labels.length > 0);
+        if (hasRelationshipLabel) expectedAttrs.add(RELATIONSHIP_LABELS_SECTION_ATTR);
+        if (dismissals.some((dismissal) => dismissal.personDocId === docId)) expectedAttrs.add(REMINDER_DISMISSALS_SECTION_ATTR);
+        if (registryStore.registeredAt[docId]) expectedAttrs.add(REGISTRY_SECTION_ATTR);
+        if ((person.lightweightOrgs?.length ?? 0) > 0) expectedAttrs.add(LIGHTWEIGHT_ORGS_SECTION_ATTR);
 
-        const kinList = kinshipStore.kinships[person.docId] ?? [];
+        let sectionPending = false;
+        for (const attr of MANAGED_SECTION_ATTRS) {
+            if (expectedAttrs.has(attr) && !docHasSection(docId, attr)) {
+                sectionPending = true;
+                break;
+            }
+        }
+        if (sectionPending) pendingDocIdSet.add(docId);
+
+        const kinList = kinshipStore.kinships[docId] ?? [];
         const notes = kinList.map((k) => (typeof k.note === "string" ? k.note.replace(/[\r\n]+/g, " ").trim() : "")).filter(Boolean);
         if (notes.length > 0) {
-            if (!syncedProfileDocIds.has(person.docId)) {
-                pendingDocIdSet.add(person.docId);
+            if (!docHasSection(docId, PROFILE_SECTION_ATTR)) {
+                pendingDocIdSet.add(docId);
                 pendingKinshipNotesCount += 1;
             } else {
-                const profileBlocks = await readMarkedBlocks(person.docId, PROFILE_SECTION_ATTR).catch(() => []);
+                const profileBlocks = await readMarkedBlocks(docId, PROFILE_SECTION_ATTR).catch(() => []);
                 const md = profileBlocks[0]?.markdown ?? "";
                 if (profileBlocks.length === 1 && notes.some((n) => !md.includes(n))) {
-                    pendingDocIdSet.add(person.docId);
+                    pendingDocIdSet.add(docId);
                     pendingKinshipNotesCount += 1;
                 }
             }
@@ -101,7 +235,7 @@ export async function checkDataSovereigntyStatus(
     const pendingDocIds = [...pendingDocIdSet];
     return {
         totalPeople: people.length,
-        syncedChannelsCount: syncedDocIds.size,
+        syncedChannelsCount,
         pendingChannelsCount: pendingDocIds.length,
         pendingKinshipNotesCount,
         pendingDocIds,
