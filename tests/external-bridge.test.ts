@@ -668,6 +668,51 @@ test("recordCheckinForContact 生态委托：就绪时正确转发并附加人�
     }
 });
 
+test("recordCheckinForContact：externalRef 稳定幂等、按人物 docId 区分同名联系人并兼容旧 recordItem 路径", async () => {
+    const originalWindow = (globalThis as any).window;
+    try {
+        const DOC_A = "20261220000000-person1";
+        const DOC_B = "20261220000000-person2";
+        const captured: any[] = [];
+        (globalThis as any).window = {
+            siyuanCheckin: {
+                protocol: 5,
+                capabilities: ["events.record"],
+                recordEvent: async (input: any) => {
+                    captured.push(input);
+                    return { id: "evt-1" };
+                },
+            },
+        };
+        assert.equal((await recordCheckinForContact("item-1", "张三", "回访", DOC_A)).recorded, true);
+        assert.equal((await recordCheckinForContact("item-1", "张三", "回访", DOC_A)).recorded, true);
+        assert.equal(captured[0].externalRef, `contacts:${DOC_A}:checkin:item-1`);
+        assert.equal(captured[1].externalRef, captured[0].externalRef, "同输入 externalRef 必须稳定幂等");
+
+        captured.length = 0;
+        (globalThis as any).window = {
+            siyuanCheckin: {
+                protocol: 5,
+                capabilities: [],
+                recordEventsBatch: async (inputs: any[]) => {
+                    captured.push(...inputs);
+                    return [{ kind: "recorded", eventId: "evt-2" }];
+                },
+            },
+        };
+        assert.equal((await recordCheckinForContact("item-1", "张三", undefined, DOC_B)).recorded, true);
+        assert.equal(captured[0].externalRef, `contacts:${DOC_B}:checkin:item-1`);
+        assert.notEqual(captured[0].externalRef, `contacts:${DOC_A}:checkin:item-1`, "同名不同人物不得碰撞");
+        assert.equal((await recordCheckinForContact("item-1", "张三", undefined, DOC_B)).recorded, true);
+
+        captured.length = 0;
+        await recordCheckinForContact("item-1", "张三");
+        assert.equal(captured[0].externalRef, `contacts:contact:${encodeURIComponent("张三")}:item-1`, "无 docId 时使用姓名+打卡项稳定复合键");
+    } finally {
+        (globalThis as any).window = originalWindow;
+    }
+});
+
 test("桥版本单一事实源：优先取 deps.version() 运行期版本，无时回退到常量 PLUGIN_VERSION", () => {
     const { api } = fixture();
     // 默认 fixture 未配 version()：回退到编译期常量 LVCONTACTS_BRIDGE_VERSION (PLUGIN_VERSION)

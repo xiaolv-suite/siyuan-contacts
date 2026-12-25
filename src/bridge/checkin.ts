@@ -159,10 +159,20 @@ export function detectCheckinBridgeCapabilities(): CheckinBridgeCapabilities {
  * 跨插件生态联动：人脉向打卡桥安全委托记录一项习惯打卡（如“给张三打电话/发问候”）。
  * 优雅降级：打卡插件未就绪、方法缺失或调用失败时不抛出阻断异常，返回 { recorded: false, reason }。
  */
+function contactCheckinExternalRef(itemId: string, personName: string, personDocId?: string): string {
+    const docId = typeof personDocId === "string" ? personDocId.trim() : "";
+    const cleanItemId = encodeURIComponent(String(itemId ?? "").trim());
+    if (/^\d{14}-[0-9a-z]{7}$/.test(docId)) return `contacts:${docId}:checkin:${cleanItemId}`;
+    // 无可信人物文档 ID 时使用稳定复合键（姓名 + 打卡项 ID），避免同名联系人互相碰撞
+    const nameKey = encodeURIComponent(String(personName ?? "").trim()).slice(0, 120);
+    return `contacts:contact:${nameKey}:${cleanItemId}`;
+}
+
 export async function recordCheckinForContact(
     itemId: string,
     personName: string,
     note?: string,
+    personDocId?: string,
 ): Promise<{ recorded: boolean; reason?: string; recordId?: string }> {
     const status = detectCheckinBridge();
     if (status.state !== "ready") {
@@ -174,18 +184,19 @@ export async function recordCheckinForContact(
     }
     try {
         const fullNote = note?.trim() ? `[小驴人脉] ${personName} · ${note.trim()}` : `[小驴人脉] ${personName}`;
+        const externalRef = contactCheckinExternalRef(itemId, personName, personDocId);
         if (typeof api.recordEvent === "function") {
-            const ev = await api.recordEvent({ itemId, note: fullNote, source: "api", externalRef: `contacts:${personName}` });
+            const ev = await api.recordEvent({ itemId, note: fullNote, source: "api", externalRef });
             return { recorded: Boolean(ev), recordId: ev?.id };
         }
         if (typeof api.recordEventsBatch === "function") {
-            const res = await api.recordEventsBatch([{ itemId, note: fullNote, externalRef: `contacts:${personName}` }]);
+            const res = await api.recordEventsBatch([{ itemId, note: fullNote, externalRef }]);
             const first = res?.[0];
             const ok = first?.kind === "recorded" || first?.kind === "duplicate";
             return { recorded: ok, recordId: first?.eventId };
         }
         if (typeof api.recordItem === "function") {
-            const outcome = await api.recordItem(itemId, fullNote, { source: "lv-contacts" });
+            const outcome = await api.recordItem(itemId, fullNote, { source: "lv-contacts", externalRef });
             return { recorded: Boolean(outcome?.success), recordId: outcome?.recordId };
         }
         return { recorded: false, reason: "打卡插件未提供 recordItem 能力" };

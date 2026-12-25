@@ -332,11 +332,13 @@ test("E-33 可选归档：父文档路径与「已删除人脉」文件夹路径
 
 test("E-33 可选归档：源码顺序保证移动失败不解绑，恢复先移回原路径", () => {
     const root = path.resolve(import.meta.dirname, "..");
-    const service = fs.readFileSync(path.join(root, "src/services/trash.ts"), "utf8");
-    const batchStart = service.indexOf("export async function removeContactsToTrash");
-    const batchEnd = service.indexOf("export async function restoreContactFromTrash", batchStart);
-    assert.ok(batchStart > 0 && batchEnd > batchStart);
-    const batchBody = service.slice(batchStart, batchEnd);
+    const restoreService = fs.readFileSync(path.join(root, "src/services/trash.ts"), "utf8");
+    const removalService = fs.readFileSync(path.join(root, "src/services/trash-removal.ts"), "utf8");
+    const service = restoreService + "\n" + removalService;
+    const batchStart = removalService.indexOf("export async function removeContactsToTrash");
+    const batchEnd = removalService.indexOf("export async function restoreContactFromTrash", batchStart);
+    assert.ok(batchStart >= 0);
+    const batchBody = removalService.slice(batchStart, removalService.length);
     const archiveMarker = batchBody.indexOf("// 归档模式：容量预检");
     assert.ok(archiveMarker > 0, "批处理必须存在独立的归档分支");
     const archiveBody = batchBody.slice(archiveMarker);
@@ -353,8 +355,8 @@ test("E-33 可选归档：源码顺序保证移动失败不解绑，恢复先移
     assert.match(service, /await moveDocs\(\[before\.path\][\s\S]{0,1600}ArchiveMoveFailure/, "moveDocs 必须包在失败回滚边界内");
     assert.match(service, /isDirectChildOf\(after, folder\)/, "归档落点必须是归档夹直接子级");
 
-    const restoreStart = service.indexOf("export async function restoreContactFromTrash");
-    const restoreBody = service.slice(restoreStart, service.indexOf("/** 查询当前未过期的回收站条目列表 */", restoreStart));
+    const restoreStart = restoreService.indexOf("export async function restoreContactFromTrash");
+    const restoreBody = restoreService.slice(restoreStart, restoreService.indexOf("/** 查询当前未过期的回收站条目列表 */", restoreStart));
     const restoreArchiveAt = restoreBody.indexOf("await restoreArchivedDocument(entry)");
     const duplicateAt = restoreBody.indexOf("duplicateResolution");
     const bindAt = restoreBody.indexOf("bindDocsAsRows");

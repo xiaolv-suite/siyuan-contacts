@@ -97,6 +97,55 @@ const baseSettings = {
     },
 };
 
+test("C182 非归档移除解绑失败：撤回本次脏快照并按原样恢复旧快照", async () => {
+    const docId = "20261127000000-roll001";
+    const person = {
+        ...emptyDraft(),
+        docId,
+        itemId: "row-roll",
+        name: "回滚甲",
+        phone: "13800138010",
+        relatedItemIds: [],
+    };
+    const oldEntry = createTrashEntry(person, Date.now() - 60_000);
+    const memory = new Map<string, unknown>();
+    memory.set(TRASH_STORAGE_KEY, { schemaVersion: 1, entries: [oldEntry] });
+    const plugin = makeMemoryPlugin(memory);
+    transportHandler = async (route) => {
+        if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+        if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
+        if (route === "/api/av/renderAttributeView") {
+            return {
+                code: 0,
+                msg: "",
+                data: {
+                    view: {
+                        columns: FIELD_SPECS.map((field: any) => ({ id: field.key, name: field.nameZh, type: field.type })),
+                        rows: [{
+                            id: "row-roll",
+                            cells: [
+                                { valueType: "block", value: { keyID: "name", type: "block", block: { id: docId, content: "回滚甲" } } },
+                            ],
+                        }],
+                    },
+                },
+            };
+        }
+        if (route === "/api/av/removeAttributeViewBlocks") {
+            return { code: -1, msg: "injected unbind failure", data: null };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    await assert.rejects(
+        () => removeContactToTrash(plugin, baseSettings as any, person),
+        /移除结果未知/,
+    );
+    const entries = await listTrash(plugin);
+    assert.equal(entries.length, 1, "解绑失败后仍需保留原快照保障");
+    assert.equal(entries[0].removedAt, oldEntry.removedAt, "旧快照按原样恢复，不保留本次新增的脏快照");
+    assert.equal(entries[0].id, oldEntry.id);
+});
+
 test("P1-A: removeContactsToTrash 批量移入 30 天回收站并支持一键恢复原资料与双向关联", async () => {
     const docA = "20261127000000-per000a";
     const docB = "20261127000000-per000b";
@@ -279,6 +328,7 @@ function installArchiveTransport(options: { moveResponseLost?: boolean; rejectPo
 
     const rowFor = (id: string) => {
         if (id === docId) return { id: docId, box: settings.notebookId, path: docPath, hpath: docHPath };
+        if (id === dupDocId) return { id: dupDocId, box: settings.notebookId, path: `/${dupDocId}.sy`, hpath: `/03-小驴人脉/${name}` };
         if (id === parentId) return flags.parentMissing ? null : { id: parentId, box: settings.notebookId, path: parentPath, hpath: parentHPath };
         if (id === folderId) return { id: folderId, box: settings.notebookId, path: folderPath, hpath: folderHPath };
         return null;
@@ -320,6 +370,10 @@ function installArchiveTransport(options: { moveResponseLost?: boolean; rejectPo
                 return { code: -1, msg: "injected post-move read rejection", data: null };
             }
             const stmt = String(body.stmt ?? "");
+            // 合并迁移会读取人物文档内受控区块（事实/补充资料/备注）：无标记块时严格返回空行
+            if (/FROM blocks WHERE root_id\s*=/i.test(stmt)) {
+                return { code: 0, msg: "", data: [] };
+            }
             const hpathMatch = /hpath='([^']+)'/.exec(stmt);
             if (hpathMatch) {
                 const row = [parentHPath, folderHPath, docHPathHome()].includes(hpathMatch[1]) ? rowFor(hpathMatch[1] === parentHPath ? parentId : hpathMatch[1] === folderHPath ? folderId : docId) : null;
@@ -532,9 +586,56 @@ test("P2-6 父文档移位后恢复：移回父的当前路径，不回滚", asy
     assert.equal((await listTrash(plugin)).length, 0);
 });
 
-test("P1-2 merge 恢复：返回 mergedIntoDocId、快照删除、源文档仍留在归档夹", async () => {
+test("P1-2 merge 恢复：返回 mergedIntoDocId、快照保留并标记去向、源文档仍留在归档夹且不可再次成壳恢复", async () => {
     const ctx = installArchiveTransport({});
     const memory = new Map<string, unknown>();
+    memory.set("interaction-events.json", {
+        schemaVersion: 1,
+        events: [{
+            id: "ev-c182",
+            personDocId: ctx.person.docId,
+            occurredAt: 1790000000000,
+            localDate: "2026-11-01",
+            source: "manual",
+            type: "call",
+            note: "合并前互动",
+        }],
+        tombstones: [],
+    });
+    memory.set("follow-ups.json", {
+        schemaVersion: 1,
+        items: [{
+            id: "20261127000000-fu00001",
+            personDocId: ctx.person.docId,
+            title: "合并跟进",
+            dueDate: "2026-12-01",
+            status: "open",
+            createdAt: 1,
+            updatedAt: 1,
+            docBlockId: "20261127000000-blkold1",
+            docSyncPending: false,
+            docMissing: true,
+        }],
+    });
+    memory.set("reminder-dismissals.json", {
+        schemaVersion: 1,
+        dismissals: [{ personDocId: ctx.person.docId, kind: "birthday", until: "2026-12-31" }],
+    });
+    memory.set("person-registry.json", {
+        schemaVersion: 1,
+        registeredAt: { [ctx.person.docId]: "2026-11-01" },
+    });
+    memory.set("relation-edge-meta.json", {
+        schemaVersion: 1,
+        edges: {
+            [`${ctx.person.docId}~20261127000000-oth0001`]: {
+                sourceDocId: ctx.person.docId,
+                targetDocId: "20261127000000-oth0001",
+                type: "friend",
+                note: "合并前关系边",
+            },
+        },
+    });
     const plugin = makeMemoryPlugin(memory);
     invalidateRoster();
     await removeContactToTrash(plugin, ctx.settings, ctx.person, { mode: "archive-document" });
@@ -547,11 +648,36 @@ test("P1-2 merge 恢复：返回 mergedIntoDocId、快照删除、源文档仍�
     });
     assert.equal(merged.mergedIntoDocId, "20261127000000-dup0001");
     assert.equal(merged.name, "归档甲");
+    // 全量合并引擎：各漏迁存储必须一并迁至主人物
+    const mergedEvents = memory.get("interaction-events.json") as any;
+    assert.equal(mergedEvents.events[0].personDocId, "20261127000000-dup0001", "互动迁至主人物");
+    const mergedFollowUps = memory.get("follow-ups.json") as any;
+    assert.equal(mergedFollowUps.items[0].personDocId, "20261127000000-dup0001", "跟进迁至主人物");
+    assert.equal(mergedFollowUps.items[0].docBlockId, undefined, "旧人物文档任务块指针必须清理");
+    assert.equal(mergedFollowUps.items[0].docSyncPending, true, "迁移后标记待对账重同步");
+    assert.equal(mergedFollowUps.items[0].docMissing, undefined);
+    const mergedDismissals = memory.get("reminder-dismissals.json") as any;
+    assert.equal(mergedDismissals.dismissals[0].personDocId, "20261127000000-dup0001", "提醒暂缓迁至主人物");
+    const mergedRegistry = memory.get("person-registry.json") as any;
+    assert.equal(mergedRegistry.registeredAt["20261127000000-dup0001"], "2026-11-01", "收编时间索引迁至主人物");
+    assert.equal(mergedRegistry.registeredAt[ctx.person.docId], undefined);
+    const mergedRelationMeta = memory.get("relation-edge-meta.json") as any;
+    assert.ok(mergedRelationMeta.edges["20261127000000-dup0001~20261127000000-oth0001"], "关系边端点必须改写至主人物");
+    assert.equal(mergedRelationMeta.edges[`${ctx.person.docId}~20261127000000-oth0001`], undefined);
     const after = ctx.state();
     assert.equal(after.moveCalls, before.moveCalls, "merge 不得移动源文档");
     assert.equal(after.docPath.startsWith(ctx.folderPath.replace(/\.sy$/, "") + "/"), true, "归档源文档仍在已删除人脉");
     assert.equal(after.bound, false, "merge 不得重新绑回源文档");
-    assert.deepEqual(await listTrash(plugin), [], "merge 完成后快照应删除");
+    const kept = await listTrash(plugin);
+    assert.equal(kept.length, 1, "merge 后保留快照供追溯");
+    assert.equal(kept[0].mergedIntoDocId, "20261127000000-dup0001", "快照必须记录合并去向");
+
+    // 再次恢复同一实体的已合并条目必须拒绝成空壳
+    const again = await restoreContactFromTrash(plugin, ctx.settings, kept[0].id);
+    assert.equal(again.cancelled, true);
+    assert.equal(again.mergedIntoDocId, "20261127000000-dup0001");
+    assert.equal(ctx.state().bound, false);
+    assert.equal((await listTrash(plugin)).length, 1);
 });
 
 function markSnapshotRelations(memory: Map<string, unknown>, relatedDocId: string, relatedItemId: string): void {

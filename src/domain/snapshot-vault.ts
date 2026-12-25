@@ -1,5 +1,5 @@
 /**
- * 小驴人脉跨机容灾快照（lvSnapshotVault）纯函数契约与 24 模块统计/脱敏/差异预览。
+ * 小驴人脉跨机容灾快照（lvSnapshotVault）纯函数契约与 26 模块统计/脱敏/差异预览。
  * 严格保持 domain 层纯净：零外部框架、零存储与内核依赖。
  */
 
@@ -31,7 +31,9 @@ export type VaultModuleKey =
     | "scratchpads"
     | "socialPreferences"
     | "lifecycleStage"
-    | "personOrigins";
+    | "personOrigins"
+    | "relationEdgeMeta"
+    | "sectionHashes";
 
 export interface VaultModuleDescriptor {
     readonly key: VaultModuleKey;
@@ -64,6 +66,8 @@ export const VAULT_MODULES: readonly VaultModuleDescriptor[] = [
     { key: "occasions", label: "群体活动", group: "orgs_events" },
     { key: "projects", label: "协作项目", group: "orgs_events" },
     { key: "exchanges", label: "往来账本", group: "orgs_events" },
+    { key: "relationEdgeMeta", label: "关系边补充信息", group: "relations" },
+    { key: "sectionHashes", label: "受控区块管理指纹", group: "contacts_ext" },
 ] as const;
 
 export interface VaultGroupSummary {
@@ -181,10 +185,14 @@ export function countSingleModuleRecords(modules: Record<string, unknown>, key: 
             return isRecord(mod.records) ? Object.keys(mod.records).length : 0;
         case "personOrigins":
             return isRecord(mod.origins) ? Object.keys(mod.origins).length : 0;
+        case "relationEdgeMeta":
+            return isRecord(mod.edges) ? Object.keys(mod.edges).length : 0;
+        case "sectionHashes":
+            return isRecord(mod.hashes) ? Object.keys(mod.hashes).length : 0;
     }
 }
 
-/** 统计 24 模块总有效业务记录数（空库严格返回 0） */
+/** 统计 26 模块总有效业务记录数（空库严格返回 0） */
 export function countSnapshotRecords(snapshot: Record<string, unknown>): number {
     const modules = resolveModulesMap(snapshot);
     let total = 0;
@@ -210,7 +218,7 @@ const GROUP_ORDER: readonly VaultModuleDescriptor["group"][] = [
     "orgs_events",
 ];
 
-/** 输出 24 模块（分组聚合）的「当前 vs 容灾快照」对比摘要 */
+/** 输出 26 模块（分组聚合）的「当前 vs 容灾快照」对比摘要 */
 export function computeSnapshotDiffPreview(
     currentSnapshot: Record<string, unknown>,
     incomingSnapshot: Record<string, unknown>,

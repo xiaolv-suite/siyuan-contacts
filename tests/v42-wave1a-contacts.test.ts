@@ -142,7 +142,7 @@ function makeSettings() {
 
 test("[P0-1] duplicate-merge: 透传 lunarLeap、前置校验回收站容量防半合并、清旧农历 IAL 并刷新受影响组织与主人物投影", async () => {
     const pri = { ...emptyDraft(), docId: "20261202000000-pri0001", itemId: "item-pri", name: "甲", birthday: "1990-05-01", isLunar: true, lunarLeap: true, relatedItemIds: [] };
-    const sec = { ...emptyDraft(), docId: "20261202000000-sec0002", itemId: "item-sec", name: "甲2", birthday: "1992-04-05", isLunar: true, lunarLeap: true, relatedItemIds: [] };
+    const sec = { ...emptyDraft(), docId: "20261202000000-sec0002", itemId: "item-sec", name: "甲2", birthday: "2001-04-05", isLunar: true, lunarLeap: true, relatedItemIds: [] };
 
     const plan1 = buildDefaultMergePlan(pri, sec);
     plan1.fields.birthday = { choice: "secondary" };

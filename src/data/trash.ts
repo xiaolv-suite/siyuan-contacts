@@ -96,6 +96,38 @@ export async function dropTrashEntryUnlocked(plugin: Plugin, entryId: string): P
     return updated.entries;
 }
 
+/** 已持有回收站锁时记录“恢复并合并”去向：保留快照供追溯，禁止再次当普通条目恢复。 */
+export async function markTrashEntryMergedUnlocked(
+    plugin: Plugin,
+    entryId: string,
+    mergedIntoDocId: string,
+): Promise<TrashContactEntry[]> {
+    const targetDocId = String(mergedIntoDocId ?? "").trim();
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(targetDocId)) throw new Error("合并目标人物文档 ID 无效");
+    const store = normalizeTrashStoreForWrite(await loadJsonStrict(plugin, TRASH_STORAGE_KEY));
+    let changed = false;
+    const entries = store.entries.map((entry) => {
+        if (entry.id !== entryId && entry.docId !== entryId) return entry;
+        if (entry.docId === targetDocId) throw new Error("不能把回收站条目合并到自身文档");
+        if (entry.mergedIntoDocId === targetDocId) return entry;
+        if (entry.mergedIntoDocId && entry.mergedIntoDocId !== targetDocId) {
+            throw new Error("该回收站条目已记录合并到其他联系人，未覆盖原去向");
+        }
+        changed = true;
+        return { ...entry, mergedIntoDocId: targetDocId };
+    });
+    if (!changed) return store.entries;
+    const updated = { schemaVersion: 1 as const, entries };
+    await saveJsonVerified(plugin, TRASH_STORAGE_KEY, updated);
+    return updated.entries;
+}
+
+/** 已持有回收站锁时按严格校验回写完整快照（用于解绑失败后撤回本次新增/覆盖的脏快照）。 */
+export async function saveTrashStoreSnapshotUnlocked(plugin: Plugin, snapshot: unknown): Promise<void> {
+    const strict = normalizeTrashStoreForWrite(snapshot);
+    await saveJsonVerified(plugin, TRASH_STORAGE_KEY, strict);
+}
+
 /**
  * 已持有回收站锁时记录“文档已移回、快照因关系告警保留”的状态。
  * 调用方必须先持有 runWithTrashLock；不改变快照消费条件。

@@ -15,6 +15,7 @@ import { rosterFromRender } from "../domain/roster";
 import type { Plugin } from "siyuan";
 import { loadInteractionStore } from "../data/interactions";
 import { loadOrgMembershipStore } from "../data/org-membership";
+import { removeRelationEdgeMeta } from "./relation-meta";
 import { scanOrganizations } from "./org";
 import { discoverPotentialConnections } from "../domain/connections-discovery.ts";
 import type { PotentialConnection, DiscoverConnectionsOptions } from "../domain/connections-discovery.ts";
@@ -220,14 +221,40 @@ export async function addRelation(
         mutateRelation(settings, "add", person, other));
 }
 
-/** 解除关系（幂等：不存在则跳过）。同一数据库关系编辑锁内回读并写后核实。 */
+/** 兼容无 plugin 参数的历史调用方（组件直调）：从宿主插件表解析 siyuan-contacts 实例。 */
+function resolveRelationMetaPlugin(plugin?: Plugin): Plugin | undefined {
+    if (plugin && typeof plugin.loadData === "function") return plugin;
+    try {
+        const host = globalThis as { window?: { siyuan?: { ws?: { app?: { plugins?: unknown[] } } } } };
+        const plugins = host.window?.siyuan?.ws?.app?.plugins;
+        if (!Array.isArray(plugins)) return undefined;
+        const candidates = plugins.filter((p): p is Plugin => Boolean(p) && typeof (p as Plugin).loadData === "function"
+            && typeof (p as Plugin).saveData === "function");
+        return candidates.find((p) => (p as { name?: unknown }).name === "siyuan-contacts") ?? candidates[0];
+    } catch {
+        return undefined;
+    }
+}
+
+/** 解除关系（幂等：不存在则跳过）。同一数据库关系编辑锁内回读并写后核实；成功解除后同步清理关系边补充信息。 */
 export async function removeRelation(
     settings: ContactsSettings,
     person: ContactSummary,
     other: ContactSummary,
+    plugin?: Plugin,
 ): Promise<RelationMutationReport> {
-    return withStoreLock(`relations:${settings.avId}:${settings.fieldMap.related}`, () =>
+    const report = await withStoreLock(`relations:${settings.avId}:${settings.fieldMap.related}`, () =>
         mutateRelation(settings, "remove", person, other));
+    const metaPlugin = resolveRelationMetaPlugin(plugin);
+    if (metaPlugin) {
+        try {
+            await removeRelationEdgeMeta(metaPlugin, person.docId, other.docId);
+        } catch (err) {
+            // 关系事实已解除；元数据清理失败不伪装成关系仍存在，但显式留痕供修复后重试清理。
+            console.warn("[LvContacts] 关系已解除，但关系边补充信息清理未完成:", err);
+        }
+    }
+    return report;
 }
 
 /** 只重试关联区块同步；每次先读取当前名册和事实，不恢复旧快照。 */
