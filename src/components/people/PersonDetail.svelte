@@ -1,5 +1,6 @@
 <script lang="ts">
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { isImeComposingEvent } from "../../libs/lv-focus-trap";
     /** 人物详情窗口：档案字段、互动与关系列表（增删，内核自动维护双向回链） */
     import { onDestroy, tick, untrack } from "svelte";
     import {
@@ -586,6 +587,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     factsReadVerified = true;
                     factsError = "";
                     factsSaveError = "";
+                    /* Wave D1：忌口标记只属于本次要点草稿，成功落盘后复位，避免下一次普通偏好被误标忌口。 */
+                    detailFactIsTaboo = false;
                 }
             } catch (err) {
                 if (detailAlive && current.docId === targetDocId) {
@@ -1809,6 +1812,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let detailSaveAsFact = $state(false);
     let detailFactCategory: FactCategory = $state("quote");
     let detailFactIsTaboo = $state(false);
+    let detailFollowUpRequestId = "";
+    let detailFollowUpKey = "";
 
     const mergedSocialPreferences = $derived.by<PersonSocialPreferenceItem[]>(() => {
         const seen = new Set(socialPreferences.map((item) => item.content.trim()));
@@ -4917,6 +4922,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     let activatedModules = $state<Set<string>>(new Set());
     let unifiedMemoryFilter = $state<"all" | "taboo" | "pref" | "topic" | "fact">("all");
+    let editingMemoryId = $state("");
+    let editingMemoryText = $state("");
+    let memoryActionBusy = $state("");
+    let memoryActionError = $state("");
     let showTabooAndPrefManager = $state(false);
     let showTopicsManager = $state(false);
     let showFactComposer = $state(false);
@@ -5007,6 +5016,115 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         return unifiedMemoryItems.filter((item) => item.kind === unifiedMemoryFilter);
     });
 
+    function canInlineEditMemory(item: { source: string; rawId?: string }): boolean {
+        if (!item.rawId) return false;
+        if (item.source === "fact") return Boolean(onUpdatePersonFacts || onSavePersonFacts);
+        if (item.source === "social") return Boolean(onUpdateSocialPreference && onRemoveSocialPreference);
+        if (item.source === "topic") return Boolean(onRemoveTopic && onAddTopic);
+        return false;
+    }
+
+    function startEditMemory(item: { id: string; source: string; rawId?: string; text: string }): void {
+        if (!canInlineEditMemory(item) || memoryActionBusy) return;
+        editingMemoryId = item.id;
+        editingMemoryText = item.text;
+        memoryActionError = "";
+    }
+
+    function cancelEditMemory(): void {
+        editingMemoryId = "";
+        editingMemoryText = "";
+        memoryActionError = "";
+    }
+
+    async function saveMemoryEdit(item: { id: string; source: "fact" | "social" | "gift" | "origin" | "topic"; rawId?: string; text: string }): Promise<void> {
+        if (!item.rawId || memoryActionBusy) return;
+        const nextText = editingMemoryText.trim();
+        if (!nextText) {
+            memoryActionError = text("wd1_memoryTextRequired", "要点内容不能为空");
+            return;
+        }
+        if (nextText === item.text) {
+            cancelEditMemory();
+            return;
+        }
+        memoryActionBusy = item.id;
+        memoryActionError = "";
+        try {
+            if (item.source === "fact") {
+                if (!onUpdatePersonFacts && !onSavePersonFacts) throw new Error(text("wd1_memoryEditUnavailable", "当前窗口未接入编辑接口"));
+                const next = await commitFactsUpdate(current.docId, (list) => list.map((fact) => fact.id === item.rawId ? { ...fact, text: nextText } : fact));
+                facts = next;
+                factsReadVerified = true;
+            } else if (item.source === "social") {
+                if (!onUpdateSocialPreference) throw new Error(text("wd1_memoryEditUnavailable", "当前窗口未接入编辑接口"));
+                socialPreferences = await onUpdateSocialPreference(current.docId, item.rawId, { content: nextText });
+            } else if (item.source === "topic") {
+                if (!onRemoveTopic || !onAddTopic) throw new Error(text("wd1_memoryEditUnavailable", "当前窗口未接入编辑接口"));
+                await onRemoveTopic(current.docId, item.rawId);
+                try {
+                    topics = await onAddTopic(current.docId, nextText);
+                } catch (addError) {
+                    try { topics = await onAddTopic(current.docId, item.text); } catch { /* 回滚失败保留错误提示 */ }
+                    throw addError;
+                }
+            } else {
+                throw new Error(text("wd1_memoryEditUnavailable", "当前窗口未接入编辑接口"));
+            }
+            if (detailAlive) {
+                editingMemoryId = "";
+                editingMemoryText = "";
+                onChanged();
+            }
+        } catch (err) {
+            if (detailAlive) memoryActionError = text("wd1_memorySaveFailed", "保存要点修改失败：{error}", { error: requestErrorMessage(err) });
+        } finally {
+            if (detailAlive) memoryActionBusy = "";
+        }
+    }
+
+    async function removeMemoryItem(item: { id: string; source: "fact" | "social" | "gift" | "origin" | "topic"; rawId?: string; text: string }): Promise<void> {
+        if (!item.rawId || memoryActionBusy) return;
+        if (item.source === "fact") {
+            await handleRemoveFact(item.rawId);
+            return;
+        }
+        if (item.source === "social") {
+            if (!onRemoveSocialPreference) return;
+            const confirmed = await confirmDialog({
+                title: text("wd1_memoryDeleteTitle", "删除要点"),
+                message: text("wd1_memoryDeleteMsg", "确定删除「{text}」吗？删除后无法自动恢复。", { text: item.text }),
+                confirmLabel: text("common.delete", "删除"),
+                cancelLabel: text("common.cancel", "取消"),
+                danger: true,
+            });
+            if (!confirmed) return;
+            memoryActionBusy = item.id;
+            memoryActionError = "";
+            try {
+                socialPreferences = await onRemoveSocialPreference(current.docId, item.rawId);
+                onChanged();
+            } catch (err) {
+                if (detailAlive) memoryActionError = text("wd1_memorySaveFailed", "保存要点修改失败：{error}", { error: requestErrorMessage(err) });
+            } finally {
+                if (detailAlive) memoryActionBusy = "";
+            }
+            return;
+        }
+        if (item.source === "topic") {
+            if (!onRemoveTopic) return;
+            const confirmed = await confirmDialog({
+                title: text("wd1_memoryDeleteTitle", "删除要点"),
+                message: text("wd1_memoryDeleteMsg", "确定删除「{text}」吗？删除后无法自动恢复。", { text: item.text }),
+                confirmLabel: text("common.delete", "删除"),
+                cancelLabel: text("common.cancel", "取消"),
+                danger: true,
+            });
+            if (!confirmed) return;
+            await handleRemoveTopic(item.rawId);
+        }
+    }
+
     let detailRootEl: HTMLElement | undefined = $state();
     let moreToolsEl: HTMLDetailsElement | undefined = $state();
     let moreToolsPanelEl: HTMLElement | undefined = $state();
@@ -5026,7 +5144,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (quickSaveSuccessTimer) clearTimeout(quickSaveSuccessTimer);
     });
 
-    async function handleDetailComposerSave(payload: QuickRecordPayload): Promise<QuickRecordSaveResult> {
+    async function handleDetailComposerSave(payload: QuickRecordPayload, ctx: { closeAfter: boolean; interactionRecorded: boolean; factRecorded: boolean; followUpRecorded: boolean }): Promise<QuickRecordSaveResult> {
         if (busy) return { ok: false, errorMessage: text("commonSaving", "") };
         busy = true;
         errorText = "";
@@ -5034,12 +5152,46 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         recordType = payload.type;
         recordDirection = payload.direction;
         recordDate = payload.date;
-        detailSaveAsFact = payload.saveAsFact;
+        detailSaveAsFact = payload.saveAsFact && !ctx.factRecorded;
         detailFactCategory = payload.factCategory;
         detailFactIsTaboo = payload.factCategory === "preference" && Boolean(payload.isTaboo);
         try {
             await persistNote();
+            detailFactIsTaboo = false;
             if (!detailAlive) return { ok: true, interactionRecorded: true, factRecorded: payload.saveAsFact };
+            let followUpRecorded = ctx.followUpRecorded;
+            if (payload.followUp && !ctx.followUpRecorded) {
+                if (typeof onCreateFollowUp !== "function") {
+                    return {
+                        ok: false,
+                        interactionRecorded: true,
+                        factRecorded: payload.saveAsFact,
+                        followUpPendingRetry: true,
+                        errorMessage: text("wd1_followUpUnavailable", "当前窗口未接入创建跟进，暂时无法顺带创建下次跟进"),
+                    };
+                }
+                const key = `${current.docId}|${payload.followUp.dueDate}|${payload.followUp.title}`;
+                if (detailFollowUpKey !== key) {
+                    detailFollowUpKey = key;
+                    detailFollowUpRequestId = newFollowUpRequestId();
+                }
+                try {
+                    await onCreateFollowUp(current.docId, payload.followUp.title, payload.followUp.dueDate, detailFollowUpRequestId);
+                    detailFollowUpKey = "";
+                    detailFollowUpRequestId = "";
+                    followUpRecorded = true;
+                } catch (followUpError) {
+                    const message = text("wd1_followUpFailed", "下次跟进创建失败：{error}", { error: requestErrorMessage(followUpError) });
+                    if (detailAlive) errorText = message;
+                    return {
+                        ok: false,
+                        interactionRecorded: true,
+                        factRecorded: payload.saveAsFact,
+                        followUpPendingRetry: true,
+                        errorMessage: message,
+                    };
+                }
+            }
             onChanged();
             const fresh = await refreshPerson(settings, current);
             if (detailAlive && fresh) {
@@ -5055,7 +5207,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     if (detailAlive) quickSaveSuccessToast = false;
                 }, 2400);
             }
-            return { ok: true, interactionRecorded: true, factRecorded: payload.saveAsFact };
+            return {
+                ok: true,
+                interactionRecorded: true,
+                factRecorded: payload.saveAsFact,
+                ...(payload.followUp ? { followUpRecorded } : {}),
+            };
         } catch (err) {
             const message = requestErrorMessage(err);
             if (detailAlive) errorText = message;
@@ -7289,21 +7446,40 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <li class="lvct-facts-item" class:lvct-facts-item--taboo={item.kind === "taboo"}>
                                 <span class="lvct-chip {item.kind === 'taboo' ? 'lvct-chip--error' : 'lvct-chip--fact'}">{item.label}</span>
                                 <div class="lvct-facts-content">
-                                    <div class="lvct-facts-text">{item.text}</div>
+                                    {#if editingMemoryId === item.id}
+                                        <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
+                                            <input class="b3-text-field fn__flex-1" style="min-width: 120px; min-height: 44px;" type="text" bind:value={editingMemoryText} disabled={Boolean(memoryActionBusy)} aria-label={text("wd1_memoryEditAria", "编辑要点内容")}
+                                                onkeydown={(event) => { if (isImeComposingEvent(event)) return; if (event.key === "Enter") { event.preventDefault(); void saveMemoryEdit(item); } else if (event.key === "Escape") { event.preventDefault(); cancelEditMemory(); } }} />
+                                            <button type="button" class="b3-button b3-button--primary b3-button--small" style="min-height: 44px;" disabled={Boolean(memoryActionBusy)} onclick={() => void saveMemoryEdit(item)}>{text("commonSave", "保存")}</button>
+                                            <button type="button" class="b3-button b3-button--cancel b3-button--small" style="min-height: 44px;" disabled={Boolean(memoryActionBusy)} onclick={cancelEditMemory}>{text("commonCancel", "取消")}</button>
+                                        </div>
+                                    {:else}
+                                        <div class="lvct-facts-text">{item.text}</div>
+                                    {/if}
                                     {#if item.meta}<div class="lvct-facts-meta"><span>{item.meta}</span></div>{/if}
                                 </div>
-                                {#if item.source === "fact" && item.rawId}
-                                    {@const matchedFact = facts.find((f) => f.id === item.rawId)}
-                                    {#if matchedFact}
-                                        <button type="button" class="b3-button b3-button--text lvct-facts-del-btn" onclick={() => makeFactFlashcard(matchedFact)} title="复制为常识闪卡">
-                                            {#if flashcardToastId === matchedFact.id}<Check size={13} />{:else}<Sparkles size={13} />{/if}
+                                {#if editingMemoryId !== item.id}
+                                    {#if item.source === "fact" && item.rawId}
+                                        {@const matchedFact = facts.find((f) => f.id === item.rawId)}
+                                        {#if matchedFact}
+                                            <button type="button" class="b3-button b3-button--text lvct-facts-del-btn" onclick={() => makeFactFlashcard(matchedFact)} title="复制为常识闪卡">
+                                                {#if flashcardToastId === matchedFact.id}<Check size={13} />{:else}<Sparkles size={13} />{/if}
+                                            </button>
+                                        {/if}
+                                    {/if}
+                                    {#if canInlineEditMemory(item)}
+                                        <button type="button" class="b3-button b3-button--text lvct-facts-del-btn" style="min-height: 44px; min-width: 44px;" onclick={() => startEditMemory(item)} title={text("wd1_memoryEdit", "就地编辑")} aria-label={text("wd1_memoryEditAriaNamed", "编辑 {text}", { text: item.text })} disabled={Boolean(memoryActionBusy)}>
+                                            <Pencil size={13} strokeWidth={1.6} />
+                                        </button>
+                                        <button type="button" class="b3-button b3-button--text lvct-facts-del-btn" style="min-height: 44px; min-width: 44px;" onclick={() => void removeMemoryItem(item)} title={text("common.delete", "删除")} aria-label={text("wd1_memoryDeleteAria", "删除 {text}", { text: item.text })} disabled={Boolean(memoryActionBusy) || factsSaving}>
+                                            <X size={13} strokeWidth={1.6} />
                                         </button>
                                     {/if}
-                                    <button type="button" class="b3-button b3-button--text lvct-facts-del-btn" onclick={() => handleRemoveFact(item.rawId!)} title="删除" disabled={factsSaving}><X size={13} /></button>
                                 {/if}
                             </li>
                         {/each}
                     </ul>
+                    {#if memoryActionError}<p class="lvct-form__error" role="alert" style="margin: 4px 0;">{memoryActionError}</p>{/if}
                 {:else}
                     <p class="ft__smaller ft__on-surface">当前分类暂无匹配要点。</p>
                 {/if}
@@ -7707,6 +7883,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         {#if proj.role}<span class="ft__smaller"> · {proj.role}</span>{/if}
                                     </span>
                                     <span class="lvct-detail__topic-actions">
+                                        {#if proj.docId}
+                                            <button type="button" class="b3-button b3-button--text" style="min-height: 44px;" title={text("wd1_openLinkedDocTip", "在思源中打开这个项目关联文档")} onclick={() => void handleOpenPersonDoc(proj.docId!)}>
+                                                <ExternalLink size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("wd1_openLinkedDoc", "打开关联文档")}
+                                            </button>
+                                        {/if}
                                         <button type="button" class="b3-button b3-button--cancel" aria-label="删除项目关联" disabled={Boolean(busyProjectId)} onclick={() => void handleRemoveProject(proj.id)}>×</button>
                                     </span>
                                 </li>

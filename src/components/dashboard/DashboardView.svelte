@@ -140,6 +140,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     let quickInputEl = $state<HTMLInputElement | null>(null);
     let quickNote = $state("");
     let quickBusy = $state(false);
+    let railFollowUpKey = "";
+    let railFollowUpRequestId = "";
     let quickError = $state("");
     let quickMessage = $state("");
     // 首页快捷互动没有单独的保存按钮，切页/关闭时必须阻止带备注的草稿被静默丢弃。
@@ -2021,16 +2023,39 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         showTemplates={false}
                         inputWrapClass="lvct-dash__rail-input-row"
                         submitLabel={text("dashRecord", "")}
-                        onSave={async (payload) => {
+                        onSave={async (payload, ctx) => {
                             const targetDate = payload.date || toLocalDateKey(new Date());
                             const occurredAt = targetDate === toLocalDateKey(new Date())
                                 ? Date.now()
                                 : new Date(`${targetDate}T12:00:00`).getTime();
-                            await facade.recordInteraction(payload.person.docId, payload.note.trim() || undefined, payload.type, {
-                                occurredAt,
-                                ...(payload.direction ? { direction: payload.direction } : {}),
-                            });
-                            return { ok: true };
+                            if (!ctx.interactionRecorded) {
+                                await facade.recordInteraction(payload.person.docId, payload.note.trim() || undefined, payload.type, {
+                                    occurredAt,
+                                    ...(payload.direction ? { direction: payload.direction } : {}),
+                                });
+                            }
+                            let followUpRecorded = ctx.followUpRecorded;
+                            if (payload.followUp && !ctx.followUpRecorded) {
+                                const key = `${payload.person.docId}|${payload.followUp.dueDate}|${payload.followUp.title}`;
+                                if (railFollowUpKey !== key) {
+                                    railFollowUpKey = key;
+                                    railFollowUpRequestId = newFollowUpRequestId();
+                                }
+                                try {
+                                    await facade.createFollowUp(payload.person.docId, payload.followUp.title, payload.followUp.dueDate, railFollowUpRequestId);
+                                    railFollowUpKey = "";
+                                    railFollowUpRequestId = "";
+                                    followUpRecorded = true;
+                                } catch (followUpError) {
+                                    return {
+                                        ok: false,
+                                        interactionRecorded: true,
+                                        followUpPendingRetry: true,
+                                        errorMessage: text("wd1_followUpFailed", "下次跟进创建失败：{error}", { error: requestErrorMessage(followUpError) }),
+                                    };
+                                }
+                            }
+                            return { ok: true, interactionRecorded: true, ...(payload.followUp ? { followUpRecorded } : {}) };
                         }}
                         onSaved={refresh}
                     />

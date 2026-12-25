@@ -11,7 +11,8 @@
  */
 import type { ContactSummary } from "./person";
 
-export type DuplicateReasonKind = "phone" | "email" | "name";
+export type DuplicateReasonKind = "phone" | "email" | "wechat" | "alias" | "name";
+export type DuplicateStrength = "strong" | "review";
 
 export interface DuplicateReason {
     kind: DuplicateReasonKind;
@@ -22,6 +23,8 @@ export interface DuplicatePair {
     a: ContactSummary;
     b: ContactSummary;
     reasons: DuplicateReason[];
+    /** strong = 电话/邮箱/微信等强标识命中；review = 仅同名/别名，需人工确认 */
+    strength: DuplicateStrength;
 }
 
 export function normalizePhoneKey(phone: string): string {
@@ -40,16 +43,31 @@ export function normalizeEmailKey(email: string): string {
     return email.trim().toLowerCase();
 }
 
+export function normalizeWechatKey(wechat: string): string {
+    return wechat.trim().toLowerCase();
+}
+
 export function normalizeNameKey(name: string): string {
     return name.trim();
+}
+
+export function normalizeAliasKey(alias: string): string {
+    return alias.trim().toLowerCase();
 }
 
 /** G-07：重复候选展示上限——防同名大桶 O(k²) 爆内存 */
 export const DUPLICATE_PAIRS_LIMIT = 500;
 
-function pairKey(a: ContactSummary, b: ContactSummary): string {
-    const [first, second] = a.itemId < b.itemId ? [a, b] : [b, a];
-    return `${first.itemId}::${second.itemId}`;
+export function duplicatePairKey(a: Pick<ContactSummary, "docId" | "itemId">, b: Pick<ContactSummary, "docId" | "itemId">): string {
+    const aKey = a.itemId || a.docId;
+    const bKey = b.itemId || b.docId;
+    return aKey < bKey ? `${aKey}::${bKey}` : `${bKey}::${aKey}`;
+}
+
+export function filterIgnoredDuplicatePairs(pairs: readonly DuplicatePair[], ignoredKeys: readonly string[]): DuplicatePair[] {
+    if (ignoredKeys.length === 0) return [...pairs];
+    const ignored = new Set(ignoredKeys);
+    return pairs.filter((pair) => !ignored.has(duplicatePairKey(pair.a, pair.b)));
 }
 
 /** 发现疑似重复候选：多理由优先，同理由数按姓名排序；空名册返回空数组。
@@ -58,6 +76,8 @@ function pairKey(a: ContactSummary, b: ContactSummary): string {
 export function findDuplicatePairs(people: readonly ContactSummary[], maxPairs: number = 500): DuplicatePair[] {
     const phones = new Map<string, ContactSummary[]>();
     const emails = new Map<string, ContactSummary[]>();
+    const wechats = new Map<string, ContactSummary[]>();
+    const aliases = new Map<string, ContactSummary[]>();
     const names = new Map<string, ContactSummary[]>();
     const index = (bucket: Map<string, ContactSummary[]>, key: string, person: ContactSummary) => {
         const members = bucket.get(key);
@@ -98,6 +118,40 @@ export function findDuplicatePairs(people: readonly ContactSummary[], maxPairs: 
         }
         for (const key of emailKeys) index(emails, key, person);
 
+        const wechatKeys = new Set<string>();
+        if (person.wechat) {
+            const key = normalizeWechatKey(person.wechat);
+            if (key) wechatKeys.add(key);
+        }
+        if (Array.isArray(person.channels)) {
+            for (const ch of person.channels) {
+                if (ch.type === "wechat" && ch.value) {
+                    const key = normalizeWechatKey(ch.value);
+                    if (key) wechatKeys.add(key);
+                }
+            }
+        }
+        for (const key of wechatKeys) index(wechats, key, person);
+
+        const seenAliases = new Set<string>();
+        if (person.aliasProfile?.state === "known") {
+            for (const alias of person.aliasProfile.values) {
+                const key = normalizeAliasKey(alias);
+                if (!key || seenAliases.has(key)) continue;
+                seenAliases.add(key);
+                index(aliases, key, person);
+            }
+        }
+        const looseAliases = (person as ContactSummary & { aliases?: readonly string[] }).aliases;
+        if (Array.isArray(looseAliases)) {
+            for (const alias of looseAliases) {
+                const key = normalizeAliasKey(alias);
+                if (!key || seenAliases.has(key)) continue;
+                seenAliases.add(key);
+                index(aliases, key, person);
+            }
+        }
+
         const nameKey = normalizeNameKey(person.name);
         if (nameKey) index(names, nameKey, person);
     }
@@ -105,7 +159,7 @@ export function findDuplicatePairs(people: readonly ContactSummary[], maxPairs: 
     const pairs = new Map<string, { a: ContactSummary; b: ContactSummary; reasons: DuplicateReason[] }>();
     const addReason = (a: ContactSummary, b: ContactSummary, reason: DuplicateReason) => {
         if (pairs.size >= maxPairs) return; /* G-07：大桶防护——达上限停止生成 */
-        const key = pairKey(a, b);
+        const key = duplicatePairKey(a, b);
         const existing = pairs.get(key);
         if (existing) {
             if (!existing.reasons.some((item) => item.kind === reason.kind)) existing.reasons.push(reason);
@@ -129,9 +183,15 @@ export function findDuplicatePairs(people: readonly ContactSummary[], maxPairs: 
     };
     addToBucket(phones, "phone", (key) => `电话相同：${key}`);
     addToBucket(emails, "email", (key) => `邮箱相同：${key}`);
+    addToBucket(wechats, "wechat", (key) => `微信相同：${key}`);
     addToBucket(names, "name", (key) => `同名：${key}（同名不等同同人，需人工确认）`);
+    addToBucket(aliases, "alias", (key) => `别名相同：${key}（需人工确认）`);
 
-    return [...pairs.values()].sort((a, b) =>
+    return [...pairs.values()].map((pair) => ({
+        ...pair,
+        strength: (pair.reasons.some((reason) => reason.kind === "phone" || reason.kind === "email" || reason.kind === "wechat") ? "strong" : "review") as DuplicateStrength,
+    })).sort((a, b) =>
+        Number(b.strength === "strong") - Number(a.strength === "strong") ||
         b.reasons.length - a.reasons.length ||
         a.a.name.localeCompare(b.a.name, "zh-CN"));
 }

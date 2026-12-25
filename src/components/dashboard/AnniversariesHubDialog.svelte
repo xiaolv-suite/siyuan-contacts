@@ -427,6 +427,9 @@
                                             {getCategoryEmoji(item.category)} {ANNIVERSARY_CATEGORY_LABELS[item.category] || "纪念日"}
                                         </span>
                                         <strong class="anniv-item-title">{item.title}</strong>
+                                        {#if item.id.startsWith("kinship:")}
+                                            <span class="lvct-chip lvct-chip--tag font-size-11">{text("wd1_kinshipBirthdayBadge", "亲属生日 · 只读投影")}</span>
+                                        {/if}
                                     </div>
                                 </div>
                             </div>
@@ -507,7 +510,7 @@
                                 {text("wb2_annivMute", "不再提醒")}
                             </button>
 
-                            {#if facade?.syncAnniversariesToHome}
+                            {#if facade?.syncAnniversariesToHome && !item.id.startsWith("kinship:")}
                                 <button
                                     type="button"
                                     class="b3-button b3-button--small b3-button--outline"

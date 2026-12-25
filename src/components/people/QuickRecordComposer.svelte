@@ -1,4 +1,9 @@
 <script module lang="ts">
+    export interface QuickRecordFollowUpDraft {
+        title: string;
+        dueDate: string;
+    }
+
     export interface QuickRecordPayload {
         person: import("../../domain/person").ContactSummary;
         type: import("../../domain/interactions").InteractionType;
@@ -9,6 +14,8 @@
         saveAsFact: boolean;
         factCategory: import("../../domain/doc-section").FactCategory;
         isTaboo: boolean;
+        /** Wave D1：可选在同一次保存里顺带创建下次跟进（传 null 表示本次不创建） */
+        followUp?: QuickRecordFollowUpDraft | null;
     }
 
     export interface QuickRecordSaveResult {
@@ -16,6 +23,8 @@
         interactionRecorded?: boolean;
         factRecorded?: boolean;
         factPendingRetry?: boolean;
+        followUpRecorded?: boolean;
+        followUpPendingRetry?: boolean;
         errorMessage?: string;
         closeAfter?: boolean;
         /** 可选撤销卡片：由 Composer 统一以紧凑卡片呈现，父级提供真实回滚动作 */
@@ -26,6 +35,7 @@
         closeAfter: boolean;
         interactionRecorded: boolean;
         factRecorded: boolean;
+        followUpRecorded: boolean;
     }
 </script>
 
@@ -53,7 +63,7 @@
     import { onMount } from "svelte";
     import PersonPicker from "./PersonPicker.svelte";
     import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
-    import { Briefcase, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText, Gift } from "@lucide/svelte";
+    import { Briefcase, Calendar, Heart, Lightbulb, Mail, MessageCircle, Phone, Pin, Sparkles, Users, Utensils, FileText, Gift } from "@lucide/svelte";
 
     let {
         i18n,
@@ -138,12 +148,48 @@
     let interactionRecorded = $state(false);
     let factRecorded = $state(false);
     let factPendingRetry = $state(false);
+    let followUpRecorded = $state(false);
+    let followUpPendingRetry = $state(false);
+    let followUpOpen = $state(false);
+    let followUpEnabled = $state(false);
+    let followUpPreset = $state<"3" | "7" | "custom">("3");
+    let followUpTitle = $state("");
+    let followUpDate = $state("");
     let errorMessage = $state("");
     let inputEl: HTMLInputElement | HTMLTextAreaElement | undefined = $state();
 
-    const todayStr = toLocalDateKey(new Date());
-    const yesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000));
-    const dayBeforeYesterdayStr = toLocalDateKey(new Date(Date.now() - 86400000 * 2));
+    let todayStr = $state(toLocalDateKey(new Date()));
+    let yesterdayStr = $state(toLocalDateKey(new Date(Date.now() - 86400000)));
+    let dayBeforeYesterdayStr = $state(toLocalDateKey(new Date(Date.now() - 86400000 * 2)));
+
+    /** 跨午夜防过期：每次聚焦/保存前刷新“今天/昨天/前天”基准，避免把历史日期当成今天或未来。 */
+    function refreshToday(): void {
+        const now = new Date();
+        todayStr = toLocalDateKey(now);
+        yesterdayStr = toLocalDateKey(new Date(now.getTime() - 86400000));
+        dayBeforeYesterdayStr = toLocalDateKey(new Date(now.getTime() - 86400000 * 2));
+    }
+
+    function addDaysKey(days: number): string {
+        const next = new Date();
+        next.setDate(next.getDate() + days);
+        return toLocalDateKey(next);
+    }
+
+    function selectFollowUpPreset(preset: "3" | "7" | "custom"): void {
+        followUpPreset = preset;
+        followUpEnabled = true;
+        if (preset === "3") followUpDate = addDaysKey(3);
+        else if (preset === "7") followUpDate = addDaysKey(7);
+        else if (!followUpDate) followUpDate = addDaysKey(3);
+    }
+
+    function clearFollowUp(): void {
+        followUpEnabled = false;
+        followUpTitle = "";
+        followUpDate = "";
+        followUpPreset = "3";
+    }
 
     const pickerItems = $derived((people ?? []).map((entry) => ({
         id: entry.itemId,
@@ -203,7 +249,15 @@
         inputEl?.focus();
     }
 
-    const isDirty = () => !interactionRecorded && (note.trim().length > 0 || type !== (defaultType || "meeting") || date !== todayStr || Boolean(direction) || saveAsFact);
+    const isDirty = () => !interactionRecorded && (
+        note.trim().length > 0
+        || type !== (defaultType || "meeting")
+        || date !== (defaultDate || todayStr)
+        || Boolean(direction)
+        || saveAsFact
+        || followUpEnabled
+        || followUpTitle.trim().length > 0
+    );
 
     const guardItem = {
         busy: () => busy,
@@ -211,6 +265,7 @@
         changes: () => [
             ...(note.trim() ? [text("guardNoteDraft", "有未保存的互动备注")] : []),
             ...(saveAsFact ? [text("quickRecordSaveFact", "同时沉淀为要点")] : []),
+            ...(followUpEnabled ? [text("wd1_guardFollowUpDraft", "有未保存的下次跟进草稿")] : []),
         ],
         save: async () => {
             const ok = await save(false);
@@ -242,6 +297,7 @@
 
     export async function save(closeAfter = true): Promise<boolean> {
         if (busy) return false;
+        refreshToday();
         if (!selectedPerson) {
             errorMessage = text("quickRecordPickRequired", "请先选择一位联系人");
             return false;
@@ -251,10 +307,20 @@
             errorMessage = text("quickRecordEmptyNoteCannotFact", "备注为空，不能保存为人物要点；请填写备注，或取消勾选「同时沉淀为事实」。");
             return false;
         }
+        if (followUpEnabled && !followUpRecorded && !followUpDate) {
+            errorMessage = text("wd1_followUpDateRequired", "请选择下次跟进日期，或取消「下次跟进」。");
+            return false;
+        }
         busy = true;
         errorMessage = "";
         const wasRecorded = interactionRecorded;
         try {
+            const followUp = followUpEnabled && followUpDate
+                ? {
+                    title: followUpTitle.trim() || note.trim().slice(0, 30) || text("wd1_followUpDefaultTitle", "下次跟进"),
+                    dueDate: followUpDate,
+                }
+                : null;
             const payload: QuickRecordPayload = {
                 person: selectedPerson,
                 type,
@@ -265,26 +331,22 @@
                 saveAsFact,
                 factCategory,
                 isTaboo,
+                ...(followUp ? { followUp } : {}),
             };
-            const raw = await onSave(payload, { closeAfter, interactionRecorded, factRecorded });
+            const raw = await onSave(payload, { closeAfter, interactionRecorded, factRecorded, followUpRecorded });
             const result: QuickRecordSaveResult = typeof raw === "boolean"
                 ? { ok: raw }
                 : (raw && typeof raw === "object" ? raw : { ok: true });
             if (result.interactionRecorded !== undefined) interactionRecorded = result.interactionRecorded;
             if (result.factRecorded !== undefined) factRecorded = result.factRecorded;
             if (result.factPendingRetry !== undefined) factPendingRetry = result.factPendingRetry;
-            if (!result.ok) {
-                errorMessage = result.errorMessage || errorMessage || text("wb2_quickRecordSaveFailed", "保存失败，请重试");
-                if (!wasRecorded && interactionRecorded) await onSaved?.();
-                return false;
-            }
-            if (result.errorMessage) errorMessage = result.errorMessage;
-            factPendingRetry = result.factPendingRetry ?? false;
+            if (result.followUpRecorded !== undefined) followUpRecorded = result.followUpRecorded;
+            if (result.followUpPendingRetry !== undefined) followUpPendingRetry = result.followUpPendingRetry;
             if (result.undo) {
                 lvNotify.card({
                     source: "小驴人脉",
                     message: result.undo.message,
-                    level: "success",
+                    level: result.ok ? "success" : "warn",
                     duration: 5000,
                     actions: [{
                         label: text("wb2_undo", "撤销"),
@@ -293,7 +355,24 @@
                     }],
                 });
             }
-            if (clearOnSuccess) note = "";
+            if (!result.ok) {
+                errorMessage = result.errorMessage || errorMessage || text("wb2_quickRecordSaveFailed", "保存失败，请重试");
+                if (!wasRecorded && interactionRecorded) await onSaved?.();
+                return false;
+            }
+            if (result.errorMessage) errorMessage = result.errorMessage;
+            factPendingRetry = result.factPendingRetry ?? false;
+            followUpPendingRetry = result.followUpPendingRetry ?? false;
+            if (clearOnSuccess) {
+                note = "";
+                if (!followUpPendingRetry) {
+                    followUpOpen = false;
+                    followUpEnabled = false;
+                    followUpTitle = "";
+                    followUpDate = "";
+                    followUpPreset = "3";
+                }
+            }
             if (result.ok || (!wasRecorded && interactionRecorded)) await onSaved?.();
             if (closeAfter && result.closeAfter !== false) onClose?.();
             return true;
@@ -335,6 +414,9 @@
             {#if factPendingRetry}
                 <span class="lvct-text-danger">· {text("quickRecordFactPending", "要点待重试保存")}</span>
             {/if}
+            {#if followUpPendingRetry}
+                <span class="lvct-text-danger">· {text("wd1_followUpPending", "下次跟进待重试创建")}</span>
+            {/if}
         </div>
     {/if}
     {#if errorMessage}
@@ -363,11 +445,11 @@
             <label class="lvct-form__item" style="margin: 0;">
                 <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogDate", "")}</span>
                 <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                    <input class="b3-text-field" type="date" style="width: 135px; border-radius: var(--lv-r-pill, 9999px);" bind:value={date} disabled={busy} />
+                    <input class="b3-text-field" type="date" max={todayStr} style="width: 135px; border-radius: var(--lv-r-pill, 9999px);" bind:value={date} disabled={busy} onfocus={refreshToday} />
                     <div style="display: flex; gap: 3px; align-items: center;">
-                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => (date = todayStr)}>{text("quickRecordToday", "")}</button>
-                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => (date = yesterdayStr)}>{text("quickRecordYesterday", "")}</button>
-                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => (date = dayBeforeYesterdayStr)}>{text("quickRecordDayBefore", "")}</button>
+                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => { refreshToday(); date = todayStr; }}>{text("quickRecordToday", "")}</button>
+                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => { refreshToday(); date = yesterdayStr; }}>{text("quickRecordYesterday", "")}</button>
+                        <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => { refreshToday(); date = dayBeforeYesterdayStr; }}>{text("quickRecordDayBefore", "")}</button>
                     </div>
                 </div>
             </label>
@@ -394,10 +476,10 @@
             </div>
             <div class="lvct-quick-composer__date-row">
                 <span class="ft__smaller ft__on-surface">{text("detailRecordDateLabel", "")}</span>
-                <input class="b3-text-field b3-text-field--small" type="date" max={todayStr} aria-label={text("detailInteractionDateAria", "")} bind:value={date} disabled={busy} />
-                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => (date = todayStr)}>{text("quickRecordToday", "")}</button>
-                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => (date = yesterdayStr)}>{text("quickRecordYesterday", "")}</button>
-                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => (date = dayBeforeYesterdayStr)}>{text("quickRecordDayBefore", "")}</button>
+                <input class="b3-text-field b3-text-field--small" type="date" max={todayStr} aria-label={text("detailInteractionDateAria", "")} bind:value={date} disabled={busy} onfocus={refreshToday} />
+                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === todayStr} disabled={busy} onclick={() => { refreshToday(); date = todayStr; }}>{text("quickRecordToday", "")}</button>
+                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === yesterdayStr} disabled={busy} onclick={() => { refreshToday(); date = yesterdayStr; }}>{text("quickRecordYesterday", "")}</button>
+                <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={date === dayBeforeYesterdayStr} disabled={busy} onclick={() => { refreshToday(); date = dayBeforeYesterdayStr; }}>{text("quickRecordDayBefore", "")}</button>
             </div>
         </div>
     {/if}
@@ -434,6 +516,7 @@
                 aria-label={text("dialogNote", "")}
                 bind:value={note}
                 oninput={() => onNoteInput?.()}
+                onfocus={refreshToday}
                 disabled={busy}
             ></textarea>
         {:else}
@@ -446,10 +529,11 @@
                     aria-label={text("detailRecordLabel", "")}
                     bind:value={note}
                     oninput={() => onNoteInput?.()}
+                    onfocus={refreshToday}
                     disabled={busy}
                 />
                 <button type="button" class="b3-button b3-button--primary {submitClass}" disabled={busy || !selectedPerson} onclick={() => void save()}>
-                    {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && factPendingRetry ? text("quickRecordRetryFact", "重试保存要点") : (submitLabel || text("commonSave", ""))}
+                    {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && factPendingRetry ? text("quickRecordRetryFact", "重试保存要点") : interactionRecorded && followUpPendingRetry ? text("wd1_retryFollowUp", "重试创建跟进") : (submitLabel || text("commonSave", ""))}
                 </button>
             </div>
         {/if}
@@ -488,6 +572,42 @@
         </div>
     {/if}
 
+    <div class="lvct-quick-composer__followup">
+        <button
+            type="button"
+            class="b3-chip font-size-11 lvct-quick-composer__followup-toggle"
+            class:b3-chip--primary={followUpEnabled && followUpDate}
+            disabled={busy}
+            aria-expanded={followUpOpen}
+            onclick={() => { refreshToday(); followUpOpen = !followUpOpen; }}
+        >
+            <Calendar size={11} strokeWidth={1.6} />
+            {#if followUpEnabled && followUpDate}
+                {text("wd1_followUpChipSet", "下次跟进 {date}", { date: followUpDate })}
+            {:else}
+                {text("wd1_followUpChip", "下次跟进")}
+            {/if}
+        </button>
+        {#if followUpOpen}
+            <div class="lvct-quick-composer__followup-panel" role="group" aria-label={text("wd1_followUpPanelAria", "下次跟进设置")}>
+                <div class="lvct-quick-composer__followup-presets">
+                    <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={followUpEnabled && followUpPreset === "3"} disabled={busy} onclick={() => selectFollowUpPreset("3")}>{text("wd1_followUp3Days", "3 天后")}</button>
+                    <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={followUpEnabled && followUpPreset === "7"} disabled={busy} onclick={() => selectFollowUpPreset("7")}>{text("wd1_followUp7Days", "7 天后")}</button>
+                    <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={followUpEnabled && followUpPreset === "custom"} disabled={busy} onclick={() => selectFollowUpPreset("custom")}>{text("wd1_followUpCustom", "自定义日期")}</button>
+                    {#if followUpEnabled}
+                        <button type="button" class="b3-chip font-size-11" disabled={busy} onclick={clearFollowUp}>{text("wd1_followUpClear", "不添加")}</button>
+                    {/if}
+                </div>
+                {#if followUpEnabled}
+                    <div class="lvct-quick-composer__followup-fields">
+                        <input class="b3-text-field b3-text-field--small" type="date" min={todayStr} aria-label={text("wd1_followUpDateAria", "下次跟进日期")} bind:value={followUpDate} disabled={busy} onfocus={refreshToday} />
+                        <input class="b3-text-field b3-text-field--small fn__flex-1" type="text" maxlength="60" placeholder={text("wd1_followUpTitlePlaceholder", "跟进标题（可选，默认取本次备注）")} aria-label={text("wd1_followUpTitleAria", "下次跟进标题")} bind:value={followUpTitle} disabled={busy} onfocus={refreshToday} />
+                    </div>
+                {/if}
+            </div>
+        {/if}
+    </div>
+
     {#if mode === "full"}
         <div class="fn__flex dialog-actions" style="justify-content: flex-end; gap: 8px; margin-top: 4px;">
             {#if showCancel}
@@ -496,7 +616,7 @@
                 </button>
             {/if}
             <button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void save()}>
-                {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && !factRecorded ? text("quickRecordRetryFact", "重试保存要点") : (submitLabel || text("commonSave", ""))}
+                {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && !factRecorded ? text("quickRecordRetryFact", "重试保存要点") : interactionRecorded && followUpPendingRetry ? text("wd1_retryFollowUp", "重试创建跟进") : (submitLabel || text("commonSave", ""))}
             </button>
         </div>
     {/if}
@@ -549,6 +669,34 @@
     }
     .lvct-quick-composer__input-row .b3-text-field {
         min-width: 0;
+    }
+    .lvct-quick-composer__followup {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .lvct-quick-composer__followup-toggle {
+        align-self: flex-start;
+        gap: 4px;
+    }
+    .lvct-quick-composer__followup-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px;
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: var(--lvct-r-card, 12px);
+        background: var(--lvct-bg-app, rgba(0, 0, 0, 0.02));
+    }
+    .lvct-quick-composer__followup-presets,
+    .lvct-quick-composer__followup-fields {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+    .lvct-quick-composer__followup-fields input[type="date"] {
+        min-width: 135px;
     }
     @media (max-width: 640px) {
         .lvct-quick-composer .b3-chip,

@@ -12,7 +12,7 @@ const en = JSON.parse(read("public/i18n/en.json")) as Record<string, string>;
 test("CT-UX-05: 统一速记 Composer dirty 关闭走 useCloseGuard 三选一，保存中禁关、空备注 Esc 直关", () => {
     const composer = read("src/components/people/QuickRecordComposer.svelte");
     assert.match(composer, /import \{ checkCloseGuardItem, useCloseGuard \} from "\.\.\/close-guard"/);
-    assert.match(composer, /const isDirty = \(\) => !interactionRecorded && \(note\.trim\(\)\.length > 0 \|\| type !== \(defaultType \|\| "meeting"\) \|\| date !== todayStr \|\| Boolean\(direction\) \|\| saveAsFact\)/);
+    assert.match(composer, /const isDirty = \(\) => !interactionRecorded && \([\s\S]{0,400}?date !== \(defaultDate \|\| todayStr\)[\s\S]{0,200}?saveAsFact[\s\S]{0,160}?\);/);
     assert.match(composer, /const guardedClose = useCloseGuard\(guardItem\)/);
     assert.match(composer, /save: async \(\) => \{[\s\S]*?const ok = await save\(false\);[\s\S]*?if \(!ok\) throw new Error/);
     assert.match(composer, /export async function save\(closeAfter = true\): Promise<boolean>/);
