@@ -1,5 +1,15 @@
 # 更新日志 / Changelog
 
+## v2026.12.42 - 2026-12-25
+
+### 维护补丁 · 8 仓统一维护性版本同步，无功能改动（修正发版后 CI 门禁兼容）
+
+> 承接 `v2026.12.41`。本版为 2026.12.42 八仓统一维护补丁之人脉仓维护性版本：无功能、交互、样式、数据模型与预算改动，仅同步版本号与发布文档基线；整体补丁用于修正发版后 CI 门禁兼容（本仓无源码改动）；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+
+- **版本同步**：`package.json` / `plugin.json` 与 `src/domain/app-version.ts`、`src/domain/model.ts` 版本常量升至 `2026.12.42`。
+- **文档基线**：README、README.en-US、CHANGELOG 与 `docs/CURRENT-STATUS.md` 同步 2026.12.42 口径。
+- **验证口径**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`（本地构建实测值在 build commit 回填）。
+
 ## v2026.12.41 - 2026-12-25
 
 ### 维护性同步 · 随 2026.12.41 八仓统一发版，无功能改动
