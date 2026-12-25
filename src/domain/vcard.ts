@@ -306,7 +306,10 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         }
     }
 
-    const supported = new Set(["VERSION", "FN", "N", "TEL", "EMAIL", "URL", "BDAY", "CATEGORIES", "X-LVCT-BDAY-LUNAR"]);
+    const supported = new Set([
+        "VERSION", "FN", "N", "TEL", "EMAIL", "URL", "BDAY", "CATEGORIES", "X-LVCT-BDAY-LUNAR",
+        "X-WECHAT", "ORG", "TITLE", "NOTE", "ADR", "NICKNAME",
+    ]);
     const unsupportedProperties = [...new Set(props.map((prop) => prop.name).filter((name) => !supported.has(name)))];
     for (const property of ["EMAIL", "URL"]) {
         if (all(property).length > 1) unsupportedProperties.push(`${property}（第 2 项起）`);
@@ -564,9 +567,13 @@ export function serializeVcf(people: readonly VCardContact[]): string {
         if (!name) continue;
         lines.push("BEGIN:VCARD", "VERSION:3.0", `N:;${escapeVcf(name)};;;`, `FN:${escapeVcf(name)}`);
 
-        // 组织与职位
+        // 组织与职位（部门写入 ORG 第二段，供外部通讯录与回导保留）
         if (person.org?.trim()) {
-            lines.push(`ORG:${escapeVcf(person.org.trim())}`);
+            const org = escapeVcf(person.org.trim());
+            const department = person.department?.trim() ? `;${escapeVcf(person.department.trim())}` : "";
+            lines.push(`ORG:${org}${department}`);
+        } else if (person.department?.trim()) {
+            lines.push(`ORG:;${escapeVcf(person.department.trim())}`);
         }
         if (person.title?.trim()) {
             lines.push(`TITLE:${escapeVcf(person.title.trim())}`);
@@ -678,10 +685,19 @@ export function buildVCardContactFromSummary(person: ContactSummary): VCardConta
         }
         if (person.profile.affiliations?.state === "known") {
             const works = person.profile.affiliations.value.work || [];
-            if (works.length > 0 && works[0].title) {
-                contact.title = works[0].title;
+            const primaryWork = works.find((item) => item.status === "active") ?? works[0];
+            if (primaryWork) {
+                if (primaryWork.orgName?.trim()) contact.org = primaryWork.orgName.trim();
+                if (primaryWork.department?.trim()) contact.department = primaryWork.department.trim();
+                if (primaryWork.title?.trim()) contact.title = primaryWork.title.trim();
             }
         }
+    }
+    if (!contact.org && !contact.department && !contact.title && person.lightweightOrgs?.length) {
+        const lightweight = person.lightweightOrgs[0];
+        if (lightweight?.company?.trim()) contact.org = lightweight.company.trim();
+        if (lightweight?.department?.trim()) contact.department = lightweight.department.trim();
+        if (lightweight?.title?.trim()) contact.title = lightweight.title.trim();
     }
 
     const channels = Array.isArray(person.channels) ? person.channels : [];

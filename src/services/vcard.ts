@@ -28,6 +28,15 @@ import { loadPersonFields, savePersonFields } from "./person-fields";
 import { lookupDictionaryKind, parseOccupationQuickInput } from "../domain/occupations.ts";
 import { loadOccupationDictionary } from "./occupation-dictionary-loader";
 import { savePersonOccupations } from "./occupations";
+import { enrichContactProfiles } from "./people-profiles";
+import { LOCATIONS_ATTR, parseChinaRegionFromText, serializeContactLocationsAttr, type ContactLocations } from "../domain/china-regions";
+import { newChannelId, normalizeChannels, type ContactChannel } from "../domain/person-channels";
+import {
+    LIGHTWEIGHT_ORGS_ATTR,
+    newLightweightAffiliationId,
+    normalizeLightweightAffiliations,
+    serializeLightweightOrgsAttr,
+} from "../domain/lightweight-org";
 
 const BIND_CHUNK = ATTRIBUTE_VIEW_BATCH_SIZE;
 
@@ -42,44 +51,137 @@ function newFieldUuidV4(): string {
     });
 }
 
+function buildImportedChannels(contact: VCardContact): ContactChannel[] {
+    const channels: ContactChannel[] = [];
+    const seen = new Set<string>();
+    const add = (type: ContactChannel["type"], label: string, raw: string, isPrimary = false) => {
+        const value = raw.trim();
+        if (!value) return;
+        const key = `${type}:${value.toLowerCase()}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        channels.push({
+            id: newChannelId(),
+            type,
+            label,
+            value,
+            ...(isPrimary ? { isPrimary: true } : {}),
+            createdAt: Date.now(),
+        });
+    };
+    const phones = contact.phoneValues?.length ? contact.phoneValues : contact.phone.split(" / ");
+    phones.forEach((value, index) => add("phone", "手机", value, index === 0));
+    const emails = contact.emailValues?.length ? contact.emailValues : (contact.email ? [contact.email] : []);
+    emails.forEach((value, index) => add("email", "邮箱", value, index === 0));
+    if (contact.wechat) add("wechat", "微信", contact.wechat, true);
+    const websites = contact.websiteValues?.length ? contact.websiteValues : (contact.website ? [contact.website] : []);
+    websites.forEach((value) => add("social", "网站", value));
+    for (const address of contact.extraAddresses ?? []) add("address", "地址", address.value);
+    return normalizeChannels(channels);
+}
+
+function buildImportedLocations(contact: VCardContact): ContactLocations | null {
+    const city = contact.city?.trim() ?? "";
+    if (!city) return null;
+    const resident = parseChinaRegionFromText(city, "resident") ?? { kind: "resident" as const, rawText: city };
+    return { resident };
+}
+
+function buildImportedLightweightOrgs(contact: VCardContact): ReturnType<typeof normalizeLightweightAffiliations> {
+    const company = contact.org?.trim() ?? "";
+    if (!company) return [];
+    const department = contact.department?.trim() ?? "";
+    const title = contact.title?.trim() ?? "";
+    return normalizeLightweightAffiliations([{
+        id: newLightweightAffiliationId(),
+        company,
+        ...(department ? { department } : {}),
+        ...(title ? { title } : {}),
+        kind: "work",
+        updatedAt: Date.now(),
+    }]);
+}
+
+/**
+ * 导入后的扩展资料落盘：任何单项扩展写入失败都不把已成功建档/写字段的人标成 unknown，
+ * 只记录告警并继续处理其它扩展；核心字段写入状态由调用方单独判定。
+ */
 async function persistImportedDocExtras(docId: string, contact: VCardContact): Promise<void> {
-    if (contact.isLunar && contact.birthday) {
-        await setBlockAttrs(docId, {
-            [LUNAR_BIRTHDAY_ATTR]: formatLunarBirthdayAttr(contact.birthday, true, Boolean(contact.lunarLeap)),
-        }).catch(() => {});
-    }
+    const runExtra = async (label: string, task: () => Promise<void>): Promise<void> => {
+        try {
+            await task();
+        } catch (error) {
+            console.warn(`[LvContacts] vCard 导入扩展资料写入失败（${label}），核心字段已写入：`, error);
+        }
+    };
+
+    await runExtra("lunar", async () => {
+        if (contact.isLunar && contact.birthday) {
+            await setBlockAttrs(docId, {
+                [LUNAR_BIRTHDAY_ATTR]: formatLunarBirthdayAttr(contact.birthday, true, Boolean(contact.lunarLeap)),
+            });
+        }
+    });
     const note = contact.note?.trim() ?? "";
     if (note) {
-        const currentNote = await loadPersonNote(docId);
-        if (!currentNote) {
-            await savePersonNote(docId, note, currentNote);
-        }
+        await runExtra("note", async () => {
+            const currentNote = await loadPersonNote(docId);
+            if (!currentNote) await savePersonNote(docId, note, currentNote);
+        });
     }
     const occupationText = contact.occupationText?.trim() ?? "";
     if (occupationText) {
-        let dictionary: Awaited<ReturnType<typeof loadOccupationDictionary>> | undefined;
-        try { dictionary = await loadOccupationDictionary(); } catch { /* 词库不可用时仍按前缀/自由填写导入 */ }
-        const parsed = parseOccupationQuickInput(occupationText, (name) => lookupDictionaryKind(dictionary, name));
-        if (parsed.items.length > 0) await savePersonOccupations(docId, parsed.items);
+        await runExtra("occupation", async () => {
+            let dictionary: Awaited<ReturnType<typeof loadOccupationDictionary>> | undefined;
+            try { dictionary = await loadOccupationDictionary(); } catch { /* 词库不可用时仍按前缀/自由填写导入 */ }
+            const parsed = parseOccupationQuickInput(occupationText, (name) => lookupDictionaryKind(dictionary, name));
+            if (parsed.items.length > 0) await savePersonOccupations(docId, parsed.items);
+        });
     }
+
+    // 兼容既有“补充资料”字段（旧版导入路径与历史数据仍读取）；同时下面写入轻量单位 IAL。
     const entries: Array<{ label: string; value: string }> = [];
     if (contact.org?.trim()) entries.push({ label: "组织/公司", value: contact.org.trim() });
     if (contact.department?.trim()) entries.push({ label: "部门", value: contact.department.trim() });
     if (contact.title?.trim()) entries.push({ label: "职位", value: contact.title.trim() });
     if (entries.length > 0) {
-        const state = await loadPersonFields(docId);
-        const nextItems = [...state.snapshot.items];
-        let changed = false;
-        for (const entry of entries) {
-            const exists = nextItems.some((item) => item.kind === "entry" && item.label === entry.label && item.value === entry.value);
-            if (!exists) {
-                nextItems.push({ id: newFieldUuidV4(), kind: "entry", label: entry.label, value: entry.value });
-                changed = true;
+        await runExtra("fields", async () => {
+            const state = await loadPersonFields(docId);
+            const nextItems = [...state.snapshot.items];
+            let changed = false;
+            for (const entry of entries) {
+                const exists = nextItems.some((item) => item.kind === "entry" && item.label === entry.label && item.value === entry.value);
+                if (!exists) {
+                    nextItems.push({ id: newFieldUuidV4(), kind: "entry", label: entry.label, value: entry.value });
+                    changed = true;
+                }
             }
-        }
-        if (changed) {
-            await savePersonFields(docId, { ...state.snapshot, items: nextItems }, state);
-        }
+            if (changed) {
+                await savePersonFields(docId, { ...state.snapshot, items: nextItems }, state);
+            }
+        });
+    }
+
+    const attrs: Record<string, string> = {};
+    const channels = buildImportedChannels(contact);
+    // 单一主联系方式已由标量字段写入；仅当确有多渠道/微信号时补 custom-lvct-channels，避免无意义重复写。
+    if (channels.length > 1 || contact.wechat?.trim()) {
+        attrs["custom-lvct-channels"] = encodeURIComponent(JSON.stringify(channels));
+    }
+    const locations = buildImportedLocations(contact);
+    if (locations) {
+        const serialized = serializeContactLocationsAttr(locations);
+        if (serialized) attrs[LOCATIONS_ATTR] = serialized;
+    }
+    const lightweightOrgs = buildImportedLightweightOrgs(contact);
+    if (lightweightOrgs.length > 0) {
+        const serialized = serializeLightweightOrgsAttr(lightweightOrgs);
+        if (serialized) attrs[LIGHTWEIGHT_ORGS_ATTR] = serialized;
+    }
+    if (Object.keys(attrs).length > 0) {
+        await runExtra("channels/locations/lightweight-orgs", async () => {
+            await setBlockAttrs(docId, attrs);
+        });
     }
 }
 
@@ -447,6 +549,7 @@ async function retryVcfContactsLocked(
                 const reason = `字段写入失败：${report.unresolved.map((failure) => `${failure.label}（${failure.message}）`).join("、")}`;
                 results.push(vcfResult(planIndex, plan, "unknown", reason, nextFailedFields));
             } else {
+                // 扩展资料写入失败不再把整人误标为 unknown；核心字段已核实写入
                 await persistImportedDocExtras(docId, plan.contact);
                 results.push(vcfResult(planIndex, plan, "imported"));
             }
@@ -490,7 +593,8 @@ export async function exportVcfText(
     } else {
         exportPeople = await getRoster(settings);
     }
-    const contacts: VCardContact[] = exportPeople.map((person) => buildVCardContactFromSummary(person));
+    const contacts: VCardContact[] = (await enrichContactProfiles(exportPeople))
+        .map((person) => buildVCardContactFromSummary(person));
     return serializeVcf(contacts);
 }
 

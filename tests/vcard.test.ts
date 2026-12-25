@@ -266,9 +266,14 @@ test("parseVcf：本插件导出的 X-LVCT-BDAY-LUNAR 回读为农历生日", ()
     assert.equal(contact.isLunar, true);
 });
 
-test("parseVcf：不支持字段明确列出，非法日期进入人工核对且不猜测", () => {
-    const [contact] = parseVcf("BEGIN:VCARD\r\nFN:王五\r\nORG:示例公司\r\nADR:地址\r\nPHOTO:data\r\nBDAY:五月二十\r\nEND:VCARD");
-    assert.deepEqual(contact.unsupportedProperties, ["ORG", "ADR", "PHOTO"]);
+test("parseVcf：已支持字段不误报，仅未映射字段明确列出，非法日期进入人工核对且不猜测", () => {
+    const [contact] = parseVcf("BEGIN:VCARD\r\nFN:王五\r\nORG:示例公司;研发部\r\nADR:地址\r\nX-WECHAT:wx-test\r\nNICKNAME:老王\r\nTITLE:工程师\r\nNOTE:备注\r\nPHOTO:data\r\nBDAY:五月二十\r\nEND:VCARD");
+    assert.deepEqual(contact.unsupportedProperties, ["PHOTO"]);
+    assert.equal(contact.org, "示例公司");
+    assert.equal(contact.department, "研发部");
+    assert.equal(contact.title, "工程师");
+    assert.equal(contact.wechat, "wx-test");
+    assert.equal(contact.note, "备注");
     assert.deepEqual(contact.needsReview, ["BDAY"]);
     assert.equal(contact.birthday, "");
 });
