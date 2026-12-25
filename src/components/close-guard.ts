@@ -86,9 +86,18 @@ function combineSummaries(summaries: Array<CloseGuardSummary | null>): CloseGuar
     };
 }
 
+const REMOTE_GUARD_KEY = "__lvctCloseGuardRemoteItems";
+/** 跨分包守卫桥：低频分包自带独立 Svelte 运行时拿不到主包 context，凭共享 window Set 把守卫项并入主包弹窗作用域。 */
+function remoteGuardItems(): Set<CloseGuardItem> {
+    const g = globalThis as typeof globalThis & { [REMOTE_GUARD_KEY]?: Set<CloseGuardItem> };
+    return (g[REMOTE_GUARD_KEY] ??= new Set<CloseGuardItem>());
+}
+
 function createRegistryScope(getPanel?: () => HTMLElement | undefined): CloseScope & ScopeInternals {
     const items = new Set<CloseGuardItem>();
     const children = new Set<CloseScope & ScopeInternals>();
+    // 仅带 panel 的弹窗作用域直接吸收远端项；工作台根作用域经子作用域汇总，避免同一项重复弹两次。
+    const includeRemote = typeof getPanel === "function";
     const sameOrUnscopedPanel = (child: CloseScope & ScopeInternals, panel?: HTMLElement | null): boolean => {
         if (!panel) return true;
         const childPanel = child.getPanel?.() ?? null;
@@ -99,9 +108,11 @@ function createRegistryScope(getPanel?: () => HTMLElement | undefined): CloseSco
         getPanel,
         hasBlocked: (panel?: HTMLElement | null) =>
             [...items].some((item) => decideClose(readGuardState(item)) === "blocked")
+            || (includeRemote && [...remoteGuardItems()].some((item) => decideClose(readGuardState(item)) === "blocked"))
             || [...children].some((child) => sameOrUnscopedPanel(child, panel) && child.hasBlocked(panel)),
         dirtyChanges: (panel?: HTMLElement | null) => combineSummaries([
             aggregate(items),
+            ...(includeRemote ? [aggregate(remoteGuardItems())] : []),
             ...[...children]
                 .filter((child) => sameOrUnscopedPanel(child, panel))
                 .map((child) => child.dirtyChanges(panel)),
@@ -109,7 +120,10 @@ function createRegistryScope(getPanel?: () => HTMLElement | undefined): CloseSco
         /* CODE-02.1：busy 独立于脏草稿阻断——不脏也可能在写入/AI/迁移/扫描/导出中 */
         requestClose: async () => {
             const panel = getPanel?.() ?? null;
-            if (scope.hasBlocked(panel)) return false;
+            if (scope.hasBlocked(panel)) {
+                showCloseGuardBusyHint();
+                return false;
+            }
             return requestScopeClose(scope.dirtyChanges(panel));
         },
         addItem: (item) => { items.add(item); allGuardItems.add(item); },
@@ -132,7 +146,7 @@ function readGuardState(item: CloseGuardItem): CloseGuardState {
 const allGuardItems = new Set<CloseGuardItem>();
 
 export function anyDirtyChanges(): CloseGuardSummary | null {
-    return aggregate(allGuardItems);
+    return combineSummaries([aggregate(allGuardItems), aggregate(remoteGuardItems())]);
 }
 
 /** 无上下文的独立挂载内容（svelteDialog 直挂的弹窗等）兜底作用域 */
@@ -147,7 +161,10 @@ export function createCloseScope(getPanel?: () => HTMLElement | undefined): Clos
     onDestroy(() => parent.children.delete(withParent));
     // 对话框的 X 按钮走「busy 阻断 → 自身 → 父链 → 孤儿」解析；禁止跨不同 .lvct-dialog-panel 上溯父作用域
     scope.requestClose = async () => {
-        if (resolveBusy(withParent)) return false; /* CODE-02.1：忙碌即不关（静默），无论有无脏草稿 */
+        if (resolveBusy(withParent)) {
+            showCloseGuardBusyHint(); /* CODE-02.1：忙碌即不关，给轻量可见提示而非静默无响应 */
+            return false;
+        }
         return requestScopeClose(resolveSummary(withParent));
     };
     setContext(KEY, withParent);
@@ -207,7 +224,10 @@ async function requestScopeClose(summary: CloseGuardSummary | null): Promise<boo
 
 export async function checkCloseGuardItem(item: CloseGuardItem): Promise<boolean> {
     const decision = decideClose(readGuardState(item));
-    if (decision === "blocked") return false;
+    if (decision === "blocked") {
+        showCloseGuardBusyHint();
+        return false;
+    }
     if (decision === "allow") return true;
     const choice = await openGuardDialog({
         changes: item.changes?.() ?? [text("guardGenericChange", "有未保存的修改")],
@@ -226,7 +246,17 @@ export async function checkCloseGuardItem(item: CloseGuardItem): Promise<boolean
 }
 
 export function useCloseGuard(item: CloseGuardItem): (close: () => void) => Promise<void> {
-    const scope = getContext<CloseScope | undefined>(KEY) ?? orphanScope;
+    const scope = getContext<CloseScope | undefined>(KEY);
+    if (!scope) {
+        /* 跨分包挂载（或独立孤儿弹窗）：登记到共享远端集合，由主包弹窗/工作台作用域汇总守卫。 */
+        onMount(() => {
+            remoteGuardItems().add(item);
+            return () => { remoteGuardItems().delete(item); };
+        });
+        return async (close: () => void) => {
+            if (await checkCloseGuardItem(item)) close();
+        };
+    }
     onMount(() => {
         scope.addItem(item);
         return () => { scope.removeItem(item); };
@@ -237,6 +267,28 @@ export function useCloseGuard(item: CloseGuardItem): (close: () => void) => Prom
 }
 
 export type CloseGuardChoice = "save" | "discard" | "cancel";
+
+let closeGuardBusyHintTimer: ReturnType<typeof setTimeout> | null = null;
+/** busy 阻断关闭时给轻量可见提示，避免用户点关闭/遮罩后毫无反馈（不阻塞交互、不写业务数据）。 */
+function showCloseGuardBusyHint(): void {
+    if (typeof document === "undefined" || !document.body) return;
+    let hint = document.getElementById("lvct-closeguard-busy-hint");
+    if (!hint) {
+        hint = document.createElement("div");
+        hint.id = "lvct-closeguard-busy-hint";
+        hint.className = "lvct-closeguard-busy-hint";
+        hint.setAttribute("role", "status");
+        hint.setAttribute("aria-live", "polite");
+        hint.style.cssText = "position:fixed;left:50%;bottom:max(24px,calc(12px + env(safe-area-inset-bottom,0px)));transform:translateX(-50%);z-index:1361;max-width:min(92vw,360px);padding:8px 14px;border-radius:999px;background:var(--b3-theme-surface,#ffffff);color:var(--b3-theme-on-surface,#0f172a);border:1px solid var(--b3-border-color,rgba(15,23,42,0.16));box-shadow:0 8px 24px rgba(15,23,42,0.18);font-size:13px;line-height:1.4;text-align:center;pointer-events:none;";
+        document.body.appendChild(hint);
+    }
+    hint.textContent = text("guardBusyHint", "正在处理中，请稍候再关闭…");
+    if (closeGuardBusyHintTimer) clearTimeout(closeGuardBusyHintTimer);
+    closeGuardBusyHintTimer = setTimeout(() => {
+        closeGuardBusyHintTimer = null;
+        try { document.getElementById("lvct-closeguard-busy-hint")?.remove(); } catch { /* ignore */ }
+    }, 2200);
+}
 
 const activeCloseGuardCleanups = new Set<() => void>();
 
@@ -357,14 +409,16 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
                 child.setAttribute("inert", "");
             }
         }
-        const saveButton = overlay.querySelector<HTMLButtonElement>("button[data-choice='save']")!;
-        if (!summary.canSave) saveButton.remove();
+        const saveButton = overlay.querySelector<HTMLButtonElement>("button[data-choice='save']");
+        if (!summary.canSave) saveButton?.remove();
         for (const button of overlay.querySelectorAll<HTMLButtonElement>("button[data-choice]")) {
             button.addEventListener("click", () => finish(button.dataset.choice as CloseGuardChoice));
         }
         overlay.querySelector(".lvct-closeguard__mask")!.addEventListener("click", () => finish("cancel"));
         document.addEventListener("keydown", onKeydown, true);
-        (overlay.querySelector(".lvct-closeguard__panel button:last-child") as HTMLElement | null)?.focus();
+        /* 无保存出口时默认焦点必须落在取消，绝不聚焦破坏性的「放弃并离开」 */
+        const defaultFocusChoice: CloseGuardChoice = summary.canSave ? "save" : "cancel";
+        (overlay.querySelector(`button[data-choice='${defaultFocusChoice}']`) as HTMLElement | null)?.focus();
     });
 }
 

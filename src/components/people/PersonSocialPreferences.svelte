@@ -7,6 +7,7 @@
         type SocialPreferenceCategory,
     } from "../../domain/social-preferences.ts";
     import { translateText } from "../../domain/translation";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import {
         Utensils,
         Plus,
@@ -96,6 +97,15 @@
 
     async function handleRemove(prefId: string) {
         if (saving || removingId === prefId) return;
+        const target = items.find((item) => item.id === prefId);
+        const confirmed = await confirmDialog({
+            title: text("personDeleteSocialPrefTitle", "删除社交偏好"),
+            message: text("personDeleteSocialPrefMsg", "确定删除「{content}」吗？删除后无法自动恢复。", { content: target?.content || "" }),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         removingId = prefId;
         errorText = "";
         try {

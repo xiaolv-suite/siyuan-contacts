@@ -34,13 +34,7 @@
     import type { SavedView, SavedViewQuery } from "../../domain/saved-views";
     import { attachPopover } from "../../libs/popover";
     import PersonCard from "./PersonCard.svelte";
-    import AddPersonDialog from "./AddPersonDialog.svelte";
-    import ImportDialog from "./ImportDialog.svelte";
     import LvctDialog from "../LvctDialog.svelte";
-    import ProfileCompletionDialog from "./ProfileCompletionDialog.svelte";
-    import ContactMergeWizard from "./ContactMergeWizard.svelte";
-    import TrashDrawer from "./TrashDrawer.svelte";
-    import OccasionsHubDialog from "./OccasionsHubDialog.svelte";
     import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
     import { PROFILE_GAPS } from "../../domain/people-filters";
     import ViewState from "../ViewState.svelte";
@@ -66,8 +60,6 @@
     import { extractNormalizedRegion, extractCityFromTag } from "../../domain/region";
     import { collectOccupationUsage } from "../../domain/occupations";
     import { LIFECYCLE_STAGES, type RelationshipStageKey } from "../../domain/lifecycle-stage.ts";
-    import BatchLifecycleStageModal from "./BatchLifecycleStageModal.svelte";
-    import TidyDrawer from "./TidyDrawer.svelte";
     import { isUnorganizedPerson } from "../../domain/unorganized-tidy.ts";
     import { exportContactsToCsv, exportContactsToMarkdownTable } from "../../domain/csv-contacts.ts";
     import { copyPlainText } from "../../shared/clipboard.ts";
@@ -340,7 +332,7 @@
     let filterStarredOnly = $state(false);
     let dropHintState = $state<PeopleDropHintState>(initialPeopleDropHintState());
     let addPersonInitial = $state<ContactDraft | undefined>(undefined);
-    let addPersonDialogRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
+    let addPersonLazyRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
     let lifecycleStages: Record<string, RelationshipStageKey> = $state({});
     let cadences: Record<string, import("../../domain/cadence").PersonCadence> = $state({});
     let lifecycleLoadGen = 0;
@@ -3302,57 +3294,65 @@
     {/if}
 
     {#if adding}
-        <LvctDialog title="新建联系人" initialFocusSelector="#lvct-contact-name" beforeClose={() => addPersonDialogRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => { adding = false; addPersonInitial = undefined; }}>
-            <AddPersonDialog
-                bind:this={addPersonDialogRef}
-                {settings}
-                {i18n}
-                initial={addPersonInitial}
-                availableGroups={groups}
-                {people}
-                onCreated={(person, opts) => {
-                    void refresh();
-                    addPersonInitial = undefined;
-                    if (opts?.openDetail) {
-                        adding = false;
-                        onOpenDetail(person, "records");
-                    } else {
-                        lvNotify.capsule({
-                            source: text("tabTitle", ""),
-                            message: text("contactCreatedToast", "", { name: person.name }),
-                            level: "success",
-                            duration: 4500,
-                            action: {
-                                label: text("viewDetailAction", ""),
-                                onClick: () => onOpenDetail(person, "records"),
-                            },
-                        });
-                    }
+        <LvctDialog title="新建联系人" initialFocusSelector="#lvct-contact-name" beforeClose={() => addPersonLazyRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => { adding = false; addPersonInitial = undefined; }}>
+            <LazyContactsLowFreq
+                bind:this={addPersonLazyRef}
+                name="add-person"
+                loadingTitle="正在加载新建联系人…"
+                props={{
+                    settings,
+                    i18n,
+                    initial: addPersonInitial,
+                    availableGroups: groups,
+                    people,
+                    onCreated: (person: ContactSummary, opts?: { openDetail?: boolean }) => {
+                        void refresh();
+                        addPersonInitial = undefined;
+                        if (opts?.openDetail) {
+                            adding = false;
+                            onOpenDetail(person, "records");
+                        } else {
+                            lvNotify.capsule({
+                                source: text("tabTitle", ""),
+                                message: text("contactCreatedToast", "", { name: person.name }),
+                                level: "success",
+                                duration: 4500,
+                                action: {
+                                    label: text("viewDetailAction", ""),
+                                    onClick: () => onOpenDetail(person, "records"),
+                                },
+                            });
+                        }
+                    },
+                    onLoadOrgCandidates,
+                    onCreateOrganization,
+                    onCreateSelfProfile,
+                    onLoadSelfCandidates,
+                    onPreviewSelfIdentityChange,
+                    onApplySelfIdentityChange,
+                    onValidateExtended,
+                    onSaveExtended,
+                    amapEnabled: preferences.amapAddressSearchEnabled,
+                    onClose: () => { adding = false; addPersonInitial = undefined; },
                 }}
-                {onLoadOrgCandidates}
-                {onCreateOrganization}
-                {onCreateSelfProfile}
-                {onLoadSelfCandidates}
-                {onPreviewSelfIdentityChange}
-                {onApplySelfIdentityChange}
-                {onValidateExtended}
-                {onSaveExtended}
-                amapEnabled={preferences.amapAddressSearchEnabled}
-                onClose={() => { adding = false; addPersonInitial = undefined; }}
             />
         </LvctDialog>
     {/if}
 
     {#if importing}
         <LvctDialog title="导入已有文档为联系人" wide onClose={() => (importing = false)}>
-            <ImportDialog
-                {i18n}
-                {settings}
-                availableGroups={groups}
-                onImported={(count) => {
-                    if (count > 0) refresh();
+            <LazyContactsLowFreq
+                name="import-dialog"
+                loadingTitle="正在加载导入联系人…"
+                props={{
+                    i18n,
+                    settings,
+                    availableGroups: groups,
+                    onImported: (count: number) => {
+                        if (count > 0) refresh();
+                    },
+                    onClose: () => (importing = false),
                 }}
-                onClose={() => (importing = false)}
             />
         </LvctDialog>
     {/if}
@@ -3539,15 +3539,19 @@
 
     {#if completing}
         <LvctDialog title="逐个补录资料" wide onClose={() => (completing = false)}>
-            <ProfileCompletionDialog
-                {i18n}
-                {settings}
-                people={completionPeople}
-                scopeLabel="全部筛选"
-                onSaved={() => refresh()}
-                onClose={() => {
-                    completing = false;
-                    refresh();
+            <LazyContactsLowFreq
+                name="profile-completion"
+                loadingTitle="正在加载逐个补录资料…"
+                props={{
+                    i18n,
+                    settings,
+                    people: completionPeople,
+                    scopeLabel: "全部筛选",
+                    onSaved: () => refresh(),
+                    onClose: () => {
+                        completing = false;
+                        refresh();
+                    },
                 }}
             />
         </LvctDialog>
@@ -3555,21 +3559,25 @@
 
     {#if mergeTarget}
         <LvctDialog title={`合并联系人 · ${mergeTarget.a.name} ↔ ${mergeTarget.b.name}`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (mergeTarget = null)}>
-            <ContactMergeWizard
-                {i18n}
-                primary={mergeTarget.a}
-                secondary={mergeTarget.b}
-                onConfirm={async ({ primaryDocId, removedSecondaryDocId, plan }) => {
-                    if (plan.primary.docId !== primaryDocId || plan.secondary.docId !== removedSecondaryDocId) {
-                        throw new Error("合并主次对象校验不一致，已中止合并");
-                    }
-                    if (onExecuteMerge) {
-                        await onExecuteMerge(plan);
-                    }
-                    mergeTarget = null;
-                    refresh();
+            <LazyContactsLowFreq
+                name="contact-merge-wizard"
+                loadingTitle="正在加载合并联系人向导…"
+                props={{
+                    i18n,
+                    primary: mergeTarget.a,
+                    secondary: mergeTarget.b,
+                    onConfirm: async ({ primaryDocId, removedSecondaryDocId, plan }: { primaryDocId: string; removedSecondaryDocId: string; plan: any }) => {
+                        if (plan.primary.docId !== primaryDocId || plan.secondary.docId !== removedSecondaryDocId) {
+                            throw new Error("合并主次对象校验不一致，已中止合并");
+                        }
+                        if (onExecuteMerge) {
+                            await onExecuteMerge(plan);
+                        }
+                        mergeTarget = null;
+                        refresh();
+                    },
+                    onClose: () => (mergeTarget = null),
                 }}
-                onClose={() => (mergeTarget = null)}
             />
         </LvctDialog>
     {/if}
@@ -3663,114 +3671,130 @@
 
     {#if batchStageModalOpen}
         <LvctDialog title={text("batchStageTitle", "")} beforeClose={() => Promise.resolve(true)} onClose={() => (batchStageModalOpen = false)}>
-            <BatchLifecycleStageModal
-                selectedPeopleCount={selectedIds.length}
-                onConfirm={async (stage, note) => {
-                    const targetPeople = selectedIds
-                        .map((itemId) => selectedPeopleCache[itemId] || people.find((p) => p.itemId === itemId))
-                        .filter((p): p is ContactSummary => Boolean(p));
-                    const docIds = targetPeople.map((p) => p.docId);
-                    if (onBatchUpdateLifecycleStages && docIds.length > 0) {
-                        const res = await onBatchUpdateLifecycleStages(docIds, stage, undefined, note);
-                        if (res?.currentStages) {
-                            lifecycleStages = { ...lifecycleStages, ...res.currentStages };
+            <LazyContactsLowFreq
+                name="batch-lifecycle-stage"
+                loadingTitle="正在加载批量阶段设置…"
+                props={{
+                    selectedPeopleCount: selectedIds.length,
+                    onConfirm: async (stage: any, note?: string) => {
+                        const targetPeople = selectedIds
+                            .map((itemId) => selectedPeopleCache[itemId] || people.find((p) => p.itemId === itemId))
+                            .filter((p): p is ContactSummary => Boolean(p));
+                        const docIds = targetPeople.map((p) => p.docId);
+                        if (onBatchUpdateLifecycleStages && docIds.length > 0) {
+                            const res = await onBatchUpdateLifecycleStages(docIds, stage, undefined, note);
+                            if (res?.currentStages) {
+                                lifecycleStages = { ...lifecycleStages, ...res.currentStages };
+                            }
+                            emitDataChanged({ topics: ["people"], docIds });
                         }
-                        emitDataChanged({ topics: ["people"], docIds });
-                    }
+                    },
+                    onClose: () => (batchStageModalOpen = false),
+                    i18n,
                 }}
-                onClose={() => (batchStageModalOpen = false)}
-                {i18n}
             />
         </LvctDialog>
     {/if}
 
     {#if tidyDrawerOpen}
         <LvctDialog title={text("tidyDrawerTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (tidyDrawerOpen = false)}>
-            <TidyDrawer
-                {people}
-                availableGroups={groups}
-                onSaveBatch={async (updates) => {
-                    const failures: string[] = [];
-                    const touchedDocIds: string[] = [];
-                    for (const u of updates) {
-                        const target = people.find((p) => p.itemId === u.itemId);
-                        if (target) {
-                            const draft = {
-                                ...target,
-                                group: u.group !== undefined ? u.group : target.group,
-                                tags: u.tags !== undefined ? u.tags : target.tags,
-                            };
-                            const onlyFields: ("group" | "tags")[] = [];
-                            if (u.group !== undefined) onlyFields.push("group");
-                            if (u.tags !== undefined) onlyFields.push("tags");
-                            if (onlyFields.length === 0) continue;
-                            const report = await updateContactFields(settings, u.itemId, draft, { onlyFields });
-                            if (!report.complete) {
-                                failures.push(`${target.name}（${report.unresolved.map((f) => `${f.label}：${f.message}`).join("、")}）`);
-                            } else if (target.docId) {
-                                touchedDocIds.push(target.docId);
+            <LazyContactsLowFreq
+                name="tidy-drawer"
+                loadingTitle="正在加载整理工具…"
+                props={{
+                    people,
+                    availableGroups: groups,
+                    onSaveBatch: async (updates: any[]) => {
+                        const failures: string[] = [];
+                        const touchedDocIds: string[] = [];
+                        for (const u of updates) {
+                            const target = people.find((p) => p.itemId === u.itemId);
+                            if (target) {
+                                const draft = {
+                                    ...target,
+                                    group: u.group !== undefined ? u.group : target.group,
+                                    tags: u.tags !== undefined ? u.tags : target.tags,
+                                };
+                                const onlyFields: ("group" | "tags")[] = [];
+                                if (u.group !== undefined) onlyFields.push("group");
+                                if (u.tags !== undefined) onlyFields.push("tags");
+                                if (onlyFields.length === 0) continue;
+                                const report = await updateContactFields(settings, u.itemId, draft, { onlyFields });
+                                if (!report.complete) {
+                                    failures.push(`${target.name}（${report.unresolved.map((f) => `${f.label}：${f.message}`).join("、")}）`);
+                                } else if (target.docId) {
+                                    touchedDocIds.push(target.docId);
+                                }
                             }
                         }
-                    }
-                    await refresh();
-                    emitDataChanged({ topics: ["people"], docIds: touchedDocIds });
-                    if (failures.length > 0) {
-                        throw new Error(`部分联系人未能完成保存：${failures.join("；")}`);
-                    }
+                        await refresh();
+                        emitDataChanged({ topics: ["people"], docIds: touchedDocIds });
+                        if (failures.length > 0) {
+                            throw new Error(`部分联系人未能完成保存：${failures.join("；")}`);
+                        }
+                    },
+                    onClose: () => (tidyDrawerOpen = false),
+                    i18n,
                 }}
-                onClose={() => (tidyDrawerOpen = false)}
-                {i18n}
             />
         </LvctDialog>
     {/if}
 
     {#if trashDrawerOpen}
         <LvctDialog title={text("peopleTrashDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (trashDrawerOpen = false)}>
-            <TrashDrawer
-                {onListTrash}
-                onRestoreContact={onRestoreContactFromTrash}
-                existingPeople={people}
-                {isMobile}
-                {onEmptyTrash}
-                onClose={() => (trashDrawerOpen = false)}
-                onRestored={() => {
-                    void refresh();
+            <LazyContactsLowFreq
+                name="trash-drawer"
+                loadingTitle="正在加载回收站…"
+                props={{
+                    onListTrash,
+                    onRestoreContact: onRestoreContactFromTrash,
+                    existingPeople: people,
+                    isMobile,
+                    onEmptyTrash,
+                    onClose: () => (trashDrawerOpen = false),
+                    onRestored: () => {
+                        void refresh();
+                    },
+                    i18n,
                 }}
-                {i18n}
             />
         </LvctDialog>
     {/if}
 
     {#if occasionsHubOpen}
         <LvctDialog title={text("occasionsHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
-            <OccasionsHubDialog
-                {people}
-                {onListOccasions}
-                {onDeleteOccasion}
-                onOpenOccasionDialog={() => {
-                    occasionsHubOpen = false;
-                    occasioning = true;
+            <LazyContactsLowFreq
+                name="occasions-hub"
+                loadingTitle="正在加载人情活动…"
+                props={{
+                    people,
+                    onListOccasions,
+                    onDeleteOccasion,
+                    onOpenOccasionDialog: () => {
+                        occasionsHubOpen = false;
+                        occasioning = true;
+                    },
+                    onOpenPerson: (docId: string) => {
+                        occasionsHubOpen = false;
+                        const person = people.find((p) => p.docId === docId);
+                        if (person) onOpenDetail(person);
+                    },
+                    onOpenPeople: (filter: { memberDocIds?: readonly string[]; label?: string }) => {
+                        occasionsHubOpen = false;
+                        if (filter.memberDocIds) {
+                            const docSet = new Set(filter.memberDocIds);
+                            focusIds = people.filter((p) => docSet.has(p.docId)).map((p) => p.itemId);
+                            focusLabel = filter.label ?? text("occasionAttendeesFallback", "");
+                            visibleCount = PAGE_SIZE;
+                        }
+                    },
+                    onOpenDoc: (docId: string) => {
+                        occasionsHubOpen = false;
+                        onOpenPersonDoc?.(docId);
+                    },
+                    onClose: () => (occasionsHubOpen = false),
+                    i18n,
                 }}
-                onOpenPerson={(docId) => {
-                    occasionsHubOpen = false;
-                    const person = people.find((p) => p.docId === docId);
-                    if (person) onOpenDetail(person);
-                }}
-                onOpenPeople={(filter) => {
-                    occasionsHubOpen = false;
-                    if (filter.memberDocIds) {
-                        const docSet = new Set(filter.memberDocIds);
-                        focusIds = people.filter((p) => docSet.has(p.docId)).map((p) => p.itemId);
-                        focusLabel = filter.label ?? text("occasionAttendeesFallback", "");
-                        visibleCount = PAGE_SIZE;
-                    }
-                }}
-                onOpenDoc={(docId) => {
-                    occasionsHubOpen = false;
-                    onOpenPersonDoc?.(docId);
-                }}
-                onClose={() => (occasionsHubOpen = false)}
-                {i18n}
             />
         </LvctDialog>
     {/if}

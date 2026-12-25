@@ -86,11 +86,8 @@ export const simpleDialog = (args: {
         document.getElementById("lvLaunchpadMobileEntry")?.classList.add("lv-entry-suppressed");
     }
     (lvLaunchpad as { recomputeBallSuppression?: () => void }).recomputeBallSuppression?.();
-    if (dialog.element && typeof dialog.element.querySelectorAll === "function") {
-        focusTrap = createFocusTrap(dialog.element, { fallbackToContainer: true, restoreFocus: true });
-        focusTrap.activate();
-    }
-    // 点击遮罩背景快速关闭（仅同源 pointerdown -> click 才关闭，防拖选文本误关）
+    const canDismiss = () => !args.canDismiss || args.canDismiss() !== false;
+    // 点击遮罩背景快速关闭（仅同源 pointerdown -> click 才关闭，防拖选文本误关；先走 canDismiss 守卫）
     const isScrim = (target: EventTarget | null) =>
         target === dialog.element || Boolean((target as HTMLElement | null)?.classList?.contains("b3-dialog__scrim"));
     let downOnScrim: boolean | null = null;
@@ -107,7 +104,7 @@ export const simpleDialog = (args: {
         const allowed = downOnScrim === null || downOnScrim === true;
         downOnScrim = null;
         if (allowed && isScrim(e.target)) {
-            if (!closed) {
+            if (!closed && canDismiss()) {
                 closed = true;
                 popSurface();
                 dialog.destroy();
@@ -115,6 +112,10 @@ export const simpleDialog = (args: {
         }
     });
     dialog.element.querySelector(".dialog-content")?.appendChild(args.ele);
+    if (dialog.element && typeof dialog.element.querySelectorAll === "function") {
+        focusTrap = createFocusTrap(dialog.element, { fallbackToContainer: true, restoreFocus: true });
+        focusTrap.activate();
+    }
     dialog.element.classList.add("lvct-dialog-host");
     attachDialogLayerClass(dialog.element, args.layerClassName);
     dialog.element.querySelector(".b3-dialog__container")?.classList.add("lvct-dialog");
@@ -132,9 +133,9 @@ export const simpleDialog = (args: {
         closeBtn.className = "b3-dialog__close lvct-mobile-dialog-close";
         closeBtn.setAttribute("aria-label", "关闭");
         closeBtn.innerHTML = "✕";
-        closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--b3-theme-on-surface,#5f6368);cursor:pointer;touch-action:manipulation;";
+        closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;width:44px;height:44px;font-size:18px;border:none;background:transparent;color:var(--b3-theme-on-surface,#5f6368);cursor:pointer;touch-action:manipulation;";
         closeBtn.onclick = () => {
-            if (!closed) {
+            if (!closed && canDismiss()) {
                 closed = true;
                 popSurface();
                 dialog.destroy();

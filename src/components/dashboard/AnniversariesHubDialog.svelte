@@ -16,6 +16,7 @@
     import { translateText } from "../../domain/translation.ts";
     import { copyPlainText } from "../../shared/clipboard.ts";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
+    import { requestErrorMessage } from "../../shared/error-presenter.ts";
     import ViewState from "../ViewState.svelte";
     import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
     import { onDestroy } from "svelte";
@@ -50,6 +51,9 @@
 
     let alive = true;
     let loading = $state(true);
+    let loadError = $state("");
+    let loadVersion = $state(0);
+    let syncError = $state("");
     let rawProjections = $state<AnniversaryProjection[]>([]);
     let searchQuery = $state("");
     let windowFilter = $state<MilestoneWindowFilter>("all");
@@ -61,18 +65,29 @@
     let syncedItemId = $state<string | null>(null);
     let syncedTimer: ReturnType<typeof setTimeout> | null = null;
 
-    $effect(() => {
+    async function loadAnniversaries(): Promise<void> {
         if (!facade.listUpcomingAnniversaries) {
             loading = false;
             return;
         }
-        void facade.listUpcomingAnniversaries(90).then((res) => {
+        loading = true;
+        loadError = "";
+        try {
+            const res = await facade.listUpcomingAnniversaries(90);
             if (alive) rawProjections = res || [];
-        }).catch(() => {
-            if (alive) rawProjections = [];
-        }).finally(() => {
+        } catch (err) {
+            if (alive) {
+                rawProjections = [];
+                loadError = requestErrorMessage(err);
+            }
+        } finally {
             if (alive) loading = false;
-        });
+        }
+    }
+
+    $effect(() => {
+        loadVersion;
+        void loadAnniversaries();
     });
 
     onDestroy(() => {
@@ -153,6 +168,7 @@
 
     async function handleSyncToHome(item: AnniversaryHubItem) {
         if (!facade.syncAnniversariesToHome) return;
+        syncError = "";
         try {
             const ok = await facade.syncAnniversariesToHome(item.title, item.nextDateKey);
             if (ok && alive) {
@@ -161,9 +177,12 @@
                 syncedTimer = setTimeout(() => {
                     if (alive) syncedItemId = null;
                 }, 2000);
+            } else if (alive && !ok) {
+                syncError = text("annivSyncFailed", "同步到管家日程失败，请稍后重试。");
             }
         } catch (err) {
             console.warn("[LvContacts] 同步到管家日程失败", err);
+            if (alive) syncError = `${text("annivSyncFailed", "同步到管家日程失败，请稍后重试。")} ${requestErrorMessage(err)}`;
         }
     }
 
@@ -279,10 +298,18 @@
         </div>
     </div>
 
+    {#if syncError}
+        <div class="lvct-form__error" role="alert">{syncError}</div>
+    {/if}
+
     <!-- 纪念日列表 -->
     <div class="anniv-content">
         {#if loading}
             <ViewState compact loading title={text("annivLoading", "正在读取全库重要纪念日与周年里程碑…")} />
+        {:else if loadError}
+            <ViewState compact error title={text("annivLoadErrorTitle", "纪念日读取失败")} description={loadError}>
+                <button type="button" class="b3-button b3-button--outline" onclick={() => (loadVersion += 1)}>{text("retryRead", "重试读取")}</button>
+            </ViewState>
         {:else if filteredItems.length === 0}
             <ViewState
                 compact

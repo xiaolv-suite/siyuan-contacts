@@ -26,7 +26,9 @@
 
     let summary = $state<ExchangesSummary | null>(null);
     let loading = $state(true);
-    let errorText = $state("");
+    /* 读取失败与操作失败分离：操作失败不清空已加载账本，读取失败才展示整页错误+重试 */
+    let loadError = $state("");
+    let actionError = $state("");
     let statusFilter = $state<"all" | "open" | "settled">("all");
     let kindFilter = $state<"all" | "item" | "money" | "favor">("all");
     let creatingDoc = $state(false);
@@ -39,12 +41,12 @@
     async function loadData() {
         if (!facade.loadExchangesSummary) return;
         loading = true;
-        errorText = "";
+        loadError = "";
         try {
             const res = await facade.loadExchangesSummary();
             if (alive) summary = res;
         } catch (err) {
-            if (alive) errorText = requestErrorMessage(err);
+            if (alive) loadError = requestErrorMessage(err);
         } finally {
             if (alive) loading = false;
         }
@@ -67,6 +69,7 @@
         if (!facade.changePersonExchangeStatus || Boolean(busyRecordId)) return;
         if (record.status !== "open" && record.status !== "settled") return;
         busyRecordId = record.id;
+        actionError = "";
         const nextStatus = record.status === "open" ? "settled" : "open";
         const today = toLocalDateKey(new Date());
         try {
@@ -78,7 +81,7 @@
             );
             await loadData();
         } catch (err) {
-            errorText = requestErrorMessage(err);
+            if (alive) actionError = requestErrorMessage(err);
         } finally {
             busyRecordId = "";
         }
@@ -87,14 +90,15 @@
     async function handleCreateLedgerDoc() {
         if (!facade.createExchangesLedgerDoc || creatingDoc) return;
         creatingDoc = true;
+        actionError = "";
         try {
             const res = await facade.createExchangesLedgerDoc();
             if (alive) {
                 if (res) createdDocInfo = res;
-                else errorText = text("ledgerDocFailed", "生成账簿文档失败，请检查笔记本设置");
+                else actionError = text("ledgerDocFailed", "生成账簿文档失败，请检查笔记本设置");
             }
         } catch (err) {
-            if (alive) errorText = requestErrorMessage(err);
+            if (alive) actionError = requestErrorMessage(err);
         } finally {
             if (alive) creatingDoc = false;
         }
@@ -104,11 +108,17 @@
 <div class="lvct-exchanges-hub" role="region" aria-label="人情礼尚往来大账本">
     {#if loading}
         <ViewState compact loading title="正在读取全库人情往来记录…" />
-    {:else if errorText}
-        <ViewState compact error title="读取人情账本失败" description={errorText}>
+    {:else if loadError}
+        <ViewState compact error title="读取人情账本失败" description={loadError}>
             <button type="button" class="b3-button b3-button--outline" onclick={loadData}>重试</button>
         </ViewState>
     {:else if summary}
+        {#if actionError}
+            <div class="lvct-form__error" role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span>{actionError}</span>
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (actionError = "")}>关闭</button>
+            </div>
+        {/if}
         <!-- 顶部指标大盘 -->
         <div class="lvct-exchanges-hub__stats-grid">
             <div class="lvct-exchanges-hub__stat-card">

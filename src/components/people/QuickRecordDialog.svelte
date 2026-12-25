@@ -21,6 +21,7 @@
     import { revokeCheckinEventForInteraction } from "../../bridge/checkin";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import { emitDataChanged } from "../../libs/data-events";
     import { syncCheckinEventWithReconcile } from "../../services/checkin-reconcile";
     import { lvNotify, lvActivity, lvLaunchpad } from "../../libs/lv-notice-kit";
@@ -71,7 +72,7 @@
         errorMessage = "";
     }
 
-    const text = $derived.by(() => (key: string, fallback: string) => translateText(i18n, key, fallback));
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
 
     // svelte-ignore state_referenced_locally
     let type = $state<InteractionType>(defaultType || "meeting");
@@ -92,6 +93,8 @@
     let busy = $state(false);
     let interactionRecorded = $state(false);
     let factRecorded = $state(false);
+    /** P0：与「互动已保存」分离的「要点待重试」态，失败后允许只重试要点段而不重复记互动 */
+    let factPendingRetry = $state(false);
     let savedFactId = $state<string | null>(null);
     let errorMessage = $state("");
     let textareaEl: HTMLTextAreaElement | undefined = $state();
@@ -128,12 +131,25 @@
         return run;
     }
 
-    /** Mobile Spec v1 专项 3：互动记录常用快捷模板 chips */
-    function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
+    /** Mobile Spec v1 专项 3：互动记录常用快捷模板 chips；仅在备注为空时直填，非空时询问后追加，绝不覆盖长备注 */
+    async function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
         setType(itype);
         direction = undefined;
-        note = chipNote;
+        const existing = note.trim();
+        if (!existing) {
+            note = chipNote;
+        } else if (!existing.includes(chipNote)) {
+            const append = await confirmDialog({
+                title: text("quickRecordTemplateAppendTitle", "追加模板备注"),
+                message: text("quickRecordTemplateAppendMsg", "当前备注非空，模板内容将追加到现有备注末尾，不覆盖已有内容。\n\n模板：{template}", { template: chipNote }),
+                confirmLabel: text("quickRecordTemplateAppendBtn", "追加"),
+                cancelLabel: text("quickRecordTemplateKeepBtn", "保留原备注"),
+            });
+            if (append && !busy && !interactionRecorded) {
+                note = `${note.trimEnd()}\n${chipNote}`;
+            }
+        }
         if (!date) date = todayStr;
         textareaEl?.focus();
     }
@@ -152,6 +168,7 @@
             });
             savedFactId = saved.item.id;
             factRecorded = true;
+            factPendingRetry = false;
             emitDataChanged({ topics: ["people"], docIds: [selectedPerson.docId] });
             await queueInteractionDocSync().catch((factErr: unknown) => {
                 lvNotify.capsule({
@@ -171,6 +188,11 @@
         busy = true;
         errorMessage = "";
         try {
+            /* P0：空备注禁存要点——在写互动前显式拒绝，避免互动落盘后要点静默跳过 */
+            if (saveAsFact && !factRecorded && !note.trim()) {
+                errorMessage = text("quickRecordEmptyNoteCannotFact", "备注为空，不能保存为人物要点；请填写备注，或取消勾选「同时沉淀为事实」。");
+                return false;
+            }
             const targetDate = date || toLocalDateKey();
             const isToday = targetDate === toLocalDateKey();
             const occurredAt = isToday ? Date.now() : new Date(`${targetDate}T12:00:00`).getTime();
@@ -408,10 +430,12 @@
 
             if (alreadyRecorded) factWriteError = await persistFact(targetDate);
             if (factWriteError) {
+                factPendingRetry = true;
                 onSaved?.();
                 errorMessage = `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(factWriteError)}`;
                 return false;
             }
+            factPendingRetry = false;
             onSaved?.();
             if (closeAfter) onClose();
             return true;
@@ -438,6 +462,14 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div class="b3-dialog__content lvct-quick-record-dialog" style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+    {#if interactionRecorded}
+        <div class="ft__smaller lvct-text-success" role="status">
+            {text("quickRecordInteractionSaved", "互动已保存")}
+            {#if factPendingRetry}
+                <span class="lvct-text-danger">· {text("quickRecordFactPending", "要点待重试保存")}</span>
+            {/if}
+        </div>
+    {/if}
     {#if errorMessage}
         <div class="b3-snackbar__content b3-snackbar--error" role="alert" style="margin: 0;">
             {errorMessage}
@@ -534,21 +566,21 @@
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("call", text("quickRecordTemplateCallNote", ""))}
+                    onclick={() => void applyQuickInteractionChip("call", text("quickRecordTemplateCallNote", ""))}
                 ><Phone size={11} strokeWidth={1.6} /> {text("quickRecordTemplateCall", "")}</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("message", text("quickRecordTemplateWechat", ""))}
+                    onclick={() => void applyQuickInteractionChip("message", text("quickRecordTemplateWechat", ""))}
                 ><MessageCircle size={11} strokeWidth={1.6} /> {text("quickRecordTemplateWechat", "")}</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     style="border-radius: var(--lv-r-pill, 9999px); cursor: pointer; touch-action: manipulation; padding: 1px 8px; gap: 4px;"
                     disabled={busy}
-                    onclick={() => applyQuickInteractionChip("meeting", text("quickRecordTemplateMeeting", ""))}
+                    onclick={() => void applyQuickInteractionChip("meeting", text("quickRecordTemplateMeeting", ""))}
                 ><Users size={11} strokeWidth={1.6} /> {text("quickRecordTemplateMeeting", "")}</button>
             </div>
         </div>
@@ -598,7 +630,7 @@
             style="border-radius: var(--lv-r-pill, 9999px);"
             disabled={busy}
             onclick={() => void handleSave()}
-        >{busy ? text("commonSaving", "") : text("commonSave", "")}</button>
+        >{busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && !factRecorded ? text("quickRecordRetryFact", "重试保存要点") : text("commonSave", "")}</button>
     </div>
 </div>
 

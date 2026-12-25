@@ -36,17 +36,10 @@ import { pickDefaultQuickRecordPerson } from "../domain/quick-record-default";
 import type { WorkbenchView } from "../types";
 import { buildSelectionInteractionPayload, restoreFocusToEditor, shouldSkipDailyNoteSyncForSelection } from "../domain/selection-resolver";
 import { fetchDocMarkdown, inspectSelectionSourceContext } from "../api/blocks";
-import CaptureDialog from "../components/capture/CaptureDialog.svelte";
-import QuickFillDialog from "../components/people/QuickFillDialog.svelte";
-import AddPersonDialog from "../components/people/AddPersonDialog.svelte";
 import QuickRecordDialog from "../components/people/QuickRecordDialog.svelte";
 import ContactPickerModal from "../components/people/ContactPickerModal.svelte";
-import ContactOrganizationDialog from "../components/org/ContactOrganizationDialog.svelte";
-import PreMeetingHubDialog from "../components/dashboard/PreMeetingHubDialog.svelte";
-import CoolingRadarDialog from "../components/dashboard/CoolingRadarDialog.svelte";
 import LazyContactsLowFreq from "../components/LazyContactsLowFreq.svelte";
 import WorkbenchRoot from "../components/WorkbenchRoot.svelte";
-import SelectionToInteractionModal from "../components/capture/SelectionToInteractionModal.svelte";
 
 const TAB_TYPE = "workbench";
 /** 整篇文档识别节流：同一插件实例对同一文档同时只跑一次提取，避免连点重复请求。 */
@@ -210,8 +203,8 @@ export const uiCoordinatorMethods = {
         this.openOwnedDialog({
             title: runtimeText("ui.captureDialogTitle", "从笔记捕获人脉"),
             width: "560px",
-            component: CaptureDialog,
-            props: { facade: this, i18n: this.i18n, docId },
+            component: LazyContactsLowFreq,
+            props: { name: "capture", loadingTitle: "正在加载笔记捕获…", props: { facade: this, i18n: this.i18n, docId } },
         });
     },
 
@@ -323,20 +316,24 @@ export const uiCoordinatorMethods = {
             this.ownedDialogDisposers.delete(close);
         };
         this.ownedDialogDisposers.add(close);
-        component = mount(QuickFillDialog, {
+        component = mount(LazyContactsLowFreq, {
             target: container,
             props: {
-                i18n: this.i18n,
-                existing,
-                initialResult: result,
-                initialText: rawText,
-                onApply: (patch: QuickFillPatch) => {
-                    if (!this.isLifecycleActive(lifecycleToken) || !dialogToken.isAlive()) return;
-                    close();
-                    if (person) this.openPersonEditPrefilled(person, patch);
-                    else this.openPersonCreatePrefilled(patch);
+                name: "quick-fill",
+                loadingTitle: "正在加载识别结果…",
+                props: {
+                    i18n: this.i18n,
+                    existing,
+                    initialResult: result,
+                    initialText: rawText,
+                    onApply: (patch: QuickFillPatch) => {
+                        if (!this.isLifecycleActive(lifecycleToken) || !dialogToken.isAlive()) return;
+                        close();
+                        if (person) this.openPersonEditPrefilled(person, patch);
+                        else this.openPersonCreatePrefilled(patch);
+                    },
+                    onClose: close,
                 },
-                onClose: close,
             },
         });
     },
@@ -402,9 +399,12 @@ export const uiCoordinatorMethods = {
         };
         this.ownedDialogDisposers.add(close);
 
-        component = mount(SelectionToInteractionModal, {
+        component = mount(LazyContactsLowFreq, {
             target: container,
             props: {
+                name: "selection-to-interaction",
+                loadingTitle: "正在加载选区互动…",
+                props: {
                 initialText: text,
                 blockId,
                 people,
@@ -470,6 +470,7 @@ export const uiCoordinatorMethods = {
                     }
                 },
                 onClose: close,
+                },
             },
         });
     },
@@ -493,8 +494,8 @@ export const uiCoordinatorMethods = {
             this.openOwnedDialog({
                 title: runtimeText("ui.newOrgDialogTitle", "新建组织"),
                 width: "760px",
-                component: ContactOrganizationDialog,
-                props: { facade: this, initialName, onCreated: finish },
+                component: LazyContactsLowFreq,
+                props: { name: "contact-organization", loadingTitle: "正在加载新建组织…", props: { facade: this, initialName, onCreated: finish } },
                 callback: () => finish(),
             });
         });
@@ -586,8 +587,11 @@ export const uiCoordinatorMethods = {
         closeDialog = this.openOwnedDialog({
             title: runtimeText("ui.recognizeNewContactTitle", "识别资料 · 新建联系人"),
             width: "560px",
-            component: AddPersonDialog,
+            component: LazyContactsLowFreq,
             props: {
+                name: "add-person",
+                loadingTitle: "正在加载新建联系人…",
+                props: {
                 settings: this.settings,
                 i18n: this.i18n,
                 initial: draft,
@@ -716,6 +720,7 @@ export const uiCoordinatorMethods = {
                     }
                 },
                 onClose: () => closeDialog(),
+                },
             },
         });
     },
@@ -838,14 +843,18 @@ export const uiCoordinatorMethods = {
         this.openOwnedDialog({
             title: runtimeText("ui.preMeetingTitle", "🛡️ 会前速查与偏好雷区大盘"),
             width: "800px",
-            component: PreMeetingHubDialog,
+            component: LazyContactsLowFreq,
             props: {
-                facade: this,
-                i18n: this.i18n,
-                onOpenPerson: (docId: string) => {
-                    if (!this.isMobile) this.openWorkbench("people");
-                    this.openPersonDoc(docId);
-                    emitDataChanged({ topics: ["people"], docIds: [docId] }, this.lifecycleToken);
+                name: "pre-meeting-hub",
+                loadingTitle: "正在加载会前速查…",
+                props: {
+                    facade: this,
+                    i18n: this.i18n,
+                    onOpenPerson: (docId: string) => {
+                        if (!this.isMobile) this.openWorkbench("people");
+                        this.openPersonDoc(docId);
+                        emitDataChanged({ topics: ["people"], docIds: [docId] }, this.lifecycleToken);
+                    },
                 },
             },
         });
@@ -859,14 +868,18 @@ export const uiCoordinatorMethods = {
         this.openOwnedDialog({
             title: runtimeText("ui.coolingRadarTitle", "🧊 关系降温预警与破冰重联中枢"),
             width: "800px",
-            component: CoolingRadarDialog,
+            component: LazyContactsLowFreq,
             props: {
-                facade: this,
-                i18n: this.i18n,
-                onOpenPerson: (docId: string) => {
-                    if (!this.isMobile) this.openWorkbench("people");
-                    this.openPersonDoc(docId);
-                    emitDataChanged({ topics: ["people"], docIds: [docId] }, this.lifecycleToken);
+                name: "cooling-radar",
+                loadingTitle: "正在加载降温预警…",
+                props: {
+                    facade: this,
+                    i18n: this.i18n,
+                    onOpenPerson: (docId: string) => {
+                        if (!this.isMobile) this.openWorkbench("people");
+                        this.openPersonDoc(docId);
+                        emitDataChanged({ topics: ["people"], docIds: [docId] }, this.lifecycleToken);
+                    },
                 },
             },
         });
@@ -1279,7 +1292,7 @@ export const uiCoordinatorMethods = {
             closeBtn.className = "b3-dialog__close lvct-mobile-dialog-close";
             closeBtn.setAttribute("aria-label", runtimeText("ui.closeWorkbenchAria", "关闭工作台"));
             closeBtn.innerHTML = "✕";
-            closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:18px;border:none;background:transparent;color:var(--lvct-text-2,#5f6368);cursor:pointer;touch-action:manipulation;";
+            closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;width:44px;height:44px;font-size:18px;border:none;background:transparent;color:var(--lvct-text-2,#5f6368);cursor:pointer;touch-action:manipulation;";
             closeBtn.onclick = () => this.closeWorkbenchDialog();
             header.appendChild(closeBtn);
         }

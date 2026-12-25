@@ -194,7 +194,8 @@ export default class LvContactsPlugin extends Plugin {
         if (gzipBytes > 0) {
             // 与 bundle-budget.json 同源（发布脚本会校验 dist 体积；此处仅供 Doctor 展示余量）。
             const hardMaxBytes = 760000;
-            const ratchetBytes = Math.floor(686751 * 1.02);
+            /* 与 bundle-budget.json ratchetBaselineBytes(707022) × (1 + 2%) 对齐，避免 Doctor 展示过期基线 */
+            const ratchetBytes = Math.floor(707022 * 1.02);
             registerDoctorBudgetFacts([{ name: "siyuan-contacts/index.js", gzipBytes, hardMaxBytes, ratchetBytes }]);
         }
     }

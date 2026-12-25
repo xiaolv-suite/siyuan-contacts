@@ -40,15 +40,24 @@
     let errorText = $state("");
     let showEntries = $state(false);
     let creatingDoc = $state(false);
+    let createError = $state("");
     let createdDocInfo: { docId: string; hpath: string } | null = $state(null);
 
     async function handleCreateDoc() {
         if (!createDocReport || !report || creatingDoc) return;
         creatingDoc = true;
+        createError = "";
         try {
             const range = currentRange();
             const res = await createDocReport(range);
-            if (alive) createdDocInfo = res;
+            if (!alive) return;
+            if (!res) {
+                createError = text("reviewCreateDocFailed", "沉淀文档失败，请检查笔记本设置后重试。");
+                return;
+            }
+            createdDocInfo = res;
+        } catch (error) {
+            if (alive) createError = requestErrorMessage(error);
         } finally {
             if (alive) creatingDoc = false;
         }
@@ -404,6 +413,7 @@
                         </span>
                     {/if}
                 </div>
+                {#if createError}<p class="lvct-form__error" role="alert">{createError}</p>{/if}
             </div>
         {/if}
 

@@ -154,6 +154,7 @@ export function attachPopover(
         else onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
+        if (event.isComposing || event.keyCode === 229) return;
         const target = event.target as Node | null;
         if (event.key === "Escape" && !event.defaultPrevented && target && (panel.contains(target) || wrap.contains(target))) {
             event.preventDefault();

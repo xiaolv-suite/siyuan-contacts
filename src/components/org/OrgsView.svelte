@@ -14,6 +14,7 @@
     let {
         revision = 0,
         i18n,
+        orgContext,
         onOpenOrgManager,
         onCreateOrganization,
         onEditOrganization,
@@ -23,6 +24,8 @@
     }: {
         revision?: number;
         i18n?: Readonly<Record<string, string>>;
+        /** 低频分包懒加载时独立 Svelte 运行时无法继承主包 Context，由主包显式传入同一 IOrgContext 窄契约。 */
+        orgContext?: IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void };
         onOpenOrgManager: (docId?: string) => void;
         onCreateOrganization?: () => void;
         onEditOrganization?: (docId: string) => void;
@@ -31,8 +34,10 @@
         onOpenPerson?: (docId: string) => void;
     } = $props();
 
-    // 真正从 Context 消费 IOrgContext 窄契约！
-    const activeOrg = getContext<IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void }>(CONTACTS_CONTEXT_KEY);
+    // 真正从 Context 消费 IOrgContext 窄契约！（分包挂载时退回主包传入的同一契约对象）
+    const contextOrg = getContext<IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void }>(CONTACTS_CONTEXT_KEY);
+    // svelte-ignore state_referenced_locally
+    const activeOrg = contextOrg ?? orgContext;
     if (!activeOrg) {
         throw new Error("[OrgsView] 缺少必要的 IOrgContext 上下文");
     }

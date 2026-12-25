@@ -18,6 +18,7 @@ export interface ContactsChunkMount {
         props: Record<string, unknown>,
     ): {
         update?(nextProps: Record<string, unknown>): void;
+        requestClose?(): Promise<boolean>;
         destroy(): void;
     };
     /** 低频服务（主包按需调用）：目前为迁移包导出/预览/合并。 */

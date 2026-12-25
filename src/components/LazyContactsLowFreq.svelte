@@ -31,7 +31,13 @@
     let error = $state("");
     let alive = true;
     let loadSeq = 0;
-    let mountedHandle: { update?(next: Record<string, unknown>): void; destroy(): void } | null = null;
+    let mountedHandle: { update?(next: Record<string, unknown>): void; requestClose?(): Promise<boolean>; destroy(): void } | null = null;
+
+    /** 透传低频弹窗导出的 requestClose（如新建联系人/模板管理/组织编辑的关闭守卫）。 */
+    export function requestClose(): Promise<boolean> {
+        if (!mountedHandle || typeof mountedHandle.requestClose !== "function") return Promise.resolve(true);
+        return Promise.resolve(mountedHandle.requestClose()).catch(() => false);
+    }
 
     function buildChunkProps(): Record<string, unknown> {
         return { name, props: { ...props, ...rest } };
