@@ -146,6 +146,33 @@ test("F6 回归：轻量单位升级清空后 IAL 为权威事实源，不再回
     assert.ok(lightweightSync.indexOf("writeManagedSectionGuarded") > lightweightSync.indexOf("rememberSameManagedSectionHash") + 100, "writeManagedSectionGuarded 前不得提前写基线哈希");
 });
 
+test("F7-F11 UI 收口：批量添加汇总外移、体检分级、提醒姓名、设置按钮不裁切、390 标题与详情操作行", () => {
+    const org = read("src/components/org/OrgManagerDialog.svelte");
+    const msgPos = org.indexOf("{#if batchActionMessage}");
+    const selectedPos = org.indexOf("{#if selectedMemberIds.length > 0}");
+    assert.ok(msgPos > 0 && selectedPos > 0 && msgPos < selectedPos, "F7 批量添加/错误汇总必须在选中成员工具栏条件之外渲染");
+    const settings = read("src/components/SettingsView.svelte");
+    assert.match(settings, /class="lvct-settings__reminder-list"/);
+    assert.match(settings, /function reminderPersonName\(/);
+    assert.match(settings, /facade\.listContacts\(\)\.catch\(\(\) => \[\]\)/);
+    assert.doesNotMatch(settings, /settingsDismissedDocHint/);
+    assert.match(settings, /lvct-audit-check--ok=/);
+    assert.match(settings, /lvct-audit-check--muted=/);
+    assert.match(settings, /lvct-audit-check--warn=/);
+    const scss = read("src/index.scss");
+    assert.match(scss, /\.lvct-settings__row \{[\s\S]{0,260}flex-wrap: wrap;/);
+    assert.match(scss, /\.lvct-settings__row :is\(\.b3-button, button\):not\(:only-child\) \{\s*flex-shrink: 0;\s*max-width: 100%;\s*white-space: nowrap;\s*\}/);
+    assert.match(scss, /\.lvct-settings__audit-checks \{[\s\S]{0,900}lvct-audit-check--muted/);
+    assert.match(scss, /\.lvct-settings__reminder-list \{/);
+    const late = scss.slice(scss.indexOf("行动清单头部：标题独占一行"));
+    assert.ok(late.length > 0, "F10 移动密度覆盖块存在");
+    assert.match(late, /\.lvct-dash__actions \.lvct-dash__actions-head \{[\s\S]{0,160}flex-direction: column !important;/);
+    assert.match(late, /\.lvct-dash__reasons \{[\s\S]{0,120}flex-wrap: wrap;/);
+    assert.match(late, /\.lvct-dash__action-row > \.lvct-dash__row-main \{[\s\S]{0,160}flex-wrap: wrap;/);
+    assert.match(late, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
+    assert.match(late, /padding-right: 2px;/);
+});
+
 test("合并回执回归：重试累加迁移计数，且成功后自动关闭重复候选弹窗让回执可见", () => {
     const wizard = read("src/components/people/ContactMergeWizard.svelte");
     assert.match(wizard, /function sumMigratedCounts/);

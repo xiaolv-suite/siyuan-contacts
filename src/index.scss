@@ -2707,7 +2707,9 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: var(--lvct-sp-3);
+    row-gap: var(--lvct-sp-2);
     min-height: 44px;
     /* UX-02.10 行距呼吸 + 分隔线内缩（iOS 分组列表观感） */
     padding: var(--lvct-sp-1) 0;
@@ -2720,6 +2722,7 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     }
 
     div { min-width: 0; }
+    > div:first-child { flex: 1 1 220px; }
     b, small { display: block; }
     b { color: var(--lvct-text-1); font-size: var(--lvct-fs-body); }
     small { margin-top: var(--lvct-sp-1); color: var(--lvct-text-3); font-size: var(--lvct-fs-caption); }
@@ -3143,6 +3146,86 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
             font-size: 12px;
             font-weight: 600;
         }
+    }
+}
+
+.lvct-settings__audit-checks {
+    li {
+        background: var(--lvct-bg-surface);
+        border: 1px solid var(--lvct-border-subtle);
+        border-left: 3px solid color-mix(in srgb, var(--lvct-text-3) 32%, var(--lvct-border-subtle));
+        color: var(--lvct-text-2);
+    }
+
+    li.lvct-audit-check--ok {
+        background: color-mix(in srgb, var(--lvct-success) 6%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-success) 24%, var(--lvct-border-subtle));
+        border-left-color: var(--lvct-success);
+        color: var(--lvct-text-1);
+    }
+
+    li.lvct-audit-check--muted {
+        background: var(--lvct-surface-inset, var(--lvct-bg-surface));
+        border-color: var(--lvct-border-subtle);
+        border-left-color: color-mix(in srgb, var(--lvct-text-3) 38%, var(--lvct-border-subtle));
+        color: var(--lvct-text-2);
+    }
+
+    li.lvct-audit-check--warn {
+        background: color-mix(in srgb, var(--lvct-warn-wash) 78%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-warn) 30%, var(--lvct-border-subtle));
+        border-left-color: var(--lvct-warn);
+        color: var(--lvct-text-1);
+    }
+
+    li.lvct-audit-check--bad {
+        background: color-mix(in srgb, var(--lvct-danger) 4%, var(--lvct-bg-surface));
+        border-color: color-mix(in srgb, var(--lvct-danger) 22%, transparent);
+        border-left-color: var(--lvct-danger);
+        color: var(--lvct-text-1);
+    }
+}
+
+.lvct-settings__reminder-list {
+    margin: var(--lvct-sp-2) 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid color-mix(in srgb, var(--lvct-warn) 22%, var(--lvct-border-subtle));
+        border-left: 3px solid color-mix(in srgb, var(--lvct-warn) 68%, var(--lvct-border-subtle));
+        background: color-mix(in srgb, var(--lvct-warn-wash) 58%, var(--lvct-bg-surface));
+        color: var(--lvct-text-2);
+        font-size: var(--lvct-fs-caption);
+        line-height: 1.5;
+
+        .b3-button {
+            flex-shrink: 0;
+            border-radius: var(--lvct-r-pill, 9999px);
+        }
+    }
+}
+
+.lvct-settings__reminder-main {
+    min-width: 0;
+    flex: 1 1 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    b {
+        color: var(--lvct-text-1);
+        font-size: var(--lvct-fs-body);
     }
 }
 
@@ -16528,10 +16611,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         max-width: 100%;
     }
 
-    /* 设置分区行内的操作按钮：长文案单行截断 */
+    /* 设置分区行内的操作按钮：保留完整文案，窄宽度时整颗按钮换行而不是截断文字 */
     .lvct-settings__row :is(.b3-button, button):not(:only-child) {
-        overflow: hidden;
-        text-overflow: ellipsis;
+        flex-shrink: 0;
+        max-width: 100%;
         white-space: nowrap;
     }
 }
@@ -23792,16 +23875,16 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         height: 28px;
     }
 
-    /* 3) 行动清单头部：标题与工具同行（96px → 约 50px） */
+    /* 3) 行动清单头部：标题独占一行，工具条换行置于其下（避免 390 宽叠压标题） */
     .lvct-dash .lvct-dash__actions > .lvct-dash__actions-head,
     .lvct-dash__actions .lvct-dash__actions-head {
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px !important;
+        flex-direction: column !important;
+        flex-wrap: wrap !important;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 4px !important;
         min-height: 0;
-        padding: 6px 10px !important;
+        padding: 8px 12px 6px !important;
     }
 
     .lvct-dash__actions .lvct-dash__actions-title p {
@@ -23810,18 +23893,21 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     .lvct-dash__actions .lvct-dash__actions-head h3 {
         font-size: 14px;
-        white-space: nowrap;
+        line-height: 1.25;
+        white-space: normal;
     }
 
     .lvct-dash__actions .lvct-dash__actions-title {
-        flex: 0 1 auto;
+        flex: 1 1 auto;
+        width: 100%;
         min-width: 0;
     }
 
     .lvct-dash__actions .lvct-dash__actions-tools {
-        flex: 0 0 auto;
-        width: auto !important;
-        justify-content: flex-end;
+        flex: 1 1 auto;
+        width: 100% !important;
+        justify-content: flex-start;
+        flex-wrap: wrap;
         gap: 4px !important;
         padding: 2px !important;
         overflow: visible !important;
@@ -23906,16 +23992,17 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     .lvct-workbench .lvct-dash .lvct-dash__actions .lvct-dash__action-row > .lvct-dash__row-main {
         grid-column: 1 / -1;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: 4px 6px;
         min-height: 44px !important;
+        height: auto;
         width: 100%;
-        overflow: hidden;
+        overflow: visible;
     }
 
     .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__row-primary {
-        flex: 0 1 auto;
+        flex: 1 1 100%;
         flex-wrap: nowrap;
         align-items: center;
         gap: 6px;
@@ -23958,16 +24045,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 
     .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__reasons {
-        flex: 1 1 96px;
-        flex-wrap: nowrap;
-        justify-content: flex-end;
-        min-width: 72px;
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        min-width: 0;
         gap: 4px;
-        overflow: hidden;
+        overflow: visible;
     }
 
     .lvct-workbench .lvct-dash .lvct-dash__action-row .lvct-dash__reasons .lvct-chip {
-        display: block;
+        display: inline-flex;
+        align-items: center;
+        flex: 0 1 auto;
         min-width: 0;
         max-width: 100%;
         padding: 2px 8px;
@@ -24128,15 +24217,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         border-radius: inherit;
     }
 
-    /* 操作行：四列等分不换行；记一笔保持 44 本体，其余视觉 36 + 纵向 4px 外扩 44 */
+    /* 操作行：四列等宽不溢出（minmax(0,1fr) + 右侧安全留白）；记一笔保持 44 本体，其余视觉 36 + 纵向 4px 外扩 44 */
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions {
         display: grid;
-        grid-template-columns: 1.15fr .85fr 1.15fr .8fr;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 6px;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         align-items: center;
         width: 100%;
+        max-width: 100%;
         margin: 0;
+        padding-right: 2px;
+        box-sizing: border-box;
     }
 
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button,
@@ -24147,6 +24239,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         height: 36px;
         padding: 0 6px;
         font-size: 12px;
+        white-space: nowrap;
         border-radius: 9px;
     }
 

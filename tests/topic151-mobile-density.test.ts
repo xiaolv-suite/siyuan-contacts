@@ -56,8 +56,8 @@ test("topic#151 人脉移动密度 v1：视觉压缩控件统一 44px 透明外�
     // 筛选胶囊单行横滚，保留右缘渐隐与隐藏滚动条
     assert.match(block, /\.lvct-dash__queue-pills\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*overflow-x:\s*auto;/);
     assert.match(block, /\.lvct-dash__queue-pills::-webkit-scrollbar\s*\{\s*display:\s*none;/);
-    // 人物详情操作行四列等分不换行
-    assert.match(block, /grid-template-columns:\s*1\.15fr \.85fr 1\.15fr \.8fr;/);
+    // 人物详情操作行四列等宽 + 右侧安全留白（F11：避免最右侧按钮贴边溢出）
+    assert.match(block, /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
     // 人物详情录入区日期标签仅隐藏视觉文字（input 保留 aria-label="互动日期"），超窄屏/130% 字号不截断日期
     assert.match(block, /\.lvct-detail__quick-date-row > span\s*\{\s*display:\s*none !important;/);
 });

@@ -368,6 +368,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     onDestroy(() => { auditAlive = false; });
     // B08 / B2：已暂缓提醒（含独立纪念日提醒）查看与恢复入口
     let dismissedReminders: AnyReminderDismissal[] | null = $state(null);
+    let reminderRosterNames: Record<string, string> = $state({});
     let dismissalsLoading = $state(false);
     let dismissalsBusy = $state(false);
     let dismissalsError = $state("");
@@ -388,9 +389,17 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
         dismissalsLoading = true;
         dismissalsError = "";
         try {
-            const result = await fetchAllDismissedReminders();
+            const [result, roster] = await Promise.all([
+                fetchAllDismissedReminders(),
+                typeof facade.listContacts === "function" ? facade.listContacts().catch(() => []) : Promise.resolve([]),
+            ]);
             if (!selfAlive || request !== dismissalsRequest) return;
             dismissedReminders = result;
+            reminderRosterNames = Object.fromEntries(
+                (roster ?? [])
+                    .filter((person) => person?.docId && person?.name)
+                    .map((person) => [person.docId, person.name]),
+            );
         } catch (error) {
             if (selfAlive && request === dismissalsRequest) dismissalsError = requestErrorMessage(error);
         } finally {
@@ -398,6 +407,22 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
             // ignored, but the read's own loading indicator must still end.
             if (selfAlive) dismissalsLoading = false;
         }
+    }
+    function reminderPersonName(entry: AnyReminderDismissal): string {
+        const mapped = reminderRosterNames[entry.personDocId]?.trim();
+        if (mapped) return mapped;
+        if (entry.kind === "anniversary") return entry.anniversaryTitle?.trim() || text("wc1_anniversaryReminder", "纪念日提醒");
+        if (entry.kind === "birthday") return text("birthdayReminder", "生日提醒");
+        return text("cadenceReminder", "久未联系/从未互动提醒");
+    }
+    function reminderKindLabel(entry: AnyReminderDismissal): string {
+        if (entry.kind === "anniversary") {
+            return entry.anniversaryTitle
+                ? text("wc1_anniversaryReminderNamed", "纪念日提醒 · {title}", { title: entry.anniversaryTitle })
+                : text("wc1_anniversaryReminder", "纪念日提醒");
+        }
+        if (entry.kind === "birthday") return text("birthdayReminder", "生日提醒");
+        return text("cadenceReminder", "久未联系/从未互动提醒");
     }
     async function resumeOne(entry: AnyReminderDismissal): Promise<void> {
         if (dismissalsBusy || dismissalsLoading) return;
@@ -2108,16 +2133,16 @@ const interactionWriteOptions = [
                                     </div>
                                     <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (auditCoverage = null)}>{text("wc1_coverageHide", "收起摘要")}</button>
                                 </div>
-                                <ul class="lvct-settings__missing" style="margin-top: 4px;">
+                                <ul class="lvct-settings__missing lvct-settings__audit-checks" style="margin-top: 4px;">
                                     {#each auditCoverage.systemChecks as check (check.key)}
-                                        <li>{check.label}：{check.state === "success" ? (check.issueCount > 0 ? text("wc1_systemIssueCount", "发现 {count} 项待核对", { count: check.issueCount }) : text("wc1_systemOk", "正常")) : text("wc1_systemUnknown", "未核实/读取异常")}{check.message ? ` · ${check.message}` : ""}</li>
+                                        <li class="lvct-audit-check" class:lvct-audit-check--ok={check.state === "success" && check.issueCount === 0} class:lvct-audit-check--warn={check.state === "success" && check.issueCount > 0} class:lvct-audit-check--bad={check.state !== "success"}>{check.label}：{check.state === "success" ? (check.issueCount > 0 ? text("wc1_systemIssueCount", "发现 {count} 项待核对", { count: check.issueCount }) : text("wc1_systemOk", "正常")) : text("wc1_systemUnknown", "未核实/读取异常")}{check.message ? ` · ${check.message}` : ""}</li>
                                     {/each}
                                 </ul>
                                 <details style="margin-top: 4px;">
                                     <summary>{text("wc1_coverageStorageDetails", "查看 26 项数据检查明细")}</summary>
-                                    <ul class="lvct-settings__missing" style="margin-top: 4px;">
+                                    <ul class="lvct-settings__missing lvct-settings__audit-checks" style="margin-top: 4px;">
                                         {#each auditCoverage.storageChecks as check (check.key)}
-                                            <li>{check.label}：{check.state === "success" ? (check.readStatus === "not_found" ? text("wc1_storageEmpty", "未建立或为空") : text("wc1_storageCount", "已核实 {count} 条", { count: check.count ?? 0 })) : (check.message ?? text("wc1_storageIssue", "读取异常"))}</li>
+                                            <li class="lvct-audit-check" class:lvct-audit-check--ok={check.state === "success" && check.readStatus !== "not_found"} class:lvct-audit-check--muted={check.state === "success" && check.readStatus === "not_found"} class:lvct-audit-check--bad={check.state !== "success"}>{check.label}：{check.state === "success" ? (check.readStatus === "not_found" ? text("wc1_storageEmpty", "未建立或为空") : text("wc1_storageCount", "已核实 {count} 条", { count: check.count ?? 0 })) : (check.message ?? text("wc1_storageIssue", "读取异常"))}</li>
                                         {/each}
                                     </ul>
                                 </details>
@@ -2861,17 +2886,16 @@ const interactionWriteOptions = [
                         {#if dismissedReminders.length === 0}
                             <p class="lvct-settings__inline-hint" role="status">{text("settingsDismissedEmpty", "当前没有暂缓中的提醒。生日「跳过本年」与「不再提醒」会出现在这里。")}</p>
                         {:else}
-                            <ul class="lvct-settings__missing">
+                            <ul class="lvct-settings__reminder-list">
                                 {#each dismissedReminders as entry (entry.kind === "anniversary" ? `${entry.personDocId}|anniversary|${entry.anniversaryId}` : `${entry.personDocId}|${entry.kind}`)}
                                     <li>
-                                        <div>{entry.kind === "birthday"
-                                            ? text("birthdayReminder", "生日提醒")
-                                            : entry.kind === "anniversary"
-                                                ? (entry.anniversaryTitle ? text("wc1_anniversaryReminderNamed", "纪念日提醒 · {title}", { title: entry.anniversaryTitle }) : text("wc1_anniversaryReminder", "纪念日提醒"))
-                                                : text("cadenceReminder", "久未联系/从未互动提醒")} · {text("settingsDismissedDocHint", "文档 …{docId}", { docId: entry.personDocId.slice(-6) })}</div>
-                                        <div class="ft__smaller ft__on-surface">
-                                            {entry.kind === "anniversary" && entry.anniversaryDate ? `${text("wc1_anniversaryDate", "纪念日：{date}", { date: entry.anniversaryDate })} · ` : ""}
-                                            {entry.until === "" ? text("settingsDismissedPerm", "长期暂缓（直到手动恢复）") : text("settingsDismissedUntil", "暂缓至 {date}", { date: entry.until })}
+                                        <div class="lvct-settings__reminder-main">
+                                            <b>{reminderPersonName(entry)}</b>
+                                            <div class="ft__smaller ft__on-surface">{reminderKindLabel(entry)}</div>
+                                            <div class="ft__smaller ft__on-surface">
+                                                {entry.kind === "anniversary" && entry.anniversaryDate ? `${text("wc1_anniversaryDate", "纪念日：{date}", { date: entry.anniversaryDate })} · ` : ""}
+                                                {entry.until === "" ? text("settingsDismissedPerm", "长期暂缓（直到手动恢复）") : text("settingsDismissedUntil", "暂缓至 {date}", { date: entry.until })}
+                                            </div>
                                         </div>
                                         <button
                                             type="button"

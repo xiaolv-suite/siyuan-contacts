@@ -1619,6 +1619,8 @@
                         </span>
                     </div>
 
+                    {#if batchActionMessage}<p class="ft__smaller lvct-text-success" style="margin: 4px 0;" role="status">{batchActionMessage}</p>{/if}
+                    {#if batchActionError}<p class="lvct-form__error" style="margin: 4px 0;" role="alert">{batchActionError}</p>{/if}
                     <!-- 批量操作栏（当有选中成员时出现） -->
                     {#if selectedMemberIds.length > 0}
                         <div class="lvct-org-manager__batch-bar fn__flex" role="toolbar" aria-label="批量成员操作">
@@ -1662,8 +1664,6 @@
                                 onclick={() => { selectedMemberIds = []; batchRemoveConfirm = false; }}
                             >取消选择</button>
                         </div>
-                        {#if batchActionMessage}<p class="ft__smaller lvct-text-success" style="margin: 4px 0;" role="status">{batchActionMessage}</p>{/if}
-                        {#if batchActionError}<p class="lvct-form__error" style="margin: 4px 0;" role="alert">{batchActionError}</p>{/if}
                         {#if batchRemoveConfirm}
                             <div class="lvct-org-manager__member-confirm" role="group" aria-label="确认批量移除">
                                 <p>确定批量移除选中的 {selectedMemberIds.length} 条成员历史记录吗？将删除成员关系并重建双链，人物和组织文档均完整保留。</p>
