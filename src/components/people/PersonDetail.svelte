@@ -6292,7 +6292,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             inputWrapClass="lvct-detail__record lvct-detail__quick-note-wrap"
             inputClass="lvct-detail__quick-note-input"
             submitClass="lvct-detail__quick-note-enter"
-            submitLabel={text("dashRecord", "记一笔")}
+            submitLabel={text("wb2_quickRecordAction", "记一笔")}
             onNoteInput={() => { recorded = false; quickSaveSuccessToast = false; }}
             onSave={handleDetailComposerSave}
         />

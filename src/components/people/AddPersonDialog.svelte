@@ -755,13 +755,13 @@
         <fieldset class="lvct-form__fields" disabled={running}>
             <legend>{text("contactSameNameReview", "同名候选，请核对人物身份")}</legend>
             {#each currentPreview.existing as person (person.docId)}
-                <p class="ft__smaller">
+                <div class="ft__smaller">
                     {person.name} · {person.phone || person.email || person.group || "—"}
                     <details class="ft__smaller">
                         <summary>{text("wb2_techDetails", "技术详情")}</summary>
                         <span>{person.docId} · {person.itemId}</span>
                     </details>
-                </p>
+                </div>
             {/each}
             {#each currentPreview.unbound as doc (doc.docId)}
                 <label class="lvct-form__item lvct-form__item--inline">
@@ -783,12 +783,12 @@
     {/if}
 
     {#if creationRequest}
-        <p class="ft__smaller" role="status">{text("contactCheckpointFrozen", "已保留原请求，资料暂时锁定；继续将先核实原文档和绑定行。")}
+        <div class="ft__smaller" role="status">{text("contactCheckpointFrozen", "已保留原请求，资料暂时锁定；继续将先核实原文档和绑定行。")}
             <details class="ft__smaller">
                 <summary>{text("wb2_techDetails", "技术详情")}</summary>
                 <span>{creationRequest.checkpoint.requestId}{creationRequest.checkpoint.docId ? ` · ${creationRequest.checkpoint.docId}` : ""}</span>
             </details>
-        </p>
+        </div>
     {/if}
 
         {#if errorText}

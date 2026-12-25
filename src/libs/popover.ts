@@ -138,6 +138,9 @@ export function attachPopover(
             const above = anchorRect.top - rect.height - ANCHOR_GAP;
             top = above >= VIEWPORT_MARGIN ? above : Math.max(VIEWPORT_MARGIN, window.innerHeight - VIEWPORT_MARGIN - rect.height);
         }
+        // 锚点可能在滚动容器边缘甚至视口外（或内容异步增高后）：最终 top 必须再次钳制在视口内，
+        // 不能仅以 anchorTop 反推后放行，否则向上翻转仍会把面板底边推出视口。
+        top = Math.max(VIEWPORT_MARGIN, Math.min(top, window.innerHeight - VIEWPORT_MARGIN - rect.height));
         panel.style.left = `${Math.round(left)}px`;
         panel.style.top = `${Math.round(top)}px`;
         panel.style.visibility = previous.visibility;

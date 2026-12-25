@@ -16,6 +16,9 @@ const lowFreqModule = {
             update(nextProps) {
                 app.updateProps?.(nextProps);
             },
+            requestClose() {
+                return app.requestClose ? Promise.resolve(app.requestClose()) : Promise.resolve(true);
+            },
             destroy() {
                 void unmount(app);
             },
