@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.43** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.43](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43)
+**当前版本：v2026.12.44** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.44](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.44)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,19 +26,20 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.43 · 第一波核心流程打磨：可编辑关系边与寻路栏）
+## 🚀 本次更新要点（v2026.12.44 · 三波体验深化与隔离真核走查收口）
 
-> 承接上一版。本版为 2026.12.43 第一波核心流程打磨之人脉仓：关系图谱新增可编辑关系边（关系类型/亲近程度/引荐人/备注，旁路 JSON 存储不改 AV 结构）与顶部寻路栏（1/2/3 跳、关系筹码、证据查看），重复合并保留关系旁路元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+> 承接上一版。本版完成数据止血/图谱与速记闭环/数据健康与组织升级三波深化，并修复隔离真核走查 11 项阻断与视觉缺陷；不改用户原始 Markdown、数据模型与共享 kit。
 
-- **可编辑关系边与寻路栏**：关系类型/亲近程度/引荐人/备注旁路存储到 `relation-edge-meta.json`，不改 AV 结构与人物文档；图谱顶部新增「我怎么认识」寻路栏（正式关系/引荐/共同组织/同场活动、1/2/3 跳、证据跳转）与关系边编辑弹窗。
-- **合并防丢**：重复联系人合并时保留关系边旁路元数据，避免合并后关系丢失。
-- **回归测试**：新增 `tests/w1-1243-contacts-ui.test.ts` 等覆盖关系元数据纯函数、旁路存储、寻路栏接线与合并保留。
-- **文档与验证**：`package.json` / `plugin.json` 与 `PLUGIN_VERSION` / `CONTACTS_PLUGIN_VERSION` 同步 2026.12.43；README、CHANGELOG 与 `docs/CURRENT-STATUS.md` 同步本版口径；`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`。
+- **三波体验深化**：合并农历校验与关系边/迁移/快照 fail-closed、回收站合并撤回与稳定引用；图谱桥梁/寻路/时间轴/导出完善，统一速记 Composer 四入口与独立纪念日提醒，合并回执与详情上一位/下一位；设置数据维护中心三卡、26 项存储体检、vCard 往返补全、组织批量/晋升调岗历史与重复组织合并归档、亲属树谱与人情往来账本收口。
+- **隔离真核 11 项修复**：F1/F2 文档区块回读与哈希基线、F3 详情首屏 TDZ、F4/F6 文案与轻量单位清空回退、F7 批量添加汇总常驻、F8 体检分级/提醒姓名、F9 设置按钮不裁切、F10 390 首页不叠压、F11 390 详情操作行不贴边。
+- **主包瘦身**：22 个低频弹窗/抽屉迁入 `contacts-lowfreq` 懒分包，主包较 v2026.12.43 减少约 81.3 KB；新增 `tests/c182-*.test.ts` 回归。
+- **文档与验证**：`package.json` / `plugin.json` 与 `PLUGIN_VERSION` / `CONTACTS_PLUGIN_VERSION` 升至 2026.12.44；`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、只读 i18n 止增扫描结果见 `docs/CURRENT-STATUS.md`。
 
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.43（2026-12-25）**：第一波核心流程打磨：关系图谱可编辑关系边（类型/亲近程度/引荐人/备注旁路 JSON）与顶部寻路栏（1/2/3 跳、关系筹码、证据跳转），重复合并保留关系边元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.42（2026-12-25）**：八仓统一维护补丁：版本号与发布文档基线升至 2026.12.42，无功能、交互、样式、数据模型与预算改动，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.41（2026-12-25）**：八仓统一维护性同步：版本号与发布文档基线升至 2026.12.41，无功能、交互、样式、数据模型与预算改动，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.40（2026-12-24）**：城市助手（地区探索）搜索框图标留白与联系人卡片可键盘打开、年度人脉交往热力图流体布局与 ARIA 网格键盘导航、紧凑模式可读性与密度切换选中态、移动端通讯条目表单两行网格与 44px 触控、i18n 主链路透传修复；不涉及共享底座变更，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
@@ -157,7 +158,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.43](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.44](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.44) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

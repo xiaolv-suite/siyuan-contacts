@@ -1,6 +1,7 @@
 # 当前开发状态（唯一短摘要）
 
-更新：2026-12-25（v2026.12.28、v2026.12.29、v2026.12.30、v2026.12.31、v2026.12.32、v2026.12.33、v2026.12.33.1、v2026.12.34 已发布 GitHub Release；v2026.12.36 八仓统一版本已由 tag CI 自动发布（release id 493094692），run success；v2026.12.37 八仓统一版本已由 tag CI 自动发布（release id 494516414），run success；v2026.12.38 八仓统一版本已由 tag CI 自动发布（release id 495467135），run success；v2026.12.39 本仓版本已由 tag CI 自动发布（release id 495810066），run success；v2026.12.40 本仓版本已由 tag CI 自动发布（release id 496086038），run success；v2026.12.41 本仓版本已由 tag CI 自动发布（release id 496458343），run success；v2026.12.42 本仓版本已由 tag CI 自动发布（release id 496754551），run success；v2026.12.43 本仓版本已由 tag CI 自动发布（release id 496885072），run success；本机 live 同步由后续发布流程执行）。
+更新：2026-12-25（v2026.12.28、v2026.12.29、v2026.12.30、v2026.12.31、v2026.12.32、v2026.12.33、v2026.12.33.1、v2026.12.34 已发布 GitHub Release；v2026.12.36 八仓统一版本已由 tag CI 自动发布（release id 493094692），run success；v2026.12.37 八仓统一版本已由 tag CI 自动发布（release id 494516414），run success；v2026.12.38 八仓统一版本已由 tag CI 自动发布（release id 495467135），run success；v2026.12.39 本仓版本已由 tag CI 自动发布（release id 495810066），run success；v2026.12.40 本仓版本已由 tag CI 自动发布（release id 496086038），run success；v2026.12.41 本仓版本已由 tag CI 自动发布（release id 496458343），run success；v2026.12.42 本仓版本已由 tag CI 自动发布（release id 496754551），run success；v2026.12.43 本仓版本已由 tag CI 自动发布（release id 496885072），run success；现进入 v2026.12.44 三波体验深化与隔离真核 11 项修复发版准备；未 push、未打 tag；本机 live 同步由后续发布流程执行）。
+- 本地构建（2026-12-25，Windows，v2026.12.44 发版准备）：待回填（见随后 build 提交）；
 - Release 实际构建（2026-12-25，v2026.12.43 tag CI Linux，release id 496885072，published 2026-12-25T03:24:42Z）：`package.zip` 2645251 B / SHA-256 `23baf8d5b386e0e870aeb19c45d32acc9cc4931b8f50151ec86b17d1cc2cedcf`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `0178f44eb162ad63ae7c859e7cc2a4534b56fd193337ad3d36865c3776eca02e`），发行校验以 GitHub Release 实际资产为准（本地 Windows 快照 2645253 B / SHA-256 `af7d32a3ccec9a57d171ad69be7f5b0673f044a573bd031faee216c94b1d197a`，差 2 B、平台构建差异，以 Release 为准）。
 - 本地构建（2026-12-25，Windows，v2026.12.43 发版准备）：`package.zip` 2645253 B / SHA-256 `af7d32a3ccec9a57d171ad69be7f5b0673f044a573bd031faee216c94b1d197a`（本地快照留档）；`dist/index.js` 2347747 B（gzip 716842 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（716842 ≤ 721162，ratchet 707022 +2% 余 4320 B；700000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 通过，`check:release` PASS，`audit:tokens` PASS。
 - Release 实际构建（2026-12-25，v2026.12.42 tag CI Linux，release id 496754551，published 2026-12-25T00:20:13Z）：`package.zip` 2633562 B / SHA-256 `eaa6485f447441326df6a5e09e28a46c996a1b8de1c514be2d6ac8b8dd44276b`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `330e03ca39d4440677b4e461c7a335ed6f28c59a370f227765c355f63e348e07`），发行校验以 GitHub Release 实际资产为准（本地 Windows 快照 2633561 B / SHA-256 `0d26f6e9bd70411b8eb5446169b0cfe8b8e6afe4ed0232ab0cd63fad4ead5067`，差 1 B、平台构建差异，以 Release 为准）。
@@ -27,8 +28,9 @@
 - 本地构建（2026-12-21，Windows，v2026.12.33.1 发版准备）：`package.zip` 2646132 B / SHA-256 `a4757524f06bf0a27929259d47983ba337525e2fd2de33af357545c05d2b8ea3`（`package.zip.sha256` 已回填本地真值）；`dist/index.js` 2353680 B（gzip 721089 B）、`dist/index.css` 724226 B、`dist/plugin.json` 2213 B；`check:bundle` PASS（721089 ≤ 721162，ratchet 707022 +2% 余 73 B；700000 warn 线仅告警）。最终发行资产以 `v2026.12.33.1` tag CI Release 为准并另行回写。
 - 本地构建（2026-12-20，Windows，v2026.12.33 发版准备）：`package.zip` 2610550 B / SHA-256 `42bc9fc95689f5c36837829e4b52910ec40df8a34fe334d64d0ca205463cab17`（`package.zip.sha256` 已回填本地真值）；`dist/index.js` 2351842 B（gzip 721134 B）、`dist/index.css` 724125 B、`dist/plugin.json` 2180 B；`check:bundle` PASS（721134 ≤ 721162，ratchet 707022 +2% 余 28 B；700000 warn 线仅告警）。最终发行资产以 `v2026.12.33` tag CI Release 为准并另行回写。
 
-- 源码版本：`2026.12.43`（已发布；live 待同步；承接 `v2026.12.42`）。本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
-- v2026.12.43 本版范围：第一波核心流程打磨——关系边可编辑旁路元数据（类型/亲近程度/引荐人/备注，JSON 旁路不改 AV）、顶部寻路栏（1/2/3 跳/筹码/证据）、重复合并保留关系边元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+- 源码版本：`2026.12.44`（发版准备中；承接已发布 `v2026.12.43`，本仓 12.43 已发布 GitHub Release，release id 496885072）。本机 live 同步由后续发布流程执行，公开 Release 与已安装版本须分别实查。
+- v2026.12.44 本版范围：三波体验深化（A 数据止血/高危交互/主包瘦身、B 图谱闭环/统一速记/独立纪念日、C 数据健康维护中心/vCard/组织升级/合并批量历史）+ 隔离真核走查 11 项阻断与视觉修复（F1–F11）；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
+- v2026.12.43 历史本版范围：第一波核心流程打磨——关系边可编辑旁路元数据（类型/亲近程度/引荐人/备注，JSON 旁路不改 AV）、顶部寻路栏（1/2/3 跳/筹码/证据）、重复合并保留关系边元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - v2026.12.42 历史本版范围：随 2026.12.42 八仓统一维护补丁做维护性版本同步，无功能与数据模型改动。
 - v2026.12.41 历史本版范围：随 2026.12.41 八仓统一发版做维护性同步，无功能、交互、样式、数据模型与预算改动；仅版本号与发布文档基线同步，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - v2026.12.40 历史本版范围：城市助手（地区探索）搜索框图标留白与虚线选中 chip 对比度、行程类型改 lucide 图标并带 `aria-pressed`、联系人卡片可打开详情时改为真实 `<button>`（`aria-label`/`:focus-visible`）否则静态卡；年度人脉交往热力图桌面流式铺满/窄屏横滚，合法 ARIA grid 语义、单一 Tab 停靠点、方向键/Home/End 导航与空日/未来日读屏文案；紧凑模式卡片 48px 最小高度与名称/单位/电话比例截断、密度切换选中态 accent 色调并补 `aria-pressed`；移动端通讯条目表单 ≤560px 两行网格 + `aria-label` + 44px 触控；Workbench 向 DashboardView 透传 `i18n` 并统一状态提示透传修复英文回归；不涉及共享底座代码变更，不改用户原始 Markdown、数据模型、预算 JSON。
@@ -43,7 +45,7 @@
 - 历史版本内容（v2026.12.31）：P1 快修 CT-02/03/04/05 与共享层 KIT-02 快照/DR 无损化（非 UI 文案 i18n 与 error-code 映射、互动/跟进→打卡持久化对账、整篇识别改走 exportMdContent、地图外链统一高德通道）；不改用户 Markdown。
 - 历史版本内容（v2026.12.30）：首页重排收口与统计区双语/断点无缝、全仓字号 ≥12px 与对比度 ≥4.5:1、补齐 125 个缺失 i18n key 与共享 lv-kit B「现代卡片」；不改用户 Markdown。
 - 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release` 结果见发版记录；本地测试不替代真实宿主/真机验收。
-- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 随版本同步到 `v2026.12.43`。
+- 产物扫描：`dist/plugin.json` 版本以构建后实测为准，`dist/README*.md` 随版本同步到 `v2026.12.44`。
 - 已知边界：高德在线底图真实 Key 在线效果未用真实 Key 验证；真实宿主/真机走查与 6806/6807 同步待 lead 另行安排；v2026.12.28 tag/Release 已发布并完成 sidecar 回写。
 - 下一步：live 同步与发版后复核由 lead 另行安排。
 

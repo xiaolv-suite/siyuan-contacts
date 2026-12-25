@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.43** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.44** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.44) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,19 +24,20 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.43 (Wave 1 Core UX: Editable Relation Edges and Path-Finding Bar)
+## 🚀 What's New in v2026.12.44 (Three-Wave UX Deepening and Isolated Real-Kernel Walkthrough Close-Out)
 
-> Follows the previous release. The 2026.12.43 Wave 1 core-UX release for Lv Contacts adds editable relation edges in the graph (type/closeness/introducer/note stored in sidecar JSON without changing the AV structure) and a top path-finding bar (1/2/3 hops, relation chips, evidence links), while duplicate merges preserve relation edge metadata; user Markdown, data model, budget JSON and shared kit are unchanged.
+> Follows the previous release. The 2026.12.44 release for Lv Contacts completes three waves of UX deepening (A data safety/high-risk interaction/bundle slimming, B graph/quick-record/anniversary loop, C data-health center/org upgrades/merge & batch history) and fixes 11 blockers and visual defects found in the isolated real-kernel walkthrough; user Markdown, data model and shared kit are unchanged.
 
-- **Editable relation edges & path-finding bar**: relation type, closeness, introducer and note are stored in `relation-edge-meta.json` without touching the AV structure or person documents; the graph gains a "How do I know them" bar (formal/referral/shared-org/shared-event chips, 1/2/3 hops, evidence jumps) and an edge editor dialog.
-- **Merge safety**: duplicate contact merge keeps sidecar relation edge metadata so graph relationships are not lost.
-- **Regression tests**: new `tests/w1-1243-contacts-ui.test.ts` and related tests cover relation metadata pure functions, sidecar storage, path-bar wiring and merge preservation.
-- **Docs & verification**: `package.json` / `plugin.json`, `PLUGIN_VERSION` and `CONTACTS_PLUGIN_VERSION` move to 2026.12.43; README, CHANGELOG and `docs/CURRENT-STATUS.md` follow; `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and `audit:tokens` results are in `docs/CURRENT-STATUS.md`.
+- **Three-wave UX deepening**: merge-plan lunar validation and fail-closed relation-edge/migration/snapshot handling, merge/withdraw in trash with stable external refs; graph bridges/path-finding/timeline/export, four-entry unified quick-record composer and standalone anniversary reminders, structured merge receipts and persistent prev/next navigation; Settings data-maintenance cards, 26-item storage audit, vCard round-trip completeness, org batch/promotion-transfer history and duplicate-org merge/archive, kinship tree and exchanges ledger.
+- **11 walkthrough fixes**: F1/F2 doc block read-back and hash baseline, F3 detail first-screen TDZ, F4/F6 copy and lightweight-org clearing source of truth, F7 persistent batch-add summary, F8 audit leveling and reminder contact names, F9 non-clipped settings buttons, F10 non-overlapping 390px home header and chips, F11 390px detail action-row safe margin.
+- **Bundle slimming**: 22 low-frequency dialogs/drawers moved into the `contacts-lowfreq` lazy chunk, shrinking the main bundle by about 81.3 KB vs v2026.12.43; new `tests/c182-*.test.ts` regressions.
+- **Docs & verification**: `package.json` / `plugin.json`, `PLUGIN_VERSION` and `CONTACTS_PLUGIN_VERSION` move to 2026.12.44; `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and the read-only i18n no-growth scan results are in `docs/CURRENT-STATUS.md`.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.43 (2026-12-25)**: Wave 1 core UX: editable relation edges (type/closeness/introducer/note stored in sidecar JSON without changing the AV structure) and a top path-finding bar (1/2/3 hops, relation chips, evidence jumps); duplicate merges preserve relation edge metadata; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.42 (2026-12-25)**: unified eight-plugin maintenance patch: version numbers and release documentation baseline bumped to 2026.12.42; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.41 (2026-12-25)**: unified eight-plugin maintenance release: version numbers and release documentation baseline bumped to 2026.12.41; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.40 (2026-12-24)**: City assistant search/contact-card accessibility, annual activity heatmap fluid layout and ARIA grid keyboard navigation, compact-mode readability and density-toggle state, mobile channel-entry two-row grid with 44px touch targets, and i18n main-flow passthrough fixes; no shared-base changes, user Markdown, data model, budget JSON and shared kit untouched.
@@ -126,7 +127,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.43](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.43).
+1. Download `package.zip` from the [latest stable Release v2026.12.44](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.44).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
