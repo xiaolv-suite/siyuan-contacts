@@ -11,7 +11,8 @@
 - **合并防丢**：`src/services/duplicate-merge.ts` 合并重复联系人时保留关系边旁路元数据与图谱关系，避免合并后关系丢失。
 - **回归测试**：新增 `tests/w1-1243-contacts-ui.test.ts` 与 `tests/contact-write-services.test.ts` / `tests/graph.test.ts` 覆盖关系边元数据纯函数、旁路 JSON 存储、寻路栏接线与合并保留。
 - **验证与构建**：`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens` 结果见 `docs/CURRENT-STATUS.md`；本地构建实测值在 build commit 回填。
-- **本地构建（2026-12-25）**：`package.zip` 2645253 B / SHA-256 `af7d32a3ccec9a57d171ad69be7f5b0673f044a573bd031faee216c94b1d197a`（`package.zip.sha256` 已按本地构建回填）；`dist/index.js` 2347747 B（gzip 716842 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（716842 ≤ 721162，ratchet 707022 +2% 余 4320 B；700000 warn 线仅告警）。
+- **本地构建（2026-12-25）**：`package.zip` 2645253 B / SHA-256 `af7d32a3ccec9a57d171ad69be7f5b0673f044a573bd031faee216c94b1d197a`（本地快照留档）；`dist/index.js` 2347747 B（gzip 716842 B）、`dist/index.css` 728281 B、`dist/plugin.json` 2211 B；`check:bundle` WARN（716842 ≤ 721162，ratchet 707022 +2% 余 4320 B；700000 warn 线仅告警）。
+- **发布资产**：v2026.12.43 Release（2026-12-25，tag CI Linux，release id 496885072，published 2026-12-25T03:24:42Z）：`package.zip` 2645251 B / SHA-256 `23baf8d5b386e0e870aeb19c45d32acc9cc4931b8f50151ec86b17d1cc2cedcf`（`package.zip.sha256` 已按 Release 实际资产回写）；本地 Windows 快照 2645253 B / SHA-256 `af7d32a3ccec9a57d171ad69be7f5b0673f044a573bd031faee216c94b1d197a`（差 2 B、哈希不同，以 Release 为准）。
 
 ## v2026.12.42 - 2026-12-25
 
