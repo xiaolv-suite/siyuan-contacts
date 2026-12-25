@@ -7,7 +7,8 @@
     import type { ContactSummary } from "../../domain/person.ts";
     import { translateText } from "../../domain/translation.ts";
     import ViewState from "../ViewState.svelte";
-    import { confirmDialog } from "../../libs/confirm-dialog.ts";
+    import OccasionDialog from "../OccasionDialog.svelte";
+    import { deleteOccasion, updateOccasion, type CreateOccasionInput } from "../../services/occasions";
     import { onDestroy } from "svelte";
     import {
         Search,
@@ -16,6 +17,7 @@
         MapPin,
         Users,
         Trash2,
+        Pencil,
         FileText,
         Sparkles,
         Copy,
@@ -25,6 +27,7 @@
     import { buildOccasionMemoMarkdown } from "../../domain/occasion-cluster.ts";
 
     let {
+        people = [],
         onListOccasions,
         onDeleteOccasion,
         onOpenOccasionDialog,
@@ -55,6 +58,11 @@
     let typeFilter = $state<OccasionType | "all">("all");
     let deletingId = $state<string | null>(null);
     let errorText = $state("");
+    let editingOccasion = $state<OccasionEntity | null>(null);
+    let deleteTarget = $state<OccasionEntity | null>(null);
+    let deleteAlsoInteractions = $state(false);
+    let deleteBusy = $state(false);
+    let deleteError = $state("");
 
     async function loadData() {
         if (!onListOccasions) {
@@ -117,24 +125,65 @@
         occasions.filter((o) => Boolean(o.sourceDocId)).length
     );
 
-    async function handleDelete(occasion: OccasionEntity) {
-        if (!onDeleteOccasion || deletingId) return;
-        const confirmed = await confirmDialog({
-            title: text("confirmDeleteOccasionTitle", "删除活动记录"),
-            message: text("confirmDeleteOccasionDesc", "确认删除活动「{title}」吗？已为各参与者生成的个人互动时间线将保留，主笔记中的同步块将被自动清理。", { title: occasion.title }),
-        });
-        if (!confirmed) return;
+    function openDeleteConfirm(occasion: OccasionEntity) {
+        if (deletingId) return;
+        deleteTarget = occasion;
+        deleteAlsoInteractions = false;
+        deleteError = "";
+    }
 
-        deletingId = occasion.id;
+    function closeDeleteConfirm() {
+        if (deleteBusy) return;
+        deleteTarget = null;
+        deleteAlsoInteractions = false;
+        deleteError = "";
+    }
+
+    async function confirmDeleteOccasion() {
+        const target = deleteTarget;
+        if (!target || deletingId) return;
+        deletingId = target.id;
+        deleteBusy = true;
+        deleteError = "";
         errorText = "";
         try {
-            await onDeleteOccasion(occasion.id);
-            occasions = occasions.filter((o) => o.id !== occasion.id);
+            if (deleteAlsoInteractions) {
+                await deleteOccasion(undefined, target.id, { removeDerivedInteractions: true });
+            } else if (onDeleteOccasion) {
+                await onDeleteOccasion(target.id);
+            } else {
+                await deleteOccasion(undefined, target.id);
+            }
+            occasions = occasions.filter((o) => o.id !== target.id);
+            deleteTarget = null;
+            deleteAlsoInteractions = false;
         } catch (e: unknown) {
-            errorText = e instanceof Error ? e.message : String(e);
+            deleteError = e instanceof Error ? e.message : String(e);
         } finally {
             deletingId = null;
+            deleteBusy = false;
         }
+    }
+
+    function openEditOccasion(occasion: OccasionEntity) {
+        if (deletingId) return;
+        editingOccasion = occasion;
+    }
+
+    function closeEditOccasion() {
+        if (!editingOccasion) return;
+        editingOccasion = null;
+    }
+
+    async function saveEditedOccasion(input: CreateOccasionInput) {
+        const target = editingOccasion;
+        if (!target) return;
+        await updateOccasion(undefined, target.id, input, {
+            syncInteractions: input.deriveInteractions !== false,
+            syncDocument: input.syncDocumentBlock !== false,
+        });
+        await loadData();
+        editingOccasion = null;
     }
 
     function handleHighlightAttendees(occasion: OccasionEntity) {
@@ -255,15 +304,28 @@
                                 {/if}
                             </div>
 
-                            <button
-                                type="button"
-                                class="b3-button b3-button--text b3-button--small btn-del-occ"
-                                onclick={() => void handleDelete(occasion)}
-                                disabled={Boolean(deletingId)}
-                                title={text("deleteOccasionTip", "删除此条活动记录")}
-                            >
-                                <Trash2 size={13} strokeWidth={1.6} />
-                            </button>
+                            <div class="occ-card-buttons">
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--text b3-button--small btn-edit-occ"
+                                    onclick={() => openEditOccasion(occasion)}
+                                    disabled={Boolean(deletingId)}
+                                    title={text("wb1_editOccasionTip", "编辑此条活动记录")}
+                                    aria-label={text("wb1_editOccasionTip", "编辑此条活动记录")}
+                                >
+                                    <Pencil size={13} strokeWidth={1.6} />
+                                </button>
+                                <button
+                                    type="button"
+                                    class="b3-button b3-button--text b3-button--small btn-del-occ"
+                                    onclick={() => openDeleteConfirm(occasion)}
+                                    disabled={Boolean(deletingId)}
+                                    title={text("deleteOccasionTip", "删除此条活动记录")}
+                                    aria-label={text("deleteOccasionTip", "删除此条活动记录")}
+                                >
+                                    <Trash2 size={13} strokeWidth={1.6} />
+                                </button>
+                            </div>
                         </div>
 
                         <div class="occ-card-body">
@@ -352,6 +414,43 @@
             {text("close", "关闭")}
         </button>
     </div>
+
+    {#if editingOccasion}
+        <div class="occ-edit-overlay" role="dialog" aria-modal="true" aria-label={text("wb1_occEditTitle", "编辑活动记录")}>
+            <div class="occ-edit-card">
+                <OccasionDialog
+                    {i18n}
+                    {people}
+                    initialOccasion={editingOccasion}
+                    {onListOccasions}
+                    onSave={saveEditedOccasion}
+                    onClose={closeEditOccasion}
+                />
+            </div>
+        </div>
+    {/if}
+
+    {#if deleteTarget}
+        <div class="occ-delete-overlay" role="alertdialog" aria-modal="true" aria-labelledby="lvct-occ-delete-title">
+            <div class="occ-delete-card">
+                <h3 id="lvct-occ-delete-title">{text("confirmDeleteOccasionTitle", "删除活动记录")}</h3>
+                <p>{deleteAlsoInteractions
+                    ? text("wb1_occDeleteAlsoDesc", "确认删除活动「{title}」吗？同时将移除该活动派生的个人互动记录，主笔记中的同步块将被自动清理。", { title: deleteTarget.title })
+                    : text("confirmDeleteOccasionDesc", "确认删除活动「{title}」吗？已为各参与者生成的个人互动时间线将保留，主笔记中的同步块将被自动清理。", { title: deleteTarget.title })}</p>
+                <label class="occ-delete-check">
+                    <input type="checkbox" bind:checked={deleteAlsoInteractions} disabled={deleteBusy} />
+                    <span>{text("wb1_occDeleteAlsoInteractions", "同时移除本次活动派生的互动记录")}</span>
+                </label>
+                {#if deleteError}<p class="lvct-form__error" role="alert">{deleteError}</p>{/if}
+                <div class="occ-delete-actions">
+                    <button type="button" class="b3-button b3-button--outline" disabled={deleteBusy} onclick={closeDeleteConfirm}>{text("cancel", "取消")}</button>
+                    <button type="button" class="b3-button b3-button--error" disabled={deleteBusy} onclick={() => void confirmDeleteOccasion()}>
+                        {deleteBusy ? text("wb1_occDeleting", "删除中…") : text("wb1_occDeleteConfirm", "确认删除")}
+                    </button>
+                </div>
+            </div>
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -362,6 +461,7 @@
         max-height: 80vh;
         max-height: 80dvh;
         min-width: 0;
+        position: relative;
         @media (max-width: 640px) {
             flex: 1;
             min-height: 0;
@@ -694,6 +794,109 @@
 
         .b3-button {
             border-radius: var(--lv-r-pill, 9999px);
+        }
+    }
+
+    .occ-card-buttons {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .btn-edit-occ {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        min-height: 28px;
+        padding: 0;
+        color: var(--lvct-text-3);
+        opacity: 0;
+        border-radius: 50% !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: manipulation;
+    }
+
+    .occ-card:hover .btn-edit-occ {
+        opacity: 0.7;
+    }
+
+    .btn-edit-occ:focus-visible,
+    .btn-del-occ:focus-visible {
+        opacity: 1;
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 1px;
+    }
+
+    .occ-edit-overlay,
+    .occ-delete-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        background: var(--lvct-bg-surface);
+        border-radius: inherit;
+        overflow: auto;
+        padding: 12px;
+        box-sizing: border-box;
+    }
+
+    .occ-edit-card,
+    .occ-delete-card {
+        background: var(--lvct-bg-elevated);
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: var(--lvct-r-card, 16px);
+        padding: 14px;
+    }
+
+    .occ-delete-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 460px;
+        margin: 12px auto;
+    }
+
+    .occ-delete-card h3 {
+        margin: 0;
+        font-size: 15px;
+    }
+
+    .occ-delete-card p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--lvct-text-2);
+    }
+
+    .occ-delete-check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        min-height: 44px;
+        cursor: pointer;
+    }
+
+    .occ-delete-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+
+    .occ-delete-actions .b3-button {
+        min-height: 44px;
+        border-radius: var(--lv-r-pill, 9999px);
+    }
+
+    @media (max-width: 640px) {
+        .btn-edit-occ,
+        .btn-del-occ {
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            min-height: 44px;
+            opacity: 1;
         }
     }
 

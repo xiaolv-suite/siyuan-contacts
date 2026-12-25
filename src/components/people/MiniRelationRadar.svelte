@@ -1,16 +1,31 @@
+<script module lang="ts">
+    let radarGradientSeq = 0;
+</script>
+
 <script lang="ts">
     import type { ContactSummary } from "../../domain/person";
-    import { computeRadarPositions } from "../../domain/radar-topology.ts";
+    import { computeRadarPositions, countHiddenRadarNodes } from "../../domain/radar-topology.ts";
+    import {
+        relationClosenessLabel,
+        relationEdgeKey,
+        relationEdgeTypeLabel,
+        type RelationEdgeMeta,
+    } from "../../domain/relation-meta.ts";
     import { Sparkles } from "@lucide/svelte";
 
     let {
         current,
         related = [],
+        relationMeta = {},
         onNavigate,
+        text = (_key: string, fallback: string, values?: Record<string, string | number>) =>
+            fallback.replace(/\{(\w+)\}/g, (_, name) => String(values?.[name] ?? `{${name}}`)),
     }: {
         current: ContactSummary;
         related: readonly ContactSummary[];
+        relationMeta?: Readonly<Record<string, RelationEdgeMeta>>;
         onNavigate: (person: ContactSummary) => void;
+        text?: (key: string, fallback: string, values?: Record<string, string | number>) => string;
     } = $props();
 
     let hoveredIndex = $state<number | null>(null);
@@ -22,12 +37,20 @@
     const radius = 75;
 
     const positions = $derived(computeRadarPositions(related.length, width, height, radius));
+    const hiddenCount = $derived(countHiddenRadarNodes(related.length, positions.length));
+    const gradientId = `lvct-radar-glow-${++radarGradientSeq}`;
     const nodes = $derived.by(() => {
         return positions.map((pos) => {
             const person = related[pos.index];
+            const meta = relationMeta[relationEdgeKey(current.docId, person.docId)];
+            const metaLabel = [
+                meta?.type ? relationEdgeTypeLabel(meta.type) : "",
+                meta?.closeness ? relationClosenessLabel(meta.closeness) : "",
+            ].filter(Boolean).join(" · ");
             return {
                 ...pos,
                 person,
+                metaLabel,
             };
         });
     });
@@ -36,14 +59,14 @@
 <div class="lvct-radar-container" role="region" aria-label={`以 ${current.name} 为核心的微型关系雷达`}>
     <svg viewBox={`0 0 ${width} ${height}`} class="lvct-radar-svg">
         <defs>
-            <radialGradient id="lvct-radar-glow" cx="50%" cy="50%" r="50%">
+            <radialGradient id={gradientId} cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stop-color="var(--lv-brand, #ea580c)" stop-opacity="0.12" />
                 <stop offset="100%" stop-color="var(--lv-brand, #ea580c)" stop-opacity="0" />
             </radialGradient>
         </defs>
 
         <!-- 背景轨道光晕与同心圆 -->
-        <circle cx={centerX} cy={centerY} r={radius + 20} fill="url(#lvct-radar-glow)" />
+        <circle cx={centerX} cy={centerY} r={radius + 20} fill={`url(#${gradientId})`} />
         <circle cx={centerX} cy={centerY} r={radius} fill="none" stroke="var(--lvct-border-subtle)" stroke-dasharray="3,3" stroke-width="1.2" />
         <circle cx={centerX} cy={centerY} r={radius / 2} fill="none" stroke="var(--lvct-border-subtle)" stroke-dasharray="2,2" stroke-width="0.8" opacity="0.6" />
 
@@ -105,6 +128,19 @@
                 >
                     {node.person.name}
                 </text>
+                {#if node.metaLabel}
+                    <text
+                        x={node.x}
+                        y={node.y > centerY ? node.y + 30 : node.y - 29}
+                        text-anchor="middle"
+                        fill="var(--lvct-text-3)"
+                        font-size="8.5"
+                        font-weight={500}
+                        pointer-events="none"
+                    >
+                        {node.metaLabel}
+                    </text>
+                {/if}
             </g>
         {/each}
 
@@ -147,6 +183,11 @@
         <Sparkles size={12} strokeWidth={1.6} style="color: var(--lvct-accent-text, #4756bc);" />
         <span>提示：点击雷达网络中的任一节点，可平滑穿透至该好友详情档案</span>
     </div>
+    {#if hiddenCount > 0}
+        <div class="lvct-radar-more ft__smaller ft__on-surface" role="status">
+            {text("wb1_radarMoreHint", "+{n} 更多相关人未在雷达中展示", { n: hiddenCount })}
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -170,5 +211,9 @@
     }
     .lvct-radar-node {
         transition: transform var(--lvct-dur-fast) var(--lvct-ease);
+    }
+    .lvct-radar-more {
+        margin: -2px 0 8px;
+        text-align: center;
     }
 </style>

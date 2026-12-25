@@ -15,13 +15,21 @@ export interface RadarNodePosition {
  * 环形星系轨道坐标计算：
  * 将 N 个相关人均匀分布在以中心人物为原点的轨道环上。
  */
+export const MAX_RADAR_NODES = 12;
+
+/** 微型雷达最多展示 12 个节点，其余在提示中汇总为「+N 更多」。 */
+export function countHiddenRadarNodes(total: number, maxShown = MAX_RADAR_NODES): number {
+    if (!Number.isFinite(total) || !Number.isFinite(maxShown)) return 0;
+    return Math.max(0, Math.floor(total) - Math.max(0, Math.floor(maxShown)));
+}
+
 export function computeRadarPositions(
     count: number,
     width = 360,
     height = 220,
     radius = 75,
 ): RadarNodePosition[] {
-    const safeCount = Math.max(0, Math.min(count, 12));
+    const safeCount = Math.max(0, Math.min(count, MAX_RADAR_NODES));
     if (safeCount === 0) return [];
 
     const centerX = Math.round(width / 2);

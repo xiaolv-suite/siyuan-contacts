@@ -32,6 +32,7 @@
         i18n,
         people = [],
         initialDocId = "",
+        initialOccasion = null,
         recentDocIds = [],
         onCreateContact,
         onSearchDocuments,
@@ -42,6 +43,8 @@
         i18n?: Readonly<Record<string, string>>;
         people?: readonly ContactSummary[];
         initialDocId?: string;
+        /** 传入已有活动实体时进入编辑模式：预填字段并保留参与者角色。 */
+        initialOccasion?: OccasionEntity | null;
         /** 最近有过互动的人物 docId，用于「最近联系」快筛。 */
         recentDocIds?: readonly string[];
         onCreateContact?: (name: string, options?: {
@@ -60,18 +63,27 @@
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
 
-    let title = $state("");
-    let type = $state<OccasionType>("meeting");
-    let date = $state(toLocalDateKey(new Date()));
-    let place = $state("");
+    // svelte-ignore state_referenced_locally — 仅在对话框实例创建时取初值
+    let title = $state(initialOccasion?.title ?? "");
+    // svelte-ignore state_referenced_locally
+    let type = $state<OccasionType>(initialOccasion?.type ?? "meeting");
+    // svelte-ignore state_referenced_locally
+    let date = $state(initialOccasion?.date ?? toLocalDateKey(new Date()));
+    // svelte-ignore state_referenced_locally
+    let endDate = $state(initialOccasion?.endDate ?? "");
+    // svelte-ignore state_referenced_locally
+    let place = $state(initialOccasion?.place ?? "");
     // svelte-ignore state_referenced_locally — 仅在对话框实例创建时取初值
     const initialDocSeed = normalizeManualDocId(initialDocId) || initialDocId.trim();
-    let sourceDocId = $state(initialDocSeed);
+    // svelte-ignore state_referenced_locally
+    let sourceDocId = $state((initialOccasion?.sourceDocId ?? "").trim() || initialDocSeed);
     let syncDocumentBlock = $state(true);
-    let note = $state("");
+    // svelte-ignore state_referenced_locally
+    let note = $state(initialOccasion?.note ?? "");
     let deriveInteractions = $state(true);
 
-    let selectedAttendees = $state<OccasionAttendee[]>([]);
+    // svelte-ignore state_referenced_locally
+    let selectedAttendees = $state<OccasionAttendee[]>(initialOccasion ? initialOccasion.attendees.map((attendee) => ({ ...attendee })) : []);
     let attendeeSearch = $state("");
     let activeGroup = $state<string>("all");
     let onlySelected = $state(false);
@@ -205,6 +217,15 @@
         if (submitting) return;
         if (isAttendeeSelected(person.docId)) removeAttendee(person.docId);
         else addAttendee(person);
+    }
+
+    function toggleAttendeeRole(docId: string) {
+        if (submitting) return;
+        selectedAttendees = selectedAttendees.map((attendee) =>
+            attendee.personDocId === docId
+                ? { ...attendee, role: attendee.role === "host" ? "guest" : "host" }
+                : attendee,
+        );
     }
 
     function removeAttendee(docId: string) {
@@ -465,6 +486,7 @@
                 title: title.trim(),
                 type,
                 date,
+                endDate: endDate.trim() || undefined,
                 place: place.trim() || undefined,
                 attendees: selectedAttendees,
                 note: note.trim() || undefined,
@@ -491,7 +513,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="lvct-occ-dialog" onkeydown={handleKeydown}>
     <header class="lvct-occ-dialog__head">
-        <h3 id="lvct-occ-title" class="lvct-occ-dialog__title">{text("occDialogTitle", "记录群体活动与场合")}</h3>
+        <h3 id="lvct-occ-title" class="lvct-occ-dialog__title">{initialOccasion ? text("wb1_occEditTitle", "编辑活动记录") : text("occDialogTitle", "记录群体活动与场合")}</h3>
         <p class="lvct-occ-dialog__desc">{text("occDialogDesc", "统一记录多人参加的会议、聚餐、婚礼等活动；保存后自动为每位参与者生成互动时间线并标记同场同行。")}</p>
     </header>
 
@@ -531,6 +553,18 @@
                     disabled={submitting}
                 />
             </div>
+        </div>
+
+        <div class="lvct-occ-dialog__row">
+            <label for="lvct-occ-input-end-date" class="lvct-occ-dialog__label">{text("wb1_occFieldEndDate", "结束日期（可选）")}</label>
+            <input
+                id="lvct-occ-input-end-date"
+                class="b3-text-field fn__flex-1"
+                type="date"
+                min={date || undefined}
+                bind:value={endDate}
+                disabled={submitting}
+            />
         </div>
 
         <div class="lvct-occ-dialog__row">
@@ -582,6 +616,18 @@
                         <span class="lvct-occ-dialog__chip">
                             <span class="lvct-occ-dialog__chip-dot" aria-hidden="true"></span>
                             <span>{selectedChipLabel(attendee)}</span>
+                            <button
+                                type="button"
+                                class="lvct-occ-dialog__chip-role"
+                                class:is-host={attendee.role === "host"}
+                                style={attendee.role === "host"
+                                    ? "min-height:44px;min-width:44px;padding:1px 8px;border:1px solid var(--lvct-accent);border-radius:var(--lv-r-pill,9999px);background:var(--lvct-accent-soft);color:var(--lvct-accent-text);font-size:12px;font-weight:600;cursor:pointer;"
+                                    : "min-height:44px;min-width:44px;padding:1px 8px;border:1px solid var(--lvct-border-subtle);border-radius:var(--lv-r-pill,9999px);background:transparent;color:var(--lvct-text-2);font-size:12px;cursor:pointer;"}
+                                aria-label={text("wb1_occToggleRoleAria", "切换参与人角色")}
+                                title={text("wb1_occToggleRoleTip", "点击切换主客 / 受邀角色")}
+                                onclick={() => toggleAttendeeRole(attendee.personDocId)}
+                                disabled={submitting}
+                            >{attendee.role === "host" ? text("occRoleHost", "主客") : text("wb1_occRoleGuest", "受邀")}</button>
                             <button
                                 type="button"
                                 class="lvct-occ-dialog__chip-remove"
@@ -1005,7 +1051,7 @@
             {text("cancel", "取消")}
         </button>
         <button type="button" class="b3-button b3-button--primary" onclick={handleSave} disabled={submitting || selectedCount === 0}>
-            {submitting ? text("occSaving", "保存中…") : text("occSaveBtn", "保存活动")}
+            {submitting ? text("occSaving", "保存中…") : initialOccasion ? text("wb1_occSaveEdit", "保存修改") : text("occSaveBtn", "保存活动")}
         </button>
     </footer>
 </div>

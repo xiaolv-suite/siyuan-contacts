@@ -13,6 +13,8 @@
         Users,
         Compass,
         MapPin,
+        ChevronLeft,
+        ChevronRight,
     } from "@lucide/svelte";
 
     let {
@@ -38,12 +40,21 @@
 
     let activeTab: "bridges" | "hubs" = $state("bridges");
     let searchQuery = $state("");
+    let includeOrganizations = $state(false);
+    let includeIntroducer = $state(false);
+    let includeCoOccurrence = $state(false);
+    let page = $state(1);
+    const pageSize = 8;
 
     const summary = $derived(
-        computeNetworkHubsSummary(people, graph)
+        computeNetworkHubsSummary(people, graph, {
+            includeOrganizations,
+            includeIntroducer,
+            includeCoOccurrence,
+        })
     );
 
-    const displayedItems = $derived.by(() => {
+    const allItems = $derived.by(() => {
         const raw = activeTab === "bridges" ? summary.bridgeConnectors : summary.topHubs;
         const q = searchQuery.trim().toLowerCase();
         if (!q) return raw;
@@ -53,6 +64,18 @@
             item.bridgedGroups.some((g) => g.toLowerCase().includes(q)) ||
             item.bridgedCities.some((c) => c.toLowerCase().includes(q))
         );
+    });
+    const pageCount = $derived(Math.max(1, Math.ceil(allItems.length / pageSize)));
+    const currentPage = $derived(Math.min(Math.max(1, page), pageCount));
+    const displayedItems = $derived(allItems.slice((currentPage - 1) * pageSize, currentPage * pageSize));
+
+    $effect(() => {
+        activeTab;
+        searchQuery;
+        includeOrganizations;
+        includeIntroducer;
+        includeCoOccurrence;
+        page = 1;
     });
 </script>
 
@@ -108,6 +131,21 @@
                 placeholder={text("netSearchPlaceholder", "搜索人物或圈层名称…")}
             />
         </div>
+    </div>
+
+    <div class="hubs-options" role="group" aria-label={text("wb1_hubsOptionsAria", "统计边来源")}>
+        <label class="hubs-option">
+            <input type="checkbox" bind:checked={includeOrganizations} />
+            <span>{text("wb1_hubsIncludeOrgs", "纳入组织成员边")}</span>
+        </label>
+        <label class="hubs-option">
+            <input type="checkbox" bind:checked={includeIntroducer} />
+            <span>{text("wb1_hubsIncludeIntroducer", "纳入引荐边")}</span>
+        </label>
+        <label class="hubs-option">
+            <input type="checkbox" bind:checked={includeCoOccurrence} />
+            <span>{text("wb1_hubsIncludeCoOccurrence", "纳入共现边")}</span>
+        </label>
     </div>
 
     <!-- 列表展示 -->
@@ -225,6 +263,29 @@
                     </div>
                 {/each}
             </div>
+            {#if allItems.length > pageSize}
+                <div class="hubs-pagination" role="status">
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline b3-button--small"
+                        disabled={currentPage <= 1}
+                        onclick={() => (page = Math.max(1, currentPage - 1))}
+                    >
+                        <ChevronLeft size={12} strokeWidth={1.6} /> {text("wb1_hubsPrevPage", "上一页")}
+                    </button>
+                    <span class="ft__smaller ft__on-surface">
+                        {text("wb1_hubsPageInfo", "第 {page} / {total} 页 · 共 {count} 人", { page: currentPage, total: pageCount, count: allItems.length })}
+                    </span>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline b3-button--small"
+                        disabled={currentPage >= pageCount}
+                        onclick={() => (page = Math.min(pageCount, currentPage + 1))}
+                    >
+                        {text("wb1_hubsNextPage", "下一页")} <ChevronRight size={12} strokeWidth={1.6} />
+                    </button>
+                </div>
+            {/if}
         {/if}
     </div>
 </div>
@@ -527,5 +588,46 @@
         text-align: center;
         padding: 40px 16px;
         color: var(--lvct-text-3);
+    }
+
+    .hubs-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        padding: 0 2px;
+    }
+
+    .hubs-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 32px;
+        font-size: 12px;
+        color: var(--lvct-text-2);
+        cursor: pointer;
+    }
+
+    .hubs-pagination {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 0 2px;
+    }
+
+    .hubs-pagination .b3-button {
+        min-height: 36px;
+        border-radius: var(--lv-r-pill, 9999px);
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+
+    @media (max-width: 640px) {
+        .hubs-option,
+        .hubs-pagination .b3-button {
+            min-height: 44px;
+        }
     }
 </style>
