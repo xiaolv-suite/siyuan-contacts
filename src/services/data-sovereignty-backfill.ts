@@ -43,6 +43,7 @@ import {
 } from "./doc-section.ts";
 import { querySql, assertKernelRecord } from "../api/client.ts";
 import { normalizeChannels } from "../domain/person-channels.ts";
+import { escapeMarkdown } from "../domain/format.ts";
 import { LOCATIONS_ATTR, serializeContactLocationsAttr } from "../domain/china-regions.ts";
 import { extractLegacyLocationsForMigration } from "../domain/one-doc-migration.ts";
 import { loadPersonProjectsStore } from "../data/projects.ts";
@@ -181,7 +182,7 @@ export async function checkDataSovereigntyStatus(
         if (interactionTarget !== "off" && interactionStore.events.some((event) => event.personDocId === docId && !tombstoneSet.has(event.id))) {
             expectedAttrs.add(INTERACTIONS_SECTION_ATTR);
         }
-        if (followUpStore.items.some((item) => item.personDocId === docId && !item.docBlockId)) {
+        if (followUpStore.items.some((item) => item.personDocId === docId && item.status === "open" && !item.docBlockId && !item.docMissing)) {
             expectedAttrs.add(FOLLOWUPS_SECTION_ATTR);
         }
         if (exchangeStore.records.some((record) => record.personDocId === docId && record.status !== "cancelled")) {
@@ -224,7 +225,7 @@ export async function checkDataSovereigntyStatus(
             } else {
                 const profileBlocks = await readMarkedBlocks(docId, PROFILE_SECTION_ATTR).catch(() => []);
                 const md = profileBlocks[0]?.markdown ?? "";
-                if (profileBlocks.length === 1 && notes.some((n) => !md.includes(n))) {
+                if (profileBlocks.length === 1 && notes.some((n) => !md.includes(escapeMarkdown(n)))) {
                     pendingDocIdSet.add(docId);
                     pendingKinshipNotesCount += 1;
                 }

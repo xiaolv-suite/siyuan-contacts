@@ -52,10 +52,11 @@ function loadNoticeRuntime(): Promise<NoticeKitModule | null> {
 function runLocalDocLock<T>(docId: string, task: () => Promise<T> | T): Promise<T> {
     const previous = localDocLockQueues.get(docId) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => task());
-    const settle = run.finally(() => {
-        if (localDocLockQueues.get(docId) === settle) localDocLockQueues.delete(docId);
+    const queued = run.then(() => undefined, () => undefined);
+    localDocLockQueues.set(docId, queued);
+    void queued.then(() => {
+        if (localDocLockQueues.get(docId) === queued) localDocLockQueues.delete(docId);
     });
-    localDocLockQueues.set(docId, settle.catch(() => undefined));
     return run;
 }
 

@@ -318,6 +318,7 @@ export class OrganizationService {
         const result = await mergeOrganizationsWithProjection(this.host.plugin, settings, sourceDocId, targetDocId);
         invalidateOrganizationScan();
         let archiveFailure: Error | null = null;
+        let primaryFailed = false;
         let archivedSource = false;
         try {
             const source = (await scanOrganizations()).find((entry) => entry.docId === sourceDocId);
@@ -331,6 +332,9 @@ export class OrganizationService {
                     archiveFailure = new Error(`成员已迁移 ${result.moved} 条，但归档副组织失败：${reason}`);
                 }
             }
+        } catch (error) {
+            primaryFailed = true;
+            throw error;
         } finally {
             invalidateOrganizationScan();
             let refreshError: unknown = null;
@@ -342,9 +346,9 @@ export class OrganizationService {
                 result.docIds = refreshed.docIds;
                 result.projections = refreshed.projections;
             } catch (error) {
-                if (archiveFailure) {
-                    // 保留原始归档失败原因，不让 finally 中的投影刷新异常覆盖它。
-                    console.warn("[LvContacts] 组织合并后刷新成员文档投影失败（保留原归档失败原因）:", error);
+                if (archiveFailure || primaryFailed) {
+                    // 保留前置主异常（归档失败或扫描/合并流程异常），不被 finally 中的投影刷新异常覆盖。
+                    console.warn("[LvContacts] 组织合并后刷新成员文档投影失败（保留前置主异常）:", error);
                 } else {
                     refreshError = error;
                 }

@@ -367,7 +367,9 @@
             return {
                 ok: false,
                 interactionRecorded: true,
+                factRecorded: Boolean(factRecorded),
                 factPendingRetry: true,
+                ...(payload.followUp ? { followUpRecorded: followUpDone } : {}),
                 followUpPendingRetry: true,
                 errorMessage: `${text("quickRecordFactPending", "要点待重试保存")}：${requestErrorMessage(factWriteError)}；${text("wd1_followUpPending", "下次跟进待重试创建")}：${requestErrorMessage(followUpError)}`,
             };
@@ -376,8 +378,10 @@
             return {
                 ok: false,
                 interactionRecorded: true,
+                factRecorded: Boolean(factRecorded),
                 factPendingRetry: true,
-                ...(!followUpDone ? { followUpPendingRetry: true } : {}),
+                ...(payload.followUp ? { followUpRecorded: followUpDone } : {}),
+                followUpPendingRetry: !followUpDone,
                 errorMessage: `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(factWriteError)}`,
             };
         }
@@ -385,7 +389,8 @@
             return {
                 ok: false,
                 interactionRecorded: true,
-                factRecorded: true,
+                factRecorded: Boolean(factRecorded),
+                factPendingRetry: false,
                 followUpPendingRetry: true,
                 errorMessage: `${text("wd1_followUpFailed", "下次跟进创建失败：{error}", { error: requestErrorMessage(followUpError) })}`,
             };
@@ -393,8 +398,9 @@
         return {
             ok: true,
             interactionRecorded: true,
-            factRecorded: true,
-            ...(payload.followUp ? { followUpRecorded: true } : {}),
+            factRecorded: Boolean(factRecorded),
+            factPendingRetry: false,
+            ...(payload.followUp ? { followUpRecorded: true, followUpPendingRetry: false } : {}),
         };
     }
 </script>

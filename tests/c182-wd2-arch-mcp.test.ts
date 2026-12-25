@@ -215,7 +215,9 @@ test("D2 尾部回归：交互 externalRef/tombstones、close-guard pending owne
     await Promise.resolve();
     controller.abort();
     await assert.rejects(pending, /SQLQueryCoalescer\] aborted|abort/i);
-    assert.equal(observedSignal, controller.signal);
+    assert.ok(observedSignal instanceof AbortSignal, "底层 SQL 应收到内部取消信号");
+    assert.notEqual(observedSignal, controller.signal, "首个调用方信号不得直接绑定整批/共享 SQL");
+    assert.equal(observedSignal!.aborted, true, "唯一 waiter 取消后整批已无活跃调用方，底层 SQL 信号应中止");
 
     // 并发多批处理仍按源序执行，结果不串批
     const batches: string[] = [];

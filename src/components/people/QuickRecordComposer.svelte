@@ -533,7 +533,7 @@
                     disabled={busy}
                 />
                 <button type="button" class="b3-button b3-button--primary {submitClass}" disabled={busy || !selectedPerson} onclick={() => void save()}>
-                    {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && factPendingRetry ? text("quickRecordRetryFact", "重试保存要点") : interactionRecorded && followUpPendingRetry ? text("wd1_retryFollowUp", "重试创建跟进") : (submitLabel || text("commonSave", ""))}
+                    {busy ? text("commonSaving", "") : interactionRecorded && saveAsFact && !factRecorded ? text("quickRecordRetryFact", "重试保存要点") : interactionRecorded && followUpPendingRetry ? text("wd1_retryFollowUp", "重试创建跟进") : (submitLabel || text("commonSave", ""))}
                 </button>
             </div>
         {/if}

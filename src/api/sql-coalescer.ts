@@ -46,6 +46,10 @@ export interface SQLQueryOptions {
 interface Waiter<T> {
     resolve: (val: T) => void;
     reject: (err: any) => void;
+    signal?: AbortSignal;
+    settled: boolean;
+    cleanup: () => void;
+    entry: PendingEntry;
 }
 
 interface CacheEntry {
@@ -61,7 +65,8 @@ interface PendingEntry {
     id: string;
     epochKey: string;
     full: boolean;
-    signal?: AbortSignal;
+    /** 当前批查/单条降级共用的内部信号上下文，仅当本批全部 waiter 已 abort 时才 abort 底层 SQL。 */
+    query?: { controller: AbortController; chunk: PendingEntry[] };
 }
 
 function abortError(): Error {
@@ -93,7 +98,7 @@ export class SQLQueryCoalescer {
     private globalEpoch = 0;
     private readonly idEpochs = new Map<string, number>();
     private readonly waiters = new Map<string, Array<Waiter<BlockIalRecord | null>>>();
-    private readonly inFlight = new Map<string, Promise<BlockIalRecord | null>>();
+    private readonly inFlight = new Map<string, PendingEntry>();
     private readonly pendingEntries = new Map<string, PendingEntry>();
     private readonly cache = new Map<string, CacheEntry>();
     private scheduled = false;
@@ -166,21 +171,61 @@ export class SQLQueryCoalescer {
         }
 
         const key = this.waiterKey(id, epochKey, full);
-        const existingInFlight = this.inFlight.get(key);
-        if (existingInFlight) {
-            return existingInFlight;
-        }
-
-        const promise = new Promise<BlockIalRecord | null>((resolve, reject) => {
-            if (!this.waiters.has(key)) {
-                this.waiters.set(key, []);
+        const existingEntry = this.inFlight.get(key);
+        const entry: PendingEntry = existingEntry ?? { key, id, epochKey, full };
+        return new Promise<BlockIalRecord | null>((resolve, reject) => {
+            let waiter!: Waiter<BlockIalRecord | null>;
+            const finishResolve = (val: BlockIalRecord | null) => {
+                if (waiter.settled) return;
+                waiter.settled = true;
+                waiter.cleanup();
+                resolve(val);
+            };
+            const finishReject = (err: any) => {
+                if (waiter.settled) return;
+                waiter.settled = true;
+                waiter.cleanup();
+                reject(err);
+            };
+            waiter = { resolve: finishResolve, reject: finishReject, signal: effectiveSignal, settled: false, cleanup: () => {}, entry };
+            const list = this.waiters.get(key);
+            if (list) list.push(waiter);
+            else this.waiters.set(key, [waiter]);
+            if (effectiveSignal) {
+                const onAbort = () => this.abortWaiter(entry, waiter);
+                effectiveSignal.addEventListener("abort", onAbort, { once: true });
+                waiter.cleanup = () => effectiveSignal.removeEventListener("abort", onAbort);
             }
-            this.waiters.get(key)!.push({ resolve, reject });
-            this.pendingEntries.set(key, { key, id, epochKey, full, signal: effectiveSignal });
-            this.scheduleFlush();
+            if (!existingEntry) {
+                this.inFlight.set(key, entry);
+                this.pendingEntries.set(key, entry);
+                this.scheduleFlush();
+            }
         });
-        this.inFlight.set(key, promise);
-        return promise;
+    }
+
+    /** 单个 waiter 取消：只拒绝该 waiter；仅当整批/共享查询的全部 waiter 都已取消时才中止底层 SQL。 */
+    private abortWaiter(entry: PendingEntry, waiter: Waiter<BlockIalRecord | null>): void {
+        if (waiter.settled) return;
+        const list = this.waiters.get(entry.key);
+        if (list) {
+            const idx = list.indexOf(waiter);
+            if (idx >= 0) list.splice(idx, 1);
+        }
+        const remaining = this.waiters.get(entry.key)?.length ?? 0;
+        if (remaining === 0 && this.inFlight.get(entry.key) === entry) {
+            this.waiters.delete(entry.key);
+            this.inFlight.delete(entry.key);
+            this.pendingEntries.delete(entry.key);
+        }
+        const query = entry.query;
+        if (query) {
+            const anyActive = query.chunk.some((item) =>
+                this.inFlight.get(item.key) === item && (this.waiters.get(item.key)?.length ?? 0) > 0
+            );
+            if (!anyActive && !query.controller.signal.aborted) query.controller.abort();
+        }
+        waiter.reject(abortError());
     }
 
     /** 查询单个块的记录（包含 id, ial, content, updated, created）；同代际在途请求直接复用 Promise */
@@ -250,6 +295,7 @@ export class SQLQueryCoalescer {
 
     private rejectChunkEntries(chunk: PendingEntry[], error: Error): void {
         for (const entry of chunk) {
+            if (this.inFlight.get(entry.key) !== entry) continue;
             const key = entry.key;
             const waiters = this.waiters.get(key);
             this.waiters.delete(key);
@@ -261,23 +307,25 @@ export class SQLQueryCoalescer {
     }
 
     private async processChunk(chunk: PendingEntry[]): Promise<void> {
-        const signal = chunk.find((entry) => entry.signal)?.signal ?? this.abortSignal;
-        if (signal?.aborted) {
-            this.rejectChunkEntries(chunk, abortError());
-            return;
-        }
+        const active = chunk.filter((entry) =>
+            this.inFlight.get(entry.key) === entry && (this.waiters.get(entry.key)?.length ?? 0) > 0
+        );
+        if (active.length === 0) return;
+        const query = { controller: new AbortController(), chunk: active };
+        for (const entry of active) entry.query = query;
+        const signal = query.controller.signal;
         try {
             // 严格单引号 SQL 转义
-            const uniqueIds = [...new Set(chunk.map((entry) => entry.id))];
+            const uniqueIds = [...new Set(active.map((entry) => entry.id))];
             const inList = uniqueIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
-            const selectFull = chunk.some((entry) => entry.full);
+            const selectFull = active.some((entry) => entry.full);
             const columns = selectFull ? "id, ial, content, updated, created" : "id, ial";
             const stmt = `SELECT ${columns} FROM blocks WHERE id IN (${inList}) AND type = 'd'`;
 
             const rows = await this.withTimeout(
                 this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(
                     stmt,
-                    signal ? { signal } : undefined,
+                    { signal },
                 ),
                 this.timeoutMs,
                 `[SQLQueryCoalescer] queryBlocks batch timed out after ${this.timeoutMs}ms`,
@@ -299,7 +347,8 @@ export class SQLQueryCoalescer {
                 }
             }
 
-            for (const entry of chunk) {
+            for (const entry of active) {
+                if (this.inFlight.get(entry.key) !== entry) continue;
                 const fullRecord = recordMap.get(entry.id) ?? null;
                 const record = fullRecord && (selectFull || entry.full) ? fullRecord : fullRecord ? { ...fullRecord, content: "" } : null;
                 if (this.epochOf(entry.id) === entry.epochKey) {
@@ -315,13 +364,17 @@ export class SQLQueryCoalescer {
                 }
             }
         } catch (batchErr) {
-            if (signal?.aborted) {
-                this.rejectChunkEntries(chunk, abortError());
+            if (signal.aborted) {
+                this.rejectChunkEntries(active, abortError());
                 return;
             }
             // 批量失败或超时熔断：有界并发逐项降级，单项异常不拖垮同批
             console.warn("[SQLQueryCoalescer] batch query failed or timed out, degrading to individual queries:", batchErr);
-            await this.degradeChunk(chunk);
+            await this.degradeChunk(active);
+        } finally {
+            for (const entry of active) {
+                if (entry.query === query) entry.query = undefined;
+            }
         }
     }
 
@@ -333,33 +386,31 @@ export class SQLQueryCoalescer {
                 const currentIdx = index++;
                 const entry = chunk[currentIdx];
                 const key = entry.key;
+                if (this.inFlight.get(key) !== entry) continue;
                 const waiters = this.waiters.get(key);
-                this.waiters.delete(key);
                 if (!waiters || waiters.length === 0) {
+                    this.waiters.delete(key);
                     this.inFlight.delete(key);
                     continue;
                 }
-
+                const query = { controller: new AbortController(), chunk: [entry] };
+                entry.query = query;
+                const signal = query.controller.signal;
                 try {
-                    const entrySignal = entry.signal ?? this.abortSignal;
-                    if (entrySignal?.aborted) {
-                        this.inFlight.delete(key);
-                        for (const w of waiters) w.reject(abortError());
-                        continue;
-                    }
                     const safeId = entry.id.replace(/'/g, "''");
                     const columns = entry.full ? "id, ial, content, updated, created" : "id, ial";
                     const singleStmt = `SELECT ${columns} FROM blocks WHERE id = '${safeId}' AND type = 'd' LIMIT 1`;
                     const singleRows = await this.withTimeout(
                         this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(
                             singleStmt,
-                            entrySignal ? { signal: entrySignal } : undefined,
+                            { signal },
                         ),
                         this.fallbackTimeoutMs,
                         `[SQLQueryCoalescer] individual query timed out for ${entry.id}`,
-                        entrySignal,
+                        signal,
                     );
 
+                    if (this.inFlight.get(key) !== entry) continue;
                     let record: BlockIalRecord | null = null;
                     if (Array.isArray(singleRows) && singleRows.length > 0 && singleRows[0]?.id) {
                         const r = singleRows[0];
@@ -375,11 +426,18 @@ export class SQLQueryCoalescer {
                     if (this.epochOf(entry.id) === entry.epochKey) {
                         this.writeCache(entry.id, record, entry.epochKey, entry.full);
                     }
+                    const currentWaiters = this.waiters.get(key) ?? [];
+                    this.waiters.delete(key);
                     this.inFlight.delete(key);
-                    for (const w of waiters) w.resolve(record);
+                    for (const w of currentWaiters) w.resolve(record);
                 } catch (singleErr) {
+                    if (this.inFlight.get(key) !== entry) continue;
+                    const currentWaiters = this.waiters.get(key) ?? [];
+                    this.waiters.delete(key);
                     this.inFlight.delete(key);
-                    for (const w of waiters) w.reject(singleErr);
+                    for (const w of currentWaiters) w.reject(singleErr);
+                } finally {
+                    if (entry.query === query) entry.query = undefined;
                 }
             }
         });

@@ -275,3 +275,40 @@ test("终审修复 7：mergeOrganizations 副组织归档抛错后仍刷新受�
     assert.deepEqual(payload?.topics, ["organizations", "memberships", "people"]);
     assert.deepEqual(payload?.docIds, ["doc1", "doc2"], "事件应携带刷新后的文档范围");
 });
+
+test("终审修复 P2-6：mergeOrganizations 在 scanOrganizations 抛错且刷新投影也抛错时保留原始主异常并广播事件", async () => {
+    const emitted: any[][] = [];
+    let archiveCalls = 0;
+    const fixture = {
+        scan: async () => { throw new Error("模拟扫描主异常"); },
+        archive: async () => { archiveCalls += 1; },
+        merge: async () => ({
+            sourceDocId: "source",
+            targetDocId: "target",
+            moved: 1,
+            convertedToHistory: 0,
+            docIds: ["doc1"],
+            projections: [],
+        }),
+        refresh: async () => { throw new Error("模拟刷新次异常"); },
+        emit: (args: any[]) => emitted.push(args),
+    };
+    (globalThis as any).__c1ReviewOrgFixture = fixture;
+    const { OrganizationService } = await import("../src/services/org-service.ts");
+    const service = new OrganizationService({
+        plugin: {} as any,
+        settings: {} as any,
+        lifecycleToken: {} as any,
+        isLifecycleActive: () => true,
+    });
+    await assert.rejects(
+        () => service.mergeOrganizations("source", "target"),
+        /模拟扫描主异常/,
+        "finally 中的刷新投影异常不得覆盖 scanOrganizations 前置主异常",
+    );
+    assert.equal(archiveCalls, 0);
+    assert.ok(emitted.length >= 1, "主异常场景仍应广播刷新事件");
+    const payload = emitted.at(-1)?.[0];
+    assert.deepEqual(payload?.topics, ["organizations", "memberships", "people"]);
+    assert.deepEqual(payload?.docIds, ["doc1"]);
+});

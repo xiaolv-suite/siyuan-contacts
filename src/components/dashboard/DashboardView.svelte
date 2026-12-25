@@ -1847,7 +1847,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     <PersonProfileSummary profile={card.person.profile} compact hideEmpty />
                                 </span>
                                 <span class="lvct-dash__reasons">
-                                    {#each card.reasons as reason (`${reason.kind}|${reason.followUpId ?? ""}|${reason.dueDate ?? ""}|${reason.label}`)}
+                                    {#each card.reasons as reason (`${reason.kind}|${reason.followUpId ?? ""}|${reason.dueDate ?? ""}|${reason.label}|${reason.anniversaryId ?? ""}`)}
                                         <span class="lvct-chip lvct-action-chip lvct-action-chip--{reason.bucket}">
                                             {reason.label}
                                         </span>
