@@ -30,7 +30,7 @@
         primary: ContactSummary;
         secondary: ContactSummary;
         /** 二次确认真正合并。返回修正后的 primary 资料与合并计划，外部负责写回数据库与数据迁移。 */
-        onConfirm: (params: { primaryDocId: string; draft: ReturnType<typeof resolveMergePlan>["draft"]; auditSnapshot: MergeAuditSnapshot; removedSecondaryDocId: string; plan: ContactMergePlan }) => Promise<void> | void;
+        onConfirm: (params: { primaryDocId: string; draft: ReturnType<typeof resolveMergePlan>["draft"]; auditSnapshot: MergeAuditSnapshot; removedSecondaryDocId: string; plan: ContactMergePlan; priorMigrated?: Record<string, number> }) => Promise<void> | void;
         onClose: () => void;
     } = $props();
 
@@ -66,6 +66,17 @@
         return labelKey ? text(labelKey, key) : key;
     }
 
+    /** 重试合并时累加前次失败已完成的迁移计数，避免成功回执丢失前次已迁移条目。 */
+    function sumMigratedCounts(base: Record<string, number> | null | undefined, next: Record<string, number> | null | undefined): Record<string, number> {
+        const total: Record<string, number> = { ...(base ?? {}) };
+        for (const [key, value] of Object.entries(next ?? {})) {
+            if (typeof value === "number" && Number.isFinite(value) && value !== 0) {
+                total[key] = (total[key] ?? 0) + value;
+            }
+        }
+        return total;
+    }
+
     function isDirty(): boolean {
         const base = buildDefaultMergePlan(primary, secondary);
         return JSON.stringify({ fields: plan.fields, tagsMode: plan.tagsMode, additionalTags: plan.additionalTags ?? [] })
@@ -96,6 +107,7 @@
             plan = buildDefaultMergePlan(primary, secondary);
             tagsInput = plan.additionalTags?.join("、") ?? "";
             errorText = "";
+            incomplete = null;
             liveAnnounce = "";
         }
     });
@@ -202,6 +214,7 @@
             danger: true,
         });
         if (!confirm) return;
+        const priorMigrated = incomplete?.migrated;
         submitting = true;
         errorText = "";
         incomplete = null;
@@ -212,13 +225,14 @@
                 auditSnapshot: result.auditSnapshot,
                 removedSecondaryDocId: targetSecondary.docId,
                 plan,
+                ...(priorMigrated && Object.keys(priorMigrated).length > 0 ? { priorMigrated } : {}),
             });
             onClose();
         } catch (error) {
             if (error instanceof ContactMergeIncompleteError) {
-                incomplete = { failures: error.failures, migrated: error.migrated as Record<string, number> };
+                incomplete = { failures: error.failures, migrated: sumMigratedCounts(priorMigrated, error.migrated as Record<string, number>) };
             } else if (error && typeof error === "object" && Array.isArray((error as any).failures) && (error as any).migrated) {
-                incomplete = { failures: (error as any).failures, migrated: (error as any).migrated };
+                incomplete = { failures: (error as any).failures, migrated: sumMigratedCounts(priorMigrated, (error as any).migrated) };
             } else {
                 errorText = requestErrorMessage(error);
             }

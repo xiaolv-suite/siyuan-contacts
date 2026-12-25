@@ -3611,26 +3611,35 @@
                     i18n,
                     primary: mergeTarget.a,
                     secondary: mergeTarget.b,
-                    onConfirm: async ({ primaryDocId, removedSecondaryDocId, plan }: { primaryDocId: string; removedSecondaryDocId: string; plan: any }) => {
+                    onConfirm: async ({ primaryDocId, removedSecondaryDocId, plan, priorMigrated }: { primaryDocId: string; removedSecondaryDocId: string; plan: any; priorMigrated?: Record<string, number> }) => {
                         if (plan.primary.docId !== primaryDocId || plan.secondary.docId !== removedSecondaryDocId) {
                             throw new Error("合并主次对象校验不一致，已中止合并");
                         }
                         const pair = mergeTarget;
                         const result = onExecuteMerge ? await onExecuteMerge(plan) : null;
-                        const migrated = result && typeof result === "object" && "migrated" in result
+                        const resultMigrated = result && typeof result === "object" && "migrated" in result
                             ? (result as { migrated?: Record<string, number> }).migrated
                             : null;
+                        // 重试合并成功后，把此前失败尝试已完成的迁移计数并入最终回执，避免丢计数。
+                        const migrated: Record<string, number> = { ...(priorMigrated ?? {}) };
+                        for (const [key, value] of Object.entries(resultMigrated ?? {})) {
+                            if (typeof value === "number" && Number.isFinite(value) && value !== 0) {
+                                migrated[key] = (migrated[key] ?? 0) + value;
+                            }
+                        }
                         const warnings = result && typeof result === "object" && Array.isArray((result as { warnings?: unknown }).warnings)
                             ? ((result as { warnings: string[] }).warnings)
                             : [];
                         mergeReceipt = {
                             primaryName: plan.primary.name,
                             secondaryName: plan.secondary.name,
-                            migratedSummary: formatMergeMigrated(migrated),
+                            migratedSummary: formatMergeMigrated(Object.keys(migrated).length > 0 ? migrated : null),
                             warnings,
                             pair,
                         };
                         mergeTarget = null;
+                        // 合并成功后自动关闭「重复候选」弹窗，避免仍打开的候选列表遮住完成回执卡。
+                        dupOpen = false;
                         refresh();
                     },
                     onClose: () => (mergeTarget = null),

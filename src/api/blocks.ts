@@ -372,6 +372,11 @@ const MANAGED_COMMENT_RE = /(?:&lt;|\\<|<)\s*!--\s*(?:id|chk|stage|kind|self|ts|
 export function normalizeLuteComparableMarkdown(markdown: string): string {
     return markdown
         .replace(/\r\n/g, "\n")
+        // 思源 Lute 落盘时会把块级/子块 IAL 行（如列表项后的 {: custom-lvct-channel-id="c1"}）
+        // 收入块 IAL，正文 markdown 不再保留该行；比较与哈希必须同时忽略合法 IAL-only 行，
+        // 否则模板（含 IAL）永远无法与真实回读（已由 Lute 收走 IAL）收敛（F1/F2）。
+        // 仅忽略完整、合法的 key="value" IAL 行；正文里的「{: 用户原文}」等形态文本仍参与比较。
+        .replace(/^[ \t]*\{:[ \t]*(?:[A-Za-z_][\w-]*="[^"\n]*"[ \t]*)+\}[ \t]*$/gm, "")
         .replace(/^(#{1,6}[ \t]+[^\n]+)\n(?!\n)/gm, "$1\n\n")
         .replace(/\n{3,}/g, "\n\n")
         .replace(MANAGED_COMMENT_RE, "")

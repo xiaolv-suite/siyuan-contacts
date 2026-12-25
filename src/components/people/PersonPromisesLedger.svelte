@@ -358,7 +358,7 @@
                     onclick={handleAdd}
                     disabled={saving}
                 >
-                    {saving ? text("common.saving", "保存中...") : text("common.save", "保存信诺")}
+                    {saving ? text("common.saving", "保存中...") : text("promisesSaveBtn", "保存信诺")}
                 </button>
             </div>
         </div>

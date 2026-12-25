@@ -24,8 +24,8 @@ function assertPersonDocId(personDocId: string): void {
     if (!NODE_ID.test(personDocId)) throw new Error("人物文档 ID 无效");
 }
 
-function extractLightweightOrgsFromIal(ial: string | null | undefined): LightweightAffiliation[] {
-    if (!ial) return [];
+function readLightweightOrgsFromIal(ial: string | null | undefined): { present: boolean; items: LightweightAffiliation[] } {
+    if (!ial) return { present: false, items: [] };
     let attrs: Record<string, string> = {};
     try {
         attrs = organizationIalAttributes(ial);
@@ -33,16 +33,24 @@ function extractLightweightOrgsFromIal(ial: string | null | undefined): Lightwei
         const m = ial.match(new RegExp(`${LIGHTWEIGHT_ORGS_ATTR}="([^"]*)"`));
         if (m) attrs[LIGHTWEIGHT_ORGS_ATTR] = m[1];
     }
-    return parseLightweightOrgsAttr(attrs[LIGHTWEIGHT_ORGS_ATTR]);
+    const present = Object.prototype.hasOwnProperty.call(attrs, LIGHTWEIGHT_ORGS_ATTR);
+    return { present, items: parseLightweightOrgsAttr(attrs[LIGHTWEIGHT_ORGS_ATTR]) };
+}
+
+function extractLightweightOrgsFromIal(ial: string | null | undefined): LightweightAffiliation[] {
+    return readLightweightOrgsFromIal(ial).items;
 }
 
 async function readLightweightOrgsUnlocked(personDocId: string): Promise<LightweightAffiliation[]> {
     assertPersonDocId(personDocId);
     await flushBlockIndex();
     const ial = await queryBlockIal(personDocId);
-    const fromAttrs = extractLightweightOrgsFromIal(ial);
-    if (fromAttrs.length > 0) return fromAttrs;
+    const fromIal = readLightweightOrgsFromIal(ial);
+    // 属性已明确写入（包括清空后的 "" / 空数组）即为权威事实源：不得再回退到受控正文段落，
+    // 否则升级清空后旧正文投影会“复活”已移除的轻量单位并回写属性（F6）。
+    if (fromIal.present) return fromIal.items;
 
+    // 仅兼容从未写入过该属性的旧数据：从受控正文段落回读一次并回写属性。
     const fromDoc = await loadLightweightOrgsFromDoc(personDocId).catch(() => []);
     if (fromDoc.length > 0) {
         const encoded = serializeLightweightOrgsAttr(fromDoc);
@@ -111,6 +119,9 @@ async function writeLightweightOrgsUnlocked(
         }
     }
 
+    // 上方 invalidateRoster 后，getRoster/投影与并发的 UI 刷新可能再次缓存本次写入前/中途的名册快照；
+    // 返回前必须再失效一次，确保升级/保存返回后调用方首次回读即拿到清理后的轻量项（F6 时序）。
+    invalidateRoster();
     return prepared;
 }
 

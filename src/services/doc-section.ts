@@ -435,14 +435,18 @@ async function writeManagedSectionGuarded(
     const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
     const forceAdopt = options.forceAdoptHash === true || forceAdoptDocs.has(docId) || forceAdoptAttrDocs.get(docId)?.has(attrName) === true;
     const destructive = markdown === "" || existing.length > 1;
-    const actualForNotice = existing[0]?.markdown ?? "";
     // 清空或去重前必须逐块核验管理哈希：缺哈希/内容不匹配一律 fail-closed，保留正文并提示人工核对。
     if (destructive && existing.length > 0) {
-        if (!recordedHash) throw await notifyManagedSectionBlocked(plugin, new ManagedSectionUserEditError(docId, attrName, sectionLabel, "unverifiable"), markdown, actualForNotice);
         for (const block of existing) {
-            if (computeManagedSectionHash(block.markdown) !== recordedHash) {
-                throw await notifyManagedSectionBlocked(plugin, new ManagedSectionUserEditError(docId, attrName, sectionLabel), markdown, block.markdown);
-            }
+            const blockHash = computeManagedSectionHash(block.markdown);
+            const matchesRecorded = Boolean(recordedHash) && blockHash === recordedHash;
+            // 调用方以 approvedExistingHash 证明单块原文来自旧版机器模板且未被手改时，允许清理/升级到新基线；
+            // 多块重复仍必须已有可核验的管理哈希，不能仅凭模板证明放行。
+            const matchesApproved = existing.length === 1 && Boolean(options.approvedExistingHash)
+                && blockHash === options.approvedExistingHash;
+            if (matchesRecorded || matchesApproved) continue;
+            const reason = recordedHash ? "user-edit" : "unverifiable";
+            throw await notifyManagedSectionBlocked(plugin, new ManagedSectionUserEditError(docId, attrName, sectionLabel, reason), markdown, block.markdown);
         }
     }
 
@@ -471,7 +475,7 @@ async function writeManagedSectionGuarded(
             if (actualHash !== nextHash && actualHash !== options.approvedExistingHash && !forceAdopt) {
                 throw await notifyManagedSectionBlocked(plugin, new ManagedSectionUserEditError(docId, attrName, sectionLabel, "unverifiable"), markdown, targetExisting[0].markdown);
             }
-        } else if (actualHash !== recordedHash && actualHash !== nextHash) {
+        } else if (actualHash !== recordedHash && actualHash !== nextHash && actualHash !== options.approvedExistingHash) {
             throw await notifyManagedSectionBlocked(plugin, new ManagedSectionUserEditError(docId, attrName, sectionLabel), markdown, targetExisting[0].markdown);
         }
     }
@@ -773,8 +777,10 @@ export async function syncExchangesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, EXCHANGES_SECTION_ATTR);
         const markdown = exchangesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, EXCHANGES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, EXCHANGES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, EXCHANGES_SECTION_ATTR, "人情往来", markdown, existing);
     } catch (err) {
@@ -804,8 +810,10 @@ export async function syncAnniversariesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, ANNIVERSARIES_SECTION_ATTR);
         const markdown = anniversariesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, ANNIVERSARIES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, ANNIVERSARIES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, ANNIVERSARIES_SECTION_ATTR, "重要纪念日", markdown, existing);
     } catch (err) {
@@ -835,8 +843,10 @@ export async function syncSocialPreferencesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, SOCIAL_PREFERENCES_SECTION_ATTR);
         const markdown = socialPreferencesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, SOCIAL_PREFERENCES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, SOCIAL_PREFERENCES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, SOCIAL_PREFERENCES_SECTION_ATTR, "社交偏好与忌口", markdown, existing);
     } catch (err) {
@@ -866,8 +876,10 @@ export async function syncPromisesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, PROMISES_SECTION_ATTR);
         const markdown = promisesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, PROMISES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, PROMISES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, PROMISES_SECTION_ATTR, "信诺约定", markdown, existing);
     } catch (err) {
@@ -962,8 +974,10 @@ export async function syncTopicsDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, TOPICS_SECTION_ATTR);
         const markdown = topicsSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, TOPICS_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, TOPICS_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, TOPICS_SECTION_ATTR, "会面谈资与备忘", markdown, existing);
     } catch (err) {
@@ -994,8 +1008,10 @@ export async function syncGiftIdeasDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, GIFT_IDEAS_SECTION_ATTR);
         const markdown = giftIdeasSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, GIFT_IDEAS_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, GIFT_IDEAS_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, GIFT_IDEAS_SECTION_ATTR, "礼物点子与偏好", markdown, existing);
     } catch (err) {
@@ -1026,8 +1042,10 @@ export async function syncScratchpadDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, SCRATCHPAD_SECTION_ATTR);
         const markdown = scratchpadSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, SCRATCHPAD_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, SCRATCHPAD_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, SCRATCHPAD_SECTION_ATTR, "闪念速记便签", markdown, existing);
     } catch (err) {
@@ -1060,8 +1078,10 @@ export async function syncCadenceDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, CADENCE_SECTION_ATTR);
         const markdown = cadenceSectionMarkdown(cadence);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, CADENCE_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, CADENCE_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, CADENCE_SECTION_ATTR, "联系节奏设置", markdown, existing);
     } catch (err) {
@@ -1108,8 +1128,10 @@ export async function syncItinerariesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, ITINERARIES_SECTION_ATTR);
         const markdown = itinerariesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, ITINERARIES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, ITINERARIES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, ITINERARIES_SECTION_ATTR, "会客拜访行程", markdown, existing);
     } catch (err) {
@@ -1159,8 +1181,10 @@ export async function syncLifecycleStageDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, LIFECYCLE_STAGE_SECTION_ATTR);
         const markdown = lifecycleStageSectionMarkdown(rec);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, LIFECYCLE_STAGE_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, LIFECYCLE_STAGE_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, LIFECYCLE_STAGE_SECTION_ATTR, "交往生命周期阶段", markdown, existing);
     } catch (err) {
@@ -1207,8 +1231,10 @@ export async function syncAliasesDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, ALIASES_SECTION_ATTR);
         const markdown = aliasesSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, ALIASES_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, ALIASES_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, ALIASES_SECTION_ATTR, "常用称呼与别名", markdown, existing);
     } catch (err) {
@@ -1264,8 +1290,10 @@ export async function syncRelationshipLabelsDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, RELATIONSHIP_LABELS_SECTION_ATTR);
         const markdown = relationshipLabelsSectionMarkdown(rec);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, RELATIONSHIP_LABELS_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, RELATIONSHIP_LABELS_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, RELATIONSHIP_LABELS_SECTION_ATTR, "与我的关系称谓", markdown, existing);
     } catch (err) {
@@ -1321,8 +1349,10 @@ export async function syncReminderDismissalsDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, REMINDER_DISMISSALS_SECTION_ATTR);
         const markdown = reminderDismissalsSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, REMINDER_DISMISSALS_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, REMINDER_DISMISSALS_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, REMINDER_DISMISSALS_SECTION_ATTR, "提醒暂缓设置", markdown, existing);
     } catch (err) {
@@ -1372,8 +1402,10 @@ export async function syncRegistryDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, REGISTRY_SECTION_ATTR);
         const markdown = registrySectionMarkdown(registeredAt);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(plugin, personDocId, REGISTRY_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(plugin, personDocId, REGISTRY_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(plugin, personDocId, REGISTRY_SECTION_ATTR, "档案收编信息", markdown, existing);
     } catch (err) {
@@ -1418,8 +1450,10 @@ export async function syncLightweightOrgsDocSectionUnlocked(
         const existing = await readMarkedBlocks(personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR);
         const markdown = lightweightOrgsSectionMarkdown(items);
         if (existing.length === 0 && !markdown) return;
-        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) return;
-        await rememberSameManagedSectionHash(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, markdown);
+        if (existing.length === 1 && isSameSectionContent(existing[0].markdown, markdown)) {
+            await rememberSameManagedSectionHash(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, markdown);
+            return;
+        }
         await options.onIntent?.(markdown);
         await writeManagedSectionGuarded(options.plugin, personDocId, LIGHTWEIGHT_ORGS_SECTION_ATTR, "轻量单位与职务", markdown, existing, {
             approvedExistingHash: options.approvedExistingHash,

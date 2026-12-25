@@ -1026,15 +1026,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    loadInsights();
-    loadPersonNoteState();
-    loadKinships();
-    loadPromises();
-    loadLifecycleStage();
-    loadScratchpads();
-    loadSocialPreferences();
-    loadItineraries();
-    loadOrigin();
+    // 首屏加载统一在脚本末尾（全部 $state 声明与函数之后）触发：
+    // Svelte 5 编译后的 $state 初始化按源码顺序执行，若在此处提前调用读取后续状态的加载器，
+    // 会触发运行期 TDZ ReferenceError: Cannot access '...' before initialization（F3）。
 
     // ---- 多通讯条目与多维度信息条目（支持多手机号、多微信号、多邮箱、地址、自定义等） ----
     let channels = $state<ContactChannel[]>([]);
@@ -5239,6 +5233,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             }
         }
     }
+
+    // 首屏加载：必须位于脚本最末（所有 $state 声明均已初始化之后），避免 TDZ（F3）。
+    loadInsights();
+    loadPersonNoteState();
+    loadKinships();
+    loadPromises();
+    loadLifecycleStage();
+    loadScratchpads();
+    loadSocialPreferences();
+    loadItineraries();
+    loadOrigin();
 </script>
 
 <svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />

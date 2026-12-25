@@ -132,6 +132,7 @@ export async function enrichContactLocationsAndChannels(
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
                 `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%')`,
+                { dedupe: false },
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);
         }
@@ -150,6 +151,7 @@ export function createContactLocationsAndChannelsProjection(): (people: ContactS
         try {
             const rows = await querySql<{ id: string; ial: string }>(
                 `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%') LIMIT 5000`,
+                { dedupe: false },
             );
             parseLocationsAndChannelsFromRows(rows, map);
         } catch {
