@@ -5,7 +5,7 @@
  */
 import { fetchLocalMapAssetJson } from "../api/map-asset";
 import { normalizeOccupationDictionary, type OccupationDictionary } from "../domain/occupations.ts";
-import { resolveLvAssetBase } from "../libs/lv-notice-kit";
+import { resolveLvAssetBase } from "../libs/lv-asset-base.ts";
 
 let cache: OccupationDictionary | null = null;
 let inflight: Promise<OccupationDictionary> | null = null;

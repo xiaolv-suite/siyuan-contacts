@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -796,7 +797,7 @@ test("P0 界面接线：视角说明/叠加图层/隐私级别/多址连线/精�
 });
 
 test("P0 样式与令牌：角色色/精确点色浅深双套登记、无可读性硬编码、移动端 44px 与换行不溢出", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     const tokens = read("src/style/_tokens.scss");
 
     const tokenNames = [

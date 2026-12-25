@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -146,7 +147,7 @@ test("复用上次：优先当前活动类型，其次最近有有效参与人�
 
 test("组件与样式落地：常驻新建 / 批量 / 复用 / 多列网格 / 文档单框向上候选", () => {
     const dialog = read("src/components/OccasionDialog.svelte");
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     const peopleView = read("src/components/people/PeopleView.svelte");
 
     assert.match(dialog, /lvct-occ-dialog__new-panel/);

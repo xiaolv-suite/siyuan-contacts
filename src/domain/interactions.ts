@@ -113,23 +113,42 @@ export function normalizeInteractionStoreForWrite(raw: unknown): InteractionStor
     return normalizeInteractionStore(raw);
 }
 
+function effectiveExternalRef(event: Pick<InteractionEvent, "externalRef">): string | undefined {
+    const ref = typeof event.externalRef === "string" ? event.externalRef.trim() : "";
+    return ref.length > 0 ? ref : undefined;
+}
+
+function normalizeEventExternalRef(event: InteractionEvent): InteractionEvent {
+    const ref = effectiveExternalRef(event);
+    if (ref === event.externalRef) return event;
+    const { externalRef: _drop, ...rest } = event;
+    return ref ? { ...rest, externalRef: ref } : rest;
+}
+
 /** 读时归一：任何脏数据降级为空库，绝不抛错 */
 export function normalizeInteractionStore(raw: unknown): InteractionStore {
     if (raw === null || typeof raw !== "object") return emptyStore();
     const record = raw as Partial<InteractionStore>;
     if (record.schemaVersion !== INTERACTION_STORE_VERSION) return emptyStore();
-    const tombstones = Array.isArray(record.tombstones) ? record.tombstones.filter((id) => typeof id === "string") : [];
-    const events = Array.isArray(record.events)
-        ? record.events.filter(isInteractionEvent)
-        : [];
-    const seenTombstones = new Set(tombstones);
+    const tombstones: string[] = [];
+    const seenTombstones = new Set<string>();
+    for (const value of Array.isArray(record.tombstones) ? record.tombstones : []) {
+        if (typeof value !== "string") continue;
+        const id = value.trim();
+        if (!id || seenTombstones.has(id)) continue;
+        seenTombstones.add(id);
+        tombstones.push(id);
+    }
+    const rawEvents = Array.isArray(record.events) ? record.events.filter(isInteractionEvent) : [];
     const seenIds = new Set<string>();
     const deduped = new Map<string, InteractionEvent>();
-    for (const event of events) {
+    for (const rawEvent of rawEvents) {
+        const event = normalizeEventExternalRef(rawEvent);
         if (seenTombstones.has(event.id)) continue;
         if (seenIds.has(event.id)) continue;
-        const identity = event.externalRef !== undefined
-            ? JSON.stringify([event.personDocId, event.source, event.externalRef])
+        const ref = effectiveExternalRef(event);
+        const identity = ref !== undefined
+            ? JSON.stringify([event.personDocId, event.source, ref])
             : JSON.stringify([event.id]);
         if (deduped.has(identity)) continue;
         seenIds.add(event.id);
@@ -142,21 +161,23 @@ export function emptyStore(): InteractionStore {
     return { schemaVersion: INTERACTION_STORE_VERSION, events: [], tombstones: [] };
 }
 
-/** 幂等判定：同 id 或同人物+source+externalRef 视为同一条。 */
+/** 幂等判定：同 id 或同人物+source+非空 externalRef 视为同一条。 */
 export function isDuplicateEvent(store: InteractionStore, event: InteractionEvent): boolean {
     if (store.tombstones.includes(event.id)) return true;
+    const ref = effectiveExternalRef(event);
     return store.events.some(
         (existing) =>
             existing.id === event.id ||
-            (event.externalRef !== undefined && existing.personDocId === event.personDocId &&
-                existing.source === event.source && existing.externalRef === event.externalRef),
+            (ref !== undefined && existing.personDocId === event.personDocId &&
+                existing.source === event.source && effectiveExternalRef(existing) === ref),
     );
 }
 
 /** 增量加入事件（纯函数返回新 store） */
 export function appendEvent(store: InteractionStore, event: InteractionEvent): InteractionStore {
-    if (isDuplicateEvent(store, event)) return store;
-    return { ...store, events: [...store.events, event] };
+    const normalizedEvent = normalizeEventExternalRef(event);
+    if (isDuplicateEvent(store, normalizedEvent)) return store;
+    return { ...store, events: [...store.events, normalizedEvent] };
 }
 
 /** 墓碑删除（纯函数） */
@@ -364,7 +385,8 @@ export function inferInteractionType(event: Pick<InteractionEvent, "source" | "n
 }
 
 export function occasionKey(event: InteractionEvent): string | undefined {
-    return event.externalRef ? JSON.stringify([event.source, event.externalRef]) : undefined;
+    const ref = effectiveExternalRef(event);
+    return ref ? JSON.stringify([event.source, ref]) : undefined;
 }
 
 /** 某人的互动时间线（按日期降序；一次建立场合参与者索引） */
@@ -396,7 +418,7 @@ export function buildTimeline(
                 ...(event.direction ? { direction: event.direction } : {}),
                 groupSize: key === undefined ? 1 : participants.get(key)?.size ?? 1,
                 occurredAt: event.occurredAt,
-                ...(event.externalRef ? { externalRef: event.externalRef } : {}),
+                ...(effectiveExternalRef(event) ? { externalRef: effectiveExternalRef(event) } : {}),
             };
         })
         .sort((a, b) => (

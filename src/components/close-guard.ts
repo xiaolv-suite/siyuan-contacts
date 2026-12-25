@@ -94,6 +94,7 @@ type GuardGlobals = typeof globalThis & {
     __lvctCloseGuardRemoteItems?: Set<CloseGuardItem>;
     __lvctCloseGuardRemoteOwners?: Map<CloseGuardItem, HTMLElement | null>;
     __lvctCloseGuardMountOwner?: HTMLElement | null;
+    __lvctCloseGuardMountOwnerStack?: Array<{ token: symbol; owner: HTMLElement | null }>;
 };
 /** 跨分包守卫桥：低频分包自带独立 Svelte 运行时拿不到主包 context，凭共享 window Set 把守卫项并入所属主包作用域。 */
 function remoteGuardItems(): Set<CloseGuardItem> {
@@ -104,24 +105,33 @@ function remoteGuardOwners(): Map<CloseGuardItem, HTMLElement | null> {
     const g = globalThis as GuardGlobals;
     return (g[REMOTE_GUARD_OWNERS_KEY] ??= new Map<CloseGuardItem, HTMLElement | null>());
 }
+function remoteGuardOwnerStack(g: GuardGlobals): Array<{ token: symbol; owner: HTMLElement | null }> {
+    return (g.__lvctCloseGuardMountOwnerStack ??= []);
+}
 /** 在 LazyContactsLowFreq 挂载/更新分包组件期间标记所属宿主容器，供分包内的 remote guard 绑定归属。 */
 export function withRemoteGuardOwner<T>(owner: HTMLElement | null | undefined, run: () => T): T {
     const g = globalThis as GuardGlobals;
-    const previous = g[REMOTE_GUARD_MOUNT_KEY] ?? null;
-    const current = owner ?? null;
-    g[REMOTE_GUARD_MOUNT_KEY] = current;
+    const stack = remoteGuardOwnerStack(g);
+    const token = Symbol("lvct-remote-guard-owner");
+    const frame = { token, owner: owner ?? null };
+    stack.push(frame);
+    g[REMOTE_GUARD_MOUNT_KEY] = frame.owner;
+    const restore = () => {
+        const index = stack.findIndex((entry) => entry.token === token);
+        if (index >= 0) stack.splice(index, 1);
+        g[REMOTE_GUARD_MOUNT_KEY] = stack.length > 0 ? stack[stack.length - 1].owner : null;
+    };
     let result: T;
     try {
         result = run();
     } catch (error) {
-        if (g[REMOTE_GUARD_MOUNT_KEY] === current) g[REMOTE_GUARD_MOUNT_KEY] = previous;
+        restore();
         throw error;
     }
     // Svelte 5 的 onMount 用户效果可能在本轮挂载微任务中才执行；延迟到微任务末尾再恢复，
-    // 让分包组件的远端守卫项仍能读取到本次挂载宿主容器。
-    queueMicrotask(() => {
-        if (g[REMOTE_GUARD_MOUNT_KEY] === current) g[REMOTE_GUARD_MOUNT_KEY] = previous;
-    });
+    // 让分包组件的远端守卫项仍能读取到本次挂载宿主容器。pending-owner 栈保证同 tick 多实例
+    // 交错/嵌套调用时只弹出本次令牌并回落到仍在等待的最近宿主，不会误清成过期 owner。
+    queueMicrotask(restore);
     return result;
 }
 /** 只返回属于当前作用域面板的远端守卫项：避免无关 LvctDialog 全局吞入其它分包/弹窗的守卫。 */

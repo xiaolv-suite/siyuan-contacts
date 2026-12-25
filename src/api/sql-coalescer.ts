@@ -6,7 +6,7 @@
  * 2. 单引号安全转义：对所有输入 ID 严格执行 `.replace(/'/g, "''")`，防止 SQL 注入与特殊字符截断；
  * 3. MAX_BATCH_SIZE=100 分批保护：超过 100 个 ID 时自动切片，避免超出 SQLite 变量与 SQL 语句长度上限；
  * 4. 3000ms 超时熔断保护：查询耗时超 3000ms 自动熔断超时；
- * 5. 有界并发逐项降级：批量 IN 查询发生错误或超时时，自动降级为限制并发（并发数 5）的单行逐项重试，
+ * 5. 有界并发逐项降级：批量 IN 查询发生错误或超时时，自动降级为限制并发（默认 3）的单行逐项重试，
  *    单个异常或不存在的 ID 绝不拖垮同批其他正常查询；单条降级使用收紧后的超时，避免锁表长时间阻塞；
  * 6. 短时 LRU 缓存（默认 TTL 3000ms、上限 500 条）：高频视图重新渲染时直接命中内存，降低思源内核 SQLite 互斥锁竞争；
  * 7. 列裁剪：仅查 IAL 的调用只读取 `id, ial`，不再拉取完整 `content`；
@@ -24,15 +24,23 @@ export interface BlockIalRecord {
 }
 
 export interface SQLQueryCoalescerOptions {
-    sqlExecutor?: <T = any>(stmt: string) => Promise<T[]>;
+    sqlExecutor?: <T = any>(stmt: string, options?: { signal?: AbortSignal }) => Promise<T[]>;
     timeoutMs?: number;
     /** 单条降级查询的超时时间；缺省为 min(timeoutMs, 1200ms)。 */
     fallbackTimeoutMs?: number;
     cacheTTL?: number;
     maxBatchSize?: number;
     fallbackConcurrency?: number;
+    /** 多批次处理的有限并发（默认 3，限制在 2–3 之间；单批次不受影响）。 */
+    chunkConcurrency?: number;
+    /** 全局可选取消信号；单次查询也可通过 options.signal 覆盖/补充。 */
+    signal?: AbortSignal;
     /** 内存缓存最大条目数；达到上限按 LRU 淘汰最久未访问条目。 */
     cacheMaxEntries?: number;
+}
+
+export interface SQLQueryOptions {
+    signal?: AbortSignal;
 }
 
 interface Waiter<T> {
@@ -53,6 +61,13 @@ interface PendingEntry {
     id: string;
     epochKey: string;
     full: boolean;
+    signal?: AbortSignal;
+}
+
+function abortError(): Error {
+    const error = new Error("[SQLQueryCoalescer] aborted");
+    error.name = "AbortError";
+    return error;
 }
 
 export const MAX_BATCH_SIZE = 100;
@@ -60,16 +75,19 @@ export const DEFAULT_TIMEOUT_MS = 3000;
 export const DEFAULT_FALLBACK_TIMEOUT_MS = 1200;
 export const DEFAULT_CACHE_TTL = 3000;
 export const DEFAULT_CACHE_MAX_ENTRIES = 500;
-export const DEFAULT_FALLBACK_CONCURRENCY = 5;
+export const DEFAULT_FALLBACK_CONCURRENCY = 3;
+export const DEFAULT_CHUNK_CONCURRENCY = 3;
 
 export class SQLQueryCoalescer {
-    private readonly sqlExecutor: <T = any>(stmt: string) => Promise<T[]>;
+    private readonly sqlExecutor: <T = any>(stmt: string, options?: { signal?: AbortSignal }) => Promise<T[]>;
     private readonly timeoutMs: number;
     private readonly fallbackTimeoutMs: number;
     private readonly cacheTTL: number;
     private readonly cacheMaxEntries: number;
     private readonly maxBatchSize: number;
     private readonly fallbackConcurrency: number;
+    private readonly chunkConcurrency: number;
+    private readonly abortSignal?: AbortSignal;
 
     private epochSeq = 0;
     private globalEpoch = 0;
@@ -81,13 +99,15 @@ export class SQLQueryCoalescer {
     private scheduled = false;
 
     constructor(options?: SQLQueryCoalescerOptions) {
-        this.sqlExecutor = options?.sqlExecutor ?? ((stmt) => querySql<any>(stmt, { dedupe: false }));
+        this.sqlExecutor = options?.sqlExecutor ?? ((stmt, executorOptions) => querySql<any>(stmt, { dedupe: false, signal: executorOptions?.signal }));
         this.timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
         this.fallbackTimeoutMs = options?.fallbackTimeoutMs ?? Math.min(this.timeoutMs, DEFAULT_FALLBACK_TIMEOUT_MS);
         this.cacheTTL = options?.cacheTTL ?? DEFAULT_CACHE_TTL;
         this.cacheMaxEntries = Math.max(1, options?.cacheMaxEntries ?? DEFAULT_CACHE_MAX_ENTRIES);
         this.maxBatchSize = options?.maxBatchSize ?? MAX_BATCH_SIZE;
-        this.fallbackConcurrency = options?.fallbackConcurrency ?? DEFAULT_FALLBACK_CONCURRENCY;
+        this.fallbackConcurrency = Math.max(1, options?.fallbackConcurrency ?? DEFAULT_FALLBACK_CONCURRENCY);
+        this.chunkConcurrency = Math.max(1, Math.min(3, options?.chunkConcurrency ?? DEFAULT_CHUNK_CONCURRENCY));
+        this.abortSignal = options?.signal;
     }
 
     private epochOf(id: string): string {
@@ -134,8 +154,10 @@ export class SQLQueryCoalescer {
         }
     }
 
-    private async queryRecord(id: string, full: boolean): Promise<BlockIalRecord | null> {
+    private async queryRecord(id: string, full: boolean, signal?: AbortSignal): Promise<BlockIalRecord | null> {
         if (!id) return null;
+        const effectiveSignal = signal ?? this.abortSignal;
+        if (effectiveSignal?.aborted) throw abortError();
 
         const epochKey = this.epochOf(id);
         const cached = this.readCache(id, epochKey, full);
@@ -154,7 +176,7 @@ export class SQLQueryCoalescer {
                 this.waiters.set(key, []);
             }
             this.waiters.get(key)!.push({ resolve, reject });
-            this.pendingEntries.set(key, { key, id, epochKey, full });
+            this.pendingEntries.set(key, { key, id, epochKey, full, signal: effectiveSignal });
             this.scheduleFlush();
         });
         this.inFlight.set(key, promise);
@@ -162,20 +184,20 @@ export class SQLQueryCoalescer {
     }
 
     /** 查询单个块的记录（包含 id, ial, content, updated, created）；同代际在途请求直接复用 Promise */
-    async queryBlockRecord(id: string): Promise<BlockIalRecord | null> {
-        return this.queryRecord(id, true);
+    async queryBlockRecord(id: string, options?: SQLQueryOptions): Promise<BlockIalRecord | null> {
+        return this.queryRecord(id, true, options?.signal);
     }
 
     /** 快捷查询单个块的 IAL 字符串（只读取 id, ial 列，不拉取完整 content） */
-    async queryBlockIal(id: string): Promise<string> {
-        const record = await this.queryRecord(id, false);
+    async queryBlockIal(id: string, options?: SQLQueryOptions): Promise<string> {
+        const record = await this.queryRecord(id, false, options?.signal);
         return record?.ial ?? "";
     }
 
     /** 批量查询多个块的 IAL 字符串字典（仅读取必要列） */
-    async queryBlocksIal(ids: readonly string[]): Promise<Map<string, string>> {
+    async queryBlocksIal(ids: readonly string[], options?: SQLQueryOptions): Promise<Map<string, string>> {
         const uniqueIds = [...new Set(ids.filter(Boolean))];
-        const values = await Promise.all(uniqueIds.map((id) => this.queryBlockIal(id)));
+        const values = await Promise.all(uniqueIds.map((id) => this.queryBlockIal(id, options)));
         const map = new Map<string, string>();
         for (let i = 0; i < uniqueIds.length; i++) {
             if (values[i]) map.set(uniqueIds[i], values[i]);
@@ -184,9 +206,9 @@ export class SQLQueryCoalescer {
     }
 
     /** 批量查询多个块的元数据（含 ial / updated / created） */
-    async queryBlocksMeta(ids: readonly string[]): Promise<Map<string, BlockIalRecord>> {
+    async queryBlocksMeta(ids: readonly string[], options?: SQLQueryOptions): Promise<Map<string, BlockIalRecord>> {
         const uniqueIds = [...new Set(ids.filter(Boolean))];
-        const records = await Promise.all(uniqueIds.map((id) => this.queryBlockRecord(id)));
+        const records = await Promise.all(uniqueIds.map((id) => this.queryBlockRecord(id, options)));
         const map = new Map<string, BlockIalRecord>();
         for (let i = 0; i < uniqueIds.length; i++) {
             const rec = records[i];
@@ -207,19 +229,43 @@ export class SQLQueryCoalescer {
             this.pendingEntries.clear();
             if (batch.length === 0) return;
 
-            // 依据 MAX_BATCH_SIZE 分批切片执行
+            // 依据 MAX_BATCH_SIZE 分批切片执行；多批次按有限并发（默认 3，最多 3）调度。
             const chunks: PendingEntry[][] = [];
             for (let i = 0; i < batch.length; i += this.maxBatchSize) {
                 chunks.push(batch.slice(i, i + this.maxBatchSize));
             }
 
-            for (const chunk of chunks) {
-                await this.processChunk(chunk);
-            }
+            let nextIndex = 0;
+            const workerCount = Math.min(this.chunkConcurrency, chunks.length);
+            const workers = Array.from({ length: workerCount }, async () => {
+                while (true) {
+                    const index = nextIndex++;
+                    if (index >= chunks.length) return;
+                    await this.processChunk(chunks[index]);
+                }
+            });
+            await Promise.all(workers);
         });
     }
 
+    private rejectChunkEntries(chunk: PendingEntry[], error: Error): void {
+        for (const entry of chunk) {
+            const key = entry.key;
+            const waiters = this.waiters.get(key);
+            this.waiters.delete(key);
+            this.inFlight.delete(key);
+            if (waiters) {
+                for (const w of waiters) w.reject(error);
+            }
+        }
+    }
+
     private async processChunk(chunk: PendingEntry[]): Promise<void> {
+        const signal = chunk.find((entry) => entry.signal)?.signal ?? this.abortSignal;
+        if (signal?.aborted) {
+            this.rejectChunkEntries(chunk, abortError());
+            return;
+        }
         try {
             // 严格单引号 SQL 转义
             const uniqueIds = [...new Set(chunk.map((entry) => entry.id))];
@@ -229,9 +275,13 @@ export class SQLQueryCoalescer {
             const stmt = `SELECT ${columns} FROM blocks WHERE id IN (${inList}) AND type = 'd'`;
 
             const rows = await this.withTimeout(
-                this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(stmt),
+                this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(
+                    stmt,
+                    signal ? { signal } : undefined,
+                ),
                 this.timeoutMs,
                 `[SQLQueryCoalescer] queryBlocks batch timed out after ${this.timeoutMs}ms`,
+                signal,
             );
 
             const recordMap = new Map<string, BlockIalRecord>();
@@ -265,6 +315,10 @@ export class SQLQueryCoalescer {
                 }
             }
         } catch (batchErr) {
+            if (signal?.aborted) {
+                this.rejectChunkEntries(chunk, abortError());
+                return;
+            }
             // 批量失败或超时熔断：有界并发逐项降级，单项异常不拖垮同批
             console.warn("[SQLQueryCoalescer] batch query failed or timed out, degrading to individual queries:", batchErr);
             await this.degradeChunk(chunk);
@@ -287,13 +341,23 @@ export class SQLQueryCoalescer {
                 }
 
                 try {
+                    const entrySignal = entry.signal ?? this.abortSignal;
+                    if (entrySignal?.aborted) {
+                        this.inFlight.delete(key);
+                        for (const w of waiters) w.reject(abortError());
+                        continue;
+                    }
                     const safeId = entry.id.replace(/'/g, "''");
                     const columns = entry.full ? "id, ial, content, updated, created" : "id, ial";
                     const singleStmt = `SELECT ${columns} FROM blocks WHERE id = '${safeId}' AND type = 'd' LIMIT 1`;
                     const singleRows = await this.withTimeout(
-                        this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(singleStmt),
+                        this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(
+                            singleStmt,
+                            entrySignal ? { signal: entrySignal } : undefined,
+                        ),
                         this.fallbackTimeoutMs,
                         `[SQLQueryCoalescer] individual query timed out for ${entry.id}`,
+                        entrySignal,
                     );
 
                     let record: BlockIalRecord | null = null;
@@ -323,28 +387,45 @@ export class SQLQueryCoalescer {
         await Promise.all(workers);
     }
 
-    private withTimeout<T>(promise: Promise<T>, ms: number, errMsg: string): Promise<T> {
+    private withTimeout<T>(promise: Promise<T>, ms: number, errMsg: string, signal?: AbortSignal): Promise<T> {
         return new Promise<T>((resolve, reject) => {
             let settled = false;
-            const timer = setTimeout(() => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const cleanup = () => {
+                if (timer !== undefined) clearTimeout(timer);
+                signal?.removeEventListener("abort", onAbort);
+            };
+            const onAbort = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(abortError());
+            };
+            if (signal?.aborted) {
+                onAbort();
+                return;
+            }
+            timer = setTimeout(() => {
                 if (!settled) {
                     settled = true;
+                    cleanup();
                     reject(new Error(errMsg));
                 }
             }, ms);
+            signal?.addEventListener("abort", onAbort, { once: true });
 
             promise.then(
                 (val) => {
                     if (!settled) {
                         settled = true;
-                        clearTimeout(timer);
+                        cleanup();
                         resolve(val);
                     }
                 },
                 (err) => {
                     if (!settled) {
                         settled = true;
-                        clearTimeout(timer);
+                        cleanup();
                         reject(err);
                     }
                 },
@@ -357,18 +438,18 @@ export class SQLQueryCoalescer {
 export const sqlCoalescer = new SQLQueryCoalescer();
 
 /** 快捷方法：查询单个文档的 IAL */
-export function queryBlockIal(id: string): Promise<string> {
-    return sqlCoalescer.queryBlockIal(id);
+export function queryBlockIal(id: string, options?: SQLQueryOptions): Promise<string> {
+    return sqlCoalescer.queryBlockIal(id, options);
 }
 
 /** 快捷方法：批量查询多个文档的 IAL 字典 */
-export function queryBlocksIal(ids: readonly string[]): Promise<Map<string, string>> {
-    return sqlCoalescer.queryBlocksIal(ids);
+export function queryBlocksIal(ids: readonly string[], options?: SQLQueryOptions): Promise<Map<string, string>> {
+    return sqlCoalescer.queryBlocksIal(ids, options);
 }
 
 /** 快捷方法：批量查询多个文档的元数据字典（含 ial / updated / created） */
-export function queryBlocksMeta(ids: readonly string[]): Promise<Map<string, BlockIalRecord>> {
-    return sqlCoalescer.queryBlocksMeta(ids);
+export function queryBlocksMeta(ids: readonly string[], options?: SQLQueryOptions): Promise<Map<string, BlockIalRecord>> {
+    return sqlCoalescer.queryBlocksMeta(ids, options);
 }
 
 /** 清空文档块元数据查询缓存 */

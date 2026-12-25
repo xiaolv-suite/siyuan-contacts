@@ -333,6 +333,7 @@ export class OrganizationService {
             }
         } finally {
             invalidateOrganizationScan();
+            let refreshError: unknown = null;
             try {
                 // 成员已迁移：无论副组织归档是否成功，都必须刷新受影响文档投影并广播事件，
                 // 避免 UI/文档长时间停留在过期归属。
@@ -340,9 +341,17 @@ export class OrganizationService {
                 result.archivedSource = archivedSource;
                 result.docIds = refreshed.docIds;
                 result.projections = refreshed.projections;
+            } catch (error) {
+                if (archiveFailure) {
+                    // 保留原始归档失败原因，不让 finally 中的投影刷新异常覆盖它。
+                    console.warn("[LvContacts] 组织合并后刷新成员文档投影失败（保留原归档失败原因）:", error);
+                } else {
+                    refreshError = error;
+                }
             } finally {
                 emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: result.docIds }, this.host.lifecycleToken);
             }
+            if (refreshError) throw refreshError;
         }
         if (archiveFailure) throw archiveFailure;
         return result;

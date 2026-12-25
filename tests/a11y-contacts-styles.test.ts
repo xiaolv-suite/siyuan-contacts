@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 /**
  * 小驴人脉 · 无障碍与高对比度样式契约自动化测试
  * 确保 forced-colors 系统颜色映射、prefers-contrast 增强边框以及关键视觉标记不退化。
@@ -61,7 +62,7 @@ test("小驴人脉 · 用户高对比度偏好 (prefers-contrast: more) 提供�
 });
 
 test("小驴人脉 · 空态操作按钮与全局状态通知条统一对齐全胶囊体系与 1.6 细线图标规范", () => {
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-empty__actions\s*\{[\s\S]*\.b3-button\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
     assert.match(indexScss, /\.lvct-notice\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
     assert.match(indexScss, /\.lvct-notice__action\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
@@ -101,7 +102,7 @@ test("小驴人脉 · 亲属树谱、大事记时间轴与互惠卡片对齐细�
     assert.doesNotMatch(kinshipSvelte, /👵/);
     assert.doesNotMatch(kinshipSvelte, /💑/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /&__add-btn\s*\{[^}]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
     assert.match(indexScss, /&__remove\s*\{[\s\S]*opacity:\s*0;/);
     assert.match(indexScss, /&__form\s*\{[\s\S]*select,\s*input,\s*button\s*\{[^}]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
@@ -247,7 +248,7 @@ test("小驴人脉 · 粘贴并识别弹窗与会面简报导出版面对齐细�
     assert.match(detailSvelte, /Check size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(detailSvelte, /Copy size=\{14\}\s*strokeWidth=\{1\.6\}/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-briefing-preview\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*12px\)/);
 });
 
@@ -280,7 +281,7 @@ test("小驴人脉 · 通讯录导入导出与文档收编对齐细线图标、�
     assert.match(vcardSvelte, /Download size=\{14\}\s*strokeWidth=\{1\.6\}/);
     assert.match(vcardSvelte, /lvct-vcard__scope-radio-group[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-vcard__export\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*14px\)/);
     assert.match(indexScss, /\.lvct-vcard__card\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*12px\)/);
     assert.match(indexScss, /\.lvct-vcard__preview-summary\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*12px\)/);
@@ -376,7 +377,7 @@ test("小驴人脉 · 全局通知条与关系图谱控制岛对齐细线图标�
     assert.match(noticeSvelte, /X size=\{13\}\s*strokeWidth=\{1\.6\}/);
     assert.match(noticeSvelte, /lvct-notice__dismiss-btn/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-notice__dismiss-btn\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
 
     // 2. 关系图谱画布控制与全屏防重入
@@ -410,7 +411,7 @@ test("小驴人脉 · 设置大盘与图谱证据悬停卡对齐全胶囊体系�
     assert.match(settingsSvelte, /RotateCcw size=\{12\}\s*strokeWidth=\{1\.6\}/);
     assert.match(settingsSvelte, /Sparkles size=\{13\}\s*strokeWidth=\{1\.6\}/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-settings__nav-item\s*\{[\s\S]*border-radius:\s*var\(--lv-r-pill,\s*9999px\)/);
 
     // 2. 图谱证据悬停卡微交互与细线
@@ -462,7 +463,7 @@ test("小驴人脉 · 联系人卡片与右侧上下文面板对齐1.6细线图�
 
 test("小驴人脉 · 群体活动弹窗对齐大圆角分层、全胶囊药丸、1.7细线图标与Ctrl+Enter快捷键", () => {
     const occSvelte = fs.readFileSync(path.join(SRC, "components", "OccasionDialog.svelte"), "utf8");
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(occSvelte, /\(event\.ctrlKey \|\| event\.metaKey\) && event\.key === "Enter"/);
     assert.match(occSvelte, /Users size=\{14\}\s*strokeWidth=\{1\.7\}/);
     assert.match(occSvelte, /Plus size=\{12\}\s*strokeWidth=\{1\.7\}/);
@@ -517,7 +518,7 @@ test("小驴人脉 · GitHub三大标杆融合对齐圈层联络周期、会前�
     assert.match(peopleSvelte, /overduePeopleCount/);
 
     // 3. 全局 SCSS 样式契约与统一令牌对齐
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-premeeting-brief\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*14px\)/);
     assert.match(indexScss, /\.lvct-origin-section\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*12px\)/);
     assert.match(indexScss, /\.lvct-twenty-activity-header\s*\{[\s\S]*border-radius:\s*var\(--lvct-r-card,\s*12px\)/);
@@ -532,7 +533,7 @@ test("小驴人脉 · 手机端全屏容器选择器、visualViewport 软键盘�
     assert.match(indexTs, /lvct-mobile-dialog/);
     assert.match(indexTs, /--lvct-vv-h/);
 
-    const indexScss = fs.readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.b3-dialog\.lvct-dialog-host--workbench\s*\.b3-dialog__container,\s*\.b3-dialog__container\.lvct-mobile-dialog/);
     assert.match(indexScss, /height:\s*var\(--lvct-vv-h,\s*100dvh\)\s*!important/);
     assert.match(indexScss, /body\.lvct-has-modal\s*\.lvct-workbench__sidebar/);

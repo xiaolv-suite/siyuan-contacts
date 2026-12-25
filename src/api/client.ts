@@ -4,7 +4,6 @@
  * CODE-02.6 API 边界：统一超时/取消与错误解码；仅登记的只读端点允许并发去重，
  * 仅传输失败可限次重试。写入不自动去重或重试，避免把未知结果变成重复数据。
  */
-import * as siyuanSdk from "siyuan";
 import { AsyncAbortError, AsyncTimeoutError, withTimeout } from "../shared/async";
 import { newNodeId, validateDocumentTitle } from "../domain/format.ts";
 import {
@@ -63,53 +62,6 @@ export interface HttpKernelTransportOptions {
     headers?: Record<string, string>;
 }
 
-const handleSdkResponse = (response: unknown): unknown => response;
-
-function createSiYuanSdkTransport(): KernelTransport {
-    return {
-        post(route, body) {
-            return new Promise<unknown>((resolve, reject) => {
-                const handleResponse = (response: unknown) => resolve(handleSdkResponse(response));
-                const handleFailure = (response: unknown) => {
-                    if (typeof response === "object" && response !== null &&
-                        ("code" in response || "msg" in response || "data" in response)) {
-                        handleResponse(response);
-                        return;
-                    }
-                    reject(new KernelTransportError(route, response));
-                };
-
-                try {
-                    // 关键优化：严禁对 AI 类长请求调用 fetchSyncPost，杜绝全屏 Requesting... 遮罩与假死；统一使用无遮罩的异步 fetchPost
-                    const isAi = route.startsWith("/api/ai/") || route.includes("/ai/chat");
-
-                    const isRealHost = typeof window !== "undefined"
-                        && Boolean((window as unknown as { siyuan?: { ws?: unknown } }).siyuan?.ws)
-                        && typeof siyuanSdk.fetchSyncPost === "function";
-                    if (isRealHost && !isAi) {
-                        (siyuanSdk.fetchSyncPost as (
-                            url: string,
-                            data?: unknown,
-                            headers?: unknown,
-                            showMsg?: boolean,
-                        ) => Promise<unknown>)(route, body, undefined, false).then(handleResponse, handleFailure);
-                    } else {
-                        siyuanSdk.fetchPost(
-                            route,
-                            body,
-                            handleResponse,
-                            undefined,
-                            handleFailure,
-                        );
-                    }
-                } catch (error) {
-                    reject(new KernelTransportError(route, error));
-                }
-            });
-        },
-    };
-}
-
 export function createHttpKernelTransport(options: HttpKernelTransportOptions): KernelTransport {
     const baseUrl = String(options.baseUrl ?? "").trim().replace(/\/+$/, "");
     const token = String(options.token ?? "").trim();
@@ -146,7 +98,41 @@ export function createHttpKernelTransport(options: HttpKernelTransportOptions): 
     };
 }
 
-const defaultSiYuanSdkTransport = createSiYuanSdkTransport();
+let sdkAdapterPromise: Promise<KernelTransport> | null = null;
+
+function importSiYuanSdkAdapter(): Promise<{ createSiYuanSdkTransport(): KernelTransport }> {
+    return import("./siyuan-sdk-adapter");
+}
+
+/** 按需加载浏览器专用 SDK 适配器；无 `siyuan` 的 Node/Goja 环境在注入 HTTP 传输前不会触发。 */
+function loadSiYuanSdkTransport(): Promise<KernelTransport> {
+    if (!sdkAdapterPromise) {
+        sdkAdapterPromise = importSiYuanSdkAdapter().then(
+            (mod) => mod.createSiYuanSdkTransport(),
+            (error) => {
+                sdkAdapterPromise = null;
+                throw error;
+            },
+        );
+    }
+    return sdkAdapterPromise;
+}
+
+// 模块初始化时即预加载适配器：首次内核请求无需额外等待动态模块解析；
+// 无头/无 siyuan 环境下失败被吞掉并复位，仅在真正调用默认 SDK 传输时再抛出明确错误。
+void loadSiYuanSdkTransport().catch(() => {
+    sdkAdapterPromise = null;
+});
+
+function createLazySiYuanSdkTransport(): KernelTransport {
+    return {
+        post(route, body, options) {
+            return loadSiYuanSdkTransport().then((transport) => transport.post(route, body, options));
+        },
+    };
+}
+
+const defaultSiYuanSdkTransport = createLazySiYuanSdkTransport();
 let activeTransport: KernelTransport | null = null;
 
 /** 注入传输层；传 null 恢复默认思源 SDK 传输。 */
@@ -159,7 +145,7 @@ export function getKernelTransport(): KernelTransport {
 }
 
 export function createDefaultKernelTransport(): KernelTransport {
-    return createSiYuanSdkTransport();
+    return createLazySiYuanSdkTransport();
 }
 
 /** 只允许明确的读取端点共享并发请求/进行一次传输失败重试。 */
@@ -496,8 +482,7 @@ function isKernel38ForWriteAdmission(): boolean {
 function hasSiYuanRuntime(): boolean {
     if (typeof window === "undefined") return false;
     const runtime = (window as unknown as { siyuan?: unknown }).siyuan;
-    return typeof runtime === "object" && runtime !== null
-        && (typeof siyuanSdk.fetchPost === "function" || typeof siyuanSdk.fetchSyncPost === "function");
+    return typeof runtime === "object" && runtime !== null;
 }
 
 export function isKernel38WriteCompatibilityMode(): boolean {

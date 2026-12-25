@@ -1,6 +1,7 @@
 /**
  * topic#44 小驴人脉 5 项实机真 Bug 与高优体验重构回归测试
  */
+import { readStyleSources } from "./style-sources.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -67,10 +68,13 @@ function makeNodeHarness(innerWidth = 1200, innerHeight = 800) {
 }
 
 test("1. 卡片容器悬停不设 transform，防止创建 fixed containing block 甩飞 PersonPicker 浮层", () => {
-    const scss = readSrc("index.scss");
-    const homeHoverBlock = scss.match(/\.lvct-home__card:hover,\s*\.lvct-orgs-view__card:hover\s*\{[^}]*\}/);
-    assert.ok(homeHoverBlock, "必须存在 .lvct-home__card:hover, .lvct-orgs-view__card:hover 样式块");
-    assert.doesNotMatch(homeHoverBlock[0], /\btransform\s*:/, ".lvct-home__card:hover 与 .lvct-orgs-view__card:hover 禁止使用 transform");
+    const scss = readStyleSources();
+    const homeHoverBlock = scss.match(/\.lvct-home__card:hover\s*\{[^}]*\}/);
+    const orgsHoverBlock = scss.match(/\.lvct-orgs-view__card:hover\s*\{[^}]*\}/);
+    assert.ok(homeHoverBlock, "必须存在 .lvct-home__card:hover 样式块");
+    assert.ok(orgsHoverBlock, "必须存在 .lvct-orgs-view__card:hover 样式块（原混合选择器按分包拆分）");
+    assert.doesNotMatch(homeHoverBlock[0], /\btransform\s*:/, ".lvct-home__card:hover 禁止使用 transform");
+    assert.doesNotMatch(orgsHoverBlock[0], /\btransform\s*:/, ".lvct-orgs-view__card:hover 禁止使用 transform");
 
     const pickerSrc = readSrc("components/people/PersonPicker.svelte");
     assert.match(pickerSrc, /attachPopover\([\s\S]*anchor:\s*triggerEl[\s\S]*align:\s*"start"[\s\S]*matchAnchorWidth:\s*true[\s\S]*preferBelow:\s*true/);

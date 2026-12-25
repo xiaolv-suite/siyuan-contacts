@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -50,7 +51,7 @@ test("v4.0.1 联系人顶栏：密度开关迁出顶栏至二级标签栏右侧�
 });
 
 test("v4.0.1 联系人样式：解除顶栏与视图切换器固定高度裁切，二级标签栏右对齐且 0 :has(", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
 
     const toolbarRule = scss.match(
         /\.lvct-people__toolbar\.lvct-people__control-surface\s*\{[\s\S]*?box-shadow:\s*none;\s*\}/,
@@ -82,13 +83,13 @@ test("v4.0.1 联系人样式：解除顶栏与视图切换器固定高度裁切�
         "窄屏未展开筛选抽屉时应同步收纳 .lvct-people__subbar",
     );
 
-    const compiled = sass.compile(path.join(ROOT, "src", "index.scss"), { style: "compressed" }).css;
+    const compiled = compileStyleSources();
     assert.equal((compiled.match(/:has\(/g) ?? []).length, 0, "编译产物必须保持 0 条 :has(");
     assert.equal((compiled.match(/(?:^|[,}\s]):root\b/g) ?? []).length, 0, "编译产物不得泄露 :root");
 });
 
 test("v4.0.1 离线地图筛选栏：视角胶囊、60天+待重联、全部分组 select 与计数文字垂直对齐且高度统一", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
 
     const pillRule = scss.match(/\.lvct-offline-map__pill\s*\{[\s\S]*?transition:/);
     assert.ok(pillRule, "应存在 .lvct-offline-map__pill 规则");

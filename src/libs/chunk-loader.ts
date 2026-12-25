@@ -5,7 +5,7 @@
  *   并兼容相对路径回退（./plugins/siyuan-contacts/、./）；
  * - 加载失败、超时或注册表缺失时清理脏节点并抛出明确错误，绝不静默假装为空，支持用户点击重试重新请求。
  */
-import { resolveLvAssetBase } from "./lv-notice-kit";
+import { resolveLvAssetBase } from "./lv-asset-base.ts";
 import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
 
 export type ContactsChunkName = "relation-graph" | "offline-map" | "contacts-lowfreq";

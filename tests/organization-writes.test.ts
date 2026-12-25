@@ -31,6 +31,9 @@ const { archiveOrganization, restoreOrganization, removeOrganization, ensureDefa
 const { ORGANIZATION_DEFAULT_SEEDS_STORAGE_KEY, loadDefaultOrganizationSeeds } = await import("../src/data/organization-default-seeds.ts");
 const { ORGANIZATION_OPERATIONS_STORAGE_KEY, saveOrganizationOperation, loadOrganizationOperations } = await import("../src/data/organization-operations.ts");
 const { kernelConfig } = await import("../src/api/client.ts");
+const { createSiYuanSdkTransport } = await import("../src/api/siyuan-sdk-adapter.ts");
+const { setKernelTransport } = await import("../src/api/client.ts");
+setKernelTransport(createSiYuanSdkTransport());
 test.after(() => hooks.deregister());
 
 const notebookId = "20261004000000-book001";

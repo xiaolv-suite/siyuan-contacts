@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleFile, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -116,7 +117,7 @@ test("CT-B2b PeopleView 移动子导航与筛选按钮走 i18n：英文页地图
 
 test("CT-B1 移动地图首屏收拢：图层与底图抽屉默认关闭，移动/窄容器只留视角、统计、图层按钮与画布；筛选随抽屉展开", () => {
     const mapSrc = read(MAP_FILES[0]);
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     assert.match(mapSrc, /let layersDrawerOpen = \$state\(false\);/);
     assert.match(mapSrc, /class="lvct-offline-map__layers-toggle"[\s\S]*?data-testid="offline-map-layers-toggle"[\s\S]*?aria-expanded=\{layersDrawerOpen\}[\s\S]*?aria-controls="lvct-offline-map-controls"[\s\S]*?onclick=\{\(\) => \(layersDrawerOpen = !layersDrawerOpen\)\}/);
     assert.match(mapSrc, /tr\("offlineMapLayersToggle", "图层与底图"\)/);
@@ -204,22 +205,22 @@ test("CT-B3 Key 面板说明：区分地址搜索 Web 服务 Key 与在线底图
     assert.match(zh.settingsAmapKeyOnlineHint, /不通用/);
     assert.match(en.settingsAmapKeyOnlineHint, /Web-side JS API Key/);
     assert.match(en.settingsAmapKeyOnlineHint, /not interchangeable/i);
-    const guideScssStart = read("src/index.scss").indexOf(".lvct-offline-map__online-guide {");
-    const guideScss = read("src/index.scss").slice(guideScssStart, guideScssStart + 2200);
+    const guideScssStart = readStyleSources().indexOf(".lvct-offline-map__online-guide {");
+    const guideScss = readStyleSources().slice(guideScssStart, guideScssStart + 2200);
     assert.ok(guideScssStart > 0);
     assert.doesNotMatch(guideScss, /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\(/i, "引导样式只使用 lvct token");
 });
 
 test("CT-B5 图谱模式补 box-sizing:border-box；地图说明/辅助小字全部 ≥12px", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     const graphMode = scss.match(/\.lvct-graph-mode\s*\{([^}]*)\}/)?.[1] ?? "";
     assert.match(graphMode, /box-sizing:\s*border-box;/, ".lvct-graph-mode 必须含 box-sizing:border-box 修复 390 图谱横溢");
     assert.match(graphMode, /max-width:\s*100%;/);
 
-    const mapStart = scss.indexOf(".lvct-offline-map {");
-    const mapEnd = scss.indexOf("/* 打印与导出 PDF", mapStart);
-    assert.ok(mapStart > 0 && mapEnd > mapStart);
-    const mapCss = scss.slice(mapStart, mapEnd);
+    const mapScss = readStyleFile("src/chunks/offline-map.scss");
+    const mapStart = mapScss.indexOf(".lvct-offline-map {");
+    assert.ok(mapStart >= 0);
+    const mapCss = mapScss.slice(mapStart);
     const small = [...mapCss.matchAll(/font-size:\s*([0-9.]+)px/g)]
         .map((match) => ({ value: Number(match[1]), line: match[0] }))
         .filter((item) => item.value < 12);
