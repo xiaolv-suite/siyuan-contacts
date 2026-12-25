@@ -351,6 +351,7 @@ function showCloseGuardBusyHint(): void {
         hint.className = "lvct-closeguard-busy-hint";
         hint.setAttribute("role", "status");
         hint.setAttribute("aria-live", "polite");
+        /* layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死 */
         hint.style.cssText = "position:fixed;left:50%;bottom:max(24px,calc(12px + env(safe-area-inset-bottom,0px)));transform:translateX(-50%);z-index:1361;max-width:min(92vw,360px);padding:8px 14px;border-radius:999px;background:var(--b3-theme-surface,#ffffff);color:var(--b3-theme-on-surface,#0f172a);border:1px solid var(--b3-border-color,rgba(15,23,42,0.16));box-shadow:0 8px 24px rgba(15,23,42,0.18);font-size:13px;line-height:1.4;text-align:center;pointer-events:none;";
         document.body.appendChild(hint);
     }

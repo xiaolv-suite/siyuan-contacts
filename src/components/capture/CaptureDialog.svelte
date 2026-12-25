@@ -611,7 +611,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                             <input class="b3-switch" type="checkbox" bind:checked={checked[person.docId]} />
                             <span><b>{person.name}</b></span>
                             {#if allCandidates.filter((candidate) => candidate.name === person.name).length > 1}
-                                <small>{[person.phone, person.email, person.group].filter(Boolean).join(" · ") || "—"}</small>
+                                <small>{[person.phone, person.email, person.group].filter(Boolean).join(" · ") || "—"} · {person.docId} · {person.itemId}</small>
                             {/if}
                             <span class="ft__smaller ft__on-surface">{person.group || text("captureUngrouped", "未分组")}</span>
                             {#if linkedDocIds.includes(person.docId)}<span class="lvct-capture__source-badge">{text("captureBadgeLink", "双链")}</span>{/if}
@@ -708,7 +708,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                                     <select class="b3-select" bind:value={candidate.selectedDocId} onchange={() => editCandidate(candidate)}>
                                         <option value="">{text("wb2_captureDisambigPending", "待确认，请选择对应联系人")}</option>
                                         {#each candidate.targets as target (target.docId)}
-                                            <option value={target.docId}>{target.name}{target.group ? ` · ${target.group}` : ""}</option>
+                                            <option value={target.docId}>{target.name}{target.group ? ` · ${target.group}` : ""} · {target.docId} · {target.itemId}</option>
                                         {/each}
                                     </select>
                                 </label>

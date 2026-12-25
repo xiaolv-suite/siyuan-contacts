@@ -6485,7 +6485,7 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 /* ---------- 关闭守卫三选一（B06，直挂 body） ---------- */
 
 .lvct-closeguard {
-    /* P0：必须高于确认框 --lv-z-confirm:1350 与 popover 上限 1349，避免守卫被弹窗压在下面锁死整页 */
+    /* layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死；P0：必须高于确认框 --lv-z-confirm:1350 与 popover 上限 1349，避免守卫被弹窗压在下面锁死整页 */
     --lvct-z-guard: 1360;
     position: fixed;
     inset: 0;
@@ -9688,11 +9688,13 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     > span:last-of-type {
         display: flex;
         align-items: center;
-        flex-wrap: nowrap;
-        flex-shrink: 0;
+        flex-wrap: wrap;
+        max-width: 100%;
+        min-width: 0;
         gap: var(--lvct-sp-1);
 
         .b3-button {
+            flex-shrink: 0;
             min-width: 52px;
             min-height: var(--lvct-touch-min);
             padding-inline: var(--lvct-sp-2);

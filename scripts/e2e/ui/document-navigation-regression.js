@@ -156,7 +156,8 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 const scrollTop = entry.scroll.scrollTop;
                 assert(scrollTop > 0, "原文档入口未形成真实滚动上下文");
                 const detail = await opened({ root: host.root, state, until, button });
-                assert(state.personB.docId !== state.personB.itemId && state.contactReads === 1
+                /* OrgsView 为「待升级常用单位」在挂载时读取一次名册；导航自身再读取一次。 */
+                assert(state.personB.docId !== state.personB.itemId && state.contactReads === 2
                     && state.insightDocs.join() === state.personB.docId, "同名选择错误、doc/item 混用或 cold pending 被重复消费");
                 assert(button("上一位", detail).disabled && !button("下一位", detail).disabled
                     && !detail.textContent.includes(state.personA.phone), "详情未保持绑定 item 身份或按同名首项回填");
@@ -200,11 +201,11 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             firstEntry.trigger.focus({ preventScroll: true });
             firstEntry.trigger.click();
             const firstDetail = await opened({ root: firstHost.root, state: first, until, button });
-            assert(second.contactReads === 0 && second.insightDocs.length === 0 && !secondHost.root.querySelector(".lvct-detail"), "第一 owner 导航被第二 owner 消费");
+            assert(second.contactReads === 1 && second.insightDocs.length === 0 && !secondHost.root.querySelector(".lvct-detail"), "第一 owner 导航被第二 owner 消费");
             secondEntry.trigger.focus({ preventScroll: true });
             secondEntry.trigger.click();
             const secondDetail = await opened({ root: secondHost.root, state: second, until, button });
-            assert(first.contactReads === 1 && firstHost.root.querySelector(".lvct-detail") === firstDetail, "第二 owner 导航覆盖第一详情");
+            assert(first.contactReads === 2 && firstHost.root.querySelector(".lvct-detail") === firstDetail, "第二 owner 导航覆盖第一详情");
             closeDetail(secondDetail);
             await until(() => !secondHost.root.querySelector(".lvct-detail") && document.activeElement === secondEntry.trigger, "第二 owner 返回焦点串到第一入口");
             assert(second.openedDocs.join() === second.personB.docId && first.openedDocs.length === 0, "第二 owner 返回 callback 串台");
@@ -232,16 +233,16 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
         try {
             await until(() => state.organizationReads === 1, "cold 工作台未挂载");
             await settle();
-            assert(state.contactReads === 0 && !host.root.querySelector(".lvct-detail"), "失效 cold pending 仍消费名册或打开人物");
+            assert(state.contactReads === 1 && !host.root.querySelector(".lvct-detail"), "失效 cold pending 仍消费名册或打开人物");
             staleEntry.trigger.click();
             await settle();
-            assert(state.contactReads === 0, "live 失效 token 请求仍投递");
+            assert(state.contactReads === 1, "live 失效 token 请求仍投递");
             entry.trigger.focus({ preventScroll: true });
             entry.trigger.click();
             const detail = await opened({ root: host.root, state, until, button });
             closeDetail(detail);
             await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "取消旧 pending 后新请求没有正常出口");
-            assert(state.contactReads === 1 && state.openedDocs.join() === state.personB.docId, "旧请求复活或新请求重复消费");
+            assert(state.contactReads === 2 && state.openedDocs.join() === state.personB.docId, "旧请求复活或新请求重复消费");
             zeroWrites(assert, state);
         } finally { parent.invalidate(); await host.destroy(); staleEntry.scroll.remove(); entry.scroll.remove(); invalidateRoster(); }
     });
@@ -253,12 +254,13 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             const oldEntry = documentEntry(fixture, state, state.personA.docId, token);
             const entry = documentEntry(fixture, state, state.personB.docId, token);
             let pending;
-            state.contactHook = (request) => request === 1
-                ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : state.snapshot();
             const host = workbench(state, fixture, settings, token);
             invalidateRoster();
             try {
-                await until(() => state.organizationReads === 1, "工作台未挂载");
+                /* 等 OrgsView 的挂载名册读取完成（request 1），再让旧导航（request 2）挂起。 */
+                await until(() => state.organizationReads === 1 && state.contactReads === 1, "工作台未挂载");
+                state.contactHook = (request) => request === 2
+                    ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : state.snapshot();
                 oldEntry.trigger.focus({ preventScroll: true });
                 oldEntry.trigger.click();
                 await until(() => pending, "旧导航没有进入名册挂起请求");
@@ -268,7 +270,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 if (response === "成功") pending.resolve(state.snapshot());
                 else pending.reject(new Error("旧文档名册迟到失败"));
                 await settle();
-                assert(host.root.querySelector(".lvct-detail") === detail && state.contactReads === 2
+                assert(host.root.querySelector(".lvct-detail") === detail && state.contactReads === 3
                     && state.insightDocs.join() === state.personB.docId && !host.root.querySelector(".lvct-notice--error"), "旧响应覆盖新人物、回填故障或重复导航");
                 closeDetail(detail);
                 await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "最新目标未恢复自己的文档入口");
@@ -284,21 +286,21 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             const oldToken = createLifecycleToken();
             const oldEntry = documentEntry(fixture, state, state.personA.docId, oldToken);
             let pending;
-            state.contactHook = (request) => request === 1
-                ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : state.snapshot();
             const oldHost = workbench(state, fixture, settings, oldToken);
             let freshHost;
             const freshToken = createLifecycleToken();
             const entry = documentEntry(fixture, state, state.personB.docId, freshToken);
             invalidateRoster();
             try {
-                await until(() => state.organizationReads === 1, "旧工作台未挂载");
+                await until(() => state.organizationReads === 1 && state.contactReads === 1, "旧工作台未挂载");
+                state.contactHook = (request) => request === 2
+                    ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : state.snapshot();
                 oldEntry.trigger.click();
                 await until(() => pending, "旧导航未挂起");
                 oldToken.invalidate();
                 await oldHost.destroy();
                 freshHost = workbench(state, fixture, settings, freshToken);
-                await until(() => state.organizationReads === 2, "新工作台未挂载");
+                await until(() => state.organizationReads === 2 && state.contactReads === 3, "新工作台未挂载");
                 entry.trigger.focus({ preventScroll: true });
                 entry.trigger.click();
                 const detail = await opened({ root: freshHost.root, state, until, button });
@@ -309,7 +311,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 oldEntry.trigger.click();
                 await settle();
                 assert(!oldHost.root.isConnected && !oldHost.root.querySelector(".lvct-workbench, .lvct-detail") && freshHost.root.querySelector(".lvct-detail") === detail
-                    && document.activeElement === focus && state.contactReads === 2 && state.insightDocs.join() === state.personB.docId
+                    && document.activeElement === focus && state.contactReads === 4 && state.insightDocs.join() === state.personB.docId
                     && state.openedDocs.length === 0 && !freshHost.root.querySelector(".lvct-notice--error"), "卸载后旧请求重放、更新新实例或抢走焦点");
                 closeDetail(detail);
                 await until(() => !freshHost.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "新实例正常返回出口受旧请求影响");
@@ -339,7 +341,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 failedEntry.trigger.focus({ preventScroll: true });
                 failedEntry.trigger.click();
                 await until(() => host.root.querySelector(".lvct-notice--error")?.textContent.includes("未按同名跳转"), "无效身份未显示明确未核实");
-                assert(state.contactReads === 1 && state.insightDocs.length === 0 && state.openedDocs.length === 0
+                assert(state.contactReads === 2 && state.insightDocs.length === 0 && state.openedDocs.length === 0
                     && !host.root.querySelector(".lvct-detail"), "目标失联或不唯一后按同名人物打开");
                 state.people = [state.personA, state.personB];
                 entry.trigger.focus({ preventScroll: true });
@@ -348,7 +350,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 assert(!host.root.querySelector(".lvct-notice--error"), "身份恢复仍显示旧导航错误");
                 closeDetail(detail);
                 await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === entry.trigger, "恢复稳定目标未恢复文档出口");
-                assert(state.contactReads === 2 && state.openedDocs.join() === state.personB.docId, "恢复时错误请求重发、返回 itemId 或同名首项");
+                assert(state.contactReads === 3 && state.openedDocs.join() === state.personB.docId, "恢复时错误请求重发、返回 itemId 或同名首项");
                 zeroWrites(assert, state);
             } finally { token.invalidate(); await host.destroy(); failedEntry.scroll.remove(); entry.scroll.remove(); invalidateRoster(); }
         });
@@ -370,7 +372,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             replacement = documentEntry(fixture, state, state.personB.docId, token);
             closeDetail(detail);
             await until(() => !host.root.querySelector(".lvct-detail") && document.activeElement === replacement.trigger, "原入口失联后没有按原 docId 恢复新档案条焦点");
-            assert(state.contactReads === 1 && state.openedDocs.join() === state.personB.docId, "返回重建入口误发导航读取或使用另一文档");
+            assert(state.contactReads === 2 && state.openedDocs.join() === state.personB.docId, "返回重建入口误发导航读取或使用另一文档");
             zeroWrites(assert, state);
         } finally { token.invalidate(); await host.destroy(); entry.scroll.remove(); replacement?.scroll.remove(); invalidateRoster(); }
     });

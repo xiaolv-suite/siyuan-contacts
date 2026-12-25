@@ -2944,11 +2944,17 @@ await test("人物详情窗口：居中宽版、焦点循环、嵌套 Esc 与相
     byTextPrefix("+ 相关人脉").click();
     await until(() => panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]') && !panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]').disabled, "人物详情相关人选择器未就绪");
     const relationTrigger = panel.querySelector('.lvct-picker__trigger[aria-label="选择要添加关系的联系人"]');
-    relationTrigger.scrollIntoView({ block: "center", behavior: "instant" });
+    const scrollHost = relationTrigger.closest(".lvct-dialog-panel__body");
+    if (scrollHost) {
+        const hostRect = scrollHost.getBoundingClientRect();
+        const triggerRect = relationTrigger.getBoundingClientRect();
+        scrollHost.scrollTop += triggerRect.top - hostRect.top - (scrollHost.clientHeight - triggerRect.height) / 2;
+    }
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     relationTrigger.focus();
     relationTrigger.click();
     await until(() => panel.querySelector(".lvct-picker__panel"), "人物详情相关人浮层未打开");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const pickerPanel = panel.querySelector(".lvct-picker__panel");
     const pickerBox = pickerPanel.getBoundingClientRect();
     const inlineLeft = Number.parseFloat(pickerPanel.style.left);
@@ -2957,7 +2963,8 @@ await test("人物详情窗口：居中宽版、焦点循环、嵌套 Esc 与相
        有偏移时按内联视口坐标核对钳制，无偏移时再跑元素命中检查。 */
     const pickerOffset = Math.abs(pickerBox.left - inlineLeft) > 2 || Math.abs(pickerBox.top - inlineTop) > 2;
     assert(inlineLeft >= 0 && inlineLeft + pickerBox.width <= window.innerWidth + 1
-        && inlineTop >= 0 && inlineTop + pickerBox.height <= window.innerHeight + 1, "人物详情相关人浮层越过视口边界");
+        && inlineTop >= 0 && inlineTop + pickerBox.height <= window.innerHeight + 1,
+        `人物详情相关人浮层越过视口边界：left=${inlineLeft} top=${inlineTop} w=${pickerBox.width} h=${pickerBox.height} vw=${window.innerWidth} vh=${window.innerHeight}`);
     const search = pickerPanel.querySelector(".lvct-picker__search");
     if (!pickerOffset) {
         assert(Math.abs(pickerBox.left - inlineLeft) < 2 && Math.abs(pickerBox.top - inlineTop) < 2, "人物详情容器使相关人浮层偏离视口定位");
@@ -4997,7 +5004,7 @@ await test("首页待办跟进：分桶展示，处理仅限可达人物，推�
             statusCalls.push([id, status]);
             followUpsData = followUpsData.filter((card) => card.item.id !== id);
             dropActions(id);
-        }, snoozeFollowUp: async (id, option) => { snoozeCalls.push([id, option]); dropActions(id); } },
+        }, snoozeFollowUp: async (id, option, customDate) => { snoozeCalls.push([id, option, customDate]); dropActions(id); } },
     } });
     await until(() => [...fixture.querySelectorAll(".lvct-dash__row")].some((node) => node.textContent.includes("问问面试结果")), "待办卡未渲染");
     const handles = fixture.querySelectorAll(".lvct-dash__row");
@@ -5019,7 +5026,7 @@ await test("首页待办跟进：分桶展示，处理仅限可达人物，推�
 
     // 推迟 → 快捷「延后 7 天」传递语义选项
     [...firstRow.querySelectorAll("button")].find((node) => node.textContent.trim() === "延后 7 天").click();
-    await until(() => snoozeCalls.length === 1 && snoozeCalls[0][0] === "fu-overdue" && snoozeCalls[0][1] === "nextMonday", "推迟未传递语义选项");
+    await until(() => snoozeCalls.length === 1 && snoozeCalls[0][0] === "fu-overdue" && snoozeCalls[0][1] === "custom" && snoozeCalls[0][2] === offsetDate(7), "推迟未传递真实 +7 天语义选项");
     await until(() => fixture.textContent.includes("已将「问问面试结果」推迟到7天后"), "推迟成功提示未显示");
     await until(() => ![...fixture.querySelectorAll(".lvct-dash__row")].some((node) => node.textContent.includes("问问面试结果")), "推迟后列表未更新");
 
@@ -5551,7 +5558,7 @@ await test("Peek 备注模板：选用填入备注且变量替换，已有草稿
         await until(() => [...templateSelect.options].some((option) => option.value === "tpl-meet"), "模板选项未加载");
 
         // 已有草稿 + 拒绝覆盖 → 备注不变
-        const noteInput = fixture.querySelector('input[aria-label="在互动与时间轴记一笔"]');
+        const noteInput = fixture.querySelector('input[aria-label="互动备注"]');
         input(noteInput, "我自己写的内容");
         confirmAnswer = false;
         templateSelect.value = "tpl-meet";
@@ -6042,12 +6049,12 @@ await test("关系结果导出：路径链 Markdown、无路径兜底与图规�
         await until(() => downloads === 1, "导出未触发");
         assert(filename.endsWith(".md"), "导出文件名错误");
         const text = await blob.text();
-        assert(text.includes("path：no_path") && text.includes("当前范围的 related 图中没有路径，不代表现实中没有关系。"), "无路径状态或范围说明缺失");
+        assert(text.includes("path：no_path") && text.includes("当前范围的图中没有路径") && text.includes("不代表现实中没有关系"), "无路径状态或范围说明缺失");
         assert(text.includes("关系查询中心：甲（a）；对比人物：乙（b）"), "无路径导出丢失稳定查询端点");
         assert(text.includes("展示节点 3 / 边 1") && text.includes("来源节点 3 / 边 1"), "快照展示与来源规模缺失");
         assert(text.includes("不代表现实社交关系、引荐意愿或关系强弱"), "范围免责缺失");
         input(fixture.querySelector('input[type="search"]'), "没有匹配");
-        await until(() => fixture.querySelector(".lvct-graph-evidence")?.textContent.includes("当前筛选或裁剪后的 related 图中未找到路径"), "筛选后的无路径未区分原因");
+        await until(() => fixture.querySelector(".lvct-graph-evidence")?.textContent.includes("当前筛选或裁剪后的图中未找到路径"), "筛选后的无路径未区分原因");
         button("导出结果说明").click();
         await until(() => downloads === 2, "筛选快照导出未触发");
         const filteredText = await blob.text();
@@ -6780,7 +6787,7 @@ await test("设置页导出中心显示数量与范围，失败不下载可重�
         [...fixture.querySelectorAll(".lvct-settings__nav-item")].find((node) => node.textContent.includes("数据与字段")).click();
         await until(() => fixture.textContent.includes("2 位联系人"), "名册数量未展示");
         assert(fixture.textContent.includes("3 条事件"), "互动数量未展示");
-        assert(fixture.textContent.includes("都不是完整备份"), "导出范围说明未展示");
+        assert(fixture.textContent.includes("均不是完整备份"), "导出范围说明未展示");
         failRoster = true;
         button("导出 .vcf").click();
         await until(() => fixture.textContent.includes("名册读取失败"), "名册导出失败未显示");
