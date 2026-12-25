@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2026.12.45 - 2026-12-25
+
+### 极小热修 · 5 个线上缺陷修复与关闭守卫注释收口（人脉）
+
+> 承接 `v2026.12.44`。本版为小驴人脉极小热修：合入 `fix/c182-ci-ui-regression`（`48750d98`，parent `adcb86e3`）的 10 个文件改动，修复 12.44 线上 5 个真实缺陷并补齐两处关闭守卫 `layer-ok:` 注释（不降 1360/1361 层级）；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit；README 仅同步版本与下载链接行。
+
+- **新增同名联系人/断点提示报错**：`AddPersonDialog.svelte:738,766` 在 `<p>` 内嵌 `<details>` 属非法 HTML，浏览器拆出 `<details>` 后 Svelte `get_first_child` 抛 `TypeError: Illegal invocation`；改为 `<div>` 容器，恢复同名候选预览与断点提示渲染。
+- **采集弹窗同名候选缺稳定 ID**：`CaptureDialog.svelte:614,712` 同名候选/人物目标缺 `docId`/`itemId`，与“请按文档 ID 手动勾选”提示矛盾；恢复重复姓名行的稳定 ID 及目标 option 的 `name · group · docId · itemId`。
+- **详情页速记按钮文案/保存不一致**：`PersonDetail.svelte:6138` 互动页统一速记提交按钮误用 `dashRecord`（“记录”）；改回既有 `wb2_quickRecordAction`（“记一笔”），修复详情加载失败后“去记一笔”无法保存。
+- **移动端相关人浮层越出视口**：`src/libs/popover.ts:138` `preferBelow` 在锚点贴近/越过视口底边或面板异步增高时未最终钳制 top；补最终 `top = clamp(8, innerHeight - 8 - rect.height)` 钳制。
+- **390px 组织成员操作行横向溢出**：`src/index.scss:9688` 组织成员卡片操作行被 `flex-wrap: nowrap` 强制不换行、按钮可收缩，新增「晋升/调岗」后文字溢出；改为可换行、`max-width:100%; min-width:0` 且按钮 `flex-shrink:0`。
+- **关闭守卫层级注释收口**：`src/components/close-guard.ts:354`（`z-index:1361`）与 `src/index.scss:6490`（`--lvct-z-guard:1360`）补规范行内 `layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死` 注释，不降层级；根仓 `check-layers` 无需豁免即可通过。
+- **回归测试**：隔离 UI 回归桌面 `test:ui` 531/531、移动 `test:ui:mobile` 531/531 全绿（含旧断言/夹具漂移同步，不弱化断言）；`pnpm check` 0 errors / 0 warnings、`pnpm build`、`pnpm run check:bundle`、`node scripts/check-release.mjs`、`pnpm test`（单测 1928/1928 + 生态可靠性 81/81）、`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`、`release.py bazaar-check` `BAZAAR_GATE_OK` 均通过。
+- **本地构建（2026-12-25）**：`package.zip` 2723522 B / SHA-256 `d43568ee0e8b889780fbd1398eb110214e7c19c830430ae59cbeb6ae141aa88a`（本地快照留档；`package.zip.sha256` 已回填本地真值，Release 实际资产以 tag CI 为准并另行回写）；`dist/index.js` 2085950 B（gzip 635540 B）、`dist/index.css` 688070 B、`dist/plugin.json` 2211 B；`check:bundle` PASS（635540 ≤ 721162，ratchet 707022 +2% 余 85622 B；700000 warn 线仅告警）。
+
 ## v2026.12.44 - 2026-12-25
 
 ### 三波体验深化 · 数据安全、图谱/组织闭环与隔离真核 11 项收口（人脉）
