@@ -658,4 +658,28 @@ test("Wave2-6: 服务层轻量单位直存（不建正式机构文档）、双�
     assert.equal(upgradeExisting.createdOrg, false);
     assert.equal(upgradeExisting.orgDocId, ORG_1);
     assert.equal(createdOrgCount, 1, "匹配同名正式机构时不得重复新建机构");
+
+    // 7. 同名正式机构已归档：不直接抛错，返回结构化冲突；选择「转入历史成员」可安全落为 former
+    orgDocs.get(ORG_1)!.archived = true;
+    invalidateOrganizationScan();
+    await savePersonLightweightOrgs(plugin, settings, DOC_1, [
+        ...(await loadPersonLightweightOrgs(DOC_1)),
+        { id: "lw-archived", company: "已有正式机构", department: "历史部", title: "顾问", kind: "work" },
+    ]);
+    const conflictRes = await upgradeLightweightOrgToFormal(plugin, settings, DOC_1, "lw-archived");
+    assert.equal(conflictRes.upgraded, false);
+    assert.equal(conflictRes.archivedConflict, true);
+    assert.equal(conflictRes.archivedOrgDocId, ORG_1);
+    assert.equal(conflictRes.archivedOrgName, "已有正式机构");
+    assert.ok((await loadPersonLightweightOrgs(DOC_1)).some((item) => item.id === "lw-archived"), "冲突时不移除轻量项、不静默丢数据");
+    const historyRes = await upgradeLightweightOrgToFormal(plugin, settings, DOC_1, "lw-archived", {
+        asHistory: true,
+        joinedOn: "2020-01-01",
+        leftOn: "2021-12-31",
+    });
+    assert.equal(historyRes.upgraded, true);
+    assert.equal(historyRes.historyOnly, true);
+    const afterHistory = ((await plugin.loadData("org-membership.json")) as { memberships: any[] }).memberships;
+    assert.ok(afterHistory.some((m) => m.orgDocId === ORG_1 && m.personDocId === DOC_1 && m.status === "former" && m.department === "历史部" && m.title === "顾问" && m.leftOn === "2021-12-31"));
+    assert.equal((await loadPersonLightweightOrgs(DOC_1)).some((item) => item.id === "lw-archived"), false);
 });

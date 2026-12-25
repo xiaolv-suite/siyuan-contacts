@@ -76,6 +76,20 @@
     let batchActionError = $state("");
     let batchActionMessage = $state("");
     let batchRemoveConfirm = $state(false);
+    let batchAddMode = $state(false);
+    let batchAddIds = $state<string[]>([]);
+    let batchAddQuery = $state("");
+    let promotingMemberId = $state("");
+    let promoteMemberSnapshot = $state<OrgMembership | null>(null);
+    let promoteDepartment = $state("");
+    let promoteTitle = $state("");
+    let promoteJoinedOn = $state("");
+    let promoteEndOn = $state("");
+    let promoteNote = $state("");
+    let mergingDuplicate = $state(false);
+    let mergeTargetOrgId = $state("");
+    let mergeConfirmOpen = $state(false);
+    let mergeReceipt = $state<{ sourceName: string; targetName: string; moved: number; convertedToHistory: number } | null>(null);
 
     const allCurrentPageSelected = $derived(
         members.length > 0 && members.every((m) => selectedMemberIds.includes(m.id))
@@ -105,31 +119,43 @@
     async function batchUpdateStatus(targetStatus: "active" | "former") {
         if (selectedMemberIds.length === 0 || busy || batchOperating) return;
         if (currentOrg?.archived && targetStatus === "active") {
-            errorMessage = "组织已归档，不能恢复为在职成员";
+            errorMessage = text("wc2_batchArchivedBlock", "组织已归档，不能恢复为在职成员");
             return;
         }
         batchOperating = true;
         batchActionError = "";
         batchActionMessage = "";
+        const targetMembers = members.filter((m) => selectedMemberIds.includes(m.id));
+        const today = toLocalDateKey(new Date());
+        let success = 0;
+        let failed = 0;
+        const errors: string[] = [];
         try {
-            const today = toLocalDateKey(new Date());
-            const targetMembers = members.filter((m) => selectedMemberIds.includes(m.id));
             for (const m of targetMembers) {
-                if (m.status === targetStatus) continue;
+                if (m.status === targetStatus) { success += 1; continue; }
                 const patch = {
                     status: targetStatus,
                     ...(targetStatus === "former" && !m.leftOn ? { leftOn: today } : {}),
                     ...(targetStatus === "active" ? { leftOn: "" } : {}),
                 };
-                await facade.updateOrganizationMember(m.id, patch, m);
+                try {
+                    await facade.updateOrganizationMember(m.id, patch, m);
+                    success += 1;
+                } catch (error) {
+                    failed += 1;
+                    errors.push(`${m.personName}: ${requestErrorMessage(error)}`);
+                }
             }
-            batchActionMessage = `已将选中的 ${targetMembers.length} 位成员状态更新为「${targetStatus === "active" ? "在职/在读" : "已离开"}」`;
-            selectedMemberIds = [];
-            await loadOrgs(true);
-        } catch (error) {
-            batchActionError = requestErrorMessage(error);
         } finally {
-            batchOperating = false;
+            if (alive) {
+                batchOperating = false;
+                batchActionMessage = text("wc2_batchStatusSummary", "批量更新完成：成功 {success} 条，失败 {failed} 条", { success, failed });
+                batchActionError = errors.length > 0 ? errors.slice(0, 3).join("；") : "";
+                if (failed === 0) selectedMemberIds = [];
+                await loadOrgs(true).catch((error) => { if (alive) batchActionError = requestErrorMessage(error); });
+            } else {
+                batchOperating = false;
+            }
         }
     }
 
@@ -138,19 +164,84 @@
         batchOperating = true;
         batchActionError = "";
         batchActionMessage = "";
+        const targetMembers = members.filter((m) => selectedMemberIds.includes(m.id));
+        let success = 0;
+        let failed = 0;
+        const errors: string[] = [];
         try {
-            const targetMembers = members.filter((m) => selectedMemberIds.includes(m.id));
             for (const m of targetMembers) {
-                await facade.removeOrganizationMember(m.id, m);
+                try {
+                    await facade.removeOrganizationMember(m.id, m);
+                    success += 1;
+                } catch (error) {
+                    failed += 1;
+                    errors.push(`${m.personName}: ${requestErrorMessage(error)}`);
+                }
             }
-            batchActionMessage = `已移除选中的 ${targetMembers.length} 条成员经历记录`;
-            selectedMemberIds = [];
-            batchRemoveConfirm = false;
-            await loadOrgs(true);
-        } catch (error) {
-            batchActionError = requestErrorMessage(error);
         } finally {
-            batchOperating = false;
+            if (alive) {
+                batchOperating = false;
+                batchActionMessage = text("wc2_batchRemoveSummary", "批量移除完成：成功 {success} 条，失败 {failed} 条", { success, failed });
+                batchActionError = errors.length > 0 ? errors.slice(0, 3).join("；") : "";
+                if (failed === 0) {
+                    selectedMemberIds = [];
+                    batchRemoveConfirm = false;
+                }
+                await loadOrgs(true).catch((error) => { if (alive) batchActionError = requestErrorMessage(error); });
+            } else {
+                batchOperating = false;
+            }
+        }
+    }
+
+    async function batchAddMembers() {
+        if (batchAddIds.length === 0 || busy || batchOperating || !currentOrgDocId) return;
+        if (currentOrg?.archived && addStatus !== "former") {
+            errorMessage = text("wc2_batchArchivedHistoryOnly", "组织已归档，只能批量补录已离开或毕业的历史记录");
+            return;
+        }
+        batchOperating = true;
+        batchActionError = "";
+        batchActionMessage = "";
+        const targets = [...batchAddIds];
+        let success = 0;
+        let failed = 0;
+        const errors: string[] = [];
+        try {
+            for (const personDocId of targets) {
+                try {
+                    if (addStatus === "active" && activeMemberPersonDocIds.includes(personDocId)) {
+                        throw new Error(text("wc2_batchAlreadyActive", "已有当前归属，已跳过"));
+                    }
+                    await facade.addOrganizationMember(currentOrgDocId, personDocId, {
+                        department: addDepartment,
+                        title: addTitle,
+                        affiliationKind: addAffiliationKind,
+                        status: addStatus,
+                        statusLabel: addStatusLabel.trim(),
+                        note: addNote.trim(),
+                        joinedOn: addJoinedOn,
+                        leftOn: addLeftOn,
+                    });
+                    success += 1;
+                } catch (error) {
+                    failed += 1;
+                    const person = roster.find((entry) => entry.docId === personDocId);
+                    errors.push(`${person?.name ?? personDocId}: ${requestErrorMessage(error)}`);
+                }
+            }
+        } finally {
+            if (alive) {
+                batchOperating = false;
+                batchActionMessage = text("wc2_batchAddSummary", "批量添加完成：成功 {success} 条，失败 {failed} 条", { success, failed });
+                batchActionError = errors.length > 0 ? errors.slice(0, 3).join("；") : "";
+                batchAddIds = [];
+                batchAddQuery = "";
+                batchAddMode = false;
+                await loadOrgs(true).catch((error) => { if (alive) batchActionError = requestErrorMessage(error); });
+            } else {
+                batchOperating = false;
+            }
         }
     }
 
@@ -207,7 +298,7 @@
     let memberExportMessage = $state("");
     let memberExportError = $state("");
     let recoveryBusy = $state(false);
-    const busy = $derived(formBusy || recoveryBusy || memberExporting);
+    const busy = $derived(formBusy || recoveryBusy || memberExporting || batchOperating);
     let loading = $state(true);
     let errorMessage = $state("");
     let recoveryRefreshKey = $state(0);
@@ -255,7 +346,9 @@
     const hasDraft = $derived(Boolean(newOrgName.trim() || addPersonId
         || addAffiliationKind !== (draftOrg?.name.trim() === "家庭" ? "family" : "unspecified")
         || addStatus !== (draftOrg?.archived ? "former" : "active")
-        || addStatusLabel.trim() || addDepartment.trim() || addTitle.trim() || addNote.trim() || addJoinedOn || addLeftOn || editingMemberId || replacingMemberId || removingMemberId || movingMemberId || renaming || removingOrganization));
+        || addStatusLabel.trim() || addDepartment.trim() || addTitle.trim() || addNote.trim() || addJoinedOn || addLeftOn
+        || editingMemberId || replacingMemberId || removingMemberId || movingMemberId || renaming || removingOrganization
+        || batchOperating || batchAddIds.length > 0 || promotingMemberId || mergeConfirmOpen));
 
     const guardedClose = useCloseGuard({
         busy: () => loading || busy,
@@ -281,6 +374,18 @@
     const archivedOrgs = $derived(orgs.filter((org) => org.archived && !org.removed));
     const removedOrgs = $derived(orgs.filter((org) => org.removed));
     const moveTargets = $derived(orgs.filter((org) => !org.removed && org.docId !== currentOrgDocId && (!movingMemberSnapshot || movingMemberSnapshot.status !== "active" || !org.archived)));
+    const duplicateTargets = $derived(currentOrg && !currentOrg.removed
+        ? orgs.filter((org) => org.docId !== currentOrg.docId && !org.removed && !org.archived
+            && org.name.trim().toLowerCase() === currentOrg.name.trim().toLowerCase())
+        : []);
+    const mergeTargetOrg = $derived(duplicateTargets.find((org) => org.docId === mergeTargetOrgId) ?? null);
+    const batchAddCandidates = $derived.by(() => {
+        const query = batchAddQuery.trim().toLowerCase();
+        if (!query) return addCandidates;
+        return addCandidates.filter((person) => [person.name, person.phone, person.email, person.group, person.docId]
+            .some((value) => (value ?? "").toLowerCase().includes(query))
+            || buildContactSearchKeywords(person).toLowerCase().includes(query));
+    });
     /* 可添加成员 = 名册中未加入当前组织的人（本人档案也可加入组织：本人可以是某公司员工） */
     const addCandidates = $derived(
         roster.filter((person) => addStatus === "former" || !activeMemberPersonDocIds.includes(person.docId)),
@@ -810,6 +915,143 @@
         }, "添加中…");
     }
 
+    function toggleBatchAddId(id: string, checked: boolean): void {
+        if (busy) return;
+        if (checked) {
+            if (!batchAddIds.includes(id)) batchAddIds = [...batchAddIds, id];
+        } else {
+            batchAddIds = batchAddIds.filter((item) => item !== id);
+        }
+    }
+
+    function selectAllBatchAdd(): void {
+        if (busy) return;
+        const ids = batchAddCandidates.map((person) => person.docId);
+        batchAddIds = [...new Set([...batchAddIds, ...ids])];
+    }
+
+    function toggleBatchAddMode(): void {
+        if (busy || rosterLoading || !!memberError || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming) return;
+        batchAddMode = !batchAddMode;
+        batchAddIds = [];
+        batchAddQuery = "";
+    }
+
+    function startPromoteMember(member: OrganizationMember): void {
+        if (busy || hasDraft || memberError || member.status !== "active" || currentOrg?.archived) return;
+        expandedMemberId = "";
+        editingMemberId = "";
+        replacingMemberId = "";
+        movingMemberId = "";
+        promotingMemberId = member.id;
+        promoteMemberSnapshot = { ...member };
+        promoteDepartment = member.department;
+        promoteTitle = member.title;
+        const today = toLocalDateKey(new Date());
+        promoteJoinedOn = today;
+        promoteEndOn = today;
+        promoteNote = "";
+    }
+
+    function cancelPromoteMember(): void {
+        promotingMemberId = "";
+        promoteMemberSnapshot = null;
+        promoteDepartment = "";
+        promoteTitle = "";
+        promoteJoinedOn = "";
+        promoteEndOn = "";
+        promoteNote = "";
+    }
+
+    function savePromoteMember(): void {
+        const id = promotingMemberId;
+        const snapshot = promoteMemberSnapshot;
+        if (!id || !snapshot || !currentOrgDocId || busy) return;
+        if (!promoteTitle.trim()) {
+            errorMessage = text("wc2_promoteTitleRequired", "请填写新职务/岗位后再晋升或调岗");
+            return;
+        }
+        const fallbackDate = toLocalDateKey(new Date());
+        const joinedOn = promoteJoinedOn || fallbackDate;
+        const leftOn = promoteEndOn || fallbackDate;
+        void run(async () => {
+            await facade.updateOrganizationMember(id, { status: "former", leftOn }, snapshot);
+            if (!alive) return;
+            try {
+                const report = await facade.addOrganizationMember(currentOrgDocId, snapshot.personDocId, {
+                    department: promoteDepartment.trim(),
+                    title: promoteTitle.trim(),
+                    affiliationKind: snapshot.affiliationKind ?? "unspecified",
+                    status: "active",
+                    joinedOn,
+                    note: promoteNote.trim(),
+                });
+                if (!alive) return;
+                membershipReport = report ?? null;
+                cancelPromoteMember();
+                await loadOrgs(true);
+            } catch (error) {
+                if (alive) {
+                    cancelPromoteMember();
+                    errorMessage = text("wc2_promotePartialFailed", "旧职务已结束，但新职务登记失败：{error}；请重新添加新职务成员", { error: requestErrorMessage(error) });
+                    await loadOrgs(true).catch(() => {});
+                }
+            }
+        }, text("wc2_promoting", "晋升/调岗中…"));
+    }
+
+    function startMergeDuplicate(): void {
+        if (busy || !currentOrg || duplicateTargets.length === 0) return;
+        mergingDuplicate = true;
+        mergeTargetOrgId = duplicateTargets[0].docId;
+        mergeConfirmOpen = false;
+        mergeReceipt = null;
+        errorMessage = "";
+    }
+
+    function cancelMergeDuplicate(): void {
+        if (busy) return;
+        mergingDuplicate = false;
+        mergeTargetOrgId = "";
+        mergeConfirmOpen = false;
+    }
+
+    function executeMergeDuplicate(): void {
+        const sourceDocId = currentOrgDocId;
+        const targetDocId = mergeTargetOrgId;
+        const sourceName = currentOrg?.name ?? "";
+        const targetName = mergeTargetOrg?.name ?? "";
+        if (!sourceDocId || !targetDocId || sourceDocId === targetDocId || busy) return;
+        const service = (facade as any).orgService;
+        const merge = typeof (facade as any).mergeOrganizations === "function"
+            ? (a: string, b: string) => (facade as any).mergeOrganizations(a, b)
+            : typeof service?.mergeOrganizations === "function"
+                ? (a: string, b: string) => service.mergeOrganizations(a, b)
+                : null;
+        if (!merge) {
+            errorMessage = text("wc2_orgMergeUnavailable", "当前宿主未提供组织合并接口");
+            return;
+        }
+        void run(async () => {
+            const result = await merge(sourceDocId, targetDocId);
+            if (!alive) return;
+            mergeReceipt = {
+                sourceName: result?.sourceName || sourceName,
+                targetName: result?.targetName || targetName,
+                moved: Number(result?.moved ?? 0),
+                convertedToHistory: Number(result?.convertedToHistory ?? 0),
+            };
+            mergingDuplicate = false;
+            mergeConfirmOpen = false;
+            mergeTargetOrgId = "";
+            currentOrgDocId = result?.targetDocId || targetDocId;
+            memberOffset = 0;
+            memberQuery = "";
+            memberStatus = "all";
+            await loadOrgs(true);
+        }, text("wc2_orgMerging", "合并组织中…"));
+    }
+
     function removeMember(id: string): void {
         if (busy || removingMemberId !== id) return;
         void run(async () => {
@@ -1019,6 +1261,9 @@
         addNote = "";
         addJoinedOn = "";
         addLeftOn = "";
+        batchAddMode = false;
+        batchAddIds = [];
+        batchAddQuery = "";
     }
 
     async function toggleAddMember(): Promise<void> {
@@ -1214,6 +1459,10 @@
                             <button type="button" class="b3-button b3-button--text" disabled={busy || organizationsRefreshing || memberLoading || hasDraft}
                                 onclick={() => onEditOrganization?.(currentOrg.docId)}>{text("orgEditProfile", "编辑资料")}</button>
                         {/if}
+                        {#if !currentOrg.removed && duplicateTargets.length > 0 && !mergingDuplicate}
+                            <button type="button" class="b3-button b3-button--text" disabled={busy || hasDraft || organizationsRefreshing || memberLoading}
+                                onclick={startMergeDuplicate}>{text("wc2_orgMergeOpen", "合并重复组织")}</button>
+                        {/if}
                         {#if !currentOrg.removed}<button type="button" class="b3-button b3-button--text" disabled={busy || hasDraft}
                             onclick={startRename}>{text("orgRename", "改名")}</button>
                         {/if}
@@ -1227,6 +1476,43 @@
                         {#if facade.removeOrganization && !currentOrg.removed}
                             <button type="button" class="b3-button b3-button--cancel" disabled={busy || loading || organizationsRefreshing || memberLoading || hasDraft}
                                 onclick={() => { removingOrganization = true; }}>移除组织</button>
+                        {/if}
+                    </div>
+                {/if}
+                {#if mergeReceipt}
+                    <div class="lvct-org-manager__merge-receipt" role="status" style="margin: 8px 0; padding: 10px 12px; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-card, 12px); background: var(--lvct-bg-app, rgba(0, 0, 0, 0.02)); display: flex; flex-direction: column; gap: 6px;">
+                        <b>{text("wc2_orgMergeReceiptTitle", "组织合并完成")}</b>
+                        <p class="ft__smaller" style="margin: 0;">{text("wc2_orgMergeReceipt", "「{source}」已并入「{target}」，迁移 {moved} 条成员记录，其中 {history} 条保留为历史；副组织已归档，文档与成员历史均保留。", { source: mergeReceipt.sourceName, target: mergeReceipt.targetName, moved: mergeReceipt.moved, history: mergeReceipt.convertedToHistory })}</p>
+                        <div>
+                            <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height: 44px;" onclick={() => (mergeReceipt = null)}>{text("close", "关闭")}</button>
+                        </div>
+                    </div>
+                {/if}
+                {#if mergingDuplicate}
+                    <div class="lvct-org-manager__merge-panel" role="group" aria-label={text("wc2_orgMergeTitle", "合并重复组织")} style="margin: 8px 0; padding: 10px 12px; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-card, 12px); background: var(--lvct-bg-app, rgba(0, 0, 0, 0.02)); display: flex; flex-direction: column; gap: 8px;">
+                        <b>{text("wc2_orgMergeTitle", "合并重复组织")}</b>
+                        <p class="ft__smaller ft__on-surface" style="margin: 0;">{text("wc2_orgMergeDesc", "把副组织的成员经历迁入主组织，随后归档副组织；同名当前成员会保留为历史记录，不会删除组织文档或成员历史。")}</p>
+                        <label class="fn__flex" style="gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <span class="ft__smaller">{text("wc2_orgMergeTarget", "合并到主组织")}</span>
+                            <select class="b3-select" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" bind:value={mergeTargetOrgId} disabled={busy} aria-label={text("wc2_orgMergeTarget", "合并到主组织")}>
+                                {#each duplicateTargets as target (target.docId)}
+                                    <option value={target.docId}>{organizationOptionLabel(target, orgs)}</option>
+                                {/each}
+                            </select>
+                        </label>
+                        {#if mergeConfirmOpen && mergeTargetOrg}
+                            <div role="group" aria-label={text("wc2_orgMergeConfirmAria", "确认合并重复组织")} style="display: flex; flex-direction: column; gap: 6px;">
+                                <p class="ft__smaller" style="margin: 0;">{text("wc2_orgMergeConfirm", "将把「{source}」的 {members} 条成员记录迁入「{target}」，并归档副组织「{source}」。确认合并？", { source: currentOrg.name, target: mergeTargetOrg.name, members: currentOrg.memberships.length })}</p>
+                                <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                                    <button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy} onclick={executeMergeDuplicate}>{busy && formBusyLabel === text("wc2_orgMerging", "合并组织中…") ? text("wc2_orgMerging", "合并组织中…") : text("wc2_orgMergeConfirmBtn", "确认合并")}</button>
+                                    <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy} onclick={() => (mergeConfirmOpen = false)}>{text("cancel", "取消")}</button>
+                                </div>
+                            </div>
+                        {:else}
+                            <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                                <button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy || !mergeTargetOrgId} onclick={() => (mergeConfirmOpen = true)}>{text("wc2_orgMergeNext", "下一步：确认合并")}</button>
+                                <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy} onclick={cancelMergeDuplicate}>{text("cancel", "取消")}</button>
+                            </div>
                         {/if}
                     </div>
                 {/if}
@@ -1392,7 +1678,14 @@
                     {#if memberExportError}<p class="lvct-form__error" role="alert">{memberExportError}</p>{/if}
                     {#if showAddMember}
                         <div class="lvct-org-manager__add" class:lvct-org-manager__add--loading={memberLoading} aria-label={text("orgMemberAddPanel", "添加成员") }>
-                            <p class="ft__smaller ft__on-surface">{text("orgMembershipAddImpact", "添加会登记新期间并更新双方当前双链；已离开的期间保留，重复添加当前成员不新增记录。")}</p>
+                            <div class="fn__flex" style="gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <button type="button" class="b3-button b3-button--outline b3-button--small" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                    disabled={busy || rosterLoading || !!memberError || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming}
+                                    onclick={toggleBatchAddMode}>
+                                    {batchAddMode ? text("wc2_batchAddSingleMode", "切回单个添加") : text("wc2_batchAddMode", "批量添加联系人")}
+                                </button>
+                                <p class="ft__smaller ft__on-surface" style="margin: 0;">{batchAddMode ? text("wc2_batchAddHint", "勾选多位联系人后一次登记；共用下方部门、职位、日期和备注字段。") : text("orgMembershipAddImpact", "添加会登记新期间并更新双方当前双链；已离开的期间保留，重复添加当前成员不新增记录。")}</p>
+                            </div>
                             {#if rosterError}
                                 <p class="lvct-form__error" role="alert">{text("orgRosterReadError", "联系人名册读取失败") }：{rosterError}</p>
                                 <button type="button" class="b3-button b3-button--outline" disabled={rosterLoading} onclick={() => void loadRoster()}>{text("orgRosterRetry", "重新读取联系人名册")}</button>
@@ -1400,17 +1693,44 @@
                                 <p class="ft__smaller ft__on-surface" role="status">{text("orgRosterLoading", "正在读取联系人名册…")}</p>
                             {/if}
                             {#if !rosterLoading}
-                                <PersonPicker
-                                    items={addPickerItems}
-                                    value={addPersonId}
-                                    placeholder={text("orgAddMemberPick", "选择联系人…")}
-                                    emptyText={text("orgPickerEmpty", "没有可选联系人")}
-                                    searchText={text("orgPickerSearch", "输入姓名、电话、微信或文档 ID 筛选")}
-                                    ariaLabel={text("orgAddMemberLabel", "选择要添加的联系人")}
-                                    i18n={i18n}
-                                    disabled={busy || !!memberError || !!rosterError || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming}
-                                    onSelect={(personDocId) => (addPersonId = personDocId)}
-                                />
+                                {#if batchAddMode}
+                                    <div class="lvct-org-manager__batch-add" style="display: flex; flex-direction: column; gap: 6px;">
+                                        <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="search" bind:value={batchAddQuery} disabled={busy}
+                                            placeholder={text("wc2_batchAddSearch", "筛选联系人姓名、电话、单位或文档 ID")} aria-label={text("wc2_batchAddSearchAria", "筛选批量添加联系人")} />
+                                        <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
+                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy || batchAddCandidates.length === 0} onclick={selectAllBatchAdd}>{text("wc2_batchAddSelectAll", "全选当前筛选")}</button>
+                                            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={busy || batchAddIds.length === 0} onclick={() => (batchAddIds = [])}>{text("wc2_batchAddClear", "清空选择")}</button>
+                                            <span class="ft__smaller ft__on-surface">{text("wc2_batchAddSelected", "已选 {n} 位", { n: batchAddIds.length })}</span>
+                                        </div>
+                                        <ul class="lvct-org-manager__batch-list" style="list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 2px;">
+                                            {#each batchAddCandidates as person (person.docId)}
+                                                <li>
+                                                    <label style="display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer;">
+                                                        <input type="checkbox" checked={batchAddIds.includes(person.docId)} disabled={busy}
+                                                            onchange={(event) => toggleBatchAddId(person.docId, (event.currentTarget as HTMLInputElement).checked)} />
+                                                        <span>{person.name}{person.group ? ` · ${person.group}` : ""}</span>
+                                                        <span class="ft__smaller ft__on-surface">{[person.phone, person.email].filter(Boolean).join(" · ")}</span>
+                                                    </label>
+                                                </li>
+                                            {/each}
+                                            {#if batchAddCandidates.length === 0}
+                                                <li class="ft__smaller ft__on-surface">{text("wc2_batchAddNoMatch", "没有匹配的可选联系人")}</li>
+                                            {/if}
+                                        </ul>
+                                    </div>
+                                {:else}
+                                    <PersonPicker
+                                        items={addPickerItems}
+                                        value={addPersonId}
+                                        placeholder={text("orgAddMemberPick", "选择联系人…")}
+                                        emptyText={text("orgPickerEmpty", "没有可选联系人")}
+                                        searchText={text("orgPickerSearch", "输入姓名、电话、微信或文档 ID 筛选")}
+                                        ariaLabel={text("orgAddMemberLabel", "选择要添加的联系人")}
+                                        i18n={i18n}
+                                        disabled={busy || !!memberError || !!rosterError || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming}
+                                        onSelect={(personDocId) => (addPersonId = personDocId)}
+                                    />
+                                {/if}
                             {/if}
                             <label><span>{text("orgAffiliationKind", "归属分类")}</span>
                                 <select class="b3-select fn__block" bind:value={addAffiliationKind} disabled={busy || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming} aria-label={text("orgAffiliationKind", "归属分类")}>
@@ -1431,10 +1751,17 @@
                             <label><span>{text("orgMemberLeftLabel", "离开日期")}</span><input class="b3-text-field fn__block" type="date" bind:value={addLeftOn} disabled={busy || addStatus === "active" || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming} aria-label={text("orgMemberLeftLabel", "离开日期")} /></label>
                             <label class="lvct-org-manager__add-note"><span>{text("orgMemberNote", "成员备注")}</span><input class="b3-text-field fn__block" maxlength="240" bind:value={addNote} disabled={busy || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || !!editingMemberId || !!replacingMemberId || !!removingMemberId || !!movingMemberId || renaming} placeholder={text("orgMemberNotePlaceholder", "仅记录这段组织经历")} /></label>
                             {#if currentOrg?.archived}<p class="ft__smaller ft__on-surface">{text("orgArchivedAddHistoryOnly", "组织已归档，只能补录历史成员记录。")} </p>{/if}
-                            <button class="b3-button b3-button--text"
-                                disabled={busy || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || !addPersonId}
-                                title={busy || rosterLoading ? "联系人名册仍在读取，请稍候" : memberError || rosterError ? "请先重新读取联系人名册或成员列表" : selectionGuardBusy ? "正在核对组织关系，请稍候" : !addPersonId ? "请选择联系人后再添加成员" : undefined}
-                                onclick={addMember}>{busy && formBusyLabel === "添加中…" ? "添加中…" : text("orgMemberAdd", "添加成员")}</button>
+                            {#if batchAddMode}
+                                <button class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                    disabled={busy || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || batchAddIds.length === 0}
+                                    title={busy || rosterLoading ? text("wc2_batchBusyHint", "联系人名册仍在读取或处理中，请稍候") : memberError || rosterError ? text("wc2_batchReloadHint", "请先重新读取联系人名册或成员列表") : selectionGuardBusy ? text("wc2_batchGuardHint", "正在核对组织关系，请稍候") : batchAddIds.length === 0 ? text("wc2_batchPickHint", "请至少勾选一位联系人") : undefined}
+                                    onclick={() => void batchAddMembers()}>{batchOperating ? text("wc2_batchAdding", "批量添加中…") : text("wc2_batchAddSubmit", "批量添加选中（{n}）", { n: batchAddIds.length })}</button>
+                            {:else}
+                                <button class="b3-button b3-button--text"
+                                    disabled={busy || !!memberError || !!rosterError || rosterLoading || selectionGuardBusy || !addPersonId}
+                                    title={busy || rosterLoading ? "联系人名册仍在读取，请稍候" : memberError || rosterError ? "请先重新读取联系人名册或成员列表" : selectionGuardBusy ? "正在核对组织关系，请稍候" : !addPersonId ? "请选择联系人后再添加成员" : undefined}
+                                    onclick={addMember}>{busy && formBusyLabel === "添加中…" ? "添加中…" : text("orgMemberAdd", "添加成员")}</button>
+                            {/if}
                         </div>
                     {/if}
                     {#if memberError}
@@ -1492,6 +1819,28 @@
                                                     onclick={saveReplaceMember}>{busy && formBusyLabel === "接替中…" ? "接替中…" : text("orgMemberReplaceSave", "保存接替")}</button>
                                                 <button type="button" class="b3-button b3-button--cancel" disabled={busy}
                                                     onclick={cancelReplaceMember}>{text("orgMemberReplaceCancel", "取消")}</button>
+                                            </div>
+                                        </div>
+                                    {:else if promotingMemberId === member.id}
+                                        <div class="lvct-org-manager__member-edit">
+                                            <p class="ft__smaller ft__on-surface">{text("wc2_promoteHint", "旧职务将以已离开状态结束并保留历史，新职务另增一条当前成员记录，不会原地覆盖旧职务。")}</p>
+                                            <label><span>{text("wc2_promoteDept", "新部门")}</span>
+                                                <input class="b3-text-field fn__block" bind:value={promoteDepartment} disabled={busy} aria-label={text("wc2_promoteDept", "新部门")} /></label>
+                                            <label><span>{text("wc2_promoteTitle", "新职务/岗位")}</span>
+                                                <input class="b3-text-field fn__block" bind:value={promoteTitle} disabled={busy} aria-label={text("wc2_promoteTitle", "新职务/岗位")} placeholder={text("wc2_promoteTitlePlaceholder", "例如：部门主管 / 高级经理")} /></label>
+                                            <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                                                <label class="fn__flex-1" style="min-width: 130px;"><span>{text("wc2_promoteJoined", "新职务开始日期")}</span>
+                                                    <input class="b3-text-field fn__block" type="date" bind:value={promoteJoinedOn} disabled={busy} aria-label={text("wc2_promoteJoined", "新职务开始日期")} /></label>
+                                                <label class="fn__flex-1" style="min-width: 130px;"><span>{text("wc2_promoteEnd", "旧职务结束日期")}</span>
+                                                    <input class="b3-text-field fn__block" type="date" bind:value={promoteEndOn} disabled={busy} aria-label={text("wc2_promoteEnd", "旧职务结束日期")} /></label>
+                                            </div>
+                                            <label><span>{text("wc2_promoteNote", "新职务备注（可选）")}</span>
+                                                <input class="b3-text-field fn__block" maxlength="240" bind:value={promoteNote} disabled={busy} aria-label={text("wc2_promoteNote", "新职务备注（可选）")} /></label>
+                                            <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                                                <button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy || !promoteTitle.trim()}
+                                                    title={busy ? text("wc2_promoteBusy", "正在处理中，请稍候") : !promoteTitle.trim() ? text("wc2_promoteTitleRequired", "请填写新职务/岗位后再晋升或调岗") : undefined}
+                                                    onclick={savePromoteMember}>{busy && formBusyLabel === text("wc2_promoting", "晋升/调岗中…") ? text("wc2_promoting", "晋升/调岗中…") : text("wc2_promoteSave", "保存晋升/调岗")}</button>
+                                                <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={busy} onclick={cancelPromoteMember}>{text("orgMemberCancel", "取消")}</button>
                                             </div>
                                         </div>
                                     {:else if movingMemberId === member.id}
@@ -1571,6 +1920,10 @@
                                             {/if}
                                             <button type="button" class="b3-button b3-button--text" disabled={busy || hasDraft || !!memberError || !!movingMemberId}
                                                 onclick={() => startEditMember(member)}>{text("orgMemberEdit", "编辑")}</button>
+                                            {#if member.status === "active" && !currentOrg?.archived}
+                                                <button type="button" class="b3-button b3-button--text" disabled={busy || hasDraft || !!memberError || !!movingMemberId}
+                                                    onclick={() => startPromoteMember(member)}>{text("wc2_promoteAction", "晋升/调岗")}</button>
+                                            {/if}
                                             <button type="button" class="b3-button b3-button--text lvct-org-manager__member-more"
                                                 aria-expanded={expandedMemberId === member.id} aria-controls={`lvct-member-actions-${member.id}`}
                                                 aria-label={`更多成员操作：${member.personName}`}
@@ -1619,7 +1972,7 @@
         <button class="b3-button b3-button--outline" disabled={busy || loading || memberLoading || organizationsRefreshing || selectionGuardBusy || hasDraft} onclick={reloadOrganizations}>{text("orgMembershipReloadAll", "重新读取组织和成员")}</button>
     {/if}
     <OrgMembershipResult report={membershipReport} {i18n} />
-    <OrgOperationRecovery {facade} refreshKey={recoveryRefreshKey} disabled={busy || loading || organizationsRefreshing || memberLoading || selectionGuardBusy || hasDraft}
+    <OrgOperationRecovery {facade} {i18n} refreshKey={recoveryRefreshKey} disabled={busy || loading || organizationsRefreshing || memberLoading || selectionGuardBusy || hasDraft}
         onBusyChange={(value) => { recoveryBusy = value; }}
         onRecovered={async (docId) => {
             if (!alive) return;

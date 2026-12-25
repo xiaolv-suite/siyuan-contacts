@@ -9,7 +9,7 @@ import type { ContactsSettings } from "../src/domain/model.ts";
 import type { OrgMembership } from "../src/domain/org-membership.ts";
 
 interface Fixture {
-    organizations: { docId: string; archived: boolean; removed?: boolean }[];
+    organizations: { docId: string; archived: boolean; removed?: boolean; name?: string }[];
     people: { docId: string }[];
     beforeRoster?: () => void;
     projectionReads: number;
@@ -46,7 +46,7 @@ test.after(() => {
     Reflect.deleteProperty(globalThis, "__lvctOrgMemberWriteFixture");
 });
 
-const { editOrganizationMember, saveOrganizationMember, moveOrganizationMemberWithProjection } = await import("../src/services/org-member-writes.ts");
+const { editOrganizationMember, saveOrganizationMember, moveOrganizationMemberWithProjection, mergeOrganizationsWithProjection } = await import("../src/services/org-member-writes.ts");
 const settings = {} as ContactsSettings;
 const orgDocId = "20261018000000-orga001";
 const personDocId = "20261018000000-person1";
@@ -140,4 +140,38 @@ test("active organization: restoring a former record remains supported", async (
     assert.equal(report.membership.status, "active");
     assert.equal(report.membership.leftOn, "");
     assert.equal(state.writes(), 1);
+});
+
+test("mergeOrganizationsWithProjection: 副组织全部成员迁入主组织，冲突当前成员保留为历史且不丢记录", async () => {
+    const sourceOrg = "20261018000000-orga001";
+    const targetOrg = "20261018000000-orgb001";
+    const personA = "20261018000000-person1";
+    const personB = "20261018000000-person2";
+    const sourceActive: OrgMembership = { id: "20261018000000-mem0001", orgDocId: sourceOrg, personDocId: personA, department: "市场部", title: "专员", joinedOn: "2023-01-01", leftOn: "", status: "active" };
+    const targetActive: OrgMembership = { id: "20261018000000-mem0002", orgDocId: targetOrg, personDocId: personA, department: "增长部", title: "经理", joinedOn: "2024-01-01", leftOn: "", status: "active" };
+    const sourceFormer: OrgMembership = { id: "20261018000000-mem0003", orgDocId: sourceOrg, personDocId: personB, department: "销售部", title: "助理", joinedOn: "2020-01-01", leftOn: "2022-12-31", status: "former" };
+    const data = new Map<string, unknown>([["org-membership.json", { schemaVersion: 1, memberships: [structuredClone(sourceActive), structuredClone(targetActive), structuredClone(sourceFormer)] }]]);
+    const plugin = {
+        loadData: async (key: string) => structuredClone(data.get(key)),
+        saveData: async (key: string, value: unknown) => { data.set(key, structuredClone(value)); },
+    } as unknown as Plugin;
+    fixture = {
+        organizations: [{ docId: sourceOrg, archived: false, name: "旧公司" }, { docId: targetOrg, archived: false, name: "新公司" }],
+        people: [{ docId: personA }, { docId: personB }],
+        projectionReads: 0,
+    };
+    const result = await mergeOrganizationsWithProjection(plugin, settings, sourceOrg, targetOrg);
+    assert.equal(result.moved, 2);
+    assert.equal(result.convertedToHistory, 1);
+    assert.equal(result.sourceName, "旧公司");
+    assert.equal(result.targetName, "新公司");
+    const stored = (data.get("org-membership.json") as { memberships: OrgMembership[] }).memberships;
+    assert.equal(stored.length, 3, "全部成员记录保留，不静默丢数据");
+    assert.equal(stored.every((entry) => entry.orgDocId === targetOrg), true, "副组织成员全部迁入主组织");
+    const migratedA = stored.find((entry) => entry.id === sourceActive.id)!;
+    assert.equal(migratedA.status, "former", "主组织已有同人当前成员时，原副组织当前记录转为历史");
+    assert.equal(Boolean(migratedA.leftOn), true);
+    assert.equal(stored.find((entry) => entry.id === targetActive.id)!.status, "active");
+    assert.equal(stored.find((entry) => entry.id === sourceFormer.id)!.status, "former");
+    assert.equal(stored.find((entry) => entry.id === sourceFormer.id)!.leftOn, "2022-12-31");
 });

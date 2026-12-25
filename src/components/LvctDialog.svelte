@@ -196,6 +196,7 @@
         );
         for (const blocker of blockers) {
             if (panel && blocker.contains(panel)) continue;
+            if (!blocker.isConnected || blocker.classList.contains("fn__none") || blocker.closest(".fn__none, [hidden]")) continue;
             return true;
         }
         return false;
@@ -341,7 +342,7 @@
                     window.visualViewport.removeEventListener("scroll", updateViewport);
                 }
             }
-            previousActive?.focus();
+            if (previousActive?.isConnected) previousActive?.focus();
         };
     });
 

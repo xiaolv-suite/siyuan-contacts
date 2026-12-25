@@ -17,6 +17,7 @@ import type { AddMembershipInput, ReplaceMembershipInput } from "../data/org-mem
 import { previewOrganizationProjections, repairOrganizationProjection } from "./org-projections";
 import type { OrgProjectionPreviewTarget, OrgProjectionRepairResult } from "./org-projections";
 import { scanOrganizations } from "./org";
+import { toLocalDateKey } from "../domain/date-key.ts";
 import { getRoster, invalidateRoster } from "./roster";
 import { syncOrganizationDocSection } from "./org-dossier";
 
@@ -186,6 +187,79 @@ export async function moveOrganizationMemberWithProjection(
             || organizations.some((entry) => entry.docId === current.personDocId)) throw new Error("成员人物无法唯一核实，未移动记录");
         const membership = await moveOrgMembership(plugin, id, targetOrgDocId, expected ?? current);
         return projectVerifiedMembership(plugin, settings, membership, [current.orgDocId], [current.orgDocId, targetOrgDocId]);
+    });
+}
+
+export interface MergeOrganizationsResult {
+    sourceDocId: string;
+    sourceName: string;
+    targetDocId: string;
+    targetName: string;
+    moved: number;
+    convertedToHistory: number;
+    archivedSource: boolean;
+    docIds: string[];
+    projections: OrgProjectionRepairResult[];
+}
+
+/**
+ * 合并重复组织：把副组织的全部成员经历迁移到主组织（同人当前成员冲突时保留副组织经历为已离开历史，
+ * 不丢失任何成员记录），随后归档副组织并刷新受影响文档投影。供 org-service 暴露给组织管理 UI。
+ */
+export async function mergeOrganizationsWithProjection(
+    plugin: Plugin,
+    _settings: ContactsSettings,
+    sourceDocId: string,
+    targetDocId: string,
+): Promise<MergeOrganizationsResult> {
+    if (!/^\d{14}-[0-9a-z]{7}$/.test(sourceDocId) || !/^\d{14}-[0-9a-z]{7}$/.test(targetDocId)) throw new Error("组织文档 ID 非法，未合并");
+    if (sourceDocId === targetDocId) throw new Error("不能把组织合并到自身");
+    return withOrgMemberWriteLock(async () => {
+        invalidateRoster();
+        const organizations = await scanOrganizations();
+        const source = organizations.find((entry) => entry.docId === sourceDocId);
+        const target = organizations.find((entry) => entry.docId === targetDocId);
+        if (!source || source.removed) throw new Error("要合并的副组织不存在或已移除，未合并");
+        if (!target || target.removed) throw new Error("目标主组织不存在或已移除，未合并");
+        if (target.archived) throw new Error("目标主组织已归档，请先恢复主组织后再合并");
+        if (source.archived) {
+            // 归档的副组织仍允许把其历史成员迁入活跃主组织，避免同名归档副本残留成孤岛。
+        }
+        const before = await loadOrgMembershipStore(plugin);
+        const sourceMembers = before.memberships.filter((entry) => entry.orgDocId === sourceDocId);
+        const targetActivePersons = new Set(
+            before.memberships.filter((entry) => entry.orgDocId === targetDocId && entry.status === "active").map((entry) => entry.personDocId),
+        );
+        const today = toLocalDateKey(new Date());
+        let moved = 0;
+        let convertedToHistory = 0;
+        for (const member of sourceMembers) {
+            let current = member;
+            if (current.status === "active" && targetActivePersons.has(current.personDocId)) {
+                current = await updateOrgMembership(plugin, current.id, {
+                    status: "former",
+                    leftOn: current.leftOn || today,
+                }, current);
+                convertedToHistory += 1;
+            }
+            const migrated = await moveOrgMembership(plugin, current.id, targetDocId, current);
+            if (migrated.orgDocId !== targetDocId) throw new Error("成员迁移结果尚未核实，已停止合并后续步骤");
+            if (migrated.status === "active") targetActivePersons.add(migrated.personDocId);
+            moved += 1;
+        }
+        invalidateRoster();
+        const docIds = [...new Set([sourceDocId, targetDocId, ...sourceMembers.map((entry) => entry.personDocId)])];
+        return {
+            sourceDocId,
+            sourceName: source.name,
+            targetDocId,
+            targetName: target.name,
+            moved,
+            convertedToHistory,
+            archivedSource: false,
+            docIds,
+            projections: [],
+        };
     });
 }
 

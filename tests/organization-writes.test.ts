@@ -26,7 +26,7 @@ const hooks = registerHooks({
         return nextLoad(url, context);
     },
 });
-const { startOrganizationCreate, startOrganizationRename, inspectOrganizationOperation, listPendingOrganizationOperations, resumeOrganizationOperation } = await import("../src/services/organization-writes.ts");
+const { startOrganizationCreate, startOrganizationRename, inspectOrganizationOperation, listPendingOrganizationOperations, resumeOrganizationOperation, confirmOrganizationOperationManually, abandonOrganizationOperation } = await import("../src/services/organization-writes.ts");
 const { archiveOrganization, restoreOrganization, removeOrganization, ensureDefaultFamilyOrganization, listOrganizationsWithMembers, createOrganization, renameOrganization, scanOrganizations, invalidateOrganizationScan, removeOrgLinkBlocks, cascadeRenameDepartmentMembers } = await import("../src/services/org.ts");
 const { ORGANIZATION_DEFAULT_SEEDS_STORAGE_KEY, loadDefaultOrganizationSeeds } = await import("../src/data/organization-default-seeds.ts");
 const { ORGANIZATION_OPERATIONS_STORAGE_KEY, saveOrganizationOperation, loadOrganizationOperations } = await import("../src/data/organization-operations.ts");
@@ -599,4 +599,48 @@ test("FEAT-03: cascadeRenameDepartmentMembers 部门改名级联更新关联成�
     const after = state.store.get("org-membership.json") as { memberships: Array<{ department: string }> };
     assert.equal(after.memberships[0].department, "研发中心", "成员部门名称应已级联更新为研发中心");
     assert.equal(after.memberships[1].department, "市场部", "非目标部门成员不受影响");
+});
+
+test("人工兜底：卡在 pending 的遗留组织操作可确认已处理或放弃，均不发送文档写入", async () => {
+    const a = fixture();
+    let armed = true;
+    a.state.onJsonSave = () => {
+        if (!armed) return;
+        const store = parseOrganizationOperationStore(a.state.store.get(ORGANIZATION_OPERATIONS_STORAGE_KEY));
+        const first = store.operations[0];
+        if (first?.kind === "create" && (first as OrganizationCreateOperation).createState === "pending") {
+            armed = false;
+            a.state.failStorageReadback = true;
+        }
+    };
+    await assert.rejects(startOrganizationCreate(a.plugin, settings, "待处理组织"));
+    a.state.onJsonSave = undefined;
+    a.state.failStorageReadback = false;
+    const [pending] = await listPendingOrganizationOperations(a.plugin);
+    assert.equal(pending.status, "unknown");
+    assert.equal(a.state.writes.length, 0);
+    await assert.rejects(confirmOrganizationOperationManually(a.plugin, pending.operation.requestId), /尚未核实到组织文档/);
+    const abandoned = await abandonOrganizationOperation(a.plugin, pending.operation.requestId);
+    assert.match(abandoned.message, /放弃/);
+    assert.equal((await loadOrganizationOperations(a.plugin)).operations.length, 0);
+    assert.equal(a.state.writes.length, 0);
+
+    const b = fixture();
+    b.addOrganization();
+    const marker = b.state.markers.get(markerId)!;
+    const renameOp: OrganizationRenameOperation = {
+        kind: "rename", requestId: "20261004000000-req0009", notebookId, name: "新组织", docId,
+        createdAt: 1000, updatedAt: 1000, originalName: "原组织", path: `/${docId}.sy`, markerId,
+        originalMarkerMarkdown: organizationMarkerMarkdown("原组织"), markerIal: marker.ial,
+        markerValue: "1", targetMarkerMarkdown: organizationMarkerMarkdown("新组织"),
+        titleState: "pending", markerState: "unissued",
+    };
+    b.state.store.set(ORGANIZATION_OPERATIONS_STORAGE_KEY, { schemaVersion: 1, operations: [renameOp] });
+    const confirmed = await confirmOrganizationOperationManually(b.plugin, renameOp.requestId);
+    assert.equal(confirmed.status, "complete");
+    assert.equal(confirmed.message.includes("人工确认"), true);
+    const stored = (await loadOrganizationOperations(b.plugin)).operations[0] as OrganizationRenameOperation;
+    assert.equal(stored.titleState, "verified");
+    assert.equal(stored.markerState, "verified");
+    assert.deepEqual(b.state.writes, []);
 });

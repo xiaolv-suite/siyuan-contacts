@@ -38,16 +38,18 @@
     stroke-width="1.7"
     stroke-linecap="round"
     stroke-linejoin="round"
+    focusable="false"
     aria-hidden={title ? undefined : "true"}
     aria-label={title || undefined}
     style="width: {size}px; height: {size}px; min-width: {size}px; min-height: {size}px; fill: none !important; stroke: currentColor !important; {style}"
 >
-    <path d={inlinePath} fill="none"></path>
+    <path d={inlinePath} fill="none" stroke="currentColor" stroke-width="1.7"></path>
 </svg>
 {:else}
 <svg
     class="lvct-icon {className}"
     fill="currentColor"
+    focusable="false"
     aria-hidden={title ? undefined : "true"}
     aria-label={title || undefined}
     style="width: {size}px; height: {size}px; min-width: {size}px; min-height: {size}px; {style}"
@@ -64,5 +66,10 @@
         fill: currentColor;
         vertical-align: middle;
         flex-shrink: 0;
+    }
+    .lvct-icon--line,
+    .lvct-icon--line path {
+        fill: none !important;
+        stroke: currentColor;
     }
 </style>

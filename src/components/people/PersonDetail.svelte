@@ -7123,6 +7123,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onLoadOthers={loadOthers}
                     onNavigate={(p) => void navigate(p)}
                     onOpenPersonDoc={(docId) => void handleOpenPersonDoc(docId)}
+                    onOpenGraph={onOpenGraphPerson}
                     onClose={onClose}
                     onMutateRelation={(action, target) => void mutateRelationAction(action, target)}
                     onRetryProjections={retryRelatedDocuments}

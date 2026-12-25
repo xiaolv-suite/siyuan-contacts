@@ -156,30 +156,47 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
     if (typeof siyuanConfirm === "function") {
         return new Promise((resolve) => {
             try {
+                const before = new Set<HTMLElement>(
+                    typeof document !== "undefined"
+                        ? [...document.querySelectorAll<HTMLElement>(".b3-dialog")]
+                        : [],
+                );
+                let claimed = false;
+                const claim = () => {
+                    if (claimed || typeof document === "undefined") return;
+                    const candidates = [...document.querySelectorAll<HTMLElement>(".b3-dialog:not([data-lv-confirm-owned])")]
+                        .filter((dialog) => !before.has(dialog));
+                    if (candidates.length === 0) return;
+                    const contentMatched = candidates.find((dialog) => {
+                        const content = dialog.querySelector(".b3-dialog__content")?.textContent ?? "";
+                        return options.message && content.includes(options.message);
+                    });
+                    const top = contentMatched ?? candidates[0];
+                    claimed = true;
+                    top.setAttribute("data-lv-confirm-owned", "1");
+                    top.classList.add("lv-top-confirm");
+                    // Q-01：统一走确认层令牌（1350），不再用 2000 压过统一层级梯子。
+                    top.style.setProperty("z-index", "var(--lv-z-confirm, 1350)", "important");
+                    if (options.confirmLabel) {
+                        const okBtn = top.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button--text, .b3-dialog__action .b3-button--error");
+                        if (okBtn) okBtn.textContent = options.confirmLabel;
+                    }
+                    if (options.cancelLabel) {
+                        const cancelBtn = top.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button--cancel");
+                        if (cancelBtn) cancelBtn.textContent = options.cancelLabel;
+                    }
+                };
                 siyuanConfirm(
                     options.title ?? "确认",
                     options.message,
                     () => resolve(true),
                     () => resolve(false)
                 );
-                if (typeof requestAnimationFrame === "function" && typeof document !== "undefined") {
-                    requestAnimationFrame(() => {
-                        const dialogs = document.querySelectorAll<HTMLElement>(".b3-dialog");
-                        if (dialogs.length > 0) {
-                            const top = dialogs[dialogs.length - 1];
-                            top.classList.add("lv-top-confirm");
-                            // Q-01：统一走确认层令牌（1350），不再用 2000 压过统一层级梯子。
-                            top.style.setProperty("z-index", "var(--lv-z-confirm, 1350)", "important");
-                            if (options.confirmLabel) {
-                                const okBtn = top.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button--text");
-                                if (okBtn) okBtn.textContent = options.confirmLabel;
-                            }
-                            if (options.cancelLabel) {
-                                const cancelBtn = top.querySelector<HTMLButtonElement>(".b3-dialog__action .b3-button--cancel");
-                                if (cancelBtn) cancelBtn.textContent = options.cancelLabel;
-                            }
-                        }
-                    });
+                // 同帧并发：先尝试同步锁定本次新建的弹窗；若宿主延迟挂载，再下一帧按未认领队列顺序认领，
+                // 避免两个 confirm 同时篡改最后一个 .b3-dialog。
+                claim();
+                if (!claimed && typeof requestAnimationFrame === "function" && typeof document !== "undefined") {
+                    requestAnimationFrame(() => { claim(); });
                 }
             } catch {
                 resolve(false);

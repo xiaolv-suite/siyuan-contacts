@@ -6,6 +6,7 @@
     import type { OrgProjectionPreview, OrgProjectionRepairResult } from "../../services/org-projections";
     import { translateText } from "../../domain/translation";
     import { subscribeDataChanged } from "../../libs/data-events";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import { useCloseGuard } from "../close-guard";
 
     let { facade, i18n, onBusyChange = () => {} }: {
@@ -13,9 +14,10 @@
         i18n?: Readonly<Record<string, string>>;
         onBusyChange?: (busy: boolean) => void;
     } = $props();
-    const text = $derived.by(() => (key: string, fallback: string) => translateText(i18n, key, fallback));
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
     let busy = $state(false);
     let repairingKey = $state<string | null>(null);
+    let bulkRepairing = $state(false);
     let preview = $state<OrgProjectionPreview | null>(null);
     let results = $state<Record<string, OrgProjectionRepairResult>>({});
     let errorText = $state("");
@@ -25,6 +27,14 @@
     let alive = true;
     let generation = 0;
     const visibleTargets = $derived(preview?.targets.slice(0, visibleCount) ?? []);
+    const repairableTargets = $derived.by(() => {
+        if (!preview) return [];
+        return preview.targets.filter((target) => {
+            const st: string = results[target.retryKey]?.status ?? target.state;
+            if (target.state === "unknown" || st === "applied" || st === "unchanged") return false;
+            return target.state !== "unchanged" || target.checkpointPending;
+        });
+    });
 
     const projectionStats = $derived.by(() => {
         if (!preview) return { total: 0, unchanged: 0, pending: 0, abnormal: 0 };
@@ -86,6 +96,47 @@
                     await tick();
                     if (alive && request === generation) summaryElement?.focus();
                 }
+            }
+        }
+    }
+
+    async function repairAllSafe(): Promise<void> {
+        if (busy || stale || !preview || bulkRepairing || repairingKey || !facade.repairOrganizationProjection) return;
+        const keys = repairableTargets.map((target) => target.retryKey);
+        if (keys.length === 0) return;
+        const confirmed = await confirmDialog({
+            title: text("wc2_projectionRepairAllTitle", "一键修复全部可安全修复项"),
+            message: text("wc2_projectionRepairAllConfirm", "将依次修复 {count} 个可安全修复的文档段落；每项修复前仍会复核来源与基线，不会覆盖预览后变化的内容。", { count: keys.length }),
+            confirmLabel: text("wc2_projectionRepairAllConfirmBtn", "开始修复"),
+            cancelLabel: text("cancel", "取消"),
+        });
+        if (!confirmed || !alive) return;
+        const request = ++generation;
+        bulkRepairing = true;
+        busy = true;
+        errorText = "";
+        try {
+            for (const retryKey of keys) {
+                if (!alive || request !== generation) return;
+                const result = await facade.repairOrganizationProjection(preview, retryKey);
+                if (!alive || request !== generation) return;
+                results = { ...results, [retryKey]: result };
+                if (result.status === "failed" || result.status === "unknown") {
+                    stale = true;
+                    break;
+                }
+            }
+        } catch (error) {
+            if (alive && request === generation) {
+                errorText = requestErrorMessage(error);
+                stale = true;
+            }
+        } finally {
+            if (alive && request === generation) {
+                bulkRepairing = false;
+                busy = false;
+                await tick();
+                if (alive && request === generation) summaryElement?.focus();
             }
         }
     }
@@ -176,7 +227,7 @@
                             >
                                 {#if isThisRepairing}
                                     <RefreshCw size={11} strokeWidth={1.6} />
-                                    <span>修复中…</span>
+                                    <span>{text("wc2_projectionRepairing", "修复中…")}</span>
                                 {:else}
                                     <Wrench size={11} strokeWidth={1.6} />
                                     <span>{text("orgProjectionConfirm", "确认修复或核实此段落")}</span>
@@ -184,8 +235,6 @@
                             </button>
                         {/if}
                     </div>
-
-                    <div class="lvct-org-projection__docid"><code>{target.docId}</code></div>
 
                     {#if target.message || results[target.retryKey]?.message}
                         <p class="lvct-org-projection__msg" role="status">
@@ -195,7 +244,8 @@
 
                     {#if target.state !== "unchanged" && target.state !== "unknown"}
                         <details class="lvct-org-projection__details">
-                            <summary>{text("orgProjectionCompare", "查看现有与预期段落")}</summary>
+                            <summary>{text("wc2_projectionAdvancedDetails", "高级详情：文档 ID 与段落对比")}</summary>
+                            <div class="lvct-org-projection__docid"><code>{target.docId}</code></div>
                             <div class="lvct-org-projection__diff-box">
                                 <p class="lvct-org-projection__diff-label">{text("orgProjectionCurrent", "现有插件段落")}</p>
                                 <pre class="lvct-org-projection__text">{target.existing?.map((block) => block.markdown).join("\n") || "—"}</pre>
@@ -219,6 +269,16 @@
                     {text("orgProjectionMore", "显示更多核对结果")}
                 </button>
             {/if}
+            <button
+                type="button"
+                class="b3-button b3-button--primary lvct-org-projection__pill-btn"
+                disabled={busy || stale || !!repairingKey || repairableTargets.length === 0}
+                onclick={() => void repairAllSafe()}
+            >
+                {bulkRepairing
+                    ? text("wc2_projectionRepairingAll", "正在批量修复…")
+                    : text("wc2_projectionRepairAll", "一键修复全部可安全修复项（{count}）", { count: repairableTargets.length })}
+            </button>
             <button
                 type="button"
                 class="b3-button b3-button--cancel lvct-org-projection__pill-btn"

@@ -679,16 +679,23 @@
                 view?: string;
                 facade?: ContactsPluginFacade;
                 token?: LifecycleToken;
+                centerDocId?: string;
                 focus?: { itemIds?: readonly string[]; label?: string; sort?: PeopleSortMode; workQuery?: string; memberDocIds?: readonly string[] };
             }>).detail;
             if (detail?.facade && detail.facade !== facade) return;
             if (detail?.token && !detail.token.isAlive()) return;
             if (detail?.token && mountToken !== detail.token) return;
             const view = detail?.view;
-            if (view === "people" && detail?.focus) {
+            if (view === "graph" && typeof detail?.centerDocId === "string" && detail.centerDocId) {
+                void openGraphPerson(detail.centerDocId);
+            } else if (view === "people" && detail?.focus) {
                 void openPeople(detail.focus);
             } else if (view === "home" || view === "people" || view === "graph" || view === "orgs" || view === "settings") {
-                void selectView(view);
+                void (async () => {
+                    if (detailPerson && !(await canLeave.requestClose())) return;
+                    detailPerson = null;
+                    await selectView(view);
+                })();
             }
         };
         window.addEventListener("lvct-workbench-view", handleRequestedView);

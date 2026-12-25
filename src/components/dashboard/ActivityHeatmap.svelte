@@ -59,9 +59,10 @@
     let tooltipEl = $state<HTMLElement | null>(null);
     let tooltipCoords = $state<{ left: number; top: number } | null>(null);
 
-    function handleCellEnter(day: HeatmapDay, event: MouseEvent | FocusEvent) {
-        if (day.isFuture) return;
+    function handleCellEnter(day: HeatmapDay, event: MouseEvent | FocusEvent | PointerEvent | Event, force = false) {
+        if (day.isFuture && !force) return;
         const target = event.currentTarget as HTMLElement;
+        if (!target) return;
         const rect = target.getBoundingClientRect();
         hoveredDay = day;
         const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
@@ -96,6 +97,17 @@
     function handleCellLeave() {
         hoveredDay = null;
         tooltipCoords = null;
+    }
+
+    /** 触屏点击格子时直接展示当日提示（不依赖 hover），并继续保留日期下钻。 */
+    function handleCellPointerDown(day: HeatmapDay, event: PointerEvent) {
+        if (event.pointerType === "mouse") return;
+        handleCellEnter(day, event, true);
+    }
+
+    function handleCellClick(day: HeatmapDay, event: MouseEvent, canSelect: boolean) {
+        handleCellEnter(day, event, true);
+        if (canSelect) onSelectDate?.(day.dateKey);
     }
 
     function focusHeatCell(row: number, col: number): void {
@@ -247,9 +259,9 @@
                                     aria-colindex={weekIndex + 1}
                                     aria-disabled={!canSelect}
                                     tabindex={rowIndex === activeRow && weekIndex === activeCol ? 0 : -1}
-                                    onclick={() => {
-                                        if (canSelect) onSelectDate?.(day.dateKey);
-                                    }}
+                                    onclick={(e) => handleCellClick(day, e, canSelect)}
+                                    onpointerdown={(e) => handleCellPointerDown(day, e)}
+                                    ontouchstart={(e) => { if (!("PointerEvent" in window)) handleCellEnter(day, e, true); }}
                                     onmouseenter={(e) => handleCellEnter(day, e)}
                                     onmouseleave={handleCellLeave}
                                     onfocus={(e) => {
