@@ -381,13 +381,83 @@ export interface DetailedGraphTimeSpan extends GraphTimeSpan {
     days: string[]; // YYYY-MM-DD
 }
 
+export type GraphDateSource = "origin" | "interaction" | "document";
+export interface GraphNodeDateResolution {
+    dateKey: string;
+    source: GraphDateSource;
+}
+
+/** 宽松解析初识日期/互动日期为 YYYY-MM-DD；不可解析返回 null。 */
+export function parseGraphDateKey(raw: unknown): string | null {
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
+    if (!text) return null;
+    const match = text.match(/^(\d{4})(?:[-/.年](\d{1,2}))?(?:[-/.月](\d{1,2}))?/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    if (!Number.isInteger(year) || year < 1900 || year > 2100) return null;
+    const month = match[2] ? Number(match[2]) : 1;
+    const day = match[3] ? Number(match[3]) : 1;
+    if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+    if (!Number.isInteger(day) || day < 1 || day > 31) return null;
+    const probe = new Date(year, month - 1, day);
+    if (probe.getFullYear() !== year || probe.getMonth() !== month - 1 || probe.getDate() !== day) return null;
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * 解析每个图谱节点的“认识/建档日期”，优先级：
+ * 1) 初识溯源 origin.metAt（可解析日期）；
+ * 2) 最早互动日期（interactionEvents.localDate）；
+ * 3) 文档 ID 创建日期（parseDateKeyFromId 回退）。
+ */
+export function resolveGraphNodeDates(
+    graph: PersonGraph,
+    origins?: Readonly<Record<string, { metAt?: string } | undefined>>,
+    interactionEvents?: readonly Pick<InteractionEvent, "personDocId" | "localDate">[],
+): Map<string, GraphNodeDateResolution> {
+    const earliestInteraction = new Map<string, string>();
+    for (const event of interactionEvents ?? []) {
+        if (!event || typeof event.personDocId !== "string" || !event.personDocId) continue;
+        const dateKey = parseGraphDateKey(event.localDate);
+        if (!dateKey) continue;
+        const existing = earliestInteraction.get(event.personDocId);
+        if (!existing || dateKey < existing) earliestInteraction.set(event.personDocId, dateKey);
+    }
+    const resolved = new Map<string, GraphNodeDateResolution>();
+    for (const node of graph.nodes) {
+        const originDate = parseGraphDateKey(origins?.[node.id]?.metAt);
+        if (originDate) {
+            resolved.set(node.id, { dateKey: originDate, source: "origin" });
+            continue;
+        }
+        const eventDate = earliestInteraction.get(node.id);
+        if (eventDate) {
+            resolved.set(node.id, { dateKey: eventDate, source: "interaction" });
+            continue;
+        }
+        resolved.set(node.id, { dateKey: parseDateKeyFromId(node.id), source: "document" });
+    }
+    return resolved;
+}
+
+function resolvedGraphDateKey(id: string, overrides?: ReadonlyMap<string, string>): string {
+    return overrides?.get(id) ?? parseDateKeyFromId(id);
+}
+
 /**
  * 提取图谱节点涵盖的精细时间跨度（年、月、日序列）
  */
 export function extractDetailedGraphTimeSpan(
     graph: PersonGraph,
+    nodeDateOverrides?: ReadonlyMap<string, string>,
 ): DetailedGraphTimeSpan {
-    const base = extractGraphTimeSpan(graph);
+    const yearsOverride = nodeDateOverrides
+        ? new Map([...nodeDateOverrides]
+            .map(([id, dateKey]) => [id, Number(dateKey.slice(0, 4))] as [string, number])
+            .filter(([, year]) => Number.isFinite(year) && year >= 1900 && year <= 2100))
+        : undefined;
+    const base = extractGraphTimeSpan(graph, yearsOverride);
     const today = toLocalDateKey(new Date());
     if (graph.nodes.length === 0) {
         return {
@@ -403,7 +473,7 @@ export function extractDetailedGraphTimeSpan(
     let maxDate = "0000-00-00";
 
     for (const node of graph.nodes) {
-        const d = parseDateKeyFromId(node.id);
+        const d = resolvedGraphDateKey(node.id, nodeDateOverrides);
         if (d < minDate) minDate = d;
         if (d > maxDate) maxDate = d;
     }
@@ -520,12 +590,14 @@ export function filterGraphByMaxYear(
 export function filterGraphByMaxDateKey(
     graph: PersonGraph,
     maxDateKey: string,
+    nodeDateOverrides?: ReadonlyMap<string, string>,
 ): PersonGraph {
     if (graph.nodes.length === 0 || !maxDateKey) return graph;
     const maxPrefix = maxDateKey.replace(/-/g, "");
+    const keyPrefix = (id: string): string => resolvedGraphDateKey(id, nodeDateOverrides).replace(/-/g, "").slice(0, maxPrefix.length);
 
     const validNodes = graph.nodes.filter((node) => {
-        const prefix = node.id.replace(/-/g, "").slice(0, maxPrefix.length);
+        const prefix = keyPrefix(node.id);
         if (/^\d+$/.test(prefix)) {
             return prefix <= maxPrefix;
         }
@@ -535,8 +607,8 @@ export function filterGraphByMaxDateKey(
     const validNodeIdSet = new Set(validNodes.map((n) => n.id));
     const validEdges = graph.edges.filter((edge) => {
         if (!validNodeIdSet.has(edge.source) || !validNodeIdSet.has(edge.target)) return false;
-        const srcPrefix = edge.source.replace(/-/g, "").slice(0, maxPrefix.length);
-        const tgtPrefix = edge.target.replace(/-/g, "").slice(0, maxPrefix.length);
+        const srcPrefix = keyPrefix(edge.source);
+        const tgtPrefix = keyPrefix(edge.target);
         return (/^\d+$/.test(srcPrefix) ? srcPrefix <= maxPrefix : true)
             && (/^\d+$/.test(tgtPrefix) ? tgtPrefix <= maxPrefix : true);
     });

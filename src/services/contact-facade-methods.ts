@@ -147,6 +147,8 @@ import {
     loadAnniversaryStoreStrict,
 } from "../data/anniversaries.ts";
 import { upcomingAnniversaries } from "../domain/anniversaries.ts";
+import { projectKinshipBirthdayProjections } from "../domain/kinship-birthdays.ts";
+import { loadKinshipStore } from "../data/kinship.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
 import {
     loadPersonProjectsState,
@@ -1492,7 +1494,20 @@ export const contactFacadeMethods = {
     },
 
     async listUpcomingAnniversaries(this: any, windowDays?: number) {
-        return listUpcomingAnniversaries(this, windowDays);
+        const window = windowDays ?? 30;
+        const base = await listUpcomingAnniversaries(this, window);
+        try {
+            /* Wave D1：亲属生日只读投影（合成 id，不写入 anniversaries 表，不修改原文）。 */
+            const [kinshipStore, people] = await Promise.all([
+                loadKinshipStore(this),
+                typeof this.listContacts === "function" ? this.listContacts() : Promise.resolve([]),
+            ]);
+            const projected = projectKinshipBirthdayProjections(kinshipStore.kinships, people, window);
+            if (projected.length === 0) return base;
+            return [...base, ...projected].sort((left, right) => left.daysUntil - right.daysUntil);
+        } catch {
+            return base;
+        }
     },
 
     exportPersonAnniversariesIcs(this: any, person: ContactSummary, anniversaries?: readonly any[], options?: any) {

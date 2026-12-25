@@ -20,6 +20,8 @@ import { isWithinGrace } from "../domain/registry";
 import { buildActionCards } from "../domain/action-list";
 import type { ActionCard, ActionPersonInput } from "../domain/action-list";
 import { loadAnniversaryStore } from "../data/anniversaries.ts";
+import { loadKinshipStore } from "../data/kinship.ts";
+import { projectKinshipBirthdayProjections } from "../domain/kinship-birthdays.ts";
 import { anniversaryRemindOffsets, emptyAnniversaryStore, nextAnniversary } from "../domain/anniversaries.ts";
 import { upcomingBirthdays } from "../domain/occasions";
 import type { UpcomingBirthday } from "../domain/occasions";
@@ -144,7 +146,7 @@ export async function loadDashboard(
     options: DashboardOptions = DEFAULT_DASHBOARD_OPTIONS,
 ): Promise<DashboardData> {
     const readFailures: string[] = [];
-    const [peopleAll, store, followUpStore, cadences, dismissals, identity, anniversaryStore, lifecycleStages] = await Promise.all([
+    const [peopleAll, store, followUpStore, cadences, dismissals, identity, anniversaryStore, lifecycleStages, kinshipStore] = await Promise.all([
         listContacts(settings),
         readModule(readFailures, "interactions", () => loadInteractionStoreStrict(plugin), emptyStore()),
         readModule(readFailures, "followUps", () => loadFollowUpStoreStrict(plugin), emptyFollowUpStore()),
@@ -153,6 +155,8 @@ export async function loadDashboard(
         readModule(readFailures, "self", () => loadSelfIdentity(plugin), null),
         readModule(readFailures, "anniversaries", () => loadAnniversaryStore(plugin), emptyAnniversaryStore()),
         readModule(readFailures, "lifecycle", () => loadAllLifecycleStages(plugin), {}),
+        /* Wave D1：亲属生日只读投影；读取失败仅降级跳过，不影响首页其它模块。 */
+        loadKinshipStore(plugin).catch(() => ({ schemaVersion: 1 as const, kinships: {} })),
     ]);
     /* B11.4：本人不是"待联系对象"——首页统计与行动清单排除本人（名册本身仍保留并标识）。
        身份读取失败按模块降级（readFailures 指名 self，横幅提示），不静默按无本人处理 */
@@ -235,6 +239,25 @@ export async function loadDashboard(
         if (validProjs.length > 0) {
             annivsByDoc.set(docId, validProjs);
         }
+    }
+    /* 亲属生日只读投影：与真实纪念日同口径进入首页行动卡，但不写入 anniversaries 表。 */
+    const kinshipBirthdayProjections = projectKinshipBirthdayProjections(kinshipStore.kinships, people, 90, now);
+    for (const proj of kinshipBirthdayProjections) {
+        const docId = proj.item.personDocId;
+        if (!peopleByDocId.has(docId)) continue;
+        const offsets = anniversaryRemindOffsets(proj.item);
+        const remindDaysBefore = Math.max(...offsets);
+        if (proj.daysUntil < 0 || proj.daysUntil > remindDaysBefore) continue;
+        const list = annivsByDoc.get(docId) ?? [];
+        list.push({
+            id: proj.item.id,
+            title: proj.item.title,
+            daysUntil: proj.daysUntil,
+            date: toLocalDateKey(proj.nextDate),
+            yearsCount: proj.yearsCount,
+            remindDaysBefore,
+        });
+        annivsByDoc.set(docId, list);
     }
 
     const inputs: ActionPersonInput[] = people.map((person) => {

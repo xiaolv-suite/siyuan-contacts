@@ -11,7 +11,8 @@
     import StatusNotice from "../StatusNotice.svelte";
     import LvctDialog from "../LvctDialog.svelte";
     import NetworkHubsModal from "./NetworkHubsModal.svelte";
-    import { GRAPH_MAX_NODES, filterGraphEdges, filterGraphByMaxYear, extractDetailedGraphTimeSpan, filterGraphByMaxDateKey, type DetailedGraphTimeSpan } from "../../domain/graph";
+    import { GRAPH_MAX_NODES, filterGraphEdges, filterGraphByMaxYear, extractDetailedGraphTimeSpan, filterGraphByMaxDateKey, resolveGraphNodeDates, type DetailedGraphTimeSpan, type GraphNodeDateResolution } from "../../domain/graph";
+    import { shortestGraphPathWithEdges, type GraphPathWithEdges } from "../../domain/graph-path";
     import { computeGraphTopologyDiff, computeGraphVisibilityState, graphEdgeElementId } from "../../domain/graph-incremental";
     import { buildGraphQuerySnapshot, graphEdgeLabel } from "../../domain/graph-query";
     import type { GraphSources, GraphQuery, GraphReferenceSource, GraphScope } from "../../domain/graph-query";
@@ -41,6 +42,7 @@
     import { buildContactSearchKeywords } from "../../domain/contact-search";
     import { type PickerItem } from "../people/PersonPicker.svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { lvNotify } from "../../libs/lv-notice-kit";
     import type { RelationGraphHostBridge } from "./graph-host-bridge";
 
     let {
@@ -444,8 +446,29 @@
     let dayStep = $state(7);
     let isPlayingTimeline = $state(false);
     let timelinePlayTimer: ReturnType<typeof setInterval> | null = null;
+    let neighborhoodOnly = $state(false);
+    let neighborhoodHops = $state<1 | 2>(2);
+    let pathOpenerCopied = $state(false);
+    let pathOpenerTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const detailedTimeSpan = $derived.by<DetailedGraphTimeSpan>(() => extractDetailedGraphTimeSpan(snapshot.graph));
+    const nodeDateResolution = $derived<Map<string, GraphNodeDateResolution>>(
+        resolveGraphNodeDates(snapshot.graph, sources.origins, sources.interactionEvents),
+    );
+    const nodeDateOverrides = $derived(new Map([...nodeDateResolution].map(([id, info]) => [id, info.dateKey] as [string, string])));
+    const nodeYearOverrides = $derived(new Map([...nodeDateOverrides].map(([id, dateKey]) => [id, Number(dateKey.slice(0, 4))] as [string, number])));
+    const timelineDateSourceStats = $derived.by(() => {
+        let origin = 0;
+        let interaction = 0;
+        let document = 0;
+        for (const info of nodeDateResolution.values()) {
+            if (info.source === "origin") origin += 1;
+            else if (info.source === "interaction") interaction += 1;
+            else document += 1;
+        }
+        return { origin, interaction, document };
+    });
+
+    const detailedTimeSpan = $derived.by<DetailedGraphTimeSpan>(() => extractDetailedGraphTimeSpan(snapshot.graph, nodeDateOverrides));
     const timeSpan = $derived(detailedTimeSpan);
     const activeYear = $derived(selectedYear ?? timeSpan.maxYear);
     const activeMonthKey = $derived.by(() => {
@@ -472,19 +495,39 @@
         if (!timelineEnabled) return base;
         if (timelineGranularity === "year") {
             if (selectedYear === null) return base;
-            return filterGraphByMaxYear(base, selectedYear);
+            return filterGraphByMaxYear(base, selectedYear, nodeYearOverrides);
         }
         if (timelineGranularity === "month") {
             if (selectedMonthIndex === null) return base;
-            return filterGraphByMaxDateKey(base, activeMonthKey);
+            return filterGraphByMaxDateKey(base, activeMonthKey, nodeDateOverrides);
         }
         if (timelineGranularity === "day") {
             if (selectedDayIndex === null) return base;
-            return filterGraphByMaxDateKey(base, activeDayKey);
+            return filterGraphByMaxDateKey(base, activeDayKey, nodeDateOverrides);
         }
         return base;
     });
-    const displayGraph = $derived(timeFilteredGraph);
+    const neighborhoodFilteredGraph = $derived.by(() => {
+        if (!neighborhoodOnly || !focusId || !timeFilteredGraph.nodes.some((node) => node.id === focusId)) return timeFilteredGraph;
+        const allowed = new Set<string>([focusId]);
+        let frontier = new Set<string>([focusId]);
+        for (let depth = 0; depth < neighborhoodHops; depth += 1) {
+            const next = new Set<string>();
+            for (const edge of timeFilteredGraph.edges) {
+                if (edge.source === edge.target) continue;
+                if (frontier.has(edge.source) && !allowed.has(edge.target)) next.add(edge.target);
+                if (frontier.has(edge.target) && !allowed.has(edge.source)) next.add(edge.source);
+            }
+            for (const id of next) allowed.add(id);
+            frontier = next;
+            if (frontier.size === 0) break;
+        }
+        return {
+            nodes: timeFilteredGraph.nodes.filter((node) => allowed.has(node.id)),
+            edges: timeFilteredGraph.edges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target)),
+        };
+    });
+    const displayGraph = $derived(neighborhoodFilteredGraph);
     const displayHubPeople = $derived.by(() => {
         const visibleIds = new Set(displayGraph.nodes.map((n) => n.id));
         return people.filter((p) => visibleIds.has(p.docId));
@@ -574,6 +617,68 @@
         if (sources.selfDocId && allPeopleByDocId.has(sources.selfDocId)) return sources.selfDocId;
         return focusId;
     });
+    const pathEdgeLabels = $derived.by(() => {
+        const map = new Map<string, string>();
+        for (const edge of snapshot.graph.edges) {
+            const kind = edge.kind ?? "related";
+            let label = "";
+            if (kind === "related") {
+                const meta = relationMeta[relationEdgeKey(edge.source, edge.target)];
+                if (meta?.type) label = relationEdgeTypeLabel(meta.type);
+                if (meta?.closeness) label = `${label ? `${label} · ` : ""}${relationClosenessLabel(meta.closeness)}`;
+            } else if (kind === "member") {
+                const sourceNode = nodeById.get(edge.source);
+                const targetNode = nodeById.get(edge.target);
+                const orgId = sourceNode?.kind === "org" ? edge.source : targetNode?.kind === "org" ? edge.target : "";
+                if (orgId) label = `共同组织：${nodeName(orgId)}`;
+            } else if (kind === "co_occurrence") {
+                label = `同场活动 ${Math.max(1, edge.coCount ?? 1)} 次`;
+            } else if (kind === "introducer") {
+                label = "引荐关系";
+            }
+            if (!label) continue;
+            map.set(`${edge.source}|${edge.target}`, label);
+            map.set(`${edge.target}|${edge.source}`, label);
+        }
+        return map;
+    });
+    const pathWithEdges = $derived.by<GraphPathWithEdges>(() => {
+        if (!pathMode || pathIds.length === 0) return { nodeIds: [], hops: [] };
+        const pathStart = pathIds[0] ?? "";
+        const pathEnd = pathIds[pathIds.length - 1] ?? "";
+        if (!pathStart || !pathEnd) return { nodeIds: [], hops: [] };
+        try {
+            return shortestGraphPathWithEdges(snapshot.graph, pathStart, pathEnd, {
+                includeKinds: pathEdgeKinds,
+                includeRelated: pathIncludeRelated,
+                maxHops: pathMaxHops,
+                edgeLabels: pathEdgeLabels,
+            });
+        } catch {
+            return { nodeIds: pathIds, hops: [] };
+        }
+    });
+
+    async function copyPathIntroDraft(): Promise<void> {
+        if (pathIds.length === 0 || pathWithEdges.hops.length === 0) return;
+        const chain = pathIds.map(pathNodeLabel).join(" → ");
+        const targetName = pathNodeLabel(pathIds[pathIds.length - 1] ?? "");
+        const reasons = pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${hop.label} · ${hop.evidence}）`).join("；");
+        const draft = text("wd1_graphIntroDraft", "我想认识「{target}」。我们的链路是：{chain}。依据：{reasons}。方便的话帮我引荐一下，或约个时间一起喝杯茶？", {
+            target: targetName,
+            chain,
+            reasons,
+        });
+        try {
+            await copyPlainText(draft);
+            if (typeof lvNotify !== "undefined") lvNotify?.capsule?.({ source: text("appNameShort", "人脉"), message: text("wd1_graphIntroCopied", "已复制引荐开场白 / 介绍草稿"), level: "success" });
+            pathOpenerCopied = true;
+            if (pathOpenerTimer) clearTimeout(pathOpenerTimer);
+            pathOpenerTimer = setTimeout(() => { pathOpenerCopied = false; }, 2000);
+        } catch (error) {
+            lvNotify?.card?.({ source: text("appName", "小驴人脉"), message: requestErrorMessage(error), level: "error" });
+        }
+    }
     const pathSourceItems = $derived(graphPickerItems.filter((item) => item.id !== compareId));
     const pathTargetItems = $derived(graphPickerItems.filter((item) => item.id !== pathSourceId));
     function selectPathSource(id: string) {
@@ -890,6 +995,7 @@
         returnObserver?.disconnect();
         clearHover();
         if (copyToastTimer) clearTimeout(copyToastTimer);
+        if (pathOpenerTimer) clearTimeout(pathOpenerTimer);
         if (drawerFlashcardToastTimer) clearTimeout(drawerFlashcardToastTimer);
         if (drawerRevealInterval) clearInterval(drawerRevealInterval);
         if (searchTimer) clearTimeout(searchTimer);
@@ -2539,6 +2645,23 @@
                     title={text("wb1_exitOrgFocusTip", "退出组织聚焦，恢复全局范围")}
                 >{text("wb1_exitOrgFocus", "退出组织聚焦")}</button>
             {/if}
+            {#if focusId}
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline lvct-graph-neighborhood-toggle"
+                    class:b3-button--text={!neighborhoodOnly}
+                    style="min-height: 44px;"
+                    aria-pressed={neighborhoodOnly}
+                    onclick={() => { neighborhoodOnly = !neighborhoodOnly; }}
+                    title={neighborhoodOnly ? text("wd1_graphExitNeighborhoodTip", "退出邻域聚焦，恢复完整图谱") : text("wd1_graphNeighborhoodTip", "只显示以当前中心人物为起点的 1–2 跳邻域")}
+                >{neighborhoodOnly ? text("wd1_graphExitNeighborhood", "退出全图") : text("wd1_graphNeighborhood", "只看 TA 的 {n} 跳邻域", { n: neighborhoodHops })}</button>
+                {#if neighborhoodOnly}
+                    <div class="lvct-graph-neighborhood-hops" role="group" aria-label={text("wd1_graphNeighborhoodHopsAria", "邻域跳数")}>
+                        <button type="button" class="b3-chip font-size-11" style="min-height: 44px;" class:b3-chip--primary={neighborhoodHops === 1} aria-pressed={neighborhoodHops === 1} onclick={() => (neighborhoodHops = 1)}>{text("wd1_graphHops1", "1 跳")}</button>
+                        <button type="button" class="b3-chip font-size-11" style="min-height: 44px;" class:b3-chip--primary={neighborhoodHops === 2} aria-pressed={neighborhoodHops === 2} onclick={() => (neighborhoodHops = 2)}>{text("wd1_graphHops2", "2 跳")}</button>
+                    </div>
+                {/if}
+            {/if}
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-graph-timeline-toggle"
@@ -2787,7 +2910,10 @@
                     <div class="lvct-graph-pathbar__result" role="status">
                         {#if pathIds.length > 0}
                             {#each pathIds as id, index}
-                                {#if index > 0}<span class="lvct-graph-pathbar__arrow" aria-hidden="true">→</span>{/if}
+                                {#if index > 0}
+                                    {@const hop = pathWithEdges.hops[index - 1]}
+                                    <span class="lvct-graph-pathbar__arrow" aria-hidden="true" title={hop ? `${hop.label} · ${hop.evidence}` : undefined}>→</span>
+                                {/if}
                                 {#if pathNodeKind(id) === "person"}
                                     <button type="button" class="lvct-graph-pathbar__node" onclick={() => { const p = allPeopleByDocId.get(id); if (p) openSnapshotPerson(p); }}>{pathNodeLabel(id)}</button>
                                 {:else if pathNodeKind(id) === "org"}
@@ -2797,6 +2923,19 @@
                                 {/if}
                             {/each}
                             <span class="ft__smaller ft__on-surface">{text("graphPathCount", "最短路径：{n} 段关系（当前图内）", { n: pathIds.length - 1 })}</span>
+                            {#if pathWithEdges.hops.length > 0}
+                                <button type="button" class="b3-button b3-button--outline b3-button--small lvct-graph-pathbar__copy-intro" style="min-height: 44px;" onclick={() => void copyPathIntroDraft()}>
+                                    {#if pathOpenerCopied}<Check size={12} strokeWidth={1.6} /> {text("wd1_graphIntroCopiedShort", "已复制引荐草稿")}{:else}<Copy size={12} strokeWidth={1.6} /> {text("wd1_graphCopyIntro", "复制引荐开场白 / 介绍草稿")}{/if}
+                                </button>
+                            {/if}
+                            {#if pathWithEdges.hops.length > 0}
+                                <div class="ft__smaller ft__on-surface lvct-graph-pathbar__hop-evidence" style="flex-basis: 100%;">
+                                    {#each pathWithEdges.hops as hop, hopIndex (hopIndex)}
+                                        {#if hopIndex > 0} · {/if}
+                                        {pathNodeLabel(hop.from)} → {pathNodeLabel(hop.to)}（{hop.label} · {hop.evidence}）
+                                    {/each}
+                                </div>
+                            {/if}
                         {:else}
                             <span class="ft__smaller ft__on-surface">{text("graphPathNone", "")}</span>
                         {/if}
@@ -2867,7 +3006,7 @@
                             <Play size={14} strokeWidth={1.6} /> {text("graphTimelinePlay", "")}
                         {/if}
                     </button>
-                    <span class="ft__smaller ft__on-surface lvct-graph-timeline-archive-hint">{text("wb1_timelineArchiveHint", "按档案创建日期回放")}</span>
+                    <span class="ft__smaller ft__on-surface lvct-graph-timeline-archive-hint">{text("wb1_timelineArchiveHint", "综合日期回放")} · {text("wd1_timelineDateSources", "日期来源：初识 {origin} · 最早互动 {interaction} · 档案创建 {document}", { origin: timelineDateSourceStats.origin, interaction: timelineDateSourceStats.interaction, document: timelineDateSourceStats.document })}</span>
 
                     <!-- 时间粒度切换：按年 / 按月 / 按天 -->
                     <div class="lvct-seg" style="flex-shrink: 0;" role="group" aria-label="时间粒度">
@@ -3508,18 +3647,21 @@
                         {#if index > 0}<span class="lvct-graph-path-arrow" aria-hidden="true">→</span>{/if}
                         {#if pathNodeKind(id) === "person"}
                             {@const person = allPeopleByDocId.get(id)}
-                            {#if person}<button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>{/if}
+                            {#if person}<button class="b3-button b3-button--text lvct-graph-path-btn" title={person.docId} onclick={() => openSnapshotPerson(person)}>{person.name}</button>{/if}
                         {:else if pathNodeKind(id) === "org"}
-                            <button class="b3-button b3-button--text lvct-graph-path-btn lvct-graph-path-org" onclick={() => focusOrganization(id)} title={text("wb1_orgNodeTip", "点击聚焦组织")}>{pathNodeLabel(id)} · {id}</button>
+                            <button class="b3-button b3-button--text lvct-graph-path-btn lvct-graph-path-org" onclick={() => focusOrganization(id)} title={`${text("wb1_orgNodeTip", "点击聚焦组织")} · ${id}`}>{pathNodeLabel(id)}</button>
                         {:else}
                             <span class="ft__smaller ft__on-surface">{pathNodeLabel(id)}</span>
                         {/if}
                     {:else}
                         <span class="ft__smaller ft__on-surface">{text("graphNoPath", "")}</span>
                     {/each}
+                    {#if pathWithEdges.hops.length > 0}
+                        <p class="ft__smaller ft__on-surface" style="flex-basis: 100%; margin: 2px 0 0;">{pathWithEdges.hops.map((hop) => `${pathNodeLabel(hop.from)} → ${pathNodeLabel(hop.to)}（${hop.label} · ${hop.evidence}）`).join("；")}</p>
+                    {/if}
                 {:else}
                     {#each resultPeople as person (person.docId)}
-                        <button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>
+                        <button class="b3-button b3-button--text lvct-graph-path-btn" title={person.docId} onclick={() => openSnapshotPerson(person)}>{person.name}</button>
                     {:else}
                         <span class="ft__smaller ft__on-surface">{compareId ? text("graphNoCommon", "") : secondMode ? text("graphNoSecond", "") : text("graphNoDirect", "")}</span>
                     {/each}

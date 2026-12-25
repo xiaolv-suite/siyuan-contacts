@@ -161,7 +161,7 @@ function isTopmostDialogContext(container: HTMLElement, doc: Document | null, cu
   return true;
 }
 
-function isImeComposingEvent(e: KeyboardEvent): boolean {
+export function isImeComposingEvent(e: KeyboardEvent): boolean {
   const ke = e as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
   return ke.keyCode === 229 || Boolean(ke.isComposing);
 }

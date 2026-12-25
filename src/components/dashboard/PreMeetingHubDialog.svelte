@@ -5,16 +5,20 @@
         type ContactPreMeetingDossier,
     } from "../../domain/pre-meeting-hub.ts";
     import { profileText } from "../../domain/people-profiles.ts";
-    import { toLocalDateKey } from "../../domain/interactions.ts";
+    import { buildPreMeetingBrief } from "../../domain/pre-meeting-brief.ts";
+    import type { BriefingExportInput } from "../../domain/briefing-export.ts";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter.ts";
     import ViewState from "../ViewState.svelte";
+    import PreMeetingIcebreakerCard from "../people/PreMeetingIcebreakerCard.svelte";
     import { onDestroy } from "svelte";
     import {
         ShieldAlert,
         Search,
         ExternalLink,
         Utensils,
+        Sparkles,
+        FileText,
     } from "@lucide/svelte";
 
     let {
@@ -42,11 +46,90 @@
     let actionNotice = $state("");
     let actionError = $state("");
     let snoozedDocIds = $state<Set<string>>(new Set());
+    let expandedIcebreakerDocId = $state("");
+    let briefingBusyDocId = $state("");
+    let briefingError = $state("");
+    let briefingNotice = $state<{ docId: string; text: string; resultDocId?: string } | null>(null);
 
-    function addDays(days: number): string {
-        const d = new Date();
-        d.setDate(d.getDate() + days);
-        return toLocalDateKey(d);
+    function briefForDossier(d: ContactPreMeetingDossier) {
+        const orgText = profileText(d.person.profile, "work");
+        return buildPreMeetingBrief({
+            person: d.person,
+            socialPreferences: [...d.taboos, ...d.normalPreferences],
+            promises: d.pendingPromises,
+            topics: d.topics,
+            exchanges: d.openExchanges ?? [],
+            orgText: orgText && orgText !== "未填写" && orgText !== "尚未核实" && orgText !== "组织归属尚未核实" ? orgText : undefined,
+            nowTime: Date.now(),
+        });
+    }
+
+    function toggleIcebreakerCard(docId: string): void {
+        expandedIcebreakerDocId = expandedIcebreakerDocId === docId ? "" : docId;
+    }
+
+    async function generateBriefingDoc(d: ContactPreMeetingDossier): Promise<void> {
+        if (briefingBusyDocId) return;
+        briefingError = "";
+        briefingNotice = null;
+        if (typeof facade.createBriefingDoc !== "function") {
+            briefingError = text("wd1_briefingUnavailable", "当前宿主未提供会前简报文档生成接口");
+            return;
+        }
+        briefingBusyDocId = d.person.docId;
+        try {
+            const now = new Date();
+            const pad = (value: number) => String(value).padStart(2, "0");
+            const generatedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            const input: BriefingExportInput = {
+                person: d.person,
+                timeline: d.lastMetSummary ? [{ localDate: "", note: d.lastMetSummary, source: "manual", groupSize: 1 }] : [],
+                followUps: d.pendingPromises.map((promise) => ({ title: promise.title, dueDate: promise.dueOn ?? "" })),
+                relatedNames: [],
+                coAttendance: [],
+                limit: 3,
+                generatedAt,
+                topics: d.topics.map((topic) => topic.text),
+                promises: d.pendingPromises.map((promise) => ({
+                    direction: promise.direction,
+                    title: promise.title,
+                    detail: promise.detail,
+                    promisedOn: promise.promisedOn,
+                    dueOn: promise.dueOn,
+                    status: promise.status,
+                    fulfilledOn: promise.fulfilledOn,
+                })),
+                exchanges: (d.openExchanges ?? []).map((exchange) => ({
+                    kind: exchange.kind,
+                    direction: exchange.direction,
+                    description: exchange.description,
+                    amount: exchange.amount,
+                    currency: exchange.currency,
+                    occurredOn: exchange.occurredOn,
+                    status: exchange.status,
+                })),
+                socialPreferences: [...d.taboos, ...d.normalPreferences].map((pref) => ({
+                    category: pref.category ?? (pref.isTaboo ? "taboos" : "preferences"),
+                    content: pref.content,
+                    isTaboo: Boolean(pref.isTaboo),
+                })),
+            };
+            const result = await facade.createBriefingDoc(input);
+            if (!alive) return;
+            if (!result) {
+                briefingError = text("wd1_briefingFailed", "生成会前简报文档失败，请检查笔记本设置");
+                return;
+            }
+            briefingNotice = {
+                docId: d.person.docId,
+                text: text("wd1_briefingCreated", "会前简报文档已生成：{hpath}", { hpath: result.hpath }),
+                resultDocId: result.docId,
+            };
+        } catch (err) {
+            if (alive) briefingError = requestErrorMessage(err);
+        } finally {
+            if (alive) briefingBusyDocId = "";
+        }
     }
 
     function openQuickRecord(d: ContactPreMeetingDossier): void {
@@ -59,19 +142,14 @@
         }
     }
 
-    async function snoozeDossier(d: ContactPreMeetingDossier): Promise<void> {
+    function snoozeDossier(d: ContactPreMeetingDossier): void {
         actionError = "";
         actionNotice = "";
-        try {
-            await facade.dismissReminder(d.person.docId, "stale", addDays(7));
-            if (!alive) return;
-            const next = new Set(snoozedDocIds);
-            next.add(d.person.docId);
-            snoozedDocIds = next;
-            actionNotice = text("wb2_preMeetingSnoozed", "已将「{name}」延后 7 天", { name: d.person.name });
-        } catch (err) {
-            if (alive) actionError = requestErrorMessage(err);
-        }
+        /* 仅在本会话临时隐藏会前备忘卡片；绝不写 "stale" 久未联系提醒静音键。 */
+        const next = new Set(snoozedDocIds);
+        next.add(d.person.docId);
+        snoozedDocIds = next;
+        actionNotice = text("wd1_preMeetingSnoozedSession", "已在本会话临时隐藏「{name}」；不会关闭久未联系提醒，重开窗口后恢复显示", { name: d.person.name });
     }
 
     async function loadDossiers(): Promise<void> {
@@ -185,6 +263,15 @@
 
     {#if actionNotice}<div class="ft__smaller lvct-text-success" role="status">{actionNotice}</div>{/if}
     {#if actionError}<div class="lvct-form__error" role="alert">{actionError}</div>{/if}
+    {#if briefingError}<div class="lvct-form__error" role="alert">{briefingError}</div>{/if}
+    {#if briefingNotice}
+        <div class="ft__smaller lvct-text-success fn__flex" role="status" style="align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span>{briefingNotice.text}</span>
+            {#if briefingNotice.resultDocId}
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => facade.openDoc?.(briefingNotice!.resultDocId!)}>{text("wd1_briefingOpen", "打开简报文档")}</button>
+            {/if}
+        </div>
+    {/if}
 
     <!-- 档案卡片列表 -->
     <div class="premeeting-content">
@@ -228,7 +315,7 @@
                                 <button
                                     type="button"
                                     class="b3-button b3-button--outline b3-button--small btn-snooze-premeeting"
-                                    onclick={() => void snoozeDossier(d)}
+                                    onclick={() => snoozeDossier(d)}
                                 >
                                     {text("wb2_snooze7Action", "延后 7 天")}
                                 </button>
@@ -246,6 +333,39 @@
                                 </button>
                             </div>
                         </div>
+
+                        <div class="premeeting-icebreaker-tools fn__flex" style="gap: 6px; flex-wrap: wrap; align-items: center;">
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline b3-button--small"
+                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                aria-expanded={expandedIcebreakerDocId === d.person.docId}
+                                onclick={() => toggleIcebreakerCard(d.person.docId)}
+                            >
+                                <Sparkles size={12} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {expandedIcebreakerDocId === d.person.docId ? text("wd1_icebreakerCollapse", "收起破冰卡") : text("wd1_icebreakerExpand", "破冰卡 / 开场白")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--text b3-button--small"
+                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                disabled={briefingBusyDocId === d.person.docId}
+                                onclick={() => void generateBriefingDoc(d)}
+                            >
+                                <FileText size={12} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {briefingBusyDocId === d.person.docId ? text("wd1_briefingGenerating", "生成简报中…") : text("wd1_briefingGenerate", "生成会前简报文档")}
+                            </button>
+                        </div>
+                        {#if expandedIcebreakerDocId === d.person.docId}
+                            <div class="premeeting-icebreaker-wrap">
+                                <PreMeetingIcebreakerCard
+                                    person={d.person}
+                                    brief={briefForDossier(d)}
+                                    showIdentity={false}
+                                    compact={true}
+                                />
+                            </div>
+                        {/if}
 
                         <!-- 上次互动摘要 -->
                         {#if d.lastMetSummary}
@@ -525,8 +645,19 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
         padding-bottom: 6px;
         border-bottom: 1px solid var(--lvct-border-subtle);
+    }
+
+    .premeeting-icebreaker-tools {
+        min-height: 44px;
+    }
+
+    .premeeting-icebreaker-wrap {
+        min-width: 0;
+        overflow-x: auto;
     }
 
     .person-info {

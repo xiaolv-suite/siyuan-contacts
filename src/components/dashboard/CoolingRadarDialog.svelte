@@ -7,9 +7,12 @@
     } from "../../domain/cooling-radar.ts";
     import { heatLevelColorClass } from "../../domain/cadence.ts";
     import { toLocalDateKey } from "../../domain/interactions.ts";
+    import { buildPreMeetingBrief } from "../../domain/pre-meeting-brief.ts";
+    import type { BriefingExportInput } from "../../domain/briefing-export.ts";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import ViewState from "../ViewState.svelte";
+    import PreMeetingIcebreakerCard from "../people/PreMeetingIcebreakerCard.svelte";
     import { onDestroy } from "svelte";
     import {
         Search,
@@ -18,6 +21,8 @@
         Snowflake,
         Wind,
         Clock,
+        Sparkles,
+        FileText,
     } from "@lucide/svelte";
 
     let {
@@ -44,6 +49,67 @@
     let actionNotice = $state("");
     let actionError = $state("");
     let snoozedDocIds = $state<Set<string>>(new Set());
+    let expandedIcebreakerDocId = $state("");
+    let briefingBusyDocId = $state("");
+    let briefingError = $state("");
+    let briefingNotice = $state<{ docId: string; text: string; resultDocId?: string } | null>(null);
+
+    function briefForItem(item: CoolingContactItem) {
+        return buildPreMeetingBrief({
+            person: item.person,
+            cadenceDays: item.cadenceDays,
+            orgText: item.primaryOrgAndTitle || undefined,
+            nowTime: Date.now(),
+        });
+    }
+
+    function toggleIcebreakerCard(docId: string): void {
+        expandedIcebreakerDocId = expandedIcebreakerDocId === docId ? "" : docId;
+    }
+
+    async function generateBriefingDoc(item: CoolingContactItem): Promise<void> {
+        if (briefingBusyDocId) return;
+        briefingError = "";
+        briefingNotice = null;
+        if (typeof facade.createBriefingDoc !== "function") {
+            briefingError = text("wd1_briefingUnavailable", "当前宿主未提供会前简报文档生成接口");
+            return;
+        }
+        briefingBusyDocId = item.person.docId;
+        try {
+            const now = new Date();
+            const pad = (value: number) => String(value).padStart(2, "0");
+            const generatedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            const input: BriefingExportInput = {
+                person: item.person,
+                timeline: [],
+                followUps: [],
+                relatedNames: [],
+                coAttendance: [],
+                limit: 3,
+                generatedAt,
+                topics: [],
+                promises: [],
+                exchanges: [],
+                socialPreferences: [],
+            };
+            const result = await facade.createBriefingDoc(input);
+            if (!alive) return;
+            if (!result) {
+                briefingError = text("wd1_briefingFailed", "生成会前简报文档失败，请检查笔记本设置");
+                return;
+            }
+            briefingNotice = {
+                docId: item.person.docId,
+                text: text("wd1_briefingCreated", "会前简报文档已生成：{hpath}", { hpath: result.hpath }),
+                resultDocId: result.docId,
+            };
+        } catch (err) {
+            if (alive) briefingError = requestErrorMessage(err);
+        } finally {
+            if (alive) briefingBusyDocId = "";
+        }
+    }
 
     function addDays(days: number): string {
         const d = new Date();
@@ -215,6 +281,15 @@
 
     {#if actionNotice}<div class="ft__smaller lvct-text-success" role="status">{actionNotice}</div>{/if}
     {#if actionError}<div class="lvct-form__error" role="alert">{actionError}</div>{/if}
+    {#if briefingError}<div class="lvct-form__error" role="alert">{briefingError}</div>{/if}
+    {#if briefingNotice}
+        <div class="ft__smaller lvct-text-success fn__flex" role="status" style="align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span>{briefingNotice.text}</span>
+            {#if briefingNotice.resultDocId}
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => facade.openDoc?.(briefingNotice!.resultDocId!)}>{text("wd1_briefingOpen", "打开简报文档")}</button>
+            {/if}
+        </div>
+    {/if}
 
     <!-- 降温候选卡片列表 -->
     <div class="cooling-content">
@@ -298,6 +373,39 @@
                                 </div>
                             {/if}
                         </div>
+
+                        <div class="premeeting-icebreaker-tools fn__flex" style="gap: 6px; flex-wrap: wrap; align-items: center;">
+                            <button
+                                type="button"
+                                class="b3-button b3-button--outline b3-button--small"
+                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                aria-expanded={expandedIcebreakerDocId === item.person.docId}
+                                onclick={() => toggleIcebreakerCard(item.person.docId)}
+                            >
+                                <Sparkles size={12} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {expandedIcebreakerDocId === item.person.docId ? text("wd1_icebreakerCollapse", "收起破冰卡") : text("wd1_icebreakerExpand", "破冰卡 / 开场白")}
+                            </button>
+                            <button
+                                type="button"
+                                class="b3-button b3-button--text b3-button--small"
+                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                                disabled={briefingBusyDocId === item.person.docId}
+                                onclick={() => void generateBriefingDoc(item)}
+                            >
+                                <FileText size={12} strokeWidth={1.6} class="lvct-icon-inline" />
+                                {briefingBusyDocId === item.person.docId ? text("wd1_briefingGenerating", "生成简报中…") : text("wd1_briefingGenerate", "生成会前简报文档")}
+                            </button>
+                        </div>
+                        {#if expandedIcebreakerDocId === item.person.docId}
+                            <div class="premeeting-icebreaker-wrap">
+                                <PreMeetingIcebreakerCard
+                                    person={item.person}
+                                    brief={briefForItem(item)}
+                                    showIdentity={false}
+                                    compact={true}
+                                />
+                            </div>
+                        {/if}
 
                         <div class="cooling-card-actions">
                             <button
@@ -611,5 +719,14 @@
     .btn-open-person {
         font-size: 12px;
         padding: 2px 8px;
+    }
+
+    .premeeting-icebreaker-tools {
+        min-height: 44px;
+    }
+
+    .premeeting-icebreaker-wrap {
+        min-width: 0;
+        overflow-x: auto;
     }
 </style>

@@ -28,8 +28,10 @@
     import type { PeopleSortMode, PeopleTableColumn, ViewPreferences } from "../../domain/preferences";
     import { applyPeopleFilters, EMPTY_PEOPLE_FILTER, isExtraFilterActive, matchTags } from "../../domain/people-filters";
     import type { PeopleFilterState } from "../../domain/people-filters";
-    import { DUPLICATE_PAIRS_LIMIT, findDuplicatePairs } from "../../domain/duplicate-check";
+    import { DUPLICATE_PAIRS_LIMIT, findDuplicatePairs, filterIgnoredDuplicatePairs, duplicatePairKey } from "../../domain/duplicate-check";
     import type { DuplicatePair } from "../../domain/duplicate-check";
+    import { addIgnoredDuplicatePair, clearIgnoredDuplicatePairs, loadDuplicateIgnoredPairKeys } from "../../shared/duplicate-ignore";
+    import type { PersonCadence } from "../../domain/cadence";
     import { findSavedViewByName, missingTags, normalizeSavedViews, SAVED_VIEWS_LIMIT } from "../../domain/saved-views";
     import type { SavedView, SavedViewQuery } from "../../domain/saved-views";
     import { attachPopover } from "../../libs/popover";
@@ -81,6 +83,8 @@
         onExternalSearchCleared,
         onExternalSearchChange,
         createRequested = 0,
+        cleanupRequested = 0,
+        cleanupKind = "tidy",
         importRequested = 0,
         vcardRequested = 0,
         occasionRequested = 0,
@@ -105,6 +109,7 @@
         onLoadLifecycleStages,
         onBatchUpdateLifecycleStages,
         onLoadCadences,
+        onBatchUpdateCadences,
         onListTrash,
         onRemoveContactToTrash,
         onRemoveContactsToTrash,
@@ -138,6 +143,9 @@
         /** 联系人页直接修改关键词时同步更新首页搜索框。 */
         onExternalSearchChange?: (value: string) => void;
         createRequested?: number;
+        /** Wave D1：设置「整理与去重」一点直达计数器与目标抽屉。 */
+        cleanupRequested?: number;
+        cleanupKind?: "tidy" | "duplicates";
         /** 首页快速开始入口请求打开文档收编弹窗。 */
         importRequested?: number;
         /** 首页快速开始入口请求打开 vCard 弹窗。 */
@@ -187,6 +195,8 @@
         ) => Promise<{ updatedCount: number; currentStages: Record<string, RelationshipStageKey> }>;
         /** E-59：批量获取全量联系人节奏配置表（可选） */
         onLoadCadences?: () => Promise<Record<string, import("../../domain/cadence").PersonCadence>>;
+        /** Wave D1：批量设置联系节奏（7/14/30/90 天或暂停；null 恢复跟随全局）。 */
+        onBatchUpdateCadences?: (personDocIds: readonly string[], cadence: PersonCadence | null) => Promise<{ updatedCount: number; failedCount: number; errors?: string[] }>;
         onListTrash?: () => Promise<import("../../domain/trash").TrashContactEntry[]>;
         onRemoveContactToTrash?: (person: ContactSummary, options?: { mode?: "roster-only" | "archive-document" }) => Promise<void>;
         onRemoveContactsToTrash?: (people: readonly ContactSummary[], options?: { mode?: "roster-only" | "archive-document" }) => Promise<number>;
@@ -264,6 +274,31 @@
     });
 
     let selectedPeopleCache: Record<string, ContactSummary> = $state({});
+    let lastHandledCleanupRequested = 0;
+    let pendingCleanupDuplicates = $state(false);
+    $effect(() => {
+        if (cleanupRequested > 0 && cleanupRequested !== lastHandledCleanupRequested) {
+            lastHandledCleanupRequested = cleanupRequested;
+            if (cleanupKind === "tidy") {
+                tidyDrawerOpen = true;
+            } else {
+                pendingCleanupDuplicates = true;
+                dupOpen = true;
+            }
+        }
+    });
+    $effect(() => {
+        if (!pendingCleanupDuplicates) return;
+        if (loading) return;
+        if (duplicatePairs.length === 1) {
+            mergeTarget = duplicatePairs[0];
+            dupOpen = false;
+            pendingCleanupDuplicates = false;
+        } else {
+            dupOpen = true;
+            pendingCleanupDuplicates = false;
+        }
+    });
     $effect(() => {
         searchInput = externalSearch;
         searchText = externalSearch;
@@ -433,8 +468,18 @@
         adding = true;
     }
 
-    const duplicatePairs: DuplicatePair[] = $derived(findDuplicatePairs(people));
-    const duplicatePairsCapped = $derived(duplicatePairs.length >= DUPLICATE_PAIRS_LIMIT);
+    let ignoredDuplicatePairKeys = $state<string[]>(loadDuplicateIgnoredPairKeys());
+    const allDuplicatePairs: DuplicatePair[] = $derived(findDuplicatePairs(people));
+    const duplicatePairs: DuplicatePair[] = $derived(filterIgnoredDuplicatePairs(allDuplicatePairs, ignoredDuplicatePairKeys));
+    const duplicatePairsCapped = $derived(allDuplicatePairs.length >= DUPLICATE_PAIRS_LIMIT);
+
+    function ignoreDuplicatePair(pair: DuplicatePair): void {
+        ignoredDuplicatePairKeys = addIgnoredDuplicatePair(ignoredDuplicatePairKeys, pair);
+    }
+
+    function restoreIgnoredDuplicatePairs(): void {
+        ignoredDuplicatePairKeys = clearIgnoredDuplicatePairs();
+    }
     // svelte-ignore state_referenced_locally
     let sortMode: PeopleSortMode = $state(initialSort);
     let recent: Record<string, { occurredAt: number; localDate: string; count?: number }> = $state({});
@@ -671,6 +716,10 @@
     let batchResult = $state("");
     let batchResultElement: HTMLElement | undefined = $state();
     let batchStageModalOpen = $state(false);
+    let batchCadenceOpen = $state(false);
+    let batchCadenceBusy = $state(false);
+    let batchCadenceChoice = $state<"7" | "14" | "30" | "90" | "pause" | "clear">("30");
+    let batchCadenceError = $state("");
     let batchOrgOpen = $state(false);
     let batchOrgBusy = $state(false);
     let batchOrgLoading = $state(false);
@@ -729,7 +778,7 @@
         if (copiedMdTableTimer) clearTimeout(copiedMdTableTimer);
     });
     const guardedClose = useCloseGuard({
-        busy: () => batchBusy || exportingSelected,
+        busy: () => batchBusy || batchCadenceBusy || exportingSelected,
         dirty: () => batchOpen && (batchGroup !== GROUP_KEEP_OPTION || !!batchTagsText.trim()),
         changes: () => [text("guardBatchDraft", "")],
     });
@@ -1756,6 +1805,45 @@
         batchOpen = true;
     }
 
+    function openBatchCadence(): void {
+        if (batchBusy || batchCadenceBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
+        batchCadenceError = "";
+        batchCadenceChoice = "30";
+        batchCadenceOpen = true;
+    }
+
+    async function applyBatchCadence(): Promise<void> {
+        if (!onBatchUpdateCadences || batchCadenceBusy || selectedIds.length === 0) return;
+        const docs = selectedPeople.map((person) => person.docId).filter(Boolean);
+        if (docs.length === 0) {
+            batchCadenceError = text("wd1_batchCadenceNoTarget", "当前选中联系人缺少可用的文档 ID");
+            return;
+        }
+        const cadence: PersonCadence | null = batchCadenceChoice === "clear"
+            ? null
+            : batchCadenceChoice === "pause"
+                ? { days: 30, paused: true }
+                : { days: Number(batchCadenceChoice), paused: false };
+        batchCadenceBusy = true;
+        batchCadenceError = "";
+        try {
+            const result = await onBatchUpdateCadences(docs, cadence);
+            if (!peopleAlive) return;
+            batchCadenceOpen = false;
+            batchResult = result.failedCount > 0
+                ? text("wd1_batchCadencePartial", "批量联系节奏：成功 {success} 人，失败 {failed} 人", { success: result.updatedCount, failed: result.failedCount })
+                : text("wd1_batchCadenceDone", "批量联系节奏已更新：{count} 人", { count: result.updatedCount });
+            if (result.failedCount > 0 && result.errors?.length) batchCadenceError = result.errors.slice(0, 3).join("；");
+            emitDataChanged({ topics: ["people"], docIds: docs });
+            await tick();
+            batchResultElement?.focus();
+        } catch (error) {
+            if (peopleAlive) batchCadenceError = requestErrorMessage(error);
+        } finally {
+            if (peopleAlive) batchCadenceBusy = false;
+        }
+    }
+
     async function openBatchOrganization(): Promise<void> {
         if (batchOrgOpen || batchBusy || batchOrgBusy || exportingSelected || selectedIds.length === 0) return;
         if (selectionScopePending) { batchError = pendingScopeMessage; return; }
@@ -2696,6 +2784,25 @@
         {/if}
     </div>
 
+    {#if localViews.length > 0}
+        <div class="lvct-people__savedviews lvct-people__savedviews--quick" role="group" aria-label={text("peopleSavedViewsLabel", "")} style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 2px;">
+            {#each localViews.slice(0, 5) as view (view.id)}
+                <button
+                    type="button"
+                    class="lvct-people__savedview b3-chip font-size-11"
+                    class:lvct-people__savedview--active={currentViewId === view.id}
+                    aria-pressed={currentViewId === view.id}
+                    style="min-height: 44px;"
+                    title={text("peopleSavedViewApplyTitle", "", { name: view.name })}
+                    onclick={() => applySavedView(view)}
+                >{view.name}</button>
+            {/each}
+            <button type="button" class="b3-button b3-button--text b3-button--small lvct-people__savedviews-manage" style="min-height: 44px;" onclick={() => (viewsOpen = true)}>
+                {text("wd1_manageViews", "管理视图")}
+            </button>
+        </div>
+    {/if}
+
     <!-- 手机端人脉子视图切换条：卡片 / 表格 / 地图 / 组织 -->
     {#if isMobile}
         <div class="lvct-people__mobile-subnav" role="tablist" aria-label={text("peopleMobileSubnavAria", "")}>
@@ -3011,6 +3118,16 @@
                     title={selectionScopePending ? pendingScopeMessage : batchBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}
                 >
                     {text("peopleBatchStage", "")}
+                </button>
+            {/if}
+            {#if onBatchUpdateCadences}
+                <button
+                    class="b3-button b3-button--outline lvct-people__batch-cadence-btn"
+                    onclick={openBatchCadence}
+                    disabled={batchBusy || batchCadenceBusy || batchOrgBusy || exportingSelected || selectionScopePending}
+                    title={selectionScopePending ? pendingScopeMessage : batchBusy || batchCadenceBusy || batchOrgBusy || exportingSelected ? batchBusyLabel : undefined}
+                >
+                    {text("wd1_batchCadenceBtn", "批量设节奏")}
                 </button>
             {/if}
             {#if onOpenGraphPerson}
@@ -3551,32 +3668,60 @@
                 {#if duplicatePairsCapped}
                     <p class="ft__smaller lvct-text-danger" role="status">结果已达到 {DUPLICATE_PAIRS_LIMIT} 组展示上限，可能还有更多；请先用姓名、电话或邮箱搜索缩小名册范围，再重新打开整理。</p>
                 {/if}
+                {#if ignoredDuplicatePairKeys.length > 0}
+                    <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span class="ft__smaller ft__on-surface">{text("wd1_dupIgnoredCount", "已忽略 {n} 组「非同一人」", { n: ignoredDuplicatePairKeys.length })}</span>
+                        <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height: 44px;" onclick={restoreIgnoredDuplicatePairs}>{text("wd1_dupRestoreIgnored", "恢复已忽略候选")}</button>
+                    </div>
+                {/if}
                 {#if duplicatePairs.length === 0}
                     <ViewState compact icon="✓" title="没有发现疑似重复" description="当前名册没有按规则命中的候选组合。" />
                 {:else}
-                    {#each duplicatePairs as pair (pair.a.itemId + "::" + pair.b.itemId)}
+                    {#each duplicatePairs as pair (duplicatePairKey(pair.a, pair.b))}
                         <div class="lvct-dup__pair">
                             <div class="lvct-dup__reasons">
+                                <span class="lvct-chip {pair.strength === 'strong' ? 'lvct-chip--error' : 'lvct-chip--group'}">{pair.strength === "strong" ? text("wd1_dupStrong", "强命中") : text("wd1_dupReview", "同名待核")}</span>
                                 {#each pair.reasons as reason (reason.kind)}
                                     <span class="lvct-chip lvct-chip--group">{reason.label}</span>
                                 {/each}
                             </div>
                             <div class="lvct-dup__side">
                                 <b>{pair.a.name}</b>
-                                <small>{pair.a.phone || "—"} · {pair.a.email || "—"} · {pair.a.group || "无分组"}</small>
-                                <button class="b3-button b3-button--outline" onclick={() => { dupOpen = false; onOpenDetail(pair.a); }}>查看 {pair.a.name}</button>
+                                <small>{pair.a.phone || "—"} · {pair.a.email || "—"} · {pair.a.wechat || "—"} · {pair.a.group || "无分组"}</small>
+                                <button class="b3-button b3-button--outline" style="min-height: 44px;" onclick={() => { dupOpen = false; onOpenDetail(pair.a); }}>查看 {pair.a.name}</button>
                             </div>
                             <div class="lvct-dup__side">
                                 <b>{pair.b.name}</b>
-                                <small>{pair.b.phone || "—"} · {pair.b.email || "—"} · {pair.b.group || "无分组"}</small>
-                                <button class="b3-button b3-button--outline" onclick={() => { dupOpen = false; onOpenDetail(pair.b); }}>查看 {pair.b.name}</button>
+                                <small>{pair.b.phone || "—"} · {pair.b.email || "—"} · {pair.b.wechat || "—"} · {pair.b.group || "无分组"}</small>
+                                <button class="b3-button b3-button--outline" style="min-height: 44px;" onclick={() => { dupOpen = false; onOpenDetail(pair.b); }}>查看 {pair.b.name}</button>
                             </div>
                             <div class="lvct-dup__actions">
-                                <button class="b3-button b3-button--primary" onclick={() => (mergeTarget = pair)}>合并此对</button>
+                                <button class="b3-button b3-button--primary" style="min-height: 44px;" onclick={() => (mergeTarget = pair)}>合并此对</button>
+                                <button class="b3-button b3-button--text" style="min-height: 44px;" onclick={() => ignoreDuplicatePair(pair)}>{text("wd1_dupNotSamePerson", "非同一人")}</button>
                             </div>
                         </div>
                     {/each}
                 {/if}
+            </div>
+        </LvctDialog>
+    {/if}
+
+    {#if batchCadenceOpen}
+        <LvctDialog title={text("wd1_batchCadenceTitle", "批量设置联系节奏")} beforeClose={() => Promise.resolve(!batchCadenceBusy)} onClose={() => { if (!batchCadenceBusy) batchCadenceOpen = false; }}>
+            <div class="lvct-form">
+                <p class="ft__smaller ft__on-surface">
+                    {text("wd1_batchCadenceDesc", "为选中的 {n} 位联系人统一设置联系节奏；暂停仅关闭久未联系提醒，不删除互动历史。", { n: selectedIds.length })}
+                </p>
+                <div class="fn__flex" role="radiogroup" aria-label={text("wd1_batchCadenceChoiceAria", "选择联系节奏")} style="gap: 8px; flex-wrap: wrap;">
+                    {#each [{ key: "7", label: text("wd1_batchCadence7", "每 7 天") }, { key: "14", label: text("wd1_batchCadence14", "每 14 天") }, { key: "30", label: text("wd1_batchCadence30", "每 30 天") }, { key: "90", label: text("wd1_batchCadence90", "每 90 天") }, { key: "pause", label: text("wd1_batchCadencePause", "暂停提醒") }, { key: "clear", label: text("wd1_batchCadenceClear", "恢复跟随全局") }] as option}
+                        <button type="button" class="b3-chip font-size-11" style="min-height: 44px;" class:b3-chip--primary={batchCadenceChoice === option.key} role="radio" aria-checked={batchCadenceChoice === option.key} disabled={batchCadenceBusy} onclick={() => (batchCadenceChoice = option.key as "7" | "14" | "30" | "90" | "pause" | "clear")}>{option.label}</button>
+                    {/each}
+                </div>
+                {#if batchCadenceError}<p class="lvct-form__error" role="alert" style="margin: 0;">{batchCadenceError}</p>{/if}
+                <div class="fn__flex" style="gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+                    <button type="button" class="b3-button b3-button--cancel" style="min-height: 44px;" disabled={batchCadenceBusy} onclick={() => (batchCadenceOpen = false)}>{text("commonCancel", "取消")}</button>
+                    <button type="button" class="b3-button b3-button--primary" style="min-height: 44px;" disabled={batchCadenceBusy} onclick={() => void applyBatchCadence()}>{batchCadenceBusy ? text("commonSaving", "保存中…") : text("wd1_batchCadenceApply", "应用到所选联系人")}</button>
+                </div>
             </div>
         </LvctDialog>
     {/if}

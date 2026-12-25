@@ -4,6 +4,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { translateText } from "../../domain/translation";
     import { toLocalDateKey } from "../../domain/interactions";
+    import { newFollowUpRequestId } from "../../services/followups";
     import QuickRecordComposer, { type QuickRecordPayload, type QuickRecordSaveResult } from "../people/QuickRecordComposer.svelte";
 
     let {
@@ -26,26 +27,37 @@
         translateText(i18n, key, fallback, values));
 
     const pendingExternalRefs = new Map<string, string>();
+    let pendingFollowUpKey = "";
+    let pendingFollowUpRequestId = "";
 
-    async function handleComposerSave(payload: QuickRecordPayload, ctx: { closeAfter: boolean; interactionRecorded: boolean; factRecorded: boolean }): Promise<QuickRecordSaveResult> {
+    async function handleComposerSave(payload: QuickRecordPayload, ctx: { closeAfter: boolean; interactionRecorded: boolean; factRecorded: boolean; followUpRecorded: boolean }): Promise<QuickRecordSaveResult> {
         const selectedPerson = payload.person;
         const targetDate = payload.date;
         const occurredAt = targetDate === toLocalDateKey(new Date())
             ? Date.now()
             : new Date(`${targetDate}T12:00:00`).getTime();
+        let recordedEventId: string | undefined;
         if (!ctx.interactionRecorded) {
             let externalRef = pendingExternalRefs.get(selectedPerson.docId);
             if (!externalRef) {
                 externalRef = `mqr:${selectedPerson.docId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
                 pendingExternalRefs.set(selectedPerson.docId, externalRef);
             }
-            await facade.recordInteraction(selectedPerson.docId, payload.note.trim() || undefined, payload.type, {
+            const res = await facade.recordInteraction(selectedPerson.docId, payload.note.trim() || undefined, payload.type, {
                 occurredAt,
                 externalRef,
                 ...(payload.direction ? { direction: payload.direction } : {}),
             });
+            if (res && typeof res === "object" && typeof res.eventId === "string") recordedEventId = res.eventId;
         }
-        if (payload.saveAsFact && facade.appendPersonFact) {
+        const undo = recordedEventId
+            ? {
+                message: text("wd1_mobileInteractionRecorded", "已记录与「{name}」的互动", { name: selectedPerson.name }),
+                run: async () => { await facade.deleteInteraction(selectedPerson.docId, recordedEventId!); },
+            }
+            : undefined;
+        let factRecorded = ctx.factRecorded;
+        if (payload.saveAsFact && !ctx.factRecorded && facade.appendPersonFact) {
             try {
                 await facade.appendPersonFact(selectedPerson.docId, {
                     text: payload.note.trim(),
@@ -53,17 +65,50 @@
                     ...(payload.factCategory === "preference" && payload.isTaboo ? { isTaboo: true } : {}),
                     date: targetDate,
                 });
+                factRecorded = true;
             } catch (factErr) {
                 /* 互动已落盘，仅要点段失败：保留窗口，拆出待重试态，再次保存只重试要点 */
                 return {
                     ok: false,
                     interactionRecorded: true,
+                    factRecorded: ctx.factRecorded,
                     factPendingRetry: true,
+                    undo,
                     errorMessage: `${text("quickRecordFactPending", "要点待重试保存")}：${requestErrorMessage(factErr)}`,
                 };
             }
         }
-        return { ok: true, interactionRecorded: true, factRecorded: true };
+        let followUpRecorded = Boolean(ctx.followUpRecorded) || !payload.followUp;
+        if (payload.followUp && !ctx.followUpRecorded) {
+            const key = `${selectedPerson.docId}|${payload.followUp.dueDate}|${payload.followUp.title}`;
+            if (pendingFollowUpKey !== key) {
+                pendingFollowUpKey = key;
+                pendingFollowUpRequestId = newFollowUpRequestId();
+            }
+            try {
+                await facade.createFollowUp(selectedPerson.docId, payload.followUp.title, payload.followUp.dueDate, pendingFollowUpRequestId);
+                pendingFollowUpKey = "";
+                pendingFollowUpRequestId = "";
+                followUpRecorded = true;
+            } catch (followUpErr) {
+                return {
+                    ok: false,
+                    interactionRecorded: true,
+                    factRecorded,
+                    factPendingRetry: false,
+                    followUpPendingRetry: true,
+                    undo,
+                    errorMessage: text("wd1_followUpFailed", "下次跟进创建失败：{error}", { error: requestErrorMessage(followUpErr) }),
+                };
+            }
+        }
+        return {
+            ok: true,
+            interactionRecorded: true,
+            factRecorded,
+            ...(payload.followUp ? { followUpRecorded } : {}),
+            undo,
+        };
     }
 </script>
 
