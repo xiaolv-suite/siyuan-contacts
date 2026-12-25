@@ -27,11 +27,11 @@
         type RelationEdgeMeta,
         type RelationEdgeType,
     } from "../../domain/relation-meta";
-    import { loadRelationEdgeMeta, saveRelationEdgeMeta } from "../../services/relation-meta";
     import { DEFAULT_VIEW_PREFERENCES, type GraphViewMode, type PeopleSortMode, type ViewPreferences } from "../../domain/preferences";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import { renderGraphSnapshotMarkdown } from "../../domain/graph-export";
     import { exportCytoscapeSvg, exportCytoscapePng } from "../../domain/graph-image-export";
-    import { toLocalDateKey } from "../../domain/interactions";
+    import { occasionKey, toLocalDateKey } from "../../domain/interactions";
     import { translateText } from "../../domain/translation";
     import type { ContactsSettings } from "../../domain/model";
     import type { ContactSummary } from "../../domain/person";
@@ -162,12 +162,24 @@
     let pathIncludeOrganizations = $state(false);
     let pathIncludeOccasions = $state(false);
     let pathMaxHops = $state<1 | 2 | 3>(3);
+    let pathStartId = $state("");
     let relationMeta: Record<string, RelationEdgeMeta> = $state({});
     let edgeDialogOpen = $state(false);
     let edgeDraftType = $state<RelationEdgeType | "">("");
     let edgeDraftCloseness = $state<RelationCloseness>("normal");
     let edgeDraftIntroducer = $state("");
+    let edgeDraftDirectionOwner = $state<"" | "source" | "target">("");
+    let edgeDraftOriginDirection = $state<"none" | "source_introduces_target" | "target_introduces_source">("none");
     let edgeDraftNote = $state("");
+    type EdgeDraftSnapshot = {
+        type: RelationEdgeType | "";
+        closeness: RelationCloseness;
+        introducer: string;
+        directionOwner: "" | "source" | "target";
+        originDirection: "none" | "source_introduces_target" | "target_introduces_source";
+        note: string;
+    };
+    let edgeDraftBaseline: EdgeDraftSnapshot = { type: "", closeness: "normal", introducer: "", directionOwner: "", originDirection: "none", note: "" };
     let edgeDialogBusy = $state(false);
     let edgeDialogError = $state("");
     let edgeDialogMessage = $state("");
@@ -342,6 +354,42 @@
             next.add(kind);
         }
         hiddenEdgeKinds = next;
+        // 图例隐藏某类边时同步关闭对应寻路来源，保证路径不会走不可见边。
+        if (next.has(kind)) {
+            if (kind === "related") pathIncludeRelated = false;
+            else if (kind === "introducer") pathIncludeIntroducer = false;
+            else if (kind === "member") pathIncludeOrganizations = false;
+            else if (kind === "co_occurrence") pathIncludeOccasions = false;
+        }
+    }
+
+    function ensureEdgeKindVisible(kind: string): void {
+        if (!hiddenEdgeKinds.has(kind)) return;
+        const next = new Set(hiddenEdgeKinds);
+        next.delete(kind);
+        hiddenEdgeKinds = next;
+    }
+
+    function togglePathKindChip(kind: "related" | "introducer" | "co_occurrence"): void {
+        if (kind === "related") {
+            pathIncludeRelated = !pathIncludeRelated;
+            if (pathIncludeRelated) ensureEdgeKindVisible("related");
+        } else if (kind === "introducer") {
+            pathIncludeIntroducer = !pathIncludeIntroducer;
+            if (pathIncludeIntroducer) ensureEdgeKindVisible("introducer");
+        } else {
+            pathIncludeOccasions = !pathIncludeOccasions;
+            if (pathIncludeOccasions) ensureEdgeKindVisible("co_occurrence");
+        }
+    }
+
+    function togglePathOrganizationsChip(): void {
+        pathIncludeOrganizations = !pathIncludeOrganizations;
+        if (pathIncludeOrganizations) {
+            // 共同组织寻路需要组织节点参与；自动同步开启组织显示并移除成员边隐藏。
+            showOrgs = true;
+            ensureEdgeKindVisible("member");
+        }
     }
 
     const groupLegend = [
@@ -369,9 +417,9 @@
     }));
     /* B14.8 按组织收窄：选中组织后画布人物=该组织成员（成员边来自组织覆盖层） */
     const pathEdgeKinds = $derived.by((): GraphEdgeKind[] => [
-        ...(pathIncludeIntroducer ? ["introducer" as const] : []),
-        ...(pathIncludeOrganizations ? ["member" as const] : []),
-        ...(pathIncludeOccasions ? ["co_occurrence" as const] : []),
+        ...(pathIncludeIntroducer && !hiddenEdgeKinds.has("introducer") ? ["introducer" as const] : []),
+        ...(pathIncludeOrganizations && !hiddenEdgeKinds.has("member") ? ["member" as const] : []),
+        ...(pathIncludeOccasions && !hiddenEdgeKinds.has("co_occurrence") ? ["co_occurrence" as const] : []),
     ]);
     const query: GraphQuery = $derived({ mode: graphMode, scope: graphMode === "native" ? nativeScope : relationScope,
         centerDocId: graphMode === "native" ? nativeCenterDocId : relationCenterDocId, orgDocId: orgNarrowId,
@@ -521,9 +569,32 @@
     const resultPeople = $derived(resultIds.map((id) => peopleByDocId.get(id)).filter((person): person is ContactSummary => person !== undefined));
     const pathMode = $derived.by(() => Boolean(compareId) && queryMode === "path");
     const pathIds = $derived(snapshot.result.pathIds);
-    const pathPeople = $derived(pathIds.map((id) => peopleByDocId.get(id)).filter((person): person is ContactSummary => person !== undefined));
-    const pathSourceId = $derived((sources.selfDocId && allPeopleByDocId.has(sources.selfDocId)) ? sources.selfDocId : focusId);
+    const pathSourceId = $derived.by(() => {
+        if (pathStartId && allPeopleByDocId.has(pathStartId)) return pathStartId;
+        if (sources.selfDocId && allPeopleByDocId.has(sources.selfDocId)) return sources.selfDocId;
+        return focusId;
+    });
+    const pathSourceItems = $derived(graphPickerItems.filter((item) => item.id !== compareId));
     const pathTargetItems = $derived(graphPickerItems.filter((item) => item.id !== pathSourceId));
+    function selectPathSource(id: string) {
+        if (!id) return;
+        pathStartId = id;
+        focusId = id;
+        if (compareId === id) compareId = "";
+        if (compareId) queryMode = "path";
+    }
+    function pathNodeLabel(id: string): string {
+        const person = allPeopleByDocId.get(id);
+        if (person) return person.name;
+        const org = sources.organizations.find((item) => item.docId === id);
+        if (org) return org.name;
+        return nodeById.get(id)?.label ?? id;
+    }
+    function pathNodeKind(id: string): "person" | "org" | "unknown" {
+        if (allPeopleByDocId.has(id)) return "person";
+        if (sources.organizations.some((item) => item.docId === id) || nodeById.get(id)?.kind === "org") return "org";
+        return "unknown";
+    }
     const introducerOptions = $derived.by(() => {
         if (!activeEvidence) return [];
         const excluded = new Set([activeEvidence.sourceId, activeEvidence.targetId]);
@@ -535,8 +606,33 @@
             .map((person) => ({ id: person.docId, label: person.name || person.docId }))
             .sort((left, right) => left.label.localeCompare(right.label, "zh-CN"));
     });
+    function introducerPickerItems(): PickerItem[] {
+        return introducerOptions.map((option) => {
+            const person = allPeopleByDocId.get(option.id);
+            return {
+                id: option.id,
+                label: option.label,
+                docId: option.id,
+                itemId: person?.itemId,
+                hint: person ? [person.group, person.phone || person.email].filter(Boolean).join(" · ") || undefined : undefined,
+                keywords: person ? buildContactSearchKeywords(person) : undefined,
+                person,
+            };
+        });
+    }
+    const introducerItems = $derived(introducerPickerItems());
     function edgeMetaFor(sourceId: string, targetId: string): RelationEdgeMeta | undefined {
         return relationMeta[relationEdgeKey(sourceId, targetId)];
+    }
+    function relationEdgeData(sourceId: string, targetId: string, palette?: GraphThemePalette) {
+        const meta = edgeMetaFor(sourceId, targetId);
+        const closeness = meta?.closeness ?? "";
+        return {
+            closeness,
+            metaTypeLabel: meta?.type ? relationEdgeTypeLabel(meta.type) : "",
+            metaNote: meta?.note ?? "",
+            metaColor: closeness === "close" ? (palette?.focus ?? "#ea580c") : (palette?.edge ?? "#94a3b8"),
+        };
     }
     function selectPathTarget(id: string) {
         const source = pathSourceId;
@@ -544,46 +640,132 @@
         compareId = id;
         queryMode = "path";
     }
+    function originDirectionFor(sourceId: string, targetId: string): EdgeDraftSnapshot["originDirection"] {
+        if (sources.origins?.[targetId]?.introducedByDocId === sourceId) return "source_introduces_target";
+        if (sources.origins?.[sourceId]?.introducedByDocId === targetId) return "target_introduces_source";
+        return "none";
+    }
+    function directionOwnerFor(meta: RelationEdgeMeta | undefined, sourceId: string, targetId: string): EdgeDraftSnapshot["directionOwner"] {
+        if (meta?.directionOwnerDocId === sourceId) return "source";
+        if (meta?.directionOwnerDocId === targetId) return "target";
+        return "";
+    }
+    function currentEdgeDraft(): EdgeDraftSnapshot {
+        return {
+            type: edgeDraftType,
+            closeness: edgeDraftCloseness,
+            introducer: edgeDraftIntroducer,
+            directionOwner: edgeDraftDirectionOwner,
+            originDirection: edgeDraftOriginDirection,
+            note: edgeDraftNote,
+        };
+    }
+    function hasEdgeDraftChanges(): boolean {
+        const draft = currentEdgeDraft();
+        return draft.type !== edgeDraftBaseline.type
+            || draft.closeness !== edgeDraftBaseline.closeness
+            || draft.introducer !== edgeDraftBaseline.introducer
+            || draft.directionOwner !== edgeDraftBaseline.directionOwner
+            || draft.originDirection !== edgeDraftBaseline.originDirection
+            || draft.note !== edgeDraftBaseline.note;
+    }
+    function resetEdgeDialogState(): void {
+        edgeDialogOpen = false;
+        edgeRemoveConfirm = false;
+        activeEvidence = null;
+    }
     function openEdgeEditor(evidence: EdgeEvidence) {
         const meta = edgeMetaFor(evidence.sourceId, evidence.targetId);
         edgeDraftType = meta?.type ?? "";
         edgeDraftCloseness = meta?.closeness ?? "normal";
         edgeDraftIntroducer = meta?.introducerDocId ?? "";
+        edgeDraftDirectionOwner = directionOwnerFor(meta, evidence.sourceId, evidence.targetId);
+        edgeDraftOriginDirection = originDirectionFor(evidence.sourceId, evidence.targetId);
         edgeDraftNote = meta?.note ?? "";
+        edgeDraftBaseline = currentEdgeDraft();
         edgeDialogError = "";
         edgeDialogMessage = "";
         edgeRemoveConfirm = false;
         edgeDialogOpen = true;
     }
-    function closeEdgeDialog() {
-        if (edgeDialogBusy) return;
-        edgeDialogOpen = false;
-        edgeRemoveConfirm = false;
-        activeEvidence = null;
+    async function closeEdgeDialog(force = false): Promise<boolean> {
+        if (edgeDialogBusy) return false;
+        if (!force && edgeDialogOpen && hasEdgeDraftChanges()) {
+            const confirmed = await confirmDialog({
+                title: text("wb1_discardEdgeEditTitle", "放弃未保存的关系编辑？"),
+                message: text("wb1_discardEdgeEditMsg", "当前关系类型、亲近程度、引荐人或备注的修改尚未保存，确定放弃吗？"),
+                confirmLabel: text("wb1_discardEdgeEditConfirm", "放弃修改"),
+                cancelLabel: text("cancel", "取消"),
+                danger: true,
+            });
+            if (!confirmed) return false;
+        }
+        resetEdgeDialogState();
+        return true;
     }
     async function saveEdgeEdit() {
         if (!activeEvidence || edgeDialogBusy) return;
-        const storage = facade as unknown as { saveData?: (name: string, value: unknown) => Promise<unknown> };
-        if (typeof storage?.saveData !== "function") {
-            edgeDialogError = "当前环境不支持保存关系元数据";
+        if (!hostBridge) {
+            edgeDialogError = "关系图谱宿主桥接未就绪，未保存关系元数据";
             return;
         }
+        const { sourceId, targetId } = activeEvidence;
         edgeDialogBusy = true;
         edgeDialogError = "";
         edgeDialogMessage = "";
         try {
-            const { sourceId, targetId } = activeEvidence;
-            await saveRelationEdgeMeta(facade as never, {
+            await hostBridge.saveRelationEdgeMeta(facade, {
                 sourceDocId: sourceId,
                 targetDocId: targetId,
                 type: edgeDraftType || undefined,
                 closeness: edgeDraftCloseness,
                 introducerDocId: edgeDraftIntroducer || undefined,
+                directionOwnerDocId: edgeDraftType === "mentor" && edgeDraftDirectionOwner
+                    ? (edgeDraftDirectionOwner === "source" ? sourceId : targetId)
+                    : undefined,
                 note: edgeDraftNote,
             });
-            relationMeta = await loadRelationEdgeMeta(facade as never).catch(() => relationMeta);
+
+            // 引荐方向联动初识来源：显式选择 A 引荐了 B / B 引荐了 A 时同步 person-origins.json。
+            const originUpdates = new Map<string, import("../../domain/person-origin.ts").PersonOrigin>();
+            if (edgeDraftOriginDirection !== "none") {
+                const introducedDocId = edgeDraftOriginDirection === "source_introduces_target" ? targetId : sourceId;
+                const introducerDocId = edgeDraftOriginDirection === "source_introduces_target" ? sourceId : targetId;
+                if (!facade?.savePersonOrigin) throw new Error("当前环境不支持保存初识引荐来源");
+                const existingOrigin = sources.origins?.[introducedDocId] ?? { personDocId: introducedDocId };
+                const savedOrigin = await facade.savePersonOrigin({
+                    ...existingOrigin,
+                    personDocId: introducedDocId,
+                    introducedByDocId: introducerDocId,
+                });
+                if (savedOrigin) originUpdates.set(introducedDocId, savedOrigin);
+            } else if (edgeDraftBaseline.originDirection !== "none") {
+                // 显式改为「不修改」时清除原先由本弹窗写入该端点的引荐人（保留 metAt/preferences）。
+                const introducedDocId = edgeDraftBaseline.originDirection === "source_introduces_target" ? targetId : sourceId;
+                const introducerDocId = edgeDraftBaseline.originDirection === "source_introduces_target" ? sourceId : targetId;
+                const existingOrigin = sources.origins?.[introducedDocId];
+                if (existingOrigin?.introducedByDocId === introducerDocId && facade?.savePersonOrigin) {
+                    const savedOrigin = await facade.savePersonOrigin({
+                        ...existingOrigin,
+                        personDocId: introducedDocId,
+                        introducedByDocId: undefined,
+                    });
+                    if (savedOrigin) originUpdates.set(introducedDocId, savedOrigin);
+                }
+            }
+            if (originUpdates.size > 0) {
+                const nextOrigins = { ...(sources.origins ?? {}) };
+                for (const [docId, origin] of originUpdates) {
+                    if (origin.metAt || origin.introducedByDocId || origin.preferences) nextOrigins[docId] = origin;
+                    else delete nextOrigins[docId];
+                }
+                sources = { ...sources, origins: nextOrigins };
+            }
+
+            relationMeta = await hostBridge.loadRelationEdgeMeta(facade).catch(() => relationMeta);
+            edgeDraftBaseline = currentEdgeDraft();
             edgeDialogMessage = "已保存关系类型、亲近程度、引荐人与备注";
-            hostBridge?.emitDataChanged({ topics: ["people"], docIds: [sourceId, targetId] });
+            hostBridge.emitDataChanged({ topics: ["people"], docIds: [sourceId, targetId] });
         } catch (error) {
             edgeDialogError = requestErrorMessage(error);
         } finally {
@@ -611,16 +793,12 @@
         edgeDialogMessage = "";
         try {
             await hostBridge.removeRelation(settings, personA, personB);
-            const storage = facade as unknown as { saveData?: (name: string, value: unknown) => Promise<unknown> };
             const { sourceId, targetId } = activeEvidence;
-            if (typeof storage?.saveData === "function") {
-                await saveRelationEdgeMeta(facade as never, { sourceDocId: sourceId, targetDocId: targetId });
-                relationMeta = await loadRelationEdgeMeta(facade as never).catch(() => relationMeta);
-            }
+            await hostBridge.removeRelationEdgeMeta(facade, sourceId, targetId);
+            relationMeta = await hostBridge.loadRelationEdgeMeta(facade).catch(() => relationMeta);
+            edgeDraftBaseline = { type: "", closeness: "normal", introducer: "", directionOwner: "", originDirection: "none", note: "" };
             hostBridge.emitDataChanged({ topics: ["people"], docIds: [personA.docId, personB.docId] });
-            edgeDialogOpen = false;
-            edgeRemoveConfirm = false;
-            activeEvidence = null;
+            resetEdgeDialogState();
             await refresh(true);
         } catch (error) {
             edgeDialogError = requestErrorMessage(error);
@@ -652,7 +830,7 @@
     function exportResultMarkdown() {
         const pad = (value: number) => String(value).padStart(2, "0");
         const now = new Date();
-        const markdown = renderGraphSnapshotMarkdown(snapshot, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+        const markdown = renderGraphSnapshotMarkdown(snapshot, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`, relationMeta);
         const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
@@ -923,9 +1101,12 @@
                     });
                 });
                 instance.edges().forEach((edge) => {
+                    const sourceId = edge.source().id();
+                    const targetId = edge.target().id();
                     edge.data({
                         themeEdge: palette.edge,
                         themeFocus: palette.focus,
+                        ...relationEdgeData(sourceId, targetId, palette),
                     });
                 });
             });
@@ -968,16 +1149,11 @@
             if (!alive || version !== refreshVersion) return;
             sources = next;
             errorText = next.errors.roster ?? "";
-            const storage = facade as unknown as { loadData?: (name: string) => Promise<unknown> };
-            if (typeof storage?.loadData === "function") {
-                try {
-                    const loadedMeta = await loadRelationEdgeMeta(facade as never);
-                    if (alive && version === refreshVersion) relationMeta = loadedMeta;
-                } catch {
-                    if (alive && version === refreshVersion) relationMeta = {};
-                }
-            } else if (alive && version === refreshVersion) {
-                relationMeta = {};
+            try {
+                const loadedMeta = await hostBridge.loadRelationEdgeMeta(facade);
+                if (alive && version === refreshVersion) relationMeta = loadedMeta;
+            } catch {
+                if (alive && version === refreshVersion) relationMeta = {};
             }
         } catch (error) {
             if (alive && version === refreshVersion) errorText = requestErrorMessage(error);
@@ -1461,6 +1637,23 @@
                         "line-color": "data(themeEdge)",
                     },
                 },
+                // topic#182 B1：关系边补充信息视觉映射（粗细/透明度/强调色映射 closeness，标签显示 type 中文名）
+                { selector: 'edge[closeness = "weak"]', style: { width: 1.3, opacity: 0.48 } },
+                { selector: 'edge[closeness = "normal"]', style: { width: 2, opacity: 0.78 } },
+                { selector: 'edge[closeness = "close"]', style: { width: 4, opacity: 1 } },
+                { selector: "edge[metaColor]", style: { "line-color": "data(metaColor)" } },
+                {
+                    selector: "edge[metaTypeLabel]",
+                    style: {
+                        label: "data(metaTypeLabel)",
+                        "font-size": 9,
+                        color: "data(themeText)",
+                        "text-background-color": "data(themeSurface)",
+                        "text-background-opacity": 0.86,
+                        "text-background-padding": "2px",
+                        "text-rotation": "autorotate",
+                    },
+                },
                 { selector: ".lvct-graph-hidden", style: { display: "none" } },
                 { selector: ".lvct-graph-muted", style: { opacity: 0.18 } },
                 { selector: ".lvct-graph-dimmed", style: { opacity: 0.15 } },
@@ -1676,6 +1869,7 @@
                     coCount: edge.coCount,
                     themeEdge: palette.edge,
                     themeFocus: palette.focus,
+                    ...relationEdgeData(edge.source, edge.target, palette),
                 });
             });
 
@@ -1704,6 +1898,7 @@
                             coCount: edge.coCount,
                             themeEdge: palette.edge,
                             themeFocus: palette.focus,
+                            ...relationEdgeData(edge.source, edge.target, palette),
                         },
                     })),
                 ]);
@@ -1722,6 +1917,21 @@
                 instance.fit(targetNode.closedNeighborhood(), 60);
             }
         }
+    });
+
+    // 2.5 关系边补充信息更新：类型中文标签与亲近程度视觉映射随 relationMeta 增量刷新
+    $effect(() => {
+        const instance = graphInstance;
+        const metaMap = relationMeta;
+        if (!instance || instance.destroyed() || !metaMap) return;
+        const palette = themeColors();
+        instance.batch(() => {
+            instance.edges().forEach((edge) => {
+                const sourceId = String(edge.data("source") ?? "");
+                const targetId = String(edge.data("target") ?? "");
+                edge.data(relationEdgeData(sourceId, targetId, palette));
+            });
+        });
     });
 
     // 3. 时间轴/筛选显隐与搜索命中增量更新：纯 cy.batch() 切换 class，零销毁、零重排
@@ -1778,27 +1988,32 @@
     function findSharedOrgs(docA: string, docB: string): string[] {
         const names: string[] = [];
         for (const org of sources.organizations) {
-            const hasA = org.memberships.some((m) => m.personDocId === docA);
-            const hasB = org.memberships.some((m) => m.personDocId === docB);
-            if (hasA && hasB) names.push(org.name);
+            const membershipsA = org.memberships.filter((m) => m.personDocId === docA);
+            const membershipsB = org.memberships.filter((m) => m.personDocId === docB);
+            if (membershipsA.length === 0 || membershipsB.length === 0) continue;
+            const tags: string[] = [];
+            if (org.archived) tags.push("已归档");
+            const activeA = membershipsA.some((m) => m.status === "active");
+            const activeB = membershipsB.some((m) => m.status === "active");
+            if (!activeA || !activeB) tags.push("历史成员");
+            names.push(tags.length > 0 ? `${org.name}（${tags.join("·")}）` : org.name);
         }
         return names;
     }
 
     function countSharedOccasions(docA: string, docB: string): number {
-        if (!sources.interactionEvents || sources.interactionEvents.length === 0) return 0;
-        const occsA = new Set<string>();
-        for (const e of sources.interactionEvents) {
-            if (e.personDocId === docA && e.externalRef) occsA.add(e.externalRef);
+        const events = sources.interactionEvents;
+        if (!events || events.length === 0 || !docA || !docB || docA === docB) return 0;
+        const keysA = new Set<string>();
+        const keysB = new Set<string>();
+        for (const event of events) {
+            const key = occasionKey(event);
+            if (!key) continue;
+            if (event.personDocId === docA) keysA.add(key);
+            else if (event.personDocId === docB) keysB.add(key);
         }
         let count = 0;
-        const seenB = new Set<string>();
-        for (const e of sources.interactionEvents) {
-            if (e.personDocId === docB && e.externalRef && occsA.has(e.externalRef) && !seenB.has(e.externalRef)) {
-                seenB.add(e.externalRef);
-                count += 1;
-            }
-        }
+        for (const key of keysA) if (keysB.has(key)) count += 1;
         return count;
     }
 
@@ -1839,6 +2054,13 @@
         if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
         groupFilter = ""; tagFilter = ""; isolatedOnly = false; orgNarrowId = "";
         hiddenEdgeKinds = new Set();
+        if (relationScope === "org") relationScope = "global";
+        if (nativeScope === "org") nativeScope = "global";
+    }
+
+    function clearOrgFocus() {
+        orgNarrowId = "";
+        selectedOrgId = "";
         if (relationScope === "org") relationScope = "global";
         if (nativeScope === "org") nativeScope = "global";
     }
@@ -2234,7 +2456,10 @@
         min-width: 0;
     }
     .lvct-graph-pathbar__title { font-size: var(--lvct-fs-caption); font-weight: 600; color: var(--lvct-text-2); white-space: nowrap; }
-    .lvct-graph-pathbar__target { flex: 1 1 180px; min-width: 0; max-width: 320px; }
+    .lvct-graph-pathbar__source, .lvct-graph-pathbar__target { display: flex; align-items: center; gap: 4px; flex: 1 1 180px; min-width: 0; max-width: 320px; }
+    .lvct-graph-pathbar__label { font-size: var(--lvct-fs-caption); color: var(--lvct-text-3); white-space: nowrap; }
+    .lvct-graph-pathbar__node--org { border: 1px solid var(--lvct-border-subtle); border-radius: var(--lv-r-pill, 9999px); padding: 4px 8px; background: var(--lvct-surface-inset); }
+    .lvct-edge-dialog__picker { position: relative; }
     .lvct-graph-pathbar__chips, .lvct-graph-pathbar__hops { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
     .lvct-graph-pathbar__chip, .lvct-graph-pathbar__hop {
         min-height: 32px;
@@ -2276,7 +2501,7 @@
     .lvct-edge-dialog__danger { color: var(--lvct-danger, #b42318); }
     @media (max-width: 640px) {
         .lvct-graph-pathbar__chip, .lvct-graph-pathbar__hop, .lvct-edge-dialog__seg-btn, .lvct-edge-dialog__foot > .b3-button { min-height: 44px; }
-        .lvct-graph-pathbar__target { max-width: none; flex-basis: 100%; }
+        .lvct-graph-pathbar__source, .lvct-graph-pathbar__target { max-width: none; flex-basis: 100%; }
         .lvct-graph-pathbar__chips, .lvct-graph-pathbar__hops { flex: 1 1 100%; }
     }
 </style>
@@ -2306,6 +2531,14 @@
             {#if searchNeedle}<span class="ft__smaller ft__on-surface">{text("graphSnapshotHits", "", { n: snapshot.counts.filteredNodes })}</span>{/if}
         </div>
         <div class="lvct-graph-toolbar__actions">
+            {#if orgNarrowId || relationScope === "org" || nativeScope === "org"}
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline lvct-graph-exit-org"
+                    onclick={clearOrgFocus}
+                    title={text("wb1_exitOrgFocusTip", "退出组织聚焦，恢复全局范围")}
+                >{text("wb1_exitOrgFocus", "退出组织聚焦")}</button>
+            {/if}
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-graph-timeline-toggle"
@@ -2506,7 +2739,72 @@
                 <button class="b3-button b3-button--outline" onclick={clearFilters}>{text("graphClearFilters", "")}</button>
             {/if}
         </ViewState>
-    {:else if presentation === "text"}
+    {:else}
+        {#if graphMode === "relations" && !loading && !errorText && snapshot.people.length > 0}
+            <div class="lvct-graph-pathbar" role="search" aria-label="我怎么认识 TA？">
+                <span class="lvct-graph-pathbar__title">{text("graphPathTitle", "我怎么认识")}</span>
+                <div class="lvct-graph-pathbar__source">
+                    <span class="lvct-graph-pathbar__label">{text("wb1_pathStartLabel", "起点")}</span>
+                    <PersonPicker
+                        items={pathSourceItems}
+                        value={pathSourceId}
+                        placeholder={text("wb1_pathStartPlaceholder", "选择起点（默认本人或当前中心）")}
+                        emptyText={text("graphPickerEmpty", "")}
+                        ariaLabel={text("wb1_pathStartAria", "选择寻路起点")}
+                        loadAliasIndex={hostBridge?.loadAliasIndex}
+                        onSelect={(id) => selectPathSource(id)}
+                    {i18n} />
+                </div>
+                <span class="lvct-graph-pathbar__arrow" aria-hidden="true">→</span>
+                <div class="lvct-graph-pathbar__target">
+                    <span class="lvct-graph-pathbar__label">{text("wb1_pathTargetLabel", "终点")}</span>
+                    <PersonPicker
+                        items={pathTargetItems}
+                        value={compareId}
+                        placeholder={text("wb1_pathTargetPlaceholder", "选择要了解的对象")}
+                        emptyText={text("graphPickerEmpty", "")}
+                        ariaLabel="选择要了解的对象"
+                        disabled={!pathSourceId}
+                        loadAliasIndex={hostBridge?.loadAliasIndex}
+                        onSelect={(id) => selectPathTarget(id)}
+                    {i18n} />
+                </div>
+                <div class="lvct-graph-pathbar__chips" role="group" aria-label="寻路关系来源">
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeRelated} aria-pressed={pathIncludeRelated} onclick={() => togglePathKindChip("related")}>{text("graphPathChipRelated", "正式关系")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeIntroducer} aria-pressed={pathIncludeIntroducer} onclick={() => togglePathKindChip("introducer")}>{text("graphPathChipIntroducer", "引荐人")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOrganizations} aria-pressed={pathIncludeOrganizations} onclick={togglePathOrganizationsChip}>{text("graphPathChipOrganizations", "共同组织")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOccasions} aria-pressed={pathIncludeOccasions} onclick={() => togglePathKindChip("co_occurrence")}>{text("graphPathChipOccasions", "同场活动")}</button>
+                </div>
+                {#if pathIncludeOrganizations}
+                    <span class="ft__smaller ft__on-surface">{text("wb1_pathOrgsAutoShow", "共同组织已同步开启组织节点")}</span>
+                {/if}
+                <div class="lvct-graph-pathbar__hops" role="group" aria-label="关系跳数">
+                    {#each [1, 2, 3] as hop}
+                        <button type="button" class="lvct-graph-pathbar__hop" class:is-on={pathMaxHops === hop} aria-pressed={pathMaxHops === hop} onclick={() => (pathMaxHops = hop as 1 | 2 | 3)}>{text("graphPathHop", "{hop}跳", { hop })}</button>
+                    {/each}
+                </div>
+                {#if compareId && pathSourceId}
+                    <div class="lvct-graph-pathbar__result" role="status">
+                        {#if pathIds.length > 0}
+                            {#each pathIds as id, index}
+                                {#if index > 0}<span class="lvct-graph-pathbar__arrow" aria-hidden="true">→</span>{/if}
+                                {#if pathNodeKind(id) === "person"}
+                                    <button type="button" class="lvct-graph-pathbar__node" onclick={() => { const p = allPeopleByDocId.get(id); if (p) openSnapshotPerson(p); }}>{pathNodeLabel(id)}</button>
+                                {:else if pathNodeKind(id) === "org"}
+                                    <button type="button" class="lvct-graph-pathbar__node lvct-graph-pathbar__node--org" onclick={() => focusOrganization(id)} title={text("wb1_orgNodeTip", "点击聚焦组织")}>{pathNodeLabel(id)}</button>
+                                {:else}
+                                    <span class="lvct-graph-pathbar__node">{pathNodeLabel(id)}</span>
+                                {/if}
+                            {/each}
+                            <span class="ft__smaller ft__on-surface">{text("graphPathCount", "最短路径：{n} 段关系（当前图内）", { n: pathIds.length - 1 })}</span>
+                        {:else}
+                            <span class="ft__smaller ft__on-surface">{text("graphPathNone", "")}</span>
+                        {/if}
+                    </div>
+                {/if}
+            </div>
+        {/if}
+        {#if presentation === "text"}
         <section class="lvct-graph-text" aria-label={text("graphTextResults", "")}>
             <h3>{text("graphTextNodes", "")}（{displayGraph.nodes.length}）</h3>
             <ul class="lvct-graph-text__nodes">
@@ -2521,59 +2819,15 @@
                 {/each}
             </ul>
             <h3>{text("graphTextEdges", "")}（{displayGraph.edges.length}）</h3>
-            <ul>{#each displayGraph.edges.slice(0, textLimit) as edge}<li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>{/each}</ul>
-            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{nodeName(id)}</li>{/each}</ol>{/if}
+            <ul>{#each displayGraph.edges.slice(0, textLimit) as edge}
+                {@const edgeMeta = relationMeta[relationEdgeKey(edge.source, edge.target)]}
+                <li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{#if edgeMeta?.type} · {relationEdgeTypeLabel(edgeMeta.type)}{/if}{#if edgeMeta?.closeness} · {relationClosenessLabel(edgeMeta.closeness)}{/if}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>
+            {/each}</ul>
+            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{pathNodeLabel(id)}</li>{/each}</ol>{/if}
             <p role="status">文本已列出 {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} 节点，{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} 边；导出包含完整展示快照。</p>
             {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "")}</button>{/if}
         </section>
     {:else}
-        {#if graphMode === "relations" && !loading && !errorText && snapshot.people.length > 0}
-            <div class="lvct-graph-pathbar" role="search" aria-label="我怎么认识 TA？">
-                <span class="lvct-graph-pathbar__title">{text("graphPathTitle", "我怎么认识")}</span>
-                {#if pathSourceId}
-                    <div class="lvct-graph-pathbar__target">
-                        <PersonPicker
-                            items={pathTargetItems}
-                            value={compareId}
-                            placeholder={text("graphPickNone", "")}
-                            emptyText={text("graphPickerEmpty", "")}
-                            ariaLabel="选择要了解的对象"
-                            loadAliasIndex={hostBridge?.loadAliasIndex}
-                            onSelect={(id) => selectPathTarget(id)}
-                        {i18n} />
-                    </div>
-                {:else}
-                    <span class="ft__smaller ft__on-surface">{text("graphPathNeedSelf", "请先在设置中指定本人")}</span>
-                {/if}
-                <div class="lvct-graph-pathbar__chips" role="group" aria-label="寻路关系来源">
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeRelated} aria-pressed={pathIncludeRelated} onclick={() => (pathIncludeRelated = !pathIncludeRelated)}>{text("graphPathChipRelated", "正式关系")}</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeIntroducer} aria-pressed={pathIncludeIntroducer} onclick={() => (pathIncludeIntroducer = !pathIncludeIntroducer)}>{text("graphPathChipIntroducer", "引荐人")}</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOrganizations} aria-pressed={pathIncludeOrganizations} onclick={() => (pathIncludeOrganizations = !pathIncludeOrganizations)}>{text("graphPathChipOrganizations", "共同组织")}</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOccasions} aria-pressed={pathIncludeOccasions} onclick={() => (pathIncludeOccasions = !pathIncludeOccasions)}>{text("graphPathChipOccasions", "同场活动")}</button>
-                </div>
-                <div class="lvct-graph-pathbar__hops" role="group" aria-label="关系跳数">
-                    {#each [1, 2, 3] as hop}
-                        <button type="button" class="lvct-graph-pathbar__hop" class:is-on={pathMaxHops === hop} aria-pressed={pathMaxHops === hop} onclick={() => (pathMaxHops = hop as 1 | 2 | 3)}>{text("graphPathHop", "{hop}跳", { hop })}</button>
-                    {/each}
-                </div>
-                {#if compareId && pathSourceId}
-                    <div class="lvct-graph-pathbar__result" role="status">
-                        {#if pathIds.length > 0}
-                            {#each pathIds as id, index}
-                                {#if index > 0}<span class="lvct-graph-pathbar__arrow" aria-hidden="true">→</span>{/if}
-                                {#if allPeopleByDocId.has(id)}
-                                    <button type="button" class="lvct-graph-pathbar__node" onclick={() => { const p = allPeopleByDocId.get(id); if (p) openSnapshotPerson(p); }}>{nodeName(id)}</button>
-                                {:else}
-                                    <span class="lvct-graph-pathbar__node">{nodeName(id)}</span>
-                                {/if}
-                            {/each}
-                        {:else}
-                            <span class="ft__smaller ft__on-surface">{text("graphPathNone", "")}</span>
-                        {/if}
-                    </div>
-                {/if}
-            </div>
-        {/if}
         <div class="lvct-graph-view__canvas-wrap" class:lvct-graph-view__canvas-wrap--expanded={graphExpanded}>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <div
@@ -2585,6 +2839,11 @@
             ></div>
 
             <!-- 时间轴演化回放浮动条 -->
+            {#if timelineEnabled && displayGraph.nodes.length === 0}
+                <ViewState compact title={text("graphFilteredZeroTitle", "")} description={text("graphFilteredZeroTimelineDesc", "")}>
+                    <button type="button" class="b3-button b3-button--primary" onclick={resetTimeline}>{text("graphTimelineAll", "")}</button>
+                </ViewState>
+            {/if}
             {#if timelineEnabled && timeSpan.years.length === 0}
                 <div class="lvct-graph-timeline-player" role="status">
                     <span class="ft__smaller ft__on-surface">当前图谱暂无可按时间回放的记录（节点缺少创建/互动日期），可先关闭或补充记录后再试。</span>
@@ -2608,6 +2867,7 @@
                             <Play size={14} strokeWidth={1.6} /> {text("graphTimelinePlay", "")}
                         {/if}
                     </button>
+                    <span class="ft__smaller ft__on-surface lvct-graph-timeline-archive-hint">{text("wb1_timelineArchiveHint", "按档案创建日期回放")}</span>
 
                     <!-- 时间粒度切换：按年 / 按月 / 按天 -->
                     <div class="lvct-seg" style="flex-shrink: 0;" role="group" aria-label="时间粒度">
@@ -2785,7 +3045,7 @@
                     style={`left:${hoverPosition.x}px;top:${hoverPosition.y}px`}
                 >
                     <div class="lvct-graph-view__hover-name">
-                        <b>{activeEvidence.sourceName} ↔ {activeEvidence.targetName}</b>
+                        <b>{activeEvidence.sourceName} {activeEvidence.kind === "introducer" ? "→" : "↔"} {activeEvidence.targetName}</b>
                         <span class="lvct-chip lvct-chip--group">
                             {activeEvidence.kind === "related" ? "显式相关人" :
                              activeEvidence.kind === "introducer" ? "初识引荐人" :
@@ -3147,6 +3407,7 @@
                 </aside>
             {/if}
         </div>
+        {/if}
     {/if}
     <section class="lvct-graph-summary" id="lvct-graph-status" aria-label={text("graphSnapshotSummary", "")} aria-busy={loading || nativeLoading}>
         <div class="lvct-graph-summary__head">
@@ -3243,9 +3504,16 @@
                 {#if snapshot.result.status === "unknown" || snapshot.result.status === "center_missing"}
                     <span class="ft__smaller ft__on-surface">{snapshot.result.reason}</span>
                 {:else if pathMode}
-                    {#each pathPeople as person, index (person.docId)}
+                    {#each pathIds as id, index (id)}
                         {#if index > 0}<span class="lvct-graph-path-arrow" aria-hidden="true">→</span>{/if}
-                        <button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>
+                        {#if pathNodeKind(id) === "person"}
+                            {@const person = allPeopleByDocId.get(id)}
+                            {#if person}<button class="b3-button b3-button--text lvct-graph-path-btn" onclick={() => openSnapshotPerson(person)}>{person.name} · {person.docId}</button>{/if}
+                        {:else if pathNodeKind(id) === "org"}
+                            <button class="b3-button b3-button--text lvct-graph-path-btn lvct-graph-path-org" onclick={() => focusOrganization(id)} title={text("wb1_orgNodeTip", "点击聚焦组织")}>{pathNodeLabel(id)} · {id}</button>
+                        {:else}
+                            <span class="ft__smaller ft__on-surface">{pathNodeLabel(id)}</span>
+                        {/if}
                     {:else}
                         <span class="ft__smaller ft__on-surface">{text("graphNoPath", "")}</span>
                     {/each}
@@ -3291,8 +3559,8 @@
     {#if edgeDialogOpen && activeEvidence}
         <LvctDialog
             title={`关系 · ${activeEvidence.sourceName} ↔ ${activeEvidence.targetName}`}
-            beforeClose={async () => { closeEdgeDialog(); return true; }}
-            onClose={closeEdgeDialog}
+            beforeClose={() => closeEdgeDialog()}
+            onClose={resetEdgeDialogState}
         >
             <div class="lvct-edge-dialog">
                 {#if activeEvidence.kind === "related"}
@@ -3307,42 +3575,62 @@
                     {/if}
                 {/if}
                 <label class="lvct-edge-dialog__label" for="lvct-edge-type">{text("edgeTypeLabel", "关系类型")}</label>
-                <select id="lvct-edge-type" class="b3-select" bind:value={edgeDraftType}>
+                <select id="lvct-edge-type" class="b3-select" bind:value={edgeDraftType} disabled={edgeDialogBusy}>
                     <option value="">{text("edgeTypeUnset", "未设置")}</option>
                     {#each RELATION_EDGE_TYPES as item (item.key)}
                         <option value={item.key}>{item.zh}</option>
                     {/each}
                 </select>
+                {#if edgeDraftType === "mentor"}
+                    <span class="lvct-edge-dialog__label">{text("wb1_edgeMentorOwnerLabel", "师徒方向（谁是导师）")}</span>
+                    <div class="lvct-edge-dialog__seg" role="group" aria-label={text("wb1_edgeMentorOwnerLabel", "师徒方向（谁是导师）")}>
+                        <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftDirectionOwner === "source"} aria-pressed={edgeDraftDirectionOwner === "source"} disabled={edgeDialogBusy} onclick={() => (edgeDraftDirectionOwner = "source")}>{text("wb1_edgeMentorSourceOwner", "{name} 是导师", { name: activeEvidence.sourceName })}</button>
+                        <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftDirectionOwner === "target"} aria-pressed={edgeDraftDirectionOwner === "target"} disabled={edgeDialogBusy} onclick={() => (edgeDraftDirectionOwner = "target")}>{text("wb1_edgeMentorTargetOwner", "{name} 是导师", { name: activeEvidence.targetName })}</button>
+                    </div>
+                {/if}
                 <span class="lvct-edge-dialog__label">{text("edgeClosenessLabel", "亲近程度")}</span>
                 <div class="lvct-edge-dialog__seg" role="group" aria-label="亲近程度">
                     {#each RELATION_CLOSENESS_LEVELS as item (item.key)}
-                        <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftCloseness === item.key} aria-pressed={edgeDraftCloseness === item.key} onclick={() => (edgeDraftCloseness = item.key)}>{item.zh}</button>
+                        <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftCloseness === item.key} aria-pressed={edgeDraftCloseness === item.key} disabled={edgeDialogBusy} onclick={() => (edgeDraftCloseness = item.key)}>{item.zh}</button>
                     {/each}
                 </div>
-                <label class="lvct-edge-dialog__label" for="lvct-edge-introducer">{text("edgeIntroducerLabel", "引荐人")}</label>
-                <select id="lvct-edge-introducer" class="b3-select" bind:value={edgeDraftIntroducer}>
-                    <option value="">{text("edgeNone", "无")}</option>
-                    {#each introducerOptions as option (option.id)}
-                        <option value={option.id}>{option.label}</option>
-                    {/each}
-                </select>
+                <span class="lvct-edge-dialog__label">{text("edgeIntroducerLabel", "引荐人")}</span>
+                <div id="lvct-edge-introducer" class="lvct-edge-dialog__picker">
+                    <PersonPicker
+                        items={introducerItems}
+                        value={edgeDraftIntroducer}
+                        placeholder={text("wb1_edgeIntroducerPlaceholder", "搜索并选择引荐人（可选）")}
+                        emptyText={text("graphPickerEmpty", "")}
+                        ariaLabel={text("edgeIntroducerLabel", "引荐人")}
+                        clearLabel={text("edgeNone", "无")}
+                        disabled={edgeDialogBusy}
+                        loadAliasIndex={hostBridge?.loadAliasIndex}
+                        onSelect={(id) => (edgeDraftIntroducer = id)}
+                    {i18n} />
+                </div>
+                <span class="lvct-edge-dialog__label">{text("wb1_edgeOriginDirectionLabel", "初识引荐方向（同步初识来源）")}</span>
+                <div class="lvct-edge-dialog__seg" role="group" aria-label={text("wb1_edgeOriginDirectionLabel", "初识引荐方向（同步初识来源）")}>
+                    <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftOriginDirection === "none"} aria-pressed={edgeDraftOriginDirection === "none"} disabled={edgeDialogBusy} onclick={() => (edgeDraftOriginDirection = "none")}>{text("wb1_edgeOriginNone", "不修改初识来源")}</button>
+                    <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftOriginDirection === "source_introduces_target"} aria-pressed={edgeDraftOriginDirection === "source_introduces_target"} disabled={edgeDialogBusy} onclick={() => (edgeDraftOriginDirection = "source_introduces_target")}>{text("wb1_edgeOriginSourceIntroducesTarget", "{source} 引荐了 {target}", { source: activeEvidence.sourceName, target: activeEvidence.targetName })}</button>
+                    <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftOriginDirection === "target_introduces_source"} aria-pressed={edgeDraftOriginDirection === "target_introduces_source"} disabled={edgeDialogBusy} onclick={() => (edgeDraftOriginDirection = "target_introduces_source")}>{text("wb1_edgeOriginTargetIntroducesSource", "{target} 引荐了 {source}", { source: activeEvidence.sourceName, target: activeEvidence.targetName })}</button>
+                </div>
                 <label class="lvct-edge-dialog__label" for="lvct-edge-note">{text("edgeNoteLabel", "备注")}</label>
-                <input id="lvct-edge-note" class="b3-text-field" type="text" maxlength={RELATION_NOTE_MAX_LENGTH} bind:value={edgeDraftNote} placeholder="关系备注（不写入原文 Markdown）" />
+                <input id="lvct-edge-note" class="b3-text-field" type="text" maxlength={RELATION_NOTE_MAX_LENGTH} bind:value={edgeDraftNote} disabled={edgeDialogBusy} placeholder="关系备注（不写入原文 Markdown）" />
                 {#if edgeDialogError}<p class="lvct-form__error" role="alert">{edgeDialogError}</p>{/if}
                 {#if edgeDialogMessage}<p class="ft__smaller" role="status">{edgeDialogMessage}</p>{/if}
                 <div class="lvct-edge-dialog__foot">
                     <button type="button" class="b3-button b3-button--text lvct-edge-dialog__danger" disabled={edgeDialogBusy} onclick={() => void requestRemoveEdge()}>{edgeRemoveConfirm ? "再次点击确认解除" : "解除关系"}</button>
                     {#if allPeopleByDocId.has(activeEvidence.sourceId)}
-                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.sourceId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.sourceName })}</button>
+                        <button type="button" class="b3-button b3-button--text" onclick={async () => { const p = allPeopleByDocId.get(activeEvidence!.sourceId); if (p && await closeEdgeDialog()) openSnapshotPerson(p); }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.sourceName })}</button>
                     {/if}
                     {#if allPeopleByDocId.has(activeEvidence.targetId)}
-                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.targetId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.targetName })}</button>
+                        <button type="button" class="b3-button b3-button--text" onclick={async () => { const p = allPeopleByDocId.get(activeEvidence!.targetId); if (p && await closeEdgeDialog()) openSnapshotPerson(p); }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.targetName })}</button>
                     {/if}
                     {#if allPeopleByDocId.has(activeEvidence.sourceId) && allPeopleByDocId.has(activeEvidence.targetId)}
                         {@const p1 = allPeopleByDocId.get(activeEvidence.sourceId)}
                         {@const p2 = allPeopleByDocId.get(activeEvidence.targetId)}
                         {#if p1 && p2}
-                            <button type="button" class="b3-button b3-button--outline" onclick={() => { const a = p1; const b = p2; closeEdgeDialog(); onOpenPeople({ itemIds: [a.itemId, b.itemId], label: `关联核对 · ${a.name} 与 ${b.name}` }); }}>{text("edgeViewBoth", "查看两人")}</button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={async () => { const a = p1; const b = p2; if (await closeEdgeDialog()) onOpenPeople({ itemIds: [a.itemId, b.itemId], label: `关联核对 · ${a.name} 与 ${b.name}` }); }}>{text("edgeViewBoth", "查看两人")}</button>
                         {/if}
                     {/if}
                     <button type="button" class="b3-button b3-button--primary" disabled={edgeDialogBusy} onclick={() => void saveEdgeEdit()}>{edgeDialogBusy ? "保存中…" : "保存"}</button>

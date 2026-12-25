@@ -242,6 +242,29 @@ export function buildCoOccurrenceEdges(
     return edges.sort((a, b) => (b.coCount ?? 0) - (a.coCount ?? 0));
 }
 
+/**
+ * 统计两位人物共同出席的场合次数（与 buildCoOccurrenceEdges / 时间线共用 occasionKey 口径：
+ * 同 source + externalRef 视为同一场合，避免把不同来源的同名 ref 误算成同场）。
+ */
+export function countSharedOccasions(
+    events: readonly InteractionEvent[],
+    firstDocId: string,
+    secondDocId: string,
+): number {
+    if (!firstDocId || !secondDocId || firstDocId === secondDocId || events.length === 0) return 0;
+    const firstKeys = new Set<string>();
+    const secondKeys = new Set<string>();
+    for (const event of events) {
+        const key = occasionKey(event);
+        if (!key) continue;
+        if (event.personDocId === firstDocId) firstKeys.add(key);
+        else if (event.personDocId === secondDocId) secondKeys.add(key);
+    }
+    let count = 0;
+    for (const key of firstKeys) if (secondKeys.has(key)) count += 1;
+    return count;
+}
+
 /* ---------- B14.6：组织节点与成员边增强（只进渲染层，不参与关系查询） ---------- */
 
 /** 组织增强输入：组织文档 + 参与成员边的人物文档 ID（active 与 former 均可） */
@@ -472,9 +495,10 @@ export function filterGraphByMaxYear(
         return edgeYear <= maxYear;
     });
 
-    // 3. 重新计算留在图内的节点度数
+    // 3. 重新计算留在图内的节点度数（与 buildGraph/orderGraph 对齐：引荐边不计入度数）
     const degreeMap = new Map<string, number>();
     for (const edge of validEdges) {
+        if ((edge.kind ?? "related") === "introducer") continue;
         degreeMap.set(edge.source, (degreeMap.get(edge.source) ?? 0) + 1);
         degreeMap.set(edge.target, (degreeMap.get(edge.target) ?? 0) + 1);
     }
@@ -519,6 +543,7 @@ export function filterGraphByMaxDateKey(
 
     const degreeMap = new Map<string, number>();
     for (const edge of validEdges) {
+        if ((edge.kind ?? "related") === "introducer") continue;
         degreeMap.set(edge.source, (degreeMap.get(edge.source) ?? 0) + 1);
         degreeMap.set(edge.target, (degreeMap.get(edge.target) ?? 0) + 1);
     }

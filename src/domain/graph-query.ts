@@ -207,6 +207,11 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
         || (query.mode === "native" && references?.status !== "verified");
     if (center.status === "missing") diagnostics.push({ code: "center_missing", id: center.id, message: `${center.label} 未唯一登记或已失效；原选择已保留，请重新选择或切换全局范围。` });
     if (orgUnknown) diagnostics.push({ code: "org_unknown", id: query.orgDocId, message: "所选组织已归档、不可达或来源尚未核实，未自动扩大范围。" });
+    const pathEdgeKinds = [...new Set((query.pathEdgeKinds ?? []).filter((entry) => entry && entry !== "related"))];
+    const includeRelated = query.pathIncludeRelated !== false;
+    const pathFilterActive = pathEdgeKinds.length > 0 || !includeRelated;
+    /** 开启共同组织寻路即使 showOrgs 关闭也自动把组织节点纳入当前图，保证最短路径可走成员边。 */
+    const includeOrgsForGraph = query.showOrgs || pathEdgeKinds.includes("member");
     const pins = new Set([center.status === "verified" ? center.id : "", query.mode === "relations" ? query.focusId : "", query.mode === "relations" ? query.compareId : "", selectedOrg?.id ?? ""]
         .filter((id) => registeredIds.has(id)));
     const related = orderGraph({ nodes: registry.graph.nodes.filter((node) => node.kind !== "org"), edges: registry.graph.edges.filter((edge) => edge.kind === "related") });
@@ -220,7 +225,7 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
             } else {
                 for (const id of queryGraphRelations(related, center.id).neighborIds) scoped.add(id);
                 if (query.depth === "second") for (const id of secondDegreeGraphIds(related, center.id)) scoped.add(id);
-                if (query.showOrgs) for (const edge of registry.graph.edges) {
+                if (includeOrgsForGraph) for (const edge of registry.graph.edges) {
                     if (edge.kind !== "member") continue;
                     const orgId = orgIds.has(edge.source) ? edge.source : edge.target;
                     const personId = orgId === edge.source ? edge.target : edge.source;
@@ -264,7 +269,7 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
         );
         const matches = matchesSearch && (query.mode === "native" || ((!query.group || person?.group === query.group)
             && (!query.tag || person?.tags.includes(query.tag))
-            && (!query.isolatedOnly || isolated.has(node.id)) && (node.kind !== "org" || query.showOrgs)));
+            && (!query.isolatedOnly || isolated.has(node.id)) && (node.kind !== "org" || includeOrgsForGraph)));
         if (!matches && pins.has(node.id)) retainedByFilter.push(node.id);
         return matches || pins.has(node.id);
     }).map((node) => node.id));
@@ -284,9 +289,6 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
     const graph = capped.graph;
     const relationGraph = orderGraph({ nodes: graph.nodes.filter((node) => node.kind !== "org"), edges: graph.edges.filter((edge) => edge.kind === "related") });
     const relations = queryGraphRelations(relationGraph, query.focusId, query.compareId);
-    const pathEdgeKinds = [...new Set((query.pathEdgeKinds ?? []).filter((entry) => entry && entry !== "related"))];
-    const includeRelated = query.pathIncludeRelated !== false;
-    const pathFilterActive = pathEdgeKinds.length > 0 || !includeRelated;
     const pathGraph = pathFilterActive
         ? orderGraph({
             nodes: graph.nodes,
@@ -305,9 +307,19 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
     const incomplete = sources.status.organizations === "unknown" || sources.status.self === "unknown" || diagnostics.length > 0;
     const state = center.status === "missing" ? "center_missing" : criticalUnknown || budgetUnknown ? "unknown" : incomplete ? "partial" : graph.nodes.length === 0 ? "empty" : "ready";
     const resultStatus = query.mode === "native" || !query.focusId ? "none" : state === "unknown" ? "unknown" : invalidQueryCenter ? "center_missing" : kind === "path" && !pathIds.length ? "no_path" : "ready";
+    const pathAllowedLabels: string[] = [];
+    if (includeRelated) pathAllowedLabels.push("正式关系");
+    if (pathEdgeKinds.includes("introducer")) pathAllowedLabels.push("引荐人");
+    if (pathEdgeKinds.includes("member")) pathAllowedLabels.push("共同组织");
+    if (pathEdgeKinds.includes("co_occurrence")) pathAllowedLabels.push("同场活动");
+    const pathKindSummary = pathAllowedLabels.length > 0 ? pathAllowedLabels.join("、") : "未启用任何路径边";
+    const pathReasonSummary = pathFilterActive ? `当前启用路径边：${pathKindSummary}` : "当前仅使用显式 related 边";
     const reason = resultStatus === "unknown" ? "查询来源尚未核实，不能判定关系结果。" : resultStatus === "center_missing" ? "关系查询端点已失效或未唯一登记，请重新选择。"
-        : resultStatus === "no_path" ? capped.truncated || rangeGraph.nodes.length !== filtered.nodes.length ? "当前筛选或裁剪后的 related 图中未找到路径，可清除筛选或收窄范围后核实。" : "当前范围的 related 图中没有路径，不代表现实中没有关系。"
-        : query.mode === "native" ? "文档引用图只展示 ref，不执行 related 人物关系查询。" : !query.focusId ? "尚未选择关系查询中心。" : "关系查询仅使用当前展示图中的显式 related 边。";
+        : resultStatus === "no_path" ? capped.truncated || rangeGraph.nodes.length !== filtered.nodes.length
+            ? `当前筛选或裁剪后的图中未找到路径（${pathReasonSummary}），可清除筛选或收窄范围后核实。`
+            : `当前范围的图中没有路径（${pathReasonSummary}），不代表现实中没有关系。`
+        : query.mode === "native" ? "文档引用图只展示 ref，不执行 related 人物关系查询。" : !query.focusId ? "尚未选择关系查询中心。"
+        : pathFilterActive ? `最短路径按当前启用的关系边计算：${pathKindSummary}；仅代表当前展示图内链路。` : "关系查询仅使用当前展示图中的显式 related 边。";
     const totalKnown = sources.status.roster === "verified" && sources.status.organizations === "verified";
     const sourceKnown = totalKnown && (query.mode === "relations" || references?.status === "verified");
     return { query: { ...query }, revision: sources.revision, state, center, sourceStatus, people: registry.people, organizations: registry.organizations,

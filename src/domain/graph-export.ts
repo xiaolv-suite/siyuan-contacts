@@ -9,6 +9,12 @@ import { escapeMarkdown } from "./format.ts";
 import { graphEdgeLabel } from "./graph-query.ts";
 import type { GraphQuerySnapshot } from "./graph-query.ts";
 import type { GraphQueryKind } from "./graph-types.ts";
+import {
+    relationClosenessLabel,
+    relationEdgeKey,
+    relationEdgeTypeLabel,
+    type RelationEdgeMeta,
+} from "./relation-meta.ts";
 
 export type { GraphQueryKind };
 
@@ -107,7 +113,11 @@ function safeGraphText(value: string): string {
     return escapeMarkdown(value.replace(/[\r\n\u0000-\u001f\u007f]+/g, " ")).replace(/([|!])/g, "\\$1");
 }
 
-export function renderGraphSnapshotMarkdown(snapshot: GraphQuerySnapshot, generatedAt: string): string {
+export function renderGraphSnapshotMarkdown(
+    snapshot: GraphQuerySnapshot,
+    generatedAt: string,
+    relationMeta?: Readonly<Record<string, RelationEdgeMeta>>,
+): string {
     const { query, counts } = snapshot;
     const byId = new Map(snapshot.graph.nodes.map((node) => [node.id, node]));
     const label = (id: string) => `${safeGraphText(byId.get(id)?.label ?? id)}（${safeGraphText(id)}）`;
@@ -125,7 +135,15 @@ export function renderGraphSnapshotMarkdown(snapshot: GraphQuerySnapshot, genera
         `- 来源：${Object.entries(snapshot.sourceStatus).map(([key, status]) => `${key}=${status}`).join("；")}`, "", "## 节点"];
     for (const node of snapshot.graph.nodes) lines.push(`- ${label(node.id)} · ${node.kind === "org" ? "组织" : "人物"} · 图内连接 ${node.degree}`);
     lines.push("", "## 边");
-    for (const edge of snapshot.graph.edges) lines.push(`- ${label(edge.source)} — ${label(edge.target)} · ${graphEdgeLabel(edge.kind, edge.memberStatus)}`);
+    for (const edge of snapshot.graph.edges) {
+        const meta = relationMeta?.[relationEdgeKey(edge.source, edge.target)];
+        const metaParts: string[] = [];
+        if (meta?.type) metaParts.push(`类型 ${relationEdgeTypeLabel(meta.type)}`);
+        if (meta?.closeness) metaParts.push(`亲近 ${relationClosenessLabel(meta.closeness)}`);
+        if (meta?.note) metaParts.push(`备注 ${safeGraphText(meta.note)}`);
+        const metaSuffix = metaParts.length > 0 ? ` · ${metaParts.join(" · ")}` : "";
+        lines.push(`- ${label(edge.source)} — ${label(edge.target)} · ${graphEdgeLabel(edge.kind, edge.memberStatus)}${metaSuffix}`);
+    }
     lines.push("", "## related 查询", `- ${snapshot.result.kind}：${snapshot.result.status}`, `- ${safeGraphText(snapshot.result.reason)}`);
     if (snapshot.result.pathIds.length) lines.push(`- 路径：${snapshot.result.pathIds.map(label).join(" — ")}`);
     else for (const id of snapshot.result.ids) lines.push(`- ${label(id)}`);
