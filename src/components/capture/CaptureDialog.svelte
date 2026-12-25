@@ -658,7 +658,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 </fieldset>
                 <p class="ft__smaller">{text("captureAiPreflightPrivacyNotice", "只发送下方最终全文，名册仅本地核对。去除策略不能保证识别自由文本中的微信号或秘密，请自行核对。原文/回复不写日志。")}</p>
                 {#if aiPreflight}
-                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b>（均为思源内置 AI，不暗中改道外部网关）</p>
+                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b>{text("captureAiBuiltinOnly", "（均为思源内置 AI，不暗中改道外部网关）")}</p>
                     <p class="ft__smaller">最终 {aiPreflight.characters} 字符 / {aiPreflight.bytes} UTF-8 字节；去除联系方式 {aiPreflight.removed.contacts} 项、元数据 {aiPreflight.removed.metadata} 项；截断 {aiPreflight.removed.truncated} 字符</p>
                     <details class="ft__smaller">
                         <summary>{text("wb2_techDetails", "技术详情")}</summary>

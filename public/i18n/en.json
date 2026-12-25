@@ -3034,5 +3034,6 @@
   "wb2_reviewPreviewRest": "{count} more items can be reached from the button below to open all contacts needing fixes.",
   "wb2_reviewPreviewEmpty": "Covers {count} items; use the button below to open them.",
   "wb2_reviewPreviewDocs": "Covers {count} source documents; open them individually below.",
-  "wb2_quickRecordSaveFailed": "Save failed. Please try again."
+  "wb2_quickRecordSaveFailed": "Save failed. Please try again.",
+  "captureAiBuiltinOnly": "(Built-in SiYuan AI only; never rerouted to external gateways)"
 }

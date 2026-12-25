@@ -3034,5 +3034,6 @@
   "wb2_reviewPreviewRest": "其余 {count} 项可在下方一键直达全部待修补联系人。",
   "wb2_reviewPreviewEmpty": "涉及 {count} 项，可通过下方按钮直达处理。",
   "wb2_reviewPreviewDocs": "涉及 {count} 份原文档，可在下方逐项打开。",
-  "wb2_quickRecordSaveFailed": "保存失败，请重试"
+  "wb2_quickRecordSaveFailed": "保存失败，请重试",
+  "captureAiBuiltinOnly": "（均为思源内置 AI，不暗中改道外部网关）"
 }
