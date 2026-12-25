@@ -1,15 +1,19 @@
 <script lang="ts">
     /** B13.5a 组织视图：组织卡片列表（活跃/归档），管理动作经组织管理弹窗承载。
      *  数据经 facade（listOrganizations），读取失败显式错误可重试（读故障显式化）。 */
-    import { Building2, Plus, Users, Network, ExternalLink } from "@lucide/svelte";
+    import { Building2, Plus, Users, Network, ExternalLink, Sparkles } from "@lucide/svelte";
     import ViewState from "../ViewState.svelte";
     import { translateText } from "../../domain/translation";
     import { CONTACTS_CONTEXT_KEY, type IOrgContext } from "../../core/context";
     import type { OrganizationWithMembers } from "../../services/org";
+    import type { ContactSummary } from "../../domain/person";
+    import type { LightweightAffiliation } from "../../domain/lightweight-org";
+    import type { UpgradeLightweightOrgOptions, UpgradeLightweightOrgResult } from "../../services/lightweight-org";
     import { filterOrganizations, type OrganizationStatusFilter } from "../../domain/organization-scan";
     import { getContext, onDestroy, untrack, tick } from "svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { resolveAvatarUrl } from "../../shared/avatar-processor.ts";
+    import { toLocalDateKey } from "../../domain/interactions";
 
     let {
         revision = 0,
@@ -43,6 +47,14 @@
     }
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
+    type OrgFacadeExtras = {
+        listContacts?: () => Promise<ContactSummary[]>;
+        upgradeLightweightOrgToFormal?: (personDocId: string, lightweightOrgId: string) => Promise<UpgradeLightweightOrgResult>;
+        orgService?: {
+            upgradeLightweightOrg?: (personDocId: string, lightweightOrgId: string, options?: UpgradeLightweightOrgOptions) => Promise<UpgradeLightweightOrgResult>;
+        };
+    };
+    const orgFacade = activeOrg as typeof activeOrg & OrgFacadeExtras;
 
     let orgs: OrganizationWithMembers[] = $state([]);
     let loading = $state(true);
@@ -134,9 +146,37 @@
         void loadRemainingOrganizations(refreshVersion, organizationLoadGeneration);
     }
 
+    let rosterPeople = $state<ContactSummary[]>([]);
+    let lightweightLoading = $state(false);
+    let lightweightError = $state("");
+    let upgradingLightweightKey = $state("");
+    let lightweightNotice = $state("");
+    let lightweightNoticeError = $state(false);
+
+    async function loadLightweightRoster() {
+        if (typeof orgFacade.listContacts !== "function") {
+            rosterPeople = [];
+            return;
+        }
+        lightweightLoading = true;
+        lightweightError = "";
+        try {
+            const people = await orgFacade.listContacts.call(activeOrg);
+            if (alive) rosterPeople = Array.isArray(people) ? people : [];
+        } catch (error) {
+            if (alive) {
+                rosterPeople = [];
+                lightweightError = requestErrorMessage(error);
+            }
+        } finally {
+            if (alive) lightweightLoading = false;
+        }
+    }
+
     $effect(() => {
         revision;
         void refresh();
+        void loadLightweightRoster();
     });
 
     /* 卡片排序：活跃在前（名称序），归档垫底 */
@@ -167,20 +207,152 @@
         failedLogoUrls = { ...failedLogoUrls, [docId]: url };
     }
     const totalActiveMembers = $derived.by(() => {
-        let count = 0;
+        const people = new Set<string>();
         for (const org of orgs) {
-            count += activeCountOf(org);
+            for (const membership of org.memberships) {
+                if (membership.status === "active") people.add(membership.personDocId);
+            }
         }
-        return count;
+        return people.size;
     });
 
     const totalFormerMembers = $derived.by(() => {
-        let count = 0;
+        const people = new Set<string>();
         for (const org of orgs) {
-            count += formerCountOf(org);
+            for (const membership of org.memberships) {
+                if (membership.status === "former") people.add(membership.personDocId);
+            }
         }
-        return count;
+        return people.size;
     });
+
+    type PendingLightweightGroup = {
+        key: string;
+        name: string;
+        count: number;
+        peopleCount: number;
+        entries: Array<{ personDocId: string; personName: string; item: LightweightAffiliation }>;
+        archivedOrg?: OrganizationWithMembers;
+    };
+
+    const lightweightGroups = $derived.by<PendingLightweightGroup[]>(() => {
+        const formalByKey = new Map<string, OrganizationWithMembers[]>();
+        for (const org of orgs) {
+            if (org.removed) continue;
+            const key = org.name.trim().toLowerCase();
+            if (!key) continue;
+            const list = formalByKey.get(key) ?? [];
+            list.push(org);
+            formalByKey.set(key, list);
+        }
+        const groups = new Map<string, PendingLightweightGroup>();
+        for (const person of rosterPeople) {
+            const seenPerPerson = new Set<string>();
+            for (const item of person.lightweightOrgs ?? []) {
+                const company = (item.company ?? "").trim();
+                if (!company) continue;
+                const key = company.toLowerCase();
+                if (seenPerPerson.has(key)) continue;
+                seenPerPerson.add(key);
+                const formals = formalByKey.get(key) ?? [];
+                if (formals.some((org) => !org.archived)) continue;
+                const archivedOrg = formals.find((org) => org.archived && !org.removed);
+                const current = groups.get(key) ?? {
+                    key,
+                    name: company,
+                    count: 0,
+                    peopleCount: 0,
+                    entries: [],
+                    archivedOrg,
+                };
+                current.entries.push({ personDocId: person.docId, personName: person.name, item });
+                current.count += 1;
+                current.peopleCount = new Set(current.entries.map((entry) => entry.personDocId)).size;
+                if (archivedOrg) current.archivedOrg = archivedOrg;
+                groups.set(key, current);
+            }
+        }
+        return [...groups.values()].sort((left, right) =>
+            right.peopleCount - left.peopleCount
+            || right.count - left.count
+            || left.name.localeCompare(right.name, "zh-CN"));
+    });
+
+    function lightweightEntrySummary(entry: { personName: string; item: LightweightAffiliation }): string {
+        return [entry.personName, entry.item.department, entry.item.title].filter(Boolean).join(" · ");
+    }
+
+    async function callLightweightUpgrade(
+        personDocId: string,
+        lightweightOrgId: string,
+        options?: UpgradeLightweightOrgOptions,
+    ): Promise<UpgradeLightweightOrgResult> {
+        const service = orgFacade.orgService;
+        if (options && typeof service?.upgradeLightweightOrg === "function") {
+            return service.upgradeLightweightOrg(personDocId, lightweightOrgId, options);
+        }
+        if (!options && typeof orgFacade.upgradeLightweightOrgToFormal === "function") {
+            return orgFacade.upgradeLightweightOrgToFormal.call(activeOrg, personDocId, lightweightOrgId);
+        }
+        if (typeof service?.upgradeLightweightOrg === "function") {
+            return service.upgradeLightweightOrg(personDocId, lightweightOrgId, options ?? {});
+        }
+        throw new Error(text("wc2_lightweightUpgradeUnavailable", "当前宿主未提供轻量单位升级接口"));
+    }
+
+    async function upgradeLightweightGroup(group: PendingLightweightGroup, mode: "normal" | "restore" | "history" = "normal"): Promise<void> {
+        if (upgradingLightweightKey || lightweightLoading) return;
+        upgradingLightweightKey = group.key;
+        lightweightNotice = "";
+        lightweightNoticeError = false;
+        let upgraded = 0;
+        let failed = 0;
+        let lastError = "";
+        let conflictName = "";
+        try {
+            for (const entry of group.entries) {
+                try {
+                    const options: UpgradeLightweightOrgOptions | undefined = mode === "restore"
+                        ? { restoreArchived: true }
+                        : mode === "history"
+                            ? { asHistory: true, leftOn: toLocalDateKey(new Date()) }
+                            : undefined;
+                    const result = await callLightweightUpgrade(entry.personDocId, entry.item.id, options);
+                    if (result.archivedConflict) {
+                        conflictName = result.archivedOrgName || group.archivedOrg?.name || group.name;
+                        break;
+                    }
+                    if (result.upgraded) upgraded += 1;
+                } catch (error) {
+                    failed += 1;
+                    lastError = requestErrorMessage(error);
+                }
+            }
+            if (!alive) return;
+            if (conflictName) {
+                lightweightNotice = text("wc2_lightweightArchivedConflict", "同名正式机构「{name}」已归档，请选择恢复机构并升级，或转入历史成员。", { name: conflictName });
+                lightweightNoticeError = true;
+                return;
+            }
+            if (upgraded > 0 && failed > 0) {
+                lightweightNotice = text("wc2_lightweightUpgradePartial", "「{name}」已升级 {upgraded} 条，失败 {failed} 条：{error}", { name: group.name, upgraded, failed, error: lastError || "—" });
+                lightweightNoticeError = true;
+            } else if (upgraded > 0) {
+                lightweightNotice = mode === "restore"
+                    ? text("wc2_lightweightRestoredUpgraded", "已恢复同名正式机构并升级「{name}」的 {count} 条常用单位记录。", { name: group.name, count: upgraded })
+                    : mode === "history"
+                        ? text("wc2_lightweightHistoryDone", "已将「{name}」的 {count} 条常用单位记录转入历史成员。", { name: group.name, count: upgraded })
+                        : text("wc2_lightweightUpgraded", "已把「{name}」升级为正式机构，迁移 {count} 条常用单位记录。", { name: group.name, count: upgraded });
+                lightweightNoticeError = false;
+            } else if (failed > 0) {
+                lightweightNotice = text("wc2_lightweightUpgradeFailed", "升级「{name}」失败：{error}", { name: group.name, error: lastError || "—" });
+                lightweightNoticeError = true;
+            }
+            await Promise.all([refresh(), loadLightweightRoster()]);
+        } finally {
+            if (alive) upgradingLightweightKey = "";
+        }
+    }
 
     let activeOrgDocId = $state<string>("");
     let activeOrgMembers = $state<import("../../services/org").OrganizationMember[]>([]);
@@ -193,7 +365,13 @@
         untrack(() => { selectedDept = ""; });
     });
 
-    const isLeaderRole = (title: string) => /(?:总|经理|主管|总监|主任|负责人|Leader|CEO|CTO|COO|CFO|合伙人|校长|院长|会长|部长)/i.test(title);
+    /* 负责人识别收紧：排除「总经理助理 / 副总监 / 实习」等辅助、副职、实习角色，避免误标负责人。 */
+    const isLeaderRole = (title: string) => {
+        const value = title.trim();
+        if (!value) return false;
+        if (/(?:助理|实习|见习|秘书|干事|专员|协理|辅助)|副(?:总|经理|主管|总监|主任|负责人|校长|院长|会长|部长)/i.test(value)) return false;
+        return /(?:总经理|经理|主管|总监|主任|负责人|Leader|CEO|CTO|COO|CFO|合伙人|校长|院长|会长|部长)/i.test(value);
+    };
 
     const displayedMembers = $derived.by(() => {
         if (!selectedDept) return activeOrgMembers;
@@ -328,6 +506,58 @@
         {/if}
     </div>
 
+    {#if lightweightGroups.length > 0 || lightweightError || (lightweightLoading && rosterPeople.length === 0)}
+        <section class="lvct-orgs-lightweight" aria-label={text("wc2_lightweightSectionAria", "待升级的常用单位")} style="margin: 10px 0; padding: 12px 14px; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-card, 16px); background: var(--lvct-bg-surface); display: flex; flex-direction: column; gap: 8px;">
+            <div class="fn__flex" style="align-items: baseline; gap: 8px; flex-wrap: wrap;">
+                <b style="display: inline-flex; align-items: center; gap: 5px;"><Sparkles size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("wc2_lightweightTitle", "待升级的常用单位")}</b>
+                <span class="ft__smaller ft__on-surface">{text("wc2_lightweightDesc", "常用单位只记在联系人档案中；升级后会建立正式机构并转为正式成员。")}</span>
+            </div>
+            {#if lightweightError}
+                <p class="lvct-form__error" role="alert" style="margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <span>{lightweightError}</span>
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" style="min-height: 44px;" onclick={() => void loadLightweightRoster()}>{text("commonRetry", "重试")}</button>
+                </p>
+            {/if}
+            {#if lightweightNotice}
+                <p class="ft__smaller" class:lvct-text-danger={lightweightNoticeError} role={lightweightNoticeError ? "alert" : "status"} style="margin: 0;">{lightweightNotice}</p>
+            {/if}
+            {#if lightweightLoading && rosterPeople.length === 0}
+                <p class="ft__smaller ft__on-surface" role="status" style="margin: 0;">{text("wc2_lightweightLoading", "正在汇总常用单位…")}</p>
+            {/if}
+            {#each lightweightGroups as group (group.key)}
+                <div class="lvct-orgs-lightweight__row" data-lightweight-key={group.key} style="display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--lvct-r-card, 12px); background: var(--lvct-bg-app, rgba(0, 0, 0, 0.02));">
+                    <div style="min-width: 0; flex: 1 1 220px;">
+                        <div class="fn__flex" style="align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <b>{group.name}</b>
+                            <span class="lvct-chip lvct-chip--group">{text("wc2_lightweightPeopleChip", "{n} 位联系人", { n: group.peopleCount })}</span>
+                            <span class="ft__smaller ft__on-surface">{text("wc2_lightweightRecordsChip", "{n} 条记录", { n: group.count })}</span>
+                        </div>
+                        <div class="ft__smaller ft__on-surface" style="overflow-wrap: anywhere;">
+                            {group.entries.slice(0, 3).map(lightweightEntrySummary).join("；")}{#if group.entries.length > 3} {text("wc2_lightweightMore", "等 {n} 条", { n: group.entries.length })}{/if}
+                        </div>
+                        {#if group.archivedOrg}
+                            <p class="ft__smaller lvct-text-danger" style="margin: 2px 0 0;">{text("wc2_lightweightArchivedHint", "同名正式机构「{name}」已归档，请选择恢复后升级或转入历史成员。", { name: group.archivedOrg.name })}</p>
+                        {/if}
+                    </div>
+                    <div class="fn__flex" style="gap: 6px; flex-wrap: wrap; align-items: center;">
+                        {#if group.archivedOrg}
+                            <button type="button" class="b3-button b3-button--primary b3-button--small" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={Boolean(upgradingLightweightKey) || lightweightLoading} onclick={() => void upgradeLightweightGroup(group, "restore")}>
+                                {upgradingLightweightKey === group.key ? text("commonSaving", "保存中…") : text("wc2_lightweightRestoreAndUpgrade", "恢复机构并升级")}
+                            </button>
+                            <button type="button" class="b3-button b3-button--outline b3-button--small" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={Boolean(upgradingLightweightKey) || lightweightLoading} onclick={() => void upgradeLightweightGroup(group, "history")}>
+                                {text("wc2_lightweightAsHistory", "转入历史成员")}
+                            </button>
+                        {:else}
+                            <button type="button" class="b3-button b3-button--primary b3-button--small" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={Boolean(upgradingLightweightKey) || lightweightLoading} title={text("wc2_lightweightUpgradeHint", "建立或复用同名正式机构，并把常用单位转为正式成员")} onclick={() => void upgradeLightweightGroup(group)}>
+                                {upgradingLightweightKey === group.key ? text("commonSaving", "保存中…") : text("wc2_lightweightUpgrade", "一键升级为正式机构")}
+                            </button>
+                        {/if}
+                    </div>
+                </div>
+            {/each}
+        </section>
+    {/if}
+
     {#if errorText}
         <ViewState error title={text("orgsLoadFailTitle", "")} description={errorText}>
             <button type="button" class="b3-button b3-button--outline" onclick={() => void refresh()}>{text("graphReload", "")}</button>
@@ -397,6 +627,12 @@
                             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}
                             onclick={() => onOpenOrgManager(org.docId)}>
                             {text("orgsManageOrg", "")}</button>
+                        {#if duplicateNames.has(org.name)}
+                            <button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
+                                title={text("wc2_orgMergeOpenHint", "同名组织可合并重复项：迁移成员并归档副组织")}
+                                onclick={() => onOpenOrgManager(org.docId)}>
+                                {text("wc2_orgMergeOpen", "合并重复")}</button>
+                        {/if}
                         {#if onEditOrganization}<button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
                             title={loading ? "组织列表正在读取，请稍候" : errorText ? "组织列表读取失败，请先重新加载" : undefined}
                             onclick={() => onEditOrganization?.(org.docId)}>

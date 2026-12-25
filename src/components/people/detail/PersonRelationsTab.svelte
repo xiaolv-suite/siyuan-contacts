@@ -165,7 +165,7 @@
 
     function handleOpenGraph(other: ContactSummary): void {
         if (onOpenGraph) {
-            onOpenGraph(current.docId);
+            onOpenGraph(other.docId);
             return;
         }
         if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {

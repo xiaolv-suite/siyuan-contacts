@@ -3,10 +3,10 @@ import type { ContactsSettings } from "../domain/model";
 import { normalizeSettings, SETTINGS_STORAGE_KEY } from "../domain/model";
 import { createDocWithMd, KernelPermissionError, KernelResponseError, newNodeId } from "../api/client";
 import { findOrganizationRequest, OrganizationWriteNotSentError, readOrganizationFact, renameOrganizationTitle, updateOrganizationMarker } from "../api/blocks";
-import { loadOrganizationOperations, saveOrganizationOperation } from "../data/organization-operations.ts";
-import { loadJson, withStoreLock } from "../data/storage.ts";
+import { ORGANIZATION_OPERATIONS_STORAGE_KEY, loadOrganizationOperations, saveOrganizationOperation } from "../data/organization-operations.ts";
+import { loadJson, saveJsonVerified, withStoreLock } from "../data/storage.ts";
 import { documentHPath, markdownHeading, orgDocumentHPath, validateDocumentTitle } from "../domain/format.ts";
-import { ORGANIZATION_DRAFT_ATTR, organizationIalAttributes, organizationMarkerMarkdown, organizationOperationComplete, organizationRenameConflict } from "../domain/organization-operations.ts";
+import { ORGANIZATION_DRAFT_ATTR, organizationIalAttributes, organizationMarkerMarkdown, organizationOperationComplete, organizationRenameConflict, parseOrganizationOperationStore } from "../domain/organization-operations.ts";
 import type { OrganizationCreateOperation, OrganizationOperation, OrganizationOperationReport, OrganizationRenameOperation } from "../domain/organization-operations.ts";
 import { scanOrganizations } from "./org-query";
 
@@ -193,5 +193,53 @@ export async function resumeOrganizationOperation(plugin: Plugin, settings: Cont
         const current = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId)!;
         if (current.kind === "create" && current.notebookId !== settings.notebookId) return report(current, "conflict", "当前笔记本锚点变化，仅可核实原创建请求");
         return current.kind === "create" ? createStep(plugin, current) : renameSteps(plugin, current);
+    });
+}
+
+/**
+ * 卡在 pending 的遗留操作逃生口（人工确认已处理）：
+ * 用户已在思源中人工核对文档与标题/标记后，显式将断点标记为 verified 收口；不发送任何文档写入。
+ */
+export async function confirmOrganizationOperationManually(plugin: Plugin, requestId: string): Promise<OrganizationOperationReport> {
+    const initial = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId);
+    if (!initial) throw new Error("组织操作请求不存在");
+    return withOperationLock(initial, async () => {
+        const store = await loadOrganizationOperations(plugin);
+        const current = store.operations.find((entry) => entry.requestId === requestId);
+        if (!current) throw new Error("组织操作请求不存在");
+        if (organizationOperationComplete(current)) return report(current, "complete", "原组织操作已完成");
+        let updated: OrganizationOperation;
+        if (current.kind === "create") {
+            if (!current.docId) throw new Error("尚未核实到组织文档，不能人工确认已处理；可只读核实或放弃原请求");
+            updated = { ...current, createState: "verified", updatedAt: Math.max(Date.now(), current.updatedAt) };
+        } else {
+            updated = { ...current, titleState: "verified", markerState: "verified", updatedAt: Math.max(Date.now(), current.updatedAt) };
+        }
+        const next = parseOrganizationOperationStore({
+            schemaVersion: 1,
+            operations: store.operations.map((entry) => entry.requestId === requestId ? updated : entry),
+        });
+        await saveJsonVerified(plugin, ORGANIZATION_OPERATIONS_STORAGE_KEY, next);
+        return report(updated, "complete", "已人工确认处理完毕，断点已收口");
+    });
+}
+
+/**
+ * 卡在 pending 的遗留操作逃生口（人工放弃原请求）：
+ * 仅由守卫确认后调用，从待处理断点清单移除该请求，不删除任何组织文档或成员记录。
+ */
+export async function abandonOrganizationOperation(plugin: Plugin, requestId: string): Promise<OrganizationOperationReport> {
+    const initial = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId);
+    if (!initial) throw new Error("组织操作请求不存在");
+    return withOperationLock(initial, async () => {
+        const store = await loadOrganizationOperations(plugin);
+        const current = store.operations.find((entry) => entry.requestId === requestId);
+        if (!current) throw new Error("组织操作请求不存在");
+        const next = parseOrganizationOperationStore({
+            schemaVersion: 1,
+            operations: store.operations.filter((entry) => entry.requestId !== requestId),
+        });
+        await saveJsonVerified(plugin, ORGANIZATION_OPERATIONS_STORAGE_KEY, next);
+        return report(current, "failed", "已人工放弃原请求；组织文档、成员与既有事实均未删除");
     });
 }

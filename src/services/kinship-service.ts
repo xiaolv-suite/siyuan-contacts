@@ -89,8 +89,14 @@ export class KinshipService {
     private familyInitTimer = 0;
     private familyInitGeneration = 0;
     private inFlightFamilyInit: Promise<void> | null = null;
+    private projectionWarning = "";
 
     constructor(private readonly host: KinshipHost) {}
+
+    /** 最近一次人物档案投影同步失败原因（成功时清空）；供 UI/调用方显式提示，不再静默吞错。 */
+    getLastProjectionWarning(): string {
+        return this.projectionWarning;
+    }
 
     /** 读取指定人物的家庭亲属列表 */
     async loadPersonKinships(personDocId: string): Promise<KinshipMemberItem[]> {
@@ -98,11 +104,13 @@ export class KinshipService {
     }
 
     private async syncProfileProjectionSafe(personDocId: string): Promise<void> {
+        this.projectionWarning = "";
         if (!personDocId || !this.host.syncPersonProfile) return;
         try {
             await this.host.syncPersonProfile(personDocId);
-        } catch {
-            /* 人物页投影受 ManagedSectionUserEditError 等安全保护，不阻塞亲属 JSON 写入 */
+        } catch (error) {
+            this.projectionWarning = error instanceof Error ? error.message : String(error);
+            console.warn("[LvContacts] 亲属档案投影同步未完成:", error);
         }
     }
 

@@ -95,17 +95,21 @@ const hooks = registerHooks({
                 export async function removeOrgLinkBlocks(){}
                 export async function renameOrganization(){}
                 export async function restoreOrganization(){}
+                export async function scanOrganizations(){ return []; }
                 export async function updateOrganizationProfile(){ return {}; }
             `);
             if (specifier === "./org-query") return moduleSource("export function invalidateOrganizationScan(){}");
-            if (specifier === "./organization-writes") return moduleSource("export async function inspectOrganizationOperation(){} export async function listPendingOrganizationOperations(){return [];} export async function resumeOrganizationOperation(){}");
+            if (specifier === "./organization-writes") return moduleSource("export async function inspectOrganizationOperation(){} export async function listPendingOrganizationOperations(){return [];} export async function resumeOrganizationOperation(){} export async function confirmOrganizationOperationManually(){} export async function abandonOrganizationOperation(){}");
             if (specifier === "./org-member-writes") return moduleSource(`
                 export async function deleteOrganizationMember(){ return globalThis.__rm4Fixture().reports.remove; }
                 export async function editOrganizationMember(){ return globalThis.__rm4Fixture().reports.update; }
                 export async function moveOrganizationMemberWithProjection(){ return globalThis.__rm4Fixture().reports.move; }
                 export async function replaceOrganizationMemberWithProjection(){ return globalThis.__rm4Fixture().reports.replace; }
                 export async function saveOrganizationMember(){ return globalThis.__rm4Fixture().reports.add; }
+                export async function mergeOrganizationsWithProjection(){ return { sourceDocId:"", targetDocId:"", moved:0, convertedToHistory:0, docIds:[], projections:[] }; }
+                export async function refreshOrganizationMemberDocuments(_plugin, _settings, docIds){ return { docIds, projections:[] }; }
             `);
+            if (specifier === "./lightweight-org") return moduleSource("export async function upgradeLightweightOrgToFormal(){ return { upgraded:false, alreadyUpgraded:true, createdOrg:false, remaining:[] }; }");
             if (specifier === "./org-projections") return moduleSource("export async function previewOrganizationProjections(){} export async function repairOrganizationProjection(){}");
             if (specifier === "../libs/lv-en-wire") return moduleSource("export async function withPreMigrationSnapshot(_options, run){ return run ? run() : undefined; }");
             if (specifier === "../libs/lv-notice-kit") return moduleSource("export const lvSnapshotVault={ runBackupNow: async()=>({}) };");

@@ -40,11 +40,14 @@ import {
     removeOrgLinkBlocks,
     renameOrganization,
     restoreOrganization,
+    scanOrganizations,
     updateOrganizationProfile,
 } from "./org";
 import { invalidateOrganizationScan } from "./org-query";
 import type { OrganizationOperationReport } from "../domain/organization-operations";
 import {
+    abandonOrganizationOperation,
+    confirmOrganizationOperationManually,
     inspectOrganizationOperation,
     listPendingOrganizationOperations,
     resumeOrganizationOperation,
@@ -53,10 +56,15 @@ import type { OrgMembershipWriteReport } from "./org-member-writes";
 import {
     deleteOrganizationMember,
     editOrganizationMember,
+    mergeOrganizationsWithProjection,
     moveOrganizationMemberWithProjection,
+    refreshOrganizationMemberDocuments,
     replaceOrganizationMemberWithProjection,
     saveOrganizationMember,
 } from "./org-member-writes";
+import type { MergeOrganizationsResult } from "./org-member-writes";
+import { upgradeLightweightOrgToFormal } from "./lightweight-org";
+import type { UpgradeLightweightOrgOptions, UpgradeLightweightOrgResult } from "./lightweight-org";
 import type { OrgProjectionPreview, OrgProjectionRepairResult } from "./org-projections";
 import { previewOrganizationProjections, repairOrganizationProjection } from "./org-projections";
 import { withPreMigrationSnapshot } from "../libs/lv-en-wire";
@@ -286,6 +294,64 @@ export class OrganizationService {
         const report = await resumeOrganizationOperation(this.host.plugin, settings, requestId);
         if (report.status === "complete") invalidateOrganizationScan();
         return report;
+    }
+
+    /** 卡在 pending 的遗留操作逃生口：人工确认已处理（只收口断点，不发文档写入） */
+    async confirmOrganizationOperation(requestId: string): Promise<OrganizationOperationReport> {
+        const report = await confirmOrganizationOperationManually(this.host.plugin, requestId);
+        if (report.status === "complete") invalidateOrganizationScan();
+        emitDataChanged({ topics: ["organizations"], docIds: report.docId ? [report.docId] : [] }, this.host.lifecycleToken);
+        return report;
+    }
+
+    /** 卡在 pending 的遗留操作逃生口：人工放弃原请求（仅移出断点清单，不删文档与成员） */
+    async abandonOrganizationOperation(requestId: string): Promise<OrganizationOperationReport> {
+        const report = await abandonOrganizationOperation(this.host.plugin, requestId);
+        emitDataChanged({ topics: ["organizations"] }, this.host.lifecycleToken);
+        return report;
+    }
+
+    /** 合并重复组织：迁移成员并归档副组织，返回中文回执 */
+    async mergeOrganizations(sourceDocId: string, targetDocId: string): Promise<MergeOrganizationsResult> {
+        const settings = this.host.settings;
+        if (!settings) throw new Error("人脉工作空间尚未初始化");
+        const result = await mergeOrganizationsWithProjection(this.host.plugin, settings, sourceDocId, targetDocId);
+        invalidateOrganizationScan();
+        const source = (await scanOrganizations()).find((entry) => entry.docId === sourceDocId);
+        let archivedSource = Boolean(source?.archived);
+        if (source && !source.archived) {
+            try {
+                await archiveOrganization(sourceDocId);
+                archivedSource = true;
+            } catch (error) {
+                const reason = error instanceof Error ? error.message : String(error);
+                throw new Error(`成员已迁移 ${result.moved} 条，但归档副组织失败：${reason}`);
+            }
+        }
+        invalidateOrganizationScan();
+        const refreshed = await refreshOrganizationMemberDocuments(this.host.plugin, settings, result.docIds);
+        result.archivedSource = archivedSource;
+        result.docIds = refreshed.docIds;
+        result.projections = refreshed.projections;
+        emitDataChanged({ topics: ["organizations", "memberships", "people"], docIds: result.docIds }, this.host.lifecycleToken);
+        return result;
+    }
+
+    /** 轻量常用单位升级/归档冲突处理（支持恢复归档机构或转入历史成员） */
+    async upgradeLightweightOrg(
+        personDocId: string,
+        lightweightOrgId: string,
+        options: UpgradeLightweightOrgOptions = {},
+    ): Promise<UpgradeLightweightOrgResult> {
+        const settings = this.host.settings;
+        if (!settings) throw new Error("人脉工作空间尚未初始化");
+        const result = await upgradeLightweightOrgToFormal(this.host.plugin, settings, personDocId, lightweightOrgId, options);
+        const orgDocId = result.archivedOrgDocId ?? result.orgDocId;
+        if (result.upgraded || result.archivedConflict) {
+            invalidateOrganizationScan();
+            emitDataChanged({ topics: ["people", "organizations", "memberships"], docIds: orgDocId ? [personDocId, orgDocId] : [personDocId] }, this.host.lifecycleToken);
+        }
+        return result;
     }
 
     /** B13.9：移除悬空的 org-links 区块（体检修复入口；逐块隔离返回失败清单） */

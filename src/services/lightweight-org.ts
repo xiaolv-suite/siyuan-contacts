@@ -14,7 +14,7 @@ import { queryBlockIal, sqlCoalescer } from "../api/sql-coalescer";
 import { withStoreLock } from "../data/storage";
 import { organizationIalAttributes } from "../domain/organization-operations";
 import { getRoster, invalidateRoster } from "./roster";
-import { createOrganization, invalidateOrganizationScan, membershipsByPerson, scanOrganizations } from "./org";
+import { createOrganization, invalidateOrganizationScan, membershipsByPerson, restoreOrganization, scanOrganizations } from "./org";
 import { editOrganizationMember, saveOrganizationMember } from "./org-member-writes";
 import { computeManagedSectionHash, lightweightOrgsSectionMarkdown, loadLightweightOrgsFromDoc, syncLightweightOrgsDocSection, syncPersonProfileDocSection } from "./doc-section";
 
@@ -133,12 +133,27 @@ export interface UpgradeLightweightOrgResult {
     orgName?: string;
     createdOrg: boolean;
     remaining: LightweightAffiliation[];
+    /** 同名正式机构已归档且调用方未选择恢复/转入历史时返回结构化冲突，不再直接抛错。 */
+    archivedConflict?: boolean;
+    archivedOrgDocId?: string;
+    archivedOrgName?: string;
+    restoredArchivedOrg?: boolean;
+    historyOnly?: boolean;
+}
+
+export interface UpgradeLightweightOrgOptions {
+    /** 同名正式机构已归档时：先恢复该机构再升级。 */
+    restoreArchived?: boolean;
+    /** 同名正式机构已归档时：不恢复机构，把这条轻量单位转入已离开/历史成员记录。 */
+    asHistory?: boolean;
+    joinedOn?: string;
+    leftOn?: string;
 }
 
 /**
  * 一键将人物的一条轻量单位原子且幂等升级为正式机构成员：
  * 1) 若目标轻量项已移除（重复点击/重试），幂等返回 alreadyUpgraded=true；
- * 2) 匹配现有同名活跃正式机构（已归档则拒绝防混淆，不存在则新建正式机构文档）；
+ * 2) 匹配现有同名活跃正式机构（已归档时返回结构化冲突，由调用方明确选择恢复或转入历史；不存在则新建正式机构文档）；
  * 3) 若该人物在该机构尚无 active 成员，则登记正式成员（带原部门/职务/分类），已有 active 则按需补空字段而不重复报错；
  * 4) 仅移除已升级的该条轻量单位并回读核验。
  */
@@ -147,6 +162,7 @@ export async function upgradeLightweightOrgToFormal(
     settings: ContactsSettings,
     personDocId: string,
     lightweightOrgId: string,
+    options: UpgradeLightweightOrgOptions = {},
 ): Promise<UpgradeLightweightOrgResult> {
     assertPersonDocId(personDocId);
     if (!lightweightOrgId || !lightweightOrgId.trim()) throw new Error("轻量单位记录 ID 无效");
@@ -169,10 +185,28 @@ export async function upgradeLightweightOrgToFormal(
         let orgDocId: string;
         let orgName: string;
         let createdOrg = false;
+        let restoredArchivedOrg = false;
+        let historyOnly = false;
 
         if (matched) {
             if (matched.archived) {
-                throw new Error(`同名正式机构「${matched.name}」已归档，请先在组织管理中恢复该机构再升级关联`);
+                if (options.restoreArchived) {
+                    await restoreOrganization(matched.docId);
+                    invalidateOrganizationScan();
+                    restoredArchivedOrg = true;
+                } else if (options.asHistory) {
+                    historyOnly = true;
+                } else {
+                    return {
+                        upgraded: false,
+                        alreadyUpgraded: false,
+                        createdOrg: false,
+                        remaining: current,
+                        archivedConflict: true,
+                        archivedOrgDocId: matched.docId,
+                        archivedOrgName: matched.name,
+                    };
+                }
             }
             orgDocId = matched.docId;
             orgName = matched.name;
@@ -183,27 +217,41 @@ export async function upgradeLightweightOrgToFormal(
             createdOrg = true;
         }
 
-        const existingByPerson = await membershipsByPerson(plugin);
-        const personMemberships = existingByPerson.get(personDocId) ?? [];
-        const existingActive = personMemberships.find(
-            (m) => m.orgDocId === orgDocId && m.status === "active",
-        );
-
-        if (!existingActive) {
+        if (historyOnly) {
             await saveOrganizationMember(plugin, settings, {
                 orgDocId,
                 personDocId,
                 department: target.department ?? "",
                 title: target.title ?? "",
                 affiliationKind: target.kind ?? "work",
-                status: "active",
+                status: "former",
+                joinedOn: options.joinedOn ?? "",
+                leftOn: options.leftOn ?? "",
+                note: "",
             });
         } else {
-            const patch: { department?: string; title?: string } = {};
-            if (!existingActive.department && target.department) patch.department = target.department;
-            if (!existingActive.title && target.title) patch.title = target.title;
-            if (patch.department !== undefined || patch.title !== undefined) {
-                await editOrganizationMember(plugin, settings, existingActive.id, patch, existingActive);
+            const existingByPerson = await membershipsByPerson(plugin);
+            const personMemberships = existingByPerson.get(personDocId) ?? [];
+            const existingActive = personMemberships.find(
+                (m) => m.orgDocId === orgDocId && m.status === "active",
+            );
+
+            if (!existingActive) {
+                await saveOrganizationMember(plugin, settings, {
+                    orgDocId,
+                    personDocId,
+                    department: target.department ?? "",
+                    title: target.title ?? "",
+                    affiliationKind: target.kind ?? "work",
+                    status: "active",
+                });
+            } else {
+                const patch: { department?: string; title?: string } = {};
+                if (!existingActive.department && target.department) patch.department = target.department;
+                if (!existingActive.title && target.title) patch.title = target.title;
+                if (patch.department !== undefined || patch.title !== undefined) {
+                    await editOrganizationMember(plugin, settings, existingActive.id, patch, existingActive);
+                }
             }
         }
 
@@ -221,6 +269,8 @@ export async function upgradeLightweightOrgToFormal(
             orgName,
             createdOrg,
             remaining,
+            ...(restoredArchivedOrg ? { restoredArchivedOrg: true } : {}),
+            ...(historyOnly ? { historyOnly: true } : {}),
         };
     });
 }

@@ -54,11 +54,49 @@
     let saving = $state(false);
     let removingId: string | null = $state(null);
     let editingNoteId: string | null = $state(null);
+    let editRole: KinshipRole = $state("spouse");
+    let editName = $state("");
+    let editLabel = $state("");
+    let editBirth = $state("");
+    let editLinkedDocId = $state("");
     let editNoteDraft = $state("");
     let savingNote = $state(false);
     let errorText = $state("");
+    let reverseHint = $state<{ name: string; docId: string } | null>(null);
 
     const grouped = $derived(groupKinshipByRole(items));
+
+    function duplicateHit(name: string, linked: string, excludeId?: string): KinshipMemberItem | undefined {
+        const nameKey = name.trim().toLowerCase();
+        const linkedKey = linked.trim();
+        if (!nameKey && !linkedKey) return undefined;
+        return items.find((m) => m.id !== excludeId && (
+            (nameKey && m.name.trim().toLowerCase() === nameKey)
+            || (linkedKey && m.linkedDocId === linkedKey)
+        ));
+    }
+
+    const activeDuplicateWarning = $derived.by(() => {
+        if (adding) {
+            const hit = duplicateHit(newName, linkedDocId);
+            if (hit) return text("wc2_kinshipDuplicateWarn", "亲属中已有同名或同一关联联系人「{name}」，请确认不是重复录入。", { name: hit.name });
+        }
+        if (editingNoteId) {
+            const hit = duplicateHit(editName, editLinkedDocId, editingNoteId);
+            if (hit) return text("wc2_kinshipDuplicateWarn", "亲属中已有同名或同一关联联系人「{name}」，请确认不是重复录入。", { name: hit.name });
+        }
+        return "";
+    });
+
+    const reverseHintAfterLink = $derived.by(() => {
+        if (reverseHint) return reverseHint;
+        if ((adding && linkedDocId.trim()) || (editingNoteId && editLinkedDocId.trim())) {
+            const linkedName = adding ? newName.trim() : editName.trim();
+            const docId = adding ? linkedDocId.trim() : editLinkedDocId.trim();
+            return docId ? { name: linkedName || text("wc2_kinshipLinkedPersonFallback", "对方"), docId } : null;
+        }
+        return null;
+    });
 
     function handlePickCandidate(id: string) {
         linkedDocId = id;
@@ -92,7 +130,12 @@
         if (saving || removingId) return;
         const nameTrimmed = newName.trim();
         if (!nameTrimmed) {
-            errorText = "亲属姓名不能为空";
+            errorText = text("wc2_kinshipNameRequired", "亲属姓名不能为空");
+            return;
+        }
+        const duplicate = duplicateHit(nameTrimmed, linkedDocId);
+        if (duplicate) {
+            errorText = text("wc2_kinshipDuplicateWarn", "亲属中已有同名或同一关联联系人「{name}」，请确认不是重复录入。", { name: duplicate.name });
             return;
         }
 
@@ -112,6 +155,9 @@
                 createdAt: Date.now(),
             };
             await onAddMember(member);
+            reverseHint = resolvedLinkedDocId && resolvedLinkedDocId !== personDocId
+                ? { name: nameTrimmed, docId: resolvedLinkedDocId }
+                : null;
             resetAddForm();
         } catch (err: unknown) {
             errorText = err instanceof Error ? err.message : String(err);
@@ -146,33 +192,62 @@
     function startEditNote(m: KinshipMemberItem) {
         if (saving || savingNote || removingId) return;
         editingNoteId = m.id;
+        editRole = m.role;
+        editName = m.name;
+        editLabel = m.relationLabel ?? "";
+        editBirth = m.birthYearOrDate ?? "";
+        editLinkedDocId = m.linkedDocId ?? "";
         editNoteDraft = m.note ?? "";
         errorText = "";
     }
 
     function cancelEditNote() {
         editingNoteId = null;
+        editRole = "spouse";
+        editName = "";
+        editLabel = "";
+        editBirth = "";
+        editLinkedDocId = "";
         editNoteDraft = "";
+        errorText = "";
+    }
+
+    function linkedNameFor(docId: string): string {
+        if (docId === linkedDocId) return lastLinkedName;
+        return candidates.find((c) => c.id === docId || c.docId === docId)?.label ?? "";
     }
 
     async function saveEditNote(m: KinshipMemberItem) {
         if (saving || savingNote || removingId) return;
+        const nameTrimmed = editName.trim();
+        if (!nameTrimmed) {
+            errorText = text("wc2_kinshipNameRequired", "亲属姓名不能为空");
+            return;
+        }
+        const duplicate = duplicateHit(nameTrimmed, editLinkedDocId, m.id);
+        if (duplicate) {
+            errorText = text("wc2_kinshipDuplicateWarn", "亲属中已有同名或同一关联联系人「{name}」，请确认不是重复录入。", { name: duplicate.name });
+            return;
+        }
         savingNote = true;
         errorText = "";
         try {
             const nextNote = editNoteDraft.trim();
+            const nextLink = editLinkedDocId.trim();
+            const resolvedLink = nextLink && nextLink !== m.personDocId ? nextLink : "";
             const updated: KinshipMemberItem = {
                 id: m.id,
                 personDocId: m.personDocId,
-                role: m.role,
-                name: m.name,
-                ...(m.relationLabel ? { relationLabel: m.relationLabel } : {}),
-                ...(m.linkedDocId ? { linkedDocId: m.linkedDocId } : {}),
-                ...(m.birthYearOrDate ? { birthYearOrDate: m.birthYearOrDate } : {}),
+                role: editRole,
+                name: nameTrimmed,
+                ...(editLabel.trim() ? { relationLabel: editLabel.trim() } : {}),
+                ...(resolvedLink ? { linkedDocId: resolvedLink } : {}),
+                ...(editBirth.trim() ? { birthYearOrDate: editBirth.trim() } : {}),
                 ...(nextNote ? { note: nextNote } : {}),
                 createdAt: m.createdAt,
             };
             await onAddMember(updated);
+            reverseHint = resolvedLink ? { name: nameTrimmed, docId: resolvedLink } : null;
             cancelEditNote();
         } catch (err: unknown) {
             errorText = err instanceof Error ? err.message : String(err);
@@ -181,13 +256,13 @@
         }
     }
 
-    const ROLE_LABELS: Record<KinshipRole, { title: string; defaultLabel: string }> = {
-        parent: { title: "长辈 / 父母", defaultLabel: "父亲" },
-        spouse: { title: "伴侣 / 配偶", defaultLabel: "妻子" },
-        sibling: { title: "同辈 / 手足", defaultLabel: "兄弟" },
-        child: { title: "晚辈 / 子女", defaultLabel: "孩子" },
-        relative: { title: "其他亲属", defaultLabel: "亲戚" },
-    };
+    const ROLE_LABELS = $derived<Record<KinshipRole, { title: string; defaultLabel: string }>>({
+        parent: { title: text("wc2_kinshipRoleParentTitle", "父母 / 长辈"), defaultLabel: text("wc2_kinshipRoleParentDefault", "父母/长辈") },
+        spouse: { title: text("wc2_kinshipRoleSpouseTitle", "配偶 / 伴侣"), defaultLabel: text("wc2_kinshipRoleSpouseDefault", "伴侣/配偶") },
+        sibling: { title: text("wc2_kinshipRoleSiblingTitle", "同辈 / 手足"), defaultLabel: text("wc2_kinshipRoleSiblingDefault", "手足") },
+        child: { title: text("wc2_kinshipRoleChildTitle", "晚辈 / 子女"), defaultLabel: text("wc2_kinshipRoleChildDefault", "子女/晚辈") },
+        relative: { title: text("wc2_kinshipRoleRelativeTitle", "其他亲属"), defaultLabel: text("wc2_kinshipRoleRelativeDefault", "其他亲属") },
+    });
 </script>
 
 <div class="lvct-kinship-tree" role="region" aria-label="家庭与亲属关系树谱">
@@ -208,6 +283,20 @@
         {/if}
     </div>
 
+    {#if reverseHintAfterLink}
+        <div class="lvct-kinship-tree__reverse-hint ft__smaller" role="status" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px;">
+            <span>{text("wc2_kinshipReverseHint", "亲属关系只记录在当前人物档案；如需在对方档案也显示，请到「{name}」补充反向亲属。", { name: reverseHintAfterLink.name })}</span>
+            {#if reverseHint && (onOpenPersonDetail || onOpenDoc)}
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (onOpenPersonDetail ?? onOpenDoc)?.(reverseHint!.docId)}>
+                    {text("wc2_kinshipOpenLinked", "去对方档案补充")}
+                </button>
+            {/if}
+            {#if reverseHint}
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (reverseHint = null)}>{text("close", "关闭")}</button>
+            {/if}
+        </div>
+    {/if}
+
     {#snippet kinshipCard(m: KinshipMemberItem, fallbackLabel: string, extraClass = "")}
         <div class={`lvct-kinship-tree__card ${extraClass}`.trim()}>
             <span class="lvct-chip lvct-chip--tag font-size-11">{m.relationLabel || fallbackLabel}</span>
@@ -225,26 +314,47 @@
             {/if}
             {#if m.birthYearOrDate}<span class="ft__smaller ft__on-surface">（{m.birthYearOrDate}）</span>{/if}
             {#if editingNoteId === m.id}
-                <span class="lvct-kinship-tree__note-editor" style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <div class="lvct-kinship-tree__note-editor" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 100%; margin-top: 4px;">
+                    <select class="b3-select" bind:value={editRole} disabled={savingNote} aria-label={text("wc2_kinshipEditRoleAria", "亲属关系类型")}>
+                        <option value="parent">{text("wc2_kinshipRoleParentTitle", "父母 / 长辈")}</option>
+                        <option value="spouse">{text("wc2_kinshipRoleSpouseTitle", "配偶 / 伴侣")}</option>
+                        <option value="sibling">{text("wc2_kinshipRoleSiblingTitle", "同辈 / 手足")}</option>
+                        <option value="child">{text("wc2_kinshipRoleChildTitle", "晚辈 / 子女")}</option>
+                        <option value="relative">{text("wc2_kinshipRoleRelativeTitle", "其他亲属")}</option>
+                    </select>
                     <input
                         type="text"
                         class="b3-text-field"
-                        placeholder="输入备忘/忌口"
-                        bind:value={editNoteDraft}
+                        placeholder={text("wc2_kinshipEditNamePlaceholder", "姓名（必填）")}
+                        aria-label={text("wc2_kinshipEditNameAria", "亲属姓名")}
+                        bind:value={editName}
                         disabled={savingNote}
-                        style="min-width: 120px; max-width: 220px; font-size: 12px;"
+                        style="min-width: 110px; max-width: 190px;"
                         onkeydown={(e) => {
                             if (e.key === "Enter") { e.preventDefault(); void saveEditNote(m); }
                             else if (e.key === "Escape") { e.preventDefault(); cancelEditNote(); }
                         }}
                     />
+                    <input class="b3-text-field" type="text" bind:value={editLabel} disabled={savingNote} placeholder={text("wc2_kinshipEditLabelPlaceholder", "具体称谓（可选）")} aria-label={text("wc2_kinshipEditLabelAria", "具体称谓")} style="min-width: 100px; max-width: 160px;" />
+                    <input class="b3-text-field" type="text" bind:value={editBirth} disabled={savingNote} placeholder={text("wc2_kinshipEditBirthPlaceholder", "出生年/生日（可选）")} aria-label={text("wc2_kinshipEditBirthAria", "出生年或生日")} style="min-width: 100px; max-width: 160px;" />
+                    <select class="b3-select" bind:value={editLinkedDocId} disabled={savingNote} aria-label={text("wc2_kinshipEditLinkedAria", "关联已有联系人")}>
+                        <option value="">{text("wc2_kinshipNotLinked", "不关联已有联系人")}</option>
+                        {#each candidates as candidate (candidate.id)}
+                            <option value={candidate.docId ?? candidate.id}>{candidate.label}</option>
+                        {/each}
+                        {#if editLinkedDocId && !candidates.some((candidate) => (candidate.docId ?? candidate.id) === editLinkedDocId)}
+                            <option value={editLinkedDocId}>{linkedNameFor(editLinkedDocId) || text("wc2_kinshipCurrentLinked", "当前关联联系人")}</option>
+                        {/if}
+                    </select>
+                    <input class="b3-text-field" type="text" placeholder={text("wc2_kinshipEditNotePlaceholder", "输入备忘/忌口")} aria-label={text("wc2_kinshipEditNoteAria", "亲属备忘或忌口")} bind:value={editNoteDraft} disabled={savingNote} style="min-width: 120px; max-width: 220px;" />
+                    {#if activeDuplicateWarning}<p class="ft__smaller lvct-text-danger" role="alert" style="margin: 0; flex-basis: 100%;">{activeDuplicateWarning}</p>{/if}
                     <button
                         type="button"
                         class="b3-button b3-button--text b3-button--small"
                         disabled={savingNote}
                         onclick={() => void saveEditNote(m)}
-                        title="保存备忘"
-                        aria-label={`保存 ${m.name} 备忘`}
+                        title={text("wc2_kinshipSaveEdit", "保存修改")}
+                        aria-label={text("wc2_kinshipSaveEditAria", "保存 {name} 修改", { name: m.name })}
                     >
                         <Check size={12} strokeWidth={1.8} />
                     </button>
@@ -253,12 +363,12 @@
                         class="b3-button b3-button--text b3-button--small"
                         disabled={savingNote}
                         onclick={cancelEditNote}
-                        title="取消编辑"
-                        aria-label="取消编辑备忘"
+                        title={text("wc2_kinshipCancelEdit", "取消编辑")}
+                        aria-label={text("wc2_kinshipCancelEditAria", "取消编辑亲属")}
                     >
                         <X size={12} strokeWidth={1.6} />
                     </button>
-                </span>
+                </div>
             {:else}
                 {#if m.note}<span class="lvct-kinship-tree__note" title={m.note}>· {m.note}</span>{/if}
                 <button
@@ -266,8 +376,8 @@
                     class="lvct-kinship-tree__edit b3-button b3-button--text b3-button--small"
                     disabled={saving || savingNote || removingId === m.id}
                     onclick={() => startEditNote(m)}
-                    title={m.note ? "编辑亲属备忘" : "添加亲属备忘"}
-                    aria-label={`编辑 ${m.name} 备忘`}
+                    title={text("wc2_kinshipEditEntry", "编辑亲属条目")}
+                    aria-label={text("wc2_kinshipEditEntryAria", "编辑 {name} 条目", { name: m.name })}
                 >
                     <Pencil size={11} strokeWidth={1.6} />
                 </button>
@@ -387,17 +497,17 @@
                     />
                 </div>
             {/if}
-            <select class="b3-select" bind:value={newRole} disabled={saving} style="flex: 1 1 110px; min-width: 100px;">
-                <option value="spouse">伴侣 / 配偶</option>
-                <option value="child">子女 / 晚辈</option>
-                <option value="parent">父母 / 长辈</option>
-                <option value="sibling">兄弟 / 手足</option>
-                <option value="relative">其他亲戚</option>
+            <select class="b3-select" bind:value={newRole} disabled={saving} style="flex: 1 1 110px; min-width: 100px;" aria-label={text("wc2_kinshipNewRoleAria", "亲属关系类型")}>
+                <option value="parent">{ROLE_LABELS.parent.title}</option>
+                <option value="spouse">{ROLE_LABELS.spouse.title}</option>
+                <option value="sibling">{ROLE_LABELS.sibling.title}</option>
+                <option value="child">{ROLE_LABELS.child.title}</option>
+                <option value="relative">{ROLE_LABELS.relative.title}</option>
             </select>
             <input
                 type="text"
                 class="b3-text-field"
-                placeholder="具体称谓（如：妻子/儿子/岳母）"
+                placeholder={text("wc2_kinshipNewLabelPlaceholder", "具体称谓（可选）")}
                 bind:value={newLabel}
                 disabled={saving}
                 style="flex: 1 1 130px; min-width: 100px;"
@@ -427,7 +537,10 @@
                 style="flex: 2 1 140px; min-width: 110px;"
             />
             {#if linkedDocId}
-                <span class="ft__smaller ft__on-surface">已关联已有联系人（保存后点击姓名可直达详情）</span>
+                <span class="ft__smaller ft__on-surface">{text("wc2_kinshipLinkedHint", "已关联已有联系人（保存后点击姓名可直达详情）")}</span>
+            {/if}
+            {#if activeDuplicateWarning}
+                <p class="ft__smaller lvct-text-danger" role="alert" style="margin: 0; flex-basis: 100%;">{activeDuplicateWarning}</p>
             {/if}
             <div style="display: flex; gap: 6px; margin-left: auto;">
                 <button
@@ -451,6 +564,6 @@
     {/if}
 
     {#if errorText}
-        <div class="ft__smaller lvct-text-danger" style="margin-top: 4px;">{errorText}</div>
+        <div class="ft__smaller lvct-text-danger" role="alert" style="margin-top: 4px;">{errorText}</div>
     {/if}
 </div>

@@ -4,14 +4,20 @@
     import type { ContactsPluginFacade } from "../../types";
     import type { OrganizationOperationReport } from "../../domain/organization-operations";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
+    import { confirmDialog } from "../../libs/confirm-dialog";
+    import { useCloseGuard } from "../close-guard";
 
-    let { facade, refreshKey = 0, disabled = false, onRecovered, onBusyChange }: {
+    let { facade, i18n, refreshKey = 0, disabled = false, onRecovered, onBusyChange }: {
         facade: ContactsPluginFacade;
+        i18n?: Readonly<Record<string, string>>;
         refreshKey?: number;
         disabled?: boolean;
         onRecovered?: (docId: string) => void | Promise<void>;
         onBusyChange?: (busy: boolean) => void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
     let reports = $state<OrganizationOperationReport[]>([]);
     let errorMessage = $state("");
     let busy = $state(false);
@@ -20,6 +26,82 @@
     let request = 0;
     onDestroy(() => { alive = false; request += 1; onBusyChange?.(false); });
     $effect(() => { onBusyChange?.(busy); });
+    useCloseGuard({ busy: () => busy || actingRequestId !== null, dirty: () => false });
+
+    function hasPendingStep(entry: OrganizationOperationReport): boolean {
+        return entry.operation.kind === "create"
+            ? entry.operation.createState === "pending"
+            : entry.operation.titleState === "pending" || entry.operation.markerState === "pending";
+    }
+
+    function manualConfirmAvailable(entry: OrganizationOperationReport): boolean {
+        if (!hasPendingStep(entry)) return false;
+        if (entry.operation.kind === "create" && !entry.operation.docId) return false;
+        const service = (facade as any).orgService;
+        return typeof (facade as any).confirmOrganizationOperation === "function"
+            || typeof service?.confirmOrganizationOperation === "function";
+    }
+
+    function manualAbandonAvailable(entry: OrganizationOperationReport): boolean {
+        if (!hasPendingStep(entry)) return false;
+        const service = (facade as any).orgService;
+        return typeof (facade as any).abandonOrganizationOperation === "function"
+            || typeof service?.abandonOrganizationOperation === "function";
+    }
+
+    async function actManual(requestId: string, mode: "confirm" | "abandon"): Promise<void> {
+        if (busy || disabled || actingRequestId) return;
+        const entry = reports.find((item) => item.operation.requestId === requestId);
+        if (!entry) return;
+        const service = (facade as any).orgService;
+        const action = mode === "confirm"
+            ? (typeof (facade as any).confirmOrganizationOperation === "function"
+                ? () => (facade as any).confirmOrganizationOperation(requestId)
+                : service?.confirmOrganizationOperation
+                    ? () => service.confirmOrganizationOperation(requestId)
+                    : null)
+            : (typeof (facade as any).abandonOrganizationOperation === "function"
+                ? () => (facade as any).abandonOrganizationOperation(requestId)
+                : service?.abandonOrganizationOperation
+                    ? () => service.abandonOrganizationOperation(requestId)
+                    : null);
+        if (!action) return;
+        const confirmed = await confirmDialog({
+            title: mode === "confirm"
+                ? text("wc2_orgRecoveryConfirmTitle", "人工确认已处理")
+                : text("wc2_orgRecoveryAbandonTitle", "放弃未完成操作"),
+            message: mode === "confirm"
+                ? text("wc2_orgRecoveryConfirmMsg", "请确认你已在思源中人工核对「{name}」的组织文档与标题/标记，并已将断点标记为已处理；此操作不发送任何文档写入。", { name: entry.operation.name })
+                : text("wc2_orgRecoveryAbandonMsg", "将只从待处理断点清单移除「{name}」的原请求，不删除组织文档、成员记录或既有正文；确定放弃吗？", { name: entry.operation.name }),
+            confirmLabel: mode === "confirm"
+                ? text("wc2_orgRecoveryConfirmBtn", "人工确认已处理")
+                : text("wc2_orgRecoveryAbandonBtn", "放弃未完成操作"),
+            cancelLabel: text("cancel", "取消"),
+            danger: mode === "abandon",
+        });
+        if (!confirmed || !alive) return;
+        const currentRequest = ++request;
+        actingRequestId = requestId;
+        busy = true;
+        errorMessage = "";
+        try {
+            const result = await action();
+            if (!alive || currentRequest !== request) return;
+            if (mode === "abandon") {
+                reports = reports.filter((item) => item.operation.requestId !== requestId);
+            } else {
+                reports = reports.map((item) => item.operation.requestId === requestId ? result : item);
+                if (result.status === "complete" && result.docId) await onRecovered?.(result.docId);
+            }
+        } catch (error) {
+            if (alive && currentRequest === request) errorMessage = requestErrorMessage(error);
+        } finally {
+            if (alive) {
+                actingRequestId = null;
+                if (currentRequest === request) busy = false;
+            }
+        }
+    }
 
     async function readPending(): Promise<void> {
         if (!facade.listPendingOrganizationOperations) return;
@@ -106,10 +188,13 @@
                         </span>
                     {/if}
                 </div>
-                <div class="lvct-org-recovery__meta ft__smaller">
-                    <span>请求：<code>{entry.operation.requestId}</code></span>
-                    <span>文档：<code>{entry.docId || "尚未核实"}</code></span>
-                </div>
+                <details class="lvct-org-recovery__advanced">
+                    <summary class="ft__smaller">{text("wc2_advancedDetails", "高级详情：请求与文档 ID")}</summary>
+                    <div class="lvct-org-recovery__meta ft__smaller">
+                        <span>{text("wc2_orgRecoveryRequestId", "请求：")}<code>{entry.operation.requestId}</code></span>
+                        <span>{text("wc2_orgRecoveryDocId", "文档：")}<code>{entry.docId || text("wc2_orgRecoveryDocUnknown", "尚未核实")}</code></span>
+                    </div>
+                </details>
                 <div class="lvct-org-recovery__steps">
                     {#if entry.operation.kind === "create"}
                         {@const step = stepInfo(entry.operation.createState)}
@@ -154,6 +239,27 @@
                         >
                             <Play size={12} strokeWidth={1.6} />
                             <span>{isThisActing ? "正在续做…" : "继续未完成步骤"}</span>
+                        </button>
+                    {/if}
+                    {#if manualConfirmAvailable(entry)}
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline lvct-org-recovery__pill-btn"
+                            disabled={busy || disabled || isThisActing}
+                            onclick={() => void actManual(entry.operation.requestId, "confirm")}
+                        >
+                            <CheckCircle2 size={12} strokeWidth={1.6} />
+                            <span>{text("wc2_orgRecoveryConfirmBtn", "人工确认已处理")}</span>
+                        </button>
+                    {/if}
+                    {#if manualAbandonAvailable(entry)}
+                        <button
+                            type="button"
+                            class="b3-button b3-button--cancel lvct-org-recovery__pill-btn"
+                            disabled={busy || disabled || isThisActing}
+                            onclick={() => void actManual(entry.operation.requestId, "abandon")}
+                        >
+                            <span>{text("wc2_orgRecoveryAbandonBtn", "放弃未完成操作")}</span>
                         </button>
                     {/if}
                 </div>
@@ -293,12 +399,20 @@
         flex-wrap: wrap;
         margin-top: 8px;
     }
+    .lvct-org-recovery__advanced {
+        margin: 2px 0 8px;
+    }
+    .lvct-org-recovery__advanced > summary {
+        cursor: pointer;
+        color: var(--lvct-text-3);
+    }
     .lvct-org-recovery__pill-btn {
         display: inline-flex;
         align-items: center;
         gap: 5px;
         border-radius: var(--lv-r-pill, 9999px) !important;
         padding: 4px 14px;
+        min-height: 44px;
         font-size: 12px;
         transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
     }

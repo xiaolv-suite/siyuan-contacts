@@ -3,11 +3,14 @@
     import type { ContactsPluginFacade } from "../../types";
     import type { ExchangesSummary, ExchangeRecordWithPerson } from "../../domain/exchanges-summary.ts";
     import { formatExchangeAmount } from "../../domain/exchanges-summary.ts";
+    import type { ExchangeDirection, ExchangeKind } from "../../domain/exchanges";
+    import type { ContactSummary } from "../../domain/person";
+    import { newExchangeRequestId } from "../../services/exchanges";
     import { translateText } from "../../domain/translation";
     import { toLocalDateKey } from "../../domain/interactions.ts";
     import ViewState from "../ViewState.svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
-    import { CheckCircle2, FileText } from "@lucide/svelte";
+    import { CheckCircle2, FileText, Plus } from "@lucide/svelte";
 
     let {
         facade,
@@ -31,10 +34,26 @@
     let actionError = $state("");
     let statusFilter = $state<"all" | "open" | "settled">("all");
     let kindFilter = $state<"all" | "item" | "money" | "favor">("all");
+    let searchQuery = $state("");
     let creatingDoc = $state(false);
     let createdDocInfo = $state<{ docId: string; hpath: string; count: number } | null>(null);
-    let busyRecordId = $state("");
+    let busyRecordIds = $state<string[]>([]);
     let alive = true;
+    let roster = $state<ContactSummary[]>([]);
+    let rosterLoading = $state(false);
+    let rosterError = $state("");
+    let showAddForm = $state(false);
+    let creating = $state(false);
+    let addPersonId = $state("");
+    let addKind = $state<ExchangeKind>("money");
+    let addDirection = $state<ExchangeDirection>("receivable");
+    let addDescription = $state("");
+    let addAmount = $state<string | number>("");
+    let addCurrency = $state("CNY");
+    let addOccurredOn = $state(toLocalDateKey(new Date()));
+    let addNote = $state("");
+    let addSavingRequestId = $state("");
+    let actionNotice = $state("");
 
     onDestroy(() => { alive = false; });
 
@@ -52,24 +71,46 @@
         }
     }
 
+    async function loadRoster() {
+        if (typeof facade.listContacts !== "function") return;
+        rosterLoading = true;
+        rosterError = "";
+        try {
+            const people = await facade.listContacts();
+            if (alive) roster = [...people].sort((left, right) => left.name.localeCompare(right.name, "zh-Hans-CN") || left.docId.localeCompare(right.docId));
+        } catch (err) {
+            if (alive) rosterError = requestErrorMessage(err);
+        } finally {
+            if (alive) rosterLoading = false;
+        }
+    }
+
     onMount(() => {
         void loadData();
+        void loadRoster();
     });
 
     const filteredRecords = $derived.by<ExchangeRecordWithPerson[]>(() => {
         if (!summary) return [];
+        const q = searchQuery.trim().toLowerCase();
         return summary.records.filter((r) => {
             if (statusFilter !== "all" && r.status !== statusFilter) return false;
             if (kindFilter !== "all" && r.kind !== kindFilter) return false;
+            if (q) {
+                const haystack = [r.personName, r.description, r.note ?? "", r.occurredOn, r.currency ?? "", r.amount === undefined ? "" : String(r.amount)]
+                    .join(" ").toLowerCase();
+                if (!haystack.includes(q)) return false;
+            }
             return true;
         });
     });
 
     async function toggleRecordStatus(record: ExchangeRecordWithPerson) {
-        if (!facade.changePersonExchangeStatus || Boolean(busyRecordId)) return;
+        if (!facade.changePersonExchangeStatus || busyRecordIds.includes(record.id)) return;
         if (record.status !== "open" && record.status !== "settled") return;
-        busyRecordId = record.id;
+        busyRecordIds = [...busyRecordIds, record.id];
         actionError = "";
+        actionNotice = "";
         const nextStatus = record.status === "open" ? "settled" : "open";
         const today = toLocalDateKey(new Date());
         try {
@@ -79,11 +120,80 @@
                 nextStatus === "settled" ? today : "",
                 { updatedAt: record.updatedAt }
             );
+            if (alive) await loadData();
+        } catch (err) {
+            if (alive) actionError = requestErrorMessage(err);
+        } finally {
+            busyRecordIds = busyRecordIds.filter((id) => id !== record.id);
+        }
+    }
+
+    function resetAddDraft() {
+        addPersonId = "";
+        addKind = "money";
+        addDirection = "receivable";
+        addDescription = "";
+        addAmount = "";
+        addCurrency = "CNY";
+        addOccurredOn = toLocalDateKey(new Date());
+        addNote = "";
+        addSavingRequestId = "";
+    }
+
+    async function toggleAddForm() {
+        if (creating) return;
+        if (showAddForm) {
+            showAddForm = false;
+            resetAddDraft();
+            return;
+        }
+        actionError = "";
+        actionNotice = "";
+        showAddForm = true;
+        if (roster.length === 0 && !rosterLoading) await loadRoster();
+    }
+
+    async function submitAddExchange() {
+        if (creating || !facade.createPersonExchange) return;
+        if (!addPersonId) {
+            actionError = text("wc2_exchangesPickPerson", "请先选择联系人");
+            return;
+        }
+        if (!addDescription.trim()) {
+            actionError = text("wc2_exchangesDescRequired", "请填写往来内容");
+            return;
+        }
+        const numericAmount = Number(String(addAmount ?? "").trim());
+        if (addKind === "money" && (!Number.isFinite(numericAmount) || numericAmount <= 0)) {
+            actionError = text("wc2_exchangesAmountRequired", "金钱往来请填写大于 0 的金额");
+            return;
+        }
+        const requestId = addSavingRequestId || newExchangeRequestId();
+        addSavingRequestId = requestId;
+        creating = true;
+        actionError = "";
+        actionNotice = "";
+        try {
+            await facade.createPersonExchange({
+                requestId,
+                personDocId: addPersonId,
+                kind: addKind,
+                direction: addDirection,
+                description: addDescription.trim(),
+                ...(addKind === "money" ? { amount: numericAmount } : {}),
+                currency: addKind === "money" ? (addCurrency.trim() || "CNY") : undefined,
+                occurredOn: addOccurredOn,
+                ...(addNote.trim() ? { note: addNote.trim() } : {}),
+            });
+            if (!alive) return;
+            resetAddDraft();
+            showAddForm = false;
+            actionNotice = text("wc2_exchangesCreated", "往来已记录并刷新账本");
             await loadData();
         } catch (err) {
             if (alive) actionError = requestErrorMessage(err);
         } finally {
-            busyRecordId = "";
+            if (alive) creating = false;
         }
     }
 
@@ -117,6 +227,12 @@
             <div class="lvct-form__error" role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <span>{actionError}</span>
                 <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (actionError = "")}>{text("close", "关闭")}</button>
+            </div>
+        {/if}
+        {#if actionNotice}
+            <div class="lvct-exchanges-hub__notice fn__flex" role="status">
+                <span>{actionNotice}</span>
+                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (actionNotice = "")}>{text("close", "关闭")}</button>
             </div>
         {/if}
         <!-- 顶部指标大盘 -->
@@ -215,7 +331,89 @@
                     onclick={() => (kindFilter = "favor")}
                 >🤝 人情 ({summary.byKind.favor})</button>
             </div>
+            <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap; flex: 1 1 220px;">
+                <input
+                    class="b3-text-field fn__flex-1"
+                    style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px; min-width: 150px;"
+                    type="search"
+                    bind:value={searchQuery}
+                    placeholder={text("wc2_exchangesSearch", "搜索联系人、往来内容、备注或日期")}
+                    aria-label={text("wc2_exchangesSearchAria", "搜索人情往来记录")}
+                />
+                <button
+                    type="button"
+                    class="b3-button b3-button--primary b3-button--small"
+                    style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                    disabled={creating}
+                    onclick={() => void toggleAddForm()}
+                >
+                    <Plus size={13} class="lvct-icon-inline" />
+                    {showAddForm ? text("wc2_exchangesCollapseAdd", "收起新增") : text("wc2_exchangesAddBtn", "新增往来")}
+                </button>
+            </div>
         </div>
+
+        {#if showAddForm}
+            <div class="lvct-exchanges-hub__add-form" role="group" aria-label={text("wc2_exchangesAddAria", "新增人情往来记录")} style="display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-card, 12px);">
+                <label><span class="ft__smaller ft__on-surface">{text("wc2_exchangesPerson", "联系人")}</span>
+                    {#if rosterError}
+                        <p class="lvct-form__error" role="alert">{rosterError}</p>
+                        <button type="button" class="b3-button b3-button--outline b3-button--small" style="min-height: 44px;" onclick={() => void loadRoster()}>{text("commonRetry", "重试")}</button>
+                    {:else if rosterLoading}
+                        <p class="ft__smaller ft__on-surface" role="status">{text("wc2_exchangesRosterLoading", "正在读取联系人名册…")}</p>
+                    {:else}
+                        <select class="b3-select fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" bind:value={addPersonId} disabled={creating} aria-label={text("wc2_exchangesPerson", "联系人")}>
+                            <option value="">{text("wc2_exchangesPickPersonPlaceholder", "请选择联系人…")}</option>
+                            {#each roster as person (person.docId)}
+                                <option value={person.docId}>{person.name}{person.group ? ` · ${person.group}` : ""}</option>
+                            {/each}
+                        </select>
+                    {/if}
+                </label>
+                <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                    <label class="fn__flex-1" style="min-width: 120px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesKind", "类别")}</span>
+                        <select class="b3-select fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" bind:value={addKind} disabled={creating} aria-label={text("wc2_exchangesKind", "类别")}>
+                            <option value="money">{text("wc2_exchangesKindMoney", "金钱")}</option>
+                            <option value="item">{text("wc2_exchangesKindItem", "物品")}</option>
+                            <option value="favor">{text("wc2_exchangesKindFavor", "人情")}</option>
+                        </select>
+                    </label>
+                    <label class="fn__flex-1" style="min-width: 120px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesDirection", "方向")}</span>
+                        <select class="b3-select fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" bind:value={addDirection} disabled={creating} aria-label={text("wc2_exchangesDirection", "方向")}>
+                            <option value="receivable">{text("wc2_exchangesDirectionReceivable", "收到 / 对方予我")}</option>
+                            <option value="payable">{text("wc2_exchangesDirectionPayable", "送出 / 我予对方")}</option>
+                        </select>
+                    </label>
+                </div>
+                <label><span class="ft__smaller ft__on-surface">{text("wc2_exchangesDescription", "往来内容")}</span>
+                    <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="text" bind:value={addDescription} disabled={creating} placeholder={text("wc2_exchangesDescriptionPlaceholder", "例如：结婚礼金 / 中秋月饼")} aria-label={text("wc2_exchangesDescription", "往来内容")} />
+                </label>
+                {#if addKind === "money"}
+                    <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                        <label class="fn__flex-1" style="min-width: 120px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesAmount", "金额")}</span>
+                            <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="number" inputmode="decimal" min="0" step="0.01" bind:value={addAmount} disabled={creating} aria-label={text("wc2_exchangesAmount", "金额")} />
+                        </label>
+                        <label class="fn__flex-1" style="min-width: 100px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesCurrency", "币种")}</span>
+                            <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="text" bind:value={addCurrency} disabled={creating} aria-label={text("wc2_exchangesCurrency", "币种")} />
+                        </label>
+                    </div>
+                {/if}
+                <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
+                    <label class="fn__flex-1" style="min-width: 140px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesOccurredOn", "发生日期")}</span>
+                        <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="date" bind:value={addOccurredOn} disabled={creating} aria-label={text("wc2_exchangesOccurredOn", "发生日期")} />
+                    </label>
+                    <label class="fn__flex-1" style="min-width: 180px;"><span class="ft__smaller ft__on-surface">{text("wc2_exchangesNote", "备注（可选）")}</span>
+                        <input class="b3-text-field fn__block" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" type="text" bind:value={addNote} disabled={creating} aria-label={text("wc2_exchangesNote", "备注（可选）")} />
+                    </label>
+                </div>
+                <div class="fn__flex" style="gap: 8px; justify-content: flex-end;">
+                    <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={creating} onclick={() => void toggleAddForm()}>{text("commonCancel", "取消")}</button>
+                    <button type="button" class="b3-button b3-button--primary" style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;" disabled={creating} onclick={() => void submitAddExchange()}>
+                        {creating ? text("commonSaving", "保存中…") : text("wc2_exchangesSave", "保存往来")}
+                    </button>
+                </div>
+            </div>
+        {/if}
 
         <!-- 往来记录明细清单 -->
         <div class="lvct-exchanges-hub__list">
@@ -257,7 +455,7 @@
                                     style="border-radius: var(--lv-r-pill, 9999px);"
                                     class:b3-button--outline={r.status === "open"}
                                     class:b3-button--text={r.status === "settled"}
-                                    disabled={Boolean(busyRecordId)}
+                                    disabled={busyRecordIds.includes(r.id) || creating}
                                     onclick={() => void toggleRecordStatus(r)}
                                     title={r.status === "open" ? "标记为已结清/已答谢" : "重新设为待处理"}
                                 >
