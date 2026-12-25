@@ -297,6 +297,13 @@ test("P2: executeContactMerge 合并时去重同组织活跃身份并迁移次�
             return { code: 0, msg: "", data: null };
         }
         if (route === "/api/query/sql") {
+            const stmt = String(body?.stmt ?? "");
+            const rootId = stmt.match(/WHERE id = '(\d{14}-[0-9a-z]{7})' AND type = 'd'/)?.[1];
+            if (rootId) return { code: 0, msg: "", data: [{ id: rootId }] };
+            const ials = [...stmt.matchAll(/'(\d{14}-[0-9a-z]{7})'/g)].map((m) => m[1]);
+            if (stmt.includes("FROM blocks WHERE id IN (")) {
+                return { code: 0, msg: "", data: ials.map((id) => ({ id, ial: `{: id="${id}"}`, content: "人物" })) };
+            }
             return { code: 0, msg: "", data: [] };
         }
         return { code: 0, msg: "", data: null };

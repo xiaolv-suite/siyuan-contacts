@@ -316,7 +316,12 @@ test("P1-3: 重名合并超容量上限时无损保留主次双方去重谈资�
         if (route === "/api/av/setAttributeViewBlockAttr" || route === "/api/sqlite/flushTransaction") {
             return { code: 0, msg: "", data: null };
         }
-        if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
+        if (route === "/api/query/sql") {
+            const stmt = String(body.stmt ?? "");
+            const rootId = stmt.match(/WHERE id = '(\d{14}-[0-9a-z]{7})' AND type = 'd'/)?.[1];
+            if (rootId) return { code: 0, msg: "", data: [{ id: rootId }] };
+            return { code: 0, msg: "", data: [] };
+        }
         return { code: 0, msg: "", data: null };
     };
 

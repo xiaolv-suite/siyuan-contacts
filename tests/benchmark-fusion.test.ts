@@ -194,12 +194,12 @@ test("标杆融合 · 引荐人链路自动在 Cytoscape 图谱中生成引荐�
     assert.equal(edge.target, docB);
     assert.equal(edge.kind, "introducer");
 
-    // 两端节点度数递增
+    // 引荐边不虚高节点度数（仅作为关系来源展示）
     const nodeA = graph.nodes.find((n) => n.id === docA);
     const nodeB = graph.nodes.find((n) => n.id === docB);
     const nodeC = graph.nodes.find((n) => n.id === docC);
-    assert.equal(nodeA?.degree, 1);
-    assert.equal(nodeB?.degree, 1);
+    assert.equal(nodeA?.degree, 0);
+    assert.equal(nodeB?.degree, 0);
     assert.equal(nodeC?.degree, 0);
 });
 

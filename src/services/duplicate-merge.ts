@@ -60,6 +60,13 @@ import {
 } from "../domain/china-regions.ts";
 import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, updatePersonFacts, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
 import { loadPersonFields, savePersonFields } from "./person-fields.ts";
+import {
+    MAX_OCCUPATIONS,
+    OCCUPATIONS_ATTR,
+    occupationKey,
+    parseOccupationsAttr,
+    serializeOccupationsAttr,
+} from "../domain/occupations.ts";
 import { syncOrganizationDocSection } from "./org-dossier.ts";
 import { syncPersonOrgLinksSection } from "./org.ts";
 
@@ -92,9 +99,39 @@ export interface ExecuteMergeResult {
         locations: number;
         facts: number;
         personFields: number;
+        occupations: number;
         avatar: number;
         businessCard: number;
     };
+    /** 回收站之后的文档投影/重读告警（不阻断已完成的数据迁移）。 */
+    warnings: string[];
+}
+
+export interface MergeStepFailure {
+    step: string;
+    label: string;
+    message: string;
+}
+
+/** 局部迁移失败汇总：显式上抛，且不把次人物移入回收站。 */
+export class ContactMergeIncompleteError extends Error {
+    readonly failures: MergeStepFailure[];
+    readonly migrated: ExecuteMergeResult["migrated"];
+
+    constructor(detail: string, failures: MergeStepFailure[], migrated: ExecuteMergeResult["migrated"]) {
+        const done = Object.entries(migrated)
+            .filter(([, count]) => count > 0)
+            .map(([key, count]) => `${key}×${count}`)
+            .join("、") || "无";
+        super(`局部迁移失败，已中止合并以保护次人物「未移入回收站」：${detail}；已完成迁移：${done}。请核对后重试。`);
+        this.name = "ContactMergeIncompleteError";
+        this.failures = failures;
+        this.migrated = migrated;
+    }
+}
+
+function mergeErrorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -162,12 +199,23 @@ export async function executeContactMerge(
         locations: 0,
         facts: 0,
         personFields: 0,
+        occupations: 0,
         avatar: 0,
         businessCard: 0,
     };
+    const failures: MergeStepFailure[] = [];
+    const warnings: string[] = [];
+    const runStep = async (step: string, label: string, task: () => Promise<void>): Promise<void> => {
+        try {
+            await task();
+        } catch (error) {
+            failures.push({ step, label, message: mergeErrorMessage(error) });
+            console.warn(`[LvContacts] 合并迁移未完成（${label}）：`, error);
+        }
+    };
 
     // 2. 迁移互动事件（interaction-events.json）
-    await withStoreLock(INTERACTION_STORAGE_KEY, async () => {
+    await runStep("interactions", "互动事件", () => withStoreLock(INTERACTION_STORAGE_KEY, async () => {
         const store = await loadInteractionStoreStrict(plugin);
         let changed = false;
         for (const event of store.events) {
@@ -180,10 +228,10 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, INTERACTION_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 3. 迁移跟进事项（follow-ups.json）
-    await withStoreLock(FOLLOW_UP_STORAGE_KEY, async () => {
+    await runStep("followUps", "跟进事项", () => withStoreLock(FOLLOW_UP_STORAGE_KEY, async () => {
         const store = await loadFollowUpStoreStrict(plugin);
         let changed = false;
         for (const item of store.items) {
@@ -197,11 +245,11 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, FOLLOW_UP_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 4. 迁移会面谈资与备忘（person-topics.json）
     // 允许合并保留超出常规单人新增上限的去重条目，绝不静默丢失次人物唯一谈资
-    await withStoreLock(TOPICS_STORAGE_KEY, async () => {
+    await runStep("topics", "谈资备忘", () => withStoreLock(TOPICS_STORAGE_KEY, async () => {
         const store = await loadTopicsStoreStrict(plugin);
         const secondaryTopics = store.topics[secondary.docId];
         if (secondaryTopics && secondaryTopics.length > 0) {
@@ -223,11 +271,11 @@ export async function executeContactMerge(
             }
             await saveJsonVerified(plugin, TOPICS_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 5. 迁移礼物点子与偏好清单（gift-ideas.json）
     // 允许合并保留超出常规单人新增上限的去重条目，绝不静默丢失次人物唯一礼物点子/偏好
-    await withStoreLock(GIFT_IDEAS_STORAGE_KEY, async () => {
+    await runStep("giftIdeas", "礼物点子", () => withStoreLock(GIFT_IDEAS_STORAGE_KEY, async () => {
         const store = await loadGiftIdeaStoreStrict(plugin);
         const secondaryIdeas = store.ideas[secondary.docId];
         if (secondaryIdeas && secondaryIdeas.length > 0) {
@@ -249,10 +297,10 @@ export async function executeContactMerge(
             }
             await saveJsonVerified(plugin, GIFT_IDEAS_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 6. 迁移人情往来账本（exchange-records.json）
-    await withStoreLock(EXCHANGE_STORAGE_KEY, async () => {
+    await runStep("exchanges", "人情往来", () => withStoreLock(EXCHANGE_STORAGE_KEY, async () => {
         const raw = await loadJsonStrict(plugin, EXCHANGE_STORAGE_KEY);
         const store = normalizeExchangeStoreForWrite(raw);
         let changed = false;
@@ -267,11 +315,11 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, EXCHANGE_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 7. 迁移组织成员归属（org-membership.json）：若主人物在同组织已存在 active 身份，避免产生重复活跃身份
     const affectedOrgDocIds = new Set<string>();
-    await withStoreLock(ORG_MEMBERSHIP_STORAGE_KEY, async () => {
+    await runStep("memberships", "组织归属", () => withStoreLock(ORG_MEMBERSHIP_STORAGE_KEY, async () => {
         const store = await loadOrgMembershipStore(plugin);
         const primaryActiveOrgs = new Set(
             store.memberships
@@ -311,10 +359,10 @@ export async function executeContactMerge(
             store.memberships = nextMemberships;
             await saveJsonVerified(plugin, ORG_MEMBERSHIP_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 8. 迁移纪念日（person-anniversaries.json）
-    await withStoreLock(ANNIVERSARIES_STORAGE_KEY, async () => {
+    await runStep("anniversaries", "纪念日", () => withStoreLock(ANNIVERSARIES_STORAGE_KEY, async () => {
         const store = await loadAnniversaryStoreStrict(plugin);
         const secondaryList = store.anniversaries[secondary.docId];
         if (secondaryList && secondaryList.length > 0) {
@@ -329,10 +377,10 @@ export async function executeContactMerge(
             delete store.anniversaries[secondary.docId];
             await saveJsonVerified(plugin, ANNIVERSARIES_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 9. 迁移信诺承诺（person-promises.json）
-    await withStoreLock(PERSON_PROMISES_STORAGE_KEY, async () => {
+    await runStep("promises", "信诺承诺", () => withStoreLock(PERSON_PROMISES_STORAGE_KEY, async () => {
         const store = await loadPromisesStoreStrict(plugin);
         const secondaryPromises = store.promises[secondary.docId];
         if (secondaryPromises && secondaryPromises.length > 0) {
@@ -347,10 +395,10 @@ export async function executeContactMerge(
             delete store.promises[secondary.docId];
             await saveJsonVerified(plugin, PERSON_PROMISES_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 10. 迁移家庭与亲属谱系（person-kinship.json）
-    await withStoreLock(PERSON_KINSHIP_STORAGE_KEY, async () => {
+    await runStep("kinships", "亲属谱系", () => withStoreLock(PERSON_KINSHIP_STORAGE_KEY, async () => {
         const store = await loadKinshipStoreStrict(plugin);
         let changed = false;
         const secondaryKinships = store.kinships[secondary.docId];
@@ -411,10 +459,10 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, PERSON_KINSHIP_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 11. 迁移社交偏好与忌口档案（person-social-preferences.json）
-    await withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
+    await runStep("preferences", "社交偏好", () => withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, async () => {
         const store = await loadSocialPreferencesStoreStrict(plugin);
         const secondaryPrefs = store.preferences[secondary.docId];
         if (secondaryPrefs && secondaryPrefs.length > 0) {
@@ -429,10 +477,10 @@ export async function executeContactMerge(
             delete store.preferences[secondary.docId];
             await saveJsonVerified(plugin, PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 12. 迁移便签速记（person-scratchpads.json）
-    await withStoreLock(PERSON_SCRATCHPAD_STORAGE_KEY, async () => {
+    await runStep("scratchpads", "便签速记", () => withStoreLock(PERSON_SCRATCHPAD_STORAGE_KEY, async () => {
         const store = await loadScratchpadStoreStrict(plugin);
         const secondaryNotes = store.notes[secondary.docId];
         if (secondaryNotes && secondaryNotes.length > 0) {
@@ -447,10 +495,10 @@ export async function executeContactMerge(
             delete store.notes[secondary.docId];
             await saveJsonVerified(plugin, PERSON_SCRATCHPAD_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 13. 迁移行程计划（person-itineraries.json）
-    await withStoreLock(ITINERARIES_STORAGE_KEY, async () => {
+    await runStep("itineraries", "行程计划", () => withStoreLock(ITINERARIES_STORAGE_KEY, async () => {
         const store = await loadItinerariesStoreStrict(plugin);
         const secondaryItns = store.itineraries[secondary.docId];
         if (secondaryItns && secondaryItns.length > 0) {
@@ -465,10 +513,10 @@ export async function executeContactMerge(
             delete store.itineraries[secondary.docId];
             await saveJsonVerified(plugin, ITINERARIES_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 14. 迁移项目协作（person-projects.json）
-    await withStoreLock(PERSON_PROJECTS_STORAGE_KEY, async () => {
+    await runStep("projects", "项目协作", () => withStoreLock(PERSON_PROJECTS_STORAGE_KEY, async () => {
         const store = await loadPersonProjectsStoreStrict(plugin);
         const secondaryProjs = store.projects[secondary.docId];
         let changed = false;
@@ -503,10 +551,10 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, PERSON_PROJECTS_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 15. 迁移联系节奏（person-cadences.json）
-    await withStoreLock(CADENCE_STORAGE_KEY, async () => {
+    await runStep("cadences", "联系节奏", () => withStoreLock(CADENCE_STORAGE_KEY, async () => {
         const store = await loadCadenceMapStrict(plugin);
         if (store[secondary.docId]) {
             if (!store[primary.docId]) {
@@ -519,10 +567,10 @@ export async function executeContactMerge(
                 cadences: Object.keys(store).length > 0 ? store : {},
             });
         }
-    });
+    }));
 
     // 16. 迁移交往生命周期（person-lifecycle-stage.json）
-    await withStoreLock(PERSON_LIFECYCLE_STORAGE_KEY, async () => {
+    await runStep("lifecycle", "交往生命周期", () => withStoreLock(PERSON_LIFECYCLE_STORAGE_KEY, async () => {
         const store = await loadLifecycleStoreStrict(plugin);
         const secondaryRecord = store.records[secondary.docId];
         if (secondaryRecord) {
@@ -542,10 +590,10 @@ export async function executeContactMerge(
             delete store.records[secondary.docId];
             await saveJsonVerified(plugin, PERSON_LIFECYCLE_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 17. 迁移别名（person-aliases.json）
-    await withStoreLock(PERSON_ALIAS_STORAGE_KEY, async () => {
+    await runStep("aliases", "别名", () => withStoreLock(PERSON_ALIAS_STORAGE_KEY, async () => {
         const store = await loadPersonAliasStore(plugin);
         let changed = false;
         for (const alias of store.aliases) {
@@ -568,10 +616,10 @@ export async function executeContactMerge(
                 console.warn("[LvContacts] 合并别名同步至主文档原生属性失败", err);
             }
         }
-    });
+    }));
 
     // 18. 迁移初识溯源与引荐人链路（person-origins.json）
-    await withStoreLock(PERSON_ORIGIN_STORAGE_KEY, async () => {
+    await runStep("origins", "初识溯源", () => withStoreLock(PERSON_ORIGIN_STORAGE_KEY, async () => {
         const store = await loadPersonOriginStoreStrict(plugin);
         let changed = false;
         const secondaryOrigin = store.origins[secondary.docId];
@@ -624,10 +672,10 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, PERSON_ORIGIN_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 19. 迁移与我的关系称谓（person-relationship-labels.json）
-    await withStoreLock(RELATIONSHIP_LABEL_STORAGE_KEY, async () => {
+    await runStep("relationshipLabels", "关系称谓", () => withStoreLock(RELATIONSHIP_LABEL_STORAGE_KEY, async () => {
         const store = await loadRelationshipLabelStore(plugin);
         const secondaryRecords = store.labels.filter((r) => r.personDocId === secondary.docId);
         if (secondaryRecords.length > 0) {
@@ -657,10 +705,10 @@ export async function executeContactMerge(
                 labels: nextLabels,
             });
         }
-    });
+    }));
 
     // 20. 迁移群体活动与场合出席人（occasions.json）
-    await withStoreLock(OCCASIONS_STORAGE_KEY, async () => {
+    await runStep("occasions", "群体活动", () => withStoreLock(OCCASIONS_STORAGE_KEY, async () => {
         const store = await loadOccasionStoreStrict(plugin);
         let changed = false;
         for (const occ of store.occasions) {
@@ -686,10 +734,10 @@ export async function executeContactMerge(
         if (changed) {
             await saveJsonVerified(plugin, OCCASIONS_STORAGE_KEY, store);
         }
-    });
+    }));
 
     // 20.5 迁移次人物在 AV 中的双向关联到主人物（避免解绑次人物后第三方丢失这段关系）
-    try {
+    await runStep("relations", "AV 双向关联", async () => {
         invalidateRoster();
         const roster = await getRoster(settings);
         const freshPrimary = roster.find((p) => p.itemId === primary.itemId) ?? primary;
@@ -703,18 +751,22 @@ export async function executeContactMerge(
                     || (other.relatedItemIds ?? []).includes(secondary.itemId)),
         );
         for (const other of relatedOthers) {
-            await addRelation(settings, freshPrimary, other);
+            const report = await addRelation(settings, freshPrimary, other);
+            const failedProjections = report.projections.filter((entry) => entry.status !== "applied");
+            if (failedProjections.length > 0) {
+                const detail = failedProjections.map((entry) => `${entry.docId}（${entry.message ?? entry.status}）`).join("、");
+                warnings.push(`关联区块同步未完成（可重试）：${detail}`);
+                console.warn("[LvContacts] 合并后关联区块同步未完成:", detail);
+            }
         }
-    } catch (relErr) {
-        console.warn("[LvContacts] 迁移次人物 AV 双向关联时出现异常:", relErr);
-    }
+    });
 
-    // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、事实要点、补充资料、头像、名片、农历生日）
+    // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、职业/技能、事实要点、补充资料、头像、名片、农历生日）
     let mergedChannelsForDocSync: ContactChannel[] | null = null;
     let mergedLocationsForDocSync: ContactLocations | null = null;
     let approvedChannelsHash: string | undefined;
     let legacyChannelsForDocSync: ContactChannel[] | null = null;
-    try {
+    await runStep("docAssets", "文档 IAL 资产", async () => {
         const decodeChannels = (ialStr: string | null | undefined): ContactChannel[] => {
             if (!ialStr) return [];
             let attrs: Record<string, string> = {};
@@ -741,8 +793,8 @@ export async function executeContactMerge(
         };
 
         const [priIal, secIal] = await Promise.all([
-            queryBlockIal(primary.docId).catch(() => null),
-            queryBlockIal(secondary.docId).catch(() => null),
+            queryBlockIal(primary.docId),
+            queryBlockIal(secondary.docId),
         ]);
         const priAttrs = parseAttrs(priIal);
         const secAttrs = parseAttrs(secIal);
@@ -832,6 +884,35 @@ export async function executeContactMerge(
         } else if (priAttrs[LUNAR_BIRTHDAY_ATTR]) {
             attrsToWrite[LUNAR_BIRTHDAY_ATTR] = "";
         }
+        // 职业／技能专长（custom-lv-occupations）独立多值：主人物优先，补齐次人物不重复项；超上限显式记失败
+        const priOccupations = parseOccupationsAttr(priAttrs[OCCUPATIONS_ATTR]);
+        const secOccupations = parseOccupationsAttr(secAttrs[OCCUPATIONS_ATTR]);
+        const seenOccupationKeys = new Set(priOccupations.map((item) => occupationKey(item.kind, item.name)));
+        const mergedOccupations = [...priOccupations];
+        let addedOccupations = 0;
+        let overflowOccupations = 0;
+        for (const item of secOccupations) {
+            const key = occupationKey(item.kind, item.name);
+            if (seenOccupationKeys.has(key)) continue;
+            seenOccupationKeys.add(key);
+            if (mergedOccupations.length >= MAX_OCCUPATIONS) {
+                overflowOccupations += 1;
+                continue;
+            }
+            mergedOccupations.push(item);
+            addedOccupations += 1;
+        }
+        if (overflowOccupations > 0) {
+            failures.push({
+                step: "occupations",
+                label: "职业／技能专长",
+                message: `合并后超过 ${MAX_OCCUPATIONS} 条上限，仍有 ${overflowOccupations} 条未迁移，请先精简后再合并`,
+            });
+        }
+        if (addedOccupations > 0) {
+            attrsToWrite[OCCUPATIONS_ATTR] = serializeOccupationsAttr(mergedOccupations);
+            migrated.occupations = addedOccupations;
+        }
 
         if (Object.keys(attrsToWrite).length > 0) {
             await withDocLock(primary.docId, async () => {
@@ -839,15 +920,18 @@ export async function executeContactMerge(
             });
         }
         if (mergedChannelsForDocSync) {
-            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync, { plugin, approvedExistingHash: approvedChannelsHash, legacyChannels: legacyChannelsForDocSync ?? undefined }).catch(() => {});
+            await syncChannelsDocSection(primary.docId, mergedChannelsForDocSync, {
+                plugin,
+                approvedExistingHash: approvedChannelsHash,
+                legacyChannels: legacyChannelsForDocSync ?? undefined,
+                strict: true,
+            });
         }
-    } catch (assetErr) {
-        console.warn("[LvContacts] 合并迁移文档 IAL 资产时出现异常:", assetErr);
-    }
+    });
 
     // 20.7 迁移文档事实要点（custom-lvct-facts）：在主档文档锁内与当前事实合并，避免覆盖并发追加
-    try {
-        const secFacts = await loadPersonFactsFromDoc(secondary.docId).catch(() => []);
+    await runStep("facts", "事实要点", async () => {
+        const secFacts = await loadPersonFactsFromDoc(secondary.docId);
         if (secFacts.length > 0) {
             let addedFacts = 0;
             await updatePersonFacts(plugin, primary.docId, (priFacts) => {
@@ -866,15 +950,13 @@ export async function executeContactMerge(
             });
             migrated.facts += addedFacts;
         }
-    } catch (factsErr) {
-        console.warn("[LvContacts] 合并迁移文档事实要点时出现异常:", factsErr);
-    }
+    });
 
     // 20.8 迁移人物补充资料（custom-lv-person-fields）
-    try {
+    await runStep("personFields", "补充资料", async () => {
         const [priFields, secFields] = await Promise.all([
-            loadPersonFields(primary.docId).catch(() => null),
-            loadPersonFields(secondary.docId).catch(() => null),
+            loadPersonFields(primary.docId),
+            loadPersonFields(secondary.docId),
         ]);
         if (priFields && secFields && secFields.snapshot.items.length > 0) {
             const priItems = [...priFields.snapshot.items];
@@ -911,8 +993,11 @@ export async function executeContactMerge(
                 migrated.personFields += addedFields;
             }
         }
-    } catch (fieldsErr) {
-        console.warn("[LvContacts] 合并迁移补充资料字段时出现异常:", fieldsErr);
+    });
+
+    if (failures.length > 0) {
+        const detail = failures.map((failure) => `${failure.label}（${failure.message}）`).join("、");
+        throw new ContactMergeIncompleteError(detail, failures, migrated);
     }
 
     // 21. 将次人物移入回收站缓冲 30 天，并从主库解绑
@@ -920,10 +1005,20 @@ export async function executeContactMerge(
 
     // 22. 刷新受影响组织文档与主人物文档投影（组织成员双链 + 主人物档案/归属）
     for (const orgDocId of affectedOrgDocIds) {
-        await syncOrganizationDocSection(plugin, orgDocId).catch(() => {});
+        try {
+            await syncOrganizationDocSection(plugin, orgDocId);
+        } catch (err) {
+            warnings.push(`组织文档投影 ${orgDocId} 未同步：${mergeErrorMessage(err)}`);
+            console.warn("[LvContacts] 合并后组织文档投影未完成:", err);
+        }
     }
     if (migrated.memberships > 0 || affectedOrgDocIds.size > 0) {
-        await syncPersonOrgLinksSection(plugin, primary.docId).catch(() => {});
+        try {
+            await syncPersonOrgLinksSection(plugin, primary.docId);
+        } catch (err) {
+            warnings.push(`主人物组织归属投影未同步：${mergeErrorMessage(err)}`);
+            console.warn("[LvContacts] 合并后主人物组织归属投影未完成:", err);
+        }
     }
     // 合并后按最新名册重读完整人物，显式带上已迁移的 channels/locations，避免随后全量投影把它们写回旧值。
     invalidateRoster();
@@ -935,20 +1030,26 @@ export async function executeContactMerge(
         [mergedPerson] = await enrichContactProfiles([mergedPerson], plugin);
         mergedProfileReady = Boolean(mergedPerson.profile);
     } catch (err) {
+        warnings.push(`合并后重读主人物名册未完成：${mergeErrorMessage(err)}`);
         console.warn("[LvContacts] 合并后重读主人物名册未完成，使用合并前快照:", err);
     }
-    await syncFullPersonDocument(plugin, {
-        ...mergedPerson,
-        ...draft,
-        channels: mergedChannelsForDocSync ?? mergedPerson.channels,
-        ...(mergedLocationsForDocSync ? { locations: mergedLocationsForDocSync } : {}),
-        relatedItemIds: primary.relatedItemIds,
-    }, {
-        skipProfile: !mergedProfileReady,
-        approvedProfileSnapshot: primary,
-        approvedChannelsHash,
-        legacyChannels: legacyChannelsForDocSync ?? undefined,
-    }).catch(() => {});
+    try {
+        await syncFullPersonDocument(plugin, {
+            ...mergedPerson,
+            ...draft,
+            channels: mergedChannelsForDocSync ?? mergedPerson.channels,
+            ...(mergedLocationsForDocSync ? { locations: mergedLocationsForDocSync } : {}),
+            relatedItemIds: primary.relatedItemIds,
+        }, {
+            skipProfile: !mergedProfileReady,
+            approvedProfileSnapshot: primary,
+            approvedChannelsHash,
+            legacyChannels: legacyChannelsForDocSync ?? undefined,
+        });
+    } catch (err) {
+        warnings.push(`主人物文档投影未完成：${mergeErrorMessage(err)}`);
+        console.warn("[LvContacts] 合并后主人物文档投影未完成:", err);
+    }
 
     // 9. 失效名册缓存并广播变更
     emitDataChanged({
@@ -962,5 +1063,6 @@ export async function executeContactMerge(
         mergedDraft: draft,
         auditSnapshot,
         migrated,
+        warnings,
     };
 }

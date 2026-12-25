@@ -1,6 +1,6 @@
 import { buildCoOccurrenceEdges, buildGraph, buildOrgAugmentation, capGraph, compareGraphIds, GRAPH_MAX_NODES, orderGraph, queryGraphRelations } from "./graph.ts";
 import { secondDegreeGraphIds, shortestGraphPath } from "./graph-path.ts";
-import type { GraphNode, PersonGraph } from "./graph.ts";
+import type { GraphEdgeKind, GraphNode, PersonGraph } from "./graph.ts";
 import type { ContactSummary } from "./person.ts";
 import type { OrgMembership } from "./org-membership.ts";
 import type { GraphQueryKind } from "./graph-types.ts";
@@ -44,6 +44,12 @@ export interface GraphQuery {
     focusId: string;
     compareId: string;
     queryMode: "common" | "path";
+    /** 可选：最短路径额外纳入的边类型（引荐/组织/同行）；未设置时仅 related。 */
+    pathEdgeKinds?: readonly GraphEdgeKind[];
+    /** 可选：最短路径是否纳入正式 related 边；默认 true。 */
+    pathIncludeRelated?: boolean;
+    /** 可选：最短路径最大跳数（如 3）；未设置时不限制。 */
+    pathMaxHops?: number;
     maxNodes?: number;
 }
 
@@ -278,8 +284,21 @@ export function buildGraphQuerySnapshot(sources: GraphSources, query: GraphQuery
     const graph = capped.graph;
     const relationGraph = orderGraph({ nodes: graph.nodes.filter((node) => node.kind !== "org"), edges: graph.edges.filter((edge) => edge.kind === "related") });
     const relations = queryGraphRelations(relationGraph, query.focusId, query.compareId);
+    const pathEdgeKinds = [...new Set((query.pathEdgeKinds ?? []).filter((entry) => entry && entry !== "related"))];
+    const includeRelated = query.pathIncludeRelated !== false;
+    const pathFilterActive = pathEdgeKinds.length > 0 || !includeRelated;
+    const pathGraph = pathFilterActive
+        ? orderGraph({
+            nodes: graph.nodes,
+            edges: graph.edges.filter((edge) => {
+                const kind = edge.kind ?? "related";
+                return kind === "related" ? includeRelated : pathEdgeKinds.includes(kind);
+            }),
+        })
+        : relationGraph;
+    const pathOptions = { includeKinds: pathEdgeKinds, includeRelated, maxHops: query.pathMaxHops };
     const kind = query.compareId ? query.queryMode === "path" ? "path" : "common" : query.depth === "second" ? "second" : "direct";
-    const pathIds = kind === "path" ? shortestGraphPath(relationGraph, query.focusId, query.compareId) : [];
+    const pathIds = kind === "path" ? shortestGraphPath(pathGraph, query.focusId, query.compareId, pathOptions) : [];
     const resultIds = kind === "path" ? pathIds : kind === "common" ? relations.commonIds : kind === "second" ? secondDegreeGraphIds(relationGraph, query.focusId) : relations.neighborIds;
     const invalidQueryCenter = Boolean(query.focusId) && (!relationGraph.nodes.some((node) => node.id === query.focusId)
         || Boolean(query.compareId) && !relationGraph.nodes.some((node) => node.id === query.compareId));

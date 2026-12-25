@@ -216,7 +216,7 @@ test("C0-5 回收站/重名合并不得用缺省快照反向抹掉通讯与轻�
     const merge = readFileSync(join(SRC, "services", "duplicate-merge.ts"), "utf8");
     assert.match(merge, /channels: mergedChannelsForDocSync \?\? mergedPerson\.channels/);
     assert.match(merge, /mergedLocationsForDocSync \? \{ locations: mergedLocationsForDocSync \}/);
-    assert.match(merge, /syncChannelsDocSection\(primary\.docId, mergedChannelsForDocSync, \{ plugin, approvedExistingHash: approvedChannelsHash/);
+    assert.match(merge, /syncChannelsDocSection\(primary\.docId, mergedChannelsForDocSync, \{[\s\S]{0,220}approvedExistingHash: approvedChannelsHash/);
     assert.match(merge, /approvedProfileSnapshot: primary/);
     const facade = readFileSync(join(SRC, "services", "contact-facade-methods.ts"), "utf8");
     assert.match(facade, /syncChannelsDocSection\(personDocId, normalized, \{ plugin: this, approvedExistingHash/);

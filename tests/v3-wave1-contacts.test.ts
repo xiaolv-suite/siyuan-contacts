@@ -448,7 +448,7 @@ test("v3-Service-S2/S3/DocSection: 增量跟进同步保留 blockId + vCard 按�
         const ok = (data: unknown = null) => ({ code: 0, msg: "", data });
         if (route === "/api/query/sql") {
             const stmt = String(body?.stmt || "");
-            if (stmt.includes("type = 'd'") && stmt.includes("LIMIT 1")) {
+            if (stmt.includes("type = 'd'") && (stmt.includes("LIMIT 1") || stmt.includes("LIMIT 2"))) {
                 const m = stmt.match(/id = '([^']+)'/);
                 return ok(m ? [{ id: m[1] }] : []);
             }

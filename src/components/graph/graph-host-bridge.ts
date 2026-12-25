@@ -5,6 +5,7 @@
  */
 import { loadGraphSources, loadGraphReferences } from "../../services/graph-query";
 import { addRelation } from "../../services/relations";
+import { removeRelation } from "../../services/relations";
 import { loadContactAliasIndex } from "../../services/contact-aliases";
 import { emitDataChanged } from "../../libs/data-events";
 import { lvNotify, pushDiagError } from "../../libs/lv-notice-kit";
@@ -15,6 +16,7 @@ export interface RelationGraphHostBridge {
     loadGraphSources: typeof loadGraphSources;
     loadGraphReferences: typeof loadGraphReferences;
     addRelation: typeof addRelation;
+    removeRelation: typeof removeRelation;
     emitDataChanged: typeof emitDataChanged;
     loadAliasIndex: typeof loadContactAliasIndex;
     notifyCapsule: (options: {
@@ -34,6 +36,7 @@ export function createRelationGraphHostBridge(): RelationGraphHostBridge {
         loadGraphSources,
         loadGraphReferences,
         addRelation,
+        removeRelation,
         emitDataChanged,
         loadAliasIndex: loadContactAliasIndex,
         notifyCapsule: (options) => lvNotify.capsule(options),

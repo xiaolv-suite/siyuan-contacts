@@ -103,10 +103,7 @@ export function buildGraph(
                     target: person.docId,
                     kind: "introducer" as const,
                 });
-                const introducerNode = nodeById.get(origin.introducedByDocId);
-                const targetNode = nodeById.get(person.docId);
-                if (introducerNode) introducerNode.degree += 1;
-                if (targetNode) targetNode.degree += 1;
+                // 引荐边只表达初识来源，不计入节点度数，避免被引荐多的人虚高成枢纽。
             }
         }
     }
@@ -151,8 +148,10 @@ export function orderGraph(graph: PersonGraph): PersonGraph {
         if (seen.has(key)) continue;
         seen.add(key);
         edges.push({ ...edge, source, target, kind });
-        byId.get(source)!.degree += 1;
-        byId.get(target)!.degree += 1;
+        if (kind !== "introducer") {
+            byId.get(source)!.degree += 1;
+            byId.get(target)!.degree += 1;
+        }
     }
     nodes.sort((left, right) => right.degree - left.degree || compareGraphIds(left.id, right.id));
     edges.sort((left, right) => compareGraphIds(left.kind ?? "related", right.kind ?? "related")

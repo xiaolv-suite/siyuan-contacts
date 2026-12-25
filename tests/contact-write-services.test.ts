@@ -112,6 +112,9 @@ function fixture(options: { wrappedSetterResponse?: boolean; pageCap?: number; u
             { valueType: "block", value: { keyID: "primary", type: "block", block: { id: selfDocId, content: "本人" } } },
         ] } as AvRow],
         docs: new Set([personDocId, selfDocId]), store: new Map<string, unknown>(),
+        docIals: new Map<string, string>(),
+        markedBlocks: new Map<string, { id: string; markdown: string; attr: string }>(),
+        blockSeq: 0,
         mappingOverrides: new Map<string, string>(),
         outcomes: new Map<string, "reject" | "permission" | "transport" | "accepted_stale" | "bad_response">(),
         writes: [] as { itemId: string; field: string; value: unknown }[], jsonWrites: 0, renders: 0, queries: [] as string[],
@@ -192,11 +195,62 @@ function fixture(options: { wrappedSetterResponse?: boolean; pageCap?: number; u
         if (route === "/api/query/sql") {
             state.sqlReads += 1;
             if (state.failDocuments) throw new Error("文档事实读取断开");
+            const stmt = String(body.stmt ?? "");
+            if (stmt.includes("FROM blocks WHERE id IN (")) {
+                const ids = [...stmt.matchAll(/'(\d{14}-[0-9a-z]{7})'/g)].map((m) => m[1]);
+                return accepted(ids.filter((id) => state.docs.has(id)).map((id) => ({ id, ial: state.docIals.get(id) ?? `{: id="${id}"}`, content: "人物" })));
+            }
+            if (stmt.includes("type = 'd'") && /WHERE id = '(\d{14}-[0-9a-z]{7})'/.test(stmt)) {
+                const id = stmt.match(/WHERE id = '(\d{14}-[0-9a-z]{7})'/)![1];
+                return accepted(state.docs.has(id) ? [{ id, content: "人物" }] : []);
+            }
+            if (stmt.includes("ial LIKE '%custom-") || stmt.includes("parent_id =") && stmt.includes("custom-lv-person-fields")) {
+                const rootId = stmt.match(/root_id = '([^']+)'/)?.[1] ?? stmt.match(/parent_id = '([^']+)'/)?.[1] ?? "";
+                const attr = stmt.match(/custom-[a-z0-9-]+/)?.[0] ?? "";
+                const hit = attr ? state.markedBlocks.get(`${rootId}:${attr}`) : undefined;
+                if (!hit) return accepted([]);
+                if (/SELECT id FROM blocks/.test(stmt)) return accepted([{ id: hit.id }]);
+                return accepted([{ id: hit.id, root_id: rootId, parent_id: rootId, type: "p", content: hit.markdown, markdown: hit.markdown, ial: `{: id="${hit.id}" ${hit.attr}="1"}` }]);
+            }
+            if (stmt.includes("SELECT id FROM blocks WHERE id = '")) {
+                const id = stmt.match(/id = '([^']+)'/)?.[1] ?? "";
+                return accepted(state.docs.has(id) ? [{ id, content: "人物" }] : []);
+            }
             if (body.stmt.includes("root_id")) return accepted([]);
             const docId = body.stmt.match(/id\s*=\s*'([^']+)'/)?.[1];
             const row = state.rows.find((entry) => entry.cells.some((cell) => cell.value.block?.id === docId));
             const content = row?.cells.find((cell) => cell.value.block?.id === docId)?.value.block?.content ?? "人物";
             return accepted(state.docs.has(docId) ? [{ id: docId, content }] : []);
+        }
+        if (route === "/api/attr/setBlockAttrs") {
+            const id = String(body.id ?? "");
+            let ial = state.docIals.get(id) ?? `{: id="${id}"}`;
+            for (const [key, value] of Object.entries((body.attrs ?? {}) as Record<string, string | null>)) {
+                ial = ial.replace(new RegExp(`\\s${key}="[^"]*"`, "g"), "");
+                if (value !== null && value !== undefined) ial = ial.replace(/\}$/, ` ${key}="${value}"}`);
+            }
+            state.docIals.set(id, ial);
+            return accepted();
+        }
+        if (route === "/api/block/insertBlock") {
+            state.blockSeq += 1;
+            const raw = String(body.data ?? "");
+            const attr = raw.match(/\{: (custom-[a-z0-9-]+)="1"\}\s*$/)?.[1] ?? "";
+            const id = `20261004000000-blk${String(state.blockSeq).padStart(4, "0")}`;
+            if (attr) state.markedBlocks.set(`${body.parentID}:${attr}`, { id, markdown: raw, attr });
+            return accepted([{ doOperations: [{ id, action: "insert" }] }]);
+        }
+        if (route === "/api/block/updateBlock") {
+            for (const [key, entry] of state.markedBlocks.entries()) {
+                if (entry.id === body.id) state.markedBlocks.set(key, { ...entry, markdown: String(body.data ?? "") });
+            }
+            return accepted();
+        }
+        if (route === "/api/block/deleteBlock") {
+            for (const [key, entry] of state.markedBlocks.entries()) {
+                if (entry.id === body.id) state.markedBlocks.delete(key);
+            }
+            return accepted();
         }
         throw new Error(`未配置测试端点 ${route}`);
     };
@@ -1277,6 +1331,81 @@ test("独立桥 E2E 导出在纯服务夹具执行：并发、重挂载、逐项
         if (previousWindow === undefined) delete (globalThis as unknown as { window?: Record<string, unknown> }).window;
         else (globalThis as unknown as { window: Record<string, unknown> }).window = previousWindow;
     }
+});
+
+test("W1-1243 merge: 合并补齐 custom-lv-occupations，主人物优先并去重迁移次人物职业/技能", async () => {
+    const { state, settings, plugin } = fixture();
+    const { OCCUPATIONS_ATTR, parseOccupationsAttr, serializeOccupationsAttr } = await import("../src/domain/occupations.ts");
+    const secondaryDocId = "20261004000000-docw1o1";
+    const secondaryItemId = "20261004000000-roww1o1";
+    state.docs.add(secondaryDocId);
+    state.docIals.set(personDocId, `{: id="${personDocId}" ${OCCUPATIONS_ATTR}="${serializeOccupationsAttr([{ name: "投资经理", kind: "job", level: "main" }])}"}`);
+    state.docIals.set(secondaryDocId, `{: id="${secondaryDocId}" ${OCCUPATIONS_ATTR}="${serializeOccupationsAttr([{ name: "投资经理", kind: "job", level: "expert" }, { name: "财务分析", kind: "skill", level: "skilled" }])}"}`);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [{ valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } }],
+    } as AvRow);
+    const primary = { ...emptyDraft(), docId: personDocId, itemId: personItemId, name: "主要人物", relatedItemIds: [] };
+    const secondary = { ...emptyDraft(), docId: secondaryDocId, itemId: secondaryItemId, name: "次要人物", relatedItemIds: [] };
+
+    const result = await executeContactMerge(plugin, settings, buildDefaultMergePlan(primary, secondary));
+
+    assert.equal(result.migrated.occupations, 1);
+    const ial = state.docIals.get(personDocId) ?? "";
+    const raw = ial.match(new RegExp(`${OCCUPATIONS_ATTR}="([^"]*)"`))?.[1] ?? "";
+    assert.deepEqual(parseOccupationsAttr(raw), [
+        { name: "投资经理", kind: "job", level: "main" },
+        { name: "财务分析", kind: "skill", level: "skilled" },
+    ]);
+    const trash = state.store.get(TRASH_STORAGE_KEY) as { entries: { docId: string }[] };
+    assert.ok(trash?.entries.some((entry) => entry.docId === secondaryDocId));
+});
+
+test("W1-1243 merge: 局部迁移失败显式汇总报告并阻止次人物移入回收站", async () => {
+    const { state, settings, plugin } = fixture();
+    const secondaryDocId = "20261004000000-docw1p1";
+    const secondaryItemId = "20261004000000-roww1p1";
+    state.docs.add(secondaryDocId);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [{ valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } }],
+    } as AvRow);
+    state.store.set("person-promises.json", {
+        schemaVersion: 1,
+        promises: {
+            [secondaryDocId]: [{ id: "prm-w1", personDocId: secondaryDocId, title: "寄书", direction: "i_promised", status: "pending", createdAt: 1000, updatedAt: 1000 }],
+        },
+    });
+    state.store.set(TOPICS_STORAGE_KEY, {
+        schemaVersion: 1,
+        topics: { [secondaryDocId]: [{ id: "t-w1", text: "喜欢咖啡", createdAt: 1000 }] },
+    });
+    const failingPlugin = {
+        ...plugin,
+        async loadData(key: string) { return plugin.loadData(key); },
+        async saveData(key: string, value: unknown) {
+            if (key === "person-promises.json") throw new Error("磁盘写入失败（模拟）");
+            await plugin.saveData(key, value);
+        },
+    } as unknown as Plugin;
+    const primary = { ...emptyDraft(), docId: personDocId, itemId: personItemId, name: "主要人物", relatedItemIds: [] };
+    const secondary = { ...emptyDraft(), docId: secondaryDocId, itemId: secondaryItemId, name: "次要人物", relatedItemIds: [] };
+
+    await assert.rejects(
+        () => executeContactMerge(failingPlugin, settings, buildDefaultMergePlan(primary, secondary)),
+        (error: unknown) => {
+            assert.ok(error instanceof Error);
+            assert.match(error.message, /信诺承诺/);
+            assert.match(error.message, /未移入回收站/);
+            const failures = (error as { failures?: Array<{ step: string; label: string }> }).failures ?? [];
+            assert.ok(failures.some((failure) => failure.step === "promises" && failure.label === "信诺承诺"));
+            return true;
+        },
+    );
+    assert.equal(state.store.get(TRASH_STORAGE_KEY), undefined, "局部失败时严禁把次人物移入回收站");
+    const topics = state.store.get(TOPICS_STORAGE_KEY) as { topics: Record<string, Array<{ text: string }>> };
+    assert.equal(topics.topics[secondaryDocId], undefined);
+    assert.ok(topics.topics[personDocId]?.some((topic) => topic.text === "喜欢咖啡"), "其余已成功步骤保留供核对重试");
 });
 
 test("E-31 merge service: executeContactMerge 完整合并主次人物，迁移互动/跟进/谈资/礼物/账本/组织并移入回收站", async () => {

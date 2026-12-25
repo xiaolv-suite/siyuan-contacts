@@ -539,3 +539,104 @@ test("filterGraphEdges：支持按边类型过滤，不影响节点列表与不�
     // 节点保持不变
     assert.equal(onlyMember.nodes.length, 3);
 });
+
+test("W1-1243 寻路参数：引荐/组织/同行边默认不参与，启用后支持 3 跳与 maxHops 限制", () => {
+    const nodes = ["a", "b", "c", "d", "org"].map((id) => ({ id, label: id, group: "", degree: 0 }));
+    const graph = {
+        nodes,
+        edges: [
+            { source: "a", target: "org", kind: "member" as const, memberStatus: "active" as const },
+            { source: "org", target: "b", kind: "member" as const, memberStatus: "active" as const },
+            { source: "b", target: "c", kind: "co_occurrence" as const, coCount: 2 },
+            { source: "c", target: "d", kind: "introducer" as const },
+        ],
+    };
+    // 默认仍仅 related
+    assert.deepEqual(shortestGraphPath(graph, "a", "b"), []);
+    assert.deepEqual(shortestGraphPath(graph, "a", "b", { includeKinds: ["member"] }), ["a", "org", "b"]);
+    // 组织 + 同行：3 跳链路 a→org→b→c
+    assert.deepEqual(shortestGraphPath(graph, "a", "c", { includeKinds: ["member", "co_occurrence"] }), ["a", "org", "b", "c"]);
+    assert.deepEqual(shortestGraphPath(graph, "a", "c", { includeKinds: ["member", "co_occurrence"], maxHops: 2 }), []);
+    // 引荐边加入后 4 跳；maxHops=3 截断，=4 放行
+    const allKinds = ["member", "co_occurrence", "introducer"] as const;
+    assert.deepEqual(shortestGraphPath(graph, "a", "d", { includeKinds: allKinds, maxHops: 3 }), []);
+    assert.deepEqual(shortestGraphPath(graph, "a", "d", { includeKinds: allKinds, maxHops: 4 }), ["a", "org", "b", "c", "d"]);
+    // 二度邻接同样受边类型参数控制
+    const weak = {
+        nodes: ["a", "b", "c"].map((id) => ({ id, label: id, group: "", degree: 0 })),
+        edges: [
+            { source: "a", target: "b" },
+            { source: "b", target: "c", kind: "co_occurrence" as const, coCount: 1 },
+        ],
+    };
+    assert.deepEqual(secondDegreeGraphIds(weak, "a"), []);
+    assert.deepEqual(secondDegreeGraphIds(weak, "a", { includeKinds: ["co_occurrence"] }), ["c"]);
+});
+
+test("W1-1243 引荐边不虚高 degree；图快照按参数把引荐/组织/同行边纳入最短路径", () => {
+    const docA = "20260101000000-aaaaaaa";
+    const docB = "20260102000000-bbbbbbb";
+    const docC = "20260103000000-ccccccc";
+    const org = "20260104000000-org0001";
+    const people = [
+        person({ itemId: "i-a", docId: docA, name: "甲" }),
+        person({ itemId: "i-b", docId: docB, name: "乙", relatedItemIds: ["i-a"] }),
+        person({ itemId: "i-c", docId: docC, name: "丙" }),
+    ];
+    const origins = { [docC]: { personDocId: docC, introducedByDocId: docA } };
+    const raw = buildGraph(people, origins);
+    assert.equal(raw.nodes.find((node) => node.id === docA)?.degree, 1);
+    assert.equal(raw.nodes.find((node) => node.id === docC)?.degree, 0);
+    const ordered = orderGraph(raw);
+    assert.equal(ordered.nodes.find((node) => node.id === docA)?.degree, 1);
+    assert.equal(ordered.nodes.find((node) => node.id === docC)?.degree, 0);
+
+    const sources: GraphSources = {
+        people,
+        organizations: [],
+        selfDocId: docA,
+        origins,
+        status: { roster: "verified", organizations: "verified", self: "verified" },
+        errors: {},
+        revision: 1,
+    };
+    const baseQuery: GraphQuery = {
+        mode: "relations", scope: "global", centerDocId: "", orgDocId: "", search: "", group: "",
+        isolatedOnly: false, showOrgs: true, depth: "direct", focusId: docA, compareId: docC, queryMode: "path",
+    };
+    assert.deepEqual(buildGraphQuerySnapshot(sources, baseQuery).result.pathIds, []);
+    assert.deepEqual(buildGraphQuerySnapshot(sources, { ...baseQuery, pathEdgeKinds: ["introducer"], pathMaxHops: 1 }).result.pathIds, [docA, docC]);
+
+    const orgSources: GraphSources = {
+        ...sources,
+        origins: {},
+        organizations: [{ docId: org, name: "组织", archived: false, memberships: [{ personDocId: docA, status: "active" }, { personDocId: docC, status: "active" }] }],
+    };
+    assert.deepEqual(buildGraphQuerySnapshot(orgSources, baseQuery).result.pathIds, []);
+    assert.deepEqual(buildGraphQuerySnapshot(orgSources, { ...baseQuery, pathEdgeKinds: ["member"] }).result.pathIds, [docA, org, docC]);
+    assert.deepEqual(buildGraphQuerySnapshot(orgSources, { ...baseQuery, pathEdgeKinds: ["member"], pathMaxHops: 1 }).result.pathIds, []);
+
+    const coSources: GraphSources = {
+        ...sources,
+        origins: {},
+        interactionEvents: [
+            { id: "e1", personDocId: docA, occurredAt: 1, localDate: "2026-01-01", source: "manual", externalRef: "meet-w1" },
+            { id: "e2", personDocId: docC, occurredAt: 1, localDate: "2026-01-01", source: "manual", externalRef: "meet-w1" },
+        ],
+    };
+    assert.deepEqual(buildGraphQuerySnapshot(coSources, baseQuery).result.pathIds, []);
+    assert.deepEqual(buildGraphQuerySnapshot(coSources, { ...baseQuery, pathEdgeKinds: ["co_occurrence"] }).result.pathIds, [docA, docC]);
+    // 正式关系关闭后不再借 related 捷径；只保留显式纳入的边
+    const relatedSources: GraphSources = {
+        ...sources,
+        origins: {},
+        people: [
+            person({ itemId: "i-a", docId: docA, name: "甲", relatedItemIds: ["i-b"] }),
+            person({ itemId: "i-b", docId: docB, name: "乙", relatedItemIds: ["i-c"] }),
+            person({ itemId: "i-c", docId: docC, name: "丙" }),
+        ],
+    };
+    const relatedQuery: GraphQuery = { ...baseQuery, compareId: docB };
+    assert.deepEqual(buildGraphQuerySnapshot(relatedSources, relatedQuery).result.pathIds, [docA, docB]);
+    assert.deepEqual(buildGraphQuerySnapshot(relatedSources, { ...relatedQuery, pathIncludeRelated: false }).result.pathIds, []);
+});
