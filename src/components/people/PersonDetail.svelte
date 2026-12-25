@@ -147,7 +147,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import { computeMonthlyInteractionTrend } from "../../domain/interactions";
     import { renderTemplate, resolveTemplateType, resolveTemplateDirection } from "../../domain/interaction-templates";
     import type { NoteTemplate } from "../../domain/interaction-templates";
-    import TemplateManager from "./TemplateManager.svelte";
     import ExchangeLedger from "./ExchangeLedger.svelte";
     import PersonAliases from "./PersonAliases.svelte";
     import FamilyKinshipTree from "./FamilyKinshipTree.svelte";
@@ -159,7 +158,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import type { PersonScratchpadItem } from "../../domain/person-scratchpad.ts";
     import PersonMilestonesTimeline from "./PersonMilestonesTimeline.svelte";
     import { extractMilestoneEvents } from "../../domain/timeline-milestones.ts";
-    import BusinessCardModal from "./BusinessCardModal.svelte";
     import PersonSocialPreferences from "./PersonSocialPreferences.svelte";
     import { type PersonSocialPreferenceItem } from "../../domain/social-preferences.ts";
     import PersonItinerary from "./PersonItinerary.svelte";
@@ -548,7 +546,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     const personNoteDirty = $derived(normalizePersonNote(personNoteDraft) !== normalizePersonNote(personNote));
     const canLeave = createCloseScope(() => (detailRootEl?.closest(".lvct-dialog-panel") as HTMLElement | null) ?? undefined);
     const editCloseChannel: { request?: (close: () => void) => void; check?: () => Promise<boolean> } = {};
-    let templateManagerRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
+    let templateManagerLazyRef: { requestClose?: () => Promise<boolean> } | undefined = $state();
     // B06：互动备注草稿给出明细与「保存并离开」（保存=记录这条互动）
     function applyQuickInteractionChip(itype: InteractionType, chipNote: string) {
         lvLaunchpad.haptic(8);
@@ -1309,10 +1307,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         if (!onSaveChannels || channelsSaving) return;
+        const removed = channels.find((c) => c.id === id);
+        const confirmed = await confirmDialog({
+            title: text("personDeleteChannelTitle", "删除通讯条目"),
+            message: text("personDeleteChannelMsg", "确定删除「{label}」吗？删除后无法自动恢复。", { label: removed?.label || "条目" }),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         channelsSaving = true;
         channelsError = "";
         try {
-            const removed = channels.find((c) => c.id === id);
             const nextList = channels.filter((c) => c.id !== id);
             await onSaveChannels(current.docId, nextList);
             channels = nextList;
@@ -1543,90 +1549,152 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     loadBusinessCard();
 
     let kinships = $state<KinshipMemberItem[]>([]);
+    let kinshipsReadFailed = $state(false);
+    let kinshipsError = $state("");
 
     async function loadKinships() {
         if (!onLoadKinships || !current?.docId) return;
         const targetDocId = current.docId;
+        kinshipsError = "";
         try {
             const list = await onLoadKinships(targetDocId);
-            if (detailAlive && current.docId === targetDocId) kinships = list;
+            if (detailAlive && current.docId === targetDocId) {
+                kinships = list;
+                kinshipsReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取亲属成员失败：", err);
-            if (detailAlive && current.docId === targetDocId) kinships = [];
+            if (detailAlive && current.docId === targetDocId) {
+                kinships = [];
+                kinshipsReadFailed = true;
+                kinshipsError = text("personKinshipsReadFailed", "亲属成员读取失败，请重试读取以避免把失败误当作空名单。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let promises = $state<PersonPromiseItem[]>([]);
+    let promisesReadFailed = $state(false);
+    let promisesError = $state("");
 
     async function loadPromises() {
         if (!onLoadPromises || !current?.docId) return;
         const targetDocId = current.docId;
+        promisesError = "";
         try {
             const list = await onLoadPromises(targetDocId);
-            if (detailAlive && current.docId === targetDocId) promises = list;
+            if (detailAlive && current.docId === targetDocId) {
+                promises = list;
+                promisesReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取双向承诺失败：", err);
-            if (detailAlive && current.docId === targetDocId) promises = [];
+            if (detailAlive && current.docId === targetDocId) {
+                promises = [];
+                promisesReadFailed = true;
+                promisesError = text("personPromisesReadFailed", "双向信诺读取失败，请重试读取以避免把失败误当作空列表。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let lifecycleRecord = $state<PersonLifecycleRecord | null>(null);
+    let lifecycleReadFailed = $state(false);
+    let lifecycleError = $state("");
 
     async function loadLifecycleStage() {
         if (!onLoadLifecycleStage || !current?.docId) return;
         const targetDocId = current.docId;
+        lifecycleError = "";
         try {
             const res = await onLoadLifecycleStage(targetDocId);
-            if (detailAlive && current.docId === targetDocId) lifecycleRecord = res;
+            if (detailAlive && current.docId === targetDocId) {
+                lifecycleRecord = res;
+                lifecycleReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取交往阶段失败：", err);
-            if (detailAlive && current.docId === targetDocId) lifecycleRecord = null;
+            if (detailAlive && current.docId === targetDocId) {
+                lifecycleRecord = null;
+                lifecycleReadFailed = true;
+                lifecycleError = text("personLifecycleReadFailed", "交往阶段读取失败，请重试读取以避免误显示为未设置。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let scratchpads = $state<PersonScratchpadItem[]>([]);
+    let scratchpadsReadFailed = $state(false);
+    let scratchpadsError = $state("");
 
     async function loadScratchpads() {
         if (!onLoadScratchpads || !current?.docId) return;
         const targetDocId = current.docId;
+        scratchpadsError = "";
         try {
             const list = await onLoadScratchpads(targetDocId);
-            if (detailAlive && current.docId === targetDocId) scratchpads = list;
+            if (detailAlive && current.docId === targetDocId) {
+                scratchpads = list;
+                scratchpadsReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取闪念便签失败：", err);
-            if (detailAlive && current.docId === targetDocId) scratchpads = [];
+            if (detailAlive && current.docId === targetDocId) {
+                scratchpads = [];
+                scratchpadsReadFailed = true;
+                scratchpadsError = text("personScratchpadsReadFailed", "闪念便签读取失败，请重试读取以避免把失败误当作空列表。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let socialPreferences = $state<PersonSocialPreferenceItem[]>([]);
+    let socialPreferencesReadFailed = $state(false);
+    let socialPreferencesError = $state("");
 
     async function loadSocialPreferences() {
         if (!onLoadSocialPreferences || !current?.docId) return;
         const targetDocId = current.docId;
+        socialPreferencesError = "";
         try {
             const list = await onLoadSocialPreferences(targetDocId);
-            if (detailAlive && current.docId === targetDocId) socialPreferences = list;
+            if (detailAlive && current.docId === targetDocId) {
+                socialPreferences = list;
+                socialPreferencesReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取社交偏好失败：", err);
-            if (detailAlive && current.docId === targetDocId) socialPreferences = [];
+            if (detailAlive && current.docId === targetDocId) {
+                socialPreferences = [];
+                socialPreferencesReadFailed = true;
+                socialPreferencesError = text("personSocialPrefsReadFailed", "社交偏好读取失败，请重试读取以避免把失败误当作空档案。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let itineraries = $state<PersonItineraryItem[]>([]);
+    let itinerariesReadFailed = $state(false);
+    let itinerariesError = $state("");
 
     async function loadItineraries() {
         if (!onLoadItineraries || !current?.docId) return;
         const targetDocId = current.docId;
+        itinerariesError = "";
         try {
             const list = await onLoadItineraries(targetDocId);
-            if (detailAlive && current.docId === targetDocId) itineraries = list;
+            if (detailAlive && current.docId === targetDocId) {
+                itineraries = list;
+                itinerariesReadFailed = false;
+            }
         } catch (err) {
             console.warn("[LvContacts] 读取拜访行程失败：", err);
-            if (detailAlive && current.docId === targetDocId) itineraries = [];
+            if (detailAlive && current.docId === targetDocId) {
+                itineraries = [];
+                itinerariesReadFailed = true;
+                itinerariesError = text("personItinerariesReadFailed", "拜访行程读取失败，请重试读取以避免把失败误当作无行程。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     let currentOrigin = $state<PersonOrigin | null>(null);
+    let originReadFailed = $state(false);
+    let originLoadError = $state("");
     let originEditing = $state(false);
     let originSaving = $state(false);
     let originError = $state("");
@@ -1650,10 +1718,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOrigin() {
         if (!onLoadOrigin || !current?.docId) return;
         const targetDocId = current.docId;
+        originLoadError = "";
         try {
             const origin = await onLoadOrigin(targetDocId);
             if (detailAlive && current.docId === targetDocId) {
                 currentOrigin = origin;
+                originReadFailed = false;
                 if (!originEditing) {
                     metAtDraft = origin?.metAt ?? "";
                     introducedByDraft = origin?.introducedByDocId ?? "";
@@ -1662,11 +1732,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             }
         } catch (err) {
             console.warn("[LvContacts] 读取初识溯源失败：", err);
-            if (detailAlive && current.docId === targetDocId) currentOrigin = null;
+            if (detailAlive && current.docId === targetDocId) {
+                currentOrigin = null;
+                originReadFailed = true;
+                originLoadError = text("personOriginReadFailed", "初识溯源读取失败，请重试读取以避免把失败误当作未记录。{err}", { err: requestErrorMessage(err) });
+            }
         }
     }
 
     async function handleSaveOrigin(rethrow = false) {
+        if (originReadFailed) {
+            originError = text("personOriginNotReady", "初识溯源尚未读取成功，请先重试读取再修改。");
+            return;
+        }
         if (!onSaveOrigin || originSaving) return;
         originSaving = true;
         originError = "";
@@ -1680,6 +1758,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (detailAlive) {
                 const hasContent = Boolean(updated?.metAt || updated?.introducedByDocId || updated?.preferences);
                 currentOrigin = hasContent ? updated : null;
+                originReadFailed = false;
                 originEditing = false;
                 originError = "";
                 onChanged();
@@ -1911,6 +1990,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function handleRemoveFact(id: string): Promise<void> {
         if ((!onUpdatePersonFacts && !onSavePersonFacts) || !current?.docId || factsSaving) return;
+        const confirmed = await confirmDialog({
+            title: text("personDeleteFactTitle", "删除要点"),
+            message: text("personDeleteFactMsg", "确定删除这条记录要点吗？删除后无法自动恢复。"),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         const targetDocId = current.docId;
         factsSaving = true;
         factsSaveError = "";
@@ -2893,6 +2980,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function handleRemoveAnniversary(annivId: string) {
         if (!onRemoveAnniversary || Boolean(busyAnnivId)) return;
+        const target = anniversaries.find((item) => item.id === annivId);
+        const confirmed = await confirmDialog({
+            title: text("personDeleteAnniversaryTitle", "删除纪念日"),
+            message: text("personDeleteAnniversaryMsg", "确定删除纪念日「{title}」吗？删除后无法自动恢复。", { title: target?.title || "" }),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         busyAnnivId = annivId;
         try {
             const list = await onRemoveAnniversary(current.docId, annivId);
@@ -2997,6 +3093,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function handleRemoveProject(projectId: string) {
         if (!onRemoveProject || Boolean(busyProjectId)) return;
+        const target = projects.find((item) => item.id === projectId);
+        const confirmed = await confirmDialog({
+            title: text("personDeleteProjectTitle", "删除协作项目"),
+            message: text("personDeleteProjectMsg", "确定删除协作项目「{title}」吗？删除后无法自动恢复。", { title: target?.title || "" }),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         busyProjectId = projectId;
         try {
             const list = await onRemoveProject(current.docId, projectId);
@@ -4159,6 +4264,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function removeLightweightOrg(id: string): Promise<void> {
         if (!onSaveLightweightOrgs || lightweightOrgsBusy || upgradingLightweightId) return;
+        const target = lightweightOrgs.find((item) => item.id === id);
+        const confirmed = await confirmDialog({
+            title: text("personDeleteLightweightOrgTitle", "删除常用单位"),
+            message: text("personDeleteLightweightOrgMsg", "确定删除常用单位「{name}」吗？删除后无法自动恢复。", { name: target?.company || "" }),
+            confirmLabel: text("common.delete", "删除"),
+            cancelLabel: text("common.cancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
         lightweightOrgsBusy = true;
         lightweightOrgsError = "";
         try {
@@ -4911,21 +5025,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         locationsCount + orgMemberships.length + lightweightOrgs.length + relatedPeople.length + aliasesCountState + relLabelsCountState + kinships.length + commonOrgs.length + occupationsState.length,
     );
     const identityHasContent = $derived(
-        identityGroupCount > 0 || locationsReadFailed || Boolean(orgReadError) || Boolean(othersError) || Boolean(lightweightOrgsError) || aliasesReadFailed || relLabelsReadFailed,
+        identityGroupCount > 0 || locationsReadFailed || kinshipsReadFailed || Boolean(orgReadError) || Boolean(othersError) || Boolean(lightweightOrgsError) || aliasesReadFailed || relLabelsReadFailed,
     );
     const memoryGroupCount = $derived(unifiedMemoryItems.length);
-    const memoryHasContent = $derived(memoryGroupCount > 0 || Boolean(factsError) || Boolean(topicsError));
+    const memoryHasContent = $derived(memoryGroupCount > 0 || Boolean(factsError) || Boolean(topicsError) || socialPreferencesReadFailed);
     const socialGroupCount = $derived(
         exchangeCount + promises.length + giftIdeas.length + itineraries.length + anniversaries.length + projects.length,
     );
     const socialHasContent = $derived(
-        socialGroupCount > 0 || Boolean(giftIdeasError) || Boolean(anniversariesError) || Boolean(projectsError),
+        socialGroupCount > 0 || promisesReadFailed || itinerariesReadFailed || Boolean(giftIdeasError) || Boolean(anniversariesError) || Boolean(projectsError),
     );
     const assetsGroupCount = $derived(
         channels.length + (originHasContent ? 1 : 0) + scratchpads.length + (businessCardUrl ? 1 : 0) + personFieldsCountState,
     );
     const assetsHasContent = $derived(
-        assetsGroupCount > 0 || channelsReadFailed || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
+        assetsGroupCount > 0 || channelsReadFailed || scratchpadsReadFailed || originReadFailed || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
     );
     const recordGroupMetas = $derived<RecordGroupMeta[]>([
         { key: "identity", title: "身份、组织与人脉关联", anchorLabel: "身份与人脉", count: identityGroupCount, hasContent: identityHasContent },
@@ -5483,6 +5597,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         <div class="lvct-detail__overview-split">
             <!-- 左主栏 65%：无套娃边框，纯靠留白与 1px 细线呼吸 -->
             <div class="lvct-detail__overview-main">
+                {#if lifecycleReadFailed}
+                    <div class="lvct-form__error" role="alert">
+                        {lifecycleError}
+                        <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadLifecycleStage()}>{text("retryRead", "重试读取")}</button>
+                    </div>
+                {/if}
                 {#if nextFollowUp}
                     <div class="lvct-detail__followup-strip" class:is-done={nextFollowUp.status === "done"}>
                         <div>
@@ -7011,6 +7131,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onCountChange={(n) => { relLabelsCountState = n; }}
                 />
             {/if}
+            {#if kinshipsReadFailed}
+                <div class="lvct-form__error" role="alert">
+                    {kinshipsError}
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadKinships()}>{text("retryRead", "重试读取")}</button>
+                </div>
+            {/if}
             {#if onLoadKinships && onAddKinship && onRemoveKinship && !current.isSelf && isModuleActive("kinships", kinships.length)}
                 <FamilyKinshipTree
                     personDocId={current.docId}
@@ -7209,6 +7335,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 {/if}
             </div>
 
+            {#if socialPreferencesReadFailed}
+                <div class="lvct-form__error" role="alert">
+                    {socialPreferencesError}
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadSocialPreferences()}>{text("retryRead", "重试读取")}</button>
+                </div>
+            {/if}
             {#if showTabooAndPrefManager && onLoadSocialPreferences && onAddSocialPreference && onUpdateSocialPreference && onRemoveSocialPreference && !current.isSelf}
                 <PersonSocialPreferences
                     personDocId={current.docId}
@@ -7267,6 +7399,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onChangeStatus={onChangeExchangeStatus}
                     onChanged={() => { onChanged(); syncDocProfileInBackground(); }}
                 />
+            {/if}
+            {#if promisesReadFailed}
+                <div class="lvct-form__error" role="alert">
+                    {promisesError}
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadPromises()}>{text("retryRead", "重试读取")}</button>
+                </div>
             {/if}
             {#if onLoadPromises && onAddPromise && onUpdatePromise && onRemovePromise && !current.isSelf && isModuleActive("promises", promises.length)}
                 <PersonPromisesLedger
@@ -7348,6 +7486,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </ul>
                     {/if}
                 </section>
+            {/if}
+            {#if itinerariesReadFailed}
+                <div class="lvct-form__error" role="alert">
+                    {itinerariesError}
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadItineraries()}>{text("retryRead", "重试读取")}</button>
+                </div>
             {/if}
             {#if onLoadItineraries && onSaveItinerary && onRemoveItinerary && onToggleItineraryChecklist && !current.isSelf && isModuleActive("itineraries", itineraries.length)}
                 <PersonItinerary
@@ -7595,13 +7739,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 {/if}
                             </div>
                         {:else}
+                            {@const isChannelMasked = privacyMaskActive && revealSeconds === 0 && (ch.type === "phone" || ch.type === "wechat" || ch.type === "email")}
+                            {@const displayChannelValue = isChannelMasked ? maskContactValue(ch.type, ch.value) : ch.value}
                             <div class="lvct-channel-item">
                                 <div class="lvct-channel-item__lead"><span class="lvct-channel-label">{ch.label}</span></div>
                                 <div class="lvct-channel-item__body">
-                                    {#if actionHref}
-                                        <a href={actionHref} class="lvct-channel-val-link">{ch.value}</a>
+                                    {#if actionHref && !isChannelMasked}
+                                        <a href={actionHref} class="lvct-channel-val-link">{displayChannelValue}</a>
                                     {:else}
-                                        <span class="lvct-channel-val-text">{ch.value}</span>
+                                        <span class="lvct-channel-val-text">{displayChannelValue}</span>
                                     {/if}
                                 </div>
                                 <div class="lvct-channel-item__actions">
@@ -7614,20 +7760,24 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </section>
             {/if}
 
-            {#if isModuleActive("origin", originHasContent ? 1 : 0) || originEditing || Boolean(originError)}
+            {#if isModuleActive("origin", originHasContent ? 1 : 0) || originEditing || Boolean(originError) || originReadFailed}
                 <section class="lvct-origin-section">
                     <div class="lvct-detail__section-head" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <h4 style="margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
                             <Compass size={13.5} strokeWidth={1.6} />
                             <span>初识溯源与引荐人</span>
                         </h4>
-                        {#if onLoadOrigin && onSaveOrigin && !originEditing}
+                        {#if originReadFailed}
+                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadOrigin()}>{text("retryRead", "重试读取")}</button>
+                        {:else if onLoadOrigin && onSaveOrigin && !originEditing}
                             <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => { originEditing = true; originError = ""; metAtDraft = currentOrigin?.metAt ?? ""; introducedByDraft = currentOrigin?.introducedByDocId ?? ""; preferencesDraft = currentOrigin?.preferences ?? ""; }}>
                                 <Pencil size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 编辑初识
                             </button>
                         {/if}
                     </div>
-                    {#if originEditing}
+                    {#if originReadFailed}
+                        <div class="lvct-form__error" role="alert">{originLoadError}</div>
+                    {:else if originEditing}
                         <div class="lvct-origin-edit-box">
                             {#if originError}<div class="lvct-form__error" role="alert">{originError}</div>{/if}
                             <label class="lvct-form__item"><span>初识场合或时间：</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={metAtDraft} disabled={originSaving} /></label>
@@ -7652,6 +7802,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </section>
             {/if}
 
+            {#if scratchpadsReadFailed}
+                <div class="lvct-form__error" role="alert">
+                    {scratchpadsError}
+                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadScratchpads()}>{text("retryRead", "重试读取")}</button>
+                </div>
+            {/if}
             {#if onLoadScratchpads && onSaveScratchpad && onUpdateScratchpad && onRemoveScratchpad && !current.isSelf && isModuleActive("scratchpads", scratchpads.length)}
                 <PersonScratchpad
                     personDocId={current.docId}
@@ -7709,7 +7865,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 {#if !isModuleActive("channels", channels.length) && !addingChannel}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("channels"); openAddChannel("phone"); }}>+ 多维通讯</button>
                 {/if}
-                {#if onLoadOrigin && onSaveOrigin && !isModuleActive("origin", originHasContent ? 1 : 0) && !originEditing}
+                {#if onLoadOrigin && onSaveOrigin && !originReadFailed && !isModuleActive("origin", originHasContent ? 1 : 0) && !originEditing}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("origin"); originEditing = true; }}>+ 初识溯源</button>
                 {/if}
                 {#if onLoadScratchpads && onSaveScratchpad && onUpdateScratchpad && onRemoveScratchpad && !current.isSelf && !isModuleActive("scratchpads", scratchpads.length)}
@@ -7915,8 +8071,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if templateManagerOpen}
-    <LvctDialog title={text("tplManagerTitle", "")} beforeClose={() => templateManagerRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
-        <TemplateManager bind:this={templateManagerRef} {i18n} templates={templates} onSave={persistTemplates} onReload={reloadTemplates} onClose={() => (templateManagerOpen = false)} />
+    <LvctDialog title={text("tplManagerTitle", "")} beforeClose={() => templateManagerLazyRef?.requestClose?.() ?? Promise.resolve(true)} onClose={() => (templateManagerOpen = false)}>
+        <LazyContactsLowFreq
+            bind:this={templateManagerLazyRef}
+            name="template-manager"
+            loadingTitle="正在加载模板管理…"
+            props={{
+                i18n,
+                templates,
+                onSave: persistTemplates,
+                onReload: reloadTemplates,
+                onClose: () => (templateManagerOpen = false),
+            }}
+        />
     </LvctDialog>
 {/if}
 
@@ -8005,13 +8172,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 {#if cardModalOpen}
     <LvctDialog title={`视觉名片海报 · ${current.name}`} wide beforeClose={() => Promise.resolve(true)} onClose={() => (cardModalOpen = false)}>
-        <BusinessCardModal
-            person={current}
-            orgAndTitle={activeOrgDisplay || profileText(current.profile, "work")}
-            region={personRegion.city ? `${personRegion.province ? `${personRegion.province} ` : ''}${personRegion.city}` : personRegion.province || ""}
-            stageLabel={lifecycleRecord ? getStageMeta(lifecycleRecord.currentStage).shortLabel : undefined}
-            onClose={() => (cardModalOpen = false)}
-            {i18n}
+        <LazyContactsLowFreq
+            name="business-card"
+            loadingTitle="正在加载视觉名片…"
+            props={{
+                person: current,
+                orgAndTitle: activeOrgDisplay || profileText(current.profile, "work"),
+                region: personRegion.city ? `${personRegion.province ? `${personRegion.province} ` : ''}${personRegion.city}` : personRegion.province || "",
+                stageLabel: lifecycleRecord ? getStageMeta(lifecycleRecord.currentStage).shortLabel : undefined,
+                onClose: () => (cardModalOpen = false),
+                i18n,
+            }}
         />
     </LvctDialog>
 {/if}

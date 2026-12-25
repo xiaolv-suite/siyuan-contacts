@@ -68,14 +68,14 @@ test("首页大盘路径保留，新建活动路由未被改动", () => {
     assert.match(dashboard, /occasionsHubOpen = true;/, "首页入口仍打开活动大盘");
     assert.match(
         dashboard,
-        /onOpenOccasionDialog=\{\(\) => \{[\s\S]{0,200}onCreateOccasion/,
+        /onOpenOccasionDialog:\s*\(\)\s*=>\s*\{[\s\S]{0,200}onCreateOccasion/,
         "首页大盘的「记录新活动」仍需转发到 onCreateOccasion",
     );
 
     const hubStart = people.indexOf("{#if occasionsHubOpen}");
     const hubEnd = people.indexOf("{/if}", hubStart);
     const hub = people.slice(hubStart, hubEnd);
-    assert.match(hub, /onOpenOccasionDialog=\{\(\) => \{[\s\S]{0,120}occasioning = true;/, "名册大盘「记录新活动」仍需打开录入向导");
+    assert.match(hub, /onOpenOccasionDialog:\s*\(\)\s*=>\s*\{[\s\S]{0,120}occasioning = true;/, "名册大盘「记录新活动」仍需打开录入向导");
     assert.match(people, /\{#if occasioning\}[\s\S]{0,400}name="occasion"/, "录入向导挂载保持不变（低频分包宿主）");
 });
 

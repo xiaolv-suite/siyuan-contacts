@@ -6402,7 +6402,8 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 /* ---------- 关闭守卫三选一（B06，直挂 body） ---------- */
 
 .lvct-closeguard {
-    --lvct-z-guard: calc(var(--lvct-z-popover) + 200);
+    /* P0：必须高于确认框 --lv-z-confirm:1350 与 popover 上限 1349，避免守卫被弹窗压在下面锁死整页 */
+    --lvct-z-guard: 1360;
     position: fixed;
     inset: 0;
     z-index: var(--lvct-z-guard);

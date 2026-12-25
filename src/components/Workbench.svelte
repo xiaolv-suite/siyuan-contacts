@@ -10,8 +10,6 @@
     import RelationGraphLoader from "./graph/RelationGraphLoader.svelte";
     import DashboardView from "./dashboard/DashboardView.svelte";
     import LvctDialog from "./LvctDialog.svelte";
-    import OrgsView from "./org/OrgsView.svelte";
-    import OrganizationProfileEditor from "./org/OrganizationProfileEditor.svelte";
     import { createCloseScope, anyDirtyChanges } from "./close-guard";
     import LvctIcon from "./LvctIcon.svelte";
     import LazyContactsLowFreq from "./LazyContactsLowFreq.svelte";
@@ -230,7 +228,7 @@
     // 编辑组织资料时保留打开瞬间的基线；保存前由数据层拒绝覆盖其他窗口的新版本。
     let organizationProfileExpected = $state<import("../domain/organization-profile").OrganizationProfileDraft | null | undefined>(undefined);
     let organizationProfileCreatedDraft = $state<import("../domain/organization-profile").OrganizationProfileDraft | null>(null);
-    let organizationProfileEditor: { requestClose: () => Promise<boolean> } | undefined = $state();
+    let organizationProfileEditor: { requestClose?: () => Promise<boolean> } | undefined = $state();
     let returnToContactAfterOrganizationProfile = $state(false);
     let organizationProfileCompletion: ((created?: { docId: string; name: string }) => void) | null = $state(null);
     let workbenchElement: HTMLDivElement | undefined = $state();
@@ -1138,15 +1136,20 @@
                     initialOrgDocId={graphInitialOrgDocId}
                 />
             {:else if current === "orgs"}
-                <OrgsView
-                    revision={dataRevision}
-                    i18n={facade.i18n}
-                    onOpenOrgManager={(docId) => void openOrganization(docId)}
-                    onCreateOrganization={() => void openCreateOrganization()}
-                    onEditOrganization={(docId) => void openEditOrganizationProfile(docId)}
-                    onOpenPeople={(focus) => void openPeople(focus)}
-                    onOpenGraphOrg={openGraphOrg}
-                    onOpenPerson={(docId) => void openPersonByDocId(docId, personReturnContext(current))}
+                <LazyContactsLowFreq
+                    name="orgs-view"
+                    loadingTitle="正在加载组织视图…"
+                    props={{
+                        revision: dataRevision,
+                        i18n: facade.i18n,
+                        orgContext: facade,
+                        onOpenOrgManager: (docId?: string) => void openOrganization(docId),
+                        onCreateOrganization: () => void openCreateOrganization(),
+                        onEditOrganization: (docId: string) => void openEditOrganizationProfile(docId),
+                        onOpenPeople: (focus: any) => void openPeople(focus),
+                        onOpenGraphOrg: openGraphOrg,
+                        onOpenPerson: (docId: string) => void openPersonByDocId(docId, personReturnContext(current)),
+                    }}
                 />
             {:else if current === "settings"}
                 <LazyContactsLowFreq
@@ -1343,17 +1346,21 @@
 
 <!-- 详情或编辑窗口内新建组织时，资料窗口必须在已有模态之上。 -->
 {#if organizationProfileOpen}
-    <LvctDialog title={organizationProfileDocId ? text("orgEditTitle", "编辑组织资料") : text("orgCreateTitle", "新建组织")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-profile-editor" beforeClose={() => organizationProfileEditor?.requestClose() ?? Promise.resolve(false)} onClose={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}>
-        <OrganizationProfileEditor
+    <LvctDialog title={organizationProfileDocId ? text("orgEditTitle", "编辑组织资料") : text("orgCreateTitle", "新建组织")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-profile-editor" beforeClose={() => organizationProfileEditor?.requestClose?.() ?? Promise.resolve(false)} onClose={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}>
+        <LazyContactsLowFreq
             bind:this={organizationProfileEditor}
-            mode={organizationProfileDocId ? "edit" : "create"}
-            initial={organizationProfileInitial}
-            saving={organizationProfileSaving}
-            error={organizationProfileError}
-            readOnly={organizationProfileReadOnly}
-            onRetry={() => void retryOrganizationProfile()}
-            onSave={saveOrganizationProfile}
-            onCancel={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}
+            name="org-profile-editor"
+            loadingTitle="正在加载组织资料编辑器…"
+            props={{
+                mode: organizationProfileDocId ? "edit" : "create",
+                initial: organizationProfileInitial,
+                saving: organizationProfileSaving,
+                error: organizationProfileError,
+                readOnly: organizationProfileReadOnly,
+                onRetry: () => void retryOrganizationProfile(),
+                onSave: saveOrganizationProfile,
+                onCancel: () => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } },
+            }}
         />
     </LvctDialog>
 {/if}

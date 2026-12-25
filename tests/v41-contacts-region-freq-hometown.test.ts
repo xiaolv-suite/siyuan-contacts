@@ -229,7 +229,7 @@ test("UI 接线契约 4：RegionPicker 高频置顶 optgroup、3 处组件透传
     assert.match(addDialogSrc, /<RegionPicker[\s\S]*people=/);
     assert.match(editDialogSrc, /<RegionPicker[\s\S]*people=/);
     assert.match(detailSrc, /<RegionPicker[\s\S]*people=\{regionUsagePeople\}/);
-    assert.match(peopleViewSrc, /<AddPersonDialog[\s\S]*\{people\}/);
+    assert.match(peopleViewSrc, /<LazyContactsLowFreq[\s\S]*?name="add-person"[\s\S]*?\bpeople[,}]/);
 
     // 3. PersonDetail 同城 + 同乡双入口并排，且仅填老家时副标题仍可见
     assert.match(detailSrc, /getHometownCityMatchKey/);

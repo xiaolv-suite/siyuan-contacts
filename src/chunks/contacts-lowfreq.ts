@@ -18,10 +18,16 @@ const lowFreqModule: ContactsChunkMount & { services: MigrationChunkServices } =
         const app = mount(ContactsLowFreqChunkHost, {
             target,
             props: { initialProps: props as unknown as ContactsLowFreqChunkHostProps },
-        }) as unknown as { updateProps?: (next: ContactsLowFreqChunkHostProps) => void };
+        }) as unknown as {
+            updateProps?: (next: ContactsLowFreqChunkHostProps) => void;
+            requestClose?: () => Promise<boolean>;
+        };
         return {
             update(nextProps: Record<string, unknown>) {
                 app.updateProps?.(nextProps as unknown as ContactsLowFreqChunkHostProps);
+            },
+            requestClose() {
+                return app.requestClose ? Promise.resolve(app.requestClose()) : Promise.resolve(true);
             },
             destroy() {
                 void unmount(app as any);

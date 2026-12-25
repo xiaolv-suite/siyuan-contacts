@@ -6,6 +6,7 @@
     } from "../../domain/pre-meeting-hub.ts";
     import { profileText } from "../../domain/people-profiles.ts";
     import { translateText } from "../../domain/translation";
+    import { requestErrorMessage } from "../../shared/error-presenter.ts";
     import ViewState from "../ViewState.svelte";
     import { onDestroy } from "svelte";
     import {
@@ -32,22 +33,35 @@
 
     let alive = true;
     let loading = $state(true);
+    let loadError = $state("");
+    let loadVersion = $state(0);
     let allDossiers = $state<ContactPreMeetingDossier[]>([]);
     let searchQuery = $state("");
     let filterType: "all" | "taboo_only" | "promise_only" = $state("all");
 
-    $effect(() => {
+    async function loadDossiers(): Promise<void> {
         if (!facade.loadAllPreMeetingDossiers) {
             loading = false;
             return;
         }
-        void facade.loadAllPreMeetingDossiers().then((res) => {
+        loading = true;
+        loadError = "";
+        try {
+            const res = await facade.loadAllPreMeetingDossiers();
             if (alive) allDossiers = res;
-        }).catch(() => {
-            if (alive) allDossiers = [];
-        }).finally(() => {
+        } catch (err) {
+            if (alive) {
+                allDossiers = [];
+                loadError = requestErrorMessage(err);
+            }
+        } finally {
             if (alive) loading = false;
-        });
+        }
+    }
+
+    $effect(() => {
+        loadVersion;
+        void loadDossiers();
     });
 
     onDestroy(() => {
@@ -137,6 +151,10 @@
     <div class="premeeting-content">
         {#if loading}
             <ViewState compact loading title={text("preMeetingLoading", "正在读取全库偏好与会前备忘…")} />
+        {:else if loadError}
+            <ViewState compact error title={text("preMeetingLoadErrorTitle", "会前备忘读取失败")} description={loadError}>
+                <button type="button" class="b3-button b3-button--outline" onclick={() => (loadVersion += 1)}>{text("retryRead", "重试读取")}</button>
+            </ViewState>
         {:else if filteredDossiers.length === 0}
             <ViewState
                 compact

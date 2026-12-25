@@ -13,6 +13,8 @@
     import PersonPicker from "../people/PersonPicker.svelte";
     import { FACT_CATEGORY_META, type FactCategory } from "../../domain/doc-section";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
+    import { confirmDialog } from "../../libs/confirm-dialog";
     import { FileText, Mail, MessageCircle, Phone, Users, Utensils, Gift } from "@lucide/svelte";
     import { onMount } from "svelte";
     import { useCloseGuard } from "../close-guard";
@@ -20,16 +22,21 @@
     let {
         facade,
         people,
+        i18n,
         defaultPersonId = "",
         onSaved,
         onClose,
     }: {
         facade: ContactsPluginFacade;
         people: readonly ContactSummary[];
+        i18n?: Readonly<Record<string, string>>;
         defaultPersonId?: string;
         onSaved: () => void | Promise<void>;
         onClose: () => void;
     } = $props();
+
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     // svelte-ignore state_referenced_locally
     let selectedItemId = $state(defaultPersonId);
@@ -48,6 +55,8 @@
     let isTaboo = $state(false);
     let busy = $state(false);
     let interactionRecorded = $state(false);
+    /** P0：与「互动已保存」分离的「要点待重试」态，失败后可只重试要点段 */
+    let factPendingRetry = $state(false);
     let pendingPersonDocId = $state("");
     let pendingExternalRef = $state("");
     let errorMessage = $state("");
@@ -72,9 +81,23 @@
         }
     });
 
-    function applyChip(itype: InteractionType, text: string) {
-        type = itype;
-        note = text;
+    /** 模板芯片仅在备注为空时直填；非空时询问后追加，绝不覆盖长备注 */
+    async function applyChip(itype: InteractionType, chipText: string) {
+        setType(itype);
+        const existing = note.trim();
+        if (!existing) {
+            note = chipText;
+        } else if (!existing.includes(chipText)) {
+            const append = await confirmDialog({
+                title: text("quickRecordTemplateAppendTitle", "追加模板备注"),
+                message: text("quickRecordTemplateAppendMsg", "当前备注非空，模板内容将追加到现有备注末尾，不覆盖已有内容。\n\n模板：{template}", { template: chipText }),
+                confirmLabel: text("quickRecordTemplateAppendBtn", "追加"),
+                cancelLabel: text("quickRecordTemplateKeepBtn", "保留原备注"),
+            });
+            if (append && !busy && !interactionRecorded) {
+                note = `${note.trimEnd()}\n${chipText}`;
+            }
+        }
         textareaEl?.focus();
     }
 
@@ -90,7 +113,12 @@
     async function handleSubmit(closeAfter = true): Promise<boolean> {
         if (busy) return false;
         if (!selectedPerson) {
-            errorMessage = "请先选择一位联系人";
+            errorMessage = text("quickRecordPickRequired", "请先选择一位联系人");
+            return false;
+        }
+        /* P0：空备注禁存要点——在写互动前拒绝，避免互动已保存但要点静默跳过 */
+        if (saveAsFact && !note.trim()) {
+            errorMessage = text("quickRecordEmptyNoteCannotFact", "备注为空，不能保存为人物要点；请填写备注，或取消勾选「同时沉淀为事实」。");
             return false;
         }
         busy = true;
@@ -117,14 +145,24 @@
                 });
                 interactionRecorded = true;
             }
-            if (saveAsFact && note.trim() && facade.appendPersonFact) {
-                await facade.appendPersonFact(selectedPerson.docId, {
-                    text: note.trim(),
-                    category: factCategory,
-                    ...(factCategory === "preference" && isTaboo ? { isTaboo: true } : {}),
-                    date: targetDate,
-                });
+            if (saveAsFact && facade.appendPersonFact) {
+                try {
+                    await facade.appendPersonFact(selectedPerson.docId, {
+                        text: note.trim(),
+                        category: factCategory,
+                        ...(factCategory === "preference" && isTaboo ? { isTaboo: true } : {}),
+                        date: targetDate,
+                    });
+                    factPendingRetry = false;
+                } catch (factErr) {
+                    /* 互动已落盘，仅要点段失败：保留窗口，拆出待重试态，再次保存只重试要点 */
+                    factPendingRetry = true;
+                    errorMessage = `${text("quickRecordFactPending", "要点待重试保存")}：${requestErrorMessage(factErr)}`;
+                    void onSaved();
+                    return false;
+                }
             }
+            factPendingRetry = false;
             await onSaved();
             if (closeAfter) onClose();
             return true;
@@ -146,6 +184,14 @@
 </script>
 
 <div class="lvct-form lvct-mobile-quick-record">
+    {#if interactionRecorded}
+        <div class="ft__smaller lvct-text-success" role="status">
+            {text("quickRecordInteractionSaved", "互动已保存")}
+            {#if factPendingRetry}
+                <span class="lvct-text-danger">· {text("quickRecordFactPending", "要点待重试保存")}</span>
+            {/if}
+        </div>
+    {/if}
     {#if errorMessage}
         <div class="lvct-form__error" role="alert">{errorMessage}</div>
     {/if}
@@ -228,9 +274,9 @@
     <div class="lvct-form__item">
         <span>沟通要点（可选）</span>
         <div class="lvct-mobile-quick-record__chips" style="margin-bottom: 6px;">
-            <button type="button" class="b3-chip" disabled={busy} onclick={() => applyChip("call", "电话沟通近况")}>电话沟通</button>
-            <button type="button" class="b3-chip" disabled={busy} onclick={() => applyChip("message", "微信问候交流")}>微信问候</button>
-            <button type="button" class="b3-chip" disabled={busy} onclick={() => applyChip("meeting", "线下见面交流")}>见面交流</button>
+            <button type="button" class="b3-chip" disabled={busy} onclick={() => void applyChip("call", "电话沟通近况")}>电话沟通</button>
+            <button type="button" class="b3-chip" disabled={busy} onclick={() => void applyChip("message", "微信问候交流")}>微信问候</button>
+            <button type="button" class="b3-chip" disabled={busy} onclick={() => void applyChip("meeting", "线下见面交流")}>见面交流</button>
         </div>
         <textarea
             bind:this={textareaEl}
@@ -271,7 +317,7 @@
     <div class="lvct-form__actions">
         <button type="button" class="b3-button b3-button--cancel" disabled={busy} onclick={() => void guardedClose(onClose)}>取消</button>
         <button type="button" class="b3-button b3-button--primary" disabled={busy || !selectedPerson} onclick={() => void handleSubmit()}>
-            {busy ? "保存中…" : "保存互动"}
+            {busy ? text("commonSaving", "保存中…") : interactionRecorded && saveAsFact && factPendingRetry ? text("quickRecordRetryFact", "重试保存要点") : "保存互动"}
         </button>
     </div>
 </div>

@@ -46,14 +46,8 @@
     import PersonProfileSummary from "../people/PersonProfileSummary.svelte";
     import PersonPicker from "../people/PersonPicker.svelte";
     import LvctDialog from "../LvctDialog.svelte";
-    import ReviewReportDialog from "./ReviewReportDialog.svelte";
     import QuickStartPanel from "./QuickStartPanel.svelte";
     import ActivityHeatmap from "./ActivityHeatmap.svelte";
-    import ExchangesHubDialog from "./ExchangesHubDialog.svelte";
-    import PreMeetingHubDialog from "./PreMeetingHubDialog.svelte";
-    import CoolingRadarDialog from "./CoolingRadarDialog.svelte";
-    import AnniversariesHubDialog from "./AnniversariesHubDialog.svelte";
-    import OccasionsHubDialog from "../people/OccasionsHubDialog.svelte";
     import MobileQuickRecordModal from "./MobileQuickRecordModal.svelte";
     import MobileGlobalSearchModal from "./MobileGlobalSearchModal.svelte";
     import { translateText } from "../../domain/translation";
@@ -218,6 +212,12 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     let railBusy = $state(false);
     let railNotice = $state("");
     let railError = $state("");
+    // 右栏常驻「快速记一笔」同样有未保存备注：切页/关闭时纳入关闭守卫，避免静默丢草稿。
+    useCloseGuard({
+        busy: () => railBusy,
+        dirty: () => Boolean(railNote.trim()),
+        changes: () => [text("guardRailQuickInteraction", "")],
+    });
 
     const railPickerItems = $derived(
         (data?.allPeople ?? []).map((p) => ({
@@ -261,7 +261,10 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     }
 
     async function greetBirthdayOrAnniversary(person: ContactSummary, isBirthday: boolean): Promise<void> {
-        const noteText = isBirthday ? "已发送微信生日问候" : "已发送微信纪念日问候";
+        /* 纪念日没有独立提醒通道，绝不能误用 birthday 通道把生日提醒抹掉。
+           Wave B 接入纪念日独立提醒（按纪念日 id 暂缓/恢复）后再在此联动；当前纪念日卡只打开问候草稿，不走本函数写入。 */
+        if (!isBirthday) return;
+        const noteText = "已发送微信生日问候";
         await facade.recordInteraction(person.docId, noteText, "message");
         await facade.dismissReminder(person.docId, "birthday", toLocalToday());
         if (!alive) return;
@@ -1043,11 +1046,18 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         await facade.setFollowUpStatus(id, "cancelled");
         setUndo(`已跳过「${title}」，可在人物详情中重新打开`, () => facade.setFollowUpStatus(id, "open"));
     }, `已跳过「${title}」，可在人物详情中重新打开`);
-    const snoozeFollowUp = (id: string, option: "tomorrow" | "threeDays" | "nextMonday" | "nextMonth", label: string, title: string, _previousDueDate: string) =>
+    const snoozeFollowUp = (
+        id: string,
+        option: "tomorrow" | "threeDays" | "nextMonday" | "nextMonth" | "custom",
+        label: string,
+        title: string,
+        customDate?: string,
+    ) =>
         runFollowUp(async () => {
-            await facade.snoozeFollowUp(id, option);
-            /* C06：推迟可撤销（恢复原到期日） */
-            setUndo(`已将「${title}」推迟到${label}`, () => facade.snoozeFollowUp(id, "custom", _previousDueDate));
+            /* C06：撤销必须回到跟进原本的真实到期日（从 data.followUps 查回，不能硬编码今天） */
+            const originalDueDate = data?.followUps?.find((card) => card.item.id === id)?.item.dueDate ?? toLocalToday();
+            await facade.snoozeFollowUp(id, option, option === "custom" ? customDate : undefined);
+            setUndo(`已将「${title}」推迟到${label}`, () => facade.snoozeFollowUp(id, "custom", originalDueDate));
         }, `已将「${title}」推迟到${label}`);
 
     // ---- 今日行动清单（F07） ----
@@ -1529,7 +1539,11 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <UserX size={14} strokeWidth={1.6} aria-hidden="true" />
                     <span>{text("dashStatNever", "")}</span>
                 </span>
-                <b>{data.ordinaryScopeUnknown ? "—" : data.staleTotal}</b>
+                <!-- P0：点击打开的是「从未互动」名单（neverContactedItemIds），主数字必须同口径用 neverContacted；久未联系其余人数另作脚注，不再拿 staleTotal 冒充 -->
+                <b>{data.ordinaryScopeUnknown ? "—" : data.neverContacted}</b>
+                {#if !data.ordinaryScopeUnknown && data.staleTotal > data.neverContacted}
+                    <span class="lvct-dash__stat-ft">{text("dashStatNeverFt", "", { n: data.staleTotal - data.neverContacted })}</span>
+                {/if}
             </button>
         </div>
         {/if}
@@ -1781,6 +1795,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                 {#snippet actionRow(card: ActionCard)}
                     {@const hasBirthday = card.reasons.some((r) => r.kind === "birthday")}
                     {@const hasAnniversary = card.reasons.some((r) => r.kind === "anniversary")}
+                    {@const anniversaryOnly = hasAnniversary && !hasBirthday}
                     {@const topFollowUp = card.reasons.find((r) => r.kind === "followup" && r.followUpId)}
                     <div class="lvct-dash__rowwrap">
                         <div class="lvct-dash__row lvct-dash__action-row">
@@ -1813,8 +1828,16 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             {:else}
                                 <div class="lvct-dash__row-quick-ops">
                                     {#if hasBirthday || hasAnniversary}
-                                        <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy} onclick={() => runRowAction(() => greetBirthdayOrAnniversary(card.person, hasBirthday))}>
-                                            已微信问候
+                                        <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={alBusy}
+                                            onclick={() => {
+                                                if (hasBirthday) {
+                                                    void runRowAction(() => greetBirthdayOrAnniversary(card.person, true));
+                                                } else {
+                                                    /* 纪念日卡：只打开问候草稿所在的互动页，不零确认直写互动、不触碰生日提醒 */
+                                                    onOpenDetail(card.person, "activity");
+                                                }
+                                            }}>
+                                            {hasBirthday ? "已微信问候" : text("annivOpenGreetingDraft", "打开问候")}
                                         </button>
                                     {:else if topFollowUp?.followUpId}
                                         <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={fuBusy} onclick={() => completeFollowUp(topFollowUp.followUpId!, topFollowUp.label || card.person.name)}>
@@ -1825,12 +1848,13 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                             记一笔
                                         </button>
                                     {/if}
-                                    {#if !isNeverCard(card)}
+                                    {#if !isNeverCard(card) && (!anniversaryOnly || Boolean(topFollowUp?.followUpId))}
                                         <button type="button" class="b3-button b3-button--text lvct-dash__quick-button" disabled={alBusy || fuBusy}
                                             onclick={() => {
                                                 if (topFollowUp?.followUpId) {
-                                                    void snoozeFollowUp(topFollowUp.followUpId, "nextMonday", "7天后", topFollowUp.label || card.person.name, toLocalToday());
-                                                } else if (hasBirthday || hasAnniversary) {
+                                                    /* P0：真实 +7 天（custom + addDaysToToday(7)），不再借用 nextMonday 提前/错推 */
+                                                    void snoozeFollowUp(topFollowUp.followUpId, "custom", "7天后", topFollowUp.label || card.person.name, addDaysToToday(7));
+                                                } else if (hasBirthday) {
                                                     void runRowAction(() => dismissBirthdayWeek(card.person));
                                                 } else {
                                                     void runRowAction(() => snoozeStale(card.person, 7));
@@ -1868,16 +1892,15 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                     {@const fuReason = card.reasons.find((r) => r.kind === "followup" && r.followUpId)}
                                     {#if fuReason?.followUpId}
                                         {@const fuTitle = fuReason.label || card.person.name}
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "threeDays", "3天后", fuTitle, toLocalToday()))}>{text("dashSnooze3Days", "")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonday", "下周一", fuTitle, toLocalToday()))}>{text("dashSnooze1Week", "")}</button>
-                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonth", "1个月后", fuTitle, toLocalToday()))}>{text("dashSnooze1Month", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "threeDays", "3天后", fuTitle))}>{text("dashSnooze3Days", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonday", "下周一", fuTitle))}>{text("dashSnooze1Week", "")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => snoozeFollowUp(fuReason.followUpId!, "nextMonth", "1个月后", fuTitle))}>{text("dashSnooze1Month", "")}</button>
                                         <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => completeFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashCompleteFollowUpNoRemind", "")}</button>
                                         <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => skipFollowUp(fuReason.followUpId!, fuTitle))}>{text("dashSkipFollowUpNoRemind", "")}</button>
                                     {/if}
                                 {:else if card.reasons.some((reason) => reason.kind === "anniversary")}
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayToday(card.person))}>{text("dashDismissTodayRow", "")}</button>
-                                    <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayWeek(card.person))}>{text("dashDismiss7Days", "")}</button>
-                                    <button class="b3-button b3-button--cancel" disabled={alBusy} onclick={() => runRowAction(() => dismissBirthdayForever(card.person))}>{text("dashDismissForever", "")}</button>
+                                    <!-- Wave B：纪念日暂缓/不再提醒需按纪念日 id 独立建模并接独立提醒通道；当前隐藏误用 birthday 通道的跳过/不再提醒，仅保留下方安全的「记录互动」「建跟进」与顶部问候草稿。 -->
+                                    <span class="ft__smaller ft__on-surface">{text("annivReminderWaveBHint", "")}</span>
                                 {/if}
                                 <button class="b3-button b3-button--primary" disabled={alBusy} onclick={() => onOpenDetail(card.person, "activity")}>{text("dashRecordInteractionRow", "")}</button>
                                 <button class="b3-button b3-button--outline" disabled={alBusy} onclick={() => runRowAction(() => createFollowUpFor(card.person))}>{text("dashCreateFollowUpRow", "")}</button>
@@ -2304,17 +2327,21 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if reviewOpen}
     <LvctDialog title={text("dash.reviewReportTitle", "")} closeLabel={text("dialog.close", "")} wide onClose={() => (reviewOpen = false)}>
-        <ReviewReportDialog
-            i18n={facade.i18n}
-            buildReport={(range) => facade.buildReviewReport(range.from, range.to)}
-            createDocReport={facade.createReviewReportDoc ? (range) => facade.createReviewReportDoc!(range) : undefined}
-            onOpenDoc={(docId) => {
-                reviewOpen = false;
-                facade.openDoc?.(docId);
-            }}
-            onOpenPeople={(focus) => {
-                reviewOpen = false;
-                onOpenPeople(focus);
+        <LazyContactsLowFreq
+            name="review-report"
+            loadingTitle={text("reviewLoading", "正在生成报表")}
+            props={{
+                i18n: facade.i18n,
+                buildReport: (range: any) => facade.buildReviewReport(range.from, range.to),
+                createDocReport: facade.createReviewReportDoc ? (range: any) => facade.createReviewReportDoc!(range) : undefined,
+                onOpenDoc: (docId: string) => {
+                    reviewOpen = false;
+                    facade.openDoc?.(docId);
+                },
+                onOpenPeople: (focus: any) => {
+                    reviewOpen = false;
+                    onOpenPeople(focus);
+                },
             }}
         />
     </LvctDialog>
@@ -2435,14 +2462,17 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if exchangesHubOpen}
     <LvctDialog title={text("dashExchangesHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (exchangesHubOpen = false)}>
-        <ExchangesHubDialog
-            {facade}
-            {i18n}
-            onClose={() => (exchangesHubOpen = false)}
-            onOpenPerson={async (docId) => {
-                exchangesHubOpen = false;
-                const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+        <LazyContactsLowFreq
+            name="exchanges-hub"
+            loadingTitle="正在加载人情往来账本…"
+            props={{
+                facade, i18n,
+                onClose: () => (exchangesHubOpen = false),
+                onOpenPerson: async (docId: string) => {
+                    exchangesHubOpen = false;
+                    const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
+                    await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "指定联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+                },
             }}
         />
     </LvctDialog>
@@ -2450,14 +2480,17 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if preMeetingOpen}
     <LvctDialog title={text("dashPreMeetingDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (preMeetingOpen = false)}>
-        <PreMeetingHubDialog
-            {facade}
-            {i18n}
-            onClose={() => (preMeetingOpen = false)}
-            onOpenPerson={async (docId) => {
-                preMeetingOpen = false;
-                const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+        <LazyContactsLowFreq
+            name="pre-meeting-hub"
+            loadingTitle="正在加载会前速查…"
+            props={{
+                facade, i18n,
+                onClose: () => (preMeetingOpen = false),
+                onOpenPerson: async (docId: string) => {
+                    preMeetingOpen = false;
+                    const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
+                    await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "会前速查联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+                },
             }}
         />
     </LvctDialog>
@@ -2465,14 +2498,17 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if coolingRadarOpen}
     <LvctDialog title={text("dashCoolingRadarDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (coolingRadarOpen = false)}>
-        <CoolingRadarDialog
-            {facade}
-            {i18n}
-            onClose={() => (coolingRadarOpen = false)}
-            onOpenPerson={async (docId) => {
-                coolingRadarOpen = false;
-                const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+        <LazyContactsLowFreq
+            name="cooling-radar"
+            loadingTitle="正在加载降温预警…"
+            props={{
+                facade, i18n,
+                onClose: () => (coolingRadarOpen = false),
+                onOpenPerson: async (docId: string) => {
+                    coolingRadarOpen = false;
+                    const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
+                    await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "降温预警联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+                },
             }}
         />
     </LvctDialog>
@@ -2480,24 +2516,45 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if anniversariesHubOpen}
     <LvctDialog title={text("dashAnniversariesDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (anniversariesHubOpen = false)}>
-        <AnniversariesHubDialog
-            {facade}
-            people={data?.allPeople ?? []}
-            {i18n}
-            onClose={() => (anniversariesHubOpen = false)}
-            onOpenPerson={async (docId) => {
-                anniversariesHubOpen = false;
-                const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人", ...(matched ? { openDetailPerson: matched } : {}) });
-            }}
-            onLogInteraction={async (person, defaultNote) => {
-                anniversariesHubOpen = false;
-                if (facade.recordInteraction) {
-                    await facade.recordInteraction(person.docId, defaultNote);
-                    void refresh();
-                } else {
-                    onOpenDetail(person);
-                }
+        <LazyContactsLowFreq
+            name="anniversaries-hub"
+            loadingTitle={text("annivLoading", "正在读取全库重要纪念日与周年里程碑…")}
+            props={{
+                facade,
+                people: data?.allPeople ?? [],
+                i18n,
+                onClose: () => (anniversariesHubOpen = false),
+                onOpenPerson: async (docId: string) => {
+                    anniversariesHubOpen = false;
+                    const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
+                    await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? "纪念日联系人", ...(matched ? { openDetailPerson: matched } : {}) });
+                },
+                onLogInteraction: async (person: ContactSummary, defaultNote?: string) => {
+                    if (!facade.recordInteraction) {
+                        anniversariesHubOpen = false;
+                        onOpenDetail(person);
+                        return;
+                    }
+                    /* P0：纪念日中心「记一笔」不再零确认/零编辑直写数据库——先展示预填内容确认，失败显式提示 */
+                    const confirmed = await confirmDialog({
+                        title: text("annivLogActivity", ""),
+                        message: text("annivLogConfirmMessage", "将为「{name}」记录一条互动：{note}", { name: person.name, note: defaultNote ?? "" }),
+                        confirmLabel: text("dashRecord", ""),
+                        cancelLabel: text("dashCancel", ""),
+                    });
+                    if (!confirmed) return;
+                    try {
+                        await facade.recordInteraction(person.docId, defaultNote);
+                        if (!alive) return;
+                        anniversariesHubOpen = false;
+                        alError = "";
+                        alMessage = text("annivLogRecorded", "已为「{name}」记录纪念日互动", { name: person.name });
+                        undoAction = null;
+                        void refresh();
+                    } catch (err) {
+                        if (alive) alError = requestErrorMessage(err);
+                    }
+                },
             }}
         />
     </LvctDialog>
@@ -2507,6 +2564,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     <LvctDialog title={text("dashQuickCardRecord", "")} closeLabel={text("dialog.close", "")} onClose={() => (mobileQuickRecordOpen = false)}>
         <MobileQuickRecordModal
             {facade}
+            {i18n}
             people={data?.allPeople ?? []}
             onSaved={refresh}
             onClose={() => (mobileQuickRecordOpen = false)}
@@ -2529,30 +2587,34 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 {#if occasionsHubOpen}
     <LvctDialog title={text("occasionsHubDialogTitle", "")} wide beforeClose={() => Promise.resolve(true)} onClose={() => (occasionsHubOpen = false)}>
-        <OccasionsHubDialog
-            people={data?.allPeople ?? []}
-            onListOccasions={facade.listOccasions ? () => facade.listOccasions!() : undefined}
-            onDeleteOccasion={facade.deleteOccasion ? (id) => facade.deleteOccasion!(id) : undefined}
-            onOpenOccasionDialog={() => {
-                occasionsHubOpen = false;
-                if (onCreateOccasion) onCreateOccasion();
-                else onOpenPeople();
+        <LazyContactsLowFreq
+            name="occasions-hub"
+            loadingTitle="正在加载人情活动…"
+            props={{
+                people: data?.allPeople ?? [],
+                onListOccasions: facade.listOccasions ? () => facade.listOccasions!() : undefined,
+                onDeleteOccasion: facade.deleteOccasion ? (id: string) => facade.deleteOccasion!(id) : undefined,
+                onOpenOccasionDialog: () => {
+                    occasionsHubOpen = false;
+                    if (onCreateOccasion) onCreateOccasion();
+                    else onOpenPeople();
+                },
+                onOpenPerson: async (docId: string) => {
+                    occasionsHubOpen = false;
+                    const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
+                    await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? text("dashOccasionDesignatedAttendee", ""), ...(matched ? { openDetailPerson: matched } : {}) });
+                },
+                onOpenPeople: (filter: any) => {
+                    occasionsHubOpen = false;
+                    onOpenPeople({ ...filter, label: filter.label ?? text("dashOccasionParticipantsFilter", "") });
+                },
+                onOpenDoc: (docId: string) => {
+                    occasionsHubOpen = false;
+                    onOpenPersonDoc?.(docId);
+                },
+                onClose: () => (occasionsHubOpen = false),
+                i18n,
             }}
-            onOpenPerson={async (docId) => {
-                occasionsHubOpen = false;
-                const matched = (data?.allPeople ?? []).find((p) => p.docId === docId);
-                await onOpenPeople({ memberDocIds: [docId], label: matched?.name ?? text("dashOccasionDesignatedAttendee", ""), ...(matched ? { openDetailPerson: matched } : {}) });
-            }}
-            onOpenPeople={(filter) => {
-                occasionsHubOpen = false;
-                onOpenPeople({ ...filter, label: filter.label ?? text("dashOccasionParticipantsFilter", "") });
-            }}
-            onOpenDoc={(docId) => {
-                occasionsHubOpen = false;
-                onOpenPersonDoc?.(docId);
-            }}
-            onClose={() => (occasionsHubOpen = false)}
-            {i18n}
         />
     </LvctDialog>
 {/if}
