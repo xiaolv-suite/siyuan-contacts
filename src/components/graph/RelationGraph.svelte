@@ -2529,7 +2529,7 @@
     {:else}
         {#if graphMode === "relations" && !loading && !errorText && snapshot.people.length > 0}
             <div class="lvct-graph-pathbar" role="search" aria-label="我怎么认识 TA？">
-                <span class="lvct-graph-pathbar__title">我怎么认识</span>
+                <span class="lvct-graph-pathbar__title">{text("graphPathTitle", "我怎么认识")}</span>
                 {#if pathSourceId}
                     <div class="lvct-graph-pathbar__target">
                         <PersonPicker
@@ -2543,17 +2543,17 @@
                         {i18n} />
                     </div>
                 {:else}
-                    <span class="ft__smaller ft__on-surface">请先在设置中指定本人</span>
+                    <span class="ft__smaller ft__on-surface">{text("graphPathNeedSelf", "请先在设置中指定本人")}</span>
                 {/if}
                 <div class="lvct-graph-pathbar__chips" role="group" aria-label="寻路关系来源">
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeRelated} aria-pressed={pathIncludeRelated} onclick={() => (pathIncludeRelated = !pathIncludeRelated)}>正式关系</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeIntroducer} aria-pressed={pathIncludeIntroducer} onclick={() => (pathIncludeIntroducer = !pathIncludeIntroducer)}>引荐人</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOrganizations} aria-pressed={pathIncludeOrganizations} onclick={() => (pathIncludeOrganizations = !pathIncludeOrganizations)}>共同组织</button>
-                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOccasions} aria-pressed={pathIncludeOccasions} onclick={() => (pathIncludeOccasions = !pathIncludeOccasions)}>同场活动</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeRelated} aria-pressed={pathIncludeRelated} onclick={() => (pathIncludeRelated = !pathIncludeRelated)}>{text("graphPathChipRelated", "正式关系")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeIntroducer} aria-pressed={pathIncludeIntroducer} onclick={() => (pathIncludeIntroducer = !pathIncludeIntroducer)}>{text("graphPathChipIntroducer", "引荐人")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOrganizations} aria-pressed={pathIncludeOrganizations} onclick={() => (pathIncludeOrganizations = !pathIncludeOrganizations)}>{text("graphPathChipOrganizations", "共同组织")}</button>
+                    <button type="button" class="lvct-graph-pathbar__chip" class:is-on={pathIncludeOccasions} aria-pressed={pathIncludeOccasions} onclick={() => (pathIncludeOccasions = !pathIncludeOccasions)}>{text("graphPathChipOccasions", "同场活动")}</button>
                 </div>
                 <div class="lvct-graph-pathbar__hops" role="group" aria-label="关系跳数">
                     {#each [1, 2, 3] as hop}
-                        <button type="button" class="lvct-graph-pathbar__hop" class:is-on={pathMaxHops === hop} aria-pressed={pathMaxHops === hop} onclick={() => (pathMaxHops = hop as 1 | 2 | 3)}>{hop}跳</button>
+                        <button type="button" class="lvct-graph-pathbar__hop" class:is-on={pathMaxHops === hop} aria-pressed={pathMaxHops === hop} onclick={() => (pathMaxHops = hop as 1 | 2 | 3)}>{text("graphPathHop", "{hop}跳", { hop })}</button>
                     {/each}
                 </div>
                 {#if compareId && pathSourceId}
@@ -3297,52 +3297,52 @@
             <div class="lvct-edge-dialog">
                 {#if activeEvidence.kind === "related"}
                     <p class="lvct-edge-dialog__facts">
-                        共同组织：{activeEvidence.commonOrgNames?.length ? activeEvidence.commonOrgNames.join("、") : "无"} · 同场活动：{activeEvidence.coAttendanceCount ?? 0} 次
+                        {text("edgeCommonFacts", "共同组织：{orgs} · 同场活动：{count} 次", { orgs: activeEvidence.commonOrgNames?.length ? activeEvidence.commonOrgNames.join("、") : text("edgeNone", "无"), count: activeEvidence.coAttendanceCount ?? 0 })}
                     </p>
                     {#if edgeDraftType || edgeDraftCloseness}
                         <p class="lvct-edge-dialog__summary">
-                            <span class="lvct-chip lvct-chip--group">{edgeDraftType ? relationEdgeTypeLabel(edgeDraftType) : "未设置类型"}</span>
+                            <span class="lvct-chip lvct-chip--group">{edgeDraftType ? relationEdgeTypeLabel(edgeDraftType) : text("edgeTypeUnsetLong", "未设置类型")}</span>
                             {#if edgeDraftCloseness}<span class="lvct-chip">{relationClosenessLabel(edgeDraftCloseness)}</span>{/if}
                         </p>
                     {/if}
                 {/if}
-                <label class="lvct-edge-dialog__label" for="lvct-edge-type">关系类型</label>
+                <label class="lvct-edge-dialog__label" for="lvct-edge-type">{text("edgeTypeLabel", "关系类型")}</label>
                 <select id="lvct-edge-type" class="b3-select" bind:value={edgeDraftType}>
-                    <option value="">未设置</option>
+                    <option value="">{text("edgeTypeUnset", "未设置")}</option>
                     {#each RELATION_EDGE_TYPES as item (item.key)}
                         <option value={item.key}>{item.zh}</option>
                     {/each}
                 </select>
-                <span class="lvct-edge-dialog__label">亲近程度</span>
+                <span class="lvct-edge-dialog__label">{text("edgeClosenessLabel", "亲近程度")}</span>
                 <div class="lvct-edge-dialog__seg" role="group" aria-label="亲近程度">
                     {#each RELATION_CLOSENESS_LEVELS as item (item.key)}
                         <button type="button" class="lvct-edge-dialog__seg-btn" class:is-on={edgeDraftCloseness === item.key} aria-pressed={edgeDraftCloseness === item.key} onclick={() => (edgeDraftCloseness = item.key)}>{item.zh}</button>
                     {/each}
                 </div>
-                <label class="lvct-edge-dialog__label" for="lvct-edge-introducer">引荐人</label>
+                <label class="lvct-edge-dialog__label" for="lvct-edge-introducer">{text("edgeIntroducerLabel", "引荐人")}</label>
                 <select id="lvct-edge-introducer" class="b3-select" bind:value={edgeDraftIntroducer}>
-                    <option value="">无</option>
+                    <option value="">{text("edgeNone", "无")}</option>
                     {#each introducerOptions as option (option.id)}
                         <option value={option.id}>{option.label}</option>
                     {/each}
                 </select>
-                <label class="lvct-edge-dialog__label" for="lvct-edge-note">备注</label>
+                <label class="lvct-edge-dialog__label" for="lvct-edge-note">{text("edgeNoteLabel", "备注")}</label>
                 <input id="lvct-edge-note" class="b3-text-field" type="text" maxlength={RELATION_NOTE_MAX_LENGTH} bind:value={edgeDraftNote} placeholder="关系备注（不写入原文 Markdown）" />
                 {#if edgeDialogError}<p class="lvct-form__error" role="alert">{edgeDialogError}</p>{/if}
                 {#if edgeDialogMessage}<p class="ft__smaller" role="status">{edgeDialogMessage}</p>{/if}
                 <div class="lvct-edge-dialog__foot">
                     <button type="button" class="b3-button b3-button--text lvct-edge-dialog__danger" disabled={edgeDialogBusy} onclick={() => void requestRemoveEdge()}>{edgeRemoveConfirm ? "再次点击确认解除" : "解除关系"}</button>
                     {#if allPeopleByDocId.has(activeEvidence.sourceId)}
-                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.sourceId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>查看 {activeEvidence.sourceName}</button>
+                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.sourceId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.sourceName })}</button>
                     {/if}
                     {#if allPeopleByDocId.has(activeEvidence.targetId)}
-                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.targetId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>查看 {activeEvidence.targetName}</button>
+                        <button type="button" class="b3-button b3-button--text" onclick={() => { const p = allPeopleByDocId.get(activeEvidence!.targetId); if (p) { closeEdgeDialog(); openSnapshotPerson(p); } }}>{text("edgeViewPerson", "查看 {name}", { name: activeEvidence.targetName })}</button>
                     {/if}
                     {#if allPeopleByDocId.has(activeEvidence.sourceId) && allPeopleByDocId.has(activeEvidence.targetId)}
                         {@const p1 = allPeopleByDocId.get(activeEvidence.sourceId)}
                         {@const p2 = allPeopleByDocId.get(activeEvidence.targetId)}
                         {#if p1 && p2}
-                            <button type="button" class="b3-button b3-button--outline" onclick={() => { const a = p1; const b = p2; closeEdgeDialog(); onOpenPeople({ itemIds: [a.itemId, b.itemId], label: `关联核对 · ${a.name} 与 ${b.name}` }); }}>查看两人</button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={() => { const a = p1; const b = p2; closeEdgeDialog(); onOpenPeople({ itemIds: [a.itemId, b.itemId], label: `关联核对 · ${a.name} 与 ${b.name}` }); }}>{text("edgeViewBoth", "查看两人")}</button>
                         {/if}
                     {/if}
                     <button type="button" class="b3-button b3-button--primary" disabled={edgeDialogBusy} onclick={() => void saveEdgeEdit()}>{edgeDialogBusy ? "保存中…" : "保存"}</button>

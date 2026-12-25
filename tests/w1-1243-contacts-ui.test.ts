@@ -74,8 +74,8 @@ test("W1-1243 人脉 UI 接线：顶部寻路栏（4 筹码 + 1/2/3 跳）与可
     assert.match(graph, /解除关系/);
     assert.match(graph, /再次点击确认解除/);
     assert.match(graph, /共同组织：.*同场活动/);
-    assert.match(graph, /查看 \{activeEvidence\.sourceName\}/);
-    assert.match(graph, /查看 \{activeEvidence\.targetName\}/);
+    assert.match(graph, /text\("edgeViewPerson", "查看 \{name\}", \{ name: activeEvidence\.sourceName \}\)/);
+    assert.match(graph, /text\("edgeViewPerson", "查看 \{name\}", \{ name: activeEvidence\.targetName \}\)/);
     assert.match(graph, /min-height: 44px/);
     assert.match(graph, /loadRelationEdgeMeta/);
     assert.match(graph, /saveRelationEdgeMeta/);
