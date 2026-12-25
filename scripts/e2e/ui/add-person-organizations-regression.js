@@ -29,6 +29,13 @@ async function toggleDetails(details) {
     await tick();
 }
 async function open(root, until) {
+    if (!trigger(root)) {
+        const historyToggle = [...root.querySelectorAll("button")].find((node) => /展开多段组织经历/.test(node.textContent || ""));
+        if (historyToggle) {
+            historyToggle.click();
+            await tick();
+        }
+    }
     await until(() => trigger(root) && !trigger(root).disabled, "新建组织多选入口未就绪");
     if (!search(root)) {
         document.querySelector("#results").hidden = true;
@@ -145,7 +152,7 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
             await open(fixture, until); input(search(fixture), created.name); await tick(); button("新建组织", fixture.querySelector(".lvct-add-person__org-selector")).click();
             await until(() => cards(fixture, created.docId).length === 1, "新建组织未根据回传身份自动加入");
             assert(!cards(fixture, "20261017000000-addn002").length && cards(fixture, ORGS[0].docId)[0] === work, "同名匹配替代了创建身份或重建人物草稿");
-            button("重新读取", fixture.querySelector("#lvct-contact-extra-body")).click();
+            button("重新读取", fixture.querySelector("#lvct-add-person-org-history")).click();
             await until(() => !trigger(fixture).disabled, "组织重新读取没有完成");
             assert(work.querySelector("details") === details && !details.open && control(work, "成员备注").value === "新建组织前的备注", "候选重读丢失折叠状态或经历字段");
             assert(data.creates.length === 0 && state.details.length === 0 && fixture.querySelector('input[type="tel"]').value === "13800000222", "组织创建提前写入人物或覆盖基础资料");

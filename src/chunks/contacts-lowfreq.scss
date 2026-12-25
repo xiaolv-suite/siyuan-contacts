@@ -847,11 +847,13 @@
     > span:last-of-type {
         display: flex;
         align-items: center;
-        flex-wrap: nowrap;
-        flex-shrink: 0;
+        flex-wrap: wrap;
+        max-width: 100%;
+        min-width: 0;
         gap: var(--lvct-sp-1);
 
         .b3-button {
+            flex-shrink: 0;
             min-width: 52px;
             min-height: var(--lvct-touch-min);
             padding-inline: var(--lvct-sp-2);
