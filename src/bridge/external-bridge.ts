@@ -143,16 +143,24 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
             const settings = getSettings();
             if (settings?.checkinItemId && res.recorded) {
                 // 外部桥路径同样走统一「互动→打卡」同步/对账：false/异常入持久化队列可重试（CT-03）。
+                // 稳定 externalRef：优先互动事件 ID；无事件 ID 时退回调用方传入的 externalRef/发生时间，不再拼当前时间戳。
+                const eventId = res.event?.id;
+                const suppliedRef = typeof externalRef === "string" ? externalRef.trim() : "";
+                const stableRef = eventId
+                    ? `contacts:${personDocId}:ev:${eventId}`
+                    : suppliedRef
+                        ? `contacts:${personDocId}:ext:${suppliedRef}`
+                        : `contacts:${personDocId}:${occurredAt}`;
                 void syncCheckinEventWithReconcile(plugin, {
                     itemId: settings.checkinItemId,
                     value: 1,
-                    externalRef: `contacts:${personDocId}:${occurredAt}:${Date.now()}`,
+                    externalRef: stableRef,
                     note: note
                         ? runtimeText("facade.checkinNoteWithDetail", "与联系人互动：{note}", { note })
                         : runtimeText("facade.checkinNoteDefault", "与联系人互动跟进"),
                     occurredAt,
                     personDocId,
-                    ...(res.event?.id ? { eventId: res.event.id } : {}),
+                    ...(eventId ? { eventId } : {}),
                 });
             }
             return res;

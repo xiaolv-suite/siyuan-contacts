@@ -147,6 +147,8 @@ export interface TrashContactEntry {
     expiresAt: number;
     /** 可选：人物文档已移动到「已删除人脉」，恢复时移回原路径 */
     archive?: TrashArchiveRecord;
+    /** 已通过「恢复并合并」并入该主人物文档：记录去向，禁止再次当作普通联系人恢复成空壳 */
+    mergedIntoDocId?: string;
 }
 
 export interface TrashStore {
@@ -376,6 +378,10 @@ export function normalizeTrashStore(raw: unknown): TrashStore {
         };
 
         const archive = cleanArchiveRecord(candidate.archive, candidate.docId);
+        const mergedIntoDocId = typeof candidate.mergedIntoDocId === "string" && DOC_ID_RE.test(candidate.mergedIntoDocId)
+            && candidate.mergedIntoDocId !== candidate.docId
+            ? candidate.mergedIntoDocId
+            : undefined;
         seen.add(candidate.id);
         validEntries.push({
             id: candidate.id,
@@ -386,6 +392,7 @@ export function normalizeTrashStore(raw: unknown): TrashStore {
             removedAt: candidate.removedAt,
             expiresAt: candidate.expiresAt,
             ...(archive ? { archive } : {}),
+            ...(mergedIntoDocId ? { mergedIntoDocId } : {}),
         });
 
         if (validEntries.length >= MAX_TRASH_ENTRIES) break;
@@ -439,6 +446,10 @@ export function normalizeTrashStoreForWrite(raw: unknown): TrashStore {
         }
         if (candidate.archive !== undefined && !cleanArchiveRecord(candidate.archive, candidate.docId)) {
             throw new StoreIntegrityError("回收站", `归档路径记录无效（索引 ${i}）`, record.entries.length, i);
+        }
+        if (candidate.mergedIntoDocId !== undefined && (typeof candidate.mergedIntoDocId !== "string"
+            || !DOC_ID_RE.test(candidate.mergedIntoDocId) || candidate.mergedIntoDocId === candidate.docId)) {
+            throw new StoreIntegrityError("回收站", `已合并去向文档 ID 无效（索引 ${i}）`, record.entries.length, i);
         }
     }
 

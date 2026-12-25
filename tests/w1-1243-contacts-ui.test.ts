@@ -10,6 +10,7 @@ import {
     relationEdgeKey,
     upsertRelationEdgeMeta,
 } from "../src/domain/relation-meta.ts";
+import { StoreIntegrityError } from "../src/domain/store-integrity.ts";
 
 const root = new URL("../", import.meta.url);
 const read = (rel: string) => readFileSync(new URL(rel, root), "utf8");
@@ -33,9 +34,10 @@ test("W1-1243 关系边旁路元数据：键稳定、字段白名单、空值删
         updatedAt: 1000,
     });
     const key = relationEdgeKey(a, b);
+    // 2026-12-25：端点按字典序规范化存储（a <= b），保证无向边的键/值稳定
     assert.deepEqual(store.edges[key], {
-        sourceDocId: b,
-        targetDocId: a,
+        sourceDocId: a,
+        targetDocId: b,
         type: "partner",
         closeness: "close",
         introducerDocId: c,
@@ -45,6 +47,17 @@ test("W1-1243 关系边旁路元数据：键稳定、字段白名单、空值删
     const normalized = normalizeRelationEdgeMetaStore(JSON.parse(JSON.stringify(store)));
     assert.deepEqual(normalized, store);
 
+    // 有向关系可用 directionOwnerDocId 记录方向归属（必须是两端之一）；非法值丢弃
+    const directed = upsertRelationEdgeMeta(store, {
+        sourceDocId: b,
+        targetDocId: a,
+        type: "mentor",
+        directionOwnerDocId: b,
+        updatedAt: 1001,
+    });
+    assert.equal(directed.edges[key]?.directionOwnerDocId, b);
+    assert.equal(directed.edges[key]?.sourceDocId, a);
+
     // 清除全部字段 → 删边；引入人不能为端点或非法 ID
     const cleared = upsertRelationEdgeMeta(store, { sourceDocId: a, targetDocId: b, introducerDocId: a, note: "" });
     assert.equal(cleared.edges[key], undefined);
@@ -53,7 +66,9 @@ test("W1-1243 关系边旁路元数据：键稳定、字段白名单、空值删
         edges: { [key]: { sourceDocId: a, targetDocId: b, type: "partner", introducerDocId: a } },
     });
     assert.equal(badIntroducer.edges[key]?.introducerDocId, undefined);
-    assert.deepEqual(normalizeRelationEdgeMetaStore({ schemaVersion: 2, edges: {} }), emptyRelationEdgeMetaStore());
+    // 版本/结构不兼容必须 fail-closed（StoreIntegrityError），不得静默清空覆盖磁盘有效数据
+    assert.throws(() => normalizeRelationEdgeMetaStore({ schemaVersion: 2, edges: {} }), StoreIntegrityError);
+    assert.throws(() => normalizeRelationEdgeMetaStore({ schemaVersion: 1, edges: [] }), StoreIntegrityError);
     assert.deepEqual(normalizeRelationEdgeMetaStore(null), emptyRelationEdgeMetaStore());
 });
 

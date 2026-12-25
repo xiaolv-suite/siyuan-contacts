@@ -114,8 +114,8 @@ const testSettings: ContactsSettings = {
     initializedAt: "2026-11-01T00:00:00.000Z",
 };
 
-test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留用户字段、空库返回 0、diff 预览与合并恢复", async () => {
-    assert.equal(VAULT_MODULES.length, 24);
+test("任务一(1)：lvSnapshotVault 26 模块完整覆盖、无损快照保留用户字段、空库返回 0、diff 预览与合并恢复", async () => {
+    assert.equal(VAULT_MODULES.length, 26);
 
     // 1. 空库严格返回 0
     const emptyPlugin = createMemoryPlugin();
@@ -146,7 +146,7 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
     assert.equal((dirtySanitized.nested as Record<string, unknown>).label, "正常标签");
     assert.ok(!JSON.stringify(dirtySanitized).includes("[REDACTED_SECRET]"));
 
-    // 3. 构造完整 24 模块源库
+    // 3. 构造完整 26 模块源库
     const sourcePlugin = createMemoryPlugin({
         "interaction-events.json": {
             schemaVersion: 1,
@@ -219,16 +219,33 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
             schemaVersion: 1,
             origins: { [DOC_A]: { personDocId: DOC_A, metAt: "2020 深圳峰会" } },
         },
+        "relation-edge-meta.json": {
+            schemaVersion: 1,
+            edges: {
+                [`${DOC_A}~${DOC_B}`]: {
+                    sourceDocId: DOC_A,
+                    targetDocId: DOC_B,
+                    type: "friend",
+                    closeness: "close",
+                    note: "一起做尽调",
+                    updatedAt: 1,
+                },
+            },
+        },
+        "managed-section-hashes.json": {
+            schemaVersion: 1,
+            hashes: { [`${DOC_A}::custom-lvct-profile`]: "a".repeat(64) },
+        },
     });
 
     const srcAdapter = createContactsVaultAdapter(sourcePlugin as any);
     const fullSnapshot = await srcAdapter.exportSnapshot();
     const modules = fullSnapshot.modules as Record<string, unknown>;
     for (const desc of VAULT_MODULES) {
-        assert.ok(desc.key in modules, `快照必须包含 24 模块中的 ${desc.key}`);
+        assert.ok(desc.key in modules, `快照必须包含 26 模块中的 ${desc.key}`);
     }
-    assert.equal(srcAdapter.countRecords(fullSnapshot), 24);
-    assert.equal(countSnapshotRecords(fullSnapshot), 24);
+    assert.equal(srcAdapter.countRecords(fullSnapshot), 26);
+    assert.equal(countSnapshotRecords(fullSnapshot), 26);
     const fullSnapshotJson = JSON.stringify(fullSnapshot);
     assert.ok(fullSnapshotJson.includes("task-list-template"), "普通文本 task-list-template 必须原样进入快照");
     assert.ok(fullSnapshotJson.includes("risk-assessment-2025"), "普通文本 risk-assessment-2025 必须原样进入快照");
@@ -238,9 +255,9 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
     // 4. previewDiff 分组对比
     const diff = computeSnapshotDiffPreview(emptySnap, fullSnapshot);
     assert.equal(diff.currentCount, 0);
-    assert.equal(diff.incomingCount, 24);
-    assert.equal(diff.modules.length, 24);
-    assert.ok(diff.summary.includes("当前 0 条 / 快照 24 条"));
+    assert.equal(diff.incomingCount, 26);
+    assert.equal(diff.modules.length, 26);
+    assert.ok(diff.summary.includes("当前 0 条 / 快照 26 条"));
     assert.ok(diff.summary.includes("联系人扩展"));
     assert.ok(diff.summary.includes("互动记录"));
     assert.ok(diff.summary.includes("关系网"));
@@ -249,7 +266,7 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
 
     const adapterDiff = await emptyAdapter.previewDiff(fullSnapshot);
     assert.equal(adapterDiff.currentCount, 0);
-    assert.equal(adapterDiff.incomingCount, 24);
+    assert.equal(adapterDiff.incomingCount, 26);
 
     // 5. importMerge 保留本地新增、安全合并与 onMerged 刷新
     let mergedNotified = 0;
@@ -288,6 +305,8 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
             socialPreferences: (fullSnapshot.modules as Record<string, unknown>).socialPreferences,
             lifecycleStage: (fullSnapshot.modules as Record<string, unknown>).lifecycleStage,
             personOrigins: (fullSnapshot.modules as Record<string, unknown>).personOrigins,
+            relationEdgeMeta: (fullSnapshot.modules as Record<string, unknown>).relationEdgeMeta,
+            sectionHashes: (fullSnapshot.modules as Record<string, unknown>).sectionHashes,
         },
     });
     assert.equal(mergedOk, true);
@@ -302,6 +321,10 @@ test("任务一(1)：lvSnapshotVault 24 模块完整覆盖、无损快照保留�
     assert.ok(mergedScratchpads.includes("risk-assessment-2025"), "合并恢复后 risk-assessment-2025 必须原样保留");
     assert.ok(mergedScratchpads.includes("sk-live1234567890"), "合并恢复后 sk- 用户文本必须原样保留");
     assert.ok(!mergedScratchpads.includes("[REDACTED_SECRET]"));
+    const mergedRelationMeta = targetPlugin.store.get("relation-edge-meta.json") as { edges: Record<string, unknown> };
+    assert.ok(mergedRelationMeta.edges[`${DOC_A}~${DOC_B}`], "合并恢复必须带入关系边补充信息");
+    const mergedSectionHashes = targetPlugin.store.get("managed-section-hashes.json") as { hashes: Record<string, string> };
+    assert.equal(mergedSectionHashes.hashes[`${DOC_A}::custom-lvct-profile`], "a".repeat(64));
 
     // 6. 注册与注销契约
     const disposeReg = lvSnapshotVault.register(srcAdapter);

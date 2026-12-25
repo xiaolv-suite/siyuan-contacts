@@ -13,7 +13,7 @@ import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
 
 export const CHECKIN_RECONCILE_STORAGE_KEY = "checkin-reconcile.json";
 
-/** 队列上限：防止小驴打卡长期未安装时无限增长；超出时丢弃最旧条目。 */
+/** 队列上限：防止小驴打卡长期未安装时无限增长；超限时显式报错并保留既有待补写条目，绝不静默丢弃。 */
 const MAX_PENDING_CHECKIN_EVENTS = 200;
 const MAX_ERROR_LENGTH = 160;
 
@@ -134,7 +134,11 @@ async function enqueuePendingCheckin(plugin: Plugin, entry: PendingCheckinEvent)
         const pending = [
             ...store.pending.filter((item) => item.externalRef !== entry.externalRef),
             merged,
-        ].slice(-MAX_PENDING_CHECKIN_EVENTS);
+        ];
+        if (pending.length > MAX_PENDING_CHECKIN_EVENTS) {
+            // 绝不静默丢弃既有待补写事件：超限显式失败，由调用方日志留痕并保留原队列
+            throw new Error(`打卡对账队列已达上限（${MAX_PENDING_CHECKIN_EVENTS}），未丢弃既有待补写事件；请先恢复小驴打卡并重试`);
+        }
         await saveJsonVerified(plugin, CHECKIN_RECONCILE_STORAGE_KEY, { schemaVersion: 1, pending } satisfies CheckinReconcileStore);
     });
 }
@@ -208,22 +212,22 @@ export async function removePendingCheckinReconcile(plugin: Plugin, externalRef:
 export async function flushPendingCheckinReconcile(plugin: Plugin, options?: { limit?: number }): Promise<CheckinReconcileResult> {
     const rawLimit = options?.limit;
     const limit = typeof rawLimit === "number" && Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 20;
-    const snapshot = decodeStore(await loadJsonStrict(plugin, CHECKIN_RECONCILE_STORAGE_KEY)).pending.slice(0, limit);
-    if (snapshot.length === 0) return { attempted: 0, synced: 0, pending: 0 };
-    const succeeded = new Set<string>();
-    const failures = new Map<string, string>();
-    for (const entry of snapshot) {
-        try {
-            const synced = await writeCheckinEvent(entry);
-            if (synced) succeeded.add(entry.externalRef);
-            else failures.set(entry.externalRef, "checkin-not-confirmed");
-        } catch (error) {
-            failures.set(entry.externalRef, errorSummary(error));
-        }
-    }
-    let pendingCount = 0;
-    await withStoreLock(CHECKIN_RECONCILE_STORAGE_KEY, async () => {
+    // 读取快照、补写与回写全程持有对账锁：防止并发撤销在快照读取后清队/回滚，却仍被本流程按旧快照重推已撤回事件
+    return await withStoreLock(CHECKIN_RECONCILE_STORAGE_KEY, async () => {
         const store = decodeStore(await loadJsonStrict(plugin, CHECKIN_RECONCILE_STORAGE_KEY));
+        const snapshot = store.pending.slice(0, limit);
+        if (snapshot.length === 0) return { attempted: 0, synced: 0, pending: 0 };
+        const succeeded = new Set<string>();
+        const failures = new Map<string, string>();
+        for (const entry of snapshot) {
+            try {
+                const synced = await writeCheckinEvent(entry);
+                if (synced) succeeded.add(entry.externalRef);
+                else failures.set(entry.externalRef, "checkin-not-confirmed");
+            } catch (error) {
+                failures.set(entry.externalRef, errorSummary(error));
+            }
+        }
         const next: PendingCheckinEvent[] = [];
         for (const item of store.pending) {
             if (succeeded.has(item.externalRef)) continue;
@@ -234,13 +238,12 @@ export async function flushPendingCheckinReconcile(plugin: Plugin, options?: { l
                 next.push(item);
             }
         }
-        pendingCount = next.length;
         if (next.length !== store.pending.length || failures.size > 0) {
             await saveJsonVerified(plugin, CHECKIN_RECONCILE_STORAGE_KEY, {
                 schemaVersion: 1,
                 pending: next,
             } satisfies CheckinReconcileStore);
         }
+        return { attempted: snapshot.length, synced: succeeded.size, pending: next.length };
     });
-    return { attempted: snapshot.length, synced: succeeded.size, pending: pendingCount };
 }

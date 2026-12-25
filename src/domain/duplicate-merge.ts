@@ -12,6 +12,9 @@ export type MergeFieldChoice = "primary" | "secondary" | "custom";
 export interface FieldMergeSelection {
     choice: MergeFieldChoice;
     customValue?: string;
+    /** 仅生日自定义值可选：显式声明该自定义日期是否为农历 / 闰月（旧调用方省略时按公历校验） */
+    customIsLunar?: boolean;
+    customLunarLeap?: boolean;
 }
 
 export interface ContactMergePlan {
@@ -73,18 +76,18 @@ export function validateMergePlan(plan: ContactMergePlan): string[] {
         ? Boolean(plan.secondary.isLunar)
         : bSel.choice === "primary"
             ? Boolean(plan.primary.isLunar)
-            : false;
+            : bSel.customIsLunar === true;
     const resolvedLunarLeap = resolvedIsLunar
         ? (bSel.choice === "secondary"
             ? Boolean(plan.secondary.lunarLeap)
             : bSel.choice === "primary"
                 ? Boolean(plan.primary.lunarLeap)
-                : false)
+                : bSel.customLunarLeap === true)
         : false;
     const bdayError = BirthDateCodec.validate({
         birthday: resolvedBirthday,
         isLunar: resolvedIsLunar,
-        lunarLeap: bSel.choice === "custom" ? resolvedLunarLeap : false,
+        lunarLeap: resolvedLunarLeap,
     });
     if (bdayError) errors.push(bdayError);
 
@@ -137,7 +140,12 @@ export function swapMergePlanPrimarySecondary(plan: ContactMergePlan): ContactMe
     const fields = { ...base.fields };
     for (const key of Object.keys(fields) as Array<keyof ContactMergePlan["fields"]>) {
         if (plan.fields[key]?.choice === "custom") {
-            fields[key] = { choice: "custom", customValue: plan.fields[key].customValue ?? "" };
+            fields[key] = {
+                choice: "custom",
+                customValue: plan.fields[key].customValue ?? "",
+                ...(plan.fields[key].customIsLunar !== undefined ? { customIsLunar: plan.fields[key].customIsLunar } : {}),
+                ...(plan.fields[key].customLunarLeap !== undefined ? { customLunarLeap: plan.fields[key].customLunarLeap } : {}),
+            };
         }
     }
     const tagsMode =
@@ -177,18 +185,18 @@ export function resolveMergePlan(plan: ContactMergePlan, nowTime: number = Date.
     const birthday = resolveFieldValue(fields.birthday, primary.birthday, secondary.birthday).trim();
     const group = resolveFieldValue(fields.group, primary.group, secondary.group).trim();
 
-    // 生日农历历法：若选择了次人物生日，历法与闰月跟随次人物；若选择了主人物，跟随主人物；自定义则不沿用旧农历标记
+    // 生日农历历法：若选择次/主人物生日，历法与闰月跟随所选方；自定义仅在显式声明 customIsLunar 时保留合法闰月并参与校验
     const isLunar = fields.birthday.choice === "secondary"
         ? Boolean(secondary.isLunar)
         : fields.birthday.choice === "primary"
             ? Boolean(primary.isLunar)
-            : false;
+            : fields.birthday.customIsLunar === true;
     const lunarLeap = isLunar
         ? (fields.birthday.choice === "secondary"
             ? Boolean(secondary.lunarLeap)
             : fields.birthday.choice === "primary"
                 ? Boolean(primary.lunarLeap)
-                : false)
+                : fields.birthday.customLunarLeap === true)
         : false;
 
     // 标签决议

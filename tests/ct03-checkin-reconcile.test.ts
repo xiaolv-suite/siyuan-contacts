@@ -220,6 +220,81 @@ test("CT-03：撤销互动按 externalRef 清掉待补写留底", async () => {
     }
 });
 
+test("CT-03：对账队列达到 200 上限时显式保留既有条目，不静默丢弃最旧项", async () => {
+    const h = makeHarness();
+    try {
+        const pending = Array.from({ length: 200 }, (_, i) => ({
+            itemId: "chk-1",
+            externalRef: `contacts:old:${i}`,
+            value: 1,
+            occurredAt: "2026-12-20T00:00:00.000Z",
+            queuedAt: "2026-12-20T00:00:00.000Z",
+            attempts: 1,
+        }));
+        h.memory.set(CHECKIN_RECONCILE_STORAGE_KEY, { schemaVersion: 1, pending });
+        h.setBehavior(async () => [{ kind: "failed" }]);
+        const ok = await syncCheckinEventWithReconcile(h.plugin, {
+            itemId: "chk-1",
+            externalRef: "contacts:new:overflow",
+            occurredAt: Date.parse("2026-12-20T01:00:00.000Z"),
+            note: "溢出不能挤掉既有待补写",
+            personDocId: "20261220000000-person1",
+        });
+        assert.equal(ok, false);
+        const after = h.pending();
+        assert.equal(after.length, 200, "超限必须保留原队列");
+        assert.equal(after[0].externalRef, "contacts:old:0", "最旧条目不得被丢弃");
+        assert.equal(after[199].externalRef, "contacts:old:199");
+        assert.equal(after.some((item) => item.externalRef === "contacts:new:overflow"), false);
+    } finally {
+        h.cleanup();
+    }
+});
+
+test("CT-03：flush 全程持锁，与并发撤回互斥", async () => {
+    const h = makeHarness();
+    try {
+        const ref = "contacts:20261220000000-person1:ev:race";
+        h.memory.set(CHECKIN_RECONCILE_STORAGE_KEY, {
+            schemaVersion: 1,
+            pending: [{
+                itemId: "chk-1",
+                externalRef: ref,
+                value: 1,
+                occurredAt: "2026-12-20T02:00:00.000Z",
+                queuedAt: "2026-12-20T02:00:00.000Z",
+                attempts: 0,
+            }],
+        });
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let started: () => void = () => {};
+        const onStart = new Promise<void>((resolve) => { started = resolve; });
+        h.setBehavior(async () => {
+            started();
+            await gate;
+            return [{ kind: "recorded", eventId: "evt-race" }];
+        });
+        const flushPromise = flushPendingCheckinReconcile(h.plugin);
+        await onStart;
+        let removeResolved = false;
+        const removePromise = removePendingCheckinReconcile(h.plugin, ref).then((value) => {
+            removeResolved = true;
+            return value;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(removeResolved, false, "flush 持锁期间撤回必须排队等待");
+        assert.equal(h.pending().length, 1, "flush 结束前队列不被并发撤回改写");
+        release();
+        const [result, removed] = await Promise.all([flushPromise, removePromise]);
+        assert.deepEqual(result, { attempted: 1, synced: 1, pending: 0 });
+        assert.equal(removed, false, "flush 已补写并清队，随后撤回读取到空队列");
+        assert.deepEqual(h.pending(), []);
+    } finally {
+        h.cleanup();
+    }
+});
+
 test("CT-03 接线：facade / 外部桥 / 完成跟进统一走对账服务，启动时补写，无静默吞错", () => {
     const bridge = read("src/bridge/external-bridge.ts");
     assert.ok(!bridge.includes("logCheckinEventSafely"), "外部桥不再直调并吞掉打卡失败");
@@ -228,7 +303,10 @@ test("CT-03 接线：facade / 外部桥 / 完成跟进统一走对账服务，�
     assert.ok(recordStart > 0 && recordEnd > recordStart);
     const bridgeRecord = bridge.slice(recordStart, recordEnd);
     assert.match(bridgeRecord, /syncCheckinEventWithReconcile\(plugin, \{/);
-    assert.match(bridgeRecord, /externalRef: `contacts:\$\{personDocId\}:\$\{occurredAt\}:\$\{Date\.now\(\)\}`/);
+    // 2026-12-25：外部桥 ref 去掉 Date.now()，优先用互动事件 ID，退回外部传入 ref / 发生时间，保证幂等
+    assert.match(bridgeRecord, /const eventId = res\.event\?\.id;/);
+    assert.match(bridgeRecord, /externalRef: stableRef/);
+    assert.ok(!bridgeRecord.includes("Date.now()"), "外部桥打卡 ref 不得再拼 Date.now() 时间戳");
     assert.ok(!bridgeRecord.includes(".catch(() => {})"), "外部桥记录路径不再静默吞错");
 
     const facade = read("src/services/contact-facade-methods.ts");

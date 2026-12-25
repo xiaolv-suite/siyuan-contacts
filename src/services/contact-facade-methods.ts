@@ -115,6 +115,7 @@ import {
     snoozeFollowUp,
 } from "./followups";
 import type { SnoozeOption } from "../domain/followups";
+import { loadFollowUpStoreStrict } from "../data/followups";
 import { savePersonCadence, loadCadenceMapStrict } from "../data/cadences";
 import { dismissReminder, resumeReminder, loadReminderDismissalsStrict } from "../data/reminder-dismissals";
 import type { ReminderKind } from "../data/reminder-dismissals";
@@ -249,6 +250,8 @@ import type { ContactsSettings, ExternalBridgeGatePatch } from "../domain/model"
 
 const interactionCheckinRefs = new WeakMap<object, Map<string, { itemId: string; externalRef: string }>>();
 const interactionCheckinWrites = new WeakMap<object, Map<string, Promise<boolean>>>();
+/** 管家纪念日备忘：稳定去重键 → 上次成功同步的 title/dueDate（同会话幂等，避免重复 addMemo） */
+const homeAnniversarySyncKeys = new WeakMap<object, Map<string, string>>();
 /** 日记写入句柄：互动落日记的 promise 绑定到 eventId，撤销/修订前先等它落盘，避免半写竞态。 */
 const interactionDiaryWrites = new WeakMap<object, Map<string, Promise<unknown>>>();
 
@@ -1238,22 +1241,41 @@ export const contactFacadeMethods = {
 
     async setFollowUpStatus(this: any, id: string, status: "open" | "done" | "cancelled") {
         const token = this.lifecycleToken;
+        let previousStatus: string | undefined;
+        try {
+            previousStatus = (await loadFollowUpStoreStrict(this)).items.find((entry) => entry.id === id)?.status;
+        } catch {
+            /* 读回旧状态仅用于撤回判断；读取失败不阻断状态保存，按目标状态决定是否撤回 */
+        }
         const item = await setFollowUpStatus(this, id, status);
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
-        if (status === "done" && this.settings?.checkinItemId) {
-            const now = Date.now();
-            const date = toLocalDateKey();
-            // 完成跟进同样走统一打卡同步/对账，失败不再被静默吞掉。
-            void syncCheckinEventWithReconcile(this, {
-                itemId: this.settings.checkinItemId,
+        const itemId = this.settings?.checkinItemId;
+        if (!itemId) return;
+        // 稳定 externalRef：同一跟进事项固定映射同一打卡事件（不拼当前时间戳），完成/取消可幂等撤回
+        const externalRef = `contacts:${item.personDocId}:fu:${item.id}`;
+        if (status === "done") {
+            if (previousStatus === "done") return;
+            await syncCheckinEventWithReconcile(this, {
+                itemId,
                 value: 1,
-                externalRef: `contacts:${item.personDocId}:${date}:${now}`,
+                externalRef,
                 note: item.title
                     ? runtimeText("facade.checkinFollowUpNote", "完成人脉跟进：{title}", { title: item.title })
                     : runtimeText("facade.checkinFollowUpNoteDefault", "完成人脉跟进任务"),
-                occurredAt: now,
+                occurredAt: item.closedAt ?? item.updatedAt,
                 personDocId: item.personDocId,
+                eventId: item.id,
             });
+            return;
+        }
+        if (status === "cancelled" || previousStatus === "done") {
+            await removePendingCheckinReconcile(this, externalRef).catch(() => {});
+            await revokeCheckinEventForInteraction({
+                itemId,
+                externalRef,
+                eventId: item.id,
+                personDocId: item.personDocId,
+            }).catch(() => undefined);
         }
     },
 
@@ -1755,8 +1777,14 @@ export const contactFacadeMethods = {
         );
     },
 
-    async syncAnniversariesToHome(this: any, title: string, dueDate: string): Promise<boolean> {
-        return callBridge<HomeBridgeApi, boolean>(
+    async syncAnniversariesToHome(this: any, title: string, dueDate: string, dedupeKey?: string): Promise<boolean> {
+        const cleanKey = typeof dedupeKey === "string" ? dedupeKey.trim() : "";
+        const signature = `${title}\u0000${dueDate}`;
+        if (cleanKey) {
+            const cached = homeAnniversarySyncKeys.get(this)?.get(cleanKey);
+            if (cached === signature) return true;
+        }
+        const ok = await callBridge<HomeBridgeApi, boolean>(
             "home",
             "memo",
             async (home) => {
@@ -1767,6 +1795,19 @@ export const contactFacadeMethods = {
             2500,
             { callerProof: getContactsBridgeCallerProof() },
         );
+        if (ok && cleanKey) {
+            let cache = homeAnniversarySyncKeys.get(this);
+            if (!cache) {
+                cache = new Map();
+                homeAnniversarySyncKeys.set(this, cache);
+            }
+            cache.set(cleanKey, signature);
+            if (cache.size > 500) {
+                const first = cache.keys().next().value;
+                if (first) cache.delete(first);
+            }
+        }
+        return ok;
     },
 
     async syncUpcomingAnniversariesToHome(this: any, windowDays = 90): Promise<{ synced: number; failed: number; skipped?: string }> {
@@ -1781,12 +1822,22 @@ export const contactFacadeMethods = {
         }
         const items = Object.values(store.anniversaries ?? {}).flat().filter(Boolean);
         const projections = upcomingAnniversaries(items, Math.max(0, Math.min(365, Math.floor(windowDays))));
+        // 稳定去重键：同联系人同纪念日同发生日期只推一次（不依赖时间戳/标题，避免重名纪念日串键或重复推送）
+        const uniqueProjections = new Map<string, typeof projections[number]>();
+        for (const projection of projections) {
+            const nextDateKey = toLocalDateKey(projection.nextDate);
+            const dedupeKey = `contacts:anniversary:${projection.item.personDocId}:${projection.item.id}:${nextDateKey}`;
+            if (!uniqueProjections.has(dedupeKey)) uniqueProjections.set(dedupeKey, projection);
+        }
         let synced = 0;
         let failed = 0;
-        for (const projection of projections) {
+        for (const projection of uniqueProjections.values()) {
+            const nextDateKey = toLocalDateKey(projection.nextDate);
+            const dedupeKey = `contacts:anniversary:${projection.item.personDocId}:${projection.item.id}:${nextDateKey}`;
             const ok = await this.syncAnniversariesToHome(
                 projection.item.title,
                 toLocalDateKey(projection.nextDate),
+                dedupeKey,
             );
             if (ok) synced += 1;
             else failed += 1;
@@ -1850,7 +1901,7 @@ export const contactFacadeMethods = {
                     onClick: async () => {
                         try {
                             if (!this.settings) return;
-                            await removeRelation(this.settings, p1, p2);
+                            await removeRelation(this.settings, p1, p2, this as unknown as import("siyuan").Plugin);
                             emitDataChanged({ topics: ["people"], docIds: [firstPersonDocId, secondPersonDocId] }, this.lifecycleToken);
                             lvNotify.capsule({
                                 source: runtimeText("appName", "小驴人脉"),

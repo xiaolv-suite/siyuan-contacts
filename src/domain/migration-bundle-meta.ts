@@ -30,6 +30,7 @@ export const MIGRATION_COVERAGE = [
     { key: "person-social-preferences.json", status: "included", module: "socialPreferences" },
     { key: "person-lifecycle-stage.json", status: "included", module: "lifecycleStage" },
     { key: "person-origins.json", status: "included", module: "personOrigins" },
+    { key: "relation-edge-meta.json", status: "included", module: "relationEdgeMeta" },
     { key: "managed-section-hashes.json", status: "included", module: "sectionHashes" },
     { key: "org-projection-checkpoints.json", status: "excluded", reason: "本工作区未完成文档投影请求，不跨库重放" },
     { key: "organization-operations.json", status: "excluded", reason: "本工作区组织创建/改名操作断点，不跨库重放" },

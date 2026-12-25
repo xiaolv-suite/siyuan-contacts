@@ -16,7 +16,7 @@ import { writeDraftCells } from "./contacts.ts";
 import { getRoster, invalidateRoster } from "./roster.ts";
 import { enrichContactProfiles } from "./people-profiles.ts";
 import { addRelation } from "./relations.ts";
-import { removeContactToTrash } from "./trash.ts";
+import { removeContactToTrash } from "./trash-removal.ts";
 import { loadTrashStoreStrict } from "../data/trash.ts";
 import { addTrashEntries, createTrashEntry } from "../domain/trash.ts";
 import { emitDataChanged } from "../libs/data-events.ts";
@@ -58,7 +58,7 @@ import {
     serializeContactLocationsAttr,
     type ContactLocations,
 } from "../domain/china-regions.ts";
-import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, updatePersonFacts, syncChannelsDocSection, syncFullPersonDocument } from "./doc-section.ts";
+import { channelsSectionMarkdown, computeManagedSectionHash, loadChannelsFromDoc, loadPersonFactsFromDoc, updatePersonFacts, syncChannelsDocSection, syncFullPersonDocument, loadLightweightOrgsFromDoc, lightweightOrgsSectionMarkdown, syncLightweightOrgsDocSection } from "./doc-section.ts";
 import { loadPersonFields, savePersonFields } from "./person-fields.ts";
 import {
     MAX_OCCUPATIONS,
@@ -69,6 +69,20 @@ import {
 } from "../domain/occupations.ts";
 import { syncOrganizationDocSection } from "./org-dossier.ts";
 import { syncPersonOrgLinksSection } from "./org.ts";
+import {
+    LIGHTWEIGHT_ORGS_ATTR,
+    MAX_LIGHTWEIGHT_ORGS,
+    parseLightweightOrgsAttr,
+    serializeLightweightOrgsAttr,
+    type LightweightAffiliation,
+} from "../domain/lightweight-org.ts";
+import { loadPersonNote, savePersonNote } from "./person-note.ts";
+import { MAX_PERSON_NOTE_LENGTH } from "../domain/person-note.ts";
+import { migrateRelationEdgeMetaForMerge } from "./relation-meta.ts";
+import { REMINDER_DISMISSALS_STORAGE_KEY } from "../data/reminder-dismissals.ts";
+import { normalizeDismissalStoreForWrite } from "../domain/reminder-dismissals.ts";
+import { REGISTRY_STORAGE_KEY } from "../data/registry.ts";
+import { normalizeRegistryStoreForWrite } from "../domain/registry.ts";
 
 export interface ExecuteMergeResult {
     primaryDocId: string;
@@ -102,6 +116,11 @@ export interface ExecuteMergeResult {
         occupations: number;
         avatar: number;
         businessCard: number;
+        lightweightOrgs: number;
+        personNote: number;
+        relationMeta: number;
+        reminderDismissals: number;
+        registry: number;
     };
     /** 回收站之后的文档投影/重读告警（不阻断已完成的数据迁移）。 */
     warnings: string[];
@@ -114,14 +133,48 @@ export interface MergeStepFailure {
 }
 
 /** 局部迁移失败汇总：显式上抛，且不把次人物移入回收站。 */
+const MERGE_MIGRATED_LABELS: Record<keyof ExecuteMergeResult["migrated"], string> = {
+    interactions: "互动事件",
+    followUps: "跟进事项",
+    topics: "谈资备忘",
+    giftIdeas: "礼物点子",
+    exchanges: "人情往来",
+    memberships: "组织归属",
+    anniversaries: "重要纪念日",
+    promises: "双向承诺",
+    kinships: "亲属谱系",
+    preferences: "社交偏好",
+    scratchpads: "便签速记",
+    itineraries: "行程计划",
+    projects: "协作项目",
+    cadences: "联系节奏",
+    lifecycle: "交往生命周期",
+    aliases: "人物别名",
+    origins: "初识溯源",
+    relationshipLabels: "关系称谓",
+    occasions: "群体活动",
+    channels: "联系渠道",
+    locations: "地点",
+    facts: "事实要点",
+    personFields: "补充资料",
+    occupations: "职业/技能专长",
+    avatar: "头像",
+    businessCard: "名片",
+    lightweightOrgs: "轻量单位与职务",
+    personNote: "人物备注",
+    relationMeta: "关系边补充信息",
+    reminderDismissals: "提醒暂缓",
+    registry: "收编时间索引",
+};
+
 export class ContactMergeIncompleteError extends Error {
     readonly failures: MergeStepFailure[];
     readonly migrated: ExecuteMergeResult["migrated"];
 
     constructor(detail: string, failures: MergeStepFailure[], migrated: ExecuteMergeResult["migrated"]) {
-        const done = Object.entries(migrated)
+        const done = (Object.entries(migrated) as Array<[keyof ExecuteMergeResult["migrated"], number]>)
             .filter(([, count]) => count > 0)
-            .map(([key, count]) => `${key}×${count}`)
+            .map(([key, count]) => `${MERGE_MIGRATED_LABELS[key] ?? key} ${count}`)
             .join("、") || "无";
         super(`局部迁移失败，已中止合并以保护次人物「未移入回收站」：${detail}；已完成迁移：${done}。请核对后重试。`);
         this.name = "ContactMergeIncompleteError";
@@ -148,6 +201,27 @@ export async function executeContactMerge(
     settings: ContactsSettings,
     plan: ContactMergePlan,
 ): Promise<ExecuteMergeResult> {
+    return runContactMerge(plugin, settings, plan, { trashSecondary: true });
+}
+
+/**
+ * 回收站「恢复并合并」/其它已离册人物合并入口：复用同一全量迁移引擎与校验，
+ * 但不再把次人物移入回收站或解绑（源文档可能已在归档/回收流程中）。
+ */
+export async function mergeContactRecords(
+    plugin: Plugin,
+    settings: ContactsSettings,
+    plan: ContactMergePlan,
+): Promise<ExecuteMergeResult> {
+    return runContactMerge(plugin, settings, plan, { trashSecondary: false });
+}
+
+async function runContactMerge(
+    plugin: Plugin,
+    settings: ContactsSettings,
+    plan: ContactMergePlan,
+    options: { trashSecondary: boolean },
+): Promise<ExecuteMergeResult> {
     const errors = validateMergePlan(plan);
     if (errors.length > 0) {
         throw new Error(`合并计划校验失败：${errors.join("；")}`);
@@ -158,7 +232,7 @@ export async function executeContactMerge(
     const secondary = plan.secondary;
 
     // 0. 前置校验回收站容量（防止先迁空次人物 20 个存储后在最后移入回收站时抛 TrashCapacityError 造成半合并脏态）
-    if (typeof (plugin as any).loadData === "function") {
+    if (options.trashSecondary && typeof (plugin as any).loadData === "function") {
         const trashStore = await loadTrashStoreStrict(plugin);
         addTrashEntries(trashStore, [createTrashEntry(secondary)], Date.now());
     }
@@ -202,6 +276,11 @@ export async function executeContactMerge(
         occupations: 0,
         avatar: 0,
         businessCard: 0,
+        lightweightOrgs: 0,
+        personNote: 0,
+        relationMeta: 0,
+        reminderDismissals: 0,
+        registry: 0,
     };
     const failures: MergeStepFailure[] = [];
     const warnings: string[] = [];
@@ -238,6 +317,11 @@ export async function executeContactMerge(
             if (item.personDocId === secondary.docId) {
                 item.personDocId = primary.docId;
                 item.updatedAt = Date.now();
+                // 旧人物文档任务块归属已随主次合并失效：清理旧块指针并标记待重新对账同步到主人物文档
+                delete item.docBlockId;
+                delete item.docSyncBlockId;
+                delete item.docMissing;
+                item.docSyncPending = true;
                 migrated.followUps += 1;
                 changed = true;
             }
@@ -613,6 +697,7 @@ export async function executeContactMerge(
                     .filter(Boolean);
                 await setBlockAttrs(primary.docId, { alias: primaryAliases.join(",") });
             } catch (err) {
+                failures.push({ step: "aliases", label: "人物别名", message: mergeErrorMessage(err) });
                 console.warn("[LvContacts] 合并别名同步至主文档原生属性失败", err);
             }
         }
@@ -764,7 +849,9 @@ export async function executeContactMerge(
     // 20.6 迁移次人物文档与 IAL 级资产（多渠道、常住地/籍贯、职业/技能、事实要点、补充资料、头像、名片、农历生日）
     let mergedChannelsForDocSync: ContactChannel[] | null = null;
     let mergedLocationsForDocSync: ContactLocations | null = null;
+    let mergedLightweightOrgsForDocSync: LightweightAffiliation[] | null = null;
     let approvedChannelsHash: string | undefined;
+    let approvedLightweightOrgsHash: string | undefined;
     let legacyChannelsForDocSync: ContactChannel[] | null = null;
     await runStep("docAssets", "文档 IAL 资产", async () => {
         const decodeChannels = (ialStr: string | null | undefined): ContactChannel[] => {
@@ -884,39 +971,110 @@ export async function executeContactMerge(
         } else if (priAttrs[LUNAR_BIRTHDAY_ATTR]) {
             attrsToWrite[LUNAR_BIRTHDAY_ATTR] = "";
         }
-        // 职业／技能专长（custom-lv-occupations）独立多值：主人物优先，补齐次人物不重复项；超上限显式记失败
-        const priOccupations = parseOccupationsAttr(priAttrs[OCCUPATIONS_ATTR]);
-        const secOccupations = parseOccupationsAttr(secAttrs[OCCUPATIONS_ATTR]);
-        const seenOccupationKeys = new Set(priOccupations.map((item) => occupationKey(item.kind, item.name)));
-        const mergedOccupations = [...priOccupations];
-        let addedOccupations = 0;
-        let overflowOccupations = 0;
-        for (const item of secOccupations) {
-            const key = occupationKey(item.kind, item.name);
-            if (seenOccupationKeys.has(key)) continue;
-            seenOccupationKeys.add(key);
-            if (mergedOccupations.length >= MAX_OCCUPATIONS) {
-                overflowOccupations += 1;
-                continue;
-            }
-            mergedOccupations.push(item);
-            addedOccupations += 1;
-        }
-        if (overflowOccupations > 0) {
-            failures.push({
-                step: "occupations",
-                label: "职业／技能专长",
-                message: `合并后超过 ${MAX_OCCUPATIONS} 条上限，仍有 ${overflowOccupations} 条未迁移，请先精简后再合并`,
-            });
-        }
-        if (addedOccupations > 0) {
-            attrsToWrite[OCCUPATIONS_ATTR] = serializeOccupationsAttr(mergedOccupations);
-            migrated.occupations = addedOccupations;
-        }
-
         if (Object.keys(attrsToWrite).length > 0) {
             await withDocLock(primary.docId, async () => {
                 await setBlockAttrs(primary.docId, attrsToWrite);
+            });
+        }
+        // 职业／技能专长（custom-lv-occupations）：与 occupations 服务共用 person-occupations 锁，锁内回读最新主人物值再合并
+        const secOccupations = parseOccupationsAttr(secAttrs[OCCUPATIONS_ATTR]);
+        if (secOccupations.length > 0) {
+            await withStoreLock(`person-occupations:${primary.docId}`, async () => {
+                let freshPriAttrs: Record<string, string> = priAttrs;
+                try {
+                    const freshIal = await queryBlockIal(primary.docId);
+                    if (freshIal) freshPriAttrs = parseAttrs(freshIal);
+                } catch {
+                    /* 回读失败沿用已解析主人物属性，仍受锁保护 */
+                }
+                const priOccupations = parseOccupationsAttr(freshPriAttrs[OCCUPATIONS_ATTR]);
+                const seenOccupationKeys = new Set(priOccupations.map((item) => occupationKey(item.kind, item.name)));
+                const mergedOccupations = [...priOccupations];
+                let addedOccupations = 0;
+                let overflowOccupations = 0;
+                for (const item of secOccupations) {
+                    const key = occupationKey(item.kind, item.name);
+                    if (seenOccupationKeys.has(key)) continue;
+                    seenOccupationKeys.add(key);
+                    if (mergedOccupations.length >= MAX_OCCUPATIONS) {
+                        overflowOccupations += 1;
+                        continue;
+                    }
+                    mergedOccupations.push(item);
+                    addedOccupations += 1;
+                }
+                if (overflowOccupations > 0) {
+                    failures.push({
+                        step: "occupations",
+                        label: "职业／技能专长",
+                        message: `合并后超过 ${MAX_OCCUPATIONS} 条上限，仍有 ${overflowOccupations} 条未迁移，请先精简后再合并`,
+                    });
+                }
+                if (addedOccupations > 0) {
+                    await withDocLock(primary.docId, async () => {
+                        await setBlockAttrs(primary.docId, { [OCCUPATIONS_ATTR]: serializeOccupationsAttr(mergedOccupations) });
+                    });
+                    migrated.occupations = addedOccupations;
+                }
+            });
+        }
+        // 轻量单位与职务（custom-lvct-lightweight-orgs）：主人物优先补齐不重复项，与 lightweight-org 服务共用锁
+        const priLightweightRaw = parseLightweightOrgsAttr(priAttrs[LIGHTWEIGHT_ORGS_ATTR]);
+        const secLightweightRaw = parseLightweightOrgsAttr(secAttrs[LIGHTWEIGHT_ORGS_ATTR]);
+        const priLightweightFallback = priLightweightRaw.length > 0 ? priLightweightRaw : await loadLightweightOrgsFromDoc(primary.docId).catch(() => [] as LightweightAffiliation[]);
+        const secLightweightFallback = secLightweightRaw.length > 0 ? secLightweightRaw : await loadLightweightOrgsFromDoc(secondary.docId).catch(() => [] as LightweightAffiliation[]);
+        if (secLightweightFallback.length > 0) {
+            await withStoreLock(`lightweight-org:${primary.docId}`, async () => {
+                let currentPri = priLightweightFallback;
+                try {
+                    const freshIal = await queryBlockIal(primary.docId);
+                    if (freshIal) {
+                        const freshAttrs = parseAttrs(freshIal);
+                        const freshList = parseLightweightOrgsAttr(freshAttrs[LIGHTWEIGHT_ORGS_ATTR]);
+                        if (freshList.length > 0) currentPri = freshList;
+                    }
+                } catch {
+                    /* 回读失败沿用已解析主人物值，仍受锁保护 */
+                }
+                if (currentPri.length > 0) {
+                    approvedLightweightOrgsHash = computeManagedSectionHash(lightweightOrgsSectionMarkdown(currentPri));
+                }
+                const lwKey = (item: LightweightAffiliation): string => [
+                    String(item.company ?? "").trim().toLowerCase(),
+                    String(item.department ?? "").trim().toLowerCase(),
+                    String(item.title ?? "").trim().toLowerCase(),
+                    String(item.kind ?? "work"),
+                ].join("|");
+                const seenLw = new Set(currentPri.map(lwKey));
+                const mergedLw = [...currentPri];
+                let addedLw = 0;
+                let overflowLw = 0;
+                for (const item of secLightweightFallback) {
+                    const key = lwKey(item);
+                    if (seenLw.has(key)) continue;
+                    seenLw.add(key);
+                    if (mergedLw.length >= MAX_LIGHTWEIGHT_ORGS) {
+                        overflowLw += 1;
+                        continue;
+                    }
+                    mergedLw.push(item);
+                    addedLw += 1;
+                }
+                if (overflowLw > 0) {
+                    failures.push({
+                        step: "lightweightOrgs",
+                        label: "轻量单位与职务",
+                        message: `合并后超过 ${MAX_LIGHTWEIGHT_ORGS} 条上限，仍有 ${overflowLw} 条未迁移，请先精简后再合并`,
+                    });
+                }
+                if (addedLw > 0) {
+                    const serialized = serializeLightweightOrgsAttr(mergedLw);
+                    await withDocLock(primary.docId, async () => {
+                        await setBlockAttrs(primary.docId, { [LIGHTWEIGHT_ORGS_ATTR]: serialized });
+                    });
+                    mergedLightweightOrgsForDocSync = mergedLw;
+                    migrated.lightweightOrgs = addedLw;
+                }
             });
         }
         if (mergedChannelsForDocSync) {
@@ -926,6 +1084,18 @@ export async function executeContactMerge(
                 legacyChannels: legacyChannelsForDocSync ?? undefined,
                 strict: true,
             });
+        }
+        if (mergedLightweightOrgsForDocSync) {
+            try {
+                await syncLightweightOrgsDocSection(primary.docId, mergedLightweightOrgsForDocSync, {
+                    plugin,
+                    approvedExistingHash: approvedLightweightOrgsHash,
+                });
+            } catch (err) {
+                // 事实源是 IAL 属性，正文投影失败不阻断合并但显式留告警
+                warnings.push(`轻量单位正文投影未同步：${mergeErrorMessage(err)}`);
+                console.warn("[LvContacts] 合并后轻量单位正文投影未完成:", err);
+            }
         }
     });
 
@@ -995,13 +1165,69 @@ export async function executeContactMerge(
         }
     });
 
+    // 20.9 迁移人物独立备注（custom-lvct-person-note 标记块）：主人物为空则带入；双方都有则追加保留并校验长度上限
+    await runStep("personNote", "人物备注", async () => {
+        const secNote = await loadPersonNote(secondary.docId);
+        if (!secNote) return;
+        const priNote = await loadPersonNote(primary.docId);
+        if (priNote === secNote || (priNote && priNote.includes(secNote))) return;
+        const combined = priNote ? `${priNote}\n\n${secNote}` : secNote;
+        if (combined.length > MAX_PERSON_NOTE_LENGTH) {
+            throw new Error(`合并后人物备注超过 ${MAX_PERSON_NOTE_LENGTH} 个字符上限，已保留原备注；请先精简次人物备注后再合并`);
+        }
+        await savePersonNote(primary.docId, combined, priNote);
+        migrated.personNote += 1;
+    });
+
+    // 20.10 迁移关系边补充信息（relation-edge-meta.json）：端点/引荐人/方向归属重写、键规范化、主人物现状优先
+    await runStep("relationMeta", "关系边补充信息", async () => {
+        migrated.relationMeta = await migrateRelationEdgeMetaForMerge(plugin, primary.docId, secondary.docId);
+    });
+
+    // 20.11 迁移提醒暂缓（reminder-dismissals.json）：主人物已有同类项优先，其余改绑主人物
+    await runStep("reminderDismissals", "提醒暂缓", () => withStoreLock(REMINDER_DISMISSALS_STORAGE_KEY, async () => {
+        const store = normalizeDismissalStoreForWrite(await loadJsonStrict(plugin, REMINDER_DISMISSALS_STORAGE_KEY));
+        const primaryExisting = new Map(
+            store.dismissals.filter((entry) => entry.personDocId === primary.docId).map((entry) => [entry.kind, entry]),
+        );
+        const next = store.dismissals.filter((entry) => entry.personDocId !== secondary.docId);
+        let moved = 0;
+        for (const entry of store.dismissals) {
+            if (entry.personDocId !== secondary.docId) continue;
+            if (primaryExisting.has(entry.kind)) continue;
+            next.push({ ...entry, personDocId: primary.docId });
+            primaryExisting.set(entry.kind, entry);
+            moved += 1;
+        }
+        if (moved > 0) {
+            await saveJsonVerified(plugin, REMINDER_DISMISSALS_STORAGE_KEY, { schemaVersion: 1, dismissals: next });
+            migrated.reminderDismissals = moved;
+        }
+    }));
+
+    // 20.12 迁移收编时间索引（person-registry.json）：保留更早登记日期并把键改为 primaryDocId
+    await runStep("registry", "收编时间索引", () => withStoreLock(REGISTRY_STORAGE_KEY, async () => {
+        const store = normalizeRegistryStoreForWrite(await loadJsonStrict(plugin, REGISTRY_STORAGE_KEY));
+        const secRegisteredAt = store.registeredAt[secondary.docId];
+        if (!secRegisteredAt) return;
+        const existing = store.registeredAt[primary.docId];
+        if (!existing || secRegisteredAt < existing) {
+            store.registeredAt[primary.docId] = secRegisteredAt;
+        }
+        delete store.registeredAt[secondary.docId];
+        await saveJsonVerified(plugin, REGISTRY_STORAGE_KEY, { schemaVersion: 1, registeredAt: store.registeredAt });
+        migrated.registry += 1;
+    }));
+
     if (failures.length > 0) {
         const detail = failures.map((failure) => `${failure.label}（${failure.message}）`).join("、");
         throw new ContactMergeIncompleteError(detail, failures, migrated);
     }
 
-    // 21. 将次人物移入回收站缓冲 30 天，并从主库解绑
-    await removeContactToTrash(plugin, settings, secondary);
+    // 21. 将次人物移入回收站缓冲 30 天，并从主库解绑（回收站「恢复并合并」入口跳过此步）
+    if (options.trashSecondary) {
+        await removeContactToTrash(plugin, settings, secondary);
+    }
 
     // 22. 刷新受影响组织文档与主人物文档投影（组织成员双链 + 主人物档案/归属）
     for (const orgDocId of affectedOrgDocIds) {
@@ -1039,7 +1265,8 @@ export async function executeContactMerge(
             ...draft,
             channels: mergedChannelsForDocSync ?? mergedPerson.channels,
             ...(mergedLocationsForDocSync ? { locations: mergedLocationsForDocSync } : {}),
-            relatedItemIds: primary.relatedItemIds,
+            ...(mergedLightweightOrgsForDocSync ? { lightweightOrgs: mergedLightweightOrgsForDocSync } : {}),
+            relatedItemIds: mergedPerson.relatedItemIds,
         }, {
             skipProfile: !mergedProfileReady,
             approvedProfileSnapshot: primary,

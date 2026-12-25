@@ -64,18 +64,33 @@ interface FollowHarness {
     uploads: number;
     reads: string[];
     orgExists: boolean;
+    orgEncrypted: boolean;
 }
 
 let harness: FollowHarness;
 
 function installHarness(): FollowHarness {
-    const state: FollowHarness = { assets: new Map(), fetchCalls: [], uploads: 0, reads: [], orgExists: true };
+    const state: FollowHarness = { assets: new Map(), fetchCalls: [], uploads: 0, reads: [], orgExists: true, orgEncrypted: false };
     harness = state;
     (globalThis as unknown as { __rm6FollowKernel: (route: string, body: Record<string, unknown>) => Promise<unknown> }).__rm6FollowKernel =
         async (route, body) => {
             if (route === "/api/sqlite/flushTransaction") return { code: 0, msg: "", data: null };
+            if (route === "/api/notebook/lsNotebooks") {
+                return {
+                    code: 0,
+                    msg: "",
+                    data: { notebooks: [{ id: NOTEBOOK, name: state.orgEncrypted ? "私密本" : "工作", encrypted: state.orgEncrypted }] },
+                };
+            }
             if (route === "/api/query/sql") {
                 const stmt = String(body.stmt ?? "");
+                if (stmt.includes("SELECT id, box, type FROM blocks WHERE id IN")) {
+                    return {
+                        code: 0,
+                        msg: "",
+                        data: state.orgExists ? [{ id: ORG, box: NOTEBOOK, type: "d" }] : [],
+                    };
+                }
                 if (stmt.includes("GROUP BY root_id")) {
                     return {
                         code: 0,
@@ -277,4 +292,39 @@ test("RM6 必修②：恢复结果在设置页可见（缺失资源列表与提�
     assert.match(settings, /缺失资源文件/);
     assert.match(settings, /bundleResult\.missingAssets/);
     assert.match(settings, /对应图片暂时无法显示/);
+});
+
+test("C182 加密本 Logo 准入：组织资料变更 Logo 先拦截且零上传；仅改文字仍放行", async () => {
+    const plugin = mockPlugin();
+    const base = profile();
+    seedProfiles(plugin, { [ORG]: base });
+    const originalWindow = (globalThis as any).window;
+    try {
+        harness.orgEncrypted = true;
+        (globalThis as any).window = { siyuan: {} };
+        await assert.rejects(
+            () => updateOrganizationProfile(plugin, ORG, { ...base, logoDataUrl: NEW_LOGO }, base),
+            /加密|私密本/,
+        );
+        assert.equal(harness.uploads, 0, "加密本不得上传任何 Logo 资源");
+        assert.equal((await loadOrganizationProfile(plugin, ORG))?.logoDataUrl, LEGACY_LOGO, "失败保留原 Logo");
+
+        const saved = await updateOrganizationProfile(plugin, ORG, { ...base, description: "仅改文字仍允许" }, base);
+        assert.equal(saved.description, "仅改文字仍允许");
+        assert.equal(harness.uploads, 0);
+    } finally {
+        (globalThis as any).window = originalWindow;
+        harness.orgEncrypted = false;
+    }
+
+    const orgSource = readFileSync(new URL("../src/services/org.ts", import.meta.url), "utf8");
+    const createAt = orgSource.indexOf("export async function createOrganization(");
+    const updateAt = orgSource.indexOf("export async function updateOrganizationProfile(");
+    const createBody = orgSource.slice(createAt, updateAt);
+    const createAdoptAt = createBody.indexOf("adoptOrganizationLogoReference(");
+    assert.ok(createBody.indexOf('assertBlocksWritable([result.docId], "写入组织 Logo")') >= 0);
+    assert.ok(createBody.indexOf('assertBlocksWritable([result.docId], "写入组织 Logo")') < createAdoptAt, "新建组织 Logo 准入必须先于上传");
+    const updateBody = orgSource.slice(updateAt);
+    assert.ok(updateBody.indexOf('assertBlocksWritable([docId], "写入组织 Logo")') < updateBody.indexOf("adoptOrganizationLogoReference("), "更新组织 Logo 准入必须先于上传");
+    assert.ok(updateBody.indexOf("saveOrganizationProfile(plugin, docId, resolvedProfile, expected)") < updateBody.indexOf("cascadeRenameDepartmentMembers(plugin, docId, renamedMap)"), "部门级联改名必须晚于资料保存成功");
 });

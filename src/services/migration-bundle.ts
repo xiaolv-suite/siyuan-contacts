@@ -69,6 +69,8 @@ import { mergeSocialPreferencesWithDocRefresh } from "./social-preference-sync";
 import { normalizeSocialPreferencesStoreForWrite, type PersonSocialPreferencesStore } from "../domain/social-preferences";
 import { loadLifecycleStoreStrict, mergeLifecycleStore, PERSON_LIFECYCLE_STORAGE_KEY } from "../data/lifecycle-stage";
 import { normalizeLifecycleStoreForWrite, type PersonLifecycleStore } from "../domain/lifecycle-stage";
+import { loadRelationEdgeMetaStore, mergeRelationEdgeMetaStore } from "./relation-meta";
+import { normalizeRelationEdgeMetaStoreForWrite, RELATION_META_STORAGE_KEY, type RelationEdgeMetaStore } from "../domain/relation-meta";
 import { loadPersonOriginStoreStrict, mergePersonOriginStore, PERSON_ORIGIN_STORAGE_KEY } from "../data/person-origins";
 import { normalizePersonOriginStoreForWrite, type PersonOriginStore } from "../domain/person-origin";
 import { parseTopicStore } from "../domain/topics";
@@ -80,7 +82,7 @@ import { MIGRATION_BUNDLE_STORAGE_KEY, MIGRATION_COVERAGE } from "../domain/migr
 
 export interface MigrationModulePreview {
     key: "interactions" | "followUps" | "cadences" | "reminderDismissals" | "registry" | "templates" | "exchanges" | "aliases" | "selfIdentity" | "orgMemberships" | "organizationProfiles" | "relationshipLabels" | "topics" | "giftIdeas" | "occasions"
-        | "anniversaries" | "promises" | "kinships" | "projects" | "itineraries" | "scratchpads" | "socialPreferences" | "lifecycleStage" | "personOrigins" | "sectionHashes";
+        | "anniversaries" | "promises" | "kinships" | "projects" | "itineraries" | "scratchpads" | "socialPreferences" | "lifecycleStage" | "personOrigins" | "relationEdgeMeta" | "sectionHashes";
     label: string;
     count: number;
     tombstones?: number;
@@ -112,6 +114,7 @@ interface BundleModules {
     socialPreferences?: PersonSocialPreferencesStore;
     lifecycleStage?: PersonLifecycleStore;
     personOrigins?: PersonOriginStore;
+    relationEdgeMeta?: RelationEdgeMetaStore;
     sectionHashes?: ManagedSectionHashesStore;
 }
 
@@ -124,7 +127,7 @@ interface MigrationBundle {
 
 const MIGRATION_MODULE_KEYS = new Set<MigrationModulePreview["key"]>([
     "interactions", "followUps", "cadences", "reminderDismissals", "registry", "templates", "exchanges", "aliases", "selfIdentity", "orgMemberships", "organizationProfiles", "relationshipLabels", "topics", "giftIdeas", "occasions",
-    "anniversaries", "promises", "kinships", "projects", "itineraries", "scratchpads", "socialPreferences", "lifecycleStage", "personOrigins", "sectionHashes",
+    "anniversaries", "promises", "kinships", "projects", "itineraries", "scratchpads", "socialPreferences", "lifecycleStage", "personOrigins", "relationEdgeMeta", "sectionHashes",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -202,6 +205,7 @@ function validateBundleModules(value: unknown): asserts value is BundleModules {
     if (value.socialPreferences !== undefined) normalizeSocialPreferencesStoreForWrite(requireModuleEnvelope(value.socialPreferences, "社交偏好与忌口"));
     if (value.lifecycleStage !== undefined) normalizeLifecycleStoreForWrite(requireModuleEnvelope(value.lifecycleStage, "交往生命周期阶段"));
     if (value.personOrigins !== undefined) normalizePersonOriginStoreForWrite(requireModuleEnvelope(value.personOrigins, "初识溯源与引荐"));
+    if (value.relationEdgeMeta !== undefined) normalizeRelationEdgeMetaStoreForWrite(requireModuleEnvelope(value.relationEdgeMeta, "关系边补充信息"));
     if (value.selfIdentity !== undefined) {
         const module = requireModuleEnvelope(value.selfIdentity, "本人身份");
         if (!("identity" in module)) throw new Error("本人身份模块缺少 identity，拒绝导入");
@@ -238,7 +242,7 @@ function safeParseJson<T>(raw: string, fallback: T): T {
 
 export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
     const [interactions, followUps, cadences, reminderDismissals, registry, templatesStore, exchanges, aliases, identity, orgMemberships, organizationProfiles, relationshipLabels, topics, giftIdeas, occasions,
-        anniversaries, promises, kinships, projects, itineraries, scratchpads, socialPreferences, lifecycleStage, personOrigins, sectionHashes] = await Promise.all([
+        anniversaries, promises, kinships, projects, itineraries, scratchpads, socialPreferences, lifecycleStage, personOrigins, relationEdgeMeta, sectionHashes] = await Promise.all([
         safeParseJson(await exportInteractionJson(plugin), {} as BundleModules["interactions"]),
         safeParseJson(await exportFollowUpsJson(plugin), {} as BundleModules["followUps"]),
         loadCadenceMapStrict(plugin),
@@ -263,6 +267,7 @@ export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
         withStoreLock(PERSON_SOCIAL_PREFERENCES_STORAGE_KEY, () => loadSocialPreferencesStoreStrict(plugin)),
         withStoreLock(PERSON_LIFECYCLE_STORAGE_KEY, () => loadLifecycleStoreStrict(plugin)),
         withStoreLock(PERSON_ORIGIN_STORAGE_KEY, () => loadPersonOriginStoreStrict(plugin)),
+        withStoreLock(RELATION_META_STORAGE_KEY, () => loadRelationEdgeMetaStore(plugin)),
         withStoreLock(SECTION_HASHES_STORAGE_KEY, () => loadManagedSectionHashes(plugin)),
     ]);
     return JSON.stringify({
@@ -295,6 +300,7 @@ export async function exportMigrationBundle(plugin: Plugin): Promise<string> {
             socialPreferences,
             lifecycleStage,
             personOrigins,
+            relationEdgeMeta,
             sectionHashes,
         },
     }, null, 2);
@@ -386,6 +392,10 @@ export function previewMigrationImport(text: string): MigrationModulePreview[] {
     if (modules.personOrigins) {
         const count = Object.keys(modules.personOrigins.origins ?? {}).length;
         push("personOrigins", "初识溯源与引荐", count);
+    }
+    if (modules.relationEdgeMeta) {
+        const count = Object.keys(modules.relationEdgeMeta.edges ?? {}).length;
+        if (count > 0) push("relationEdgeMeta", "关系边补充信息", count);
     }
     if (modules.sectionHashes) {
         push("sectionHashes", "受控区块管理指纹", Object.keys(modules.sectionHashes.hashes ?? {}).length);
@@ -731,6 +741,13 @@ export async function importMigrationBundle(plugin: Plugin, text: string): Promi
             const incoming = normalizePersonOriginStoreForWrite(modules.personOrigins!);
             const summary = await mergePersonOriginStore(plugin, incoming);
             result.modules.push({ key: "personOrigins", label: "初识溯源与引荐", merged: summary.merged, skipped: summary.skipped });
+        });
+    }
+    if (modules.relationEdgeMeta) {
+        await runModule("relationEdgeMeta", "关系边补充信息", async () => {
+            const incoming = normalizeRelationEdgeMetaStoreForWrite(requireModuleEnvelope(modules.relationEdgeMeta, "关系边补充信息"));
+            const merged = await mergeRelationEdgeMetaStore(plugin, incoming);
+            result.modules.push({ key: "relationEdgeMeta", label: "关系边补充信息", merged });
         });
     }
     const pending = new Set([...result.failed.map((module) => module.key), ...result.issues.map((entry) => entry.key)]);

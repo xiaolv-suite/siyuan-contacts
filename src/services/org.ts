@@ -33,6 +33,7 @@ import { loadOrganizationProfile, loadOrganizationProfiles, saveOrganizationProf
 import { organizationTemplateDraft } from "../domain/organization-profile";
 import type { OrganizationProfileDraft } from "../domain/organization-profile";
 import { adoptOrganizationLogoReference } from "./media-resources";
+import { assertBlocksWritable } from "./encrypted-notebook.ts";
 import { loadDefaultOrganizationSeeds, saveDefaultOrganizationSeeds, ORGANIZATION_DEFAULT_SEEDS_STORAGE_KEY } from "../data/organization-default-seeds";
 
 export const ORG_SECTION_ATTR = "custom-lvct-org";
@@ -374,6 +375,8 @@ export async function createOrganization(
     invalidateOrganizationScan();
     if (!profile) return { docId: result.docId };
     try {
+        // 加密本准入必须在任何 Logo 资源上传（raw /api/asset/upload）之前完成
+        await assertBlocksWritable([result.docId], "写入组织 Logo");
         // RM6：新 Logo 先写资源文件并回读成功，再落 organization-profiles.json；失败保留原资料。
         const resolvedProfile = await adoptOrganizationLogoReference(profile, { verifyExisting: true });
         await saveOrganizationProfile(plugin ?? plugin0(), result.docId, { ...resolvedProfile, name });
@@ -423,9 +426,9 @@ export async function updateOrganizationProfile(
     if (organization.removed) throw new Error("组织已移除，请先恢复组织后再编辑资料");
     if (organization.name.trim() !== profile.name.trim()) throw new Error("组织名称已变化，请先完成组织改名后再保存资料");
 
-    // FEAT-03 部门树改名级联更新成员记录
+    // FEAT-03 部门树改名级联更新成员记录：推迟到 Logo/Profile 保存成功之后，避免保存失败时留下半成脏态
+    const renamedMap = new Map<string, string>();
     if (expected && expected.departments && profile.departments) {
-        const renamedMap = new Map<string, string>();
         const oldDeptById = new Map(expected.departments.map((d) => [d.id, d.name]));
         for (const newDept of profile.departments) {
             const oldName = oldDeptById.get(newDept.id);
@@ -433,20 +436,25 @@ export async function updateOrganizationProfile(
                 renamedMap.set(oldName.trim(), newDept.name.trim());
             }
         }
-        if (renamedMap.size > 0) {
-            await cascadeRenameDepartmentMembers(plugin, docId, renamedMap).catch((e) => {
-                console.warn("[LvContacts] 部门改名级联更新成员未完成:", e);
-            });
-        }
     }
 
     // RM6：新增 Logo 先写资源文件并回读成功，才切换 organization-profiles.json 中的引用。
     // 只改了其他资料、Logo 引用未变时保持存量 Base64 原样（不批量迁移）；新建记录总是迁移新图。
     const logoChanged = !expected || (expected.logoDataUrl ?? "").trim() !== (profile.logoDataUrl ?? "").trim();
+    if (logoChanged) {
+        // 加密本准入必须先于 Logo 资源上传（raw /api/asset/upload）
+        await assertBlocksWritable([docId], "写入组织 Logo");
+    }
     const resolvedProfile = logoChanged
         ? await adoptOrganizationLogoReference(profile, { verifyExisting: Boolean(expected) })
         : profile;
-    return saveOrganizationProfile(plugin, docId, resolvedProfile, expected);
+    const saved = await saveOrganizationProfile(plugin, docId, resolvedProfile, expected);
+    if (renamedMap.size > 0) {
+        await cascadeRenameDepartmentMembers(plugin, docId, renamedMap).catch((e) => {
+            console.warn("[LvContacts] 部门改名级联更新成员未完成:", e);
+        });
+    }
+    return saved;
 }
 
 /** 家庭是一次性新工作空间种子。普通启动只登记迁移，不补种被用户改名或移除的组织。 */
