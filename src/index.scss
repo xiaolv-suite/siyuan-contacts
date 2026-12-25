@@ -19857,3 +19857,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 
     }
 }
+
+/* 手机端工作台以全屏 Dialog（z-index=--lvct-z-dialog）承载时，lv-notice-host 的默认 z-index:10
+   会被压在对话框下面，导致 D1 移动端速记「撤销」卡片不可见/不可点。仅在人脉移动工作台 Dialog
+   打开期间抬到 toast 层，关闭即摘除类名，不改变其它宿主/插件弹层层级。 */
+html.lvct-mobile-workbench-open #lv-notice-host {
+    z-index: var(--lvct-z-toast, 300) !important;
+}

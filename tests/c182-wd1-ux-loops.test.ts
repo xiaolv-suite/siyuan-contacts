@@ -233,6 +233,12 @@ test("D1-4 图谱 UI：去裸 ID、复制引荐草稿、1-2 跳邻域聚焦与�
     assert.match(graph, /resolveGraphNodeDates\(snapshot\.graph, sources\.origins, sources\.interactionEvents\)/);
 });
 
+test("D1-5 行动卡原因键包含完整原因标识，多纪念日/亲属生日投影不重复崩溃", () => {
+    const dash = read("src/components/dashboard/DashboardView.svelte");
+    assert.doesNotMatch(dash, /\{#each card\.reasons as reason \(reason\.kind \+ \(reason\.followUpId/);
+    assert.match(dash, /\{#each card\.reasons as reason \(`\$\{reason\.kind\}\|\$\{reason\.followUpId \?\? ""\}\|\$\{reason\.dueDate \?\? ""\}\|\$\{reason\.label\}/);
+});
+
 test("D1-6 联系人：单一组织区块/former 去重、要点就地编辑、项目打开文档、已存视图/批量节奏/查重忽略", () => {
     const add = read("src/components/people/AddPersonDialog.svelte");
     assert.match(add, /let orgHistoryOpen = \$state\(false\)/);
