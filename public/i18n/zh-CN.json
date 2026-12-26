@@ -3292,5 +3292,15 @@
   "we1_annivSyncSettingsCollapse": "收起同步设置 ▴",
   "we1_annivSyncSettingsExpand": "同步设置 ▾",
   "we1_dossierMoreAria": "更多操作",
-  "we1_railQuickTrigger": "快速记一笔"
+  "we1_railQuickTrigger": "快速记一笔",
+  "we2_exitViewAria": "退出已保存视图「{name}」",
+  "we2_exitViewTip": "点击退出视图并恢复默认筛选",
+  "we2_exportMenuUnavailable": "当前视图模式下暂不可用，请切换到画布视图",
+  "we2_exportPng": "导出 PNG",
+  "we2_exportPngTip": "导出当前关系图谱为高分辨率 PNG 图片",
+  "we2_exportSvg": "导出 SVG",
+  "we2_exportSvgTip": "导出当前关系图谱为矢量 SVG 图形文件",
+  "we2_graphExportMenu": "导出",
+  "we2_graphExportMenuAria": "图谱导出菜单",
+  "we2_graphPathFoldHint": "点开选择起点与终点"
 }

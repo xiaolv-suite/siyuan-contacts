@@ -3292,5 +3292,15 @@
   "we1_annivSyncSettingsCollapse": "Hide sync settings ▴",
   "we1_annivSyncSettingsExpand": "Sync settings ▾",
   "we1_dossierMoreAria": "More actions",
-  "we1_railQuickTrigger": "Quick record"
+  "we1_railQuickTrigger": "Quick record",
+  "we2_exitViewAria": "Exit saved view: {name}",
+  "we2_exitViewTip": "Click to exit this view and reset filters",
+  "we2_exportMenuUnavailable": "Not available in this view mode; switch to canvas view",
+  "we2_exportPng": "Export PNG",
+  "we2_exportPngTip": "Export the current relation graph as a high-resolution PNG image",
+  "we2_exportSvg": "Export SVG",
+  "we2_exportSvgTip": "Export the current relation graph as a vector SVG file",
+  "we2_graphExportMenu": "Export",
+  "we2_graphExportMenuAria": "Graph export menu",
+  "we2_graphPathFoldHint": "Open to pick start and target"
 }
