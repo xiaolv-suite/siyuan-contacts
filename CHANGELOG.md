@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2026.12.46 - 2026-12-26
+
+### 第四波体验闭环与架构瘦身 · D1 高频体验、D2 离线地图/分包/数据主权与真核终审修复（人脉）
+
+> 承接 `v2026.12.45`。本版合入 `feat/c182-wd-integrated`（`ceb2b574`，含 D1 高频体验闭环、D2 架构瘦身与 MCP 无头阻断、真核走查修复、4 处目视/交互修复与终审 3 P1 + 3 P2 收口）；不改用户原始 Markdown、数据模型与共享 kit；README 仅同步版本与下载链接行。
+
+- **D1 高频体验闭环**：统一速记 Composer 接通桌面右栏/移动端/人物详情/弹窗四入口，支持下次跟进芯片（预设/自定义日期/标题）、独立失败重试与移动端撤销；PreMeeting/CoolingRadar 复用破冰卡并生成会前简报文档；设置「整理与去重」直达 PeopleView 重复候选/TidyDrawer；图谱寻路依据/复制引荐草稿/1–2 跳邻域聚焦/时间轴日期来源与优先级；亲属生日只读投影（仅完整 MM-DD，不写源纪念日表）；新增联系人单一「单位与组织经历」区块；人物详情要点就地编辑与项目关联文档打开；已保存视图快捷芯片、批量设置交往节奏与查重忽略列表；对应 zh/en i18n 键补齐。
+- **D2 架构瘦身与 MCP 无头**：离线地图抽独立分包 `chunks/offline-map.js`（gzip 93,972 B，较瘦身前 -36%）与 `offline-map.css`；22 个低频弹窗/抽屉迁入 `chunks/contacts-lowfreq.*`，主样式 `index.css` 584,711 B / gzip 76,090 B（-14% gz）；`doc-section` 去除 `lv-notice-kit` 静态依赖并抽 `doc-section-seam`、资产基址抽零 DOM `lv-asset-base`；`client` 去除顶层 `siyuan` 静态导入并支持可注入 HTTP/SDK 传输，无头 import 回归通过；数据主权归集扩至 20 项受控区并对齐空数据/渠道早退体检契约。
+- **真核修复与目视/终审收口**：
+  - 隔离真核修复多纪念日行动卡同键崩溃（`DashboardView` reason 键补 `dueDate`/`label`/`anniversaryId`）与移动端速记撤销通知被工作台 Dialog 遮挡（`html.lvct-mobile-workbench-open` 抬升 `#lv-notice-host` 层级）。
+  - 目视审查修复 4 处 + 地图复拍确认：`RelationGraph` 桌面工具栏改 flex 横向换行、路径依据去重同义标签、时间轴回放条横向展开不竖挤；`PersonDetail` 390px 锚点胶囊横向可滚动且 ≥44px 热区不重叠裁切；`PeopleView` 移除筛选抽屉重复已保存视图条仅留快捷条；`AnniversariesHubDialog` 分类标签改 `.label` 修复 `[object Object]`、`<select>` 与胶囊 32px 对齐并允许卡片标签换行；桌面离线地图浅/深色复拍确认为旧脚本选择器/时序问题非产品缺陷并改精确视图切换断言。
+  - 独立终审 3 P1 + 3 P2：`QuickRecordDialog` 部分成功重试回传真实 `followUpRecorded`/`factRecorded` 并统一紧凑/完整模式重试文案，杜绝重复建跟进；`ActionReason` 新增 `anniversaryId` 并拼入行动卡 UI 键，解决同称谓同日双亲属/同名同日纪念日键冲突；`SQLQueryCoalescer` 改为每 waiter 独立 Promise 与内部批次 `AbortController`，单方 abort 只拒绝自己、仅整批共享 waiter 全部取消才中止底层 SQL；数据主权体检排除非 open/已记录/缺失跟进假阳性并按 `escapeMarkdown` 比对亲属 note；`doc-section-seam` 本地锁队列保存并比较同一 Promise 引用避免 Map 泄漏；`org-service` 合并 `finally` 刷新失败保留任意前置主异常并仍广播事件。
+  - 回归测试：新增/扩充 `tests/c182-wd12-final-fixes.test.ts`、`tests/c182-final-review-fixes.test.ts` 等，单测 1954/1954 + 生态可靠性 81/81；桌面/移动 UI 回归各 531/531；只读 i18n 止增扫描 current 1,183 / baseline 1,226 零新增。
+- **本地构建（2026-12-26）**：`package.zip` 2762904 B / SHA-256 `1be83ddc05441ec7657dcc28f3f9b725872a1eb0fb54a6559f87adc33eb02f45`（本地快照留档；`package.zip.sha256` 已回填本地真值，Release 实际资产以 tag CI 为准并另行回写）；`dist/index.js` 2130622 B（gzip 650271 B）、`dist/index.css` 584711 B（gzip 76090 B）、`dist/plugin.json` 2211 B；`check:bundle` PASS（650271 ≤ 721162，ratchet 707022 +2% 余 70891 B；700000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 1954/1954 + 生态 81/81，`check:release` PASS，`pnpm test:ui` / `pnpm test:ui:mobile` 各 531/531；`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`、`release.py bazaar-check` `BAZAAR_GATE_OK`。
+
 ## v2026.12.45 - 2026-12-25
 
 ### 极小热修 · 5 个线上缺陷修复与关闭守卫注释收口（人脉）
