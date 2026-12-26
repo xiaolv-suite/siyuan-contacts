@@ -30,6 +30,7 @@
     } from "../../domain/relation-meta";
     import { DEFAULT_VIEW_PREFERENCES, type GraphViewMode, type PeopleSortMode, type ViewPreferences } from "../../domain/preferences";
     import { confirmDialog } from "../../libs/confirm-dialog";
+    import { attachPopover } from "../../libs/popover";
     import { renderGraphSnapshotMarkdown } from "../../domain/graph-export";
     import { exportCytoscapeSvg, exportCytoscapePng } from "../../domain/graph-image-export";
     import { occasionKey, toLocalDateKey } from "../../domain/interactions";
@@ -132,6 +133,11 @@
     let hubsModalOpen = $state(false);
     let graphFiltersOpen = $state(false);
     let graphExploreOpen = $state(false);
+    let exportMenuOpen = $state(false);
+    let exportMenuWrap: HTMLElement | undefined = $state();
+    let exportMenuPanel: HTMLElement | undefined = $state();
+    let exportMenuTrigger: HTMLButtonElement | undefined = $state();
+    let pathQueryOpen = $state(typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(max-width: 640px)").matches);
     let graphExpanded = $state(false);
     let textLimit = $state(100);
     let resultHeading: HTMLElement | undefined = $state();
@@ -999,6 +1005,88 @@
             resultExportMessage = `导出 PNG 失败：${requestErrorMessage(err)}`;
         }
     }
+
+    function exportMenuButtons(): HTMLButtonElement[] {
+        return [...(exportMenuPanel?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])].filter((button) => !button.disabled);
+    }
+
+    function focusExportMenuItem(index: number): boolean {
+        const buttons = exportMenuButtons();
+        if (buttons.length === 0) return false;
+        const target = index < 0 ? buttons.length - 1 : Math.min(index, buttons.length - 1);
+        buttons[target]?.focus();
+        return true;
+    }
+
+    function openExportMenu(focusFirst = true): void {
+        exportMenuOpen = true;
+        if (focusFirst) void tick().then(() => { if (alive && exportMenuOpen) focusExportMenuItem(0); });
+    }
+
+    function closeExportMenu(restoreFocus = false): void {
+        if (!exportMenuOpen) return;
+        exportMenuOpen = false;
+        if (restoreFocus) void tick().then(() => { if (alive) exportMenuTrigger?.focus(); });
+    }
+
+    function toggleExportMenu(): void {
+        if (exportMenuOpen) closeExportMenu(true);
+        else openExportMenu(true);
+    }
+
+    function handleExportTriggerKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            openExportMenu(true);
+        }
+    }
+
+    function handleExportMenuKeydown(event: KeyboardEvent): void {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeExportMenu(true);
+            return;
+        }
+        if (event.key === "Tab") {
+            closeExportMenu(false);
+            return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+        const buttons = exportMenuButtons();
+        if (buttons.length === 0) return;
+        event.preventDefault();
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        let next = 0;
+        if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % buttons.length;
+        else if (event.key === "ArrowUp") next = current <= 0 ? buttons.length - 1 : current - 1;
+        else if (event.key === "End") next = buttons.length - 1;
+        buttons[next]?.focus();
+    }
+
+    $effect(() => {
+        const wrap = exportMenuWrap;
+        const panel = exportMenuPanel;
+        if (!exportMenuOpen || !wrap || !panel) return;
+        return attachPopover(panel, wrap, () => { exportMenuOpen = false; }, {
+            align: "end",
+            portalToBody: true,
+            onEscape: () => {
+                exportMenuOpen = false;
+                exportMenuTrigger?.focus();
+            },
+        });
+    });
+
+    onMount(() => {
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+        const mql = window.matchMedia("(max-width: 640px)");
+        const syncPathFold = () => { pathQueryOpen = !mql.matches; };
+        mql.addEventListener?.("change", syncPathFold);
+        return () => mql.removeEventListener?.("change", syncPathFold);
+    });
 
     onDestroy(() => {
         alive = false;
@@ -2627,6 +2715,143 @@
         .lvct-graph-pathbar__source, .lvct-graph-pathbar__target { max-width: none; flex-basis: 100%; }
         .lvct-graph-pathbar__chips, .lvct-graph-pathbar__hops { flex: 1 1 100%; }
     }
+
+    /* E2：导出三合一菜单与移动端默认单行折叠 */
+    .lvct-graph-advanced > summary {
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+    .lvct-graph-advanced__label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .lvct-graph-export-menu {
+        position: relative;
+        display: inline-flex;
+        flex-shrink: 0;
+    }
+    .lvct-graph-export-menu__trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-height: 36px;
+        border-radius: var(--lv-r-pill, 9999px);
+        white-space: nowrap;
+    }
+    .lvct-graph-export-menu__trigger:focus-visible,
+    .lvct-graph-export-menu__item:focus-visible {
+        outline: 2px solid var(--lvct-accent);
+        outline-offset: 2px;
+    }
+    .lvct-graph-export-menu__panel {
+        position: fixed;
+        z-index: var(--lvct-z-popover, 150);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 210px;
+        padding: 6px;
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: 12px;
+        background: var(--lvct-bg-elevated, var(--lvct-bg-surface));
+        box-shadow: var(--lvct-shadow-2);
+    }
+    .lvct-graph-export-menu__item {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--lvct-text-1);
+        font-size: 12.5px;
+        text-align: left;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .lvct-graph-export-menu__item:hover:not(:disabled),
+    .lvct-graph-export-menu__item:focus-visible {
+        background: var(--lvct-bg-hover);
+        color: var(--lvct-text-1);
+    }
+    .lvct-graph-export-menu__item:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+    .lvct-graph-pathfold {
+        display: block;
+        min-width: 0;
+    }
+    .lvct-graph-pathfold > summary {
+        display: none;
+    }
+    .lvct-graph-pathfold__hint {
+        color: var(--lvct-text-3);
+        font-size: var(--lvct-fs-caption);
+        font-weight: 400;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-left: auto;
+    }
+    @media (pointer: coarse) {
+        .lvct-graph-export-menu__trigger {
+            min-height: 44px;
+        }
+    }
+    @media (max-width: 640px) {
+        .lvct-graph-toolbar__actions .lvct-graph-export-menu {
+            width: 100%;
+            min-width: 0;
+        }
+        .lvct-graph-export-menu__trigger {
+            width: 100%;
+            min-height: 44px;
+            padding-inline: var(--lvct-sp-2);
+        }
+        .lvct-graph-pathfold {
+            border: 1px solid var(--lvct-border-subtle);
+            border-radius: var(--lvct-r-md);
+            background: var(--lvct-bg-surface);
+        }
+        .lvct-graph-pathfold > summary {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 0 12px;
+            color: var(--lvct-text-2);
+            font-size: var(--lvct-fs-caption);
+            font-weight: 600;
+            cursor: pointer;
+            list-style: none;
+            white-space: nowrap;
+        }
+        .lvct-graph-pathfold > summary::-webkit-details-marker { display: none; }
+        .lvct-graph-pathfold > summary::after {
+            content: "";
+            width: 7px;
+            height: 7px;
+            margin-left: 4px;
+            border-right: 1.5px solid var(--lvct-text-3);
+            border-bottom: 1.5px solid var(--lvct-text-3);
+            transform: rotate(45deg) translateY(-2px);
+            flex-shrink: 0;
+        }
+        .lvct-graph-pathfold[open] > summary::after { transform: rotate(225deg) translateY(-1px); }
+        .lvct-graph-pathfold > summary:focus-visible { outline: 2px solid var(--lvct-accent); outline-offset: 2px; }
+        .lvct-graph-pathfold .lvct-graph-pathbar {
+            border: 0;
+            border-top: 1px solid var(--lvct-border-subtle);
+            border-radius: 0 0 var(--lvct-r-md) var(--lvct-r-md);
+        }
+        .lvct-graph-pathfold .lvct-graph-pathbar__title { display: none; }
+    }
 </style>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2695,20 +2920,60 @@
                 <button class="b3-button b3-button--text" aria-pressed={presentation === "text"} onclick={() => (presentation = "text")}>{text("graphTextView", "")}</button>
                 <button class="b3-button b3-button--text" aria-pressed={presentation === "canvas"} onclick={() => (presentation = "canvas")}>{text("graphCanvasView", "")}</button>
             </div>
-            <button class="b3-button b3-button--outline" onclick={exportResultMarkdown}
-                disabled={loading || nativeLoading}
-                title={loading || nativeLoading ? text("graphExportDisabled", "") : undefined}>{text("graphSnapshotExport", "")}</button>
-            {#if presentation === "canvas"}
-                <button class="b3-button b3-button--outline" onclick={exportResultSvg}
-                    disabled={loading || nativeLoading || !graphInstance}
-                    title="导出当前关系图谱为矢量 SVG 图形文件">导出 SVG</button>
-                <button class="b3-button b3-button--outline" onclick={exportResultPng}
-                    disabled={loading || nativeLoading || !graphInstance}
-                    title="导出当前关系图谱为高分辨率 PNG 图片">导出 PNG</button>
-            {/if}
+            <div class="lvct-graph-export-menu" bind:this={exportMenuWrap}>
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline lvct-graph-export-menu__trigger"
+                    bind:this={exportMenuTrigger}
+                    aria-haspopup="menu"
+                    aria-expanded={exportMenuOpen}
+                    aria-controls={exportMenuOpen ? "lvct-graph-export-menu-panel" : undefined}
+                    title={text("we2_graphExportMenuAria", "图谱导出菜单")}
+                    onclick={toggleExportMenu}
+                    onkeydown={handleExportTriggerKeydown}
+                >
+                    <Share2 size={13.5} strokeWidth={1.7} class="lvct-icon-inline" /> {text("we2_graphExportMenu", "导出")} <span aria-hidden="true">▾</span>
+                </button>
+                {#if exportMenuOpen}
+                    <div
+                        id="lvct-graph-export-menu-panel"
+                        class="lvct-graph-export-menu__panel"
+                        role="menu"
+                        tabindex="-1"
+                        aria-label={text("we2_graphExportMenuAria", "图谱导出菜单")}
+                        bind:this={exportMenuPanel}
+                        onkeydown={handleExportMenuKeydown}
+                    >
+                        <button
+                            type="button"
+                            role="menuitem"
+                            class="lvct-graph-export-menu__item"
+                            disabled={loading || nativeLoading}
+                            title={loading || nativeLoading ? text("graphExportDisabled", "") : text("graphExportTitle", "")}
+                            onclick={() => { closeExportMenu(true); exportResultMarkdown(); }}
+                        >{text("graphSnapshotExport", "导出当前快照")}</button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            class="lvct-graph-export-menu__item"
+                            disabled={loading || nativeLoading || presentation !== "canvas" || !graphInstance}
+                            title={presentation !== "canvas" ? text("we2_exportMenuUnavailable", "当前视图模式下暂不可用，请切换到画布视图") : text("we2_exportSvgTip", "导出当前关系图谱为矢量 SVG 图形文件")}
+                            onclick={() => { closeExportMenu(true); exportResultSvg(); }}
+                        >{text("we2_exportSvg", "导出 SVG")}</button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            class="lvct-graph-export-menu__item"
+                            disabled={loading || nativeLoading || presentation !== "canvas" || !graphInstance}
+                            title={presentation !== "canvas" ? text("we2_exportMenuUnavailable", "当前视图模式下暂不可用，请切换到画布视图") : text("we2_exportPngTip", "导出当前关系图谱为高分辨率 PNG 图片")}
+                            onclick={() => { closeExportMenu(true); exportResultPng(); }}
+                        >{text("we2_exportPng", "导出 PNG")}</button>
+                    </div>
+                {/if}
+            </div>
         </div>
         <details class="lvct-graph-advanced" bind:open={graphFiltersOpen}>
-            <summary>{text("graphFiltersSummary", "")}{#if activeFilterCount} · {activeFilterCount} 项条件{/if}</summary>
+            <summary><span class="lvct-graph-advanced__label">{text("graphFiltersSummary", "")}{#if activeFilterCount} · {activeFilterCount} 项条件{/if}</span></summary>
             <div class="lvct-graph-toolbar__filters">
             <div class="lvct-graph-toolbar__filter-group lvct-graph-toolbar__filter-group--scope">
                 {#if orgOverlay.nodes.length > 0 || orgNarrowId}
@@ -2881,6 +3146,11 @@
         </ViewState>
     {:else}
         {#if graphMode === "relations" && !loading && !errorText && snapshot.people.length > 0}
+            <details class="lvct-graph-pathfold" bind:open={pathQueryOpen}>
+                <summary class="lvct-graph-pathfold__summary">
+                    <span class="lvct-graph-pathfold__title">{text("graphPathTitle", "我怎么认识")}</span>
+                    <span class="lvct-graph-pathfold__hint">{text("we2_graphPathFoldHint", "点开选择起点与终点")}</span>
+                </summary>
             <div class="lvct-graph-pathbar" role="search" aria-label="我怎么认识 TA？">
                 <span class="lvct-graph-pathbar__title">{text("graphPathTitle", "我怎么认识")}</span>
                 <div class="lvct-graph-pathbar__source">
@@ -2959,6 +3229,7 @@
                     </div>
                 {/if}
             </div>
+            </details>
         {/if}
         {#if presentation === "text"}
         <section class="lvct-graph-text" aria-label={text("graphTextResults", "")}>

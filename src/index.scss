@@ -20059,3 +20059,65 @@ html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-btn {
         font-size: 12px;
     }
 }
+
+/* ========================================================================= */
+/* 第五波 E2（2026-12-26）：联系人首屏压层（筛选抽屉默认折叠、视图芯片 × 退出） */
+/* ========================================================================= */
+.lvct-people__narrow-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lvct-sp-1);
+    min-height: 36px;
+    height: 36px;
+    padding: 0 var(--lvct-sp-3);
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: var(--lvct-r-control, 8px);
+
+    &--active {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
+        background: var(--lvct-accent-soft);
+    }
+}
+
+.lvct-people__filter-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background: var(--lvct-bg-surface);
+    border: 1px solid var(--lvct-border-hairline);
+    border-radius: 12px;
+    box-shadow: var(--lvct-shadow-1);
+}
+
+.lvct-people__filter-drawer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.lvct-people__subbar > .lvct-people__savedviews--quick {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    gap: 6px;
+}
+
+.lvct-people__savedviews--quick .lvct-people__savedview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.lvct-people__savedview-close {
+    font-size: 14px;
+    line-height: 1;
+    font-weight: 600;
+    opacity: 0.78;
+}

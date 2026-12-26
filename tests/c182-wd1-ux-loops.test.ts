@@ -298,5 +298,5 @@ test("D1 i18n：全部 wd1_* 键 zh/en 对等、英文无中文且仅追加在�
     const enFirstWd1 = enKeys.indexOf(wd1Keys[0]);
     assert.deepEqual(zhKeys.slice(zhFirstWd1, zhFirstWd1 + wd1Keys.length), wd1Keys, "wd1_* 键应连续追加在中文词表末尾（其后允许后续波次继续追加）");
     assert.deepEqual(enKeys.slice(enFirstWd1, enFirstWd1 + wd1Keys.length), wd1Keys, "wd1_* 键应连续追加在英文词表末尾（其后允许后续波次继续追加）");
-    assert.ok(zhKeys.slice(zhFirstWd1).every((key) => key.startsWith("wd1_") || key.startsWith("we1_")), "词表末尾只应出现后续波次追加键");
+    assert.ok(zhKeys.slice(zhFirstWd1).every((key) => key.startsWith("wd1_") || key.startsWith("we1_") || key.startsWith("we2_")), "词表末尾只应出现后续波次追加键");
 });
