@@ -11,7 +11,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter.ts";
     import ViewState from "../ViewState.svelte";
     import PreMeetingIcebreakerCard from "../people/PreMeetingIcebreakerCard.svelte";
-    import { onDestroy } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import {
         ShieldAlert,
         Search,
@@ -51,6 +51,55 @@
     let briefingBusyDocId = $state("");
     let briefingError = $state("");
     let briefingNotice = $state<{ docId: string; text: string; resultDocId?: string } | null>(null);
+    let hubRoot: HTMLElement | undefined = $state();
+
+    function focusIcebreakerCloseButton(docId: string): void {
+        void tick().then(() => {
+            if (!alive || expandedIcebreakerDocId !== docId) return;
+            const button = Array.from(hubRoot?.querySelectorAll<HTMLElement>("[data-premeeting-icebreaker-close]") ?? [])
+                .find((el) => el.dataset.premeetingIcebreakerClose === docId);
+            button?.focus({ preventScroll: true });
+        });
+    }
+
+    function focusDossierMoreToggle(docId: string): void {
+        void tick().then(() => {
+            if (!alive) return;
+            const card = Array.from(hubRoot?.querySelectorAll<HTMLElement>("[data-dossier-doc-id]") ?? [])
+                .find((el) => el.dataset.dossierDocId === docId);
+            card?.querySelector<HTMLElement>(".dossier-more-toggle")?.focus({ preventScroll: true });
+        });
+    }
+
+    function toggleIcebreakerCard(docId: string): void {
+        if (expandedIcebreakerDocId === docId) {
+            expandedIcebreakerDocId = "";
+            focusDossierMoreToggle(docId);
+            return;
+        }
+        expandedIcebreakerDocId = docId;
+        focusIcebreakerCloseButton(docId);
+    }
+
+    function handleHubKeydown(event: KeyboardEvent): void {
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        const target = event.target instanceof Element ? event.target : null;
+        const details = target?.closest<HTMLDetailsElement>("details.dossier-more");
+        if (details?.open) {
+            event.preventDefault();
+            event.stopPropagation();
+            details.open = false;
+            details.querySelector<HTMLElement>(".dossier-more-toggle")?.focus({ preventScroll: true });
+            return;
+        }
+        if (expandedIcebreakerDocId) {
+            const docId = expandedIcebreakerDocId;
+            event.preventDefault();
+            event.stopPropagation();
+            expandedIcebreakerDocId = "";
+            focusDossierMoreToggle(docId);
+        }
+    }
 
     function briefForDossier(d: ContactPreMeetingDossier) {
         const orgText = profileText(d.person.profile, "work");
@@ -63,10 +112,6 @@
             orgText: orgText && orgText !== "未填写" && orgText !== "尚未核实" && orgText !== "组织归属尚未核实" ? orgText : undefined,
             nowTime: Date.now(),
         });
-    }
-
-    function toggleIcebreakerCard(docId: string): void {
-        expandedIcebreakerDocId = expandedIcebreakerDocId === docId ? "" : docId;
     }
 
     function runDossierMenuAction(event: Event, action: () => void): void {
@@ -213,7 +258,8 @@
     );
 </script>
 
-<div class="lvct-premeeting-hub">
+<!-- svelte-ignore a11y_no_static_element_interactions — 根容器仅做 Escape 委托，优先收起当前破冰浮层/⋯菜单 -->
+<div class="lvct-premeeting-hub" bind:this={hubRoot} onkeydown={handleHubKeydown}>
     <!-- 顶部概览与指标 -->
     <div class="premeeting-metrics-bar">
         <div class="metric-card">
@@ -300,7 +346,7 @@
             <div class="dossiers-grid">
                 {#each filteredDossiers as d (d.person.docId)}
                     {@const orgText = profileText(d.person.profile, "work")}
-                    <div class="dossier-card b3-card" class:has-alert={d.hasUrgentAlerts} class:is-icebreaker-open={expandedIcebreakerDocId === d.person.docId}>
+                    <div class="dossier-card b3-card" data-dossier-doc-id={d.person.docId} class:has-alert={d.hasUrgentAlerts} class:is-icebreaker-open={expandedIcebreakerDocId === d.person.docId}>
                         <div class="dossier-head">
                             <div class="person-info" title={orgText && orgText !== "未填写" && orgText !== "尚未核实" && orgText !== "组织归属尚未核实" ? orgText : undefined}>
                                 <span class="person-name">{d.person.name}</span>
@@ -365,7 +411,7 @@
                             <div class="premeeting-icebreaker-overlay" role="region" aria-label={text("wd1_icebreakerExpand", "破冰卡 / 开场白")}>
                                 <div class="premeeting-icebreaker-overlay__head">
                                     <strong><Sparkles size={12} strokeWidth={1.7} class="lvct-icon-inline" /> {text("wd1_icebreakerExpand", "破冰卡 / 开场白")}</strong>
-                                    <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height: 44px;" onclick={() => toggleIcebreakerCard(d.person.docId)}>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height: 44px;" data-premeeting-icebreaker-close={d.person.docId} onclick={() => toggleIcebreakerCard(d.person.docId)}>
                                         {text("wd1_icebreakerCollapse", "收起破冰卡")}
                                     </button>
                                 </div>
@@ -658,7 +704,7 @@
         gap: 8px;
         transition: transform var(--lvct-dur-fast) var(--lvct-ease), box-shadow var(--lvct-dur-fast) var(--lvct-ease);
 
-        &:hover {
+        &:hover:not(.is-icebreaker-open) {
             transform: translateY(-1px);
             box-shadow: var(--lvct-shadow-2);
         }

@@ -153,11 +153,12 @@
         };
     });
 
-    // 组织页名册读取按需触发：只有从导航进入组织 tab（或宿主显式要求组织视图）才加载，避免文档直达人物详情时多读一次名册。
-    // svelte-ignore state_referenced_locally
-    let orgsTabActivated = $state(Boolean(activateOrgs));
     // svelte-ignore state_referenced_locally
     let current: ViewId = $state(initialView ?? historyEntry()?.view ?? preferences.defaultView);
+    // 组织页名册读取按需触发：只有从导航进入组织 tab（或宿主显式要求组织视图）才加载，避免文档直达人物详情时多读一次名册。
+    // 恢复直达 "orgs"（本页历史或默认视图）时同样视为组织 tab 已激活。
+    // svelte-ignore state_referenced_locally
+    let orgsTabActivated = $state(Boolean(activateOrgs) || current === "orgs");
     // svelte-ignore state_referenced_locally
     let currentSettings: ContactsSettings = $state(settings);
     // svelte-ignore state_referenced_locally
@@ -1188,7 +1189,7 @@
                         revision: dataRevision,
                         i18n: facade.i18n,
                         orgContext: facade,
-                        orgsActive: orgsTabActivated,
+                        orgsActive: orgsTabActivated || current === "orgs",
                         onOpenOrgManager: (docId?: string) => void openOrganization(docId),
                         onCreateOrganization: () => void openCreateOrganization(),
                         onEditOrganization: (docId: string) => void openEditOrganizationProfile(docId),

@@ -81,20 +81,22 @@ test("E3-4 OrgsView 名册仅在组织 tab 真正激活时加载，文档导航�
     const orgs = read("src/components/org/OrgsView.svelte");
     assert.match(orgs, /orgsActive = false/);
     assert.match(orgs, /\$effect\(\(\) => \{\s*revision;\s*void refresh\(\);\s*\}\);/);
-    assert.match(orgs, /\$effect\(\(\) => \{\s*revision;\s*if \(!orgsActive\) return;\s*void loadLightweightRoster\(\);\s*\}\);/);
+    assert.match(orgs, /async function refresh\(\) \{\s*if \(orgsActive\) void loadLightweightRoster\(\);\s*const version = \+\+refreshVersion;/);
+    assert.doesNotMatch(orgs, /\$effect\(\(\) => \{\s*revision;\s*if \(!orgsActive\) return;\s*void loadLightweightRoster\(\);\s*\}\);/, "refresh 已统一触发名册读取，不再重复挂独立 effect");
     assert.match(orgs, /orgFacade\.listContacts\.call\(activeOrg\)/);
 
     const workbench = read("src/components/Workbench.svelte");
     assert.match(workbench, /activateOrgs = false/);
-    assert.match(workbench, /let orgsTabActivated = \$state\(Boolean\(activateOrgs\)\)/);
+    assert.match(workbench, /let current: ViewId = \$state\(initialView \?\? historyEntry\(\)\?\.view \?\? preferences\.defaultView\)/);
+    assert.match(workbench, /let orgsTabActivated = \$state\(Boolean\(activateOrgs\) \|\| current === "orgs"\)/);
     assert.match(workbench, /if \(view === "orgs"\) orgsTabActivated = true;/);
-    assert.match(workbench, /orgsActive: orgsTabActivated/);
+    assert.match(workbench, /orgsActive: orgsTabActivated \|\| current === "orgs"/);
 
     const root = read("src/components/WorkbenchRoot.svelte");
     assert.match(root, /activateOrgs=\{initialView === "orgs"\}/);
 
     const script = read("scripts/e2e/ui/document-navigation-regression.js");
-    assert.match(script, /组织视图冷挂载不再自动读取常用单位名册；导航自身读取一次/);
-    assert.doesNotMatch(script, /OrgsView 为「待升级常用单位」在挂载时读取一次名册/);
-    assert.match(script, /state\.contactReads === 1\s*\n\s*&& state\.insightDocs\.join\(\) === state\.personB\.docId/);
+    assert.match(script, /组织视图恢复直达先预读一次常用单位名册；导航自身再读取一次/);
+    assert.doesNotMatch(script, /组织视图冷挂载不再自动读取常用单位名册/);
+    assert.match(script, /state\.contactReads === 2\s*\n\s*&& state\.insightDocs\.join\(\) === state\.personB\.docId/);
 });

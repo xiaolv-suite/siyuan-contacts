@@ -10927,6 +10927,18 @@ button.lvct-people__privacy-reveal:hover {
     }
 }
 
+/* 速记弹窗取消/保存底栏：吸底不透明实底 + 细顶边，避免滚动到「下次跟进」时按钮被半截裁切 */
+.lvct-quick-record-dialog > .lvct-quick-composer > .dialog-actions,
+.lvct-mobile-quick-record > .lvct-quick-composer > .dialog-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-top: 4px;
+    padding: 8px 0 4px;
+    background: var(--lvct-bg-surface);
+    border-top: 1px solid var(--lvct-border-subtle);
+}
+
 /* 历史上的今天 · 时光记忆胶囊 */
 .lvct-dash__on-this-day {
     margin-bottom: 16px;
@@ -16769,6 +16781,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     flex-direction: column;
     gap: 10px;
 
+    &[hidden] {
+        display: none !important;
+    }
+
     h3 {
         margin: 0;
         font-size: 14px;
@@ -20023,8 +20039,7 @@ html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-header {
     margin: 0;
 }
 
-html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-source-badge,
-html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-close-btn {
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-source-badge {
     display: none;
 }
 

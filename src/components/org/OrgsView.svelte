@@ -82,6 +82,7 @@
     onDestroy(() => { alive = false; refreshVersion += 1; organizationLoadGeneration += 1; });
 
     async function refresh() {
+        if (orgsActive) void loadLightweightRoster();
         const version = ++refreshVersion;
         loading = true;
         errorText = "";
@@ -179,12 +180,6 @@
     $effect(() => {
         revision;
         void refresh();
-    });
-
-    $effect(() => {
-        revision;
-        if (!orgsActive) return;
-        void loadLightweightRoster();
     });
 
     /* 卡片排序：活跃在前（名称序），归档垫底 */

@@ -43,7 +43,9 @@ test("E1-2 窄主栏速记收口与轻量下次跟进芯片", () => {
     assert.match(dash, /class:lvct-dash--rail-quick-collapsed=\{railQuickCollapsed\}/);
     assert.match(dash, /bind:clientWidth=\{workspaceMainWidth\}/);
     assert.match(dash, /\{#if railQuickCollapsed\}[\s\S]{0,500}lvct-dash__rail-quick-trigger[\s\S]{0,300}mobileQuickRecordOpen = true[\s\S]{0,1200}we1_railQuickTrigger/);
-    assert.match(dash, /\{#if !isMobileScreen && !railQuickCollapsed\}[\s\S]{0,260}lvct-dash__rail-quick/);
+    assert.match(dash, /\{#if !isMobileScreen\}[\s\S]{0,180}class="lvct-home__card lvct-dash__rail-quick" hidden=\{railQuickCollapsed\}/);
+    assert.doesNotMatch(dash, /\{#if !isMobileScreen && !railQuickCollapsed\}/, "窄主栏收起时不得销毁右栏速记组件实例");
+    assert.match(scss, /\.lvct-dash__rail-quick \{[\s\S]{0,240}&\[hidden\] \{[\s\S]{0,80}display: none !important;/);
     assert.match(composer, /class:is-set=\{followUpEnabled && followUpDate\}/);
     assert.doesNotMatch(composer, /class:b3-chip--primary=\{followUpEnabled && followUpDate\}/);
     assert.match(composer, /&\.is-set \{[\s\S]{0,220}background: var\(--lvct-accent-soft/);

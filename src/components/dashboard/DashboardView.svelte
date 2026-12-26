@@ -2025,8 +2025,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
         <!-- 右侧静谧栏：常驻「快速记一笔」 + 「最近活动」 + 「历史上的今天」；手机端保留紧凑活动卡 -->
         <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "")}>
-            {#if !isMobileScreen && !railQuickCollapsed}
-                <div class="lvct-home__card lvct-dash__rail-quick">
+            {#if !isMobileScreen}
+                <div class="lvct-home__card lvct-dash__rail-quick" hidden={railQuickCollapsed}>
                     <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
                     <QuickRecordComposer
                         mode="compact"
