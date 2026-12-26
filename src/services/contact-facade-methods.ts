@@ -147,6 +147,8 @@ import {
     loadAnniversaryStoreStrict,
 } from "../data/anniversaries.ts";
 import { upcomingAnniversaries } from "../domain/anniversaries.ts";
+import { projectKinshipBirthdayProjections } from "../domain/kinship-birthdays.ts";
+import { loadKinshipStore } from "../data/kinship.ts";
 import { exportPersonAnniversariesIcs, exportAllAnniversariesIcs } from "./ical.ts";
 import {
     loadPersonProjectsState,
@@ -254,6 +256,13 @@ const interactionCheckinWrites = new WeakMap<object, Map<string, Promise<boolean
 const homeAnniversarySyncKeys = new WeakMap<object, Map<string, string>>();
 /** 日记写入句柄：互动落日记的 promise 绑定到 eventId，撤销/修订前先等它落盘，避免半写竞态。 */
 const interactionDiaryWrites = new WeakMap<object, Map<string, Promise<unknown>>>();
+
+function warnDocSectionSyncFailure(personDocId: string, operation: string, error: unknown): void {
+    console.warn(
+        `[LvContacts] 人物文档区块同步失败（${operation}，docId=${personDocId || "?"}）：`,
+        error,
+    );
+}
 
 function rememberInteractionDiaryWrite(owner: object, eventId: string, write: Promise<unknown>): void {
     let map = interactionDiaryWrites.get(owner);
@@ -644,7 +653,7 @@ export const contactFacadeMethods = {
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await addPersonAlias(this, personDocId, alias, this.settings);
-        void syncAliasesDocSection(this, personDocId).catch(() => {});
+        void syncAliasesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "常用称呼别名", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return result;
     },
@@ -1006,7 +1015,7 @@ export const contactFacadeMethods = {
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await savePersonRelationshipLabels(this, this.settings, personDocId, selfDocId, labels, expected);
-        void syncRelationshipLabelsDocSection(this, personDocId, { selfDocId }).catch(() => {});
+        void syncRelationshipLabelsDocSection(this, personDocId, { selfDocId }).catch((err) => warnDocSectionSyncFailure(personDocId, "关系称谓", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return result;
     },
@@ -1304,21 +1313,21 @@ export const contactFacadeMethods = {
     async savePersonCadence(this: any, personDocId: string, cadence: PersonCadence | null) {
         const token = this.lifecycleToken;
         await savePersonCadence(this, personDocId, cadence);
-        void syncCadenceDocSection(this, personDocId).catch(() => {});
+        void syncCadenceDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "联系节奏", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async dismissReminder(this: any, personDocId: string, kind: ReminderDismissalKind, until: string, anniversaryId?: string, anniversaryTitle?: string, anniversaryDate?: string) {
         const token = this.lifecycleToken;
         await dismissReminder(this, personDocId, kind, until, anniversaryId, anniversaryTitle, anniversaryDate);
-        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        void syncReminderDismissalsDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "提醒暂缓", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async resumeReminder(this: any, personDocId: string, kind: ReminderDismissalKind, anniversaryId?: string) {
         const token = this.lifecycleToken;
         await resumeReminder(this, personDocId, kind, anniversaryId);
-        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        void syncReminderDismissalsDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "提醒暂缓", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
@@ -1326,14 +1335,14 @@ export const contactFacadeMethods = {
     async dismissAnniversaryReminder(this: any, personDocId: string, anniversaryId: string, until: string, anniversaryTitle?: string, anniversaryDate?: string) {
         const token = this.lifecycleToken;
         await dismissReminder(this, personDocId, "anniversary", until, anniversaryId, anniversaryTitle, anniversaryDate);
-        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        void syncReminderDismissalsDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "提醒暂缓", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async resumeAnniversaryReminder(this: any, personDocId: string, anniversaryId: string) {
         const token = this.lifecycleToken;
         await resumeReminder(this, personDocId, "anniversary", anniversaryId);
-        void syncReminderDismissalsDocSection(this, personDocId).catch(() => {});
+        void syncReminderDismissalsDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "提醒暂缓", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
@@ -1492,7 +1501,20 @@ export const contactFacadeMethods = {
     },
 
     async listUpcomingAnniversaries(this: any, windowDays?: number) {
-        return listUpcomingAnniversaries(this, windowDays);
+        const window = windowDays ?? 30;
+        const base = await listUpcomingAnniversaries(this, window);
+        try {
+            /* Wave D1：亲属生日只读投影（合成 id，不写入 anniversaries 表，不修改原文）。 */
+            const [kinshipStore, people] = await Promise.all([
+                loadKinshipStore(this),
+                typeof this.listContacts === "function" ? this.listContacts() : Promise.resolve([]),
+            ]);
+            const projected = projectKinshipBirthdayProjections(kinshipStore.kinships, people, window);
+            if (projected.length === 0) return base;
+            return [...base, ...projected].sort((left, right) => left.daysUntil - right.daysUntil);
+        } catch {
+            return base;
+        }
     },
 
     exportPersonAnniversariesIcs(this: any, person: ContactSummary, anniversaries?: readonly any[], options?: any) {
@@ -1584,7 +1606,7 @@ export const contactFacadeMethods = {
     async savePersonItinerary(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await savePersonItinerary(this, item);
-        void syncItinerariesDocSection(this, item.personDocId).catch(() => {});
+        void syncItinerariesDocSection(this, item.personDocId).catch((err) => warnDocSectionSyncFailure(item.personDocId, "会客行程", err));
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1592,7 +1614,7 @@ export const contactFacadeMethods = {
     async removePersonItinerary(this: any, personDocId: string, itineraryId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonItinerary(this, personDocId, itineraryId);
-        void syncItinerariesDocSection(this, personDocId).catch(() => {});
+        void syncItinerariesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "会客行程", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1600,7 +1622,7 @@ export const contactFacadeMethods = {
     async togglePersonItineraryChecklist(this: any, personDocId: string, itineraryId: string, checklistId: string) {
         const token = this.lifecycleToken;
         const res = await togglePersonItineraryChecklist(this, personDocId, itineraryId, checklistId);
-        void syncItinerariesDocSection(this, personDocId).catch(() => {});
+        void syncItinerariesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "会客行程", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1612,7 +1634,7 @@ export const contactFacadeMethods = {
     async addPersonPromise(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonPromise(this, item);
-        void syncPromisesDocSection(this, item.personDocId).catch(() => {});
+        void syncPromisesDocSection(this, item.personDocId).catch((err) => warnDocSectionSyncFailure(item.personDocId, "信诺约定", err));
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1620,7 +1642,7 @@ export const contactFacadeMethods = {
     async updatePersonPromise(this: any, personDocId: string, promiseId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonPromise(this, personDocId, promiseId, patch);
-        void syncPromisesDocSection(this, personDocId).catch(() => {});
+        void syncPromisesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "信诺约定", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1628,7 +1650,7 @@ export const contactFacadeMethods = {
     async removePersonPromise(this: any, personDocId: string, promiseId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonPromise(this, personDocId, promiseId);
-        void syncPromisesDocSection(this, personDocId).catch(() => {});
+        void syncPromisesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "信诺约定", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1640,7 +1662,7 @@ export const contactFacadeMethods = {
     async updatePersonLifecycleStage(this: any, personDocId: string, stage: any, dateStr?: string, note?: string) {
         const token = this.lifecycleToken;
         const res = await updatePersonLifecycleStage(this, personDocId, stage, dateStr, note);
-        void syncLifecycleStageDocSection(this, personDocId).catch(() => {});
+        void syncLifecycleStageDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "生命周期阶段", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1659,7 +1681,7 @@ export const contactFacadeMethods = {
         const token = this.lifecycleToken;
         const res = await batchUpdatePersonLifecycleStages(this, personDocIds, stage, dateStr, note);
         for (const docId of personDocIds) {
-            void syncLifecycleStageDocSection(this, docId).catch(() => {});
+            void syncLifecycleStageDocSection(this, docId).catch((err) => warnDocSectionSyncFailure(docId, "生命周期阶段", err));
         }
         emitDataChanged({ topics: ["people"], docIds: [...personDocIds] }, token);
         return res;
@@ -1676,7 +1698,7 @@ export const contactFacadeMethods = {
     async savePersonScratchpad(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await savePersonScratchpad(this, item);
-        void syncScratchpadDocSection(this, item.personDocId).catch(() => {});
+        void syncScratchpadDocSection(this, item.personDocId).catch((err) => warnDocSectionSyncFailure(item.personDocId, "闪念便签", err));
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1684,7 +1706,7 @@ export const contactFacadeMethods = {
     async updatePersonScratchpad(this: any, personDocId: string, noteId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonScratchpad(this, personDocId, noteId, patch);
-        void syncScratchpadDocSection(this, personDocId).catch(() => {});
+        void syncScratchpadDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "闪念便签", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1692,7 +1714,7 @@ export const contactFacadeMethods = {
     async removePersonScratchpad(this: any, personDocId: string, noteId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonScratchpad(this, personDocId, noteId);
-        void syncScratchpadDocSection(this, personDocId).catch(() => {});
+        void syncScratchpadDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "闪念便签", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1713,7 +1735,7 @@ export const contactFacadeMethods = {
     async addPersonSocialPreference(this: any, item: any) {
         const token = this.lifecycleToken;
         const res = await addPersonSocialPreference(this, item);
-        await syncSocialPreferencesDocSection(this, item.personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, item.personDocId).catch((err) => warnDocSectionSyncFailure(item.personDocId, "社交偏好", err));
         emitDataChanged({ topics: ["people"], docIds: [item.personDocId] }, token);
         return res;
     },
@@ -1721,7 +1743,7 @@ export const contactFacadeMethods = {
     async updatePersonSocialPreference(this: any, personDocId: string, prefId: string, patch: any) {
         const token = this.lifecycleToken;
         const res = await updatePersonSocialPreference(this, personDocId, prefId, patch);
-        await syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "社交偏好", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -1729,7 +1751,7 @@ export const contactFacadeMethods = {
     async removePersonSocialPreference(this: any, personDocId: string, prefId: string) {
         const token = this.lifecycleToken;
         const res = await removePersonSocialPreference(this, personDocId, prefId);
-        await syncSocialPreferencesDocSection(this, personDocId).catch(() => {});
+        await syncSocialPreferencesDocSection(this, personDocId).catch((err) => warnDocSectionSyncFailure(personDocId, "社交偏好", err));
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
         return res;
     },
@@ -2210,7 +2232,7 @@ export const contactFacadeMethods = {
             await this.listContacts().then((roster: ContactSummary[]) => {
                 const p = roster.find((x) => x.docId === item.personDocId);
                 if (p) return syncPersonProfileDocSection(p, { plugin: this });
-            }).catch(() => {});
+            }).catch((err: unknown) => warnDocSectionSyncFailure(item.personDocId, "基本档案（新增亲属）", err));
         }
         return res;
     },
@@ -2220,7 +2242,7 @@ export const contactFacadeMethods = {
             await this.listContacts().then((roster: ContactSummary[]) => {
                 const p = roster.find((x) => x.docId === personDocId);
                 if (p) return syncPersonProfileDocSection(p, { plugin: this });
-            }).catch(() => {});
+            }).catch((err: unknown) => warnDocSectionSyncFailure(personDocId, "基本档案（移除亲属）", err));
         }
         return res;
     },

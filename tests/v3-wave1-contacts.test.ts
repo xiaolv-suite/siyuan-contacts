@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -364,7 +365,7 @@ test("v3-UI-Clarity: 首页去三重重复、人脉手机导航与地图接入�
     assert.equal(edit.includes("保存组织与称谓"), false, "编辑弹窗不应再保留分裂的独立保存组织按钮");
     assert.equal(edit.includes('style="border-radius: var(--lv-r-pill, 9999px);"'), false, "编辑弹窗不应保留内联 9999px 圆角覆盖");
 
-    const compiled = sass.compile(path.join(SRC, "index.scss"), { style: "compressed" }).css;
+    const compiled = compileStyleSources();
     assert.equal((compiled.match(/:has\(/g) ?? []).length, 0);
     assert.equal((compiled.match(/(?:^|[,}\s]):root\b/g) ?? []).length, 0);
     for (const m of compiled.matchAll(/blur\(\s*(\d+(?:\.\d+)?)px\s*\)/gi)) {
@@ -744,7 +745,7 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
     assert.match(mapSvelte, /paint-order="stroke"/);
 
     // P1-2 & P1-3 & P1-4 & P2-1 & P2-3: CSS 与组件/脚本契约核验
-    const indexScss = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const indexScss = readStyleSources();
     assert.match(indexScss, /\.lvct-dash__action-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*44px;/);
     assert.match(indexScss, /\.lvct-workbench\[data-narrow="true"\]\s*\.lvct-workbench__nav\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(50px,\s*1fr\)\)/);
     assert.match(indexScss, /\.lvct-detail__section-label-row\s*\{[\s\S]*?flex-wrap:\s*wrap;/);

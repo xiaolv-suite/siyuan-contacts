@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +29,7 @@ const enTr = (key: string, fallback: string, values?: Record<string, string | nu
 const MAP_SRC = read("src/components/people/OfflineContactsMap.svelte");
 const ONLINE_SRC = read("src/components/people/AmapOnlineMap.svelte");
 const SETTINGS_SRC = read("src/components/SettingsView.svelte");
-const SCSS = read("src/index.scss");
+const SCSS = readStyleSources();
 
 test("方案 A 隐私边界：在线底图激活时精确点仅离线可用，关闭后恢复；坐标不进入高德 JS SDK / 在线 marker", () => {
     // 纯函数：在线激活时才把 precise 降级为 city，其它级别原样保留；离线恢复 precise

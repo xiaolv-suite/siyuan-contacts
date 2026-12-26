@@ -1222,6 +1222,7 @@ export const uiCoordinatorMethods = {
             destroyCallback: () => {
                 unbindMobileViewport?.();
                 unbindMobileViewport = null;
+                if (typeof document !== "undefined") document.documentElement.classList.remove("lvct-mobile-workbench-open");
                 if (this.workbenchHostCloseChannel === hostCloseChannel) this.workbenchHostCloseChannel = null;
                 if (typeof document !== "undefined" && !document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
                     document.getElementById("lvLaunchpadMobileEntry")?.classList.remove("lv-entry-suppressed");
@@ -1240,6 +1241,7 @@ export const uiCoordinatorMethods = {
             },
         });
         this.workbenchDialog.element.classList.add("lvct-dialog-host");
+        if (typeof document !== "undefined") document.documentElement.classList.add("lvct-mobile-workbench-open");
         const dialogContainer = this.workbenchDialog.element.querySelector(".b3-dialog__container") as HTMLElement | null;
         dialogContainer?.classList.add("lvct-dialog");
         if (typeof document !== "undefined") {

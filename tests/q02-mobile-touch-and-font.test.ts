@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -95,7 +96,7 @@ test("Q-02：窄屏媒体/容器查询内不得出现 <12px 字号（含 Svelte 
 });
 
 test("Q-02：人脉移动端触控目标 44px（组织成员勾选、全选本页、渠道主条目标签）", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     const mobile = scss.slice(scss.lastIndexOf("@media (max-width: 680px), (pointer: coarse)"));
     assert.ok(mobile.length > 0, "应存在移动端/粗指针样式块");
 
@@ -123,7 +124,7 @@ test("Q-02：人脉移动端触控目标 44px（组织成员勾选、全选本�
 });
 
 test("Q-02：粗指针/窄屏媒体块内 notice 与离线地图控件 ≥44px，桌面基础尺寸不变", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
 
     // 窄屏/粗指针：输入提示操作与关闭按钮热区 ≥44×44
     assert.match(

@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -458,7 +459,7 @@ test("Phase2A UI：地址默认折叠，确认后才外发单条地址，地图�
     assert.doesNotMatch(mapSrc, /ch\.value/);
 
     // 手机端地址动作与确认按钮满足 44px 触控高度，确认弹层纵向排列
-    const styles = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const styles = readStyleSources();
     assert.match(styles, /\.lvct-detail__address-amap\s*\{[\s\S]*?min-height:\s*44px/);
     assert.match(styles, /\.lvct-detail__address-reveal\s*\{[\s\S]*?min-height:\s*44px/);
     assert.match(styles, /\.lvct-address-confirm__actions\s*\{[\s\S]*?flex-direction:\s*column-reverse/);
@@ -556,7 +557,7 @@ test("Phase1 地图：README/图内说明如实标示示意轮廓与隐私边界
 });
 
 test("Phase1 地图：容器查询替代视口断点，矢量画布声明 touch-action:none", () => {
-    const styles = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const styles = readStyleSources();
     const canvasRule = styles.match(/\.lvct-map-canvas\s*\{([\s\S]*?)\}/);
     assert.ok(canvasRule, "缺少 .lvct-map-canvas 样式");
     assert.match(canvasRule[1], /touch-action:\s*none/);
@@ -595,6 +596,6 @@ test("Phase2B 地图：role=application 支持方向键平移、+/− 缩放与 
     assert.match(mapSrc, /case "\+":[\s\S]*?case "=":[\s\S]*?adjustZoom\(0\.35\)/);
     assert.match(mapSrc, /case "-":[\s\S]*?case "_":[\s\S]*?adjustZoom\(-0\.35\)/);
     assert.match(mapSrc, /case "0":[\s\S]*?resetViewport\(\)/);
-    const styles = readFileSync(path.join(SRC, "index.scss"), "utf8");
+    const styles = readStyleSources();
     assert.match(styles, /\.lvct-map-canvas[\s\S]*?&:focus-visible[\s\S]*?outline:\s*2px solid var\(--lvct-accent\)/);
 });

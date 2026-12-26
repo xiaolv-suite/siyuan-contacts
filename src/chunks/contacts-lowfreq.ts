@@ -3,6 +3,7 @@
  * 承载设置页与低频弹窗，主包只保留按需挂载的轻量宿主，避免每次启动都解析这些组件。
  * 严禁整表覆盖 window.__lvChunks，必须按键合并注册。
  */
+import "./contacts-lowfreq.scss";
 import { mount, unmount } from "svelte";
 import ContactsLowFreqChunkHost from "./ContactsLowFreqChunkHost.svelte";
 import type { ContactsLowFreqChunkHostProps } from "./contacts-lowfreq-types";

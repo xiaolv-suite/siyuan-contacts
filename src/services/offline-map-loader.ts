@@ -5,7 +5,7 @@
  */
 import type { OfflineMapDataset } from "../domain/offline-map.ts";
 import { fetchLocalMapAssetJson } from "../api/map-asset";
-import { resolveLvAssetBase } from "../libs/lv-notice-kit";
+import { resolveLvAssetBase } from "../libs/lv-asset-base.ts";
 
 let cachedDataset: OfflineMapDataset | null = null;
 let inflightPromise: Promise<OfflineMapDataset> | null = null;

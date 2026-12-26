@@ -142,6 +142,7 @@
     let quickUnitDept = $state("");
     let quickUnitTitle = $state("");
     let quickUnitKind = $state<OrgAffiliationKind>("work");
+    let orgHistoryOpen = $state(false);
     let loadedPeople = $state<readonly Person[]>([]);
     const regionUsagePeople = $derived(people.length > 0 ? people : loadedPeople);
     onMount(() => {
@@ -293,7 +294,13 @@
             let lightweightOrgs: LightweightAffiliation[] | undefined;
             if (trimmedUnit) {
                 if (quickUnitFormalDocId) {
-                    if (!mergedMemberships.some((entry) => entry.orgDocId === quickUnitFormalDocId && entry.orgStatus === "active")) {
+                    /* 上方单位与下方多段经历共用同一组织集合：已有该组织经历（含 former）时只补空字段，
+                       绝不把已选「已离开/毕业」的同组织再重复插入一条 active 当前归属。 */
+                    const existingUnitMembership = mergedMemberships.find((entry) => entry.orgDocId === quickUnitFormalDocId);
+                    if (existingUnitMembership) {
+                        if (!existingUnitMembership.orgDepartment && quickUnitDept.trim()) existingUnitMembership.orgDepartment = quickUnitDept.trim();
+                        if (!existingUnitMembership.orgTitle && quickUnitTitle.trim()) existingUnitMembership.orgTitle = quickUnitTitle.trim();
+                    } else {
                         const matchedOrg = orgCandidates.find((org) => org.docId === quickUnitFormalDocId);
                         mergedMemberships.unshift({
                             orgDocId: quickUnitFormalDocId,
@@ -631,25 +638,20 @@
             {#if quickUnitCompany.trim()}
                 <LightweightOrgMetaFields showKind={false} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running} />
             {/if}
-        </div>
-    {/if}
-    <label class="lvct-form__item">
-        <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
-        <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={baseFieldsLocked} placeholder={text("formTagsPlaceholder", "球友 重点")} />
-        <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏。")}</small>
-    </label>
-    {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
-
-    {#if extendedSupported}
-        <section class="lvct-form__optional" aria-labelledby="lvct-contact-extra-toggle">
-            <button id="lvct-contact-extra-toggle" type="button" class="b3-button b3-button--text lvct-form__optional-toggle" aria-expanded={extraOpen} aria-controls={extraOpen ? "lvct-contact-extra-body" : undefined} onclick={toggleExtended} disabled={running || !!creationRequest}>
-                {extraOpen ? "收起补充资料" : "补充资料（可选）"}
-            </button>
-            {#if extraOpen}
-                <div id="lvct-contact-extra-body" class="lvct-form__optional-body">
-                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">以下更多资料均可留空，创建后可在联系人详情随时修改。</p>
-                    <div class="lvct-add-person__group" role="group" aria-label={text("formOrgGroup", "单位与组织经历")}>
-                    {#if onLoadOrgCandidates}
+            {#if onLoadOrgCandidates}
+                <button
+                    type="button"
+                    class="b3-button b3-button--outline b3-button--small lvct-add-person__org-history-toggle"
+                    style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
+                    aria-expanded={orgHistoryOpen}
+                    aria-controls={orgHistoryOpen ? "lvct-add-person-org-history" : undefined}
+                    disabled={running || creatingOrganization}
+                    onclick={() => { orgHistoryOpen = !orgHistoryOpen; if (orgHistoryOpen && orgCandidates.length === 0) void openExtended(); }}
+                >
+                    {orgHistoryOpen ? text("wd1_addPersonCollapseOrgHistory", "收起多段组织经历 / 起止日期") : text("wd1_addPersonExpandOrgHistory", "展开多段组织经历 / 起止日期")}
+                </button>
+                {#if orgHistoryOpen}
+                    <div id="lvct-add-person-org-history" class="lvct-add-person__group" role="group" aria-label={text("formOrgGroup", "单位与组织经历")}>
                         <b>{text("formOrgHistory", "组织经历（可选，可选择多个组织）")}</b>
                         <div class="lvct-add-person__org-selector" bind:this={organizationSelector}>
                             <OrgMultiSelect items={orgSelectorCandidates} value={selectedOrgDocIds} disabled={running || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null} creating={creatingOrganization}
@@ -701,8 +703,26 @@
                             <span class="lvct-form__hint">{orgCandidates.length === 0 ? "暂无可选组织。" : "每段组织经历独立保留；同一组织可补录多段历史。"}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void reloadOrgCandidates()} disabled={running || creatingOrganization}>重新读取</button></span>
                         {/if}
                         {#if extraError}<p class="lvct-form__error" role="alert">组织读取失败：{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>重试</button></p>{/if}
-                    {/if}
                     </div>
+                {/if}
+            {/if}
+        </div>
+    {/if}
+    <label class="lvct-form__item">
+        <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
+        <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={baseFieldsLocked} placeholder={text("formTagsPlaceholder", "球友 重点")} />
+        <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏。")}</small>
+    </label>
+    {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
+
+    {#if extendedSupported}
+        <section class="lvct-form__optional" aria-labelledby="lvct-contact-extra-toggle">
+            <button id="lvct-contact-extra-toggle" type="button" class="b3-button b3-button--text lvct-form__optional-toggle" aria-expanded={extraOpen} aria-controls={extraOpen ? "lvct-contact-extra-body" : undefined} onclick={toggleExtended} disabled={running || !!creationRequest}>
+                {extraOpen ? "收起补充资料" : "补充资料（可选）"}
+            </button>
+            {#if extraOpen}
+                <div id="lvct-contact-extra-body" class="lvct-form__optional-body">
+                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">以下更多资料均可留空，创建后可在联系人详情随时修改。</p>
                     <div class="lvct-add-person__group" role="group" aria-label={text("formAliasGroup", "怎么称呼 TA")}>
                         <b class="lvct-add-person__group-title">{text("formAliasGroup", "怎么称呼 TA")}</b>
                         <label class="lvct-form__item"><span>{text("formAliasesLabel", "其他叫法（别名）")}</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder={text("formAliasesPlaceholder", "小名、英文名、张老师；顿号分隔")} /><small class="lvct-form__hint">{text("formAliasesHint", "用于识别与搜索；勿填“王总”泛称；区别于关系。")}</small></label>

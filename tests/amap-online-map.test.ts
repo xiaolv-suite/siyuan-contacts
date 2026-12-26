@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -844,7 +845,7 @@ test("P1-4 UI/源码边界：默认关闭、设置面板/清除/toggle、回退 
 });
 
 test("P1-4 样式/离线 tokens：新在线样式仅用 lvct 类与 --lvct-* token，移动端 44px，不隐藏 AMap Logo/版权，不抓取/缓存瓦片", () => {
-    const styles = read("src/index.scss");
+    const styles = readStyleSources();
     const start = styles.indexOf(".lvct-offline-map__online {");
     const end = styles.indexOf("@media (max-width: 640px), (pointer: coarse) {", start);
     assert.ok(start > 0 && end > start, "应能定位在线地图样式块");

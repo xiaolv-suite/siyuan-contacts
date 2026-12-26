@@ -18,6 +18,8 @@ export interface ActionReason {
     followUpId?: string;
     /** B01：该原因为「从未互动」（stale 且无互动记录），供行动区分组单独归组 */
     neverContacted?: boolean;
+    /** 纪念日原因对应的纪念日/投影 ID，供同一人同日多条纪念日生成唯一 UI 键 */
+    anniversaryId?: string;
 }
 
 export interface ActionCard {
@@ -82,6 +84,7 @@ export function buildActionCards(
                     bucket,
                     label: anniv.daysUntil === 0 ? `今天纪念日「${anniv.title}」` : `${anniv.daysUntil} 天后「${anniv.title}」${yearsTag}`,
                     dueDate: anniv.date,
+                    anniversaryId: anniv.id,
                 });
             }
         }

@@ -25,7 +25,8 @@ import type { ViewPreferences } from "../domain/preferences";
     import type { TrashContactEntry } from "../domain/trash";
     import { daysUntilTrashExpiration } from "../domain/trash";
     import { isUnorganizedPerson } from "../domain/unorganized-tidy";
-    import { findDuplicatePairs } from "../domain/duplicate-check";
+    import { filterIgnoredDuplicatePairs, findDuplicatePairs } from "../domain/duplicate-check";
+    import { loadDuplicateIgnoredPairKeys } from "../shared/duplicate-ignore";
     import { confirmDialog } from "../libs/confirm-dialog";
     import { emitDataChanged, subscribeDataChanged } from "../libs/data-events";
     import type { SelfIdentityChangePreview } from "../domain/self-identity";
@@ -69,6 +70,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
         onBack,
         onInteractionsUpdated = () => {},
         onOpenPeople,
+        onOpenPeopleCleanup,
         onOpenDoc,
         initialSection,
         reviewRequest = 0,
@@ -83,6 +85,8 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
         onInteractionsUpdated?: () => void;
         /** C03：体检「查看」跳转联系人页（按人物 itemIds 聚焦筛选） */
         onOpenPeople?: (focus: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label: string }) => void;
+        /** Wave D1：整理与去重一点直达——跨页跳转并直接拉起 TidyDrawer / 重复合并向导 */
+        onOpenPeopleCleanup?: (kind: "tidy" | "duplicates", focus: { itemIds: readonly string[]; label: string }) => void;
         onOpenDoc?: (docId: string) => void;
         /** P-01：从通知卡/工作台事件进入时直接定位到数据分区并展开受控区块复核面板 */
         initialSection?: "general" | "data" | "reminder" | "ai" | "bridge" | "about";
@@ -858,7 +862,7 @@ const interactionWriteOptions = [
                     return;
                 }
             } else {
-                const pairs = findDuplicatePairs(people);
+                const pairs = filterIgnoredDuplicatePairs(findDuplicatePairs(people), loadDuplicateIgnoredPairKeys());
                 ids = [...new Set(pairs.flatMap((pair) => [pair.a.itemId, pair.b.itemId]))];
                 if (ids.length === 0) {
                     cleanupMessage = text("wc1_cleanupEmptyDuplicates", "当前没有疑似重复联系人。");
@@ -869,8 +873,9 @@ const interactionWriteOptions = [
                 ? text("wc1_cleanupTidyFocus", "待安顿整理")
                 : text("wc1_cleanupDuplicateFocus", "重复合并候选");
             const focus = { itemIds: ids, label };
-            if (onOpenPeople) onOpenPeople(focus);
-            else window.dispatchEvent(new CustomEvent("lvct-workbench-view", { detail: { view: "people", focus } }));
+            if (onOpenPeopleCleanup) onOpenPeopleCleanup(kind, focus);
+            else if (onOpenPeople) onOpenPeople(focus);
+            else window.dispatchEvent(new CustomEvent("lvct-workbench-view", { detail: { view: "people", focus, cleanup: kind } }));
         } catch (error) {
             cleanupMessage = requestErrorMessage(error);
         } finally {

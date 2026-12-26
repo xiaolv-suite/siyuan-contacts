@@ -15,6 +15,7 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { emitDataChanged } from "../../libs/data-events";
     import { syncCheckinEventWithReconcile } from "../../services/checkin-reconcile";
+    import { createFollowUp, newFollowUpRequestId } from "../../services/followups";
     import { lvNotify, lvActivity } from "../../libs/lv-notice-kit";
     import type { ContactsSettings } from "../../domain/model";
     import { resolveInteractionWritePlan } from "../../domain/interaction-write-target";
@@ -49,6 +50,8 @@
     let activePersonDocId = "";
     let factRecorded = $state(false);
     let savedFactId = $state<string | null>(null);
+    let pendingFollowUpRequestId = "";
+    let pendingFollowUpKey = "";
 
     // 档案同步串行化：保存后的正向同步与撤销回滚若并发，较慢的旧快照可能覆盖新内容。
     let docSyncTail: Promise<void> = Promise.resolve();
@@ -91,12 +94,14 @@
         }
     }
 
-    async function handleComposerSave(payload: QuickRecordPayload, ctx: { closeAfter: boolean; interactionRecorded: boolean; factRecorded: boolean }): Promise<QuickRecordSaveResult> {
+    async function handleComposerSave(payload: QuickRecordPayload, ctx: { closeAfter: boolean; interactionRecorded: boolean; factRecorded: boolean; followUpRecorded: boolean }): Promise<QuickRecordSaveResult> {
         const selectedPerson = payload.person;
         if (selectedPerson.docId !== activePersonDocId) {
             activePersonDocId = selectedPerson.docId;
             savedFactId = null;
             factRecorded = false;
+            pendingFollowUpKey = "";
+            pendingFollowUpRequestId = "";
         }
         activePayload = payload;
         const { syncToDailyNote, note, type, direction, date } = payload;
@@ -335,15 +340,68 @@
         }
 
         if (alreadyRecorded) factWriteError = await persistFact(targetDate);
+        let followUpError: unknown | null = null;
+        let followUpDone = !payload.followUp || Boolean(ctx.followUpRecorded);
+        if (payload.followUp && !ctx.followUpRecorded) {
+            const key = `${selectedPerson.docId}|${payload.followUp.dueDate}|${payload.followUp.title}`;
+            if (pendingFollowUpKey !== key) {
+                pendingFollowUpKey = key;
+                pendingFollowUpRequestId = newFollowUpRequestId();
+            }
+            try {
+                await createFollowUp(plugin, {
+                    requestId: pendingFollowUpRequestId,
+                    personDocId: selectedPerson.docId,
+                    title: payload.followUp.title,
+                    dueDate: payload.followUp.dueDate,
+                });
+                pendingFollowUpKey = "";
+                pendingFollowUpRequestId = "";
+                followUpDone = true;
+                emitDataChanged({ topics: ["people"], docIds: [selectedPerson.docId] });
+            } catch (error) {
+                followUpError = error;
+            }
+        }
+        if (factWriteError && followUpError) {
+            return {
+                ok: false,
+                interactionRecorded: true,
+                factRecorded: Boolean(factRecorded),
+                factPendingRetry: true,
+                ...(payload.followUp ? { followUpRecorded: followUpDone } : {}),
+                followUpPendingRetry: true,
+                errorMessage: `${text("quickRecordFactPending", "要点待重试保存")}：${requestErrorMessage(factWriteError)}；${text("wd1_followUpPending", "下次跟进待重试创建")}：${requestErrorMessage(followUpError)}`,
+            };
+        }
         if (factWriteError) {
             return {
                 ok: false,
                 interactionRecorded: true,
+                factRecorded: Boolean(factRecorded),
                 factPendingRetry: true,
+                ...(payload.followUp ? { followUpRecorded: followUpDone } : {}),
+                followUpPendingRetry: !followUpDone,
                 errorMessage: `互动已记录，但写入人物事实段未完成（可再次点击保存重试事实段）：${requestErrorMessage(factWriteError)}`,
             };
         }
-        return { ok: true, interactionRecorded: true, factRecorded: true };
+        if (followUpError) {
+            return {
+                ok: false,
+                interactionRecorded: true,
+                factRecorded: Boolean(factRecorded),
+                factPendingRetry: false,
+                followUpPendingRetry: true,
+                errorMessage: `${text("wd1_followUpFailed", "下次跟进创建失败：{error}", { error: requestErrorMessage(followUpError) })}`,
+            };
+        }
+        return {
+            ok: true,
+            interactionRecorded: true,
+            factRecorded: Boolean(factRecorded),
+            factPendingRetry: false,
+            ...(payload.followUp ? { followUpRecorded: true, followUpPendingRetry: false } : {}),
+        };
     }
 </script>
 

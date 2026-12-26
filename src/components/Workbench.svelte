@@ -481,6 +481,8 @@
     let peopleOrder: ContactSummary[] = $state([]);
     let globalSearch = $state("");
     let createRequested = $state(0);
+    let peopleCleanupRequested = $state(0);
+    let peopleCleanupKind: "tidy" | "duplicates" = $state("tidy");
     let importRequested = $state(0);
     let vcardRequested = $state(0);
     let occasionRequested = $state(0);
@@ -534,6 +536,7 @@
         navigationRequest += 1;
         if (view !== "people") {
             createRequested = 0;
+            peopleCleanupRequested = 0;
             importRequested = 0;
             vcardRequested = 0;
             occasionRequested = 0;
@@ -542,6 +545,14 @@
         }
         clearPeopleFocus();
         return true;
+    }
+
+    async function openPeopleCleanup(kind: "tidy" | "duplicates", focus?: { itemIds?: readonly string[]; label?: string }): Promise<void> {
+        const beforeSeq = openPeopleSeq;
+        await openPeople(focus);
+        if (!lifecycleToken.isAlive() || openPeopleSeq === beforeSeq || current !== "people") return;
+        peopleCleanupKind = kind;
+        peopleCleanupRequested += 1;
     }
 
     async function requestPeopleAction(action: "create" | "import" | "vcard" | "occasion"): Promise<void> {
@@ -680,6 +691,7 @@
                 facade?: ContactsPluginFacade;
                 token?: LifecycleToken;
                 centerDocId?: string;
+                cleanup?: "tidy" | "duplicates";
                 focus?: { itemIds?: readonly string[]; label?: string; sort?: PeopleSortMode; workQuery?: string; memberDocIds?: readonly string[] };
             }>).detail;
             if (detail?.facade && detail.facade !== facade) return;
@@ -688,6 +700,8 @@
             const view = detail?.view;
             if (view === "graph" && typeof detail?.centerDocId === "string" && detail.centerDocId) {
                 void openGraphPerson(detail.centerDocId);
+            } else if (view === "people" && detail?.cleanup) {
+                void openPeopleCleanup(detail.cleanup, detail.focus);
             } else if (view === "people" && detail?.focus) {
                 void openPeople(detail.focus);
             } else if (view === "home" || view === "people" || view === "graph" || view === "orgs" || view === "settings") {
@@ -991,10 +1005,27 @@
                     onExternalSearchCleared={() => (globalSearch = "")}
                     onExternalSearchChange={(value) => (globalSearch = value)}
                     {createRequested}
+                    cleanupRequested={peopleCleanupRequested}
+                    cleanupKind={peopleCleanupKind}
                     {importRequested}
                     {vcardRequested}
                     {occasionRequested}
                     {regionExplorerRequested}
+                    onBatchUpdateCadences={async (docIds, cadence) => {
+                        let updatedCount = 0;
+                        let failedCount = 0;
+                        const errors: string[] = [];
+                        for (const docId of docIds) {
+                            try {
+                                await facade.savePersonCadence(docId, cadence);
+                                updatedCount += 1;
+                            } catch (error) {
+                                failedCount += 1;
+                                errors.push(error instanceof Error ? error.message : String(error));
+                            }
+                        }
+                        return { updatedCount, failedCount, errors };
+                    }}
                     {regionExplorerInitialCity}
                     onClearFocus={clearPeopleFocus}
 		                    revision={dataRevision}
@@ -1177,6 +1208,7 @@
                         onBack: () => (current = "home"),
                         onInteractionsUpdated: () => (dataRevision += 1),
                         onOpenPeople: (focus: { itemIds?: readonly string[]; memberDocIds?: readonly string[]; label: string; sort?: PeopleSortMode }) => void openPeople(focus),
+                        onOpenPeopleCleanup: (kind: "tidy" | "duplicates", focus?: { itemIds?: readonly string[]; label?: string }) => void openPeopleCleanup(kind, focus),
                         onOpenDoc: (docId: string) => onOpenPersonDoc(docId),
                         initialSection: settingsInitialSection,
                         reviewRequest: settingsReviewRequest,

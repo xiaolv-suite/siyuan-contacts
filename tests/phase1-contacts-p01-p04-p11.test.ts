@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 /**
  * 阶段 1 逐仓 S 级缺陷回归（小驴人脉）：
  * P-01 受控区块聚合提示/批量复核/记账补写/提醒去重；P-02 隐私遮挡交互；
@@ -390,7 +391,7 @@ test("P-02 隐私盾接线：点击/长按/撤销/键盘可达，无点击直接
     assert.match(src, /privacyShieldAfterLongPress/);
     assert.match(src, /privacyShieldAfterUndo/);
     assert.match(src, /detailPrivacyUndo/);
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     assert.match(scss, /\.lvct-privacy-shield-undo\s*\{/);
 });
 
@@ -407,7 +408,7 @@ test("P-03 清键规范统一：旧备注解除与迁移回滚剥离标记均传
 
 test("P-04 地图图层抽屉 Esc/焦点管理与画布操作说明可访问", () => {
     const src = read("src/components/people/OfflineContactsMap.svelte");
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     assert.match(src, /import \{ onDestroy, onMount, tick, untrack \} from "svelte"/);
     assert.match(src, /let layersToggleEl: HTMLButtonElement \| undefined = \$state\(\)/);
     assert.match(src, /let controlsDrawerEl: HTMLElement \| undefined = \$state\(\)/);
@@ -431,7 +432,7 @@ test("P-04 地图图层抽屉 Esc/焦点管理与画布操作说明可访问", (
 });
 
 test("P-11 移动粗指针下联系人列表多选框/手机号链接/隐私显形 ≥44px 且桌面不膨胀", () => {
-    const scss = read("src/index.scss");
+    const scss = readStyleSources();
     const marker = scss.indexOf("Mobile-B (topic#116)");
     assert.ok(marker > 0);
     const mobileCss = scss.slice(marker);

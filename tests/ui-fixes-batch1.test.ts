@@ -1,3 +1,4 @@
+import { compileStyleSources, readStyleSources } from "./style-sources.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ test("UI Batch 1 P0-1：LvctIcon <use> 图标显式声明 fill=\"currentColor\"�
 });
 
 test("UI Batch 1 P0-2：深色模式对比度守卫（遮罩白底合成对比度 >= 4.5:1 / 发现头像/地图气泡/雷达中心节点）", () => {
-    const scss = readSrc("index.scss");
+    const scss = readStyleSources();
     const radar = readSrc("components/people/MiniRelationRadar.svelte");
     const map = readSrc("components/people/OfflineContactsMap.svelte");
 
@@ -54,7 +55,7 @@ test("UI Batch 1 P1：首页清理（排除本人可关闭持久化/日期融入
     const wb = readSrc("components/Workbench.svelte");
     const notice = readSrc("components/StatusNotice.svelte");
     const detail = readSrc("components/people/PersonDetail.svelte");
-    const scss = readSrc("index.scss");
+    const scss = readStyleSources();
 
     assert.equal(DEFAULT_VIEW_PREFERENCES.selfExcludedNoticeDismissed, false);
     assert.equal(normalizeViewPreferences({ selfExcludedNoticeDismissed: true }).selfExcludedNoticeDismissed, true);

@@ -9,7 +9,7 @@ import { sha256Hex } from "../domain/sha256.ts";
 import { clearManagedSectionHash, getManagedSectionHash, saveManagedSectionHash } from "../data/section-hashes.ts";
 import { claimManagedSectionReminder, managedSectionReviewKey, markManagedSectionReviewOpenRequested, upsertPendingManagedSection, type PendingManagedSection } from "../data/section-review.ts";
 import { CONTACTS_PLUGIN_VERSION } from "../domain/app-version.ts";
-import { lvNotify, withDocLock } from "../libs/lv-notice-kit";
+import { notifyDocSectionCard, withDocSectionLock } from "./doc-section-seam";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { loadInteractionStore } from "../data/interactions";
 import { loadJsonStrict } from "../data/storage";
@@ -319,7 +319,7 @@ export async function runManagedSectionBlockedBatch<T>(plugin: Plugin | undefine
         const result = await task();
         if (ctx.items.length > 0) {
             try {
-                lvNotify.card({
+                await notifyDocSectionCard({
                     source: runtimeText("appName", "小驴人脉"),
                     title: runtimeText("docSection.batchBlockedTitle", "受控区块待核对"),
                     message: runtimeText("docSection.batchBlockedMessage", "本次批量同步发现 {blocks} 个受控区块待核对（涉及 {docs} 篇人物文档），已保留原文未覆盖。请逐条对照原文与最新模板后选择「保留我的原文为基线」或「采用最新模板」。", { blocks: ctx.items.length, docs: ctx.freshDocs.size }),
@@ -403,7 +403,7 @@ async function notifyManagedSectionBlocked(
     const fresh = await claimBlockedReminder(plugin, error.docId);
     if (!fresh) return error;
     try {
-        lvNotify.card({
+        await notifyDocSectionCard({
             source: runtimeText("appName", "小驴人脉"),
             title: error.reason === "unverifiable"
                 ? runtimeText("docSection.blockedUnverifiableTitle", "受控区块待人工核对")
@@ -553,7 +553,7 @@ export async function syncPersonProfileDocSection(
     options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; legacyApprovedHash?: string; approvedSnapshot?: ContactSummary; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!person.docId) return;
-    return withDocLock(person.docId, () => syncPersonProfileDocSectionUnlocked(person, options));
+    return withDocSectionLock(person.docId, () => syncPersonProfileDocSectionUnlocked(person, options));
 }
 
 function sameChannelSet(left: readonly ContactChannel[], right: readonly ContactChannel[]): boolean {
@@ -613,7 +613,7 @@ export async function syncChannelsDocSection(
     options: { strict?: boolean; plugin?: Plugin; approvedExistingHash?: string; legacyChannels?: readonly ContactChannel[]; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncChannelsDocSectionUnlocked(personDocId, channels, options));
+    return withDocSectionLock(personDocId, () => syncChannelsDocSectionUnlocked(personDocId, channels, options));
 }
 
 /** 从人物文档正文受控区块回读通讯条目（自愈回退机制） */
@@ -729,7 +729,7 @@ export async function syncInteractionDocSection(
     personDocId: string,
     options: { strict?: boolean; ensureEmbed?: boolean; mode?: "sql" | "static" } = {},
 ): Promise<void> {
-    return withDocLock(personDocId, () => syncInteractionDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncInteractionDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncFollowUpsDocSectionUnlocked(plugin: Plugin, personDocId: string, _personName?: string, options: { strict?: boolean } = {}): Promise<void> {
@@ -762,7 +762,7 @@ export async function syncFollowUpsDocSectionUnlocked(plugin: Plugin, personDocI
 
 export async function syncFollowUpsDocSection(plugin: Plugin, personDocId: string, personName?: string, options: { strict?: boolean } = {}): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncFollowUpsDocSectionUnlocked(plugin, personDocId, personName, options));
+    return withDocSectionLock(personDocId, () => syncFollowUpsDocSectionUnlocked(plugin, personDocId, personName, options));
 }
 
 export async function syncExchangesDocSectionUnlocked(
@@ -795,7 +795,7 @@ export async function syncExchangesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncExchangesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncExchangesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncAnniversariesDocSectionUnlocked(
@@ -828,7 +828,7 @@ export async function syncAnniversariesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncAnniversariesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncAnniversariesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncSocialPreferencesDocSectionUnlocked(
@@ -861,7 +861,7 @@ export async function syncSocialPreferencesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncSocialPreferencesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncSocialPreferencesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncPromisesDocSectionUnlocked(
@@ -894,7 +894,7 @@ export async function syncPromisesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncPromisesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncPromisesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export interface SyncProjectsDocResult {
@@ -950,7 +950,7 @@ export async function syncProjectsDocSection(
     options: { strict?: boolean; items?: readonly PersonProjectItem[]; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<SyncProjectsDocResult> {
     if (!personDocId) return { synced: true, docSyncPending: false };
-    return withDocLock(personDocId, () => syncProjectsDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncProjectsDocSectionUnlocked(plugin, personDocId, options));
 }
 
 /** 从人物文档正文受控区块回读「协作项目与主题」（支持双向读写一致与文档自愈恢复） */
@@ -993,7 +993,7 @@ export async function syncTopicsDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncTopicsDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncTopicsDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncGiftIdeasDocSectionUnlocked(
@@ -1027,7 +1027,7 @@ export async function syncGiftIdeasDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncGiftIdeasDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncGiftIdeasDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function syncScratchpadDocSectionUnlocked(
@@ -1061,7 +1061,7 @@ export async function syncScratchpadDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncScratchpadDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncScratchpadDocSectionUnlocked(plugin, personDocId, options));
 }
 
 // ── 7 项纯 JSON 业务模块迁入人物 .sy 受控区块 + 双读兼容 ──
@@ -1096,7 +1096,7 @@ export async function syncCadenceDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncCadenceDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncCadenceDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadCadenceFromDoc(personDocId: string): Promise<PersonCadence | null> {
@@ -1146,7 +1146,7 @@ export async function syncItinerariesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncItinerariesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncItinerariesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadItinerariesFromDoc(personDocId: string): Promise<PersonItineraryItem[]> {
@@ -1199,7 +1199,7 @@ export async function syncLifecycleStageDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncLifecycleStageDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncLifecycleStageDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadLifecycleStageFromDoc(personDocId: string): Promise<PersonLifecycleRecord | null> {
@@ -1249,7 +1249,7 @@ export async function syncAliasesDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncAliasesDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncAliasesDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadAliasesFromDoc(personDocId: string): Promise<PersonAlias[]> {
@@ -1308,7 +1308,7 @@ export async function syncRelationshipLabelsDocSection(
     options: { strict?: boolean; selfDocId?: string; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncRelationshipLabelsDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncRelationshipLabelsDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadRelationshipLabelsFromDoc(personDocId: string): Promise<PersonRelationshipLabels | null> {
@@ -1367,7 +1367,7 @@ export async function syncReminderDismissalsDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncReminderDismissalsDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncReminderDismissalsDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadReminderDismissalsFromDoc(personDocId: string): Promise<ReminderDismissal[]> {
@@ -1420,7 +1420,7 @@ export async function syncRegistryDocSection(
     options: { strict?: boolean; onIntent?: (markdown: string) => void | Promise<void> } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncRegistryDocSectionUnlocked(plugin, personDocId, options));
+    return withDocSectionLock(personDocId, () => syncRegistryDocSectionUnlocked(plugin, personDocId, options));
 }
 
 export async function loadRegistryFromDoc(personDocId: string): Promise<string | null> {
@@ -1471,7 +1471,7 @@ export async function syncLightweightOrgsDocSection(
     options: { strict?: boolean; plugin?: Plugin; onIntent?: (markdown: string) => void | Promise<void>; approvedExistingHash?: string; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => syncLightweightOrgsDocSectionUnlocked(personDocId, items, options));
+    return withDocSectionLock(personDocId, () => syncLightweightOrgsDocSectionUnlocked(personDocId, items, options));
 }
 
 export async function loadLightweightOrgsFromDoc(personDocId: string): Promise<LightweightAffiliation[]> {
@@ -1507,7 +1507,7 @@ async function savePersonFactsToDocUnlocked(personDocId: string, items: readonly
 /** 保存/更新人物文档中的谈资与关键事实区块（受 withDocLock 互斥排队保护；旧整段覆盖入口，保留兼容） */
 export async function savePersonFactsToDoc(personDocId: string, items: readonly PersonFactItem[]): Promise<void> {
     if (!personDocId) return;
-    return withDocLock(personDocId, () => savePersonFactsToDocUnlocked(personDocId, items));
+    return withDocSectionLock(personDocId, () => savePersonFactsToDocUnlocked(personDocId, items));
 }
 
 /**
@@ -1521,7 +1521,7 @@ export async function updatePersonFacts(
 ): Promise<PersonFactItem[]> {
     if (!personDocId) throw new Error(tError("docSection.personDocIdMissingUpdate", "人物文档 ID 为空，事实未更新"));
     if (typeof mutator !== "function") throw new Error(tError("docSection.factMutatorMissing", "缺少事实更新函数"));
-    return withDocLock(personDocId, async () => {
+    return withDocSectionLock(personDocId, async () => {
         const current = await loadPersonFactsFromDoc(personDocId);
         const proposed = await mutator(current.map((item) => ({ ...item })));
         if (!Array.isArray(proposed)) throw new Error(tError("docSection.factUpdateInvalid", "事实更新结果无效"));
@@ -1624,7 +1624,7 @@ export async function syncFullPersonDocument(
 ): Promise<void> {
     if (!person.docId) return;
 
-    await withDocLock(person.docId, async () => {
+    await withDocSectionLock(person.docId, async () => {
         if (options.forceAdoptHash) forceAdoptDocs.add(person.docId);
         if (options.forceAdoptAttr) {
             const attrs = forceAdoptAttrDocs.get(person.docId) ?? new Set<string>();
@@ -1720,7 +1720,7 @@ export async function syncFullPersonDocument(
 /** 同步某人物文档的相关人物区块（related 为解析好姓名的对方联系人，受 withDocLock 保护） */
 export async function syncRelatedSection(person: ContactSummary, related: readonly ContactSummary[]): Promise<void> {
     if (!person.docId) return;
-    return withDocLock(person.docId, async () => {
+    return withDocSectionLock(person.docId, async () => {
         const existing = await readMarkedBlocks(person.docId, RELATED_SECTION_ATTR);
         if (existing.length > 1) throw new RelatedProjectionUnknownError(tError("docSection.relatedMultipleBlocks", "存在多个关系标记区块，未自动覆盖；请先核对文档"));
         const markdown = related.length > 0 ? relatedSectionMarkdown(related) : "";
