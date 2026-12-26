@@ -47,6 +47,7 @@
         {settings}
         {preferences}
         {initialView}
+        activateOrgs={initialView === "orgs"}
         onPreferencesUpdated={(value) => (preferences = value)}
         isMobile={facade.isMobile}
         onOpenPersonDoc={(docId) => facade.openPersonDoc(docId)}

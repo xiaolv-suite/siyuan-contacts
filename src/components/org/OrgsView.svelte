@@ -19,6 +19,7 @@
         revision = 0,
         i18n,
         orgContext,
+        orgsActive = false,
         onOpenOrgManager,
         onCreateOrganization,
         onEditOrganization,
@@ -30,6 +31,8 @@
         i18n?: Readonly<Record<string, string>>;
         /** 低频分包懒加载时独立 Svelte 运行时无法继承主包 Context，由主包显式传入同一 IOrgContext 窄契约。 */
         orgContext?: IOrgContext & { openDoc?: (docId: string) => void; openDocMenu?: (docId: string, e: MouseEvent) => void };
+        /** 组织 tab 真正激活后才读取待升级常用单位名册，避免文档直达人物详情时产生多余 contactRead。 */
+        orgsActive?: boolean;
         onOpenOrgManager: (docId?: string) => void;
         onCreateOrganization?: () => void;
         onEditOrganization?: (docId: string) => void;
@@ -176,6 +179,11 @@
     $effect(() => {
         revision;
         void refresh();
+    });
+
+    $effect(() => {
+        revision;
+        if (!orgsActive) return;
         void loadLightweightRoster();
     });
 

@@ -19,6 +19,7 @@
         Utensils,
         Sparkles,
         FileText,
+        Pin,
     } from "@lucide/svelte";
 
     let {
@@ -467,7 +468,7 @@
                                 <div class="topics-list">
                                     {#each d.topics as t (t.id)}
                                         <div class="topic-row">
-                                            📌 {t.text}
+                                            <Pin size={12} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />{t.text}
                                         </div>
                                     {/each}
                                 </div>

@@ -583,7 +583,7 @@
   "formTagsHint": "Macro categories (industry / interest / source); enter occupations and skills in the field above.",
   "formWorkGroup": "What they do",
   "formOccupations": "Occupation / skills (optional, independent of employers)",
-  "formOccupationsPlaceholder": "e.g. bricklayer (primary), electrician (basic); separate with commas",
+  "formOccupationsPlaceholder": "e.g. product manager, designer, freelance photographer; separate with commas",
   "formOccupationsHint": "Can be filled without an employer; mark primary/secondary/basic/proficient/expert, and refine type (job/skill) and notes in the detail page later.",
   "formUnit": "Employer / organization (optional, pick existing or type)",
   "formOrgGroup": "Employers and affiliations",
