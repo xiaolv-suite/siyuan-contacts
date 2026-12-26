@@ -1,7 +1,15 @@
 <script lang="ts">
     import type { PersonProfile } from "../../domain/people-profiles";
     import { profileText } from "../../domain/people-profiles";
-    let { profile, compact = false, hideEmpty = false }: { profile?: PersonProfile; compact?: boolean; hideEmpty?: boolean } = $props();
+    let { profile, compact = false, hideEmpty = false, plain = false }: { profile?: PersonProfile; compact?: boolean; hideEmpty?: boolean; plain?: boolean } = $props();
+    const plainLine = $derived.by(() => {
+        if (!profile) return "";
+        const placeholders = new Set(["未填写", "尚未核实", "组织归属尚未核实", "称谓尚未核实", "请先设置本人"]);
+        return (["work", "education", "relationship"] as const)
+            .map((key) => profileText(profile, key).trim())
+            .filter((value) => value && !placeholders.has(value))
+            .join(" · ");
+    });
     const compactRows = $derived.by(() => {
         if (!profile) return [];
         const fields = [
@@ -27,6 +35,13 @@
 
 {#if profile}
     {#if compact}
+        {#if plain}
+            {#if plainLine}
+                <span class="lvct-profile-summary lvct-profile-summary--compact lvct-profile-summary--plain" aria-label="组织成员与本人称谓资料">
+                    <span class="lvct-profile-summary__plain" title={plainLine}>{plainLine}</span>
+                </span>
+            {/if}
+        {:else}
         <span class="lvct-profile-summary lvct-profile-summary--compact" aria-label="组织成员与本人称谓资料">
             {#each compactRows as row (row.label)}
                 <span title={`${row.label}：${row.value}`}>
@@ -35,6 +50,7 @@
             {/each}
             {#if hideEmpty && compactRows.length === 0}<span>资料待补充</span>{/if}
         </span>
+        {/if}
     {:else}
     <dl class="lvct-profile-summary" aria-label="组织成员与本人称谓资料">
         <div><dt>家庭</dt><dd>{profileText(profile, "family")}</dd></div>
@@ -91,5 +107,32 @@
         border: 1px solid var(--lvct-border-subtle);
         color: var(--lvct-text-2);
         box-sizing: border-box;
+    }
+    .lvct-profile-summary--plain {
+        display: block;
+        min-width: 0;
+        max-width: 100%;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .lvct-profile-summary--plain > .lvct-profile-summary__plain {
+        display: block;
+        max-width: 100%;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        color: var(--lvct-text-3);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.45;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 </style>

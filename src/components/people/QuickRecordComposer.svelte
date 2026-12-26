@@ -576,7 +576,7 @@
         <button
             type="button"
             class="b3-chip font-size-11 lvct-quick-composer__followup-toggle"
-            class:b3-chip--primary={followUpEnabled && followUpDate}
+            class:is-set={followUpEnabled && followUpDate}
             disabled={busy}
             aria-expanded={followUpOpen}
             onclick={() => { refreshToday(); followUpOpen = !followUpOpen; }}
@@ -678,6 +678,24 @@
     .lvct-quick-composer__followup-toggle {
         align-self: flex-start;
         gap: 4px;
+        background: var(--lvct-bg-surface, var(--lvct-bg-surface));
+        border-color: var(--lvct-border-subtle, var(--lvct-border-subtle));
+        color: var(--lvct-text-2, var(--lvct-text-2));
+        box-shadow: none;
+        font-weight: 500;
+
+        &.is-set {
+            background: var(--lvct-accent-soft, color-mix(in srgb, var(--lvct-accent, #5459c9) 10%, transparent));
+            border-color: transparent;
+            color: var(--lvct-accent-text, var(--lvct-accent-text));
+            font-weight: 550;
+        }
+
+        &:hover:not(:disabled) {
+            background: var(--lvct-bg-hover, var(--lvct-border-subtle));
+            border-color: color-mix(in srgb, var(--lvct-accent, #5459c9) 24%, var(--lvct-border-subtle, transparent));
+            color: var(--lvct-text-1, var(--lvct-text-1));
+        }
     }
     .lvct-quick-composer__followup-panel {
         display: flex;

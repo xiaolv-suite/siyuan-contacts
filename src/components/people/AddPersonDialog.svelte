@@ -611,7 +611,7 @@
             <b class="lvct-add-person__group-title">{text("formWorkGroup", "TA 是做什么的")}</b>
             <label class="lvct-form__item">
                 <span>{text("formOccupations", "职业／技能专长（选填，与单位解耦）")}</span>
-                <input class="b3-text-field fn__block" type="text" maxlength="600" bind:value={occupationsText} disabled={running} placeholder={text("formOccupationsPlaceholder", "如：泥瓦工（主）、电工（会）")} />
+                <input class="b3-text-field fn__block" type="text" maxlength="600" bind:value={occupationsText} disabled={running} placeholder={text("formOccupationsPlaceholder", "如：产品经理、设计师、自由摄影")} />
                 <small class="lvct-form__hint">{text("formOccupationsHint", "没单位也能单独填；可标主/兼/会/熟练/精通，详情可再调整。")}</small>
             </label>
             <label class="lvct-form__item">

@@ -7378,6 +7378,13 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     line-height: var(--lvct-lh-tight);
 }
 
+/* 移动端状态播报从「读取别名」切到候选计数时保留两行固定高度，避免浮层异步内容增高后越出视口。 */
+@media (max-width: 640px) {
+    .lvct-picker__status {
+        min-height: 2.7em;
+    }
+}
+
 .lvct-picker__list {
     margin: 0;
     padding: 0;
@@ -10847,6 +10854,8 @@ button.lvct-people__privacy-reveal:hover {
     vertical-align: -2px;
     margin-right: 4px;
     flex-shrink: 0;
+    fill: none !important;
+    stroke: currentColor !important;
 }
 
 .lvct-backlink-card {
@@ -10916,6 +10925,18 @@ button.lvct-people__privacy-reveal:hover {
             transform: scale(0.96);
         }
     }
+}
+
+/* 速记弹窗取消/保存底栏：吸底不透明实底 + 细顶边，避免滚动到「下次跟进」时按钮被半截裁切 */
+.lvct-quick-record-dialog > .lvct-quick-composer > .dialog-actions,
+.lvct-mobile-quick-record > .lvct-quick-composer > .dialog-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-top: 4px;
+    padding: 8px 0 4px;
+    background: var(--lvct-bg-surface);
+    border-top: 1px solid var(--lvct-border-subtle);
 }
 
 /* 历史上的今天 · 时光记忆胶囊 */
@@ -16760,6 +16781,10 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     flex-direction: column;
     gap: 10px;
 
+    &[hidden] {
+        display: none !important;
+    }
+
     h3 {
         margin: 0;
         font-size: 14px;
@@ -19880,9 +19905,243 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     }
 }
 
+/* ========================================================================= */
+/* 第五波 E1（2026-12-26）：首页行动卡去胶囊堆叠 + 窄主栏速记收口 + 移动撤销贴底 */
+/* ========================================================================= */
+.lvct-dash__action-row .lvct-dash__row-main {
+    align-items: flex-start;
+}
+
+.lvct-dash__action-row .lvct-dash__row-primary {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.lvct-dash__row-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.lvct-dash__row-identity > b {
+    display: block;
+    min-width: 0;
+    font-size: var(--lvct-fs-body);
+    line-height: 1.35;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lvct-dash__row-identity .lvct-profile-summary--plain {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.lvct-dash__row-identity .lvct-profile-summary__plain {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--lvct-text-3);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lvct-dash__action-row .lvct-dash__reasons {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.lvct-dash__action-row .lvct-dash__reasons .lvct-action-chip {
+    flex: 0 1 auto;
+    max-width: 100%;
+    padding: 2px 8px;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.lvct-dash__reason-rest {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--lvct-text-3);
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.lvct-dash__rail-quick-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
 /* 手机端工作台以全屏 Dialog（z-index=--lvct-z-dialog）承载时，lv-notice-host 的默认 z-index:10
    会被压在对话框下面，导致 D1 移动端速记「撤销」卡片不可见/不可点。仅在人脉移动工作台 Dialog
-   打开期间抬到 toast 层，关闭即摘除类名，不改变其它宿主/插件弹层层级。 */
+   打开期间抬到 toast 层，并贴底浮在 64px 移动导航栏上方，不挡顶部搜索与快捷卡。 */
 html.lvct-mobile-workbench-open #lv-notice-host {
     z-index: var(--lvct-z-toast, 300) !important;
+    top: auto !important;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    align-items: center !important;
+    padding: 0 12px !important;
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-card {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: min(100%, 420px);
+    padding: 4px 6px 4px 12px;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-header {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-source-badge {
+    display: none;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    -webkit-line-clamp: 1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin: 0;
+}
+
+html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-btn {
+    min-height: 44px !important;
+    padding: 4px 12px !important;
+}
+
+@media (width < 761px), (pointer: coarse) {
+    .lvct-dash__row-identity > b {
+        font-size: 13.5px;
+    }
+
+    .lvct-dash__row-identity .lvct-profile-summary__plain {
+        font-size: 12px;
+    }
+}
+
+/* ========================================================================= */
+/* 第五波 E2（2026-12-26）：联系人首屏压层（筛选抽屉默认折叠、视图芯片 × 退出） */
+/* ========================================================================= */
+.lvct-people__narrow-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lvct-sp-1);
+    min-height: 36px;
+    height: 36px;
+    padding: 0 var(--lvct-sp-3);
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: var(--lvct-r-control, 8px);
+
+    &--active {
+        border-color: var(--lvct-accent);
+        color: var(--lvct-accent-text);
+        background: var(--lvct-accent-soft);
+    }
+}
+
+.lvct-people__filter-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background: var(--lvct-bg-surface);
+    border: 1px solid var(--lvct-border-hairline);
+    border-radius: 12px;
+    box-shadow: var(--lvct-shadow-1);
+}
+
+.lvct-people__filter-drawer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.lvct-people__subbar > .lvct-people__savedviews--quick {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    gap: 6px;
+}
+
+.lvct-people__savedviews--quick .lvct-people__savedview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.lvct-people__savedview-close {
+    font-size: 14px;
+    line-height: 1;
+    font-weight: 600;
+    opacity: 0.78;
 }
