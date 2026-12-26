@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.47 - 2026-12-26
+
+### 第五波界面现代化（E1+E2+E3）与独立终审 5 项边角收口（人脉）
+
+> 承接 `v2026.12.46`。本版合入 `feat/c182-we-integrated`（`6e353ff6`，含 E1 `93a386f2`、E2 `89e2dddd`、E3 `4e7e13ca` 与终审 5 项收口）；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit 版本；`src/libs/lv-focus-trap.ts` 还原 kit 精确投影并保持 `.lv-kit.lock.json` 锁定一致，`isImeComposingEvent` 迁至 `src/libs/ime.ts`；README 仅同步版本与下载链接行。
+
+- **E1 首页/纪念日/会前速查**：首页行动卡身份副标题合并 muted 纯文字、仅首因保留带底色标签；窄主栏自动收起右栏速记到顶部「快速记一笔」，下次跟进改浅底轻量芯片且仅首因换底色；纪念日大盘折叠为单行同步条 + 单行 4 KPI，首屏露多条卡片，展开同步设置 3 行；会前速查桌面 3 列逐行等高卡，操作收进 `⋯` 菜单，红线忌口左细线（整卡不重红框），谈资用 Pin 线性图标并保留用户文本，破冰卡浮层绝对定位卡内不拉歪邻卡；移动速记撤销条贴底 64px 导航栏上方。
+- **E2 联系人/图谱首屏压层**：联系人桌面 5 层工具条压成 2 层，筛选抽屉折叠 A-Z 索引与标签云；已保存视图快捷芯片原位 `×` 退出且不叠重复条件行；移动端保留快捷芯片行与筛选抽屉；图谱桌面导出收为「导出 ▾」三合一菜单（当前快照/SVG/PNG）并支持键盘、Esc 归还焦点；390px 默认折叠「范围、分组与图例」与「我怎么认识」路径查询，首屏露画布，移动导出菜单不裁切。
+- **E3 人物详情/占位/图标/组织懒加载**：PersonDetail 完整档案锚点与区块标题去双套编号、统一简洁中文名，纪念日分类改 `.label` 修复 `[object Object]`；新建联系人职业占位改通用日常示例并同步 zh/en；纪念日分类/今天与会前谈资固定 emoji 改 lucide 线性图标；组织页恢复直达（`historyEntry()` / `preferences.defaultView` 为 `orgs`）与导航 tab 激活按需懒加载，`OrgsView.refresh()` 统一触发名册读取。
+- **独立终审 5 项边角**：窄主栏隐藏右栏速记改为 CSS `hidden` 保留 Composer 实例与草稿；组织直达补齐 `orgsActive` 预读并同步文档导航回归；会前速查破冰浮层与 `⋯` 菜单 Esc 逐级收起并 `stopPropagation`（不关大盘）、焦点移入收起按钮/关闭归还 `⋯`、展开态去除 hover `translateY(-1px)`；`QuickRecordDialog` 与 `MobileQuickRecordModal` 取消/保存底栏 sticky 实底 + 细顶边；移动工作台通知保留手动 `×` 关闭钮。
+- **回归测试与真核**：新增 `tests/c182-we1-declutter.test.ts`、`tests/c182-we2-firstfold.test.ts`、`tests/c182-we3-polish.test.ts`、`tests/c182-we4-final-minor.test.ts` 等定向契约；统一隔离真核 42 张实拍 PASS、0 `pageerror` / 0 HTTP≥400 / 0 unhandled / 0 `protyle-wysiwyg` 与 `data-node-id` 污染；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 1973/1973 + 生态可靠性 81/81，`pnpm test:ui` / `pnpm test:ui:mobile` 各 531/531；只读 i18n 止增扫描 current 1,181 / baseline 1,226 零新增。
+- **本地构建（2026-12-26）**：`package.zip` 2,769,345 B / SHA-256 `247e0043dcd07f2a63be632400a714f5cf4473cd11bea1611ee1563e9ab8cf1a`（本地快照留档；`package.zip.sha256` 已回填本地真值，Release 实际资产以 tag CI 为准并另行回写）；`dist/index.js` 2,133,448 B（gzip 651,016 B）、`dist/index.css` 590,178 B、`dist/plugin.json` 2211 B；`check:bundle` PASS（651,016 ≤ 721,162，ratchet 707,022 +2% 余 70,146 B；700,000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 1973/1973 + 生态 81/81，`check:release` PASS，`pnpm test:ui` / `pnpm test:ui:mobile` 各 531/531；`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`、`release.py bazaar-check` `BAZAAR_GATE_OK`。
+
 ## v2026.12.46 - 2026-12-26
 
 ### 第四波体验闭环与架构瘦身 · D1 高频体验、D2 离线地图/分包/数据主权与真核终审修复（人脉）
