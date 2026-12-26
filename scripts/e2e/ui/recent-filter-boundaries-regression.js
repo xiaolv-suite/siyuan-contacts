@@ -102,7 +102,7 @@ export async function runRecentFilterBoundariesRegression(context) {
             assert(![...fixture.querySelectorAll(".lvct-person-card")].some((node) => node.textContent.includes("暂无互动")), "未完成互动读取被卡片解释成无互动");
             read.resolve(state.snapshot());
             await until(() => fixture.querySelectorAll(".lvct-person-card").length === 1 && !allButton(fixture).disabled, "读取完成后日期范围未恢复");
-            assert(!pausedChips(fixture)[0].textContent.includes("已暂停"), "成功后日期条件仍处暂停态");
+            assert(pausedChips(fixture).every((node) => !node.textContent.includes("已暂停")), "成功后日期条件仍处暂停态");
         } finally { read.resolve(state.snapshot()); await unmount(component); state.dispose(); }
     });
 

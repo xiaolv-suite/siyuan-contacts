@@ -1215,7 +1215,6 @@
     type ConditionChip = { key: string; label: string };
     const conditionChips: ConditionChip[] = $derived.by(() => {
         const chips: ConditionChip[] = [];
-        if (activeViewName) chips.push({ key: "view", label: `视图：${activeViewName}` });
         if (focusLabel.trim()) chips.push({ key: "focus", label: focusLabel.trim() });
         if (searchText.trim()) chips.push({ key: "search", label: `搜索「${searchText.trim()}」` });
         if (groupFilter) chips.push({ key: "group", label: `分组：${groupFilter}` });
@@ -1249,12 +1248,6 @@
     });
 
     function clearCondition(key: string) {
-        if (key === "view") {
-            // 仅取消当前视图标记，保留已应用的条件
-            currentViewId = "";
-            activeViewName = "";
-            return;
-        }
         if (key === "focus") {
             onClearFocus?.();
             return;
@@ -1292,6 +1285,24 @@
         viewHint = "";
         visibleCount = PAGE_SIZE;
         onClearFocus?.();
+    }
+
+    /** E2：已保存视图芯片选中时直接显示 × 退出，离开视图并恢复默认列表条件。 */
+    function exitSavedView() {
+        searchInput = "";
+        searchText = "";
+        searchDebouncer.cancel();
+        onExternalSearchCleared?.();
+        groupFilter = "";
+        tagFilter = [];
+        activeLetterFilter = "";
+        filterStarredOnly = false;
+        extraFilter = { ...EMPTY_PEOPLE_FILTER };
+        sortMode = initialSort;
+        currentViewId = "";
+        activeViewName = "";
+        viewHint = "";
+        visibleCount = PAGE_SIZE;
     }
 
     // 更多筛选浮层：fixed 定位原语（B02）——absolute 面板会被滚动祖先裁剪，宿主菜单同样用 fixed
@@ -2398,6 +2409,39 @@
             {/if}
         </span>
     {/snippet}
+    {#snippet savedViewsQuickBlock()}
+        {#if localViews.length > 0}
+            <div class="lvct-people__savedviews lvct-people__savedviews--quick" role="group" aria-label={text("peopleSavedViewsLabel", "")}>
+                {#each localViews.slice(0, 5) as view (view.id)}
+                    <button
+                        type="button"
+                        class="lvct-people__savedview b3-chip font-size-11"
+                        class:lvct-people__savedview--active={currentViewId === view.id}
+                        aria-pressed={currentViewId === view.id}
+                        aria-label={currentViewId === view.id ? text("we2_exitViewAria", "退出已保存视图「{name}」", { name: view.name }) : text("peopleSavedViewApplyTitle", "", { name: view.name })}
+                        style="min-height: 44px;"
+                        title={currentViewId === view.id ? text("we2_exitViewTip", "点击退出视图并恢复默认筛选") : text("peopleSavedViewApplyTitle", "", { name: view.name })}
+                        onclick={() => (currentViewId === view.id ? exitSavedView() : applySavedView(view))}
+                    >
+                        <span>{view.name}</span>
+                        {#if currentViewId === view.id}<span class="lvct-people__savedview-close" aria-hidden="true">×</span>{/if}
+                    </button>
+                {/each}
+                <button
+                    type="button"
+                    class="b3-button b3-button--text b3-button--small lvct-people__savedviews-manage"
+                    style="min-height: 44px;"
+                    onclick={() => {
+                        viewsOpen = true;
+                        if (isMobile) openMobileSheet();
+                        else narrowDrawerOpen = true;
+                    }}
+                >
+                    {text("wd1_manageViews", "管理视图")}
+                </button>
+            </div>
+        {/if}
+    {/snippet}
     {#snippet filterControls()}
         <select
             class="b3-select"
@@ -2784,23 +2828,8 @@
         {/if}
     </div>
 
-    {#if localViews.length > 0}
-        <div class="lvct-people__savedviews lvct-people__savedviews--quick" role="group" aria-label={text("peopleSavedViewsLabel", "")} style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 2px;">
-            {#each localViews.slice(0, 5) as view (view.id)}
-                <button
-                    type="button"
-                    class="lvct-people__savedview b3-chip font-size-11"
-                    class:lvct-people__savedview--active={currentViewId === view.id}
-                    aria-pressed={currentViewId === view.id}
-                    style="min-height: 44px;"
-                    title={text("peopleSavedViewApplyTitle", "", { name: view.name })}
-                    onclick={() => applySavedView(view)}
-                >{view.name}</button>
-            {/each}
-            <button type="button" class="b3-button b3-button--text b3-button--small lvct-people__savedviews-manage" style="min-height: 44px;" onclick={() => (viewsOpen = true)}>
-                {text("wd1_manageViews", "管理视图")}
-            </button>
-        </div>
+    {#if isMobile}
+        {@render savedViewsQuickBlock()}
     {/if}
 
     <!-- 手机端人脉子视图切换条：卡片 / 表格 / 地图 / 组织 -->
@@ -2824,8 +2853,9 @@
     {/if}
 
     <!-- 常用分组快捷切换胶囊栏 + 卡片密度开关 -->
-    {#if !isMobile && (groups.length > 0 || people.length > 0 || starredCount > 0 || viewMode === "cards")}
+    {#if !isMobile && (groups.length > 0 || people.length > 0 || starredCount > 0 || viewMode === "cards" || localViews.length > 0)}
         <div class="lvct-people__subbar">
+            {@render savedViewsQuickBlock()}
             {#if groups.length > 0 || people.length > 0 || starredCount > 0}
                 <div class="lvct-people__group-tabs" role="tablist" aria-label="快捷分组">
                     {#if starredCount > 0}
@@ -3054,7 +3084,7 @@
 
     {#if viewHint}<div class="lvct-people__viewhint" role="status">{viewHint}</div>{/if}
 
-    {#if conditionChips.length > 0}
+    {#if conditionChips.length > 0 && (!currentViewId || recentFiltersPaused)}
         {@const visibleConditions = (conditionChips.length <= 4 || expandAllConditions) ? conditionChips : conditionChips.slice(0, 3)}
         <div class="lvct-people__conditions" aria-label={recentFiltersPaused ? "筛选条件（含已暂停条件）" : "生效筛选条件"}>
             <span class="ft__smaller ft__on-surface">{recentFiltersPaused ? "筛选条件（含已暂停）：" : "生效条件："}</span>

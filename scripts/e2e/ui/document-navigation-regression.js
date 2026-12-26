@@ -156,7 +156,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
                 const scrollTop = entry.scroll.scrollTop;
                 assert(scrollTop > 0, "原文档入口未形成真实滚动上下文");
                 const detail = await opened({ root: host.root, state, until, button });
-                /* OrgsView 为「待升级常用单位」在挂载时读取一次名册；导航自身再读取一次。 */
+                /* 组织视图恢复直达先预读一次常用单位名册；导航自身再读取一次。 */
                 assert(state.personB.docId !== state.personB.itemId && state.contactReads === 2
                     && state.insightDocs.join() === state.personB.docId, "同名选择错误、doc/item 混用或 cold pending 被重复消费");
                 assert(button("上一位", detail).disabled && !button("下一位", detail).disabled
@@ -197,7 +197,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
         const secondHost = workbench(second, fixture, settings, secondToken);
         invalidateRoster();
         try {
-            await until(() => first.organizationReads === 1 && second.organizationReads === 1, "双 owner 工作台未完成挂载");
+            await until(() => first.organizationReads === 1 && first.contactReads === 1 && second.organizationReads === 1 && second.contactReads === 1, "双 owner 工作台未完成挂载");
             firstEntry.trigger.focus({ preventScroll: true });
             firstEntry.trigger.click();
             const firstDetail = await opened({ root: firstHost.root, state: first, until, button });
@@ -205,7 +205,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             secondEntry.trigger.focus({ preventScroll: true });
             secondEntry.trigger.click();
             const secondDetail = await opened({ root: secondHost.root, state: second, until, button });
-            assert(first.contactReads === 2 && firstHost.root.querySelector(".lvct-detail") === firstDetail, "第二 owner 导航覆盖第一详情");
+            assert(first.contactReads === 2 && second.contactReads === 2 && firstHost.root.querySelector(".lvct-detail") === firstDetail, "第二 owner 导航覆盖第一详情");
             closeDetail(secondDetail);
             await until(() => !secondHost.root.querySelector(".lvct-detail") && document.activeElement === secondEntry.trigger, "第二 owner 返回焦点串到第一入口");
             assert(second.openedDocs.join() === second.personB.docId && first.openedDocs.length === 0, "第二 owner 返回 callback 串台");
@@ -231,7 +231,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
         const host = workbench(state, fixture, settings, parent);
         invalidateRoster();
         try {
-            await until(() => state.organizationReads === 1, "cold 工作台未挂载");
+            await until(() => state.organizationReads === 1 && state.contactReads === 1, "cold 工作台未挂载");
             await settle();
             assert(state.contactReads === 1 && !host.root.querySelector(".lvct-detail"), "失效 cold pending 仍消费名册或打开人物");
             staleEntry.trigger.click();
@@ -257,7 +257,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             const host = workbench(state, fixture, settings, token);
             invalidateRoster();
             try {
-                /* 等 OrgsView 的挂载名册读取完成（request 1），再让旧导航（request 2）挂起。 */
+                /* 等组织视图完成首屏名册预读（request 1），再让旧导航（request 2）挂起。 */
                 await until(() => state.organizationReads === 1 && state.contactReads === 1, "工作台未挂载");
                 state.contactHook = (request) => request === 2
                     ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : state.snapshot();
@@ -337,7 +337,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
             const host = workbench(state, fixture, settings, token);
             invalidateRoster();
             try {
-                await until(() => state.organizationReads === 1, "工作台未挂载");
+                await until(() => state.organizationReads === 1 && state.contactReads === 1, "工作台未挂载");
                 failedEntry.trigger.focus({ preventScroll: true });
                 failedEntry.trigger.click();
                 await until(() => host.root.querySelector(".lvct-notice--error")?.textContent.includes("未按同名跳转"), "无效身份未显示明确未核实");
@@ -364,7 +364,7 @@ export async function runDocumentNavigationRegression({ test, assert, kernel, se
         let replacement;
         invalidateRoster();
         try {
-            await until(() => state.organizationReads === 1, "工作台未挂载");
+            await until(() => state.organizationReads === 1 && state.contactReads === 1, "工作台未挂载");
             entry.trigger.focus({ preventScroll: true });
             entry.trigger.click();
             const detail = await opened({ root: host.root, state, until, button });

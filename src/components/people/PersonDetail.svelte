@@ -1,6 +1,6 @@
 <script lang="ts">
     import { requestErrorMessage } from "../../shared/error-presenter";
-    import { isImeComposingEvent } from "../../libs/lv-focus-trap";
+    import { isImeComposingEvent } from "../../libs/ime";
     /** 人物详情窗口：档案字段、互动与关系列表（增删，内核自动维护双向回链） */
     import { onDestroy, tick, untrack } from "svelte";
     import {
@@ -881,7 +881,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         recordType = next;
         if (!supportsInteractionDirection(next)) recordDirection = undefined;
     }
-    // 行内速记日期入口（②）：默认今天，可回填昨天/前天或手选；提交时转成 occurredAt。
+    // 行内速记日期入口：默认今天，可回填昨天/前天或手选；提交时转成 occurredAt。
     let recordDate = $state(toLocalDateKey(new Date()));
     let activityLimit = $state(20);
     // 日期回顾（F10）
@@ -5283,16 +5283,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         assetsGroupCount > 0 || channelsReadFailed || scratchpadsReadFailed || originReadFailed || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
     );
     const recordGroupMetas = $derived<RecordGroupMeta[]>([
-        { key: "identity", title: "身份、组织与人脉关联", anchorLabel: "身份与人脉", count: identityGroupCount, hasContent: identityHasContent },
-        { key: "memory", title: "偏好 · 忌口 · 记忆要点", anchorLabel: "偏好要点", count: memoryGroupCount, hasContent: memoryHasContent },
-        { key: "social", title: "人情往来 · 信诺与行程", anchorLabel: "人情行程", count: socialGroupCount, hasContent: socialHasContent },
-        { key: "assets", title: "联系方式 · 名片与文档资料", anchorLabel: "文档资产", count: assetsGroupCount, hasContent: assetsHasContent },
+        { key: "identity", title: "身份与人脉", anchorLabel: "身份与人脉", count: identityGroupCount, hasContent: identityHasContent },
+        { key: "memory", title: "偏好要点", anchorLabel: "偏好要点", count: memoryGroupCount, hasContent: memoryHasContent },
+        { key: "social", title: "人情行程", anchorLabel: "人情行程", count: socialGroupCount, hasContent: socialHasContent },
+        { key: "assets", title: "文档资产", anchorLabel: "文档资产", count: assetsGroupCount, hasContent: assetsHasContent },
     ]);
     const orderedRecordGroupsResult = $derived(orderRecordGroups(recordGroupMetas, localAutoSort));
     const orderedRecordGroups = $derived(orderedRecordGroupsResult.ordered);
     const populatedRecordGroups = $derived(orderedRecordGroupsResult.populated);
     const emptyRecordGroups = $derived(orderedRecordGroupsResult.empty);
-    const CIRCLES = ["②", "③", "④", "⑤"] as const;
     const heroStatusText = $derived.by(() => {
         const parts: string[] = [];
         if (current.group) parts.push(current.group);
@@ -6964,14 +6963,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     type="button"
                     class="lvct-detail__anchor-pill is-primary"
                     onclick={() => void jumpToRecordSection("note")}
-                >① 个人备注</button>
-                {#each orderedRecordGroups as grp, idx (grp.key)}
+                >个人备注</button>
+                {#each orderedRecordGroups as grp (grp.key)}
                     <button
                         type="button"
                         class="lvct-detail__anchor-pill"
                         class:is-empty={!grp.hasContent}
                         onclick={() => void jumpToRecordSection(grp.key)}
-                    >{CIRCLES[idx] ?? ""} {grp.anchorLabel} ({grp.count})</button>
+                    >{grp.anchorLabel} ({grp.count})</button>
                 {/each}
             </div>
             {#if preferences && onPreferencesChange}
@@ -6989,10 +6988,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
         </div>
 
-        <!-- ① 个人备注（固定置顶第 1 顺位，与概览共用响应式草稿与阅读/编辑态组件） -->
+        <!-- 个人备注（固定置顶第 1 顺位，与概览共用响应式草稿与阅读/编辑态组件） -->
         {#if onLoadPersonNote && onSavePersonNote}
             <div id="lvct-rec-note" class:lvct-detail__section-pulsed={pulsedRecordSection === "note"}>
-                {@render sharedPersonNoteCard("一、个人备注 · 情况与履历", "lvct-detail__person-note")}
+                {@render sharedPersonNoteCard("个人备注", "lvct-detail__person-note")}
             </div>
         {/if}
 
@@ -7750,7 +7749,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") { e.preventDefault(); void handleAddAnniversary(); } }}
                         />
                         <select class="b3-select" aria-label="纪念日分类" bind:value={newAnnivCategory} disabled={addingAnniv || anniversariesLoading}>
-                            {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat]}</option>{/each}
+                            {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
                         </select>
                         <input class="b3-text-field" type="date" aria-label="纪念日日期" bind:value={newAnnivDate} disabled={addingAnniv || anniversariesLoading} />
                         <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;">
@@ -7781,7 +7780,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <div class="lvct-detail__anniv-edit" style="display: flex; flex-wrap: wrap; gap: 6px; width: 100%;">
                                             <input class="b3-text-field fn__flex-1" bind:value={editAnnivTitle} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日名称" />
                                             <select class="b3-select" bind:value={editAnnivCategory} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日分类">
-                                                {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat]}</option>{/each}
+                                                {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
                                             </select>
                                             <input class="b3-text-field" type="date" bind:value={editAnnivDate} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日日期" />
                                             <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunar} disabled={Boolean(busyAnnivId)} /><span>农历</span></label>
@@ -7801,7 +7800,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         </div>
                                     {:else}
                                     <span class="lvct-detail__topic-text">
-                                        <span class="lvct-chip lvct-chip--neutral">{ANNIVERSARY_CATEGORY_LABELS[anniv.category]}</span>
+                                        <span class="lvct-chip lvct-chip--neutral">{ANNIVERSARY_CATEGORY_LABELS[anniv.category].label}</span>
                                         <b>{anniv.title}</b> · {anniv.date}{anniv.isLunar ? `（农历${anniv.lunarLeap ? "·闰月" : ""}）` : ""}
                                         <span class="ft__smaller ft__on-surface"> · 提前 {anniversaryRemindOffsets(anniv).join("/")} 天</span>
                                     </span>
@@ -8142,7 +8141,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             </div>
         {/snippet}
 
-        {#snippet recordGroupCard(grp: RecordGroupMeta, orderIdx: number)}
+        {#snippet recordGroupCard(grp: RecordGroupMeta)}
             {@const isOpen = isRecordGroupOpen(grp.key, grp.hasContent)}
             <details
                 id={`lvct-rec-${grp.key}`}
@@ -8157,7 +8156,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     onclick={(e) => { e.preventDefault(); toggleRecordGroup(grp.key, grp.hasContent); }}
                 >
                     <b>
-                        {CIRCLES[orderIdx] ?? ""} {grp.title}
+                        {grp.title}
                         {#if !grp.hasContent}<span class="lvct-chip lvct-chip--neutral font-size-10" style="margin-left: 6px;">0 项 · 按需启用</span>{/if}
                     </b>
                     <span class="ft__smaller ft__on-surface">
@@ -8187,22 +8186,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         {/snippet}
 
         {#if localAutoSort}
-            {#each populatedRecordGroups as grp, idx (grp.key)}
-                {@render recordGroupCard(grp, idx)}
+            {#each populatedRecordGroups as grp (grp.key)}
+                {@render recordGroupCard(grp)}
             {/each}
             {#if emptyRecordGroups.length > 0}
                 <div class="lvct-detail__empty-tray" role="region" aria-label="暂未填写的模块（按需添加）">
                     <div class="lvct-detail__empty-tray-head">
                         <span>暂未填写的模块（{emptyRecordGroups.length} 组 · 按需展开添加）</span>
                     </div>
-                    {#each emptyRecordGroups as grp, idx (grp.key)}
-                        {@render recordGroupCard(grp, populatedRecordGroups.length + idx)}
+                    {#each emptyRecordGroups as grp (grp.key)}
+                        {@render recordGroupCard(grp)}
                     {/each}
                 </div>
             {/if}
         {:else}
-            {#each orderedRecordGroups as grp, idx (grp.key)}
-                {@render recordGroupCard(grp, idx)}
+            {#each orderedRecordGroups as grp (grp.key)}
+                {@render recordGroupCard(grp)}
             {/each}
         {/if}
     </section>

@@ -4856,7 +4856,9 @@ await test("保存视图：命名保存与应用、重名覆盖确认、改名�
         await answerPromptDialog("球友圈");
         await until(() => savedPrefs?.savedViews?.length === 1, "视图未保存");
         assert(savedPrefs.savedViews[0].name === "球友圈", "保存的视图名称错误");
-        await until(() => fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图：球友圈"), "保存后未标记当前视图");
+        await until(() => fixture.querySelector(".lvct-people__savedview--active")?.textContent.includes("球友圈"), "保存后未标记当前视图");
+        assert(!fixture.querySelector(".lvct-people__conditions"), "仅应用视图时不应再占一行生效条件");
+        assert(fixture.querySelector(".lvct-people__savedview--active .lvct-people__savedview-close"), "选中视图芯片应显示 × 退出");
 
         // 同名保存 → confirm 覆盖同一条
         const firstId = savedPrefs.savedViews[0].id;
@@ -4877,21 +4879,24 @@ await test("保存视图：命名保存与应用、重名覆盖确认、改名�
         await answerPromptDialog("新名字");
         await until(() => savedPrefs.savedViews[0].name === "新名字", "视图未改名");
 
-        // 清除全部 → 视图标记取消；再从菜单应用 → 条件恢复
-        [...fixture.querySelectorAll("button")].find((node) => node.textContent.trim() === "清除全部").click();
-        await until(() => fixture.querySelectorAll(".lvct-people__cards > *").length === 3, "清除全部未恢复全量");
+        // 点击选中视图芯片的 × 退出 → 恢复全量；再从菜单应用 → 条件恢复
+        const activeViewChip = fixture.querySelector(".lvct-people__savedview--active");
+        assert(activeViewChip, "当前视图芯片未激活");
+        activeViewChip.click();
+        await until(() => fixture.querySelectorAll(".lvct-people__cards > *").length === 3, "退出已保存视图后未恢复全量");
+        assert(!fixture.querySelector(".lvct-people__savedview--active"), "退出后视图芯片仍为激活态");
         viewsButton().click();
         await tick();
         [...fixture.querySelectorAll(".lvct-people__viewsmenu-apply")].find((node) => node.textContent.trim() === "新名字").click();
-        await until(() => fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图：新名字"), "应用视图后未标记");
-        await until(() => fixture.textContent.includes("共 1 人"), "应用视图后条件未生效");
+        await until(() => fixture.querySelector(".lvct-people__savedview--active")?.textContent.includes("新名字"), "应用视图后未标记");
+        await until(() => fixture.querySelectorAll(".lvct-people__cards > *").length === 1, "应用视图后条件未生效");
 
         // 删除视图 → 规则移除、标记清空，当前列表条件不受影响
         viewsButton().click();
         await tick();
         fixture.querySelector('button[aria-label="删除视图 新名字"]').click();
         await until(() => savedPrefs.savedViews.length === 0, "视图未删除");
-        await until(() => !fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图："), "删除后视图标记未清空");
+        await until(() => !fixture.querySelector(".lvct-people__savedview--active") && !fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图："), "删除后视图标记未清空");
         assert(fixture.querySelectorAll(".lvct-people__cards > *").length === 1, "删除视图不应影响当前列表条件");
 
         // 重开 + 失效标签：预置含幽灵标签的视图，应用时提示
@@ -4941,7 +4946,7 @@ await test("保存视图达到 50 条：新增明确拒绝且保留当前视图�
         viewsButton().click();
         await until(() => fixture.querySelectorAll(".lvct-people__viewsmenu-apply").length === 50, "未显示 50 条既有视图");
         fixture.querySelector(".lvct-people__viewsmenu-apply").click();
-        await until(() => fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图：已有视图 0"), "既有视图未激活");
+        await until(() => fixture.querySelector(".lvct-people__savedview--active")?.textContent.includes("已有视图 0"), "既有视图未激活");
         viewsButton().click();
         await tick();
         button("保存当前筛选为视图").click();
@@ -4949,8 +4954,8 @@ await test("保存视图达到 50 条：新增明确拒绝且保留当前视图�
         await until(() => fixture.querySelector(".lvct-people__viewhint")?.textContent.includes("最多保存 50 个视图"), "第 51 条未显示上限提示");
         assert(saves === 0 && saved === null, "第 51 条仍进入保存通道");
         assert(fixture.querySelectorAll(".lvct-people__viewsmenu-apply").length === 50, "拒绝新增后既有视图被截断或移除");
-        assert(fixture.querySelector(".lvct-people__conditions")?.textContent.includes("视图：已有视图 0"), "拒绝新增后当前视图标记被覆盖");
-        assert(!fixture.querySelector(".lvct-people__conditions")?.textContent.includes("未保存的新视图"), "未保存视图被标记为当前");
+        assert(fixture.querySelector(".lvct-people__savedview--active")?.textContent.includes("已有视图 0"), "拒绝新增后当前视图标记被覆盖");
+        assert(!fixture.querySelector(".lvct-people__savedview--active")?.textContent.includes("未保存的新视图"), "未保存视图被标记为当前");
 
         button("保存当前筛选为视图").click();
         await answerPromptDialog("已有视图 0");
