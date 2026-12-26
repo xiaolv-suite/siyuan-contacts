@@ -583,7 +583,7 @@
   "formTagsHint": "宏观分类（行业/兴趣/来源）；职业技能请填上一栏「职业／技能专长」。",
   "formWorkGroup": "TA 是做什么的",
   "formOccupations": "职业／技能专长（选填，与单位解耦）",
-  "formOccupationsPlaceholder": "如：泥瓦工（主）、电工（会）；多条用顿号或逗号分隔",
+  "formOccupationsPlaceholder": "如：产品经理、设计师、自由摄影；多条用顿号或逗号分隔",
   "formOccupationsHint": "没单位也能单独填；可标 主/兼/会/熟练/精通，创建后可在详情调整职业/技能类型与备注。",
   "formUnit": "单位 / 机构（选填，选已有机构或直接输入）",
   "formOrgGroup": "单位与组织经历",

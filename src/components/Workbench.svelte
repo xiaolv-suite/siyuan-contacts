@@ -41,6 +41,7 @@
         settings,
         preferences,
         initialView,
+        activateOrgs = false,
         isMobile,
         onPreferencesUpdated,
         onOpenPersonDoc,
@@ -49,6 +50,8 @@
         settings: ContactsSettings;
         preferences: ViewPreferences;
         initialView?: WorkbenchView;
+        /** 宿主显式请求进入组织视图（首次直达视作激活）；回归冷挂载不传时须等用户真正切到组织 tab 再懒加载名册。 */
+        activateOrgs?: boolean;
         onPreferencesUpdated: (preferences: ViewPreferences) => void;
         isMobile: boolean;
         onOpenPersonDoc: (docId: string) => void;
@@ -150,6 +153,9 @@
         };
     });
 
+    // 组织页名册读取按需触发：只有从导航进入组织 tab（或宿主显式要求组织视图）才加载，避免文档直达人物详情时多读一次名册。
+    // svelte-ignore state_referenced_locally
+    let orgsTabActivated = $state(Boolean(activateOrgs));
     // svelte-ignore state_referenced_locally
     let current: ViewId = $state(initialView ?? historyEntry()?.view ?? preferences.defaultView);
     // svelte-ignore state_referenced_locally
@@ -528,6 +534,7 @@
         const previousView = current;
         if ((view !== current || detailPerson || organizationOpen) && !(await canLeave.requestClose())) return false;
         if (!lifecycleToken.isAlive()) return false;
+        if (view === "orgs") orgsTabActivated = true;
         current = view;
         if (options.history !== "none" && (view !== previousView || detailPerson || organizationOpen)) syncViewHistory(view, options.history ?? "push");
         detailPerson = null;
@@ -1181,6 +1188,7 @@
                         revision: dataRevision,
                         i18n: facade.i18n,
                         orgContext: facade,
+                        orgsActive: orgsTabActivated,
                         onOpenOrgManager: (docId?: string) => void openOrganization(docId),
                         onCreateOrganization: () => void openCreateOrganization(),
                         onEditOrganization: (docId: string) => void openEditOrganizationProfile(docId),

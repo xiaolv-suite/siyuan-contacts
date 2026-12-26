@@ -7378,6 +7378,13 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     line-height: var(--lvct-lh-tight);
 }
 
+/* 移动端状态播报从「读取别名」切到候选计数时保留两行固定高度，避免浮层异步内容增高后越出视口。 */
+@media (max-width: 640px) {
+    .lvct-picker__status {
+        min-height: 2.7em;
+    }
+}
+
 .lvct-picker__list {
     margin: 0;
     padding: 0;
@@ -10847,6 +10854,8 @@ button.lvct-people__privacy-reveal:hover {
     vertical-align: -2px;
     margin-right: 4px;
     flex-shrink: 0;
+    fill: none !important;
+    stroke: currentColor !important;
 }
 
 .lvct-backlink-card {

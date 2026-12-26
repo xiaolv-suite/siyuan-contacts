@@ -29,6 +29,12 @@
         MessageSquarePlus,
         Sparkles,
         Bell,
+        Handshake,
+        Heart,
+        Briefcase,
+        Award,
+        Calendar,
+        PartyPopper,
     } from "@lucide/svelte";
 
     let {
@@ -266,14 +272,16 @@
         }
     }
 
-    function getCategoryEmoji(cat: AnniversaryCategory): string {
-        switch (cat) {
-            case "acquaintance": return "🤝";
-            case "wedding": return "💍";
-            case "work": return "💼";
-            case "memorial": return "🎗️";
-            case "other": default: return "🎉";
-        }
+    const ANNIVERSARY_CATEGORY_ICONS = {
+        acquaintance: Handshake,
+        wedding: Heart,
+        work: Briefcase,
+        memorial: Award,
+        other: Calendar,
+    } as const;
+
+    function getCategoryIcon(cat: AnniversaryCategory) {
+        return ANNIVERSARY_CATEGORY_ICONS[cat] ?? Calendar;
     }
 </script>
 
@@ -379,11 +387,11 @@
                 aria-label={text("annivCategorySelect", "按分类筛选")}
             >
                 <option value="all">{text("annivAllCategories", "全部分类")}</option>
-                <option value="acquaintance">🤝 {ANNIVERSARY_CATEGORY_LABELS.acquaintance.label}</option>
-                <option value="wedding">💍 {ANNIVERSARY_CATEGORY_LABELS.wedding.label}</option>
-                <option value="work">💼 {ANNIVERSARY_CATEGORY_LABELS.work.label}</option>
-                <option value="memorial">🎗️ {ANNIVERSARY_CATEGORY_LABELS.memorial.label}</option>
-                <option value="other">🎉 {ANNIVERSARY_CATEGORY_LABELS.other.label}</option>
+                <option value="acquaintance">{ANNIVERSARY_CATEGORY_LABELS.acquaintance.label}</option>
+                <option value="wedding">{ANNIVERSARY_CATEGORY_LABELS.wedding.label}</option>
+                <option value="work">{ANNIVERSARY_CATEGORY_LABELS.work.label}</option>
+                <option value="memorial">{ANNIVERSARY_CATEGORY_LABELS.memorial.label}</option>
+                <option value="other">{ANNIVERSARY_CATEGORY_LABELS.other.label}</option>
             </select>
 
         </div>
@@ -421,6 +429,7 @@
             <div class="anniv-grid">
                 {#each filteredItems as item (item.id)}
                     {@const matchedPerson = peopleByDocId.get(item.personDocId)}
+                    {@const CategoryIcon = getCategoryIcon(item.category)}
                     <div class="anniv-card {item.isToday ? 'anniv-card--today' : ''}">
                         <div class="anniv-card-top">
                             <div class="anniv-person-info">
@@ -447,7 +456,7 @@
                                     </div>
                                     <div class="anniv-title-row">
                                         <span class="anniv-category-tag">
-                                            {getCategoryEmoji(item.category)} {ANNIVERSARY_CATEGORY_LABELS[item.category]?.label || "纪念日"}
+                                            <CategoryIcon size={12} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />{ANNIVERSARY_CATEGORY_LABELS[item.category]?.label || "纪念日"}
                                         </span>
                                         <strong class="anniv-item-title">{item.title}</strong>
                                         {#if item.id.startsWith("kinship:")}
@@ -459,7 +468,7 @@
 
                             <div class="anniv-countdown-badge {item.isToday ? 'is-today' : ''}">
                                 {#if item.isToday}
-                                    <span class="countdown-text font-bold">🎉 今天</span>
+                                    <span class="countdown-text font-bold"><PartyPopper size={12} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />今天</span>
                                 {:else if item.daysUntil === 1}
                                     <span class="countdown-text">明天</span>
                                 {:else}
