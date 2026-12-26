@@ -3287,5 +3287,10 @@
   "wd1_openLinkedDocTip": "Open this linked project document in SiYuan",
   "wd1_preMeetingSnoozedSession": "Temporarily hidden {name} for this session; stale reminders are unchanged and it reappears after reopening",
   "wd1_retryFollowUp": "Retry follow-up",
-  "wd1_timelineDateSources": "Date sources: met {origin} · earliest interaction {interaction} · document created {document}"
+  "wd1_timelineDateSources": "Date sources: met {origin} · earliest interaction {interaction} · document created {document}",
+  "we1_annivSyncBarSummary": "Check-in sync · Home sync · Calendar export (opt-in)",
+  "we1_annivSyncSettingsCollapse": "Hide sync settings ▴",
+  "we1_annivSyncSettingsExpand": "Sync settings ▾",
+  "we1_dossierMoreAria": "More actions",
+  "we1_railQuickTrigger": "Quick record"
 }

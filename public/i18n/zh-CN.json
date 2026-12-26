@@ -3287,5 +3287,10 @@
   "wd1_openLinkedDocTip": "在思源中打开这个项目关联文档",
   "wd1_preMeetingSnoozedSession": "已在本会话临时隐藏「{name}」；不会关闭久未联系提醒，重开窗口后恢复显示",
   "wd1_retryFollowUp": "重试创建跟进",
-  "wd1_timelineDateSources": "日期来源：初识 {origin} · 最早互动 {interaction} · 档案创建 {document}"
+  "wd1_timelineDateSources": "日期来源：初识 {origin} · 最早互动 {interaction} · 档案创建 {document}",
+  "we1_annivSyncBarSummary": "打卡同步 / 管家同步 / 日历导出（按需开启）",
+  "we1_annivSyncSettingsCollapse": "收起同步设置 ▴",
+  "we1_annivSyncSettingsExpand": "同步设置 ▾",
+  "we1_dossierMoreAria": "更多操作",
+  "we1_railQuickTrigger": "快速记一笔"
 }

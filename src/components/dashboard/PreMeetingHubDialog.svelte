@@ -68,6 +68,12 @@
         expandedIcebreakerDocId = expandedIcebreakerDocId === docId ? "" : docId;
     }
 
+    function runDossierMenuAction(event: Event, action: () => void): void {
+        const target = event.currentTarget;
+        if (target instanceof HTMLElement) target.closest("details")?.removeAttribute("open");
+        action();
+    }
+
     async function generateBriefingDoc(d: ContactPreMeetingDossier): Promise<void> {
         if (briefingBusyDocId) return;
         briefingError = "";
@@ -293,15 +299,12 @@
             <div class="dossiers-grid">
                 {#each filteredDossiers as d (d.person.docId)}
                     {@const orgText = profileText(d.person.profile, "work")}
-                    <div class="dossier-card b3-card" class:has-alert={d.hasUrgentAlerts}>
+                    <div class="dossier-card b3-card" class:has-alert={d.hasUrgentAlerts} class:is-icebreaker-open={expandedIcebreakerDocId === d.person.docId}>
                         <div class="dossier-head">
-                            <div class="person-info">
+                            <div class="person-info" title={orgText && orgText !== "未填写" && orgText !== "尚未核实" && orgText !== "组织归属尚未核实" ? orgText : undefined}>
                                 <span class="person-name">{d.person.name}</span>
                                 {#if d.person.group}
                                     <span class="b3-chip font-size-11">{d.person.group}</span>
-                                {/if}
-                                {#if orgText && orgText !== "未填写" && orgText !== "尚未核实" && orgText !== "组织归属尚未核实"}
-                                    <span class="person-company">· {orgText}</span>
                                 {/if}
                             </div>
                             <div class="dossier-actions">
@@ -312,52 +315,59 @@
                                 >
                                     {text("wb2_quickRecordAction", "记一笔")}
                                 </button>
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--outline b3-button--small btn-snooze-premeeting"
-                                    onclick={() => snoozeDossier(d)}
-                                >
-                                    {text("wb2_snooze7Action", "延后 7 天")}
-                                </button>
-                                <button
-                                    type="button"
-                                    class="b3-button b3-button--text b3-button--small open-person-btn"
-                                    onclick={() => {
-                                        onClose?.();
-                                        onOpenPerson?.(d.person.docId);
-                                    }}
-                                    title={text("preMeetingOpenPersonTip", "在人脉详情视窗中查看完整画像")}
-                                >
-                                    <ExternalLink size={12} style="margin-right: 2px;" />
-                                    <span>{text("preMeetingOpenPerson", "查看画像")}</span>
-                                </button>
+                                <details class="dossier-more">
+                                    <summary class="b3-button b3-button--outline b3-button--small dossier-more-toggle" aria-label={text("we1_dossierMoreAria", "更多操作")}>⋯</summary>
+                                    <div class="dossier-more-panel">
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--outline b3-button--small btn-snooze-premeeting"
+                                            onclick={(event) => runDossierMenuAction(event, () => snoozeDossier(d))}
+                                        >
+                                            {text("wb2_snooze7Action", "延后 7 天")}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--text b3-button--small open-person-btn"
+                                            onclick={(event) => runDossierMenuAction(event, () => {
+                                                onClose?.();
+                                                onOpenPerson?.(d.person.docId);
+                                            })}
+                                            title={text("preMeetingOpenPersonTip", "在人脉详情视窗中查看完整画像")}
+                                        >
+                                            <ExternalLink size={12} style="margin-right: 2px;" />
+                                            <span>{text("preMeetingOpenPerson", "查看画像")}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--outline b3-button--small btn-icebreaker"
+                                            aria-expanded={expandedIcebreakerDocId === d.person.docId}
+                                            onclick={(event) => runDossierMenuAction(event, () => toggleIcebreakerCard(d.person.docId))}
+                                        >
+                                            <Sparkles size={12} strokeWidth={1.7} class="lvct-icon-inline" />
+                                            {expandedIcebreakerDocId === d.person.docId ? text("wd1_icebreakerCollapse", "收起破冰卡") : text("wd1_icebreakerExpand", "破冰卡 / 开场白")}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="b3-button b3-button--text b3-button--small btn-briefing"
+                                            disabled={briefingBusyDocId === d.person.docId}
+                                            onclick={(event) => runDossierMenuAction(event, () => void generateBriefingDoc(d))}
+                                        >
+                                            <FileText size={12} strokeWidth={1.7} class="lvct-icon-inline" />
+                                            {briefingBusyDocId === d.person.docId ? text("wd1_briefingGenerating", "生成简报中…") : text("wd1_briefingGenerate", "生成会前简报文档")}
+                                        </button>
+                                    </div>
+                                </details>
                             </div>
                         </div>
 
-                        <div class="premeeting-icebreaker-tools fn__flex" style="gap: 6px; flex-wrap: wrap; align-items: center;">
-                            <button
-                                type="button"
-                                class="b3-button b3-button--outline b3-button--small"
-                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
-                                aria-expanded={expandedIcebreakerDocId === d.person.docId}
-                                onclick={() => toggleIcebreakerCard(d.person.docId)}
-                            >
-                                <Sparkles size={12} strokeWidth={1.6} class="lvct-icon-inline" />
-                                {expandedIcebreakerDocId === d.person.docId ? text("wd1_icebreakerCollapse", "收起破冰卡") : text("wd1_icebreakerExpand", "破冰卡 / 开场白")}
-                            </button>
-                            <button
-                                type="button"
-                                class="b3-button b3-button--text b3-button--small"
-                                style="border-radius: var(--lv-r-pill, 9999px); min-height: 44px;"
-                                disabled={briefingBusyDocId === d.person.docId}
-                                onclick={() => void generateBriefingDoc(d)}
-                            >
-                                <FileText size={12} strokeWidth={1.6} class="lvct-icon-inline" />
-                                {briefingBusyDocId === d.person.docId ? text("wd1_briefingGenerating", "生成简报中…") : text("wd1_briefingGenerate", "生成会前简报文档")}
-                            </button>
-                        </div>
                         {#if expandedIcebreakerDocId === d.person.docId}
-                            <div class="premeeting-icebreaker-wrap">
+                            <div class="premeeting-icebreaker-overlay" role="region" aria-label={text("wd1_icebreakerExpand", "破冰卡 / 开场白")}>
+                                <div class="premeeting-icebreaker-overlay__head">
+                                    <strong><Sparkles size={12} strokeWidth={1.7} class="lvct-icon-inline" /> {text("wd1_icebreakerExpand", "破冰卡 / 开场白")}</strong>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" style="min-height: 44px;" onclick={() => toggleIcebreakerCard(d.person.docId)}>
+                                        {text("wd1_icebreakerCollapse", "收起破冰卡")}
+                                    </button>
+                                </div>
                                 <PreMeetingIcebreakerCard
                                     person={d.person}
                                     brief={briefForDossier(d)}
@@ -377,9 +387,9 @@
 
                         <!-- 忌口与红线雷区 -->
                         {#if d.taboos.length > 0}
-                            <div class="dossier-section">
+                            <div class="dossier-section dossier-section--taboo">
                                 <span class="section-label ft__error">
-                                    <ShieldAlert size={12} style="margin-right: 3px;" />
+                                    <ShieldAlert size={12} strokeWidth={1.7} style="margin-right: 4px;" />
                                     {text("preMeetingTaboosLabel", "红线禁忌与严重忌口")}
                                 </span>
                                 <div class="chips-flow">
@@ -616,12 +626,28 @@
 
     .dossiers-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
         gap: 12px;
     }
 
+    @media (max-width: 880px) {
+        .dossiers-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 640px) {
+        .dossiers-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
     .dossier-card {
-        padding: 12px 14px;
+        position: relative;
+        height: 100%;
+        min-width: 0;
+        padding: 10px 12px;
         background: var(--lvct-bg-surface);
         border: 1px solid var(--lvct-border-subtle);
         border-radius: var(--lvct-r-card, 16px);
@@ -638,26 +664,54 @@
     }
 
     .dossier-card.has-alert {
-        border-left: 3px solid var(--lvct-danger, #e11d48);
+        border-left: 1px solid var(--lvct-border-subtle);
     }
 
     .dossier-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
+        gap: 6px;
+        flex-wrap: nowrap;
+        min-height: 36px;
         padding-bottom: 6px;
         border-bottom: 1px solid var(--lvct-border-subtle);
     }
 
-    .premeeting-icebreaker-tools {
-        min-height: 44px;
+    .premeeting-icebreaker-overlay {
+        position: absolute;
+        inset: 6px;
+        z-index: 8;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        padding: 8px 10px 10px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--lvct-bg-elevated, var(--lvct-bg-surface));
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: var(--lvct-r-card, 14px);
+        box-shadow: var(--lvct-shadow-2);
     }
 
-    .premeeting-icebreaker-wrap {
-        min-width: 0;
-        overflow-x: auto;
+    .premeeting-icebreaker-overlay__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 36px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--lvct-border-subtle);
+
+        strong {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--lvct-text-2);
+        }
     }
 
     .person-info {
@@ -665,24 +719,88 @@
         align-items: center;
         gap: 6px;
         min-width: 0;
+        flex: 1 1 auto;
     }
 
     .person-name {
+        min-width: 0;
         font-size: 14px;
         font-weight: 600;
         color: var(--lvct-text-2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
-    .person-company {
-        font-size: 12px;
-        color: var(--lvct-text-3);
+    .person-info .b3-chip {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 110px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        padding: 1px 6px;
+        font-size: 12px;
+    }
+
+    .dossier-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+    }
+
+    .dossier-actions .b3-button {
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .dossier-more {
+        position: relative;
+    }
+
+    .dossier-more-toggle {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        list-style: none;
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+    }
+
+    .dossier-more-panel {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 20;
+        min-width: 190px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px;
+        background: var(--lvct-bg-elevated, var(--lvct-bg-surface));
+        border: 1px solid var(--lvct-border-subtle);
+        border-radius: 12px;
+        box-shadow: var(--lvct-shadow-2);
+
+        .b3-button {
+            justify-content: flex-start;
+            min-height: 44px;
+            width: 100%;
+            text-align: left;
+        }
     }
 
     .open-person-btn {
-        padding: 1px 4px;
+        padding: 1px 8px;
         font-size: 12px;
         display: flex;
         align-items: center;
@@ -692,6 +810,11 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
+    }
+
+    .dossier-section--taboo {
+        padding-left: 8px;
+        border-left: 2px solid color-mix(in srgb, var(--lvct-danger, #e11d48) 72%, transparent);
     }
 
     .section-label {
@@ -710,11 +833,12 @@
 
     .taboo-chip {
         font-size: 12px;
-        padding: 2px 9px;
-        border-radius: var(--lv-r-pill, 9999px);
-        background: var(--lvct-danger-soft, rgba(235, 77, 75, 0.1));
-        color: var(--lvct-danger, #dc2626);
-        border: 1px solid color-mix(in srgb, var(--lvct-danger, #dc2626) 28%, transparent);
+        line-height: 1.5;
+        padding: 0;
+        border-radius: 0;
+        background: transparent;
+        color: var(--lvct-text-2);
+        border: 0;
         font-weight: 500;
     }
 

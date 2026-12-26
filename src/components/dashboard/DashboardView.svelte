@@ -705,6 +705,8 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     });
     const todayBirthdays = $derived.by(() => data?.birthdays?.filter((item) => item.bucket === "today") ?? []);
     const isMobileScreen = $derived(isMobile || lvLaunchpad.isMobileFrontend());
+    let workspaceMainWidth = $state(0);
+    const railQuickCollapsed = $derived(!isMobileScreen && workspaceMainWidth > 0 && workspaceMainWidth < 620);
 
     interface UpcomingCelebration {
         id: string;
@@ -1372,7 +1374,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 <svelte:window onpointerdowncapture={handleGlobalPointerDown} onkeydown={handleGlobalKeydown} />
 
-<div class="lvct-dash">
+<div class="lvct-dash" class:lvct-dash--rail-quick-collapsed={railQuickCollapsed} data-rail-quick-collapsed={railQuickCollapsed ? "true" : "false"}>
     {#if errorText}
         <ViewState compact error title={text("dashLoadFailTitle", "")} description={errorText}>
             <button class="b3-button b3-button--outline" disabled={refreshing} aria-busy={refreshing} onclick={refresh}>
@@ -1584,7 +1586,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         {/if}
 
         <div class="lvct-dash__workspace-split">
-        <div class="lvct-dash__workspace-main">
+        <div class="lvct-dash__workspace-main" bind:clientWidth={workspaceMainWidth}>
         <div id="lvct-dash-actions-card" class="lvct-home__card lvct-dash__actions">
             <div class="lvct-dash__actions-head">
                 <div class="lvct-dash__actions-title">
@@ -1592,6 +1594,16 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                     <p>{text("dashActionsSub", "")}</p>
                 </div>
                 <div class="lvct-dash__actions-tools">
+                    {#if railQuickCollapsed}
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline lvct-dash__head-action lvct-dash__rail-quick-trigger"
+                            onclick={() => (mobileQuickRecordOpen = true)}
+                            title={text("dashQuickRecordHint", "")}
+                        >
+                            <MessageSquare size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> {text("we1_railQuickTrigger", "快速记一笔")}
+                        </button>
+                    {/if}
                     {#if weekGlanceDays.length > 0}
                         <button
                             type="button"
@@ -1843,14 +1855,20 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                             {card.person.name.slice(0, 1)}
                                         {/if}
                                     </span>
-                                    <b>{card.person.name}</b>
-                                    <PersonProfileSummary profile={card.person.profile} compact hideEmpty />
+                                    <span class="lvct-dash__row-identity">
+                                        <b>{card.person.name}</b>
+                                        <PersonProfileSummary profile={card.person.profile} compact hideEmpty plain />
+                                    </span>
                                 </span>
                                 <span class="lvct-dash__reasons">
                                     {#each card.reasons as reason (`${reason.kind}|${reason.followUpId ?? ""}|${reason.dueDate ?? ""}|${reason.label}|${reason.anniversaryId ?? ""}`)}
-                                        <span class="lvct-chip lvct-action-chip lvct-action-chip--{reason.bucket}">
-                                            {reason.label}
-                                        </span>
+                                        {#if reason === card.reasons[0]}
+                                            <span class="lvct-chip lvct-action-chip lvct-action-chip--{reason.bucket}">
+                                                {reason.label}
+                                            </span>
+                                        {:else}
+                                            <span class="lvct-dash__reason-rest">{reason.label}</span>
+                                        {/if}
                                     {/each}
                                 </span>
                             </button>
@@ -2007,7 +2025,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
         <!-- 右侧静谧栏：常驻「快速记一笔」 + 「最近活动」 + 「历史上的今天」；手机端保留紧凑活动卡 -->
         <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "")}>
-            {#if !isMobileScreen}
+            {#if !isMobileScreen && !railQuickCollapsed}
                 <div class="lvct-home__card lvct-dash__rail-quick">
                     <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
                     <QuickRecordComposer

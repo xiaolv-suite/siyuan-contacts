@@ -55,6 +55,7 @@
     let loadError = $state("");
     let loadVersion = $state(0);
     let syncError = $state("");
+    let syncSettingsOpen = $state(false);
     let rawProjections = $state<AnniversaryProjection[]>([]);
     let dismissals = $state<AnyReminderDismissal[]>([]);
     let dismissNotice = $state("");
@@ -277,14 +278,36 @@
 </script>
 
 <div class="lvct-anniv-hub">
-    <!-- D6：同步与提醒一屏卡（打卡/管家/ICS 状态、开关、上次结果与立即同步） -->
-    <LazyContactsLowFreq
-        name="sync-reminders"
-        loadingTitle={text("syncRemindersLoading", "正在加载同步与提醒…")}
-        props={{ facade, i18n }}
-    />
+    <!-- 第五波 E1：低频「同步与提醒」3 卡默认折叠为 1 行状态条，点击展开完整同步设置 -->
+    <div class="anniv-sync-shell">
+        <div class="anniv-sync-bar">
+            <span class="anniv-sync-bar__summary">
+                <Bell size={13} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />
+                {text("we1_annivSyncBarSummary", "打卡同步 / 管家同步 / 日历导出（按需开启）")}
+            </span>
+            <button
+                type="button"
+                class="b3-button b3-button--outline b3-button--small anniv-sync-settings-toggle"
+                style="min-height: 44px;"
+                aria-expanded={syncSettingsOpen}
+                aria-controls="anniv-sync-settings-panel"
+                onclick={() => (syncSettingsOpen = !syncSettingsOpen)}
+            >
+                {syncSettingsOpen ? text("we1_annivSyncSettingsCollapse", "收起同步设置 ▴") : text("we1_annivSyncSettingsExpand", "同步设置 ▾")}
+            </button>
+        </div>
+        {#if syncSettingsOpen}
+            <div id="anniv-sync-settings-panel" class="anniv-sync-panel">
+                <LazyContactsLowFreq
+                    name="sync-reminders"
+                    loadingTitle={text("syncRemindersLoading", "正在加载同步与提醒…")}
+                    props={{ facade, i18n }}
+                />
+            </div>
+        {/if}
+    </div>
 
-    <!-- 顶部指标概览 -->
+    <!-- 顶部指标概览：4 个等宽 KPI 压成单行紧凑条 -->
     <div class="anniv-metrics-bar">
         <div class="metric-card">
             <span class="metric-title">{text("annivTotalUpcoming", "近期纪念日总数")}</span>
@@ -565,35 +588,78 @@
         }
     }
 
-    .anniv-metrics-bar {
+    .anniv-sync-shell {
         display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .anniv-sync-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        min-height: 44px;
+        padding: 4px 10px 4px 12px;
+        background: var(--lvct-bg-surface, var(--lvct-bg-surface));
+        border: 1px solid var(--lvct-color-border-200, rgba(44, 28, 16, 0.05));
+        border-radius: var(--lvct-r-card, 12px);
+        box-shadow: none;
+    }
+
+    .anniv-sync-bar__summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--lvct-text-3, var(--lvct-text-3));
+    }
+
+    .anniv-sync-settings-toggle {
+        flex-shrink: 0;
+        border-radius: var(--lv-r-pill, 9999px);
+        font-size: 12px;
+    }
+
+    .anniv-sync-panel {
+        min-width: 0;
+    }
+
+    .anniv-metrics-bar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         align-items: stretch;
         background: var(--lvct-bg-surface, var(--lvct-bg-surface));
         border: 1px solid var(--lvct-color-border-200, rgba(44, 28, 16, 0.05));
-        border-radius: var(--lvct-r-card, 16px);
-        box-shadow: 0 2px 10px rgba(28, 24, 21, 0.04);
-        padding: 12px 16px;
+        border-radius: var(--lvct-r-card, 12px);
+        box-shadow: none;
+        padding: 4px 6px;
         gap: 0;
     }
 
     .metric-card {
         flex: 1;
-        padding: 4px 16px;
+        min-width: 0;
+        padding: 4px 10px;
         background: transparent;
         border: none;
         border-radius: 0;
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
+        align-items: baseline;
         justify-content: center;
-        gap: 2px;
+        gap: 6px;
         position: relative;
 
         &:not(:last-child)::after {
             content: "";
             position: absolute;
             right: 0;
-            top: 15%;
-            bottom: 15%;
+            top: 18%;
+            bottom: 18%;
             width: 1px;
             background: var(--lvct-border-subtle, rgba(44, 28, 16, 0.08));
         }
@@ -601,20 +667,26 @@
 
     .metric-card--highlight {
         background: color-mix(in srgb, var(--lv-data-amber, #d97706) 6%, transparent);
-        border-radius: 10px;
+        border-radius: 8px;
     }
 
     @media (max-width: 640px) {
         .anniv-metrics-bar {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            padding: 8px;
-            gap: 8px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            padding: 4px;
+            gap: 0;
         }
         .metric-card {
-            padding: 6px 10px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 3px;
+            gap: 0;
+            text-align: center;
             &:not(:last-child)::after {
-                display: none;
+                display: block;
+                top: 22%;
+                bottom: 22%;
             }
         }
     }
@@ -623,13 +695,28 @@
         font-size: 12px;
         color: var(--lvct-text-3, var(--lvct-text-3));
         font-weight: 500;
+        line-height: 1.25;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .metric-number {
-        font-size: 24px;
-        font-weight: 750;
+        font-size: 16px;
+        font-weight: 700;
         font-variant-numeric: tabular-nums;
-        line-height: 1.1;
+        line-height: 1.2;
+    }
+
+    @media (max-width: 640px) {
+        .metric-title {
+            font-size: 12px;
+            white-space: normal;
+        }
+        .metric-number {
+            font-size: 15px;
+        }
     }
 
     .anniv-toolbar {
