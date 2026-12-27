@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.48** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.48](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.48)
+**当前版本：v2026.12.51** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.51](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.51)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,19 +26,25 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.44 · 三波体验深化与隔离真核走查收口）
+## 🚀 本次更新要点（v2026.12.51 · 八仓统一发版：移动端 390px 走查修复 + lv_contacts 只读 MCP + C3 裸中文清零 + 共享底座加固）
 
-> 承接上一版。本版完成数据止血/图谱与速记闭环/数据健康与组织升级三波深化，并修复隔离真核走查 11 项阻断与视觉缺陷；不改用户原始 Markdown、数据模型与共享 kit。
+> 本版为 v2026.12.51 八仓统一发版之人脉仓：收紧移动端详情/速记顶栏与安全区、修复全屏移动弹窗 4px 横向溢出与首页更多工具 44px 热区重叠；新增只读内核 MCP `lv_contacts`；完成 C3 裸中文清零并同步共享底座加固。不改用户原始 Markdown、数据模型与预算 JSON，不改共享 kit 实现。
 
-- **三波体验深化**：合并农历校验与关系边/迁移/快照 fail-closed、回收站合并撤回与稳定引用；图谱桥梁/寻路/时间轴/导出完善，统一速记 Composer 四入口与独立纪念日提醒，合并回执与详情上一位/下一位；设置数据维护中心三卡、26 项存储体检、vCard 往返补全、组织批量/晋升调岗历史与重复组织合并归档、亲属树谱与人情往来账本收口。
-- **隔离真核 11 项修复**：F1/F2 文档区块回读与哈希基线、F3 详情首屏 TDZ、F4/F6 文案与轻量单位清空回退、F7 批量添加汇总常驻、F8 体检分级/提醒姓名、F9 设置按钮不裁切、F10 390 首页不叠压、F11 390 详情操作行不贴边。
-- **主包瘦身**：22 个低频弹窗/抽屉迁入 `contacts-lowfreq` 懒分包，主包较 v2026.12.43 减少约 81.3 KB；新增 `tests/c182-*.test.ts` 回归。
-- **文档与验证**：`package.json` / `plugin.json` 与 `PLUGIN_VERSION` / `CONTACTS_PLUGIN_VERSION` 升至 2026.12.44；`pnpm check`、全量 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、只读 i18n 止增扫描结果见 `docs/CURRENT-STATUS.md`。
+- **移动端走查修复**：详情页顶栏与「记一笔」两行自适应布局、安全区单一归属、Hero 动作自适应与主动搜索聚焦恢复；隐藏宿主桌面弹窗 resize 把手并裁切横向溢出，全屏 `.lvct-mobile-dialog` 在 390px 内零横向溢出；首页更多工具面板行距调至 10px、关闭态不参与命中，消除相邻 44px 热区重叠；390×844 桌面/移动深浅主题走查 0 异常。
+- **`lv_contacts` 只读内核 MCP**：基于共享 `lv-kernel-mcp.ts` 暴露只读联系人查询能力，完成 B1 审计 6 HIGH + 8 MINOR 收口（协议/schema/错误信封/权限边界），隔离 SiYuan 3.9.1 `/mcp` E2E 通过。
+- **C3 i18n 裸中文清零**：`PersonDetail`、`Settings`、`People` 三模块 548 处裸中文迁移至双语词条（新增 452 个 `c3_*` 键），补齐嵌套文案与英文间距，中英词条对齐；静态扫描三模块裸中文 224/222/102 → 0/0/0。
+- **共享底座加固**：同步 `lv-kernel-mcp.ts` union `schema.type` 校验修复与 `lv-ui.ts` `timer: number | undefined` 类型加固，`.lv-kit.lock.json` 锁定一致。
+- **验证口径**：`pnpm check`、全量 `pnpm test`（含生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-check`（`BAZAAR_GATE_OK`）与隔离走查结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.51` tag CI Release 实际资产为准。
 
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.48（2026-12-27）**：第 0 档收尾小包统一版本（人脉）：同步 lv-kit 2026.12.48 共享底座（通知套件瘦身、动态 `getDoc()`、`lv-kernel-mcp.ts` 封装）；无功能、交互与数据模型改动。
+- **v2026.12.47（2026-12-26）**：第五波界面现代化 E1+E2+E3（首页行动卡/纪念日/会前速查、联系人首屏压层与图谱导出三合一/移动折叠、人物详情完整档案去双编号/线性图标/组织页懒加载）与独立终审 5 项边角收口。
+- **v2026.12.46（2026-12-26）**：第四波 D1 体验闭环 + D2 架构瘦身（离线地图/低频分包、MCP 无头阻断、数据主权 20 项）+ 真核走查与目视修复 + 独立终审 3 P1/3 P2 收口。
+- **v2026.12.45（2026-12-25）**：极小热修：修复 12.44 线上 5 个真实缺陷（AddPersonDialog 非法嵌套、CaptureDialog 稳定 docId/itemId、PersonDetail 记一笔按钮文案与保存、popover 视口钳制、组织成员卡 390px 换行）。
+- **v2026.12.44（2026-12-25）**：三波体验深化（数据止血、图谱与速记闭环、数据健康与组织升级）+ 隔离真核走查 11 项修复；22 个低频弹窗/抽屉迁入 `contacts-lowfreq` 懒分包，主包较 v2026.12.43 减少约 81.3 KB。
 - **v2026.12.43（2026-12-25）**：第一波核心流程打磨：关系图谱可编辑关系边（类型/亲近程度/引荐人/备注旁路 JSON）与顶部寻路栏（1/2/3 跳、关系筹码、证据跳转），重复合并保留关系边元数据；不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.42（2026-12-25）**：八仓统一维护补丁：版本号与发布文档基线升至 2026.12.42，无功能、交互、样式、数据模型与预算改动，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
 - **v2026.12.41（2026-12-25）**：八仓统一维护性同步：版本号与发布文档基线升至 2026.12.41，无功能、交互、样式、数据模型与预算改动，不改用户原始 Markdown、数据模型、预算 JSON 与共享 kit。
@@ -158,7 +164,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.48](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.48) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.51](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.51) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

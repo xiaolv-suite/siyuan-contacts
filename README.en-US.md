@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.48** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.48) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.51** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.51) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,19 +24,25 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.44 (Three-Wave UX Deepening and Isolated Real-Kernel Walkthrough Close-Out)
+## 🚀 What's New in v2026.12.51 (Unified 8-Plugin Release: Mobile 390px Walkthrough Fixes, Read-Only `lv_contacts` MCP, C3 i18n Cleanup & Shared Kit Hardening)
 
-> Follows the previous release. The 2026.12.44 release for Lv Contacts completes three waves of UX deepening (A data safety/high-risk interaction/bundle slimming, B graph/quick-record/anniversary loop, C data-health center/org upgrades/merge & batch history) and fixes 11 blockers and visual defects found in the isolated real-kernel walkthrough; user Markdown, data model and shared kit are unchanged.
+> This v2026.12.51 unified eight-plugin release for Lv Contacts tightens mobile detail/quick-composer headers and safe-area ownership, fixes the 4px full-screen mobile-dialog overflow and the overlapping 44px hit targets in the home more-tools panel, adds the read-only `lv_contacts` kernel MCP capability, clears C3 bare-Chinese strings, and syncs the shared kit hardening. User Markdown, data model and budget JSON are unchanged, and the shared kit implementation is untouched.
 
-- **Three-wave UX deepening**: merge-plan lunar validation and fail-closed relation-edge/migration/snapshot handling, merge/withdraw in trash with stable external refs; graph bridges/path-finding/timeline/export, four-entry unified quick-record composer and standalone anniversary reminders, structured merge receipts and persistent prev/next navigation; Settings data-maintenance cards, 26-item storage audit, vCard round-trip completeness, org batch/promotion-transfer history and duplicate-org merge/archive, kinship tree and exchanges ledger.
-- **11 walkthrough fixes**: F1/F2 doc block read-back and hash baseline, F3 detail first-screen TDZ, F4/F6 copy and lightweight-org clearing source of truth, F7 persistent batch-add summary, F8 audit leveling and reminder contact names, F9 non-clipped settings buttons, F10 non-overlapping 390px home header and chips, F11 390px detail action-row safe margin.
-- **Bundle slimming**: 22 low-frequency dialogs/drawers moved into the `contacts-lowfreq` lazy chunk, shrinking the main bundle by about 81.3 KB vs v2026.12.43; new `tests/c182-*.test.ts` regressions.
-- **Docs & verification**: `package.json` / `plugin.json`, `PLUGIN_VERSION` and `CONTACTS_PLUGIN_VERSION` move to 2026.12.44; `pnpm check`, full `pnpm test`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release` and the read-only i18n no-growth scan results are in `docs/CURRENT-STATUS.md`.
+- **Mobile walkthrough fixes**: responsive two-row detail header and quick-composer layout with a single safe-area owner, adaptive hero actions and restored active-search focus; host desktop resize handles are hidden and horizontal overflow is clipped so `.lvct-mobile-dialog` stays at 390px; the home more-tools panel uses a 10px row gap and closed panels are not hit-tested, eliminating 44px hit-target overlap; 390×844 desktop/mobile light/dark walkthrough reports 0 anomalies.
+- **Read-only `lv_contacts` kernel MCP**: exposes read-only contact queries on the shared `lv-kernel-mcp.ts` runtime and closes the B1 audit (6 HIGH + 8 MINOR: protocol, schema, error envelope, permission boundary); isolated SiYuan 3.9.1 `/mcp` E2E passes.
+- **C3 i18n cleanup**: 548 bare-Chinese strings across `PersonDetail`, `Settings` and `People` migrated to bilingual entries (+452 `c3_*` keys), with nested values and English spacing fixed and zh/en key parity aligned; static scan drops the three modules from 224/222/102 to 0/0/0.
+- **Shared kit hardening**: syncs the `lv-kernel-mcp.ts` union `schema.type` validation fix and the `lv-ui.ts` `timer: number | undefined` type hardening, with `.lv-kit.lock.json` kept in lockstep.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-check` (`BAZAAR_GATE_OK`) and the isolated walkthrough results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.51` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.48 (2026-12-27)**: Unified Track 0 close-out patch for Lv Contacts: syncs the lv-kit 2026.12.48 shared base (slimmer notice kit, dynamic `getDoc()`, `lv-kernel-mcp.ts` wrapper); no functional, interaction or data-model changes.
+- **v2026.12.47 (2026-12-26)**: Wave 5 UI modernization E1+E2+E3 (home action cards/anniversaries/pre-meeting brief, compact contacts first screen + combined graph export/mobile folding, complete person profile without duplicate IDs/linear icons/lazy org page) plus 5 independent final-review edge fixes.
+- **v2026.12.46 (2026-12-26)**: Wave 4 D1 UX loop + D2 architecture slimming (offline map/low-frequency chunks, MCP headless blocking, 20 data-sovereignty items) plus real-kernel walkthrough/visual fixes and 3 P1/3 P2 final-review fixes.
+- **v2026.12.45 (2026-12-25)**: Small hotfix for 5 real defects in 12.44 (AddPersonDialog invalid nesting, stable CaptureDialog docId/itemId, PersonDetail quick-record copy/save, popover viewport clamping, 390px org-member card wrapping).
+- **v2026.12.44 (2026-12-25)**: Three-wave UX deepening (data safety, graph & quick-record loop, data-health center & org upgrades) + 11 isolated real-kernel walkthrough fixes; 22 low-frequency dialogs/drawers moved into the `contacts-lowfreq` lazy chunk, shrinking the main bundle by about 81.3 KB vs v2026.12.43.
 - **v2026.12.43 (2026-12-25)**: Wave 1 core UX: editable relation edges (type/closeness/introducer/note stored in sidecar JSON without changing the AV structure) and a top path-finding bar (1/2/3 hops, relation chips, evidence jumps); duplicate merges preserve relation edge metadata; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.42 (2026-12-25)**: unified eight-plugin maintenance patch: version numbers and release documentation baseline bumped to 2026.12.42; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
 - **v2026.12.41 (2026-12-25)**: unified eight-plugin maintenance release: version numbers and release documentation baseline bumped to 2026.12.41; no functional, interaction, styling, data-model or budget changes; user Markdown, data model, budget JSON and shared kit unchanged.
@@ -127,7 +133,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.48](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.48).
+1. Download `package.zip` from the [latest stable Release v2026.12.51](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.51).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

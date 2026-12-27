@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.51 - 2026-12-28
+
+### 八仓统一发版（人脉）：移动端 390px 走查修复 + lv_contacts 只读 MCP + C3 i18n 裸中文清零 + 共享底座加固
+
+> 承接 `v2026.12.48`。本版为 v2026.12.51 八仓统一发版之人脉仓：修复移动端详情/速记排版与安全区、主动搜索聚焦、全屏移动弹窗 4px 横向溢出与首页更多工具 44px 热区重叠；新增只读内核 MCP `lv_contacts` 并完成 B1 审计收口；C3 三模块 548 处裸中文迁至 i18n；同步共享 `lv-kernel-mcp.ts` union `schema.type` 校验修复与 `lv-ui.ts` timer 类型加固。不改用户原始 Markdown、数据模型与预算 JSON。
+
+- **移动端走查修复**：详情顶栏与「记一笔」两行自适应、安全区单一归属、Hero 动作自适应与主动搜索聚焦恢复；`.b3-dialog__container.lvct-mobile-dialog` 隐藏宿主桌面弹窗 `resize__*` 缩放把手并 `overflow-x: hidden`，消除全部 8 个移动页面 4px 横向溢出；首页更多工具面板 `gap: 10px`、`max-height: min(65dvh, 420px)`、关闭态面板不参与布局/命中，移动工具区 `flex-wrap: wrap !important`，消除相邻 44px 热区 `165.8×4.0` 重叠。
+- **lv_contacts 只读内核 MCP**：新增只读联系人内核 MCP 能力，基于共享 `lv-kernel-mcp.ts` 统一协议/schema/错误信封；按 B1 审计完成 6 HIGH + 8 MINOR 收口；隔离 SiYuan 3.9.1 `/mcp` E2E 通过。
+- **C3 i18n 裸中文清零**：`PersonDetail`、`Settings`、`People` 三模块 548 处裸中文迁移至中英词条（新增 452 个 `c3_*` 键），修复 17 处嵌套中文值与 8 处英文间距；静态扫描三模块裸中文 224/222/102 → 0/0/0，中英词条对齐。
+- **共享底座加固**：同步共享 `lv-kernel-mcp.ts` union `schema.type` 校验修复与 `lv-ui.ts` `timer: number | undefined` 类型加固，`.lv-kit.lock.json` 锁定一致。
+- **验证口径**：`pnpm build`、`pnpm check`、`pnpm check:bundle`、`pnpm test`（含生态可靠性 81/81）、`pnpm check:release`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-check`（`BAZAAR_GATE_OK`）与隔离 SiYuan 3.9.1 走查（8 页 × 桌面/移动 × 深浅主题）结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.51` tag CI Release 实际资产为准。
+- **本地构建（2026-12-28）**：`package.zip` 2859276 B / SHA-256 `912ef46be98df3f3ead4a8cec2821f1f439f4d097d00a1205c64629fb7989e6c`（`package.zip.sha256` 已回填本地真值，格式 `<hex>  package.zip`；沿用历史两阶段契约，发版后按 Linux Release 实际资产回写）；`dist/index.js` 2151610 B（gzip 656184 B）、`dist/index.css` 594160 B、`dist/kernel.js` 57300 B、`dist/plugin.json` 2272 B（version 2026.12.51）；`check:bundle` PASS（656184 ≤ 721162，余 64978 B）；`pnpm check` 0 errors / 0 warnings，全量 `pnpm test` 1996/1996 + 生态可靠性 81/81，`check:release` PASS，`pnpm test:ui` / `test:ui:mobile` 各 531/531；`BAZAAR_PREFLIGHT_OK`、`BAZAAR_GATE_OK`。
+
 ## v2026.12.48 - 2026-12-27
 
 ### 第 0 档收尾小包：共享底座瘦身/实时 getDoc/内核 MCP（人脉）
