@@ -13,6 +13,8 @@ const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
 const chunkTarget = env.VITE_CHUNK === "relation-graph" || env.VITE_CHUNK === "offline-map" || env.VITE_CHUNK === "contacts-lowfreq" ? env.VITE_CHUNK : "";
+// 内核只读 MCP（lv_contacts）：VITE_BUILD_TARGET=kernel 产出根目录 kernel.js；前端 app/chunks 构建路径不变。
+const buildTarget = env.VITE_BUILD_TARGET === "kernel" ? "kernel" : "app";
 
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
 // 构建指纹：同版本热更后分片 URL 仍能失效旧缓存（显式 options.version 仍优先）
@@ -30,7 +32,48 @@ console.log("isSrcmap=>", isSrcmap);
 console.log("outputDir=>", outputDir);
 if (chunkTarget) console.log("chunkTarget=>", chunkTarget);
 
-export default defineConfig(chunkTarget ? {
+export default defineConfig(buildTarget === "kernel" ? {
+    resolve: {
+        alias: {
+            "@": resolve(import.meta.dirname, "src"),
+        },
+    },
+    publicDir: false,
+    build: {
+        outDir: outputDir,
+        emptyOutDir: false,
+        minify: true,
+        target: "es2015",
+        sourcemap: isSrcmap ? "inline" : false,
+        lib: {
+            entry: resolve(import.meta.dirname, "src/kernel.ts"),
+            name: "LvContactsKernel",
+            fileName: () => "kernel.js",
+            formats: ["iife"],
+        },
+        rollupOptions: {
+            plugins: isDev ? [
+                watchExternalFiles([
+                    "src/kernel.ts",
+                    "src/libs/lv-kernel-mcp.ts",
+                    "src/api/kernel-readonly.ts",
+                ]),
+            ] : [
+                /* package.zip 由 kernel 构建在全部前端/分包产物写入 dist 后统一打包；
+                   条目 mtime 保持真实构建时间（vite-plugin-zip-pack 直接采用落盘时间）。 */
+                zipPack({
+                    inDir: "./dist",
+                    outDir: "./",
+                    outFileName: "package.zip",
+                }),
+            ],
+            external: [],
+            output: {
+                entryFileNames: "kernel.js",
+            },
+        },
+    },
+} : chunkTarget ? {
     resolve: {
         alias: {
             "@": resolve(import.meta.dirname, "src"),
@@ -118,17 +161,7 @@ export default defineConfig(chunkTarget ? {
                     "./README*.md",
                     "./plugin.json"
                 ])
-            ] : [
-                /* zip 条目 mtime 必须是真实构建时间：若被固定为 1980 纪元，
-                   集市包会被 WebDAV 同步按 mtime 判旧而回滚用户已装的新版
-                   （siyuan-speed-switch 0.23.1 实故）。vite-plugin-zip-pack
-                   直接采用 dist 文件落盘时间，满足该约束。 */
-                zipPack({
-                    inDir: "./dist",
-                    outDir: "./",
-                    outFileName: "package.zip"
-                })
-            ],
+            ] : [],
 
             external: ["siyuan", "process"],
 

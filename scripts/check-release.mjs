@@ -26,6 +26,7 @@ check("插件名 = 仓库名约定", plugin.name === pkg.name, plugin.name);
 const dist = path.join(root, "dist");
 for (const file of [
     "index.js",
+    "kernel.js",
     "index.css",
     "plugin.json",
     "icon.png",
@@ -71,6 +72,10 @@ for (const requiredResource of [
 
 const distManifest = JSON.parse(fs.readFileSync(path.join(dist, "plugin.json"), "utf8"));
 check("dist/plugin.json 与源一致", JSON.stringify(distManifest) === JSON.stringify(plugin));
+const declaredKernels = Array.isArray(plugin.kernels) ? plugin.kernels : [];
+check("plugin.json kernels 包含 windows/linux/darwin", ["windows", "linux", "darwin"].every((item) => declaredKernels.includes(item)), declaredKernels.join(",") || "缺失");
+check("plugin.json publish.resources 不包含 kernel.js", !publishResources.includes("kernel.js"));
+check("plugin.json publish.resources 不包含 plugin.json", !publishResources.includes("plugin.json"));
 
 const zip = path.join(root, "package.zip");
 check("package.zip 存在且非空", fs.existsSync(zip) && fs.statSync(zip).size > 1024, fs.existsSync(zip) ? `${fs.statSync(zip).size}B` : "缺失");
@@ -92,8 +97,88 @@ check("preview.png ≤ 512KiB（集市限制）", fs.statSync(path.join(root, "p
    require 仅限 "siyuan"，IIFE chunk 0 require。 */
 const distFiles = fs.readdirSync(dist, { recursive: false });
 const ALLOWED_LV_KIT_CHUNKS = /^lv-kit-(?:compass|compass-dock|compass-settings|ba-store|ai-hub|vault|capture|reconcile)\.js$/;
-const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$/.test(name) && name !== "index.js" && !ALLOWED_LV_KIT_CHUNKS.test(name)));
-check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + lv-kit 确定性分包");
+const ALLOWED_ROOT_JS = new Set(["index.js", "kernel.js"]);
+const extraJs = distFiles.filter((name) => /\.cjs$|\.mjs$/.test(name) || (/\.js$/.test(name) && !ALLOWED_ROOT_JS.has(name) && !ALLOWED_LV_KIT_CHUNKS.test(name)));
+check("dist 无非白名单 js chunk（宿主 require shim 不解析相对路径）", extraJs.length === 0, extraJs.join(",") || "仅 index.js + kernel.js + lv-kit 确定性分包");
+
+const kernelJsPath = path.join(dist, "kernel.js");
+if (fs.existsSync(kernelJsPath)) {
+    const kernelJs = fs.readFileSync(kernelJsPath, "utf8");
+    const kernelRequires = [...kernelJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
+    check("kernel.js 为纯 IIFE（0 require）", kernelRequires.length === 0, kernelRequires.join(",") || "0 require");
+    const classField = findClassFieldSample(kernelJs);
+    const forbidden = [
+        [/\\p\{/, "\\p{"],
+        [/\?\./, "?."],
+        [/\?\?/, "??"],
+        [/\bcatch\s*\{/, "catch{}"],
+        [/(?:^|[^.\w$])fetch\s*\(/, "bare fetch("],
+        [/\bTextEncoder\b/, "TextEncoder"],
+        [/\bnew\s+URL\s*\(/, "new URL"],
+        [/\bIntl\./, "Intl."],
+        [/\bwindow\b/, "window"],
+        [/\bdocument\b/, "document"],
+        [/\brequire\s*\(/, "require("],
+        [/\bprocess\s*\./, "process."],
+        [/\blocalStorage\b/, "localStorage"],
+        [/\bmodule\.exports\b/, "module.exports"],
+        [/\bglobalThis\b/, "globalThis"],
+        [/\bBuffer\b/, "Buffer"],
+        [/\bXMLHttpRequest\b/, "XMLHttpRequest"],
+        [/\bcrypto\b/, "crypto"],
+        [/\bsetTimeout\b/, "setTimeout"],
+        [/\bnode:/, "node:"],
+    ].filter(([re]) => re.test(kernelJs)).map(([, label]) => label);
+    if (classField) forbidden.push(`ES2022 class field (${classField})`);
+    check("kernel.js goja/ES2015 安全（无 \\p{ / ES2019+ 语法 / 裸 fetch/TextEncoder/new URL/Intl. / DOM / Node 全局）", forbidden.length === 0, forbidden.join(",") || "clean");
+} else {
+    check("dist/kernel.js 存在", false, "缺失");
+}
+
+/* ES2022 类字段（如压缩产物里的 `class X{code;constructor(){}}`）静态检测：
+   按 class 体顶层成员扫描，跳过方法参数与嵌套块，避免误伤普通方法。 */
+function findClassFieldSample(src) {
+    const classRe = /\bclass\b/g;
+    let match;
+    while ((match = classRe.exec(src))) {
+        let open = classRe.lastIndex;
+        while (open < src.length && src[open] !== "{") open += 1;
+        if (src[open] !== "{") continue;
+        let depth = 0;
+        let chunk = "";
+        let close = open;
+        for (let i = open; i < src.length; i += 1) {
+            const ch = src[i];
+            if (ch === "{") {
+                depth += 1;
+                continue;
+            }
+            if (ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    close = i;
+                    break;
+                }
+                continue;
+            }
+            if (depth === 1) chunk += ch;
+        }
+        classRe.lastIndex = Math.max(classRe.lastIndex, close);
+        let paren = 0;
+        let bracket = 0;
+        for (let i = 0; i < chunk.length; i += 1) {
+            const ch = chunk[i];
+            if (ch === "(") paren += 1;
+            else if (ch === ")") paren -= 1;
+            else if (ch === "[") bracket += 1;
+            else if (ch === "]") bracket -= 1;
+            if (paren !== 0 || bracket !== 0) continue;
+            const field = chunk.slice(i).match(/^(?:static\s+)?([A-Za-z_$][\w$]*)\s*(?=[;=])/);
+            if (field && field[1] !== "constructor") return field[0].trim();
+        }
+    }
+    return "";
+}
 const chunksDir = path.join(dist, "chunks");
 const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
 /* chunks/offline-map.css 是 VITE_CHUNK=offline-map 构建的 CSS 副产物（AmapAssist 组件样式；

@@ -27,6 +27,11 @@
       "lv-kit-capture.js"
     ]
   },
+  "kernels": [
+    "windows",
+    "linux",
+    "darwin"
+  ],
   "backends": [
     "all"
   ],
