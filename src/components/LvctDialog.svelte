@@ -29,6 +29,7 @@
         maskClass = "",
         panelClass = "",
         initialFocusSelector = "",
+        allowTouchInputFocus = false,
         beforeClose,
         onClose,
         children,
@@ -44,6 +45,8 @@
         maskClass?: string;
         panelClass?: string;
         initialFocusSelector?: string;
+        /** 用户显式点击打开的搜索类弹窗可 opt-in，触屏/窄屏也允许直接聚焦输入框。 */
+        allowTouchInputFocus?: boolean;
         /** 子窗口可使用自身编辑器的守卫，避免被等待其结果的父窗口 busy 阻断。 */
         beforeClose?: () => Promise<boolean>;
         onClose: () => void;
@@ -286,7 +289,16 @@
         }
         void tick().then(() => {
             const preferred = initialFocusSelector && panel ? panel.querySelector<HTMLElement>(initialFocusSelector) : null;
-            const target = preferred && !preferred.hasAttribute("disabled") && !preferred.closest("[inert]") ? preferred : focusables()[0];
+            let target: HTMLElement | null | undefined = preferred && !preferred.hasAttribute("disabled") && !preferred.closest("[inert]") ? preferred : focusables()[0];
+            const touchOrNarrow = typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true);
+            const inputLike = (el: HTMLElement | null | undefined): boolean => Boolean(el?.matches?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])"));
+            if (!allowTouchInputFocus && touchOrNarrow && inputLike(target)) {
+                target = focusables().find((item) => !inputLike(item)) ?? null;
+                if (!target && panel) {
+                    panel.tabIndex = -1;
+                    target = panel;
+                }
+            }
             target?.focus();
         });
         if (panel) releaseEscapeScope = registerDialogEscapeScope(panel, ownEscapeScope);

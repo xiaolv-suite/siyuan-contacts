@@ -2642,7 +2642,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 {/if}
 
 {#if mobileSearchOpen}
-    <LvctDialog title={text("dashQuickCardSearch", "")} closeLabel={text("dialog.close", "")} beforeClose={() => Promise.resolve(true)} onClose={() => (mobileSearchOpen = false)}>
+    <LvctDialog title={text("dashQuickCardSearch", "")} closeLabel={text("dialog.close", "")} beforeClose={() => Promise.resolve(true)} initialFocusSelector=".lvct-mobile-search input" allowTouchInputFocus onClose={() => (mobileSearchOpen = false)}>
         <MobileGlobalSearchModal
             {facade}
             {i18n}

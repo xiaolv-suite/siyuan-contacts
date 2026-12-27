@@ -205,12 +205,20 @@
         if (person && person !== selectedPerson) selectedPerson = person;
     });
 
+    function prefersTouchNoAutoFocus(): boolean {
+        try {
+            if (typeof lvLaunchpad?.isMobileFrontend === "function" && lvLaunchpad.isMobileFrontend()) return true;
+        } catch {}
+        if (typeof window === "undefined") return false;
+        return window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true;
+    }
+
     onMount(() => {
         if (!selectedPerson && people && people.length > 0) {
             const preferred = defaultPersonId ? people.find((entry) => entry.itemId === defaultPersonId || entry.docId === defaultPersonId) : null;
             selectedPerson = preferred ?? (people.length === 1 ? people[0] : null);
         }
-        if (mode === "full") inputEl?.focus();
+        if (mode === "full" && !prefersTouchNoAutoFocus()) inputEl?.focus();
     });
 
     function selectPerson(itemId: string) {
@@ -487,7 +495,7 @@
     {#if supportsInteractionDirection(type)}
         {@const directionMeta = INTERACTION_DIRECTION_LABELS[type]}
         {#if directionMeta}
-            <div class="lvct-form__item" role="group" aria-label={text("detailDirectionAria", "")} style="margin: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+            <div class="lvct-form__item lvct-quick-composer__direction-row" role="group" aria-label={text("detailDirectionAria", "")} style="margin: 0; display: flex; flex-direction: row; gap: 6px; align-items: center; flex-wrap: wrap;">
                 <span class="ft__smaller ft__on-surface">{text("dialogDirection", "")}</span>
                 <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={direction === "outbound"} disabled={busy} onclick={() => (direction = direction === "outbound" ? undefined : "outbound")}>{directionMeta.outbound}</button>
                 <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px);" class:b3-chip--primary={direction === "inbound"} disabled={busy} onclick={() => (direction = direction === "inbound" ? undefined : "inbound")}>{directionMeta.inbound}</button>

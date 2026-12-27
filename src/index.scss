@@ -19630,7 +19630,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     /* 7) 人物详情：Hero 收紧（205px → 约 170px） */
     .lvct-detail__hero {
         padding: 10px 12px 8px !important;
-        gap: 8px;
+        gap: 10px;
         align-items: flex-start;
     }
 
@@ -19679,13 +19679,12 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         border-radius: inherit;
     }
 
-    /* 操作行：四列等宽不溢出（minmax(0,1fr) + 右侧安全留白）；记一笔保持 44 本体，其余视觉 36 + 纵向 4px 外扩 44 */
+    /* 操作行：按内容自适应分配并允许安全换行（窄屏/长文案不溢出、不遮挡）；记一笔保持 44 本体，其余视觉 36 + 纵向 4px 外扩 44 */
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
+        display: flex;
         flex-wrap: wrap;
         align-items: center;
+        gap: 6px;
         width: 100%;
         max-width: 100%;
         margin: 0;
@@ -19693,16 +19692,74 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         box-sizing: border-box;
     }
 
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__header-nav {
+        flex: 1 0 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__header-nav > .lvct-detail__nav-btn {
+        position: relative;
+        flex: 0 0 auto;
+        min-width: 44px !important;
+        min-height: 36px !important;
+        height: 36px;
+        padding: 0 12px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__header-nav > .lvct-detail__nav-btn::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--lv-m-hit, 44px);
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__more-tools {
+        display: flex;
+        flex: 1 1 auto;
+        min-width: 44px;
+        max-width: 100%;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .lvct-detail__more-tools > .lvct-detail__more-trigger {
+        width: 100%;
+        justify-content: center;
+    }
+
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button,
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions .lvct-detail__more-trigger {
         position: relative;
-        min-width: 0;
+        flex: 1 1 auto;
+        min-width: 44px;
+        max-width: 100%;
         min-height: 36px;
         height: 36px;
         padding: 0 6px;
         font-size: 12px;
         white-space: nowrap;
         border-radius: 9px;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button > span,
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions .lvct-detail__more-trigger > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button > svg,
+    .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions .lvct-detail__more-trigger > svg {
+        flex: 0 0 auto;
     }
 
     .lvct-detail .lvct-detail__header-actions.lvct-detail__hero-actions > .b3-button::after,
@@ -19726,10 +19783,15 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         content: none;
     }
 
-    /* 8) 人物详情：区块间距去双计、卡片内衬与操作按钮收紧 */
+    /* 8) 人物详情：区块间距去双计、卡片内衬与操作按钮收紧（安全区由详情弹窗 body 统一预留，此处只留 16px 呼吸） */
     .lvct-detail__overview-main {
-        padding: 10px 12px 14px;
+        padding: 10px 12px;
+        padding-bottom: 16px;
         gap: 10px;
+    }
+
+    .lvct-detail__tab-panel {
+        padding-bottom: 16px;
     }
 
     .lvct-detail__overview-main > .lvct-detail__main-section {
@@ -19900,6 +19962,55 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         height: var(--lv-m-hit, 44px);
         transform: translateY(-50%);
         border-radius: 6px;
+    }
+
+    /* M-Contacts：迁入 QuickRecordComposer 的类型/日期行恢复单行横滚与 44px 触控 */
+    .lvct-quick-composer__chips,
+    .lvct-quick-composer__date-row {
+        flex-wrap: nowrap !important;
+        min-height: 44px;
+        min-width: 0;
+        max-width: 100%;
+        gap: 4px;
+        padding: 0 2px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+    }
+
+    .lvct-quick-composer__chips::-webkit-scrollbar,
+    .lvct-quick-composer__date-row::-webkit-scrollbar { display: none; }
+
+    .lvct-quick-composer__chips > .b3-chip,
+    .lvct-quick-composer__date-row > .b3-chip {
+        flex: 0 0 auto;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 10px !important;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .lvct-quick-composer__date-row > span { display: none !important; }
+
+    .lvct-quick-composer__date-row > input[type="date"] {
+        flex: 1 0 128px;
+        width: auto;
+        min-width: 0;
+        height: 44px;
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 12px;
+        box-sizing: border-box;
+    }
+
+    .lvct-quick-composer__direction-row {
+        flex-direction: row !important;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
     }
 
     }

@@ -1,4 +1,5 @@
 import { confirm as siyuanConfirm, Dialog } from "siyuan";
+import { lvLaunchpad } from "./lv-notice-kit";
 
 export interface ConfirmDialogOptions {
     title?: string;
@@ -86,10 +87,16 @@ export function promptDialog(options: PromptDialogOptions): Promise<string | nul
                 }
             });
 
-            setTimeout(() => {
-                inputEl?.focus();
-                inputEl?.select();
-            }, 80);
+            const isMobileFrontend = typeof lvLaunchpad?.isMobileFrontend === "function" && lvLaunchpad.isMobileFrontend();
+            const touchOrNarrow = isMobileFrontend || (typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true));
+            if (touchOrNarrow) {
+                setTimeout(() => cancelBtn?.focus(), 80);
+            } else {
+                setTimeout(() => {
+                    inputEl?.focus();
+                    inputEl?.select();
+                }, 80);
+            }
         });
     }
 

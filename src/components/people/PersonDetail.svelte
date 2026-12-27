@@ -5646,21 +5646,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 onclick={scrollToRecordSection}
                 title="为当前联系人快速记录一笔互动"
             >
-                <Plus size={14} strokeWidth={1.6} /> 记一笔
+                <Plus size={14} strokeWidth={1.6} /> <span>记一笔</span>
             </button>
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-detail__edit-btn"
                 onclick={() => (editing = true)}
                 disabled={busy || deleting}
-            >{text("detailEdit", "")}</button>
+            ><span>{text("detailEdit", "")}</span></button>
             <button
                 type="button"
                 class="b3-button b3-button--outline lvct-detail__icebreaker-btn"
                 onclick={() => (icebreakerModalOpen = true)}
                 title={text("detailPreMeetingTitle", "")}
             >
-                <Sparkles size={14} strokeWidth={1.6} /> {text("detailPreMeeting", "")}
+                <Sparkles size={14} strokeWidth={1.6} /> <span>{text("detailPreMeeting", "")}</span>
             </button>
             <details class="lvct-detail__more-tools" bind:this={moreToolsEl} bind:open={moreToolsOpen}>
                 <summary class="b3-button b3-button--outline lvct-detail__more-trigger" title={text("detailMoreTitle", "")} aria-label={text("detailMoreTitle", "")}>
