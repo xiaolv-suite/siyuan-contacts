@@ -53,6 +53,31 @@ test("M-Contacts: detail shell owns safe-area padding once and mobile surfaces k
     assert.doesNotMatch(block, /\.lvct-detail__overview-main \{[^}]*14px;/, "covered 14px padding declaration must stay removed");
 });
 
+test("M-Contacts: mobile dialog hides host resize handles and more-tools hit areas stay separated", () => {
+    const scss = read("src/index.scss");
+    const block = mobileBlock();
+    assert.match(
+        scss,
+        /\.b3-dialog__container\.lvct-mobile-dialog \{[\s\S]{0,700}overflow-x:\s*hidden !important;[\s\S]{0,200}> \[class\^="resize__"\] \{\s*display:\s*none !important;/,
+        "full-screen mobile dialog must clip host resize handles that extend 4px past 100vw",
+    );
+    assert.match(
+        block,
+        /\.lvct-dash__actions \.lvct-dash__actions-tools \{[\s\S]{0,260}flex-wrap:\s*wrap !important;/,
+        "mobile action tools must wrap instead of overflowing horizontally",
+    );
+    assert.match(
+        block,
+        /\.lvct-dash \.lvct-dash__more-tools-panel \{\s*gap:\s*10px;[\s\S]{0,180}max-height:\s*min\(65dvh,\s*420px\);\s*\}/,
+        "more-tools panel rows must keep 10px gap so 44px hit targets (34px visual + 5px each side) do not overlap, with room to fit full rows",
+    );
+    assert.match(
+        scss,
+        /\.lvct-dash__more-tools:not\(\[open\]\) > \.lvct-dash__more-tools-panel \{\s*display:\s*none !important;\s*\}/,
+        "closed more-tools panel must not be laid out/hit-testable while details is closed",
+    );
+});
+
 test("M-Contacts: active search autofocus is restored while passive dialogs stay guarded", () => {
     const search = read("src/components/dashboard/MobileGlobalSearchModal.svelte");
     const dashboard = read("src/components/dashboard/DashboardView.svelte");
