@@ -40,8 +40,8 @@ test("v4.0.1 联系人顶栏：密度开关迁出顶栏至二级标签栏右侧�
     assert.match(subbarSlice, /class="lvct-people__group-tabs"[^>]*role="tablist"/);
     assert.match(subbarSlice, /\{#if viewMode === "cards"\}/);
     assert.match(subbarSlice, /class="lvct-seg lvct-people__density-seg"[^>]*aria-label="卡片密度"/);
-    assert.match(subbarSlice, /cardDensity = "comfortable"[\s\S]*?>详细<\/button>/);
-    assert.match(subbarSlice, /cardDensity = "compact"[\s\S]*?>紧凑<\/button>/);
+    assert.match(subbarSlice, /cardDensity = "comfortable"[\s\S]*?>\{text\("c3_peopleViewDetailed", "详细"\)\}<\/button>/);
+    assert.match(subbarSlice, /cardDensity = "compact"[\s\S]*?>\{text\("c3_peopleViewCompact", "紧凑"\)\}<\/button>/);
 
     // 移动端抽屉与卡片组件仍完整接线 cardDensity
     const mobileSheetStart = people.indexOf('id="lvct-people-mobile-tools-sheet"');

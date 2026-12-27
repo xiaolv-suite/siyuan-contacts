@@ -25,7 +25,7 @@ test("M-Contacts: mobile hero nav gets its own row and content-sized actions wra
     assert.match(block, /\.lvct-detail__header-actions\.lvct-detail__hero-actions > \.b3-button > span,\s*\n\s*\.lvct-detail \.lvct-detail__header-actions\.lvct-detail__hero-actions \.lvct-detail__more-trigger > span \{\s*min-width:\s*0;\s*overflow:\s*hidden;\s*text-overflow:\s*ellipsis;\s*white-space:\s*nowrap;/, "long action labels must ellipsize safely instead of covering neighbours");
     assert.match(block, /\.lvct-detail__header-actions\.lvct-detail__hero-actions > \.lvct-detail__more-tools \{\s*display:\s*flex;\s*flex:\s*1 1 auto;\s*min-width:\s*44px;[\s\S]*?max-width:\s*100%;/, "more-tools wraps the trigger without forcing a full-width row");
     assert.match(block, /\.lvct-detail__header-actions\.lvct-detail__hero-actions > \.lvct-detail__more-tools > \.lvct-detail__more-trigger \{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*center;/, "more trigger still fills its flexible box");
-    assert.match(detail, /<Plus[^>]*\/>\s*<span>记一笔<\/span>/, "quick record label must be wrappable/ellipsizable inside a span");
+    assert.match(detail, /<Plus[^>]*\/>\s*<span>\{text\("dashQuickRecord", "记一笔"\)\}<\/span>/, "quick record label must be wrappable/ellipsizable inside a span");
     assert.match(detail, /<span>\{text\("detailEdit", ""\)\}<\/span>/, "edit label must be wrappable/ellipsizable inside a span");
     assert.match(detail, /<Sparkles[^>]*\/>\s*<span>\{text\("detailPreMeeting", ""\)\}<\/span>/, "icebreaker label must be wrappable/ellipsizable inside a span");
 });

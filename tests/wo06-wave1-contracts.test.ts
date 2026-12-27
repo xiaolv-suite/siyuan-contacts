@@ -34,12 +34,12 @@ test("UI-12：右栏低频字段折叠进 details，字段与摘要入口全部�
     assert.match(personDetail, /const quickChannels = \$derived\(channels\.filter\(\(ch\) => ch\.type !== "address"\)\);/);
     assert.match(personDetail, /const addressChannels = \$derived\(channels\.filter\(\(ch\) => ch\.type === "address"\)\);/);
 
-    const addressFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">地址与位置`, "</details>");
+    const addressFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">{text("c3_personDetailAddressLocationP0"`, "</details>");
     assert.match(addressFold, /\{#each addressChannels as ch \(ch\.id\)\}/);
     assert.match(addressFold, /openAmapAddressConfirm\(ch\)/, "地址操作不得丢失");
     assert.match(addressFold, /editAddressChannel\(ch\)/, "地址编辑不得丢失");
 
-    const profileFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">基本档案与重要日期`, "</details>");
+    const profileFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">{text("c3_personDetailBasicProfileImportantDates"`, "</details>");
     assert.match(profileFold, /lvct-detail__profile-dl/);
     assert.match(profileFold, /生日提醒/);
     assert.match(profileFold, /初识溯源/);

@@ -238,8 +238,8 @@ test("UI 接线契约 4：RegionPicker 高频置顶 optgroup、3 处组件透传
     assert.match(detailSrc, /label:\s*`同城人脉 · \$\{personRegion\.city\}`/);
     assert.match(detailSrc, /title=\{`筛选老家在 \$\{hometownKey\.city\} 的同乡联系人`\}/);
     assert.match(detailSrc, /label:\s*`同乡人脉 · \$\{targetHometownCity\}`|label:\s*`同乡人脉 · \$\{hometownKey\.city\}`/);
-    assert.match(detailSrc, />同城人脉<\/button>/);
-    assert.match(detailSrc, />同乡人脉<\/button>/);
+    assert.match(detailSrc, />\{text\("c3_personDetailSameCityContacts", "同城人脉"\)\}<\/button>/);
+    assert.match(detailSrc, />\{text\("c3_personDetailSameHometownContacts", "同乡人脉"\)\}<\/button>/);
     assert.match(detailSrc, /#if\s+heroIdentityLine\s*\|\|\s*hasResidentCity\s*\|\|\s*hasHometownCity/);
 
     // 4. PeopleView 识别同乡筛选 + 保留清空旧搜索词纪律

@@ -20,7 +20,7 @@ test("E3-1 完整档案去双套编号：锚点与区块标题统一简洁中文
     assert.match(detail, /\{ key: "memory", title: "偏好要点", anchorLabel: "偏好要点"/);
     assert.match(detail, /\{ key: "social", title: "人情行程", anchorLabel: "人情行程"/);
     assert.match(detail, /\{ key: "assets", title: "文档资产", anchorLabel: "文档资产"/);
-    assert.match(detail, />个人备注<\/button>/);
+    assert.match(detail, />\{text\("c3_personDetailPersonalNotes", "个人备注"\)\}<\/button>/);
     assert.match(detail, /\{#each orderedRecordGroups as grp \(grp\.key\)\}[\s\S]{0,300}\{grp\.anchorLabel\} \(\{grp\.count\}\)<\/button>/);
     assert.match(detail, /\{@render sharedPersonNoteCard\("个人备注", "lvct-detail__person-note"\)\}/);
     assert.match(detail, /\{#snippet recordGroupCard\(grp: RecordGroupMeta\)\}/);

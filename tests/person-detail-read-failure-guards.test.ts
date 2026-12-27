@@ -16,7 +16,7 @@ test("通讯条目读取失败：禁止增删改并保留原列表，提供重�
         assert.match(body, /channelsReadFailed/, `${fn} 必须在读取失败时拒绝修改`);
     }
     assert.match(detail, /disabled=\{channelsReadFailed\}/, "读取失败时禁用添加/编辑/删除");
-    assert.match(detail, /onclick=\{\(\) => void loadChannels\(\)\}>重试读取/, "通讯条目提供重试入口");
+    assert.match(detail, /onclick=\{\(\) => void loadChannels\(\)\}>\{text\("retryRead", "重试读取"\)\}/, "通讯条目提供重试入口");
 });
 
 test("常住地/籍贯读取失败：禁止编辑并保留降级显示，提供重试", () => {
@@ -28,5 +28,5 @@ test("常住地/籍贯读取失败：禁止编辑并保留降级显示，提供�
     const saveStart = detail.indexOf("async function handleSaveLocations");
     assert.ok(saveStart > 0);
     assert.match(detail.slice(saveStart, saveStart + 400), /locationsReadFailed/);
-    assert.match(detail, /onclick=\{\(\) => void loadLocations\(\)\}>重试读取/, "常住地提供重试入口");
+    assert.match(detail, /onclick=\{\(\) => void loadLocations\(\)\}>\{text\("retryRead", "重试读取"\)\}/, "常住地提供重试入口");
 });

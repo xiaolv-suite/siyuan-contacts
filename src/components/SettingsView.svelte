@@ -1754,11 +1754,11 @@ const interactionWriteOptions = [
             {#if auditBusy || orgProjectionBusy}
                 <p id="lvct-settings-nav-status" class="lvct-settings__nav-status" role="status">
                     {#if auditBusy && orgProjectionBusy}
-                        资料体检和组织双链核对进行中，完成后可切换设置分区。
+                        {text("c3_settingsViewProfileCheckupAndOrganizationBacklinkVerificatio", "资料体检和组织双链核对进行中，完成后可切换设置分区。")}
                     {:else if auditBusy}
-                        资料体检进行中，完成后可切换设置分区。
+                        {text("c3_settingsViewProfileCheckupInProgressYouCanSwitchSettings", "资料体检进行中，完成后可切换设置分区。")}
                     {:else}
-                        组织双链核对进行中，完成后可切换设置分区。
+                        {text("c3_settingsViewOrganizationBacklinkVerificationInProgressYouCan", "组织双链核对进行中，完成后可切换设置分区。")}
                     {/if}
                 </p>
             {/if}
@@ -1774,16 +1774,16 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-general" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-general" tabindex="0">
                     <h2 tabindex="-1">{text("settingsGeneral", "通用")}</h2>
-                    <p class="lvct-settings__desc">界面与默认行为偏好，仅存于插件本地 JSON，不影响数据库内容。</p>
+                    <p class="lvct-settings__desc">{text("c3_settingsViewUIAndDefaultBehaviorPreferencesAreStoredOnly", "界面与默认行为偏好，仅存于插件本地 JSON，不影响数据库内容。")}</p>
                     {#if preferencesDirty}
-                        <p class="lvct-settings__draft-status" role="status">有未保存修改；切换设置分区会保留草稿，返回工作台时会提示你。</p>
+                        <p class="lvct-settings__draft-status" role="status">{text("c3_settingsViewYouHaveUnsavedChangesSwitchingSettingsSectionsKe", "有未保存修改；切换设置分区会保留草稿，返回工作台时会提示你。")}</p>
                     {/if}
 
                     <!-- 多主题色彩方案切换 -->
                     <div class="lvct-settings__row lvct-settings__theme-row">
                         <div>
-                            <b>主题色彩方案</b>
-                            <small>选择插件界面主色调；全套卡片高光、微浮雕与状态胶囊将全量自洽联动。</small>
+                            <b>{text("c3_settingsViewThemeColorScheme", "主题色彩方案")}</b>
+                            <small>{text("c3_settingsViewChooseThePluginSPrimaryAccentColorCard", "选择插件界面主色调；全套卡片高光、微浮雕与状态胶囊将全量自洽联动。")}</small>
                         </div>
                         <div class="lvct-theme-picker" role="radiogroup" aria-label="主题色彩方案">
                             {#each THEME_SCHEMES as scheme (scheme.id)}
@@ -1809,8 +1809,8 @@ const interactionWriteOptions = [
 
                     <div class="lvct-settings__row lvct-settings__brand-avatar-row">
                         <div>
-                            <b>工作台头像</b>
-                            <small>仅用于左上角“小驴人脉”品牌标记；联系人头像不受影响。</small>
+                            <b>{text("c3_settingsViewWorkspaceAvatar", "工作台头像")}</b>
+                            <small>{text("c3_settingsViewUsedOnlyForTheLvContactsBrandMark", "仅用于左上角“小驴人脉”品牌标记；联系人头像不受影响。")}</small>
                         </div>
                         <div class="lvct-settings__brand-avatar-controls">
                             <span class="lvct-settings__brand-avatar-preview" aria-label="工作台头像预览">
@@ -1835,8 +1835,8 @@ const interactionWriteOptions = [
                                 </div>
                                 <input bind:this={brandAvatarFileInput} class="lvct-settings__brand-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={selectBrandAvatarImage} disabled={savingPreferences} aria-label="上传工作台头像" />
                                 <div class="lvct-settings__brand-avatar-buttons">
-                                    <button type="button" class="b3-button b3-button--outline" onclick={() => brandAvatarFileInput?.click()} disabled={savingPreferences}>上传图片</button>
-                                    {#if draft.brandAvatarImage}<button type="button" class="b3-button b3-button--text" onclick={removeBrandAvatarImage} disabled={savingPreferences}>移除图片</button>{/if}
+                                    <button type="button" class="b3-button b3-button--outline" onclick={() => brandAvatarFileInput?.click()} disabled={savingPreferences}>{text("c3_settingsViewUploadImage", "上传图片")}</button>
+                                    {#if draft.brandAvatarImage}<button type="button" class="b3-button b3-button--text" onclick={removeBrandAvatarImage} disabled={savingPreferences}>{text("c3_settingsViewRemoveImage", "移除图片")}</button>{/if}
                                 </div>
                                 <small class="lvct-settings__brand-avatar-hint">{draft.brandAvatarImage ? "当前优先显示图片；移除后使用文字头像" : "可使用预设、最多 4 个字符，或上传本地图片"}</small>
                             </div>
@@ -1847,18 +1847,18 @@ const interactionWriteOptions = [
                     {/if}
 
                     <div class="lvct-settings__row">
-                        <div><b>联系人笔记本</b><small>工作空间的固定数据锚点</small></div>
+                        <div><b>{text("c3_settingsViewContactsNotebook", "联系人笔记本")}</b><small>{text("c3_settingsViewFixedDataAnchorInTheWorkspace", "工作空间的固定数据锚点")}</small></div>
                         <span class="lvct-settings__status">{settings.notebookName}</span>
                     </div>
                     {#if notebookWriteBanner.show}
                         <div class="lvct-settings__inline-hint" role="status">{notebookWriteBanner.text}</div>
                     {/if}
                     {#if isKernel38WriteCompatibilityMode()}
-                        <div class="lvct-settings__inline-hint" role="status">思源 3.8 兼容模式不提供加密状态标记，无法可靠识别加密笔记本；建议升级到 3.9 或更新版本。</div>
+                        <div class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewSiYuan38CompatibilityModeDoesNotProvide", "思源 3.8 兼容模式不提供加密状态标记，无法可靠识别加密笔记本；建议升级到 3.9 或更新版本。")}</div>
                     {/if}
                     <div class="lvct-settings__row">
-                        <div><b>联系人总表</b><small>数据库宿主文档</small></div>
-                        <button class="b3-button b3-button--text" onclick={() => facade.openHostDoc()}>打开文档</button>
+                        <div><b>{text("c3_settingsViewMasterContactsTable", "联系人总表")}</b><small>{text("c3_settingsViewDatabaseHostDocument", "数据库宿主文档")}</small></div>
+                        <button class="b3-button b3-button--text" onclick={() => facade.openHostDoc()}>{text("detailOpenDoc", "打开文档")}</button>
                     </div>
                     <div class="lvct-settings__row" data-testid="settings-checkin-bridge">
                         <div><b>{text("dashBridgeTitle", "小驴打卡联动")}</b><small>{bridgeSummary}</small></div>
@@ -1867,8 +1867,8 @@ const interactionWriteOptions = [
 
                     <section class="lvct-settings__interaction-write" aria-labelledby="lvct-interaction-write-title">
                         <div class="lvct-settings__interaction-write-head">
-                            <b id="lvct-interaction-write-title">互动记录写入位置</b>
-                            <small>决定新记录写到哪里。默认「当日日记」保持原有行为；切换只影响新记录，旧记录不迁移。</small>
+                            <b id="lvct-interaction-write-title">{text("c3_settingsViewInteractionRecordLocation", "互动记录写入位置")}</b>
+                            <small>{text("c3_settingsViewDeterminesWhereNewRecordsAreWrittenTheDefault", "决定新记录写到哪里。默认「当日日记」保持原有行为；切换只影响新记录，旧记录不迁移。")}</small>
                         </div>
                         <div class="lvct-settings__interaction-options" role="radiogroup" aria-label="互动记录写入位置">
                             {#each interactionWriteOptions as option (option.value)}
@@ -1883,12 +1883,12 @@ const interactionWriteOptions = [
                                 >
                                     <span class="lvct-settings__interaction-option-title">
                                         {option.label}
-                                        {#if option.value === "diary"}<em>推荐 / 当前行为</em>{/if}
+                                        {#if option.value === "diary"}<em>{text("c3_settingsViewRecommendedCurrentBehavior", "推荐 / 当前行为")}</em>{/if}
                                     </span>
                                     <span class="lvct-settings__interaction-option-line">{option.behavior}</span>
-                                    <span class="lvct-settings__interaction-option-meta"><b>适用</b>{option.scenario}</span>
-                                    <span class="lvct-settings__interaction-option-meta"><b>风险</b>{option.risk}</span>
-                                    <span class="lvct-settings__interaction-option-meta"><b>落点</b>{option.location}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>{text("c3_settingsViewSuitableFor", "适用")}</b>{option.scenario}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>{text("c3_settingsViewRisks", "风险")}</b>{option.risk}</span>
+                                    <span class="lvct-settings__interaction-option-meta"><b>{text("c3_settingsViewDestination", "落点")}</b>{option.location}</span>
                                 </button>
                             {/each}
                         </div>
@@ -1896,14 +1896,14 @@ const interactionWriteOptions = [
                             <p class="lvct-settings__inline-hint" role="status">{interactionWriteMessage}</p>
                         {/if}
                         <details class="lvct-settings__interaction-guide">
-                            <summary>迁移指南：升级、切换、回滚与检查</summary>
+                            <summary>{text("c3_settingsViewMigrationGuideUpgradeSwitchRollbackChecks", "迁移指南：升级、切换、回滚与检查")}</summary>
                             <ul>
-                                <li><b>升级后</b>：默认仍是「当日日记」，已有日记与档案记录保持不动。</li>
-                                <li><b>切换后</b>：旧日记/旧档案不回填、不迁移；新记录按新落点写入。切回「当日日记」对旧记录同样不补写。</li>
-                                <li><b>如何回滚</b>：在本页重新选择「当日日记」并确认；之后的新记录恢复写当日日记。</li>
-                                <li><b>检查记录分布</b>：日记中看「🐴 小驴记录」事件块 attrs；联系人档案看「往来记录」受控区；插件 store 为 interaction-events.json。</li>
-                                <li><b>删除联系人/日记</b>：删除日记文档不会自动删除插件 store 或档案静态区；删除联系人前先备份互动数据。</li>
-                                <li><b>备份/恢复</b>：切换写入位置不需要迁移数据；换设备或重装前，off 模式务必同时备份插件数据与联系人文档。</li>
+                                <li><b>{text("c3_settingsViewAfterUpgrade", "升级后")}</b>{text("c3_settingsViewDefaultIsStillDailyNoteExistingDailyNote", "：默认仍是「当日日记」，已有日记与档案记录保持不动。")}</li>
+                                <li><b>{text("c3_settingsViewAfterSwitching", "切换后")}</b>{text("c3_settingsViewOldDailyNotesProfilesAreNotBackfilledOr", "：旧日记/旧档案不回填、不迁移；新记录按新落点写入。切回「当日日记」对旧记录同样不补写。")}</li>
+                                <li><b>{text("c3_settingsViewHowToRollBack", "如何回滚")}</b>{text("c3_settingsViewReselectDailyNoteOnThisPageAndConfirm", "：在本页重新选择「当日日记」并确认；之后的新记录恢复写当日日记。")}</li>
+                                <li><b>{text("c3_settingsViewCheckRecordDistribution", "检查记录分布")}</b>{text("c3_settingsViewInTheDailyNoteCheckTheLvRecord", "：日记中看「🐴 小驴记录」事件块 attrs；联系人档案看「往来记录」受控区；插件 store 为 interaction-events.json。")}</li>
+                                <li><b>{text("c3_settingsViewDeleteContactDailyNote", "删除联系人/日记")}</b>{text("c3_settingsViewDeletingADailyNoteDocumentDoesNotAutomatically", "：删除日记文档不会自动删除插件 store 或档案静态区；删除联系人前先备份互动数据。")}</li>
+                                <li><b>{text("c3_settingsViewBackupRestore", "备份/恢复")}</b>{text("c3_settingsViewSwitchingTheWriteLocationDoesNotRequireData", "：切换写入位置不需要迁移数据；换设备或重装前，off 模式务必同时备份插件数据与联系人文档。")}</li>
                             </ul>
                         </details>
                     </section>
@@ -1966,16 +1966,16 @@ const interactionWriteOptions = [
 
                     <div class="lvct-settings__form-grid">
                         <label class="lvct-form__item">
-                            <span>默认打开页面</span>
+                            <span>{text("c3_settingsViewDefaultLandingPage", "默认打开页面")}</span>
                             <select class="b3-select fn__block" bind:value={draft.defaultView}>
-                                <option value="home">首页</option>
-                                <option value="people">联系人</option>
-                                <option value="graph">关系图谱</option>
-                                <option value="orgs">组织</option>
+                                <option value="home">{text("navHome", "首页")}</option>
+                                <option value="people">{text("navPeople", "联系人")}</option>
+                                <option value="graph">{text("navGraph", "关系图谱")}</option>
+                                <option value="orgs">{text("navOrganizations", "组织")}</option>
                             </select>
                         </label>
                         <label class="lvct-form__item">
-                            <span>联系人默认排序</span>
+                            <span>{text("c3_settingsViewDefaultContactSort", "联系人默认排序")}</span>
                             <select class="b3-select fn__block" bind:value={draft.peopleSort}>
                                 <option value="name">{text("peopleSortName", "按姓名")}</option>
                                 <option value="group">{text("peopleSortGroup", "按分组")}</option>
@@ -1988,33 +1988,33 @@ const interactionWriteOptions = [
                             </select>
                         </label>
                         <label class="lvct-form__item">
-                            <span>联系人默认形态</span>
+                            <span>{text("c3_settingsViewDefaultContactView", "联系人默认形态")}</span>
                             <select class="b3-select fn__block" bind:value={draft.peopleView}>
-                                <option value="card">卡片</option>
-                                <option value="table">表格</option>
+                                <option value="card">{text("peopleCards", "卡片")}</option>
+                                <option value="table">{text("peopleTable", "表格")}</option>
                             </select>
                         </label>
                         <label class="lvct-form__item">
-                            <span>图谱默认数据源</span>
+                            <span>{text("c3_settingsViewDefaultGraphDataSource", "图谱默认数据源")}</span>
                             <select class="b3-select fn__block" value={draft.graphMode} onchange={(event) => updateGraphPreference("graphMode", event)}>
-                                <option value="relations">关系图（联系人关系）</option>
-                                <option value="native">文档引用图（思源引用）</option>
+                                <option value="relations">{text("c3_settingsViewRelationshipGraphContactRelations", "关系图（联系人关系）")}</option>
+                                <option value="native">{text("c3_settingsViewDocumentReferenceGraphSiYuanReferences", "文档引用图（思源引用）")}</option>
                             </select>
-                            <small>进入关系图谱时使用；页面内仍可临时切换。</small>
+                            <small>{text("c3_settingsViewUsedWhenOpeningTheRelationshipGraphCanStill", "进入关系图谱时使用；页面内仍可临时切换。")}</small>
                         </label>
                         <label class="lvct-form__item">
-                            <span>文档引用图默认范围</span>
+                            <span>{text("c3_settingsViewDefaultDocumentReferenceGraphScope", "文档引用图默认范围")}</span>
                             <select class="b3-select fn__block" value={draft.nativeScope} onchange={(event) => updateGraphPreference("nativeScope", event)}>
-                                <option value="self">以本人为中心</option>
-                                <option value="person">以联系人为中心</option>
-                                <option value="global">全部登记文档</option>
+                                <option value="self">{text("graphScopeSelf", "以本人为中心")}</option>
+                                <option value="person">{text("c3_settingsViewCenteredOnAContact", "以联系人为中心")}</option>
+                                <option value="global">{text("graphNativeScopeGlobal", "全部登记文档")}</option>
                             </select>
-                            <small>仅在图谱数据源为“文档引用图”时生效；中心联系人可在图谱页选择。</small>
+                            <small>{text("c3_settingsViewOnlyAppliesWhenTheGraphDataSourceIs", "仅在图谱数据源为“文档引用图”时生效；中心联系人可在图谱页选择。")}</small>
                         </label>
                     </div>
 
                     <div class="lvct-settings__row">
-                        <div><b>联系人显示</b><small>表格列的显隐与顺序在联系人页「列设置」中调整；姓名列固定显示</small></div>
+                        <div><b>{text("c3_settingsViewContactDisplay", "联系人显示")}</b><small>{text("c3_settingsViewColumnVisibilityAndOrderAreAdjustedInColumn", "表格列的显隐与顺序在联系人页「列设置」中调整；姓名列固定显示")}</small></div>
                         <button class="b3-button b3-button--outline" onclick={() => {
                             draft = {
                                 ...draft,
@@ -2022,13 +2022,13 @@ const interactionWriteOptions = [
                                 tableColumns: [...DEFAULT_VIEW_PREFERENCES.tableColumns],
                                 cardFields: [...DEFAULT_VIEW_PREFERENCES.cardFields],
                             };
-                        }}>恢复默认显示</button>
+                        }}>{text("c3_settingsViewRestoreDefaultDisplay", "恢复默认显示")}</button>
                     </div>
 
                     <div style="margin: 10px 0 14px 0; padding: 12px 14px; background: color-mix(in srgb, var(--lvct-bg-elevated) 70%, transparent); border: 1px solid var(--lvct-border-subtle); border-radius: var(--lvct-r-md, 10px);">
                         <div style="margin-bottom: 8px;">
-                            <b>名册卡片展示字段</b>
-                            <div class="ft__smaller ft__on-surface">选择在名册卡片常驻展示的辅助字段，满足销售、HR、校友多场景诉求</div>
+                            <b>{text("c3_settingsViewRosterCardDisplayFields", "名册卡片展示字段")}</b>
+                            <div class="ft__smaller ft__on-surface">{text("c3_settingsViewChooseAuxiliaryFieldsToAlwaysShowOnRoster", "选择在名册卡片常驻展示的辅助字段，满足销售、HR、校友多场景诉求")}</div>
                         </div>
                         <div style="display: flex; flex-wrap: wrap; gap: 12px 16px;">
                             {#each cardFieldOptions as opt}
@@ -2045,12 +2045,12 @@ const interactionWriteOptions = [
                     </div>
 
                     <label class="lvct-settings__switch-row">
-                        <div><b>启动时打开工作台</b><small>思源启动后自动展开人脉首页</small></div>
+                        <div><b>{text("c3_settingsViewOpenWorkbenchOnStartup", "启动时打开工作台")}</b><small>{text("c3_settingsViewAutomaticallyOpenTheContactsHomePageAfterSiYuan", "思源启动后自动展开人脉首页")}</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.openOnStartup} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
                     <label class="lvct-settings__switch-row">
-                        <div><b>名片私密信息离席隐私保护盾</b><small>开启后，名片中的手机、微信、邮箱默认以马赛克脱敏遮挡（可点击显形 5 秒）。默认关闭，不需遮挡的用户可保持直读。</small></div>
+                        <div><b>{text("c3_settingsViewPrivacyShieldForPrivateCardInfoWhenAway", "名片私密信息离席隐私保护盾")}</b><small>{text("c3_settingsViewWhenEnabledPhoneWeChatAndEmailOnContact", "开启后，名片中的手机、微信、邮箱默认以马赛克脱敏遮挡（可点击显形 5 秒）。默认关闭，不需遮挡的用户可保持直读。")}</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.privacyShieldEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
@@ -2095,7 +2095,7 @@ const interactionWriteOptions = [
                     </label>
 
                     <label class="lvct-settings__switch-row">
-                        <div><b>详情页「有内容模块自动靠前，空模块沉底收纳」</b><small>开启后，人物「完整档案」页签除置顶个人备注外，已填内容的模块自动排在前面，0 内容空模块自动沉底收进按需托盘；关闭则保持固定顺位。</small></div>
+                        <div><b>{text("c3_settingsViewProfilePageModulesWithContentMoveUpEmpty", "详情页「有内容模块自动靠前，空模块沉底收纳」")}</b><small>{text("c3_settingsViewWhenEnabledOnThePersonFullProfileTab", "开启后，人物「完整档案」页签除置顶个人备注外，已填内容的模块自动排在前面，0 内容空模块自动沉底收进按需托盘；关闭则保持固定顺位。")}</small></div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.autoSortPopulatedSections} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
@@ -2154,14 +2154,14 @@ const interactionWriteOptions = [
                             </div>
                         {/if}
                     <div class="lvct-settings__sub-heading">
-                        <b>字段健康检查</b>
+                        <b>{text("c3_settingsViewFieldHealthCheck", "字段健康检查")}</b>
                         <button class="b3-button b3-button--outline" onclick={runHealthCheck} disabled={checking}>{checking ? "检查中…" : "检查字段健康"}</button>
                     </div>
 
                     {#if health}
                         <div class:lvct-settings__health--ok={health.ok} class="lvct-settings__health">
                             <b>{health.ok ? "字段完整" : `发现字段问题：缺失 ${health.missing.length} 项、结构异常 ${health.problems.length} 项`}</b>
-                            <span>当前数据库列：{health.columns}</span>
+                            <span>{text("c3_settingsViewCurrentDatabaseColumnsP0", "当前数据库列：{p0}", { p0: health.columns })}</span>
                         </div>
                         {#if health.problems.length > 0}
                             <!-- CODE-02.4：结构问题（重复映射/列不存在/类型不一致）以修复态呈现，不静默自愈 -->
@@ -2175,7 +2175,7 @@ const interactionWriteOptions = [
                             </ul>
                             <div class="lvct-settings__mapping">
                                 <div class="lvct-between" style="margin-bottom: 8px;">
-                                    <b>从现有列恢复映射</b>
+                                    <b>{text("c3_settingsViewRestoreMappingFromExistingColumns", "从现有列恢复映射")}</b>
                                     <div style="display: flex; gap: 8px; align-items: center;">
                                         {#if mappingFeedback}
                                             <span class="ft__smaller" style="color: var(--lvct-success, #16a34a);">{mappingFeedback}</span>
@@ -2185,14 +2185,14 @@ const interactionWriteOptions = [
                                             class="b3-button b3-button--text b3-button--small"
                                             onclick={autoMatchColumns}
                                             title="根据字段中文、拼音或英文语义自动匹配并填入建议列"
-                                        ><Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 智能匹配列</button>
+                                        ><Sparkles size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_settingsViewSmartMatchColumns", "智能匹配列")}</button>
                                     </div>
                                 </div>
                                 {#each health.missing as item (item.key)}
                                     <label class="lvct-form__item">
                                         <span>{item.expectedName}（{item.type}）</span>
                                         <select class="b3-select fn__block" bind:value={mappingDraft[item.key]}>
-                                            <option value="">不映射</option>
+                                            <option value="">{text("c3_settingsViewDoNotMap", "不映射")}</option>
                                             {#each health.availableColumns.filter((column) => column.type === item.type) as column (column.id)}
                                                 <option value={column.id}>{column.name || column.id}</option>
                                             {/each}
@@ -2205,36 +2205,36 @@ const interactionWriteOptions = [
                             </div>
                             <div class="lvct-settings__actions">
                                 <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>{rebuilding ? "重建中…" : "补建缺失字段"}</button>
-                                <span class="ft__smaller ft__on-surface">只补建缺失列，不修改已有字段或联系人数据。</span>
+                                <span class="ft__smaller ft__on-surface">{text("c3_settingsViewOnlyCreatesMissingColumnsExistingFieldsAndContac", "只补建缺失列，不修改已有字段或联系人数据。")}</span>
                             </div>
                         {/if}
                         {#if rebuildPreview}
                             <section class="lvct-settings__rebind" tabindex="-1" bind:this={rebuildPreviewElement} aria-label="补列影响预览">
-                                <b>补列影响预览（只读）</b>
-                                <p>数据库：{rebuildPreview.anchors.avId} · 本次核实 {rebuildPreview.missing.length} 项缺失映射。</p>
-                                <ul class="lvct-settings__missing">{#each rebuildPreview.missing as field (field.key)}<li>{field.expectedName} · {field.type} · 原映射 {field.keyId}</li>{/each}</ul>
-                                {#if rebuildPreview.requestId}<p>原请求：{rebuildPreview.requestId}。先核实原列；结果未知时保留断点，不重复建列。</p>{/if}
-                                <p>确认后逐列补建并回读核实，相关人同时核实双向回链。已完成的列保留，失败后重新核实预览再继续。</p>
+                                <b>{text("c3_settingsViewAddColumnImpactPreviewReadOnly", "补列影响预览（只读）")}</b>
+                                <p>{text("c3_settingsViewDatabaseP0P1MissingMappingSVerifiedThis", "数据库：{p0} · 本次核实 {p1} 项缺失映射。", { p0: rebuildPreview.anchors.avId, p1: rebuildPreview.missing.length })}</p>
+                                <ul class="lvct-settings__missing">{#each rebuildPreview.missing as field (field.key)}<li>{field.expectedName} {text("c3_settingsViewP0OriginalMappingP1", "· {p0} · 原映射 {p1}", { p0: field.type, p1: field.keyId })}</li>{/each}</ul>
+                                {#if rebuildPreview.requestId}<p>{text("c3_settingsViewOriginalRequestP0VerifyTheOriginalColumnFirst", "原请求：{p0}。先核实原列；结果未知时保留断点，不重复建列。", { p0: rebuildPreview.requestId })}</p>{/if}
+                                <p>{text("c3_settingsViewAfterConfirmationColumnsAreAddedOneByOne", "确认后逐列补建并回读核实，相关人同时核实双向回链。已完成的列保留，失败后重新核实预览再继续。")}</p>
                                 <div class="lvct-settings__actions">
-                                    <button class="b3-button" onclick={confirmRebuild} disabled={rebuilding}>确认补建并核实</button>
-                                    <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>重新核实补列预览</button>
-                                    <button class="b3-button b3-button--cancel" onclick={() => (rebuildPreview = null)} disabled={rebuilding}>取消补列预览</button>
+                                    <button class="b3-button" onclick={confirmRebuild} disabled={rebuilding}>{text("c3_settingsViewConfirmAddAndVerify", "确认补建并核实")}</button>
+                                    <button class="b3-button b3-button--outline" onclick={runRebuild} disabled={rebuilding}>{text("c3_settingsViewReVerifyAddColumnPreview", "重新核实补列预览")}</button>
+                                    <button class="b3-button b3-button--cancel" onclick={() => (rebuildPreview = null)} disabled={rebuilding}>{text("c3_settingsViewCancelAddColumnPreview", "取消补列预览")}</button>
                                 </div>
                             </section>
                         {/if}
                     {:else}
-                        <p class="lvct-settings__inline-hint">建议运行一次检查，确认数据库列没有被删除。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewWeRecommendRunningACheckToConfirmThe", "建议运行一次检查，确认数据库列没有被删除。")}</p>
                     {/if}
 
 
                     <div class="lvct-settings__sub-heading">
-                        <b>资料体检（只读巡检）</b>
-                        {#if !auditOpen}<button class="b3-button b3-button--outline" onclick={() => (auditOpen = true)}>运行资料体检</button>{/if}
+                        <b>{text("c3_settingsViewDataCheckupReadOnlyInspection", "资料体检（只读巡检）")}</b>
+                        {#if !auditOpen}<button class="b3-button b3-button--outline" onclick={() => (auditOpen = true)}>{text("c3_settingsViewRunDataCheckup", "运行资料体检")}</button>{/if}
                     </div>
                     {#if auditOpen}
                         <ReviewReportDialog {i18n} buildAuditReport={runDataAudit} retryFailedAuditModules={retryDataAudit} {onOpenPeople} {onOpenDoc} />
                     {:else}
-                        <p class="lvct-settings__inline-hint">检查数据内容质量：缺关键字段、悬空关系、跟进/互动指向不存在的人物等。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewChecksDataQualityMissingKeyFieldsDanglingRelatio", "检查数据内容质量：缺关键字段、悬空关系、跟进/互动指向不存在的人物等。")}</p>
                     {/if}
 
                     {#if facade.previewOrganizationProjections && facade.repairOrganizationProjection}
@@ -2245,8 +2245,8 @@ const interactionWriteOptions = [
                     <!-- P-01 受控区块批量复核：对照原文与最新模板，逐条/批量保留原文或采用模板，并保留逐项反馈 -->
                     <div class="lvct-settings__row">
                         <div>
-                            <b>受控区块复核</b>
-                            <small>同步时发现与最新模板不一致的受控区块会保留原文并登记待核对；在此逐条对照后选择「保留我的原文为基线」或「采用最新模板」</small>
+                            <b>{text("c3_settingsViewManagedBlockReview", "受控区块复核")}</b>
+                            <small>{text("c3_settingsViewManagedBlocksThatDifferFromTheLatestTemplate", "同步时发现与最新模板不一致的受控区块会保留原文并登记待核对；在此逐条对照后选择「保留我的原文为基线」或「采用最新模板」")}</small>
                         </div>
                         <button
                             class="b3-button b3-button--outline"
@@ -2261,17 +2261,17 @@ const interactionWriteOptions = [
                     {#if managedReviewOpen}
                         <div class="lvct-settings__rebind" data-testid="managed-section-review-panel" role="region" aria-label="受控区块批量复核">
                             <p class="lvct-settings__fine-print">
-                                逐条对照当前原文与插件最新模板。「保留我的原文为基线」只记录当前内容的托管指纹、不改动正文；「采用最新模板」会以插件模板重写该受控区块。批量操作逐项执行并保留每条结果。
+                                {text("c3_settingsViewCompareTheCurrentTextAgainstThePluginS", "逐条对照当前原文与插件最新模板。「保留我的原文为基线」只记录当前内容的托管指纹、不改动正文；「采用最新模板」会以插件模板重写该受控区块。批量操作逐项执行并保留每条结果。")}
                             </p>
                             <div class="lvct-settings__actions">
                                 <button class="b3-button b3-button--outline" onclick={() => void refreshManagedSectionReview()} disabled={managedReviewLoading || managedReviewBusy}>
                                     {managedReviewLoading ? "读取中…" : "刷新待核对列表"}
                                 </button>
                                 <button class="b3-button b3-button--outline" onclick={() => void runManagedSectionReview(managedReviewItems, "keep")} disabled={managedReviewBusy || managedReviewItems.length === 0}>
-                                    全部保留我的原文为基线
+                                    {text("c3_settingsViewKeepAllMyTextAsBaseline", "全部保留我的原文为基线")}
                                 </button>
                                 <button class="b3-button b3-button--outline" onclick={() => void runManagedSectionReview(managedReviewItems, "adopt")} disabled={managedReviewBusy || managedReviewItems.length === 0}>
-                                    全部采用最新模板
+                                    {text("c3_settingsViewAdoptLatestTemplateForAll", "全部采用最新模板")}
                                 </button>
                             </div>
                             {#if managedReviewError}<div class="lvct-form__error" role="alert">{managedReviewError}</div>{/if}
@@ -2286,27 +2286,27 @@ const interactionWriteOptions = [
                                 </ul>
                             {/if}
                             {#if !managedReviewLoading && managedReviewItems.length === 0}
-                                <p class="lvct-settings__inline-hint" role="status">当前没有待核对的受控区块。</p>
+                                <p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewThereAreNoManagedBlocksPendingReview", "当前没有待核对的受控区块。")}</p>
                             {/if}
                             {#each managedReviewItems as item (item.key)}
                                 <section class="lvct-settings__rebind lvct-settings__managed-review-item" data-key={item.key}>
                                     <div>
                                         <b>{item.sectionLabel}</b>
-                                        <small class="ft__smaller ft__on-surface"> · 文档 {item.docId} · {item.reason === "unverifiable" ? "缺少托管指纹" : "检测到手工编辑"} · v{item.version}</small>
+                                        <small class="ft__smaller ft__on-surface"> {text("c3_settingsViewDocumentP0P1VP2", "· 文档 {p0} · {p1} · v{p2}", { p0: item.docId, p1: item.reason === "unverifiable" ? text("c3_settingsViewMissingManagedFingerprint", "缺少托管指纹") : text("c3_settingsViewManualEditDetected", "检测到手工编辑"), p2: item.version })}</small>
                                     </div>
                                     <div class="lvct-settings__review-diff">
                                         <div>
-                                            <span>当前原文（只读）</span>
+                                            <span>{text("c3_settingsViewCurrentTextReadOnly", "当前原文（只读）")}</span>
                                             <pre>{item.actualMarkdown || "（空）"}</pre>
                                         </div>
                                         <div>
-                                            <span>插件最新模板（只读）</span>
+                                            <span>{text("c3_settingsViewPluginSLatestTemplateReadOnly", "插件最新模板（只读）")}</span>
                                             <pre>{item.expectedMarkdown || "（空）"}</pre>
                                         </div>
                                     </div>
                                     <div class="lvct-settings__actions">
-                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "keep")}>保留我的原文为基线</button>
-                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "adopt")}>采用最新模板</button>
+                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "keep")}>{text("c3_settingsViewKeepMyTextAsBaseline", "保留我的原文为基线")}</button>
+                                        <button class="b3-button b3-button--outline" disabled={managedReviewBusy} onclick={() => void runManagedSectionReview([item], "adopt")}>{text("c3_settingsViewAdoptLatestTemplate", "采用最新模板")}</button>
                                     </div>
                                 </section>
                             {/each}
@@ -2315,29 +2315,29 @@ const interactionWriteOptions = [
 
 
                     <div class="lvct-settings__row">
-                        <div><b>数据锚点</b><small>文档、数据库块和属性视图 ID</small></div>
+                        <div><b>{text("c3_settingsViewDataAnchors", "数据锚点")}</b><small>{text("c3_settingsViewDocumentDatabaseBlockAndAttributeViewIDs", "文档、数据库块和属性视图 ID")}</small></div>
                         <button class="b3-button b3-button--outline" onclick={() => (rebindOpen = !rebindOpen)}>
                             {rebindOpen ? "收起" : "重新绑定已有数据库"}
                         </button>
                     </div>
                     {#if rebindOpen}
                         <div class="lvct-settings__rebind">
-                            <p class="lvct-settings__fine-print">仅在迁移或恢复了已有数据库时使用。提交前会验证属性视图并按原 ID 或标准字段名恢复映射，剩余缺失字段可再通过健康检查补建。</p>
+                            <p class="lvct-settings__fine-print">{text("c3_settingsViewOnlyUseWhenMigratingOrRestoringAnExisting", "仅在迁移或恢复了已有数据库时使用。提交前会验证属性视图并按原 ID 或标准字段名恢复映射，剩余缺失字段可再通过健康检查补建。")}</p>
                             <div class="lvct-settings__actions">
                                 <button class="b3-button b3-button--outline" onclick={() => void runAnchorScan()} disabled={scanningAnchors}>{scanningAnchors ? "扫描中…" : "扫描全库候选（只读）"}</button>
-                                <span class="ft__smaller ft__on-surface">当前绑定：文档 …{settings.hostDocId.slice(-6)} · 块 …{settings.dbBlockId.slice(-6)} · 视图 …{settings.avId.slice(-6)}（填错可按此改回）</span>
+                                <span class="ft__smaller ft__on-surface">{text("c3_settingsViewCurrentBindingDocumentP0BlockP1ViewP2", "当前绑定：文档 …{p0} · 块 …{p1} · 视图 …{p2}（填错可按此改回）", { p0: settings.hostDocId.slice(-6), p1: settings.dbBlockId.slice(-6), p2: settings.avId.slice(-6) })}</span>
                             </div>
                             {#if anchorScan !== null}
                                 <p class="lvct-settings__inline-hint" role={anchorScan.status === "blocked" ? "alert" : "status"}>
                                     {#if anchorScan.status === "complete"}
-                                        扫描完成：已检查 {anchorScan.progress.documentsScanned} / {anchorScan.progress.totalDocuments ?? "未知"} 篇文档，找到 {anchorCandidates?.length ?? 0} 个候选。
+                                        {text("c3_settingsViewScanCompleteCheckedP0P1DocumentsFoundP2", "扫描完成：已检查 {p0} / {p1} 篇文档，找到 {p2} 个候选。", { p0: anchorScan.progress.documentsScanned, p1: anchorScan.progress.totalDocuments ?? text("c3_unknown", "未知"), p2: anchorCandidates?.length ?? 0 })}
                                     {:else if anchorScan.status === "truncated"}
-                                        本轮已检查 {anchorScan.progress.documentsScannedThisCall} 篇，累计 {anchorScan.progress.documentsScanned} / {anchorScan.progress.totalDocuments ?? "未知"} 篇文档，达到单次上限 {anchorScan.progress.maxDocuments}；候选已保留，请点击“继续扫描”查看剩余范围。
+                                        {text("c3_settingsViewCheckedP0DocumentSThisRoundP1P2", "本轮已检查 {p0} 篇，累计 {p1} / {p2} 篇文档，达到单次上限 {p3}；候选已保留，请点击“继续扫描”查看剩余范围。", { p0: anchorScan.progress.documentsScannedThisCall, p1: anchorScan.progress.documentsScanned, p2: anchorScan.progress.totalDocuments ?? text("c3_unknown", "未知"), p3: anchorScan.progress.maxDocuments })}
                                     {:else}
-                                        扫描在第 {anchorScan.progress.documentsScanned} 篇文档处暂停，读取结果未知；没有自动绑定或写入，请修复原因后重试当前位置。
+                                        {text("c3_settingsViewScanPausedAtDocumentP0ReadResultIs", "扫描在第 {p0} 篇文档处暂停，读取结果未知；没有自动绑定或写入，请修复原因后重试当前位置。", { p0: anchorScan.progress.documentsScanned })}
                                     {/if}
                                 </p>
-                                <p class="lvct-settings__inline-hint">扫描期间新增或移动的文档，可能需要重新扫描才能完整核实。</p>
+                                <p class="lvct-settings__inline-hint">{text("c3_settingsViewDocumentsAddedOrMovedDuringTheScanMay", "扫描期间新增或移动的文档，可能需要重新扫描才能完整核实。")}</p>
                                 {#if anchorScan.issues.length > 0}
                                     <ul class="lvct-settings__missing">
                                         {#each anchorScan.issues as issue}
@@ -2365,8 +2365,8 @@ const interactionWriteOptions = [
                                                 <li>
                                                     <label class="lvct-settings__candidate">
                                                         <input type="radio" name="lvct-anchor-candidate" value={candidateKey(candidate)} bind:group={selectedCandidateKey} />
-                                                        <span>{candidate.notebookName} / {candidate.hpath || "/"} · 可对回字段 {candidate.matchedFields}/9</span>
-                                                        <small class="ft__smaller ft__on-surface">文档 …{candidate.hostDocId.slice(-6)} · 块 …{candidate.dbBlockId.slice(-6)}</small>
+                                                        <span>{candidate.notebookName} {text("c3_settingsViewP0P19FieldsMappable", "/ {p0} · 可对回字段 {p1}/9", { p0: candidate.hpath || "/", p1: candidate.matchedFields })}</span>
+                                                        <small class="ft__smaller ft__on-surface">{text("c3_settingsViewDocumentP0BlockP1", "文档 …{p0} · 块 …{p1}", { p0: candidate.hostDocId.slice(-6), p1: candidate.dbBlockId.slice(-6) })}</small>
                                                     </label>
                                                 </li>
                                             {/each}
@@ -2374,16 +2374,16 @@ const interactionWriteOptions = [
                                         <div class="lvct-settings__actions">
                                             <button class="b3-button b3-button--outline" disabled={!selectedCandidateKey}
                                                 title={!selectedCandidateKey ? "请先选择一个候选数据库" : undefined}
-                                                onclick={applySelectedCandidate}>填入所选候选</button>
+                                                onclick={applySelectedCandidate}>{text("c3_settingsViewFillInSelectedCandidate", "填入所选候选")}</button>
                                         </div>
                                     {/if}
                                 {/if}
                             {/if}
                             <div class="lvct-settings__rebind-grid">
-                                <label class="lvct-form__item"><span>笔记本 ID</span><input class="b3-text-field fn__block" bind:value={anchorDraft.notebookId} disabled={rebinding || !!rebindPreview} /></label>
-                                <label class="lvct-form__item"><span>宿主文档 ID</span><input class="b3-text-field fn__block" bind:value={anchorDraft.hostDocId} disabled={rebinding || !!rebindPreview} /></label>
-                                <label class="lvct-form__item"><span>数据库块 ID</span><input class="b3-text-field fn__block" bind:value={anchorDraft.dbBlockId} disabled={rebinding || !!rebindPreview} /></label>
-                                <label class="lvct-form__item"><span>属性视图 ID</span><input class="b3-text-field fn__block" bind:value={anchorDraft.avId} disabled={rebinding || !!rebindPreview} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_settingsViewNotebookID", "笔记本 ID")}</span><input class="b3-text-field fn__block" bind:value={anchorDraft.notebookId} disabled={rebinding || !!rebindPreview} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_settingsViewHostDocumentID", "宿主文档 ID")}</span><input class="b3-text-field fn__block" bind:value={anchorDraft.hostDocId} disabled={rebinding || !!rebindPreview} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_settingsViewDatabaseBlockID", "数据库块 ID")}</span><input class="b3-text-field fn__block" bind:value={anchorDraft.dbBlockId} disabled={rebinding || !!rebindPreview} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_settingsViewAttributeViewID", "属性视图 ID")}</span><input class="b3-text-field fn__block" bind:value={anchorDraft.avId} disabled={rebinding || !!rebindPreview} /></label>
                             </div>
                             <div class="lvct-settings__actions">
                                 <button class="b3-button b3-button--outline" onclick={runRebind} disabled={rebinding}>{rebinding ? "验证并保存中…" : "验证并重新绑定"}</button>
@@ -2391,19 +2391,19 @@ const interactionWriteOptions = [
                             </div>
                             {#if rebindPreview}
                                 <section class="lvct-settings__rebind" tabindex="-1" bind:this={rebindPreviewElement} aria-label="数据库重绑影响预览">
-                                    <b>数据库重绑影响预览（只读）</b>
-                                    <p>目标：{rebindPreview.notebookName} / {rebindPreview.hostDocName} · 已核实 {rebindPreview.matchedFields} 项字段。</p>
-                                    <p>当前笔记本：{rebindPreview.previous.notebookId} · 当前文档：{rebindPreview.previous.hostDocId}</p>
-                                    <p>当前数据库块：{rebindPreview.previous.dbBlockId} · 当前属性视图：{rebindPreview.previous.avId}</p>
-                                    <p>目标笔记本：{rebindPreview.target.notebookId} · 目标文档：{rebindPreview.target.hostDocId}</p>
-                                    <p>目标数据库块：{rebindPreview.target.dbBlockId} · 目标属性视图：{rebindPreview.target.avId}</p>
-                                    <p>确认后联系人列表和字段写入使用目标数据库。人物文档、本人身份、组织成员、互动和往来记录保留原文档 ID；本次不迁移这些资料。</p>
-                                    <details><summary>字段映射影响（{rebindPreview.impacts.filter((impact) => impact.changed).length} 项变化）</summary>
+                                    <b>{text("c3_settingsViewDatabaseRebindImpactPreviewReadOnly", "数据库重绑影响预览（只读）")}</b>
+                                    <p>{text("c3_settingsViewTargetP0P1P2FieldSVerified", "目标：{p0} / {p1} · 已核实 {p2} 项字段。", { p0: rebindPreview.notebookName, p1: rebindPreview.hostDocName, p2: rebindPreview.matchedFields })}</p>
+                                    <p>{text("c3_settingsViewCurrentNotebookP0CurrentDocumentP1", "当前笔记本：{p0} · 当前文档：{p1}", { p0: rebindPreview.previous.notebookId, p1: rebindPreview.previous.hostDocId })}</p>
+                                    <p>{text("c3_settingsViewCurrentDatabaseBlockP0CurrentAttributeViewP1", "当前数据库块：{p0} · 当前属性视图：{p1}", { p0: rebindPreview.previous.dbBlockId, p1: rebindPreview.previous.avId })}</p>
+                                    <p>{text("c3_settingsViewTargetNotebookP0TargetDocumentP1", "目标笔记本：{p0} · 目标文档：{p1}", { p0: rebindPreview.target.notebookId, p1: rebindPreview.target.hostDocId })}</p>
+                                    <p>{text("c3_settingsViewTargetDatabaseBlockP0TargetAttributeViewP1", "目标数据库块：{p0} · 目标属性视图：{p1}", { p0: rebindPreview.target.dbBlockId, p1: rebindPreview.target.avId })}</p>
+                                    <p>{text("c3_settingsViewAfterConfirmationTheContactListAndFieldWrites", "确认后联系人列表和字段写入使用目标数据库。人物文档、本人身份、组织成员、互动和往来记录保留原文档 ID；本次不迁移这些资料。")}</p>
+                                    <details><summary>{text("c3_settingsViewFieldMappingImpactP0ChangeS", "字段映射影响（{p0} 项变化）", { p0: rebindPreview.impacts.filter((impact) => impact.changed).length })}</summary>
                                         <ul class="lvct-settings__missing">{#each rebindPreview.impacts as impact (impact.key)}<li>{impact.key}：{impact.previousKeyId || "未映射"} → {impact.targetKeyId}</li>{/each}</ul>
                                     </details>
                                     <div class="lvct-settings__actions">
-                                        <button class="b3-button" onclick={confirmRebind} disabled={rebinding}>确认切换数据库</button>
-                                        <button class="b3-button b3-button--cancel" onclick={() => (rebindPreview = null)} disabled={rebinding}>取消重绑预览</button>
+                                        <button class="b3-button" onclick={confirmRebind} disabled={rebinding}>{text("c3_settingsViewConfirmDatabaseSwitch", "确认切换数据库")}</button>
+                                        <button class="b3-button b3-button--cancel" onclick={() => (rebindPreview = null)} disabled={rebinding}>{text("c3_settingsViewCancelRebindPreview", "取消重绑预览")}</button>
                                     </div>
                                 </section>
                             {/if}
@@ -2413,8 +2413,8 @@ const interactionWriteOptions = [
 
                     <div class="lvct-settings__row" style="margin-top: 10px;">
                         <div>
-                            <b>从联系人文档重建互动记录</b>
-                            <small>只读扫描已绑定联系人文档中的「#### 🐴 小驴记录」与「往来记录」区块，按去重指纹只增不删地补回本地互动库（100% 零改动原文）</small>
+                            <b>{text("c3_settingsViewRebuildInteractionRecordsFromContactDocuments", "从联系人文档重建互动记录")}</b>
+                            <small>{text("c3_settingsViewReadOnlyScansTheLvRecordAndInteractions", "只读扫描已绑定联系人文档中的「#### 🐴 小驴记录」与「往来记录」区块，按去重指纹只增不删地补回本地互动库（100% 零改动原文）")}</small>
                         </div>
                         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                             <button type="button" class="b3-button b3-button--outline" onclick={() => void runPreviewDocRebuild()} disabled={docRebuildPreviewBusy || docRebuildApplying || !facade.previewRebuildInteractionsFromDocs}>
@@ -2432,7 +2432,7 @@ const interactionWriteOptions = [
                     <StatusNotice message={docRebuildMessage} onDismiss={() => (docRebuildMessage = "")} {i18n} />
                     {#if docRebuildPreview && docRebuildPreview.items.length > 0}
                         <details class="lvct-settings__rebind" style="margin-bottom: 10px;">
-                            <summary>预览将补回的互动明细（共 {docRebuildPreview.restoreCount} 条，展示前 {Math.min(15, docRebuildPreview.items.length)} 条）</summary>
+                            <summary>{text("c3_settingsViewInteractionsToRestoreTotalP0ShowingFirstP1", "预览将补回的互动明细（共 {p0} 条，展示前 {p1} 条）", { p0: docRebuildPreview.restoreCount, p1: Math.min(15, docRebuildPreview.items.length) })}</summary>
                             <ul class="lvct-settings__missing" style="margin-top: 6px;">
                                 {#each docRebuildPreview.items.slice(0, 15) as item (item.fingerprint)}
                                     <li>
@@ -2450,8 +2450,8 @@ const interactionWriteOptions = [
                     {#if migrationHost}
                     <div class="lvct-settings__row" data-testid="one-doc-migration-panel">
                         <div>
-                            <b>老数据一键迁入「一人一档」</b>
-                            <small>将存量自由文本地区、协作项目与未落盘明细幂等迁入人物思源文档；支持 Dry-Run 预检与 30 天安全回滚</small>
+                            <b>{text("c3_settingsViewOneClickMigrateOldDataIntoOneProfile", "老数据一键迁入「一人一档」")}</b>
+                            <small>{text("c3_settingsViewIdempotentlyMigrateExistingFreeTextRegionsCollab", "将存量自由文本地区、协作项目与未落盘明细幂等迁入人物思源文档；支持 Dry-Run 预检与 30 天安全回滚")}</small>
                         </div>
                         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                             <button type="button" class="b3-button b3-button--outline" onclick={runPreviewOneDocMigration} disabled={oneDocPreviewBusy || oneDocMigrating || oneDocRollbackBusy}>
@@ -2471,22 +2471,22 @@ const interactionWriteOptions = [
                     {#if oneDocPreview}
                         <div class="lvct-settings__migration-result" style="font-size: 12px; margin-bottom: 10px;">
                             <p style="margin: 4px 0;">
-                                共 {oneDocPreview.totalPeople} 位联系人 · 待迁入 <b>{oneDocPreview.pendingCount}</b> 篇 · 已同步 {oneDocPreview.alreadySyncedCount} 篇
+                                {text("c3_settingsViewP0ContactsPendingMigration", "共 {p0} 位联系人 · 待迁入", { p0: oneDocPreview.totalPeople })} <b>{oneDocPreview.pendingCount}</b> {text("c3_settingsViewDocsP0Synced", "篇 · 已同步 {p0} 篇", { p0: oneDocPreview.alreadySyncedCount })}
                                 {#if oneDocPreview.hasValidBackup && oneDocPreview.backupExpiresAt}
-                                    · 备份保留至 {new Date(oneDocPreview.backupExpiresAt).toLocaleDateString("zh-CN")}
+                                    {text("c3_settingsViewBackupKeptUntilP0", "· 备份保留至 {p0}", { p0: new Date(oneDocPreview.backupExpiresAt).toLocaleDateString("zh-CN") })}
                                 {/if}
                             </p>
                             {#if oneDocPreview.reconciliationSummary && oneDocPreview.reconciliationSummary.modules.length > 0}
                                 <details open>
-                                    <summary>迁移前后对账摘要（共 {oneDocPreview.reconciliationSummary.totalJsonRecords} 条记录 · 已落盘 {oneDocPreview.reconciliationSummary.totalAlreadyInDoc} · 待迁 {oneDocPreview.reconciliationSummary.totalPendingToDoc}）</summary>
+                                    <summary>{text("c3_settingsViewReconciliationSummaryTotalP0RecordsP1AlreadyIn", "迁移前后对账摘要（共 {p0} 条记录 · 已落盘 {p1} · 待迁 {p2}）", { p0: oneDocPreview.reconciliationSummary.totalJsonRecords, p1: oneDocPreview.reconciliationSummary.totalAlreadyInDoc, p2: oneDocPreview.reconciliationSummary.totalPendingToDoc })}</summary>
                                     <div style="overflow-x: auto; margin-top: 6px;">
                                         <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
                                             <thead>
                                                 <tr>
-                                                    <th style="text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">模块</th>
-                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">JSON 总条数</th>
-                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">已落 .sy</th>
-                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">待迁 .sy</th>
+                                                    <th style="text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{text("c3_settingsViewModule", "模块")}</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{text("c3_settingsViewTotalJSONRecords", "JSON 总条数")}</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{text("c3_settingsViewAlreadyInSy", "已落 .sy")}</th>
+                                                    <th style="text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--lvct-border-subtle);">{text("c3_settingsViewPendingSy", "待迁 .sy")}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -2505,15 +2505,15 @@ const interactionWriteOptions = [
                             {/if}
                             {#if oneDocPreview.items.filter((i) => !i.alreadySynced).length > 0}
                                 <details>
-                                    <summary>查看待迁入明细（前 {Math.min(20, oneDocPreview.items.filter((i) => !i.alreadySynced).length)} 项）</summary>
+                                    <summary>{text("c3_settingsViewViewPendingItemsFirstP0", "查看待迁入明细（前 {p0} 项）", { p0: Math.min(20, oneDocPreview.items.filter((i) => !i.alreadySynced).length) })}</summary>
                                     <ul>
                                         {#each oneDocPreview.items.filter((i) => !i.alreadySynced).slice(0, 20) as item (item.docId)}
                                             <li>
                                                 <b>{item.name}</b>
-                                                {#if item.residentPreview} · 常住地：{item.residentPreview}{/if}
-                                                {#if item.hometownPreview} · 籍贯：{item.hometownPreview}{/if}
-                                                {#if item.projectsCount > 0} · 项目 {item.projectsCount} 项{/if}
-                                                {#if item.topicsCount > 0} · 谈资 {item.topicsCount} 条{/if}
+                                                {#if item.residentPreview} {text("c3_settingsViewResidenceP0", "· 常住地：{p0}", { p0: item.residentPreview })}{/if}
+                                                {#if item.hometownPreview} {text("c3_settingsViewHometownP0", "· 籍贯：{p0}", { p0: item.hometownPreview })}{/if}
+                                                {#if item.projectsCount > 0} {text("c3_settingsViewProjectsP0", "· 项目 {p0} 项", { p0: item.projectsCount })}{/if}
+                                                {#if item.topicsCount > 0} {text("c3_settingsViewTopicsP0", "· 谈资 {p0} 条", { p0: item.topicsCount })}{/if}
                                             </li>
                                         {/each}
                                     </ul>
@@ -2524,14 +2524,14 @@ const interactionWriteOptions = [
                     {#if oneDocResult?.reconciliationSummary}
                         <div class="lvct-settings__migration-result" style="font-size: 12px; margin-bottom: 10px;" data-testid="one-doc-reconciliation-result">
                             <p style="margin: 4px 0;">
-                                对账核验：迁前 JSON {oneDocResult.reconciliationSummary.totalJsonRecords} 条 · 已落盘 {oneDocResult.reconciliationSummary.totalAlreadyInDoc} 项 · 本次新迁 {oneDocResult.reconciliationSummary.totalMigratedNow} 项 · 30 天备份 SHA-256：<code>{oneDocResult.backupSha256.slice(0, 12)}…</code>
+                                {text("c3_settingsViewReconciliationCheckJSONBeforeMigrationP0AlreadyI", "对账核验：迁前 JSON {p0} 条 · 已落盘 {p1} 项 · 本次新迁 {p2} 项 · 30 天备份 SHA-256：", { p0: oneDocResult.reconciliationSummary.totalJsonRecords, p1: oneDocResult.reconciliationSummary.totalAlreadyInDoc, p2: oneDocResult.reconciliationSummary.totalMigratedNow })}<code>{oneDocResult.backupSha256.slice(0, 12)}…</code>
                             </p>
                         </div>
                     {/if}
                     {#if oneDocResult && oneDocResult.failedDetails.length > 0}
                         <ul class="lvct-settings__missing">
                             {#each oneDocResult.failedDetails as f (f.docId)}
-                                <li>{f.name}（{f.docId}）：{f.error}（已保留原 JSON 数据）</li>
+                                <li>{f.name}{text("c3_settingsViewP0P1OriginalJSONDataPreserved", "（{p0}）：{p1}（已保留原 JSON 数据）", { p0: f.docId, p1: f.error })}</li>
                             {/each}
                         </ul>
                     {/if}
@@ -2557,8 +2557,8 @@ const interactionWriteOptions = [
                             </div>
                         </div>
                     <div class="lvct-settings__sub-heading">
-                        <b>跨机容灾保护与文档兜底恢复</b>
-                        {#if vaultLoading}<span class="ft__smaller ft__on-surface">读取状态中…</span>{/if}
+                        <b>{text("c3_settingsViewCrossDeviceDisasterRecoveryDocumentFallbackResto", "跨机容灾保护与文档兜底恢复")}</b>
+                        {#if vaultLoading}<span class="ft__smaller ft__on-surface">{text("c3_settingsViewReadingStatus", "读取状态中…")}</span>{/if}
                     </div>
                     <div class="lvct-vault-card" role="region" aria-label="跨机容灾保护">
                         <div class="lvct-vault-card__header">
@@ -2568,20 +2568,20 @@ const interactionWriteOptions = [
                             </span>
                             <span class="ft__smaller ft__on-surface">
                                 {#if vaultStatus?.lastUpdatedAt}
-                                    上次快照：{new Date(vaultStatus.lastUpdatedAt).toLocaleString("zh-CN")} · 第 {vaultStatus.localRevision || vaultStatus.remoteRevision || 1} 版
+                                    {text("c3_settingsViewLastSnapshotP0VersionP1", "上次快照：{p0} · 第 {p1} 版", { p0: new Date(vaultStatus.lastUpdatedAt).toLocaleString("zh-CN"), p1: vaultStatus.localRevision || vaultStatus.remoteRevision || 1 })}
                                 {:else if vaultStatus?.remoteAvailable}
-                                    云端已有快照：第 {vaultStatus.remoteRevision} 版（{vaultStatus.remoteRecordCount} 条）
+                                    {text("c3_settingsViewCloudSnapshotAvailableVersionP0P1Records", "云端已有快照：第 {p0} 版（{p1} 条）", { p0: vaultStatus.remoteRevision, p1: vaultStatus.remoteRecordCount })}
                                 {:else}
-                                    尚未生成快照（保存重要资料后 60 秒自动生成）
+                                    {text("c3_settingsViewNoSnapshotYetAutoGenerated60SecondsAfter", "尚未生成快照（保存重要资料后 60 秒自动生成）")}
                                 {/if}
                             </span>
                         </div>
                         <p class="lvct-settings__fine-print" style="margin: 6px 0 8px;">
-                            <b>备份保护说明：</b>联系人笔记与数据库保存在思源笔记本内；互动、跟进、关系称谓、人情账本等 26 个扩展数据模块会自动压缩成轻量容灾包，并由共享索引文档（<b>{vaultStatus?.pointerDocHint ?? "/🐴 小驴生态/跨机容灾快照中心"}</b>）引用保护，防止“清理未引用资源”误删。随思源同步自动带到新设备，绝不包含任何私密密钥或密码；空库绝不会覆盖已有备份。
+                            <b>{text("c3_settingsViewBackupProtection", "备份保护说明：")}</b>{text("c3_settingsViewContactNotesAndTheDatabaseAreStoredIn", "联系人笔记与数据库保存在思源笔记本内；互动、跟进、关系称谓、人情账本等 26 个扩展数据模块会自动压缩成轻量容灾包，并由共享索引文档（")}<b>{vaultStatus?.pointerDocHint ?? "/🐴 小驴生态/跨机容灾快照中心"}</b>{text("c3_settingsViewToPreventAccidentalDeletionByCleanUnreferencedAs", "）引用保护，防止“清理未引用资源”误删。随思源同步自动带到新设备，绝不包含任何私密密钥或密码；空库绝不会覆盖已有备份。")}
                         </p>
                         {#if vaultStatus}
                             <p class="ft__smaller ft__on-surface" style="margin: 0 0 10px;">
-                                当前状态：{vaultStatus.summary || `本机 ${vaultStatus.localRecordCount} 条记录`}
+                                {text("c3_settingsViewCurrentStatusP0", "当前状态：{p0}", { p0: vaultStatus.summary || text("c3_settingsViewLocalP0Records", "本机 {p0} 条记录", { p0: vaultStatus.localRecordCount }) })}
                             </p>
                         {/if}
                         <div class="lvct-settings__actions" style="flex-wrap: wrap;">
@@ -2590,7 +2590,7 @@ const interactionWriteOptions = [
                                 {vaultSyncing ? "正在同步快照…" : "立即同步跨机快照"}
                             </button>
                             <button type="button" class="b3-button b3-button--outline" onclick={() => void openEcosystemRestoreWizard()} disabled={vaultSyncing}>
-                                打开全生态跨机恢复向导
+                                {text("c3_settingsViewOpenFullEcosystemCrossDeviceRecoveryWizard", "打开全生态跨机恢复向导")}
                             </button>
                         </div>
                         <StatusNotice message={vaultError} error onDismiss={() => (vaultError = "")} {i18n} />
@@ -2600,20 +2600,20 @@ const interactionWriteOptions = [
 
                     <div class="lvct-settings__row">
                         <div>
-                            <b>插件数据迁移包</b>
-                            <small>互动、跟进、节奏、提醒暂缓、收编索引、模板、账本、别名和本人身份；包含个人敏感信息，请妥善保管</small>
+                            <b>{text("c3_settingsViewPluginDataMigrationBundle", "插件数据迁移包")}</b>
+                            <small>{text("c3_settingsViewInteractionsFollowUpsCadenceSnoozedRemindersInta", "互动、跟进、节奏、提醒暂缓、收编索引、模板、账本、别名和本人身份；包含个人敏感信息，请妥善保管")}</small>
                         </div>
                         <button class="b3-button b3-button--outline" onclick={runExportBundle} disabled={exportingBundle}>
                             {exportingBundle ? "导出中…" : "导出迁移包"}
                         </button>
                     </div>
-                    <p class="lvct-settings__fine-print">本人身份按原文档 ID 核实当前绑定，不覆盖不同本人；组织成员含任职分类、离职历史及删除标记。关系称谓保留原本人参照和明确空值，不转移给其他本人。人物与组织原文、组织归档状态、数据库及原生任务请另行备份思源工作区；界面偏好与数据库锚点不自动恢复。成员恢复后，可在组织双链核对中预览并逐文档重建关联段落。</p>
+                    <p class="lvct-settings__fine-print">{text("c3_settingsViewSelfIdentityIsVerifiedAgainstTheCurrentBinding", "本人身份按原文档 ID 核实当前绑定，不覆盖不同本人；组织成员含任职分类、离职历史及删除标记。关系称谓保留原本人参照和明确空值，不转移给其他本人。人物与组织原文、组织归档状态、数据库及原生任务请另行备份思源工作区；界面偏好与数据库锚点不自动恢复。成员恢复后，可在组织双链核对中预览并逐文档重建关联段落。")}</p>
                     <div class="lvct-settings__migration-result" style="overflow-wrap:anywhere" tabindex="-1" bind:this={bundleResultElement} aria-label="迁移模块结果">
                         <StatusNotice message={bundleMessage} onDismiss={() => (bundleMessage = "")} {i18n} />
                         {#if bundleResult}
                             <ul aria-label="已核实模块">
                                 {#each bundleResult.modules as module (module.key)}
-                                    <li>{module.label}：已核实新增 {module.merged} 条，跳过 {module.skipped ?? (module.key === "interactions" ? bundleResult.skipped.interactions : module.key === "followUps" ? bundleResult.skipped.followUps : 0)} 条，删除 {module.removed ?? 0} 条{module.tombstonesAdded !== undefined ? `，新增删除标记 ${module.tombstonesAdded} 条` : ""}。</li>
+                                    <li>{module.label}{text("c3_settingsViewVerifiedP0AddedP1SkippedP2DeletedP3", "：已核实新增 {p0} 条，跳过 {p1} 条，删除 {p2} 条{p3}。", { p0: module.merged, p1: module.skipped ?? (module.key === "interactions" ? bundleResult.skipped.interactions : module.key === "followUps" ? bundleResult.skipped.followUps : 0), p2: module.removed ?? 0, p3: module.tombstonesAdded !== undefined ? text("c3_settingsViewAddedTombstonesP0", "，新增删除标记 {p0} 条", { p0: module.tombstonesAdded }) : "" })}</li>
                                 {/each}
                             </ul>
                             {#if bundleResult.failed.length > 0}<ul aria-label="未完成模块">
@@ -2621,31 +2621,31 @@ const interactionWriteOptions = [
                                     <li>{module.label}：{module.status === "unknown" ? "结果未知，先核实" : "失败，可重试"}。{module.message}</li>
                                 {/each}
                             </ul>{/if}
-                            {#if bundleResult.issues.length > 0}<details><summary>逐项冲突与不可达（{bundleResult.issues.length} 条）</summary>
+                            {#if bundleResult.issues.length > 0}<details><summary>{text("c3_settingsViewPerItemConflictsAndUnreachableP0", "逐项冲突与不可达（{p0} 条）", { p0: bundleResult.issues.length })}</summary>
                                 <ul>{#each bundleResult.issues as issue (issue.key + issue.id)}
-                                    <li>{issue.label} · {issue.id} · 人物 {issue.personDocId}{issue.selfDocId ? ` · 本人 ${issue.selfDocId}` : ""}{issue.orgDocId ? ` · 组织 ${issue.orgDocId}` : ""}：{issue.message}</li>
+                                    <li>{issue.label} {text("c3_settingsViewP0PersonP1P2P3P4", "· {p0} · 人物 {p1}{p2}{p3}：{p4}", { p0: issue.id, p1: issue.personDocId, p2: issue.selfDocId ? text("c3_settingsViewSelfP0", " · 本人 {p0}", { p0: issue.selfDocId }) : "", p3: issue.orgDocId ? text("c3_settingsViewOrgP0", " · 组织 {p0}", { p0: issue.orgDocId }) : "", p4: issue.message })}</li>
                                 {/each}</ul>
                             </details>{/if}
-                            {#if (bundleResult.missingAssets ?? []).length > 0}<details open><summary>缺失资源文件（{(bundleResult.missingAssets ?? []).length} 个，图片暂不可显示）</summary>
+                            {#if (bundleResult.missingAssets ?? []).length > 0}<details open><summary>{text("c3_settingsViewMissingAssetFilesP0ImagesTemporarilyUnavailable", "缺失资源文件（{p0} 个，图片暂不可显示）", { p0: (bundleResult.missingAssets ?? []).length })}</summary>
                                 <ul aria-label="缺失资源文件">{#each bundleResult.missingAssets ?? [] as asset (asset.docId + asset.path)}
-                                    <li>{asset.label} · {asset.docId} · {asset.path}：目标工作区没有该资源，请从原工作区复制 assets 文件</li>
+                                    <li>{asset.label} {text("c3_settingsViewP0P1TargetWorkspaceLacksThisAssetCopy", "· {p0} · {p1}：目标工作区没有该资源，请从原工作区复制 assets 文件", { p0: asset.docId, p1: asset.path })}</li>
                                 {/each}</ul>
                             </details>{/if}
                         {/if}
                     </div>
                     <div class="lvct-settings__row">
-                        <label for="lvct-migration-bundle"><b>恢复迁移包</b></label>
+                        <label for="lvct-migration-bundle"><b>{text("c3_settingsViewRestoreMigrationBundle", "恢复迁移包")}</b></label>
                         <input id="lvct-migration-bundle" class="b3-text-field lvct-settings__backup-input" type="file" accept=".json,application/json" onchange={selectMigrationBundle} disabled={importingBundle || previewingBundle} />
                     </div>
-                    {#if previewingBundle}<p class="lvct-settings__inline-hint" role="status">正在检查迁移包…</p>{/if}
+                    {#if previewingBundle}<p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewCheckingMigrationBundle", "正在检查迁移包…")}</p>{/if}
                     {#if bundlePreview && bundlePreview.length > 0}
                         <ul class="lvct-settings__missing">
                             {#each bundlePreview as module (module.key)}
-                                <li>{module.label}：{module.count} 条{module.tombstones ? `，删除标记 ${module.tombstones} 条` : ""}</li>
+                                <li>{module.label}{text("c3_settingsViewP0RecordsP1", "：{p0} 条{p1}", { p0: module.count, p1: module.tombstones ? text("c3_settingsViewDeletedMarkersP0", "，删除标记 {p0} 条", { p0: module.tombstones }) : "" })}</li>
                             {/each}
                         </ul>
                         {#if bundlePreview.some((module) => module.key === "interactions" && (module.tombstones ?? 0) > 0)}
-                            <p class="lvct-settings__inline-hint" role="note">互动删除标记会移除当前库中同 ID 的互动，并阻止旧包复活记录。以上为包内数量，实际移除数在恢复后显示。</p>
+                            <p class="lvct-settings__inline-hint" role="note">{text("c3_settingsViewInteractionTombstonesRemoveInteractionsWithTheSa", "互动删除标记会移除当前库中同 ID 的互动，并阻止旧包复活记录。以上为包内数量，实际移除数在恢复后显示。")}</p>
                         {/if}
                         <div class="lvct-settings__actions">
                             <button class="b3-button b3-button--outline" onclick={runImportBundle} disabled={importingBundle}>
@@ -2653,16 +2653,16 @@ const interactionWriteOptions = [
                             </button>
                         </div>
                     {:else if bundlePreview !== null && !previewingBundle && !bundleMessage}
-                        <p class="lvct-settings__inline-hint" role="status">迁移包为空或没有可恢复的模块。</p>
+                        <p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewTheMigrationBundleIsEmptyOrHasNo", "迁移包为空或没有可恢复的模块。")}</p>
                     {/if}
                     {#if bundlePreview && bundlePreview.length > 0}
-                        <p class="ft__smaller ft__on-surface">先恢复人物与组织原文并重绑数据库；按双方文档 ID 核对，不按姓名自动关联。互动、别名与成员删除标记优先，旧包不会复活已删除记录。只恢复成员事实，关联段落需另行预览重建；未核实项会保留供手动重试。</p>
+                        <p class="ft__smaller ft__on-surface">{text("c3_settingsViewRestorePersonAndOrganizationSourceTextFirstAnd", "先恢复人物与组织原文并重绑数据库；按双方文档 ID 核对，不按姓名自动关联。互动、别名与成员删除标记优先，旧包不会复活已删除记录。只恢复成员事实，关联段落需另行预览重建；未核实项会保留供手动重试。")}</p>
                     {/if}
 
 
                     <div class="lvct-settings__sub-heading">
-                        <b>导出中心</b>
-                        {#if loadingSummary}<span class="ft__smaller ft__on-surface">统计中…</span>{/if}
+                        <b>{text("c3_settingsViewExportCenter", "导出中心")}</b>
+                        {#if loadingSummary}<span class="ft__smaller ft__on-surface">{text("c3_settingsViewCalculating", "统计中…")}</span>{/if}
                     </div>
                     <p class="lvct-settings__fine-print">{text("wc1_exportSemantics", "人物文档与联系人数据库是思源原生数据，随工作区保留。vCard 用于通讯录交换、iCal 用于日历交换、互动/跟进 JSON 是局部数据快照，均不是完整备份；完整恢复插件扩展数据请用「插件数据迁移包」。")}</p>
                     {#if summaryError}
@@ -2675,8 +2675,8 @@ const interactionWriteOptions = [
                     {/if}
                     <div class="lvct-settings__row">
                         <div>
-                            <b>全量名册 vCard</b>
-                            <small>{#if exportSummary}{exportSummary.peopleCount} 位联系人 · {/if}标准 vCard 3.0，通讯录可导入；不含互动与关系，微信号不导出</small>
+                            <b>{text("c3_settingsViewFullRosterVCard", "全量名册 vCard")}</b>
+                            <small>{#if exportSummary}{exportSummary.peopleCount} {text("c3_settingsViewContacts", "位联系人 ·")} {/if}{text("c3_settingsViewStandardVCard30ImportableIntoAddressBooks", "标准 vCard 3.0，通讯录可导入；不含互动与关系，微信号不导出")}</small>
                         </div>
                         <button class="b3-button b3-button--outline" onclick={runExportRoster} title={exportSummary?.peopleCount === 0 ? "名册为空，请先在联系人页新建或收编联系人" : undefined} disabled={exportingRoster || (exportSummary !== null && exportSummary.peopleCount === 0)}>
                             {exportingRoster ? "导出中…" : "导出 .vcf"}
@@ -2684,19 +2684,19 @@ const interactionWriteOptions = [
                     </div>
                     <div class="lvct-settings__row lvct-settings__row--status" role="status" aria-label="在线通讯录同步状态">
                         <div>
-                            <b>在线通讯录同步</b>
-                            <small>CardDAV 尚未接入；当前通过 .vcf 文件交换。后续同步会单独选择地址簿、方向、字段和冲突策略。</small>
+                            <b>{text("c3_settingsViewOnlineContactsSync", "在线通讯录同步")}</b>
+                            <small>{text("c3_settingsViewCardDAVIsNotYetSupportedCurrentlyExchangingVcf", "CardDAV 尚未接入；当前通过 .vcf 文件交换。后续同步会单独选择地址簿、方向、字段和冲突策略。")}</small>
                         </div>
-                        <span class="ft__smaller ft__on-surface">未接入</span>
+                        <span class="ft__smaller ft__on-surface">{text("c3_settingsViewNotConnected", "未接入")}</span>
                     </div>
                     {#if exportSummary && exportSummary.peopleCount === 0}
-                        <p class="lvct-settings__inline-hint">名册为空：先在联系人页新建或收编联系人，再来导出。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewRosterIsEmptyCreateOrIntakeContactsOn", "名册为空：先在联系人页新建或收编联系人，再来导出。")}</p>
                     {/if}
                     <StatusNotice message={rosterExportMessage} onDismiss={() => (rosterExportMessage = "")} actionLabel="再次导出" onAction={runExportRoster} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
-                            <b>全量纪念日与日历 iCal</b>
-                            <small>标准 RFC 5545 iCalendar (.ics)，全量联系人生日与纪念日（公历/农历双轨），可导入 Apple Calendar、Google、Outlook</small>
+                            <b>{text("c3_settingsViewFullAnniversariesCalendarICal", "全量纪念日与日历 iCal")}</b>
+                            <small>{text("c3_settingsViewStandardRFC5545ICalendarIcsAllContactBirthdays", "标准 RFC 5545 iCalendar (.ics)，全量联系人生日与纪念日（公历/农历双轨），可导入 Apple Calendar、Google、Outlook")}</small>
                         </div>
                         <button class="b3-button b3-button--outline" onclick={runExportIcs} disabled={exportingIcs || !facade.exportAllAnniversariesIcs}>
                             {exportingIcs ? "导出中…" : "导出 .ics"}
@@ -2705,8 +2705,8 @@ const interactionWriteOptions = [
                     <StatusNotice message={icsExportMessage} onDismiss={() => (icsExportMessage = "")} actionLabel="再次导出" onAction={runExportIcs} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
-                            <b>互动事件 JSON</b>
-                            <small>{#if exportSummary}{exportSummary.interactionCount} 条事件 · {/if}原始数据快照、事件与墓碑；不含人物文档与数据库</small>
+                            <b>{text("c3_settingsViewInteractionEventsJSON", "互动事件 JSON")}</b>
+                            <small>{#if exportSummary}{exportSummary.interactionCount} {text("c3_settingsViewEvents", "条事件 ·")} {/if}{text("c3_settingsViewRawDataSnapshotsEventsAndTombstonesExcludesPerso", "原始数据快照、事件与墓碑；不含人物文档与数据库")}</small>
                         </div>
                         <button class="b3-button b3-button--outline" onclick={runExportInteractions} disabled={exportingInteractions}>
                             {exportingInteractions ? "导出中…" : "导出 JSON"}
@@ -2715,8 +2715,8 @@ const interactionWriteOptions = [
                     <StatusNotice message={exportMessage} onDismiss={() => (exportMessage = "")} actionLabel="再次导出" onAction={runExportInteractions} {i18n} />
                     <div class="lvct-settings__row">
                         <div>
-                            <b>跟进事项 JSON</b>
-                            <small>日期型联系计划（含原始快照）；不含人物文档与互动记录</small>
+                            <b>{text("c3_settingsViewFollowUpItemsJSON", "跟进事项 JSON")}</b>
+                            <small>{text("c3_settingsViewDateBasedContactPlansWithRawSnapshotsExcludes", "日期型联系计划（含原始快照）；不含人物文档与互动记录")}</small>
                         </div>
                         <button class="b3-button b3-button--outline" onclick={runExportFollowUps} disabled={exportingFollowUps}>
                             {exportingFollowUps ? "导出中…" : "导出 JSON"}
@@ -2726,16 +2726,16 @@ const interactionWriteOptions = [
 
 
                     <div class="lvct-settings__row">
-                        <label for="lvct-interaction-backup"><b>合并互动备份</b></label>
+                        <label for="lvct-interaction-backup"><b>{text("c3_settingsViewMergeInteractionBackup", "合并互动备份")}</b></label>
                         <input id="lvct-interaction-backup" class="b3-text-field lvct-settings__backup-input" type="file" accept=".json,application/json" bind:this={importFileInput} onchange={selectInteractionBackup} disabled={importingInteractions} />
                     </div>
-                    {#if previewingImport}<p class="lvct-settings__inline-hint" role="status">正在检查备份…</p>{/if}
+                    {#if previewingImport}<p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewCheckingBackup", "正在检查备份…")}</p>{/if}
                     {#if importPreview}
-                        <p class="lvct-settings__inline-hint">预计新增 {importPreview.added} 条，跳过 {importPreview.skipped} 条，移除 {importPreview.removed} 条，新增删除标记 {importPreview.tombstonesAdded} 条</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewExpectedP0AddedP1SkippedP2RemovedP3", "预计新增 {p0} 条，跳过 {p1} 条，移除 {p2} 条，新增删除标记 {p3} 条", { p0: importPreview.added, p1: importPreview.skipped, p2: importPreview.removed, p3: importPreview.tombstonesAdded })}</p>
                         {#if importDiffError}
                             <div class="lvct-form__error" role="alert">
-                                差异明细读取失败：{importDiffError}
-                                <button type="button" class="b3-button b3-button--outline" disabled={previewingImport || importingInteractions} onclick={() => void loadInteractionDiff(importRequest)}>重试差异明细</button>
+                                {text("c3_settingsViewFailedToLoadDiffDetailsP0", "差异明细读取失败：{p0}", { p0: importDiffError })}
+                                <button type="button" class="b3-button b3-button--outline" disabled={previewingImport || importingInteractions} onclick={() => void loadInteractionDiff(importRequest)}>{text("c3_settingsViewRetryDiffDetails", "重试差异明细")}</button>
                             </div>
                         {:else if importDiff}
                             <button class="b3-button b3-button--text" aria-expanded={importDiffOpen} onclick={() => (importDiffOpen = !importDiffOpen)}>
@@ -2744,18 +2744,18 @@ const interactionWriteOptions = [
                             {#if importDiffOpen}
                                 <div class="lvct-settings__diff lvct-anim-expand" role="region" aria-label="备份差异明细">
                                     <div class="lvct-settings__diff-section">
-                                        <b>将新增（{importDiff.added.length} 条）</b>
-                                        {#if importDiff.added.length === 0}<p class="ft__smaller ft__on-surface">没有新增事件。</p>{/if}
+                                        <b>{text("c3_settingsViewToAddP0", "将新增（{p0} 条）", { p0: importDiff.added.length })}</b>
+                                        {#if importDiff.added.length === 0}<p class="ft__smaller ft__on-surface">{text("c3_settingsViewNoNewEvents", "没有新增事件。")}</p>{/if}
                                         {#each importDiff.added as entry (entry.eventId)}
                                             <div class="lvct-settings__diff-row">
                                                 {entry.localDate} · {entry.personName ?? "人物不可达（可能已解绑）"} · {entry.note || "互动"} · {entry.source}
-                                                {#if !entry.personFound}<span class="lvct-form__error">人物不可达</span>{/if}
+                                                {#if !entry.personFound}<span class="lvct-form__error">{text("c3_settingsViewPersonUnreachable", "人物不可达")}</span>{/if}
                                             </div>
                                         {/each}
                                     </div>
                                     {#if importDiff.skipped.length > 0}
                                         <div class="lvct-settings__diff-section">
-                                            <b>将跳过（{importDiff.skipped.length} 条）</b>
+                                            <b>{text("c3_settingsViewToSkipP0", "将跳过（{p0} 条）", { p0: importDiff.skipped.length })}</b>
                                             {#each importDiff.skipped as entry (entry.eventId)}
                                                 <div class="lvct-settings__diff-row">
                                                     {entry.localDate} · {entry.personName ?? "人物不可达（可能已解绑）"} · {entry.note || "互动"} · {entry.reason}
@@ -2764,19 +2764,19 @@ const interactionWriteOptions = [
                                         </div>
                                     {/if}
                                     <div class="lvct-settings__diff-section">
-                                        <b>删除标记影响（{importDiff.tombstoneHits.length} 个标记）</b>
-                                        {#if importDiff.tombstoneHits.length === 0}<p class="ft__smaller ft__on-surface">备份中没有删除标记。</p>{/if}
+                                        <b>{text("c3_settingsViewTombstoneImpactP0Markers", "删除标记影响（{p0} 个标记）", { p0: importDiff.tombstoneHits.length })}</b>
+                                        {#if importDiff.tombstoneHits.length === 0}<p class="ft__smaller ft__on-surface">{text("c3_settingsViewNoTombstonesInTheBackup", "备份中没有删除标记。")}</p>{/if}
                                         {#each importDiff.tombstoneHits as hit (hit.tombstoneId)}
                                             <div class="lvct-settings__diff-row">
                                                 {#if hit.willRemove}
-                                                    将移除：{hit.removed?.localDate} · {hit.removed?.note || "互动"}
+                                                    {text("c3_settingsViewWillRemoveP0P1", "将移除：{p0} · {p1}", { p0: hit.removed?.localDate ?? "", p1: hit.removed?.note || text("c3_settingsViewInteraction", "互动") })}
                                                 {:else}
-                                                    当前库中无对应互动，无影响
+                                                    {text("c3_settingsViewNoMatchingInteractionInCurrentLibraryNoImpact", "当前库中无对应互动，无影响")}
                                                 {/if}
                                             </div>
                                         {/each}
                                     </div>
-                                    <p class="ft__smaller ft__on-surface">合计：备份共 {importDiff.incomingTotal} 条事件（新增 {importDiff.added.length} + 跳过 {importDiff.skipped.length}）。</p>
+                                    <p class="ft__smaller ft__on-surface">{text("c3_settingsViewTotalBackupHasP0EventsP1AddedP2", "合计：备份共 {p0} 条事件（新增 {p1} + 跳过 {p2}）。", { p0: importDiff.incomingTotal, p1: importDiff.added.length, p2: importDiff.skipped.length })}</p>
                                 </div>
                             {/if}
                         {/if}
@@ -2790,14 +2790,14 @@ const interactionWriteOptions = [
                     </div>
 
 
-                    <div class="lvct-settings__sub-heading"><b>合并跟进备份</b></div>
+                    <div class="lvct-settings__sub-heading"><b>{text("c3_settingsViewMergeFollowUpBackup", "合并跟进备份")}</b></div>
                     <div class="lvct-settings__row">
-                        <label for="lvct-followup-backup"><b>选择跟进备份文件</b><small>现状优先按事项 ID，只新增缺失条目</small></label>
+                        <label for="lvct-followup-backup"><b>{text("c3_settingsViewChooseFollowUpBackupFile", "选择跟进备份文件")}</b><small>{text("c3_settingsViewCurrentDataTakesPriorityByItemIDOnly", "现状优先按事项 ID，只新增缺失条目")}</small></label>
                         <input id="lvct-followup-backup" class="b3-text-field lvct-settings__backup-input" type="file" accept=".json,application/json" bind:this={fuFileInput} onchange={selectFollowUpBackup} disabled={fuImporting} />
                     </div>
-                    {#if fuPreviewing}<p class="lvct-settings__inline-hint" role="status">正在检查备份…</p>{/if}
+                    {#if fuPreviewing}<p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewCheckingBackup", "正在检查备份…")}</p>{/if}
                     {#if fuImportPreview}
-                        <p class="lvct-settings__inline-hint">预计新增 {fuImportPreview.added} 条，跳过 {fuImportPreview.skipped} 条</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewExpectedP0AddedP1Skipped", "预计新增 {p0} 条，跳过 {p1} 条", { p0: fuImportPreview.added, p1: fuImportPreview.skipped })}</p>
                     {/if}
                     <div class="lvct-settings__actions">
                         <button class="b3-button b3-button--outline" onclick={runImportFollowUps} disabled={!fuImportPreview || fuPreviewing || fuImporting}
@@ -2827,20 +2827,20 @@ const interactionWriteOptions = [
                         {#if cleanupMessage}<p class="lvct-settings__inline-hint" role="status">{cleanupMessage}</p>{/if}
                         <div data-testid="data-trash-section">
                     <div class="lvct-settings__sub-heading">
-                        <b>联系人回收站</b>
+                        <b>{text("c3_settingsViewContactRecycleBin", "联系人回收站")}</b>
                         <button class="b3-button b3-button--outline" onclick={loadTrash} disabled={!facade.listTrash || trashLoading || trashBusy}>
                             {trashLoading ? "读取中…" : "刷新列表"}
                         </button>
                     </div>
-                    <p class="lvct-settings__fine-print">从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。</p>
+                    <p class="lvct-settings__fine-print">{text("c3_settingsViewWhenAContactIsRemovedFromTheRoster", "从人脉名册移除联系人时，联系方式与标签等元数据会在此保留 30 天，可一键无损恢复；人物文档默认保留在原位置，仅当移除时明确勾选「移动到已删除人脉」才会移动，恢复联系人时会自动移回原位置。")}</p>
                     {#if trashError}<div class="lvct-form__error" role="alert">{trashError}</div>{/if}
                     {#if trashMessage}<StatusNotice message={trashMessage} onDismiss={() => (trashMessage = "")} {i18n} />{/if}
                     {#if !facade.listTrash}
-                        <p class="lvct-settings__inline-hint">当前版本未提供回收站能力。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewThisVersionDoesNotProvideARecycleBin", "当前版本未提供回收站能力。")}</p>
                     {:else if trashEntries === null}
-                        <p class="lvct-settings__inline-hint">点击「刷新列表」查看缓冲中的联系人；移除后 30 天内可在此恢复。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewClickRefreshListToViewBufferedContactsThey", "点击「刷新列表」查看缓冲中的联系人；移除后 30 天内可在此恢复。")}</p>
                     {:else if trashEntries.length === 0}
-                        <p class="lvct-settings__inline-hint" role="status">回收站是空的。移除联系人后会在这里出现，30 天后自动清理；人物文档默认留在原位置，只有明确选择归档时才会移动到「已删除人脉」。</p>
+                        <p class="lvct-settings__inline-hint" role="status">{text("c3_settingsViewTheRecycleBinIsEmptyRemovedContactsAppear", "回收站是空的。移除联系人后会在这里出现，30 天后自动清理；人物文档默认留在原位置，只有明确选择归档时才会移动到「已删除人脉」。")}</p>
                     {:else}
                         <ul class="lvct-settings__missing">
                             {#each trashEntries as entry (entry.id)}
@@ -2851,8 +2851,8 @@ const interactionWriteOptions = [
                                         <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text);">{text("trashDaysRemaining", "剩余 {n} 天", { n: daysUntilTrashExpiration(entry) })}</span>
                                     </div>
                                     <div class="ft__smaller ft__on-surface">
-                                        {#if entry.snapshot.phone}电话 {entry.snapshot.phone}{/if}
-                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} · 标签 {entry.snapshot.tags.join("、")}{/if}
+                                        {#if entry.snapshot.phone}{text("c3_settingsViewPhoneP0", "电话 {p0}", { p0: entry.snapshot.phone })}{/if}
+                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} {text("c3_settingsViewTagsP0", "· 标签 {p0}", { p0: entry.snapshot.tags.join(text("c3_listSeparator", "、")) })}{/if}
                                     </div>
                                     <button
                                         type="button"
@@ -2877,7 +2877,7 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-reminder" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-reminder" tabindex="0">
                     <h2 tabindex="-1">{text("settingsReminder", "提醒")}</h2>
-                    <p class="lvct-settings__desc">首页展示近期公历和农历生日，根据互动事件计算联系间隔。</p>
+                    <p class="lvct-settings__desc">{text("c3_settingsViewHomeShowsUpcomingGregorianAndLunarBirthdaysAnd", "首页展示近期公历和农历生日，根据互动事件计算联系间隔。")}</p>
 
                     <!-- B08：已暂缓的提醒（reminder-dismissals）一键恢复，避免"点过就找不回" -->
                     <div class="lvct-settings__sub-heading">
@@ -2913,7 +2913,7 @@ const interactionWriteOptions = [
                             </ul>
                         {/if}
                     {:else}
-                        <p class="lvct-settings__inline-hint">读取暂缓列表后可在此一键恢复被隐藏的提醒；暂缓只影响提醒呈现，不影响统计。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewAfterLoadingTheSnoozeListRestoreHiddenReminders", "读取暂缓列表后可在此一键恢复被隐藏的提醒；暂缓只影响提醒呈现，不影响统计。")}</p>
                     {/if}
 
                     <div class="lvct-settings__sub-heading" style="display: flex; align-items: center; justify-content: space-between; margin-top: 14px;">
@@ -2955,7 +2955,7 @@ const interactionWriteOptions = [
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="reminder-sync-summary">
                         <div>
                             <b>{text("syncRemindersTitle", "同步与提醒")}</b>
-                            <small>{text("settingsSyncSummaryDesc", "生日/纪念日 → 小驴打卡（新装默认关闭，当前{state}）、小驴管家日程与日历 .ics 导出已收拢到一屏卡管理。", { state: preferences.syncOccasionsToCheckin ? "已开启（原有设置已保留）" : "已关闭" })}</small>
+                            <small>{text("settingsSyncSummaryDesc", "生日/纪念日 → 小驴打卡（新装默认关闭，当前{state}）、小驴管家日程与日历 .ics 导出已收拢到一屏卡管理。", { state: preferences.syncOccasionsToCheckin ? text("c3_settingsViewEnabledLegacySettingsPreserved", "已开启（原有设置已保留）") : text("c3_settingsViewDisabled", "已关闭") })}</small>
                         </div>
                         <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
                     </div>
@@ -2976,21 +2976,21 @@ const interactionWriteOptions = [
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-ai" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-ai" tabindex="0">
                     <h2 tabindex="-1">{text("settingsAiPrivacy", "AI 与隐私")}</h2>
-                    <p class="lvct-settings__desc">AI 一律显式触发，可全局关闭；插件不持有密钥、无后台扫描。</p>
+                    <p class="lvct-settings__desc">{text("c3_settingsViewAIIsAlwaysTriggeredExplicitlyAndCanBe", "AI 一律显式触发，可全局关闭；插件不持有密钥、无后台扫描。")}</p>
 
                     <label class="lvct-settings__switch-row">
                         <div>
-                            <b>显示 AI 分析入口</b>
-                            <small>关闭后，捕获流程中的「AI 分析本页」等入口全部隐藏</small>
+                            <b>{text("c3_settingsViewShowAIAnalysisEntries", "显示 AI 分析入口")}</b>
+                            <small>{text("c3_settingsViewWhenOffAllEntriesSuchAsAnalyzeThis", "关闭后，捕获流程中的「AI 分析本页」等入口全部隐藏")}</small>
                         </div>
                         <span class="lvct-switch"><input type="checkbox" bind:checked={draft.aiEnabled} /><span class="lvct-switch__track"><span class="lvct-switch__thumb"></span></span></span>
                     </label>
 
-                    <p class="lvct-settings__inline-hint">只有开启入口并点击「AI 分析本页」时，才会调用你自己在思源中配置的 AI 端点；笔记内容不会由插件后台扫描，也不会上传到插件维护的服务。</p>
+                    <p class="lvct-settings__inline-hint">{text("c3_settingsViewYourOwnAIEndpointConfiguredInSiYuanIs", "只有开启入口并点击「AI 分析本页」时，才会调用你自己在思源中配置的 AI 端点；笔记内容不会由插件后台扫描，也不会上传到插件维护的服务。")}</p>
 
                     <div class="lvct-settings__row" style="margin-top: 10px;">
                         <div>
-                            <b>全生态 AI 隐私保护状态</b>
+                            <b>{text("c3_settingsViewFullEcosystemAIPrivacyStatus", "全生态 AI 隐私保护状态")}</b>
                             <small>
                                 {ecoAiToggles.aiSiyuanOnly
                                     ? "当前已开启「仅允许思源本体 AI」：所有外部 AI 通道均已硬拦截，仅允许思源内置 AI。"
@@ -3054,7 +3054,7 @@ const interactionWriteOptions = [
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="bridge-sync-summary">
                         <div>
                             <b>{text("syncRemindersTitle", "同步与提醒")}</b>
-                            <small>{text("settingsBridgeSyncSummary", "生日/纪念日推送到小驴打卡、同步小驴管家与日历 .ics 导出已收拢到「同步与提醒」一屏卡（当前打卡同步：{state}）。", { state: preferences.syncOccasionsToCheckin ? "已开启" : "已关闭" })}</small>
+                            <small>{text("settingsBridgeSyncSummary", "生日/纪念日推送到小驴打卡、同步小驴管家与日历 .ics 导出已收拢到「同步与提醒」一屏卡（当前打卡同步：{state}）。", { state: preferences.syncOccasionsToCheckin ? text("c3_settingsViewEnabled", "已开启") : text("c3_settingsViewDisabled", "已关闭") })}</small>
                         </div>
                         <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
                     </div>
@@ -3062,32 +3062,32 @@ const interactionWriteOptions = [
                     <details class="lvct-settings__developer-info" data-testid="bridge-developer-info" style="margin-top: 14px; padding: 8px 12px; border: 1px solid var(--lvct-border-subtle, rgba(44, 28, 16, 0.1)); border-radius: 10px;">
                         <summary style="cursor: pointer; display: flex; align-items: center; font-size: 12px; color: var(--lvct-text-3, var(--b3-theme-on-surface-variant));">{text("settingsBridgeDeveloperInfo", "开发者信息（协议与能力）")}</summary>
                         <div class="lvct-settings__row">
-                            <div><b>window.LvContacts</b><small>跨插件人员服务桥协议</small></div>
+                            <div><b>window.LvContacts</b><small>{text("c3_settingsViewCrossPluginPeopleServiceBridgeProtocol", "跨插件人员服务桥协议")}</small></div>
                             <span class="lvct-settings__status">{window.LvContacts ? `协议 v${window.LvContacts.protocol}` : "未挂载"}</span>
                         </div>
                         <p class="lvct-settings__inline-hint">
-                            能力：{window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。"}
+                            {text("c3_settingsViewCapabilitiesP0", "能力：{p0}", { p0: window.LvContacts?.capabilities.join(text("c3_listSeparator", "、")) ?? text("c3_settingsViewCapabilitiesPending", "搜索、查人、按名创建和记录互动将在工作台初始化后提供。") })}
                         </p>
-                        <p class="lvct-settings__inline-hint">写入/扩展资料门控关闭时，对应调用固定返回 bridge_disabled，供排查联动问题参考；日常使用无需关注。</p>
+                        <p class="lvct-settings__inline-hint">{text("c3_settingsViewWhenTheWriteExtendDataGateIsOff", "写入/扩展资料门控关闭时，对应调用固定返回 bridge_disabled，供排查联动问题参考；日常使用无需关注。")}</p>
                     </details>
                 </section>
             {:else if activeSection === "about"}
                 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
                 <section id="lvct-settings-panel-about" class="lvct-settings__panel" role="tabpanel" aria-labelledby="lvct-settings-tab-about" tabindex="0">
                     <h2 tabindex="-1">{text("settingsAbout", "关于")}</h2>
-                    <p class="lvct-settings__desc">联系人文档和思源数据库是原生数据；插件互动事件、设置和视图偏好保存在插件数据目录，卸载并删除插件数据时可能丢失。请先导出互动备份。</p>
+                    <p class="lvct-settings__desc">{text("c3_settingsViewContactDocumentsAndTheSiYuanDatabaseAreNative", "联系人文档和思源数据库是原生数据；插件互动事件、设置和视图偏好保存在插件数据目录，卸载并删除插件数据时可能丢失。请先导出互动备份。")}</p>
 
                     <div class="lvct-settings__row">
-                        <div><b>小驴人脉</b><small>数据主权：一人一文档，数据库作主干</small></div>
+                        <div><b>{text("tabTitle", "小驴人脉")}</b><small>{text("c3_settingsViewDataOwnershipOneDocumentPerPersonDatabaseAs", "数据主权：一人一文档，数据库作主干")}</small></div>
                         <span class="lvct-settings__status">v{pluginManifest.version}</span>
                     </div>
                     <div class="lvct-settings__row" style="margin-top: 14px;">
-                        <div><b>全生态协同状态</b><small>已接入全生态健康自省与联合灾备总线</small></div>
+                        <div><b>{text("c3_settingsViewEcosystemWideCollaborationStatus", "全生态协同状态")}</b><small>{text("c3_settingsViewConnectedToTheEcosystemWideHealthSelfCheck", "已接入全生态健康自省与联合灾备总线")}</small></div>
                         <span class="lvct-ecosystem-badge">{lvEcosystem.getStatusBadgeText()}</span>
                     </div>
                     <p class="lvct-settings__inline-hint">
-                        <a href="https://github.com/xiaolv-suite/siyuan-contacts" target="_blank" rel="noreferrer">项目主页</a>
-                        · 数据契约与桥接协议随仓库文档发布。
+                        <a href="https://github.com/xiaolv-suite/siyuan-contacts" target="_blank" rel="noreferrer">{text("c3_settingsViewProjectHome", "项目主页")}</a>
+                        {text("c3_settingsViewDataContractsAndBridgeProtocolsArePublishedWith", "· 数据契约与桥接协议随仓库文档发布。")}
                     </p>
                 </section>
             {/if}
