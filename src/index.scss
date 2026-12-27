@@ -8048,6 +8048,10 @@ body[data-theme-mode="dark"] .lvct-bubble-row,
     }
 }
 
+.lvct-dash__more-tools:not([open]) > .lvct-dash__more-tools-panel {
+    display: none !important;
+}
+
 .lvct-dash__row {
     display: flex;
     align-items: center;
@@ -12894,6 +12898,12 @@ button.lvct-people__privacy-reveal:hover {
     margin: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
+    overflow-x: hidden !important;
+
+    /* 宿主桌面弹窗缩放把手是全屏移动弹窗的多余 4px 溢出源（右侧 resize__r/rt/rd 超出 390px 容器）。 */
+    > [class^="resize__"] {
+        display: none !important;
+    }
 }
 
 .b3-dialog__container.lvct-mobile-dialog > .b3-dialog__header {
@@ -19369,7 +19379,7 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         flex: 1 1 auto;
         width: 100% !important;
         justify-content: flex-start;
-        flex-wrap: wrap;
+        flex-wrap: wrap !important;
         gap: 4px !important;
         padding: 2px !important;
         overflow: visible !important;
@@ -19393,6 +19403,13 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
         height: var(--lv-m-hit, 44px);
         transform: translateY(-50%);
         border-radius: inherit;
+    }
+
+    /* 面板内按钮纵向排列：视觉高 34 + 44 热区上下各外扩 5px，行间距需 ≥10px 才不重叠。 */
+    .lvct-dash .lvct-dash__more-tools-panel {
+        gap: 10px;
+        max-height: min(65vh, 420px);
+        max-height: min(65dvh, 420px);
     }
 
     /* 4) 筛选胶囊：单行横滚，视觉 34 + 纵向透明外扩 44（94px → 44px 行） */
