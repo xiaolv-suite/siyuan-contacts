@@ -9,7 +9,8 @@
 - **共享底座同步**：同步 lv-kit 2026.12.48（`lv-notice-kit.ts` 瘦身 + 动态 `getDoc()` 根治陈旧 `document` 引用；新增 `lv-kernel-mcp.ts` 内核 MCP capability 统一封装并兼容 8 仓 TS5/TS7）；同步后 `.lv-kit.lock.json` generated=30。
 - **版本与文档**：`package.json` / `plugin.json` / `src/domain/app-version.ts` / `src/domain/model.ts` 版本常量 / README 版本与下载链接行 / `docs/CURRENT-STATUS.md` / `tests/v3-wave1-contacts.test.ts` 版本字面量同步为 `2026.12.48`。
 - **验证口径**：`pnpm check`、全量 `pnpm test`（含生态可靠性 81/81）、`pnpm build`、`check:bundle`、`check:release` 结果见 `docs/CURRENT-STATUS.md`。
-- **本地构建（2026-12-27）**：`package.zip` 2,769,483 B / SHA-256 `ef3a063622ae833da601a6bcd4b111da587cc9857c8fa402a975c7f0941abe6a`（本地快照留档）；`dist/index.js` 2,130,651 B（gzip 651,067 B）、`dist/index.css` 590,178 B、`dist/plugin.json` 2211 B（version 2026.12.48）；`check:bundle` PASS（651,067 ≤ 721,162，ratchet 707,022 +2% 余 70,095 B；700,000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，`check:release` PASS，`package.zip.sha256` 已按本地构建回填；仅作本地记录，发行校验以 tag 后 CI Release 实际资产为准。
+- **本地构建（2026-12-27）**：`package.zip` 2,769,483 B / SHA-256 `ef3a063622ae833da601a6bcd4b111da587cc9857c8fa402a975c7f0941abe6a`（本地快照留档）；`dist/index.js` 2,130,651 B（gzip 651,067 B）、`dist/index.css` 590,178 B、`dist/plugin.json` 2211 B（version 2026.12.48）；`check:bundle` PASS（651,067 ≤ 721,162，ratchet 707,022 +2% 余 70,095 B；700,000 warn 线仅告警）；`pnpm check` 0 errors / 0 warnings，`check:release` PASS；仅作本地记录，发行校验以 tag 后 CI Release 实际资产为准。
+- **发布资产**：v2026.12.48 Release（2026-12-27，release id 499219569，published 2026-12-27T05:40:44Z）：`package.zip` 2,769,484 B / SHA-256 `5fe66eea4266e968ebc0b637fc147fc96f1bef68e131510776196501ce84c237`（`package.zip.sha256` 已按 Release 实际资产回写）；本地 Windows 快照 2,769,483 B / SHA-256 `ef3a063622ae833da601a6bcd4b111da587cc9857c8fa402a975c7f0941abe6a`（差 1 B、平台构建差异，以 Release 为准）。
 
 ## v2026.12.47 - 2026-12-26
 
