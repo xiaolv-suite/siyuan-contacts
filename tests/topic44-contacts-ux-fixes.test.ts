@@ -157,7 +157,7 @@ test("4. PersonDetail 顶部直出联系人标签胶囊、× 移除与 + 标签�
     assert.match(src, /lvct-detail__hero-tags/);
     assert.match(src, /lvct-detail__tag-remove/);
     assert.match(src, /lvct-detail__tag-add-btn/);
-    assert.match(src, />\+ 标签<\/button>/);
+    assert.match(src, />\{text\("c3_personDetailTag", "\+ 标签"\)\}<\/button>/);
     assert.match(src, /handleRemoveTag/);
     assert.match(src, /handleAddCustomTag/);
     assert.match(src, /frequentHistoryTags/);
