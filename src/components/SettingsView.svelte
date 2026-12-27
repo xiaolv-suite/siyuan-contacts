@@ -2292,7 +2292,7 @@ const interactionWriteOptions = [
                                 <section class="lvct-settings__rebind lvct-settings__managed-review-item" data-key={item.key}>
                                     <div>
                                         <b>{item.sectionLabel}</b>
-                                        <small class="ft__smaller ft__on-surface"> {text("c3_settingsViewDocumentP0P1VP2", "· 文档 {p0} · {p1} · v{p2}", { p0: item.docId, p1: item.reason === "unverifiable" ? "缺少托管指纹" : "检测到手工编辑", p2: item.version })}</small>
+                                        <small class="ft__smaller ft__on-surface"> {text("c3_settingsViewDocumentP0P1VP2", "· 文档 {p0} · {p1} · v{p2}", { p0: item.docId, p1: item.reason === "unverifiable" ? text("c3_settingsViewMissingManagedFingerprint", "缺少托管指纹") : text("c3_settingsViewManualEditDetected", "检测到手工编辑"), p2: item.version })}</small>
                                     </div>
                                     <div class="lvct-settings__review-diff">
                                         <div>
@@ -2330,9 +2330,9 @@ const interactionWriteOptions = [
                             {#if anchorScan !== null}
                                 <p class="lvct-settings__inline-hint" role={anchorScan.status === "blocked" ? "alert" : "status"}>
                                     {#if anchorScan.status === "complete"}
-                                        {text("c3_settingsViewScanCompleteCheckedP0P1DocumentsFoundP2", "扫描完成：已检查 {p0} / {p1} 篇文档，找到 {p2} 个候选。", { p0: anchorScan.progress.documentsScanned, p1: anchorScan.progress.totalDocuments ?? "未知", p2: anchorCandidates?.length ?? 0 })}
+                                        {text("c3_settingsViewScanCompleteCheckedP0P1DocumentsFoundP2", "扫描完成：已检查 {p0} / {p1} 篇文档，找到 {p2} 个候选。", { p0: anchorScan.progress.documentsScanned, p1: anchorScan.progress.totalDocuments ?? text("c3_unknown", "未知"), p2: anchorCandidates?.length ?? 0 })}
                                     {:else if anchorScan.status === "truncated"}
-                                        {text("c3_settingsViewCheckedP0DocumentSThisRoundP1P2", "本轮已检查 {p0} 篇，累计 {p1} / {p2} 篇文档，达到单次上限 {p3}；候选已保留，请点击“继续扫描”查看剩余范围。", { p0: anchorScan.progress.documentsScannedThisCall, p1: anchorScan.progress.documentsScanned, p2: anchorScan.progress.totalDocuments ?? "未知", p3: anchorScan.progress.maxDocuments })}
+                                        {text("c3_settingsViewCheckedP0DocumentSThisRoundP1P2", "本轮已检查 {p0} 篇，累计 {p1} / {p2} 篇文档，达到单次上限 {p3}；候选已保留，请点击“继续扫描”查看剩余范围。", { p0: anchorScan.progress.documentsScannedThisCall, p1: anchorScan.progress.documentsScanned, p2: anchorScan.progress.totalDocuments ?? text("c3_unknown", "未知"), p3: anchorScan.progress.maxDocuments })}
                                     {:else}
                                         {text("c3_settingsViewScanPausedAtDocumentP0ReadResultIs", "扫描在第 {p0} 篇文档处暂停，读取结果未知；没有自动绑定或写入，请修复原因后重试当前位置。", { p0: anchorScan.progress.documentsScanned })}
                                     {/if}
@@ -2581,7 +2581,7 @@ const interactionWriteOptions = [
                         </p>
                         {#if vaultStatus}
                             <p class="ft__smaller ft__on-surface" style="margin: 0 0 10px;">
-                                {text("c3_settingsViewCurrentStatusP0", "当前状态：{p0}", { p0: vaultStatus.summary || `本机 ${vaultStatus.localRecordCount} 条记录` })}
+                                {text("c3_settingsViewCurrentStatusP0", "当前状态：{p0}", { p0: vaultStatus.summary || text("c3_settingsViewLocalP0Records", "本机 {p0} 条记录", { p0: vaultStatus.localRecordCount }) })}
                             </p>
                         {/if}
                         <div class="lvct-settings__actions" style="flex-wrap: wrap;">
@@ -2613,7 +2613,7 @@ const interactionWriteOptions = [
                         {#if bundleResult}
                             <ul aria-label="已核实模块">
                                 {#each bundleResult.modules as module (module.key)}
-                                    <li>{module.label}{text("c3_settingsViewVerifiedP0AddedP1SkippedP2DeletedP3", "：已核实新增 {p0} 条，跳过 {p1} 条，删除 {p2} 条{p3}。", { p0: module.merged, p1: module.skipped ?? (module.key === "interactions" ? bundleResult.skipped.interactions : module.key === "followUps" ? bundleResult.skipped.followUps : 0), p2: module.removed ?? 0, p3: module.tombstonesAdded !== undefined ? `，新增删除标记 ${module.tombstonesAdded} 条` : "" })}</li>
+                                    <li>{module.label}{text("c3_settingsViewVerifiedP0AddedP1SkippedP2DeletedP3", "：已核实新增 {p0} 条，跳过 {p1} 条，删除 {p2} 条{p3}。", { p0: module.merged, p1: module.skipped ?? (module.key === "interactions" ? bundleResult.skipped.interactions : module.key === "followUps" ? bundleResult.skipped.followUps : 0), p2: module.removed ?? 0, p3: module.tombstonesAdded !== undefined ? text("c3_settingsViewAddedTombstonesP0", "，新增删除标记 {p0} 条", { p0: module.tombstonesAdded }) : "" })}</li>
                                 {/each}
                             </ul>
                             {#if bundleResult.failed.length > 0}<ul aria-label="未完成模块">
@@ -2623,7 +2623,7 @@ const interactionWriteOptions = [
                             </ul>{/if}
                             {#if bundleResult.issues.length > 0}<details><summary>{text("c3_settingsViewPerItemConflictsAndUnreachableP0", "逐项冲突与不可达（{p0} 条）", { p0: bundleResult.issues.length })}</summary>
                                 <ul>{#each bundleResult.issues as issue (issue.key + issue.id)}
-                                    <li>{issue.label} {text("c3_settingsViewP0PersonP1P2P3P4", "· {p0} · 人物 {p1}{p2}{p3}：{p4}", { p0: issue.id, p1: issue.personDocId, p2: issue.selfDocId ? ` · 本人 ${issue.selfDocId}` : "", p3: issue.orgDocId ? ` · 组织 ${issue.orgDocId}` : "", p4: issue.message })}</li>
+                                    <li>{issue.label} {text("c3_settingsViewP0PersonP1P2P3P4", "· {p0} · 人物 {p1}{p2}{p3}：{p4}", { p0: issue.id, p1: issue.personDocId, p2: issue.selfDocId ? text("c3_settingsViewSelfP0", " · 本人 {p0}", { p0: issue.selfDocId }) : "", p3: issue.orgDocId ? text("c3_settingsViewOrgP0", " · 组织 {p0}", { p0: issue.orgDocId }) : "", p4: issue.message })}</li>
                                 {/each}</ul>
                             </details>{/if}
                             {#if (bundleResult.missingAssets ?? []).length > 0}<details open><summary>{text("c3_settingsViewMissingAssetFilesP0ImagesTemporarilyUnavailable", "缺失资源文件（{p0} 个，图片暂不可显示）", { p0: (bundleResult.missingAssets ?? []).length })}</summary>
@@ -2641,7 +2641,7 @@ const interactionWriteOptions = [
                     {#if bundlePreview && bundlePreview.length > 0}
                         <ul class="lvct-settings__missing">
                             {#each bundlePreview as module (module.key)}
-                                <li>{module.label}{text("c3_settingsViewP0RecordsP1", "：{p0} 条{p1}", { p0: module.count, p1: module.tombstones ? `，删除标记 ${module.tombstones} 条` : "" })}</li>
+                                <li>{module.label}{text("c3_settingsViewP0RecordsP1", "：{p0} 条{p1}", { p0: module.count, p1: module.tombstones ? text("c3_settingsViewDeletedMarkersP0", "，删除标记 {p0} 条", { p0: module.tombstones }) : "" })}</li>
                             {/each}
                         </ul>
                         {#if bundlePreview.some((module) => module.key === "interactions" && (module.tombstones ?? 0) > 0)}
@@ -2769,7 +2769,7 @@ const interactionWriteOptions = [
                                         {#each importDiff.tombstoneHits as hit (hit.tombstoneId)}
                                             <div class="lvct-settings__diff-row">
                                                 {#if hit.willRemove}
-                                                    {text("c3_settingsViewWillRemoveP0P1", "将移除：{p0} · {p1}", { p0: hit.removed?.localDate ?? "", p1: hit.removed?.note || "互动" })}
+                                                    {text("c3_settingsViewWillRemoveP0P1", "将移除：{p0} · {p1}", { p0: hit.removed?.localDate ?? "", p1: hit.removed?.note || text("c3_settingsViewInteraction", "互动") })}
                                                 {:else}
                                                     {text("c3_settingsViewNoMatchingInteractionInCurrentLibraryNoImpact", "当前库中无对应互动，无影响")}
                                                 {/if}
@@ -2852,7 +2852,7 @@ const interactionWriteOptions = [
                                     </div>
                                     <div class="ft__smaller ft__on-surface">
                                         {#if entry.snapshot.phone}{text("c3_settingsViewPhoneP0", "电话 {p0}", { p0: entry.snapshot.phone })}{/if}
-                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} {text("c3_settingsViewTagsP0", "· 标签 {p0}", { p0: entry.snapshot.tags.join("、") })}{/if}
+                                        {#if entry.snapshot.tags && entry.snapshot.tags.length > 0} {text("c3_settingsViewTagsP0", "· 标签 {p0}", { p0: entry.snapshot.tags.join(text("c3_listSeparator", "、")) })}{/if}
                                     </div>
                                     <button
                                         type="button"
@@ -2955,7 +2955,7 @@ const interactionWriteOptions = [
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="reminder-sync-summary">
                         <div>
                             <b>{text("syncRemindersTitle", "同步与提醒")}</b>
-                            <small>{text("settingsSyncSummaryDesc", "生日/纪念日 → 小驴打卡（新装默认关闭，当前{state}）、小驴管家日程与日历 .ics 导出已收拢到一屏卡管理。", { state: preferences.syncOccasionsToCheckin ? "已开启（原有设置已保留）" : "已关闭" })}</small>
+                            <small>{text("settingsSyncSummaryDesc", "生日/纪念日 → 小驴打卡（新装默认关闭，当前{state}）、小驴管家日程与日历 .ics 导出已收拢到一屏卡管理。", { state: preferences.syncOccasionsToCheckin ? text("c3_settingsViewEnabledLegacySettingsPreserved", "已开启（原有设置已保留）") : text("c3_settingsViewDisabled", "已关闭") })}</small>
                         </div>
                         <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
                     </div>
@@ -3054,7 +3054,7 @@ const interactionWriteOptions = [
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="bridge-sync-summary">
                         <div>
                             <b>{text("syncRemindersTitle", "同步与提醒")}</b>
-                            <small>{text("settingsBridgeSyncSummary", "生日/纪念日推送到小驴打卡、同步小驴管家与日历 .ics 导出已收拢到「同步与提醒」一屏卡（当前打卡同步：{state}）。", { state: preferences.syncOccasionsToCheckin ? "已开启" : "已关闭" })}</small>
+                            <small>{text("settingsBridgeSyncSummary", "生日/纪念日推送到小驴打卡、同步小驴管家与日历 .ics 导出已收拢到「同步与提醒」一屏卡（当前打卡同步：{state}）。", { state: preferences.syncOccasionsToCheckin ? text("c3_settingsViewEnabled", "已开启") : text("c3_settingsViewDisabled", "已关闭") })}</small>
                         </div>
                         <button type="button" class="b3-button b3-button--outline" onclick={openSyncRemindersCard}>{text("settingsSyncOpenCard", "打开同步与提醒")}</button>
                     </div>
@@ -3066,7 +3066,7 @@ const interactionWriteOptions = [
                             <span class="lvct-settings__status">{window.LvContacts ? `协议 v${window.LvContacts.protocol}` : "未挂载"}</span>
                         </div>
                         <p class="lvct-settings__inline-hint">
-                            {text("c3_settingsViewCapabilitiesP0", "能力：{p0}", { p0: window.LvContacts?.capabilities.join("、") ?? "搜索、查人、按名创建和记录互动将在工作台初始化后提供。" })}
+                            {text("c3_settingsViewCapabilitiesP0", "能力：{p0}", { p0: window.LvContacts?.capabilities.join(text("c3_listSeparator", "、")) ?? text("c3_settingsViewCapabilitiesPending", "搜索、查人、按名创建和记录互动将在工作台初始化后提供。") })}
                         </p>
                         <p class="lvct-settings__inline-hint">{text("c3_settingsViewWhenTheWriteExtendDataGateIsOff", "写入/扩展资料门控关闭时，对应调用固定返回 bridge_disabled，供排查联动问题参考；日常使用无需关注。")}</p>
                     </details>

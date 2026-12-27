@@ -356,7 +356,7 @@
             .filter(([, count]) => Number(count) > 0)
             .map(([key, count]) => `${MERGE_MIGRATED_LABEL_KEYS[key] ? text(MERGE_MIGRATED_LABEL_KEYS[key], key) : key} ${count}`);
         return parts.length > 0
-            ? text("wb2_mergeReceiptMigrated", "已迁移：{items}", { items: parts.join("、") })
+            ? text("wb2_mergeReceiptMigrated", "已迁移：{items}", { items: parts.join(text("c3_listSeparator", "、")) })
             : text("wb2_mergeReceiptNoMigrated", "基础资料已合并，未产生额外关联迁移。");
     }
     let occasioning = $state(false);
@@ -2805,7 +2805,7 @@
                 onclick={() => (narrowDrawerOpen = !narrowDrawerOpen)}
             >
                 <SlidersHorizontal size={15} strokeWidth={1.6} />
-                <span>{text("c3_peopleViewFilterP0", "筛选{p0} ▾", { p0: conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? `(${conditionChips.length + (activeLetterFilter ? 1 : 0)})` : "" })}</span>
+                <span>{text("c3_peopleViewFilterP0", "筛选{p0} ▾", { p0: conditionChips.length + (activeLetterFilter ? 1 : 0) > 0 ? text("c3_peopleViewParenthesizedCount", "({p0})", { p0: conditionChips.length + (activeLetterFilter ? 1 : 0) }) : "" })}</span>
             </button>
             <button
                 type="button"
@@ -2981,7 +2981,7 @@
                 {:else}
                     <div class="lvct-people__tag-groups">
                         <div class="lvct-people__tag-groups-head">
-                            <span class="ft__smaller ft__on-surface"><b>{text("peopleTags", "")}</b>{text("c3_peopleViewP0Total", "（共 {p0} 个）", { p0: tags.length })}</span>
+                            <span class="ft__smaller ft__on-surface"><b>{text("peopleTags", "标签")}</b>{text("c3_peopleViewP0Total", "（共 {p0} 个）", { p0: tags.length })}</span>
                             <div class="fn__flex" style="gap: 8px; align-items: center;">
                                 {#if tagFilter.length > 0}
                                     <button type="button" class="lvct-people__filter-clear" onclick={() => { tagFilter = []; visibleCount = PAGE_SIZE; }}>{text("c3_peopleViewClearFiltersP0", "清除筛选 ({p0})", { p0: tagFilter.length })}</button>
@@ -3060,10 +3060,10 @@
         </div>
     {/if}
     {#if recentState === "loading"}
-        <p role="status" aria-live="polite">{text("c3_peopleViewLoadingRecentInteractionsInteractionDatesAndNeve", "正在读取最近互动，尚未核实互动日期和从未联系状态。{p0}", { p0: recentFiltersPaused ? "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实。" : "互动状态核实后再显示最近互动。" })}</p>
+        <p role="status" aria-live="polite">{text("c3_peopleViewLoadingRecentInteractionsInteractionDatesAndNeve", "正在读取最近互动，尚未核实互动日期和从未联系状态。{p0}", { p0: recentFiltersPaused ? text("c3_peopleViewPausedRecentFilters", "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实。") : text("c3_peopleViewRecentStatusPending", "互动状态核实后再显示最近互动。") })}</p>
     {:else if recentState === "error"}
         <div class="lvct-form__error" role="alert">
-            {text("c3_peopleViewFailedToLoadRecentInteractionsP0DateRanges", "最近互动读取失败：{p0}；日期范围、从未联系和按最近互动/久未联系排序暂时不可用。若此前使用该排序，当前已切回按姓名排序；读取恢复后可重新选择。{p1}", { p0: recentError, p1: recentFiltersPaused ? "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实；不能按此范围全选或提交未确认批次。" : "互动状态尚未核实。" })}
+            {text("c3_peopleViewFailedToLoadRecentInteractionsP0DateRanges", "最近互动读取失败：{p0}；日期范围、从未联系和按最近互动/久未联系排序暂时不可用。若此前使用该排序，当前已切回按姓名排序；读取恢复后可重新选择。{p1}", { p0: recentError, p1: recentFiltersPaused ? text("c3_peopleViewPausedRecentFiltersStrict", "相关条件已暂停，当前展示其余条件下的联系人，筛选范围待核实；不能按此范围全选或提交未确认批次。") : text("c3_peopleViewRecentStatusUnverified", "互动状态尚未核实。") })}
             <button type="button" class="b3-button b3-button--outline" disabled={loading} title={loading ? "联系人仍在读取中" : undefined} onclick={() => void reloadRecentInteractions()}>{text("c3_peopleViewRetryRecentInteractions", "重试最近互动")}</button>
         </div>
     {/if}
@@ -3243,8 +3243,8 @@
         {@const isSameHometownFocus = focusLabel.startsWith("同乡人脉 · ")}
         {@const isCityFocus = isSameCityFocus || focusLabel.startsWith("城市 · ") || focusLabel.includes("城市")}
         <div class="lvct-people__focusbar">
-            <span>{isOrgFocus ? text("focusFromOrg", "") : isOccasionFocus ? text("focusFromOccasion", "") : isSameCityFocus ? text("focusSameCity", "") : isSameHometownFocus ? text("focusSameHometown", "") : isCityFocus ? text("focusFromCity", "") : text("focusFromDashboard", "")}{text("c3_peopleViewP0P1People", "：{p0}（{p1} 人）", { p0: focusLabel, p1: filtered.length })}</span>
-            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "") : isOccasionFocus ? text("focusClearOccasion", "") : isSameCityFocus ? text("focusClearSameCity", "") : isSameHometownFocus ? text("focusClearSameHometown", "") : isCityFocus ? text("focusClearCity", "") : text("focusClearDashboard", "")}</button>
+            <span>{isOrgFocus ? text("focusFromOrg", "来自组织") : isOccasionFocus ? text("focusFromOccasion", "来自活动") : isSameCityFocus ? text("focusSameCity", "同城筛选") : isSameHometownFocus ? text("focusSameHometown", "同乡筛选") : isCityFocus ? text("focusFromCity", "来自城市") : text("focusFromDashboard", "来自首页")}{text("c3_peopleViewP0P1People", "：{p0}（{p1} 人）", { p0: focusLabel, p1: filtered.length })}</span>
+            <button type="button" onclick={onClearFocus}>{isOrgFocus ? text("focusClearOrg", "清除组织筛选") : isOccasionFocus ? text("focusClearOccasion", "清除活动筛选") : isSameCityFocus ? text("focusClearSameCity", "清除同城筛选") : isSameHometownFocus ? text("focusClearSameHometown", "清除同乡筛选") : isCityFocus ? text("focusClearCity", "清除城市筛选") : text("focusClearDashboard", "清除首页筛选")}</button>
         </div>
     {/if}
 
@@ -3409,7 +3409,7 @@
                                 </button>
                                 {#if tableKinshipHits.length > 0}
                                     <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${tableKinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`}>
-                                        {text("c3_peopleViewFamilyLinksP0", "亲属关联：{p0}", { p0: tableKinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、") })}
+                                        {text("c3_peopleViewFamilyLinksP0", "亲属关联：{p0}", { p0: tableKinshipHits.map((k) => (k.relationLabel ? text("c3_peopleViewNameWithRelation", "{p0}（{p1}）", { p0: k.name, p1: k.relationLabel }) : k.name)).join(text("c3_listSeparator", "、")) })}
                                     </span>
                                 {/if}
                                 {#if onOpenGraphPerson}<button type="button" class="lvct-people__open-doc" title={`在关系图谱中查看 ${person.name}`} aria-label={`在关系图谱中查看 ${person.name}`} onclick={(event) => { event.stopPropagation(); onOpenGraphPerson?.(person.docId); }}><Network size={16} strokeWidth={1.6} /></button>{/if}
@@ -3458,7 +3458,7 @@
                     {#each relatedOnlyNeighbors as item (item.person.itemId)}
                         <button type="button" class="lvct-people__related-chip" onclick={() => onOpenDetail(item.person)}>
                             <b>{item.person.name}</b>
-                            <span>{text("c3_peopleViewLinkedViaP0", "关联：{p0}", { p0: item.viaNames.join("、") })}</span>
+                            <span>{text("c3_peopleViewLinkedViaP0", "关联：{p0}", { p0: item.viaNames.join(text("c3_listSeparator", "、")) })}</span>
                         </button>
                     {/each}
                 </div>
@@ -3538,7 +3538,7 @@
         >
             <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 14px;">
                 <p style="margin: 0; line-height: 1.6;">
-                    {text("c3_peopleViewP0P1WillBeRemovedFromTheContacts", "将从人脉名册移除「{p0}{p1}」，共 {p2} 人{p3}。", { p0: removeTargets.slice(0, 5).map((person) => person.name).join("、"), p1: removeTargets.length > 5 ? ` 等 ${removeTargets.length} 人` : "", p2: removeTargets.length, p3: hiddenSelectionCount > 0 ? `（含筛选外 ${hiddenSelectionCount} 人）` : "" })}
+                    {text("c3_peopleViewP0P1WillBeRemovedFromTheContacts", "将从人脉名册移除「{p0}{p1}」，共 {p2} 人{p3}。", { p0: removeTargets.slice(0, 5).map((person) => person.name).join(text("c3_listSeparator", "、")), p1: removeTargets.length > 5 ? text("c3_peopleViewAndP0MorePeople", " 等 {p0} 人", { p0: removeTargets.length }) : "", p2: removeTargets.length, p3: hiddenSelectionCount > 0 ? text("c3_peopleViewIncludingP0OutsideFilter", "（含筛选外 {p0} 人）", { p0: hiddenSelectionCount }) : "" })}
                 </p>
                 <p class="ft__smaller ft__on-surface" style="margin: 0; line-height: 1.6;">
                     {text("c3_peopleViewTheFullProfileAndRelationshipSnapshotWillBe", "完整资料与关系快照会保存到插件的人脉回收站，30 天内可一键恢复。默认不会移动或删除原人物文档，文档仍留在原位置；互动记录也会保留。")}
