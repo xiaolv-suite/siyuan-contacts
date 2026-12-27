@@ -169,7 +169,7 @@ test("F7-F11 UI 收口：批量添加汇总外移、体检分级、提醒姓名�
     assert.match(late, /\.lvct-dash__actions \.lvct-dash__actions-head \{[\s\S]{0,160}flex-direction: column !important;/);
     assert.match(late, /\.lvct-dash__reasons \{[\s\S]{0,120}flex-wrap: wrap;/);
     assert.match(late, /\.lvct-dash__action-row > \.lvct-dash__row-main \{[\s\S]{0,160}flex-wrap: wrap;/);
-    assert.match(late, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
+    assert.match(late, /\.lvct-detail__header-actions\.lvct-detail__hero-actions \{[\s\S]{0,120}?display: flex;[\s\S]{0,80}?flex-wrap: wrap;/);
     assert.match(late, /padding-right: 2px;/);
 });
 
