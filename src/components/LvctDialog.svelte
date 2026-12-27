@@ -286,7 +286,16 @@
         }
         void tick().then(() => {
             const preferred = initialFocusSelector && panel ? panel.querySelector<HTMLElement>(initialFocusSelector) : null;
-            const target = preferred && !preferred.hasAttribute("disabled") && !preferred.closest("[inert]") ? preferred : focusables()[0];
+            let target: HTMLElement | null | undefined = preferred && !preferred.hasAttribute("disabled") && !preferred.closest("[inert]") ? preferred : focusables()[0];
+            const touchOrNarrow = typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true);
+            const inputLike = (el: HTMLElement | null | undefined): boolean => Boolean(el?.matches?.("input, textarea, select, [contenteditable='true']"));
+            if (touchOrNarrow && inputLike(target)) {
+                target = focusables().find((item) => !inputLike(item)) ?? null;
+                if (!target && panel) {
+                    panel.tabIndex = -1;
+                    target = panel;
+                }
+            }
             target?.focus();
         });
         if (panel) releaseEscapeScope = registerDialogEscapeScope(panel, ownEscapeScope);

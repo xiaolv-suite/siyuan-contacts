@@ -40,7 +40,8 @@
 
     onMount(async () => {
         await tick();
-        inputEl?.focus();
+        const touchOrNarrow = typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true);
+        if (!touchOrNarrow) inputEl?.focus();
     });
 
     onDestroy(() => {

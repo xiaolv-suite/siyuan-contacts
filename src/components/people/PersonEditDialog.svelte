@@ -125,6 +125,10 @@
     const writeSettings = untrack(() => ({ ...settings, fieldMap: { ...settings.fieldMap } }));
     let alive = true;
     let phoneInput: HTMLInputElement | undefined = $state();
+    function prefersTouchNoAutoFocus(): boolean {
+        if (typeof window === "undefined") return false;
+        return window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true;
+    }
     onDestroy(() => { alive = false; });
 
     const initialLocs = untrack(() => (typeof extractLocationsFromPerson === "function" ? extractLocationsFromPerson(person) : {}));
@@ -583,7 +587,7 @@
     }
     // 运行时由 Svelte 注入 onMount；控制逻辑单测以无生命周期夹具执行，需安全跳过。
     if (typeof onMount === "function") onMount(() => {
-        void tick().then(() => { if (alive) phoneInput?.focus({ preventScroll: true }); });
+        if (!prefersTouchNoAutoFocus()) void tick().then(() => { if (alive) phoneInput?.focus({ preventScroll: true }); });
         if (profileSupported) void loadProfileEditor();
     });
     function orgDraftInput(entry: OrgDraft): OrgDraftInput {

@@ -93,13 +93,17 @@
 
     onMount(() => {
         const releaseModalClass = acquireModalBodyClass();
-        void tick().then(() => {
-            if (isChangingPerson) {
-                searchInput?.focus();
-            } else {
-                noteTextarea?.focus();
-            }
-        });
+        const touchOrNarrow = isMobile
+            || (typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true));
+        if (!touchOrNarrow) {
+            void tick().then(() => {
+                if (isChangingPerson) {
+                    searchInput?.focus();
+                } else {
+                    noteTextarea?.focus();
+                }
+            });
+        }
         return () => releaseModalClass();
     });
 

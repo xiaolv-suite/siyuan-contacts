@@ -86,10 +86,13 @@ export function promptDialog(options: PromptDialogOptions): Promise<string | nul
                 }
             });
 
-            setTimeout(() => {
-                inputEl?.focus();
-                inputEl?.select();
-            }, 80);
+            const touchOrNarrow = typeof window !== "undefined" && (window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true);
+            if (!touchOrNarrow) {
+                setTimeout(() => {
+                    inputEl?.focus();
+                    inputEl?.select();
+                }, 80);
+            }
         });
     }
 
