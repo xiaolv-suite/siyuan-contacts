@@ -455,9 +455,16 @@ function makeTransport(fixture: ReturnType<typeof makeFixture>) {
         async sqlRows(statement: string) {
             sqlCalls.push(statement);
             if (statement.includes("custom-lvct-org")) {
-                return Array.from(fixture.live.values())
-                    .filter((row) => row.ial.includes("custom-lvct-org="))
-                    .map((row) => ({ root_id: row.id, ial: row.ial, markerCount: 1 }));
+                const cursorMatch = /root_id > '((?:[^']|'')*)'/.exec(statement);
+                const cursor = cursorMatch ? cursorMatch[1].replace(/''/g, "'") : "";
+                const limitMatch = /\bLIMIT\s+(\d+)/i.exec(statement);
+                const limit = limitMatch ? Number(limitMatch[1]) : Number.MAX_SAFE_INTEGER;
+                const rows = Array.from(fixture.live.values())
+                    .filter((row) => row.ial.includes("custom-lvct-org=") && (!cursor || row.id > cursor))
+                    .sort((a, b) => a.id.localeCompare(b.id))
+                    .map((row) => ({ root_id: row.id, ial: row.ial, maxIal: row.ial, markerCount: 1 }));
+                const extra = (fixture as any).extraOrgRows as Array<Record<string, unknown>> | undefined;
+                return [...rows, ...(extra ?? [])].slice(0, limit);
             }
             if (statement.includes("WHERE id IN")) {
                 const ids = new Set(Array.from(statement.matchAll(/'((?:[^']|'')*)'/g)).map((match) => match[1].replace(/''/g, "'")));
@@ -858,4 +865,399 @@ test("kernel-readonly transport：四个只读端点/存储读取/分页/错误�
     assert.equal(calls.filter((call) => call.route === "/api/av/renderAttributeView").length, 2);
     assert.equal(calls.filter((call) => call.route === "/api/query/sql").length, 2);
     assert.ok(calls.every((call) => call.route.startsWith("/api/")));
+});
+
+test("HIGH: interactions 跳过 tombstones、按 id 与 [personDocId, source, externalRef] 去重", async () => {
+    const fixture = makeFixture();
+    const store = fixture.stores["interaction-events.json"] as any;
+    store.tombstones = ["int-dead", " int-old-amended "];
+    store.events.push(
+        {
+            id: "int-dead",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 1 * DAY_MS,
+            localDate: "2026-12-27",
+            source: "manual",
+            note: "墓碑互动不应复活",
+        },
+        {
+            id: "int-1",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 1 * DAY_MS,
+            localDate: "2026-12-27",
+            source: "manual",
+            note: "重复ID不应覆盖首次",
+        },
+        {
+            id: "int-ext-a",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 3 * DAY_MS,
+            localDate: "2026-12-25",
+            source: "api",
+            externalRef: " meeting-1 ",
+            note: "首次外部身份",
+        },
+        {
+            id: "int-ext-b",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 4 * DAY_MS,
+            localDate: "2026-12-24",
+            source: "api",
+            externalRef: "meeting-1",
+            note: "重复外部身份",
+        },
+        {
+            id: "int-old-amended",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 5 * DAY_MS,
+            localDate: "2026-12-23",
+            source: "diary",
+            externalRef: "diary-9",
+            note: "旧修订"
+        },
+        {
+            id: "int-new-amended",
+            personDocId: IDS.aliceDoc,
+            occurredAt: NOW_MS - 2.5 * DAY_MS,
+            localDate: "2026-12-26",
+            source: "diary",
+            externalRef: "diary-9",
+            note: "新修订保留"
+        },
+    );
+    const { call } = setup(fixture);
+    const person = await call("get_person", { docId: IDS.aliceDoc });
+    assert.deepEqual(person.data.recentInteractions.map((item: any) => item.id), [
+        "int-1",
+        "int-new-amended",
+        "int-ext-a",
+        "int-old",
+    ]);
+    assert.equal(person.data.person.lastInteractionDate, "2026-12-26");
+    const raw = JSON.stringify(person.data.recentInteractions);
+    for (const forbidden of ["墓碑互动不应复活", "重复ID不应覆盖首次", "重复外部身份", "旧修订"]) {
+        assert.equal(raw.includes(forbidden), false, `不应返回 ${forbidden}`);
+    }
+    const stats = await call("stats");
+    assert.equal(stats.data.recentInteraction30d, 3);
+});
+
+test("HIGH: 标题/人物摘要/搜索语料 PII 脱敏（含 includeProfile 时 orgSummary 仍 redactSensitiveText）", async () => {
+    const fixture = makeFixture();
+    const aliceRow = fixture.render.rows.find((row) => row.id === IDS.aliceItem)!;
+    for (const cell of aliceRow.cells) {
+        const value: any = cell.value;
+        if (value.keyID === "k-block" && value.block) value.block = { ...value.block, content: "爱丽丝 138-0013-8000" };
+        if (value.keyID === "k-group") value.mSelect = [{ content: "朋友 138 0013 8000" }];
+        if (value.keyID === "k-tags") value.mSelect = [{ content: "大学" }, { content: "alice@example.com" }];
+    }
+    const aliceLive = fixture.live.get(IDS.aliceDoc)!;
+    const lw = encodeURIComponent(JSON.stringify([
+        { id: "lw1", company: "轻量工作室 138-0013-8000 Authorization: Bearer ORG_SECRET", department: "产品", title: "顾问", kind: "work" },
+    ]));
+    aliceLive.ial = aliceLive.ial.replace(/custom-lvct-lightweight-orgs="[^"]*"/, `custom-lvct-lightweight-orgs="${lw}"`);
+    const annStore = fixture.stores["person-anniversaries.json"] as any;
+    annStore.anniversaries[IDS.aliceDoc][0].title = "相识纪念 138-0013-8000 alice@example.com Authorization: Bearer ANNIV_SECRET";
+    const itnStore = fixture.stores["person-itineraries.json"] as any;
+    itnStore.itineraries[IDS.aliceDoc][0].title = "会客拜访 138 0013 8000 alice@example.com";
+
+    const { call } = setup(fixture);
+    const search = await call("search_people", { limit: 50 });
+    const alice = search.data.items.find((item: any) => item.docId === IDS.aliceDoc);
+    assert.ok(alice);
+    assert.equal(alice.name, "爱丽丝 [已脱敏]");
+    assert.equal(alice.group, "朋友 [已脱敏]");
+    assert.ok(alice.tags.includes("大学"));
+    const searchRaw = JSON.stringify(search.data);
+    for (const secret of ["138-0013-8000", "138 0013 8000", "13800138000", "alice@example.com", "ORG_SECRET", "ANNIV_SECRET"]) {
+        assert.equal(searchRaw.includes(secret), false, `search_people 不应泄露 ${secret}`);
+    }
+    for (const keyword of ["138-0013-8000", "13800138000", "alice@example.com", "ORG_SECRET"]) {
+        const probe = await call("search_people", { keyword, limit: 50 });
+        assert.equal(probe.data.total, 0, `关键词 ${keyword} 不应命中脱敏字段`);
+    }
+    for (const keyword of ["大学", "轻量工作室", "爱丽丝"]) {
+        const hit = await call("search_people", { keyword, limit: 50 });
+        assert.equal(hit.data.total, 1, `关键词 ${keyword} 应命中爱丽丝`);
+        assert.equal(hit.data.items[0].docId, IDS.aliceDoc);
+    }
+
+    const gp = await call("get_person", { docId: IDS.aliceDoc });
+    const gpRaw = JSON.stringify(gp.data);
+    for (const secret of ["138-0013-8000", "138 0013 8000", "13800138000", "alice@example.com", "ORG_SECRET", "ANNIV_SECRET"]) {
+        assert.equal(gpRaw.includes(secret), false, `默认 get_person 不应泄露 ${secret}`);
+    }
+
+    const upcoming = await call("upcoming_occasions", { days: 30 });
+    const upcomingRaw = JSON.stringify(upcoming.data);
+    for (const secret of ["138-0013-8000", "138 0013 8000", "alice@example.com", "ANNIV_SECRET", "ORG_SECRET"]) {
+        assert.equal(upcomingRaw.includes(secret), false, `默认 upcoming 不应泄露 ${secret}`);
+    }
+    const ann = upcoming.data.items.find((item: any) => item.kind === "anniversary");
+    const itn = upcoming.data.items.find((item: any) => item.kind === "itinerary");
+    const bday = upcoming.data.items.find((item: any) => item.kind === "birthday");
+    assert.ok(ann && itn && bday);
+    assert.match(ann.title, /\[已脱敏\]/);
+    assert.match(ann.title, /\[REDACTED\]/);
+    assert.match(itn.title, /\[已脱敏\]/);
+    assert.match(bday.personName, /\[已脱敏\]/);
+
+    fixture.stores["contacts-settings.json"] = {
+        ...(fixture.stores["contacts-settings.json"] as Record<string, unknown>),
+        externalBridgeProfileEnabled: true,
+    };
+    const enabledProfile = await call("get_person", { docId: IDS.aliceDoc, includeProfile: true });
+    assert.equal(enabledProfile.ok, true);
+    assert.match(enabledProfile.data.person.orgSummary, /\[REDACTED\]/);
+    assert.equal(enabledProfile.data.person.orgSummary.includes("ORG_SECRET"), false);
+    const enabledUpcoming = await call("upcoming_occasions", { days: 30 });
+    const enabledAnn = enabledUpcoming.data.items.find((item: any) => item.kind === "anniversary");
+    assert.match(enabledAnn.title, /\[REDACTED\]/);
+    assert.equal(JSON.stringify(enabledUpcoming.data).includes("ANNIV_SECRET"), false);
+});
+
+test("HIGH: parseAnniversaries 保留 0000-MM-DD（含 0000-02-29）与农历 xx-30 并安全投影", async () => {
+    const fixture = makeFixture();
+    const ann = (fixture.stores["person-anniversaries.json"] as any).anniversaries[IDS.aliceDoc];
+    ann.push(
+        { id: "anniv-unknown-leap", personDocId: IDS.aliceDoc, title: "未知年闰日", category: "other", date: "0000-02-29", isLunar: false, createdAt: 1, updatedAt: 2 },
+        { id: "anniv-unknown-invalid", personDocId: IDS.aliceDoc, title: "未知年非法", category: "other", date: "0000-02-30", isLunar: false, createdAt: 1, updatedAt: 2 },
+        { id: "anniv-lunar-30", personDocId: IDS.aliceDoc, title: "农历三十", category: "other", date: "0000-01-30", isLunar: true, createdAt: 1, updatedAt: 2 },
+        { id: "anniv-lunar-31-invalid", personDocId: IDS.aliceDoc, title: "农历非法", category: "other", date: "0000-01-31", isLunar: true, createdAt: 1, updatedAt: 2 },
+        { id: "anniv-lunar-fallback", personDocId: IDS.aliceDoc, title: "农历小月三十", category: "other", date: "2026-07-30", isLunar: true, createdAt: 1, updatedAt: 2 },
+    );
+    const { call } = setup(fixture);
+    const res = await call("upcoming_occasions", { days: 90 });
+    const byId = new Map<string, any>(
+        res.data.items.filter((item: any) => item.kind === "anniversary").map((item: any) => [item.id, item]),
+    );
+    assert.equal(byId.has("anniv-unknown-invalid"), false);
+    assert.equal(byId.has("anniv-lunar-31-invalid"), false);
+    const leap = byId.get("anniv-unknown-leap");
+    assert.ok(leap);
+    assert.equal(leap.date, "2027-03-01");
+    assert.equal(leap.displayDate, "2月29日");
+    assert.equal(leap.daysUntil, 63);
+    const lunar30 = byId.get("anniv-lunar-30");
+    assert.ok(lunar30);
+    assert.equal(lunar30.date, "2027-03-07");
+    assert.equal(lunar30.daysUntil, 69);
+
+    const fallbackEnv = setup(fixture, new Date(2027, 7, 1, 12, 0, 0).getTime());
+    const fallbackRes = await fallbackEnv.call("upcoming_occasions", { days: 90 });
+    const fallback = fallbackRes.data.items.find((item: any) => item.id === "anniv-lunar-fallback");
+    assert.ok(fallback);
+    assert.equal(fallback.date, "2027-08-31");
+    assert.equal(fallback.daysUntil, 30);
+});
+
+test("HIGH: parseFollowUps 非空非法 docBlockId Fail-Closed 丢弃", async () => {
+    const fixture = makeFixture();
+    const store = fixture.stores["follow-ups.json"] as any;
+    store.items.push(
+        { id: "fu-invalid-1", personDocId: IDS.aliceDoc, title: "非法块ID", dueDate: "2026-12-29", status: "open", createdAt: 3, updatedAt: 4, docBlockId: "../bad" },
+        { id: "fu-invalid-2", personDocId: IDS.aliceDoc, title: "非字符串块ID", dueDate: "2026-12-29", status: "open", createdAt: 3, updatedAt: 4, docBlockId: 123 },
+        { id: "fu-empty-block", personDocId: IDS.aliceDoc, title: "未绑定块", dueDate: "2026-12-29", status: "open", createdAt: 3, updatedAt: 4, docBlockId: "   " },
+    );
+    const { call } = setup(fixture);
+    const gp = await call("get_person", { docId: IDS.aliceDoc });
+    assert.deepEqual(gp.data.openFollowUps.map((item: any) => item.id), ["fu-1", "fu-empty-block"]);
+    const stats = await call("stats");
+    assert.equal(stats.data.openFollowUpCount, 2);
+});
+
+test("HIGH: custom-lvct-lunar-birthday 日期与闰月覆盖对齐 roster 优先级", async () => {
+    const fixture = makeFixture();
+    const aliceRow = fixture.render.rows.find((row) => row.id === IDS.aliceItem)!;
+    aliceRow.cells.push({ value: { keyID: "k-lunar", type: "checkbox", checkbox: { checked: true } } });
+    fixture.live.get(IDS.aliceDoc)!.ial += ' custom-lvct-lunar-birthday="1990-05-05L"';
+    fixture.stores["contacts-settings.json"] = {
+        ...(fixture.stores["contacts-settings.json"] as Record<string, unknown>),
+        externalBridgeProfileEnabled: true,
+    };
+    const env = setup(fixture);
+    const gp = await env.call("get_person", { docId: IDS.aliceDoc, includeProfile: true });
+    assert.equal(gp.data.person.birthday, "1990-05-05");
+    assert.equal(gp.data.person.isLunar, true);
+    assert.equal(gp.data.person.lunarLeap, true);
+
+    const fixture2 = makeFixture();
+    fixture2.live.get(IDS.aliceDoc)!.ial += ' custom-lvct-lunar-birthday="1990-05-05L"';
+    fixture2.stores["contacts-settings.json"] = {
+        ...(fixture2.stores["contacts-settings.json"] as Record<string, unknown>),
+        externalBridgeProfileEnabled: true,
+    };
+    const env2 = setup(fixture2);
+    const gp2 = await env2.call("get_person", { docId: IDS.aliceDoc, includeProfile: true });
+    assert.equal(gp2.data.person.birthday, "1990-01-02");
+    assert.equal(gp2.data.person.isLunar, false);
+    assert.equal(Object.prototype.hasOwnProperty.call(gp2.data.person, "lunarLeap"), false);
+
+    const fixture3 = makeFixture();
+    const graceRow = fixture3.render.rows.find((row) => row.id === IDS.graceItem)!;
+    graceRow.cells = graceRow.cells.filter((cell) => cell.value.keyID !== "k-bday");
+    fixture3.live.get(IDS.graceDoc)!.ial += ' custom-lvct-lunar-birthday="1992-08-15"';
+    fixture3.stores["contacts-settings.json"] = {
+        ...(fixture3.stores["contacts-settings.json"] as Record<string, unknown>),
+        externalBridgeProfileEnabled: true,
+    };
+    const env3 = setup(fixture3);
+    const gp3 = await env3.call("get_person", { docId: IDS.graceDoc, includeProfile: true });
+    assert.equal(gp3.data.person.birthday, "1992-08-15");
+    assert.equal(gp3.data.person.isLunar, true);
+    assert.equal(Object.prototype.hasOwnProperty.call(gp3.data.person, "lunarLeap"), false);
+});
+
+test("MINOR: actionGetPerson 显式 docId 未命中不回退 id；truncateText 剔除孤立高代理", async () => {
+    const { call } = setup();
+    const res = await call("get_person", { docId: IDS.charlieDoc, id: IDS.aliceDoc });
+    assert.equal(res.ok, false);
+    assert.equal(res.error.code, "PERSON_NOT_FOUND");
+
+    const fixture = makeFixture();
+    (fixture.stores["follow-ups.json"] as any).items.push({
+        id: "fu-surrogate",
+        personDocId: IDS.aliceDoc,
+        title: "z".repeat(158) + "😀" + "tail",
+        dueDate: "2026-12-29",
+        status: "open",
+        createdAt: 1,
+        updatedAt: 2,
+    });
+    const env = setup(fixture);
+    const gp = await env.call("get_person", { docId: IDS.aliceDoc });
+    const item = gp.data.openFollowUps.find((entry: any) => entry.id === "fu-surrogate");
+    assert.ok(item);
+    assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(item.title), false);
+    assert.equal(item.title, "z".repeat(158) + "…");
+});
+
+test("MINOR: parseMemberships 过滤 tombstones 与重复 id", async () => {
+    const fixture = makeFixture();
+    const store = fixture.stores["org-membership.json"] as any;
+    store.tombstones = ["ms-dead"];
+    store.memberships.push(
+        { id: "ms-dead", orgDocId: IDS.org1, personDocId: IDS.aliceDoc, department: "墓碑部门", title: "墓碑", status: "active" },
+        { id: "ms-1", orgDocId: IDS.org1, personDocId: IDS.aliceDoc, department: "重复部门", title: "重复", status: "active" },
+    );
+    const { call } = setup(fixture);
+    const gp = await call("get_person", { docId: IDS.aliceDoc });
+    assert.match(gp.data.person.orgSummary, /研发/);
+    assert.doesNotMatch(gp.data.person.orgSummary, /墓碑部门|重复部门/);
+});
+
+test("MINOR: scanOrganizationIds 游标分页与已移除标记优先", async () => {
+    const fixture = makeFixture();
+    const added = 205;
+    for (let i = 0; i < added; i += 1) {
+        const id = makeId(1000 + i, `o${String(i).padStart(6, "0")}`);
+        fixture.live.set(id, { id, box: "nb-open", hpath: `/人脉/组织/批量${i}`, content: `批量组织${i}`, ial: 'custom-lvct-org="1"' });
+    }
+    const env = setup(fixture);
+    const stats = await env.call("stats");
+    assert.equal(stats.ok, true);
+    assert.equal(stats.data.orgCount, added + 1);
+    const orgCalls = env.sqlCalls.filter((statement) => statement.includes("custom-lvct-org"));
+    assert.ok(orgCalls.length >= 2, "应通过游标分页读取组织标记");
+    assert.ok(orgCalls[0].includes("GROUP BY root_id"));
+    assert.ok(orgCalls[1].includes("root_id > '"));
+
+    const fixture2 = makeFixture();
+    (fixture2 as any).extraOrgRows = [{
+        root_id: IDS.org1,
+        ial: 'custom-lvct-org="1"',
+        maxIal: 'custom-lvct-org="archived" custom-lvct-org-removed="1"',
+        markerCount: 2,
+    }];
+    const env2 = setup(fixture2);
+    const stats2 = await env2.call("stats");
+    assert.equal(stats2.ok, true);
+    assert.equal(stats2.data.orgCount, 0);
+});
+
+test("HIGH: renderAttributeView 停滞守卫、超声明总数与安全页数上限", async () => {
+    const makePageApi = (rowProvider: (page: number) => { rows: Array<{ id: string; cells: never[] }>; rowCount?: number }) => {
+        const pages: number[] = [];
+        const api: KernelReadonlyApiLike = {
+            storage: { async get() { return { text: async () => "{}" }; } },
+            client: {
+                async fetch(route: string, init) {
+                    assert.equal(route, "/api/av/renderAttributeView");
+                    const body = JSON.parse(init.body);
+                    pages.push(body.page);
+                    const pageData = rowProvider(body.page);
+                    const view: Record<string, unknown> = {
+                        columns: [{ id: "k1", name: "名称", type: "block" }],
+                        rows: pageData.rows,
+                    };
+                    if (pageData.rowCount !== undefined) view.rowCount = pageData.rowCount;
+                    return {
+                        ok: true,
+                        status: 200,
+                        text: async () => JSON.stringify({ code: 0, data: { view } }),
+                    };
+                },
+            },
+        };
+        return { api, pages };
+    };
+    const row = (id: string) => ({ id, cells: [] as never[] });
+
+    const stagnantDeclared = makePageApi(() => ({ rows: [row("r1")], rowCount: 2 }));
+    await assert.rejects(
+        () => createKernelReadonlyTransport(stagnantDeclared.api).renderAttributeView("av", "blk"),
+        /未前进/,
+    );
+    assert.equal(stagnantDeclared.pages.length, 2);
+
+    const fullRows = Array.from({ length: 500 }, (_, index) => row(`r${index}`));
+    const stagnantUndeclared = makePageApi(() => ({ rows: fullRows }));
+    const undeclared = await createKernelReadonlyTransport(stagnantUndeclared.api).renderAttributeView("av", "blk");
+    assert.equal(undeclared.rows.length, 500);
+    assert.equal(stagnantUndeclared.pages.length, 2);
+
+    const overDeclared = makePageApi(() => ({ rows: [row("r1"), row("r2")], rowCount: 1 }));
+    await assert.rejects(
+        () => createKernelReadonlyTransport(overDeclared.api).renderAttributeView("av", "blk"),
+        /超过声明总数/,
+    );
+
+    const emptyUnderDeclared = makePageApi((page) => ({ rows: page === 1 ? [row("r1")] : [], rowCount: 2 }));
+    await assert.rejects(
+        () => createKernelReadonlyTransport(emptyUnderDeclared.api).renderAttributeView("av", "blk"),
+        /不完整/,
+    );
+
+    const exhausted = makePageApi((page) => ({
+        rows: Array.from({ length: 500 }, (_, index) => row(`p${page}-r${index}`)),
+    }));
+    await assert.rejects(
+        () => createKernelReadonlyTransport(exhausted.api).renderAttributeView("av", "blk"),
+        /安全页数|未收齐/,
+    );
+    assert.equal(exhausted.pages.length, 200);
+});
+
+test("MINOR: sqlRows 拒绝 SQL 注释与空字节；kernel 构建锁定 ES2015 并静态扫描", async () => {
+    const api: KernelReadonlyApiLike = {
+        storage: { async get() { return { text: async () => "{}" }; } },
+        client: {
+            async fetch() {
+                return { ok: true, status: 200, text: async () => JSON.stringify({ code: 0, data: [] }) };
+            },
+        },
+    };
+    const transport = createKernelReadonlyTransport(api);
+    await assert.rejects(() => transport.sqlRows("SELECT 1 -- comment"), /注释|空字节/);
+    await assert.rejects(() => transport.sqlRows("SELECT /* comment */ 1"), /注释|空字节/);
+    await assert.rejects(() => transport.sqlRows("SELECT 1 */"), /注释|空字节/);
+    await assert.rejects(() => transport.sqlRows("SELECT '\0'"), /注释|空字节/);
+
+    const { readFileSync } = await import("node:fs");
+    const viteConfig = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8");
+    assert.match(viteConfig, /target:\s*"es2015"/);
+    const checkRelease = readFileSync(new URL("../scripts/check-release.mjs", import.meta.url), "utf8");
+    for (const marker of ['"TextEncoder"', '"new URL"', '"Intl."', "findClassFieldSample"]) {
+        assert.ok(checkRelease.includes(marker), `check-release.mjs 应包含 ${marker}`);
+    }
 });

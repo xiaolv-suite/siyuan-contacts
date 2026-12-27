@@ -106,8 +106,16 @@ if (fs.existsSync(kernelJsPath)) {
     const kernelJs = fs.readFileSync(kernelJsPath, "utf8");
     const kernelRequires = [...kernelJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
     check("kernel.js 为纯 IIFE（0 require）", kernelRequires.length === 0, kernelRequires.join(",") || "0 require");
+    const classField = findClassFieldSample(kernelJs);
     const forbidden = [
         [/\\p\{/, "\\p{"],
+        [/\?\./, "?."],
+        [/\?\?/, "??"],
+        [/\bcatch\s*\{/, "catch{}"],
+        [/(?:^|[^.\w$])fetch\s*\(/, "bare fetch("],
+        [/\bTextEncoder\b/, "TextEncoder"],
+        [/\bnew\s+URL\s*\(/, "new URL"],
+        [/\bIntl\./, "Intl."],
         [/\bwindow\b/, "window"],
         [/\bdocument\b/, "document"],
         [/\brequire\s*\(/, "require("],
@@ -121,9 +129,55 @@ if (fs.existsSync(kernelJsPath)) {
         [/\bsetTimeout\b/, "setTimeout"],
         [/\bnode:/, "node:"],
     ].filter(([re]) => re.test(kernelJs)).map(([, label]) => label);
-    check("kernel.js goja 安全（无 \\p{ / DOM / Node 全局）", forbidden.length === 0, forbidden.join(",") || "clean");
+    if (classField) forbidden.push(`ES2022 class field (${classField})`);
+    check("kernel.js goja/ES2015 安全（无 \\p{ / ES2019+ 语法 / 裸 fetch/TextEncoder/new URL/Intl. / DOM / Node 全局）", forbidden.length === 0, forbidden.join(",") || "clean");
 } else {
     check("dist/kernel.js 存在", false, "缺失");
+}
+
+/* ES2022 类字段（如压缩产物里的 `class X{code;constructor(){}}`）静态检测：
+   按 class 体顶层成员扫描，跳过方法参数与嵌套块，避免误伤普通方法。 */
+function findClassFieldSample(src) {
+    const classRe = /\bclass\b/g;
+    let match;
+    while ((match = classRe.exec(src))) {
+        let open = classRe.lastIndex;
+        while (open < src.length && src[open] !== "{") open += 1;
+        if (src[open] !== "{") continue;
+        let depth = 0;
+        let chunk = "";
+        let close = open;
+        for (let i = open; i < src.length; i += 1) {
+            const ch = src[i];
+            if (ch === "{") {
+                depth += 1;
+                continue;
+            }
+            if (ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    close = i;
+                    break;
+                }
+                continue;
+            }
+            if (depth === 1) chunk += ch;
+        }
+        classRe.lastIndex = Math.max(classRe.lastIndex, close);
+        let paren = 0;
+        let bracket = 0;
+        for (let i = 0; i < chunk.length; i += 1) {
+            const ch = chunk[i];
+            if (ch === "(") paren += 1;
+            else if (ch === ")") paren -= 1;
+            else if (ch === "[") bracket += 1;
+            else if (ch === "]") bracket -= 1;
+            if (paren !== 0 || bracket !== 0) continue;
+            const field = chunk.slice(i).match(/^(?:static\s+)?([A-Za-z_$][\w$]*)\s*(?=[;=])/);
+            if (field && field[1] !== "constructor") return field[0].trim();
+        }
+    }
+    return "";
 }
 const chunksDir = path.join(dist, "chunks");
 const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];

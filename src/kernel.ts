@@ -21,6 +21,8 @@ import {
 } from "./api/kernel-readonly.ts";
 import { nextBirthday } from "./domain/occasions.ts";
 import { nextAnniversary, type AnniversaryItem } from "./domain/anniversaries.ts";
+import { decodeLunarBirthdayAttr } from "./domain/birth-date-codec.ts";
+import { lunarToSolar } from "./domain/lunar.ts";
 
 const CAPABILITY_NAME = "lv_contacts";
 const SETTINGS_FILE = "contacts-settings.json";
@@ -48,6 +50,8 @@ const UPCOMING_DEFAULT_DAYS = 30;
 const UPCOMING_DEFAULT_LIMIT = 20;
 const BIRTHDAY_STATS_WINDOW_DAYS = 30;
 const INTERACTION_STATS_WINDOW_DAYS = 30;
+const ORG_SCAN_PAGE_SIZE = 200;
+const ORG_SCAN_MAX_PAGES = 1000;
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86400000;
@@ -215,13 +219,15 @@ function safeId(value: unknown): string {
 }
 
 function sqlQuote(value: string): string {
-    return `'${String(value ?? "").replace(/'/g, "''")}'`;
+    return `'${String(value ?? "").replace(/\0/g, "").replace(/'/g, "''")}'`;
 }
 
 function truncateText(value: string, maxLen: number): string {
     const text = String(value ?? "");
     if (text.length <= maxLen) return text;
-    return `${text.slice(0, Math.max(0, maxLen - 1))}…`;
+    let head = text.slice(0, Math.max(0, maxLen - 1));
+    if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+    return `${head}…`;
 }
 
 function localDateKey(date: Date): string {
@@ -233,9 +239,21 @@ function parseDateKey(value: string): Date | null {
     const match = DATE_KEY_RE.exec(value);
     if (!match) return null;
     const [year, month, day] = value.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    const checkYear = year === 0 ? 2000 : year;
+    const date = new Date(checkYear, month - 1, day);
+    if (date.getFullYear() !== checkYear || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
     return date;
+}
+
+function isValidLunarDateKey(value: string, lunarLeap: boolean): boolean {
+    if (!DATE_KEY_RE.test(value)) return false;
+    const [year, month, day] = value.split("-").map(Number);
+    if (month < 1 || month > 12 || day < 1 || day > 30) return false;
+    const checkYear = year > 0 ? year : 2000;
+    const effectiveLeap = lunarLeap === true;
+    const direct = lunarToSolar(checkYear, month, day, effectiveLeap);
+    const fallback = day === 30 ? lunarToSolar(checkYear, month, 29, effectiveLeap) : undefined;
+    return Boolean(direct || fallback);
 }
 
 function isValidDateKey(value: string): boolean {
@@ -278,7 +296,7 @@ function sanitizeText(value: unknown, maxLen: number, secrets: string[] = [], ma
             text = text.replace(new RegExp(escapeRegExp(secret), "gi"), "[已脱敏]");
         }
         text = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[已脱敏]");
-        text = text.replace(/(?:\+?86[-\s]?)?1[3-9]\d{9}\b/g, "[已脱敏]");
+        text = text.replace(/(?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4}\b/g, "[已脱敏]");
     }
     return truncateText(text, maxLen);
 }
@@ -289,7 +307,7 @@ function parseSettings(raw: unknown): ContactsSettingsLite | null {
     const avId = safeId(raw.avId);
     const dbBlockId = safeId(raw.dbBlockId);
     if (!notebookId || !avId || !dbBlockId) return null;
-    const fieldMap: Record<string, string> = {};
+    const fieldMap: Record<string, string> = Object.create(null);
     if (isRecord(raw.fieldMap)) {
         for (const [key, value] of Object.entries(raw.fieldMap)) {
             const columnId = safeId(value);
@@ -371,6 +389,14 @@ function parseInteractions(raw: unknown): InteractionRecord[] {
     if (raw.events !== undefined && !Array.isArray(raw.events)) {
         throw new McpToolError("DATA_UNAVAILABLE", "interaction-events.json 格式异常，已拒绝查询");
     }
+    const tombstones = new Set<string>();
+    for (const value of Array.isArray(raw.tombstones) ? raw.tombstones : []) {
+        if (typeof value !== "string") continue;
+        const id = value.trim();
+        if (id) tombstones.add(id);
+    }
+    const seenIds = new Set<string>();
+    const seenIdentities = new Set<string>();
     const out: InteractionRecord[] = [];
     for (const item of Array.isArray(raw.events) ? raw.events : []) {
         if (!isRecord(item)) continue;
@@ -379,7 +405,15 @@ function parseInteractions(raw: unknown): InteractionRecord[] {
         const occurredAt = typeof item.occurredAt === "number" && Number.isFinite(item.occurredAt) ? item.occurredAt : Number.NaN;
         const localDate = textOf(item.localDate);
         if (!id || !personDocId || !Number.isFinite(occurredAt) || !isValidDateKey(localDate)) continue;
+        if (tombstones.has(id) || seenIds.has(id)) continue;
         const source = typeof item.source === "string" ? item.source : "manual";
+        const externalRef = typeof item.externalRef === "string" ? item.externalRef.trim() : "";
+        const identity = externalRef
+            ? JSON.stringify([personDocId, source, externalRef])
+            : JSON.stringify([id]);
+        if (seenIdentities.has(identity)) continue;
+        seenIds.add(id);
+        seenIdentities.add(identity);
         out.push({
             id,
             personDocId,
@@ -409,6 +443,16 @@ function parseFollowUps(raw: unknown): FollowUpRecord[] {
         const status = textOf(item.status);
         if (!id || !personDocId || !isValidDateKey(dueDate)) continue;
         if (status !== "open" && status !== "done" && status !== "cancelled") continue;
+        const rawDocBlockId = item.docBlockId;
+        let docBlockId = "";
+        if (rawDocBlockId !== undefined && rawDocBlockId !== null) {
+            if (typeof rawDocBlockId !== "string") continue;
+            const trimmedBlockId = rawDocBlockId.trim();
+            if (trimmedBlockId) {
+                docBlockId = safeId(trimmedBlockId);
+                if (!docBlockId) continue;
+            }
+        }
         out.push({
             id,
             personDocId,
@@ -416,7 +460,7 @@ function parseFollowUps(raw: unknown): FollowUpRecord[] {
             dueDate,
             status,
             createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
-            docBlockId: safeId(item.docBlockId),
+            docBlockId,
         });
     }
     return out;
@@ -463,13 +507,23 @@ function parseMemberships(raw: unknown): MembershipRecord[] {
     if (raw.memberships !== undefined && !Array.isArray(raw.memberships)) {
         throw new McpToolError("DATA_UNAVAILABLE", "org-membership.json 格式异常，已拒绝查询");
     }
+    const tombstones = new Set<string>();
+    for (const value of Array.isArray(raw.tombstones) ? raw.tombstones : []) {
+        if (typeof value !== "string") continue;
+        const id = value.trim();
+        if (id) tombstones.add(id);
+    }
+    const seenIds = new Set<string>();
     const out: MembershipRecord[] = [];
     for (const item of Array.isArray(raw.memberships) ? raw.memberships : []) {
         if (!isRecord(item)) continue;
+        const id = textOf(item.id);
+        if (id && (tombstones.has(id) || seenIds.has(id))) continue;
         const orgDocId = safeId(item.orgDocId);
         const personDocId = safeId(item.personDocId);
         if (!orgDocId || !personDocId) continue;
         const status = textOf(item.status);
+        if (id) seenIds.add(id);
         out.push({
             orgDocId,
             personDocId,
@@ -496,7 +550,10 @@ function parseAnniversaries(raw: unknown): AnniversaryRecord[] {
             const personDocId = safeId(item.personDocId) || safeId(mapDocId);
             const date = textOf(item.date);
             const title = typeof item.title === "string" ? item.title.trim() : "";
-            if (!id || !personDocId || !title || !isValidDateKey(date)) continue;
+            const isLunar = item.isLunar === true;
+            const lunarLeap = item.lunarLeap === true;
+            if (!id || !personDocId || !title) continue;
+            if (isLunar ? !isValidLunarDateKey(date, lunarLeap) : !isValidDateKey(date)) continue;
             const category = textOf(item.category);
             out.push({
                 id,
@@ -504,8 +561,8 @@ function parseAnniversaries(raw: unknown): AnniversaryRecord[] {
                 title,
                 category: category || "other",
                 date,
-                isLunar: item.isLunar === true,
-                lunarLeap: item.lunarLeap === true,
+                isLunar,
+                lunarLeap,
                 remindDisabled: item.remindDisabled === true,
             });
         }
@@ -670,10 +727,8 @@ function parseLightweightOrgs(ial: string): LightOrgLite[] {
     return out;
 }
 
-function parseLunarLeap(ial: string, isLunar: boolean): boolean {
-    if (!isLunar) return false;
-    const raw = ialAttr(ial, "custom-lvct-lunar-birthday");
-    return /^\d{4}-\d{2}-\d{2}L$/i.test(raw);
+function parseLunarBirthday(ial: string): { birthday: string; lunarLeap: boolean } | null {
+    return decodeLunarBirthdayAttr(ialAttr(ial, "custom-lvct-lunar-birthday"));
 }
 
 function channelValue(channels: ChannelLite[], types: string[]): string {
@@ -722,25 +777,53 @@ function isAllowedId(id: string, live: Map<string, LiveRow>, access: Map<string,
 }
 
 async function scanOrganizationIds(transport: KernelReadonlyTransport): Promise<string[]> {
-    const statement = `SELECT root_id, ial, COUNT(*) AS markerCount FROM blocks WHERE ial LIKE '%custom-lvct-org="%' GROUP BY root_id, ial ORDER BY root_id, ial LIMIT 2000`;
-    let rows: Record<string, unknown>[];
-    try {
-        rows = await transport.sqlRows(statement);
-    } catch {
-        throw new McpToolError("VERIFICATION_FAILED", "无法核实组织文档实时归属，已拒绝返回人脉数据");
+    const states = new Map<string, { active: boolean; removed: boolean }>();
+    let cursor = "";
+    for (let page = 0; page < ORG_SCAN_MAX_PAGES; page += 1) {
+        const cursorSql = cursor ? ` AND root_id > ${sqlQuote(cursor)}` : "";
+        const statement = `SELECT root_id, MIN(ial) AS ial, MAX(ial) AS maxIal, COUNT(*) AS markerCount FROM blocks WHERE ial LIKE '%custom-lvct-org="%'${cursorSql} GROUP BY root_id ORDER BY root_id LIMIT ${ORG_SCAN_PAGE_SIZE + 1}`;
+        let rows: Record<string, unknown>[];
+        try {
+            rows = await transport.sqlRows(statement);
+        } catch {
+            throw new McpToolError("VERIFICATION_FAILED", "无法核实组织文档实时归属，已拒绝返回人脉数据");
+        }
+        const pageRows = rows.slice(0, ORG_SCAN_PAGE_SIZE);
+        for (const row of pageRows) {
+            if (!isRecord(row)) continue;
+            const id = safeId(row.root_id);
+            if (!id) continue;
+            const texts: string[] = [];
+            if (typeof row.ial === "string" && row.ial) texts.push(row.ial);
+            if (typeof row.maxIal === "string" && row.maxIal && row.maxIal !== row.ial) texts.push(row.maxIal);
+            let active = false;
+            let removed = false;
+            for (const ial of texts) {
+                for (const match of ial.matchAll(/(?:^|[\s{:])custom-lvct-org="([^"]*)"/g)) {
+                    if (match[1] === "1" || match[1] === "archived") active = true;
+                }
+                for (const match of ial.matchAll(/(?:^|[\s{:])custom-lvct-org-removed="([^"]*)"/g)) {
+                    if (match[1] === "1") removed = true;
+                }
+            }
+            const previous = states.get(id) ?? { active: false, removed: false };
+            states.set(id, { active: previous.active || active, removed: previous.removed || removed });
+        }
+        if (rows.length <= ORG_SCAN_PAGE_SIZE) break;
+        const nextCursor = safeId(pageRows.length > 0 ? pageRows[pageRows.length - 1].root_id : "");
+        if (!nextCursor || nextCursor === cursor) {
+            throw new McpToolError("VERIFICATION_FAILED", "组织文档分页游标未前进，已拒绝返回人脉数据");
+        }
+        cursor = nextCursor;
+        if (page === ORG_SCAN_MAX_PAGES - 1) {
+            throw new McpToolError("VERIFICATION_FAILED", "组织文档扫描超过安全页数，已拒绝返回人脉数据");
+        }
     }
-    const ids = new Set<string>();
-    for (const row of rows) {
-        if (!isRecord(row)) continue;
-        const id = safeId(row.root_id);
-        const ial = typeof row.ial === "string" ? row.ial : "";
-        if (!id || !ial) continue;
-        const marker = /(?:^|[\s{:])custom-lvct-org="([^"]*)"/.exec(ial);
-        if (!marker || (marker[1] !== "1" && marker[1] !== "archived")) continue;
-        if (/(?:^|[\s{:])custom-lvct-org-removed="1"/.test(ial)) continue;
-        ids.add(id);
+    const ids: string[] = [];
+    for (const [id, state] of states) {
+        if (state.active && !state.removed) ids.push(id);
     }
-    return Array.from(ids);
+    return ids.sort(compareText);
 }
 
 function formatLightOrg(org: LightOrgLite): string {
@@ -807,7 +890,6 @@ async function loadCoreData(transport: KernelReadonlyTransport, workspace: Works
     for (const id of orgIds) ids.add(id);
     for (const person of rawPeople) {
         if (person.docId) ids.add(person.docId);
-        if (person.itemId) ids.add(person.itemId);
     }
     for (const item of followUps) {
         ids.add(item.personDocId);
@@ -845,8 +927,15 @@ async function loadCoreData(transport: KernelReadonlyTransport, workspace: Works
         if (!row) continue;
         const channels = parseChannels(row.ial);
         const lightOrgs = parseLightweightOrgs(row.ial);
-        const birthday = raw.birthday;
-        const lunarLeap = parseLunarLeap(row.ial, raw.isLunar);
+        const decodedLunarBirthday = parseLunarBirthday(row.ial);
+        let birthday = raw.birthday;
+        let isLunar = raw.isLunar;
+        let lunarLeap = false;
+        if (decodedLunarBirthday && (isLunar || !birthday)) {
+            birthday = decodedLunarBirthday.birthday;
+            isLunar = true;
+            lunarLeap = decodedLunarBirthday.lunarLeap;
+        }
         const phone = raw.phone || channelValue(channels, ["phone", "landline"]);
         const email = raw.email || channelValue(channels, ["email"]);
         const wechat = raw.wechat || channelValue(channels, ["wechat"]);
@@ -868,7 +957,7 @@ async function loadCoreData(transport: KernelReadonlyTransport, workspace: Works
             tags: raw.tags,
             orgSummary: buildOrgSummary(raw.docId, filteredMemberships, lightOrgs, live),
             birthday,
-            isLunar: raw.isLunar,
+            isLunar,
             lunarLeap,
             phone,
             email,
@@ -959,14 +1048,17 @@ function personSecrets(person: PersonRecord): string[] {
 }
 
 function buildSafePerson(person: PersonRecord, mask: boolean, secrets: string[]): Record<string, unknown> {
+    const safeTags = person.tags
+        .map((tag) => sanitizeText(tag, MAX_FILTER_LEN, secrets, mask))
+        .filter((tag) => Boolean(tag));
     const out: Record<string, unknown> = {
         docId: person.docId,
-        name: person.name,
-        group: person.group,
-        tags: [...person.tags],
+        name: sanitizeText(person.name, MAX_TITLE_CHARS, secrets, mask),
+        group: sanitizeText(person.group, MAX_FILTER_LEN, secrets, mask),
+        tags: safeTags,
         openFollowUpCount: person.openFollowUpCount,
     };
-    const orgSummary = mask ? sanitizeText(person.orgSummary, MAX_ORG_SUMMARY_CHARS, secrets, true) : person.orgSummary;
+    const orgSummary = sanitizeText(person.orgSummary, MAX_ORG_SUMMARY_CHARS, secrets, mask);
     if (orgSummary) out.orgSummary = orgSummary;
     if (person.lastInteractionDate) out.lastInteractionDate = person.lastInteractionDate;
     return out;
@@ -1064,16 +1156,22 @@ async function actionSearchPeople(transport: KernelReadonlyTransport, input: Rec
     requireAccessibleWorkspace(workspace);
     const data = await loadCoreData(transport, workspace);
     const tokens = keyword.toLowerCase().split(/\s+/).filter(Boolean);
-    const matched = data.people.filter((person) => {
-        if (group && !sameText(person.group, group)) return false;
-        if (tag && !person.tags.some((item) => sameText(item, tag))) return false;
+    const prepared = data.people.map((person) => {
+        const safe = buildSafePerson(person, true, personSecrets(person));
+        const safeName = String(safe.name ?? "");
+        const safeGroup = String(safe.group ?? "");
+        const safeTags = Array.isArray(safe.tags) ? safe.tags.map((item) => String(item)) : [];
+        const safeOrgSummary = String(safe.orgSummary ?? "");
+        return { docId: person.docId, safe, safeName, safeGroup, safeTags, safeOrgSummary };
+    });
+    const matched = prepared.filter((entry) => {
+        if (group && !sameText(entry.safeGroup, group)) return false;
+        if (tag && !entry.safeTags.some((item) => sameText(item, tag))) return false;
         if (tokens.length === 0) return true;
-        const haystack = [person.name, person.group, person.tags.join(" "), person.orgSummary].join(" ").toLowerCase();
+        const haystack = [entry.safeName, entry.safeGroup, entry.safeTags.join(" "), entry.safeOrgSummary].join(" ").toLowerCase();
         return tokens.every((token) => haystack.includes(token));
-    }).sort((a, b) => compareText(a.name, b.name) || compareText(a.docId, b.docId));
-    const items = matched.slice(offset, offset + limit).map((person) =>
-        buildSafePerson(person, true, personSecrets(person)),
-    );
+    }).sort((a, b) => compareText(a.safeName, b.safeName) || compareText(a.docId, b.docId));
+    const items = matched.slice(offset, offset + limit).map((entry) => entry.safe);
     const next = offset + items.length;
     return {
         total: matched.length,
@@ -1093,8 +1191,11 @@ async function actionGetPerson(transport: KernelReadonlyTransport, input: Record
     const settings = requireAccessibleWorkspace(workspace);
     const data = await loadCoreData(transport, workspace);
     let person: PersonRecord | undefined;
-    if (docId) person = data.byDocId.get(docId);
-    if (!person && id) person = data.byDocId.get(id) ?? data.byItemId.get(id);
+    if (docId) {
+        person = data.byDocId.get(docId);
+    } else if (id) {
+        person = data.byDocId.get(id) ?? data.byItemId.get(id);
+    }
     if (!person) throw new McpToolError("PERSON_NOT_FOUND", "未找到该联系人，或其文档当前不可访问");
     const profileAllowed = settings.externalBridgeProfileEnabled === true && includeProfile === true;
     const maskProfile = !profileAllowed;
@@ -1161,10 +1262,18 @@ async function actionUpcomingOccasions(transport: KernelReadonlyTransport, input
     const settings = requireAccessibleWorkspace(workspace);
     const data = await loadCoreData(transport, workspace);
     const profileEnabled = settings.externalBridgeProfileEnabled === true;
+    const maskProfile = !profileEnabled;
     const nowDate = new Date(now());
     const today = localDateKey(nowDate);
     const items: OccasionItem[] = [];
-    const personName = (docId: string): string => data.byDocId.get(docId)?.name || data.live.get(docId)?.content || "";
+    const secretsFor = (docId: string): string[] => {
+        const person = data.byDocId.get(docId);
+        return person ? personSecrets(person) : [];
+    };
+    const personName = (docId: string): string => {
+        const raw = data.byDocId.get(docId)?.name || data.live.get(docId)?.content || "";
+        return sanitizeText(raw, MAX_TITLE_CHARS, secretsFor(docId), maskProfile);
+    };
     for (const person of data.people) {
         if (!person.birthday) continue;
         const projection = safeNextBirthday(person.birthday, person.isLunar, nowDate, person.lunarLeap);
@@ -1172,7 +1281,7 @@ async function actionUpcomingOccasions(transport: KernelReadonlyTransport, input
         const item: OccasionItem = {
             kind: "birthday",
             personDocId: person.docId,
-            personName: person.name,
+            personName: sanitizeText(person.name, MAX_TITLE_CHARS, personSecrets(person), maskProfile),
             date: localDateKey(projection.date),
             displayDate: projection.label,
             daysUntil: projection.daysUntil,
@@ -1209,7 +1318,7 @@ async function actionUpcomingOccasions(transport: KernelReadonlyTransport, input
             id: anniversary.id,
             personDocId: anniversary.personDocId,
             personName: personName(anniversary.personDocId),
-            title: sanitizeText(anniversary.title, MAX_TITLE_CHARS),
+            title: sanitizeText(anniversary.title, MAX_TITLE_CHARS, secretsFor(anniversary.personDocId), maskProfile),
             category: anniversary.category,
             date: localDateKey(projection.nextDate),
             displayDate: projection.displayDate,
@@ -1228,7 +1337,7 @@ async function actionUpcomingOccasions(transport: KernelReadonlyTransport, input
             id: itinerary.id,
             personDocId: itinerary.personDocId,
             personName: personName(itinerary.personDocId),
-            title: sanitizeText(itinerary.title, MAX_TITLE_CHARS),
+            title: sanitizeText(itinerary.title, MAX_TITLE_CHARS, secretsFor(itinerary.personDocId), maskProfile),
             date: itinerary.targetDate,
             daysUntil,
         };

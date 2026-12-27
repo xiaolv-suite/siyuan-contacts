@@ -162,6 +162,9 @@ export function createKernelReadonlyTransport(api: KernelReadonlyApiLike): Kerne
         const stmt = String(statement ?? "").trim();
         if (!/^SELECT\b/i.test(stmt)) throw new Error("只允许只读 SELECT 查询");
         if (stmt.includes(";")) throw new Error("只允许单条 SELECT 查询");
+        if (stmt.includes("--") || stmt.includes("/*") || stmt.includes("*/") || stmt.includes("\0")) {
+            throw new Error("只允许不含 SQL 注释或空字节的单条 SELECT 查询");
+        }
         const data = await post("/api/query/sql", { stmt });
         if (!Array.isArray(data)) throw new Error("/api/query/sql 返回异常形状（非数组）");
         const rows: Record<string, unknown>[] = [];
@@ -220,6 +223,7 @@ export function createKernelReadonlyTransport(api: KernelReadonlyApiLike): Kerne
         const mergedRows = new Map<string, KernelReadonlyAvRow>();
         let columns: KernelReadonlyAvColumn[] = [];
         let declaredRowCount: number | undefined;
+        let completed = false;
         for (let page = 1; page <= MAX_AV_PAGES; page++) {
             const data = await post("/api/av/renderAttributeView", {
                 id,
@@ -259,17 +263,38 @@ export function createKernelReadonlyTransport(api: KernelReadonlyApiLike): Kerne
                 }
                 pageRows.push({ id: rawRow.id, cells });
             }
+            const before = mergedRows.size;
             for (const row of pageRows) {
                 if (!mergedRows.has(row.id)) mergedRows.set(row.id, row);
             }
-            if (declaredRowCount !== undefined && mergedRows.size >= declaredRowCount) break;
             if (pageRows.length === 0) {
                 if (declaredRowCount !== undefined && mergedRows.size < declaredRowCount) {
-                    throw new Error("属性视图分页读取不完整");
+                    throw new Error(`属性视图分页读取不完整（已读取 ${mergedRows.size}/${declaredRowCount} 行）`);
                 }
+                completed = true;
                 break;
             }
-            if (declaredRowCount === undefined && pageRows.length < MAX_PAGE_SIZE) break;
+            if (mergedRows.size === before) {
+                if (declaredRowCount === undefined) {
+                    completed = true;
+                    break;
+                }
+                throw new Error(`属性视图分页读取未前进（第 ${page} 页未返回新行）`);
+            }
+            if (declaredRowCount !== undefined && mergedRows.size > declaredRowCount) {
+                throw new Error(`属性视图分页读取超过声明总数（已读取 ${mergedRows.size}/${declaredRowCount} 行）`);
+            }
+            if (declaredRowCount !== undefined && mergedRows.size >= declaredRowCount) {
+                completed = true;
+                break;
+            }
+            if (declaredRowCount === undefined && pageRows.length < MAX_PAGE_SIZE) {
+                completed = true;
+                break;
+            }
+        }
+        if (!completed) {
+            throw new Error("属性视图分页读取超过安全页数或仍有满页未收齐");
         }
         return { columns, rows: Array.from(mergedRows.values()) };
     }

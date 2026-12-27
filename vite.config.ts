@@ -43,6 +43,7 @@ export default defineConfig(buildTarget === "kernel" ? {
         outDir: outputDir,
         emptyOutDir: false,
         minify: true,
+        target: "es2015",
         sourcemap: isSrcmap ? "inline" : false,
         lib: {
             entry: resolve(import.meta.dirname, "src/kernel.ts"),
