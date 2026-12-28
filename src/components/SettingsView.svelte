@@ -776,7 +776,7 @@ const interactionWriteOptions = [
     const guardedClose = useCloseGuard({
         /* CODE-02.1：全部挂起类操作（偏好/重绑/映射/互动与迁移导入导出/扫描/字段重建/体检/提醒恢复）期间不关 */
         busy: () => identityLoading || selfBusy || checking || auditBusy || orgProjectionBusy || cityRepairBusy || dismissalsLoading || dismissalsBusy
-            || bridgeGateBusy || savingPreferences || rebinding || mappingBusy || importingInteractions || previewingImport
+            || bridgeGateBusy || mcpWriteGateBusy || savingPreferences || rebinding || mappingBusy || importingInteractions || previewingImport
             || scanningAnchors || rebuilding
             || loadingSummary || exportingInteractions || exportingRoster || exportingIcs || exportingFollowUps || exportingBundle
             || previewingBundle || importingBundle || fuPreviewing || fuImporting
@@ -981,6 +981,39 @@ const interactionWriteOptions = [
             bridgeGateMessage = requestErrorMessage(error);
         } finally {
             bridgeGateBusy = false;
+        }
+    }
+
+    let mcpWriteGateBusy = $state(false);
+    let mcpWriteGateMessage = $state("");
+    const mcpWriteEnabled = $derived(settings.mcpWritesEnabled === true);
+
+    async function toggleMcpWriteGate() {
+        if (mcpWriteGateBusy) return;
+        const enabled = mcpWriteEnabled;
+        const confirmed = await confirmDialog({
+            title: enabled
+                ? text("c3_mcpWriteDialogTitleOff", "关闭外部 AI 修改联系人资料权限")
+                : text("c3_mcpWriteDialogTitleOn", "开启外部 AI 修改联系人资料权限"),
+            message: enabled
+                ? text("c3_mcpWriteDialogMsgOff", "关闭后外部 MCP 写入人脉会被拒绝（MCP_WRITES_DISABLED），已写入的数据不回滚。")
+                : text("c3_mcpWriteDialogMsgOn", "开启后，经你授权的思源 MCP 客户端可通过 lv_contacts_write 修改联系人的电话、邮箱、微信、分组、标签；每次写入仍需先预览 diff 并确认，写前备份、可回滚。只影响这 5 个字段，不改 Markdown。"),
+            confirmLabel: enabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启"),
+        });
+        if (!confirmed) return;
+        mcpWriteGateBusy = true;
+        mcpWriteGateMessage = "";
+        try {
+            if (!facade.setMcpWriteGate) throw new Error(text("c3_mcpWriteUnsupported", "当前版本不支持设置 MCP 写入开关"));
+            const updated = await facade.setMcpWriteGate(!enabled);
+            onSettingsUpdated(updated);
+            mcpWriteGateMessage = !enabled
+                ? text("c3_mcpWriteToastOn", "MCP 受控写入已开启。")
+                : text("c3_mcpWriteToastOff", "MCP 受控写入已关闭。");
+        } catch (error) {
+            mcpWriteGateMessage = requestErrorMessage(error);
+        } finally {
+            mcpWriteGateBusy = false;
         }
     }
 
@@ -3049,6 +3082,26 @@ const interactionWriteOptions = [
                     </p>
                     {#if bridgeGateMessage}
                         <StatusNotice message={bridgeGateMessage} onDismiss={() => (bridgeGateMessage = "")} {i18n} />
+                    {/if}
+
+                    <div class="lvct-settings__row" data-testid="mcp-write-gate">
+                        <div>
+                            <b>{text("c3_mcpWriteTitle", "允许外部 AI（MCP）修改联系人资料")}</b>
+                            <small>{text("c3_mcpWriteDesc", "仅限电话、邮箱、微信、分组、标签 5 个字段，单条联系人；默认关闭。每次写入需先预览 diff 并确认，写前备份、可回滚；不改人物正文。")}</small>
+                        </div>
+                        <button
+                            type="button"
+                            class="b3-button b3-button--outline"
+                            disabled={mcpWriteGateBusy}
+                            aria-pressed={mcpWriteEnabled}
+                            onclick={toggleMcpWriteGate}
+                        >{mcpWriteEnabled ? text("settingsBridgeGateDisable", "关闭") : text("settingsBridgeGateEnable", "开启")}</button>
+                    </div>
+                    <p class="lvct-settings__inline-hint" role="status">
+                        {text("c3_mcpWriteState", "当前状态")}：{mcpWriteEnabled ? text("c3_mcpWriteStateOn", "已开启（写入仍需预览与确认）") : text("c3_mcpWriteStateOff", "已关闭（MCP 写入会被拒绝）")}
+                    </p>
+                    {#if mcpWriteGateMessage}
+                        <StatusNotice message={mcpWriteGateMessage} onDismiss={() => (mcpWriteGateMessage = "")} {i18n} />
                     {/if}
 
                     <div class="lvct-settings__row lvct-settings__row--status" data-testid="bridge-sync-summary">

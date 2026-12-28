@@ -28,6 +28,7 @@ import { CADENCE_TIERS } from "./domain/cadence";
 import { configureCloseGuardI18n } from "./components/close-guard";
 import { probeSettingsAnchor } from "./services/settings-health";
 import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bridge";
+import { MCP_CONTACTS_CHANGED_EVENT, isMcpContactsChangedNotice } from "./domain/mcp-write";
 import { StripController } from "./panels/strip-controller";
 import { updateStrip } from "./panels/person-panel";
 import { emitDataChanged, emitWorkspaceState, subscribeDataChanged, type DataChangeDetail } from "./libs/data-events";
@@ -109,6 +110,28 @@ export default class LvContactsPlugin extends Plugin {
 
     emitDataChanged(payload: Omit<DataChangeDetail, "revision"> = {}) {
         if (this.isLifecycleActive(this.lifecycleToken)) emitDataChanged(payload, this.lifecycleToken);
+    }
+
+    /** 受控写入 MCP 写/回滚后的内核广播监听：失效名册缓存并通知窗口内页面重读。 */
+    private readonly onMcpContactsChanged = (notice: unknown): void => {
+        if (!isMcpContactsChangedNotice(notice)) return;
+        if (!this.isLifecycleActive(this.lifecycleToken)) return;
+        try { invalidateRoster(); } catch { /* ignore */ }
+        this.emitDataChanged({ topics: ["people"], docIds: [notice.docId] });
+    };
+
+    bindMcpWriteSync() {
+        try {
+            const rpc = (this as any).kernel?.rpc;
+            if (rpc && typeof rpc.bind === "function") rpc.bind(MCP_CONTACTS_CHANGED_EVENT, this.onMcpContactsChanged);
+        } catch { /* 广播绑定失败不影响插件其余生命周期 */ }
+    }
+
+    unbindMcpWriteSync() {
+        try {
+            const rpc = (this as any).kernel?.rpc;
+            if (rpc && typeof rpc.unbind === "function") rpc.unbind(MCP_CONTACTS_CHANGED_EVENT, this.onMcpContactsChanged);
+        } catch { /* ignore */ }
     }
 
     private createServiceHost() {
@@ -311,6 +334,7 @@ export default class LvContactsPlugin extends Plugin {
         this.eventBus.on("destroy-protyle", onProtyleDestroyed as any);
 
         initExternalBridge(this, () => this.settings);
+        this.bindMcpWriteSync();
         const unsubs = [
             subscribeEcosystemEvent(ECOSYSTEM_EVENTS.CHECKIN_RECORDED, () => {
                 if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive) this.onDataChanged();
@@ -339,6 +363,7 @@ export default class LvContactsPlugin extends Plugin {
             this.eventBus.off("loaded-protyle-dynamic", onProtyleEvent);
             this.eventBus.off("switch-protyle", onProtyleEvent);
             this.eventBus.off("destroy-protyle", onProtyleDestroyed as any);
+            this.unbindMcpWriteSync();
             unsubs.forEach(u => { try { u(); } catch {} });
         };
         safePerfMark("lvct-onload-end");
@@ -428,6 +453,7 @@ export default class LvContactsPlugin extends Plugin {
             this.syncRetryTimer = 0;
             this.syncRetryAttempts = 0;
             disposeExternalBridge();
+            this.unbindMcpWriteSync();
             clearContactsBridgeCallerProof(this);
             this.eventCleanup?.();
             this.eventCleanup = null;

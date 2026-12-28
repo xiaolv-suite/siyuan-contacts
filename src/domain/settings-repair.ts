@@ -53,6 +53,7 @@ export function parseRepairSettings(raw: unknown): ContactsSettings {
         ...(source.interactionWriteTarget === "profile" || source.interactionWriteTarget === "off" ? { interactionWriteTarget: source.interactionWriteTarget } : source.interactionWriteTarget === "diary" ? { interactionWriteTarget: "diary" as const } : {}),
         ...(source.externalBridgeProfileEnabled === true ? { externalBridgeProfileEnabled: true } : {}),
         ...(source.externalBridgeWriteEnabled === true ? { externalBridgeWriteEnabled: true } : {}),
+        ...(source.mcpWritesEnabled === true ? { mcpWritesEnabled: true } : {}),
     };
 }
 

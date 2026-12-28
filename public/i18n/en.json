@@ -4070,5 +4070,17 @@
   "c3_personDetailCopyField": "Copy {p0}",
   "c3_personDetailEditField": "Edit {p0}",
   "c3_personDetailMoreProfileFavorAndRelationsInFullProfile": "More profile details, favors and relations in Full profile",
-  "c3_personDetailOverviewMoreAddresses": "+{p0} more addresses in full profile →"
+  "c3_personDetailOverviewMoreAddresses": "+{p0} more addresses in full profile →",
+  "c3_mcpWriteTitle": "Allow external AI (MCP) to modify contact details",
+  "c3_mcpWriteDesc": "Limited to 5 fields — phone, email, WeChat, group, tags — on a single contact; off by default. Each write requires a diff preview and confirmation, makes a backup first and can be rolled back; contact documents are not modified.",
+  "c3_mcpWriteState": "Current status",
+  "c3_mcpWriteStateOn": "On (writes still require preview and confirmation)",
+  "c3_mcpWriteStateOff": "Off (MCP writes are rejected)",
+  "c3_mcpWriteDialogTitleOff": "Turn off external AI contact-editing permission",
+  "c3_mcpWriteDialogTitleOn": "Turn on external AI contact-editing permission",
+  "c3_mcpWriteDialogMsgOff": "After turning off, external MCP writes to contacts are rejected (MCP_WRITES_DISABLED); data already written is not rolled back.",
+  "c3_mcpWriteDialogMsgOn": "After turning on, MCP clients you authorize can use lv_contacts_write to change a contact’s phone, email, WeChat, group and tags; every write still needs a diff preview and confirmation, a backup first and can be rolled back. Only these 5 fields are affected; Markdown is not changed.",
+  "c3_mcpWriteUnsupported": "This version does not support the MCP write switch",
+  "c3_mcpWriteToastOn": "Controlled MCP writes enabled.",
+  "c3_mcpWriteToastOff": "Controlled MCP writes disabled."
 }

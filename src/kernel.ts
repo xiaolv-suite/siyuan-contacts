@@ -23,6 +23,9 @@ import { nextBirthday } from "./domain/occasions.ts";
 import { nextAnniversary, type AnniversaryItem } from "./domain/anniversaries.ts";
 import { decodeLunarBirthdayAttr } from "./domain/birth-date-codec.ts";
 import { lunarToSolar } from "./domain/lunar.ts";
+import { createKernelWriteTransport } from "./api/kernel-write.ts";
+import { createLvContactsWriteDefinition, type WriteRpcLike, type WriteStorageLike } from "./kernel-contacts-write.ts";
+import { MCP_WRITE_CAPABILITY } from "./domain/mcp-write.ts";
 
 const CAPABILITY_NAME = "lv_contacts";
 const SETTINGS_FILE = "contacts-settings.json";
@@ -1422,26 +1425,38 @@ export function createLvContactsMcpDefinition(
 
 if (typeof siyuan !== "undefined") {
     const api: kernel.ISiyuan = siyuan;
-    const transport = createKernelReadonlyTransport(api as unknown as KernelReadonlyApiLike);
+    const apiLike = api as unknown as KernelReadonlyApiLike;
+    const transport = createKernelReadonlyTransport(apiLike);
+    const writeTransport = createKernelWriteTransport(apiLike);
     const definition = createLvContactsMcpDefinition(transport);
+    const writeDefinition = createLvContactsWriteDefinition(transport, writeTransport, {
+        storage: (api as unknown as { storage?: WriteStorageLike }).storage,
+        rpc: (api as unknown as { rpc?: WriteRpcLike }).rpc,
+    });
     let registeredName = "";
+    let writeRegisteredName = "";
 
     api.plugin.lifecycle.onload = async () => {
-        await api.logger.info(`[${api.plugin.name}] kernel MCP loading (read-only ${CAPABILITY_NAME})`);
+        await api.logger.info(`[${api.plugin.name}] kernel MCP loading (read-only ${CAPABILITY_NAME} + write ${MCP_WRITE_CAPABILITY})`);
         const reg = await registerKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, definition);
         registeredName = reg.registered.name || CAPABILITY_NAME;
-        await api.logger.info(`[${api.plugin.name}] registered capability ${CAPABILITY_NAME} as ${registeredName} (read-only)`);
+        const writeReg = await registerKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, writeDefinition);
+        writeRegisteredName = writeReg.registered.name || MCP_WRITE_CAPABILITY;
+        await api.logger.info(`[${api.plugin.name}] registered capability ${CAPABILITY_NAME} as ${registeredName} (read-only); ${MCP_WRITE_CAPABILITY} as ${writeRegisteredName} (controlled write)`);
     };
 
     api.plugin.lifecycle.onunload = async () => {
-        if (!registeredName) return;
-        try {
-            await unregisterKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, CAPABILITY_NAME);
-            await api.logger.info(`[${api.plugin.name}] unregistered capability ${CAPABILITY_NAME}`);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            await api.logger.warn(`[${api.plugin.name}] unregisterCapability failed: ${redactSensitiveText(message, 200)}`);
+        for (const [name, registered] of [[CAPABILITY_NAME, registeredName], [MCP_WRITE_CAPABILITY, writeRegisteredName]] as const) {
+            if (!registered) continue;
+            try {
+                await unregisterKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, name);
+                await api.logger.info(`[${api.plugin.name}] unregistered capability ${name}`);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                await api.logger.warn(`[${api.plugin.name}] unregisterCapability failed: ${redactSensitiveText(message, 200)}`);
+            }
         }
         registeredName = "";
+        writeRegisteredName = "";
     };
 }

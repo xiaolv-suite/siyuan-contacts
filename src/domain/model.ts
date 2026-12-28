@@ -40,6 +40,8 @@ export interface ContactsSettings {
     readonly externalBridgeProfileEnabled?: boolean;
     /** 是否允许外部服务桥写入人脉（建人/互动/事实/往来账）；缺省视为关闭。 */
     readonly externalBridgeWriteEnabled?: boolean;
+    /** 是否允许受控写入 MCP（lv_contacts_write）修改 5 个白名单资料字段；缺省视为关闭。 */
+    readonly mcpWritesEnabled?: boolean;
 }
 
 export interface ExternalBridgeGatePatch {
@@ -53,6 +55,11 @@ export function isExternalBridgeProfileEnabled(settings: Pick<ContactsSettings, 
 
 export function isExternalBridgeWriteEnabled(settings: Pick<ContactsSettings, "externalBridgeWriteEnabled"> | null | undefined): boolean {
     return settings?.externalBridgeWriteEnabled === true;
+}
+
+/** 受控写入 MCP 开关（默认关闭；与 externalBridgeWriteEnabled 互不代替）。 */
+export function isMcpWritesEnabled(settings: Pick<ContactsSettings, "mcpWritesEnabled"> | null | undefined): boolean {
+    return settings?.mcpWritesEnabled === true;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -98,5 +105,6 @@ export function normalizeSettings(raw: unknown): ContactsSettings | null {
             : {}),
         ...(record.externalBridgeProfileEnabled === true ? { externalBridgeProfileEnabled: true } : {}),
         ...(record.externalBridgeWriteEnabled === true ? { externalBridgeWriteEnabled: true } : {}),
+        ...(record.mcpWritesEnabled === true ? { mcpWritesEnabled: true } : {}),
     };
 }

@@ -35,3 +35,18 @@ export async function saveExternalBridgeGate(plugin: Plugin, patch: ExternalBrid
         return updated;
     });
 }
+
+/**
+ * 只更新受控写入 MCP（lv_contacts_write）开关：默认关闭，仅字面 true 落盘；
+ * 与 externalBridgeProfileEnabled / externalBridgeWriteEnabled 互不代替。
+ */
+export async function saveMcpWriteGate(plugin: Plugin, enabled: boolean): Promise<ContactsSettings> {
+    return withStoreLock(SETTINGS_REPAIR_LOCK_KEY, async () => {
+        const current = normalizeSettings(await loadJsonStrict(plugin, SETTINGS_STORAGE_KEY));
+        if (!current) throw new Error("联系人设置缺失或格式无效，未修改 MCP 写入开关");
+        const updated = normalizeSettings({ ...current, mcpWritesEnabled: enabled === true });
+        if (!updated) throw new Error("联系人设置格式无效，未修改 MCP 写入开关");
+        await saveJsonVerified(plugin, SETTINGS_STORAGE_KEY, updated);
+        return updated;
+    });
+}

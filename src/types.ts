@@ -56,6 +56,8 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     setInteractionWriteTarget?(target: "diary" | "profile" | "off"): Promise<import("./domain/model").ContactsSettings>;
     /** 显式开启/关闭外部服务桥扩展资料读取与写入权限（默认均关闭） */
     setExternalBridgeGate?(patch: import("./domain/model").ExternalBridgeGatePatch): Promise<import("./domain/model").ContactsSettings>;
+    /** 显式开启/关闭受控写入 MCP（lv_contacts_write）开关（默认关闭） */
+    setMcpWriteGate?(enabled: boolean): Promise<import("./domain/model").ContactsSettings>;
     deleteInteraction(personDocId: string, eventId: string): Promise<void>;
     /** 修改一条互动（墓碑旧事件 + 追加修正事件），同步人物文档互动区块 */
     amendInteraction(personDocId: string, eventId: string, amendment: import("./domain/interactions").InteractionAmendment): Promise<void>;
