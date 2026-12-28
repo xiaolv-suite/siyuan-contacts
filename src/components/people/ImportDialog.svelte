@@ -251,9 +251,9 @@
 <div class="lvct-import" bind:this={rootEl}>
     {#if queue}
         <div role="status" aria-live="polite">
-            <b>固定导入队列：{queue.items.length} 篇原文档</b>
+            <b>{text("c3_1254_contacts_c2_099", "固定导入队列：")}{queue.items.length} {text("c3_1254_contacts_c2_100", "篇原文档")}</b>
             <p>{progress || "队列按文档 ID 保存，继续不会加入新搜索结果。"}</p>
-            <p>成功 {queue.items.filter((item) => item.status === "applied").length} · 跳过 {queue.items.filter((item) => item.status === "skipped").length} · 未执行 {queue.items.filter((item) => item.status === "pending").length}</p>
+            <p>{text("c3_1254_contacts_c2_101", "成功")} {queue.items.filter((item) => item.status === "applied").length} {text("c3_1254_contacts_c2_102", "· 跳过")} {queue.items.filter((item) => item.status === "skipped").length} {text("c3_1254_contacts_c2_103", "· 未执行")} {queue.items.filter((item) => item.status === "pending").length}</p>
         </div>
         {#if errorText}<p class="lvct-form__error" role="alert">{errorText}</p>{/if}
         <ul>
@@ -261,21 +261,21 @@
                 <li class={`lvct-import__queue-item lvct-import__queue-item--${item.status}`}>
                     <span class="lvct-import__queue-title">{item.name} · {item.docId}</span>
                     <span class="lvct-import__queue-status">{item.status === "applied" ? "已核实成功" : item.status === "skipped" ? "已绑定，跳过" : item.status === "pending" ? "未执行" : item.status === "unknown" ? "未知，需核实" : item.status === "conflict" ? "目标或字段冲突" : "失败"}</span>
-                    <p class="ft__smaller">来源笔记本 {item.notebookId}{item.itemId ? ` · 行 ${item.itemId}` : ""}</p>
+                    <p class="ft__smaller">{text("c3_1254_contacts_c2_104", "来源笔记本")} {item.notebookId}{item.itemId ? ` · 行 ${item.itemId}` : ""}</p>
                     {#if item.message}<p class="ft__smaller">{item.message}</p>{/if}
                 </li>
             {/each}
         </ul>
-        <p class="ft__smaller ft__on-surface">断点仅保留本窗口；关闭不会删除已保存文档，但重开不自动恢复队列。暂停在当前项完成后生效。</p>
+        <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_105", "断点仅保留本窗口；关闭不会删除已保存文档，但重开不自动恢复队列。暂停在当前项完成后生效。")}</p>
         <div class="lvct-form__actions">
             {#if importing}<button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (pauseRequested = true)} disabled={pauseRequested}>{pauseRequested ? "当前项结束后暂停" : "暂停"}</button>
             {:else if queue.items.some((item) => item.status !== "applied" && item.status !== "skipped")}
-                <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runQueue()}>继续并核实未完成项</button>
+                <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runQueue()}>{text("c3_1254_contacts_c2_106", "继续并核实未完成项")}</button>
                 {#if queue.items.some((item) => item.status !== "pending" && item.status !== "applied" && item.status !== "skipped")}
-                    <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runQueue(true)}>仅重试失败/未知/冲突项</button>
+                    <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runQueue(true)}>{text("c3_1254_contacts_c2_107", "仅重试失败/未知/冲突项")}</button>
                 {/if}
             {/if}
-            <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onClose)} disabled={importing}>关闭</button>
+            <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onClose)} disabled={importing}>{text("closeDialog", "关闭")}</button>
         </div>
     {:else}
     {#if importedCount === null}
@@ -310,13 +310,13 @@
     {/if}
 
     {#if scan && !loading}
-        <p class="lvct-import__scan-status" role="status" aria-live="polite">已扫描 {scan.scanned} 篇 · 可收编 {scan.candidates.length} 篇 · {scan.state === "complete" ? "已核实完整范围" : scan.state === "failed" ? "读取失败，保留前页游标与候选" : "尚有未扫描范围"}</p>
+        <p class="lvct-import__scan-status" role="status" aria-live="polite">{text("c3_1254_contacts_c2_108", "已扫描")} {scan.scanned} {text("c3_1254_contacts_c2_109", "篇 · 可收编")} {scan.candidates.length} {text("c3_1254_contacts_c2_110", "篇 ·")} {scan.state === "complete" ? "已核实完整范围" : scan.state === "failed" ? "读取失败，保留前页游标与候选" : "尚有未扫描范围"}</p>
         {#if scan.state !== "complete"}<button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => search(true)} disabled={importing || loading}>{scan.state === "failed" ? "从失败页重试扫描" : "继续扫描"}</button>{/if}
-        <p class="ft__smaller">全选仅包含已扫描候选；继续不会自动勾选新增项。姓名 → 文档标题；分组/标签 → 已确认字段，原正文保持原位。</p>
+        <p class="ft__smaller">{text("c3_1254_contacts_c2_111", "全选仅包含已扫描候选；继续不会自动勾选新增项。姓名 → 文档标题；分组/标签 → 已确认字段，原正文保持原位。")}</p>
     {/if}
     {#if selectedIds.length}
-        <p role="status">手动选择 {selectedIds.length} 篇 · 当前范围隐藏 {hiddenSelectedCount} 篇；筛选和来源切换保留原文档与笔记本，导入包含这些已选对象。</p>
-        <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (selected = {})} disabled={importing || loading}>清空全部选择</button>
+        <p role="status">{text("c3_1254_contacts_c2_112", "手动选择")} {selectedIds.length} {text("c3_1254_contacts_c2_113", "篇 · 当前范围隐藏")} {hiddenSelectedCount} {text("c3_1254_contacts_c2_114", "篇；筛选和来源切换保留原文档与笔记本，导入包含这些已选对象。")}</p>
+        <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (selected = {})} disabled={importing || loading}>{text("c3_1254_contacts_c2_115", "清空全部选择")}</button>
     {/if}
 
     {#if importedCount !== null}

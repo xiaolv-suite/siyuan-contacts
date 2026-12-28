@@ -177,7 +177,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -- tabpanel semantics are required for the tablist contract. -->
 <section id="lvct-detail-panel-relations" role="tabpanel" aria-labelledby="lvct-detail-tab-relations" tabindex="0">
     <div class="fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
-        <h4 style="margin: 0;">相关人（{relatedPeople.length}）</h4>
+        <h4 style="margin: 0;">{text("c3_1254_contacts_c2_122", "相关人（")}{relatedPeople.length}）</h4>
         {#if relatedPeople.length > 0}
             <div class="lvct-seg" role="group" aria-label="关系展示方式">
                 <button
@@ -186,14 +186,14 @@
                     class:lvct-seg__item--active={relationViewMode === "radar"}
                     aria-pressed={relationViewMode === "radar"}
                     onclick={() => (relationViewMode = "radar")}
-                ><Network size={12} strokeWidth={1.6} /> <span>关系雷达</span></button>
+                ><Network size={12} strokeWidth={1.6} /> <span>{text("c3_1254_contacts_c2_123", "关系雷达")}</span></button>
                 <button
                     type="button"
                     class="lvct-seg__item"
                     class:lvct-seg__item--active={relationViewMode === "list"}
                     aria-pressed={relationViewMode === "list"}
                     onclick={() => (relationViewMode = "list")}
-                ><List size={12} strokeWidth={1.6} /> <span>清单</span></button>
+                ><List size={12} strokeWidth={1.6} /> <span>{text("c3_1254_contacts_c2_124", "清单")}</span></button>
             </div>
         {/if}
     </div>
@@ -201,15 +201,15 @@
         <ViewState compact loading title="正在加载相关人" />
     {:else if othersError}
         <ViewState compact error title="相关人加载失败" description={othersError}>
-            <button class="b3-button b3-button--outline" onclick={onLoadOthers}>重试</button>
+            <button class="b3-button b3-button--outline" onclick={onLoadOthers}>{text("commonRetry", "重试")}</button>
         </ViewState>
     {:else if relatedPeople.length === 0}
         <ViewState compact title="还没有建立关系"
             description={candidates.length > 0 ? "选择一位联系人，建立你们之间的关系。" : "先在联系人页添加其他人物，再回来建立关系。"}>
             {#if candidates.length > 0}
-                <button class="b3-button b3-button--outline" onclick={() => relationPicker?.openPicker()}>选择联系人</button>
+                <button class="b3-button b3-button--outline" onclick={() => relationPicker?.openPicker()}>{text("ui.pickerTitle", "选择联系人")}</button>
             {:else}
-                <button class="b3-button b3-button--outline" onclick={onClose}>返回工作台</button>
+                <button class="b3-button b3-button--outline" onclick={onClose}>{text("settingsBack", "返回工作台")}</button>
             {/if}
         </ViewState>
     {:else}
@@ -366,7 +366,7 @@
             }}
         />
     </div>
-    <p class="ft__smaller ft__on-surface">关系为双向：添加后对方的「被相关人」列会自动出现你。</p>
+    <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_125", "关系为双向：添加后对方的「被相关人」列会自动出现你。")}</p>
     {#if pendingRelationProjections.length > 0}
         <div role="alert" class="lvct-form__error">
             <p>{text("relationProjectionPending", "关系已保存，但部分联系人文档尚未同步确认。")}</p>

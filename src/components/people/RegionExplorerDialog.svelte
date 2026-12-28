@@ -20,6 +20,7 @@
     import { syncCityTopicDocument, createTripItineraryDoc } from "../../services/city-topic";
     import { safeDocTitleFromHPath } from "../../libs/lv-notice-kit";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
 
     let {
         contacts = [],
@@ -58,6 +59,8 @@
         onSaveChannels?: (docId: string, channels: import("../../domain/person-channels").ContactChannel[]) => Promise<void>;
         amapEnabled?: boolean;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let alive = true;
     // svelte-ignore state_referenced_locally
@@ -368,14 +371,14 @@
                     class:lvct-seg__item--active={explorerMode === "map"}
                     aria-pressed={explorerMode === "map"}
                     onclick={() => (explorerMode = "map")}
-                ><MapIcon size={13} strokeWidth={1.6} /> 地图探索</button>
+                ><MapIcon size={13} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_050", "地图探索")}</button>
                 <button
                     type="button"
                     class="lvct-seg__item"
                     class:lvct-seg__item--active={explorerMode === "list"}
                     aria-pressed={explorerMode === "list"}
                     onclick={() => (explorerMode = "list")}
-                ><List size={13} strokeWidth={1.6} /> 城市列表</button>
+                ><List size={13} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_051", "城市列表")}</button>
             </div>
         </div>
         {#if explorerMode === "list"}
@@ -415,7 +418,7 @@
     {:else}
     <!-- 热门城市快捷 Chips -->
     <div class="lvct-region-dialog__quick-chips">
-        <span class="lvct-region-dialog__chips-label">常去与聚居城市：</span>
+        <span class="lvct-region-dialog__chips-label">{text("c3_1254_contacts_c2_052", "常去与聚居城市：")}</span>
         {#each hotCities as hot}
             {@const group = regionGroups.find((g) => g.city === hot)}
             <button
@@ -435,7 +438,7 @@
                 onclick={() => selectCity("未知")}
                 title="查看尚未录入地址或城市的联系人"
             >
-                未填写地区 ({unknownCount})
+                {text("c3_1254_contacts_c2_053", "未填写地区 (")}{unknownCount})
             </button>
         {/if}
     </div>
@@ -445,12 +448,12 @@
         <!-- 左侧：城市热度排行 -->
         <div class="lvct-region-dialog__sidebar">
             <div class="lvct-region-dialog__sidebar-header">
-                <span>全部城市 ({filteredRegionGroups.length})</span>
-                <span class="lvct-text-muted">共 {contacts.length} 人</span>
+                <span>{text("c3_1254_contacts_c2_054", "全部城市 (")}{filteredRegionGroups.length})</span>
+                <span class="lvct-text-muted">{text("c3_1254_contacts_c2_035", "共")} {contacts.length} {text("stripAvatarFallbackPerson", "人")}</span>
             </div>
             <div class="lvct-region-dialog__city-list">
                 {#if filteredRegionGroups.length === 0}
-                    <div class="lvct-empty-tip">未找到匹配的城市</div>
+                    <div class="lvct-empty-tip">{text("c3_1254_contacts_c2_055", "未找到匹配的城市")}</div>
                 {:else}
                     {#each filteredRegionGroups as group (group.city)}
                         <button
@@ -465,7 +468,7 @@
                                     <span class="lvct-region-dialog__city-meta">{group.province}</span>
                                 {/if}
                             </div>
-                            <span class="lvct-chip font-size-10 lvct-region-dialog__city-count">{group.count} 人</span>
+                            <span class="lvct-chip font-size-10 lvct-region-dialog__city-count">{group.count} {text("stripAvatarFallbackPerson", "人")}</span>
                         </button>
                     {/each}
                 {/if}
@@ -477,7 +480,7 @@
             {#if !selectedCity}
                 <div class="lvct-empty-state">
                     <MapPin size={40} strokeWidth={1.6} class="lvct-empty-state__icon" />
-                    <p>请在左侧选择一个城市查看联系人</p>
+                    <p>{text("c3_1254_contacts_c2_056", "请在左侧选择一个城市查看联系人")}</p>
                 </div>
             {:else}
                 <!-- 城市头部与出差操作 -->
@@ -486,15 +489,15 @@
                         <div class="lvct-region-dialog__target-title">
                             <MapPin size={18} strokeWidth={1.6} class="lvct-text-primary" />
                             <h4>{selectedCity}</h4>
-                            <span class="b3-badge b3-badge--primary lvct-region-dialog__count-badge">{currentContacts.length} 位联系人</span>
+                            <span class="b3-badge b3-badge--primary lvct-region-dialog__count-badge">{currentContacts.length} {text("c3_1254_contacts_c2_057", "位联系人")}</span>
                             {#if currentGroup?.province && currentGroup.province !== selectedCity}
-                                <span class="lvct-text-muted font-size-12">（所属省份：{currentGroup.province}）</span>
+                                <span class="lvct-text-muted font-size-12">{text("c3_1254_contacts_c2_058", "（所属省份：")}{currentGroup.province}）</span>
                             {/if}
                         </div>
                         <!-- 周边联动提示 -->
                         {#if nearbyCities.length > 0}
                             <div class="lvct-region-dialog__nearby">
-                                <span class="lvct-region-dialog__nearby-label" style="display: inline-flex; align-items: center;"><MapPin size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 同省及周边人脉：</span>
+                                <span class="lvct-region-dialog__nearby-label" style="display: inline-flex; align-items: center;"><MapPin size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c2_059", "同省及周边人脉：")}</span>
                                 {#each nearbyCities as near (near.city)}
                                     <button
                                         type="button"
@@ -520,7 +523,7 @@
                                 title={`在思源中生成或受控更新《${selectedCity}》文档（仅更新人脉受控区，保留手写攻略与生活记录）`}
                             >
                                 {#if syncDocSuccess}
-                                    <Check size={14} strokeWidth={1.6} class="lvct-text-success" /> 已同步《{selectedCity}》文档
+                                    <Check size={14} strokeWidth={1.6} class="lvct-text-success" /> {text("c3_1254_contacts_c2_060", "已同步《")}{selectedCity}{text("c3_1254_contacts_c2_061", "》文档")}
                                 {:else}
                                     <FileText size={14} strokeWidth={1.6} /> {syncingDoc ? "正在同步…" : `同步《${selectedCity}》文档`}
                                 {/if}
@@ -533,7 +536,7 @@
                                 onclick={() => { onClose?.(); onOpenDoc?.(lastSyncedDocId); }}
                                 title="在思源主编辑器中打开该城市实体文档，撰写美食攻略与出行随笔"
                             >
-                                <ExternalLink size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 打开《{selectedCity}》文档 ↗
+                                <ExternalLink size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c2_062", "打开《")}{selectedCity}{text("c3_1254_contacts_c2_063", "》文档 ↗")}
                             </button>
                         {/if}
                         <button
@@ -542,7 +545,7 @@
                             onclick={() => handleApplyAndClose(selectedCity === "未知" ? "未填写" : selectedCity)}
                             title="在名册主视图中应用此地域筛选"
                         >
-                            <Filter size={14} strokeWidth={1.6} /> 在名册中筛选
+                            <Filter size={14} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_064", "在名册中筛选")}
                         </button>
                         <button
                             type="button"
@@ -551,9 +554,9 @@
                             disabled={currentContacts.length === 0 || copyingVisitList}
                         >
                             {#if copySuccess}
-                                <Check size={14} strokeWidth={1.6} /> 已复制探访备忘
+                                <Check size={14} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_065", "已复制探访备忘")}
                             {:else if copyError}
-                                复制失败
+                                {text("copyFailed", "复制失败")}
                             {:else}
                                 <Copy size={14} strokeWidth={1.6} /> {copyingVisitList ? "正在复制…" : "复制探访备忘"}
                             {/if}
@@ -575,7 +578,7 @@
                                 onclick={() => { onClose?.(); onOpenDoc?.(lastTripDocId); }}
                                 title={`打开《${safeDocTitleFromHPath(lastTripDocPath)}》`}
                             >
-                                <ExternalLink size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 打开行程文档 ↗
+                                <ExternalLink size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c2_066", "打开行程文档 ↗")}
                             </button>
                         {/if}
                     </div>
@@ -587,7 +590,7 @@
 
                 <!-- 行程类型快速切换胶囊栏 -->
                 <div class="lvct-region-dialog__trip-contexts">
-                    <span class="lvct-region-dialog__trip-contexts-label">行程类型：</span>
+                    <span class="lvct-region-dialog__trip-contexts-label">{text("c3_1254_contacts_c2_067", "行程类型：")}</span>
                     {#each TRIP_CONTEXTS as ctx}
                         {@const TripContextIcon = ctx.icon}
                         <button
@@ -607,7 +610,7 @@
                 <!-- 联系人列表 -->
                 <div class="lvct-region-dialog__contacts-wrap">
                     {#if currentContacts.length === 0}
-                        <div class="lvct-empty-tip">该城市暂无联系人</div>
+                        <div class="lvct-empty-tip">{text("c3_1254_contacts_c2_068", "该城市暂无联系人")}</div>
                     {:else}
                         <div class="lvct-region-dialog__contacts-grid">
                             {#each currentContacts as person (person.docId)}

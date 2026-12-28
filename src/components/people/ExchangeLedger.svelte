@@ -294,28 +294,28 @@
     {#if records.length > 0}
         <div class="lvct-exchange-stats" role="region" aria-label="往来关键指标">
             <div class="lvct-exchange-stat">
-                <span class="lvct-exchange-stat__label">待收回{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
+                <span class="lvct-exchange-stat__label">{text("c3_1254_contacts_c2_088", "待收回")}{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
                 <span class="lvct-exchange-stat__val lvct-val--receivable">{formatExchangeAmount(stats.primary.receivable, stats.primary.currency, 2)}</span>
             </div>
             <div class="lvct-exchange-stat">
-                <span class="lvct-exchange-stat__label">待偿还{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
+                <span class="lvct-exchange-stat__label">{text("c3_1254_contacts_c2_089", "待偿还")}{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
                 <span class="lvct-exchange-stat__val lvct-val--payable">{formatExchangeAmount(stats.primary.payable, stats.primary.currency, 2)}</span>
             </div>
             <div class="lvct-exchange-stat">
-                <span class="lvct-exchange-stat__label">净往来{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
+                <span class="lvct-exchange-stat__label">{text("c3_1254_contacts_c2_090", "净往来")}{stats.isMultiCurrency ? ` (${stats.primary.currency})` : ""}</span>
                 <span class="lvct-exchange-stat__val">{stats.primary.net >= 0 ? "+" : "-"}{formatExchangeAmount(Math.abs(stats.primary.net), stats.primary.currency, 2)}</span>
             </div>
             <div class="lvct-exchange-stat">
-                <span class="lvct-exchange-stat__label">待办 / 已结</span>
-                <span class="lvct-exchange-stat__val">{stats.openCount} / {stats.settledCount} 笔</span>
+                <span class="lvct-exchange-stat__label">{text("c3_1254_contacts_c2_091", "待办 / 已结")}</span>
+                <span class="lvct-exchange-stat__val">{stats.openCount} / {stats.settledCount} {text("c3_1254_contacts_c2_092", "笔")}</span>
             </div>
         </div>
         {#if stats.isMultiCurrency}
             <div class="lvct-exchange-multi-currency-hint ft__smaller ft__on-surface" style="margin: -6px 0 10px; display: flex; flex-wrap: wrap; gap: 6px;">
-                <span>其他币种：</span>
+                <span>{text("c3_1254_contacts_c2_093", "其他币种：")}</span>
                 {#each stats.currencies.filter(c => c.currency !== stats.primary.currency) as c}
                     <span class="lvct-chip lvct-chip--tag">
-                        {c.currency}: 待收 {formatExchangeAmount(c.receivable, c.currency, 2)} · 待还 {formatExchangeAmount(c.payable, c.currency, 2)}
+                        {c.currency}{text("c3_1254_contacts_c2_094", ": 待收")} {formatExchangeAmount(c.receivable, c.currency, 2)} {text("c3_1254_contacts_c2_095", "· 待还")} {formatExchangeAmount(c.payable, c.currency, 2)}
                     </span>
                 {/each}
             </div>
@@ -387,13 +387,13 @@
                     <span class="lvct-chip lvct-exchange-chip" class:lvct-chip--receivable={record.direction === "receivable"} class:lvct-chip--payable={record.direction === "payable"}>
                         {kindLabel(record.kind)} · {directionLabel(record.direction)}
                     </span>
-                    {#if record.dueOn}<span class="ft__smaller ft__on-surface">到期 {record.dueOn}</span>{/if}
+                    {#if record.dueOn}<span class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_096", "到期")} {record.dueOn}</span>{/if}
                     <span class="lvct-exchange-status ft__smaller" class:lvct-exchange-status--open={record.status === "open"} class:lvct-exchange-status--settled={record.status === "settled"}>{record.status === "open" ? "待处理" : record.status === "settled" ? `已结清${record.settledOn ? ` · ${record.settledOn}` : ""}` : "已取消"}</span>
                     {#if record.status === "open"}
-                        <button class="b3-button b3-button--text lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "settled")}>结清</button>
-                        <button class="b3-button b3-button--cancel lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "cancelled")}>取消</button>
+                        <button class="b3-button b3-button--text lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "settled")}>{text("c3_1254_contacts_c2_097", "结清")}</button>
+                        <button class="b3-button b3-button--cancel lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "cancelled")}>{text("dashCancel", "取消")}</button>
                     {:else if record.status === "settled"}
-                        <button class="b3-button b3-button--text lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "open")}>重新打开</button>
+                        <button class="b3-button b3-button--text lvct-exchange-btn" style="border-radius: var(--lv-r-pill, 9999px);" disabled={formDisabled || loading || readFailed || updatingRecordId === record.id} onclick={() => changeStatus(record, "open")}>{text("c3_1254_contacts_c2_098", "重新打开")}</button>
                     {/if}
                 </div>
             {/each}

@@ -44,7 +44,7 @@
 </script>
 
 {#if commonOrgsLoading}
-    <p class="ft__smaller ft__on-surface" role="status">正在读取背景信息…</p>
+    <p class="ft__smaller ft__on-surface" role="status">{text("c3_1254_contacts_c2_116", "正在读取背景信息…")}</p>
 {/if}
 
 {#if commonOrgs.length > 0 || commonOrgsFailed}
@@ -53,7 +53,7 @@
             <div class="fn__flex" style="align-items: center; gap: 6px;">
                 <h4 style="margin: 0;">{text("orgCommonTitle", "共同背景")}</h4>
                 {#if totalPeers > 0}
-                    <span class="lvct-chip lvct-chip--neutral" style="font-size: 12px; padding: 1px 6px;">{totalPeers} 人</span>
+                    <span class="lvct-chip lvct-chip--neutral" style="font-size: 12px; padding: 1px 6px;">{totalPeers} {text("stripAvatarFallbackPerson", "人")}</span>
                 {/if}
             </div>
             <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -66,9 +66,9 @@
                         onclick={() => (expanded = !expanded)}
                     >
                         {#if expanded}
-                            <ChevronDown size={13} /> 收起共同背景
+                            <ChevronDown size={13} /> {text("c3_1254_contacts_c2_117", "收起共同背景")}
                         {:else}
-                            <ChevronRight size={13} /> 展开全部 ({totalPeers})
+                            <ChevronRight size={13} /> {text("c3_1254_contacts_c2_118", "展开全部 (")}{totalPeers})
                         {/if}
                     </button>
                 {/if}
@@ -76,7 +76,7 @@
         </div>
         {#if commonOrgsFailed}
             <p class="ft__smaller ft__on-surface" role="alert">{text("orgCommonFailed", "共同背景读取失败。")}</p>
-            <button type="button" class="b3-button b3-button--outline" onclick={onReload}>重新读取共同背景</button>
+            <button type="button" class="b3-button b3-button--outline" onclick={onReload}>{text("c3_1254_contacts_c2_119", "重新读取共同背景")}</button>
         {:else}
             <div class="lvct-org-common-list" class:lvct-org-common-list--preview={!expanded && hasOverflow}>
                 {#each visibleOrgs as entry (entry.orgDocId)}
@@ -87,7 +87,7 @@
                             <div class="lvct-org-common__title-group">
                                 <span class="lvct-org-common__badge-icon">{isFamilyOrg ? "家" : "组"}</span>
                                 <b>{entry.orgName}</b>
-                                <span class="lvct-chip lvct-bucket--stale">{fullEntry.peers.length} 人</span>
+                                <span class="lvct-chip lvct-bucket--stale">{fullEntry.peers.length} {text("stripAvatarFallbackPerson", "人")}</span>
                             </div>
                             {#if onOpenOrganization}
                                 <button class="b3-button b3-button--text lvct-org-common__open-org" onclick={() => onOpenOrganization?.(entry.orgDocId)}>{text("routeOpenOrganization", "查看组织")}</button>
@@ -125,7 +125,7 @@
                         class="b3-button b3-button--outline b3-button--small lvct-org-common__expand-btn"
                         onclick={() => (expanded = true)}
                     >
-                        还有 {totalPeers - visibleOrgs.reduce((s, o) => s + o.peers.length, 0)} 位共同背景联系人，点击展开全部
+                        {text("c3_1254_contacts_c2_120", "还有")} {totalPeers - visibleOrgs.reduce((s, o) => s + o.peers.length, 0)} {text("c3_1254_contacts_c2_121", "位共同背景联系人，点击展开全部")}
                     </button>
                 </div>
             {/if}

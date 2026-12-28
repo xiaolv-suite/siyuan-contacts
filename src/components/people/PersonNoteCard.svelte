@@ -4,6 +4,8 @@
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
     import { countPersonNoteLines, PERSON_NOTE_CLAMP_LINES, PERSON_NOTE_OVERVIEW_CLAMP_LINES, shouldClampPersonNote } from "../../domain/detail-sections";
     import { copyPlainText } from "../../shared/clipboard";
+    import { translateText } from "../../domain/translation";
+    import { getContactsI18nMessages } from "../../shared/i18n-runtime";
 
     let {
         title = "个人备注 · 情况与履历",
@@ -69,6 +71,8 @@
         onInspectLegacy?: () => void;
         onDetachLegacy?: () => void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
 
     let expanded = $state(false);
     let copied = $state(false);
@@ -160,14 +164,14 @@
         <div class="lvct-person-note-card__title">
             <span>{title}</span>
             {#if dirty}
-                <span class="lvct-chip lvct-chip--warn font-size-10">未保存</span>
+                <span class="lvct-chip lvct-chip--warn font-size-10">{text("offlineMapOnlineBadgeUnsaved", "未保存")}</span>
             {:else if saved && !editing}
-                <span class="lvct-chip lvct-chip--success font-size-10">已保存</span>
+                <span class="lvct-chip lvct-chip--success font-size-10">{text("c3_1254_contacts_c2_030", "已保存")}</span>
             {/if}
         </div>
         <div class="lvct-person-note-card__actions">
             {#if editing}
-                <span class="lvct-person-note-card__mode-tag">编辑态 · 自适应撑高</span>
+                <span class="lvct-person-note-card__mode-tag">{text("c3_1254_contacts_c2_031", "编辑态 · 自适应撑高")}</span>
             {:else}
                 {#if displayNote.trim()}
                     <button
@@ -177,9 +181,9 @@
                         title="复制个人备注全文"
                     >
                         {#if copied}
-                            <Check size={12} strokeWidth={1.7} /> 已复制
+                            <Check size={12} strokeWidth={1.7} /> {text("copied", "已复制")}
                         {:else}
-                            <Copy size={12} strokeWidth={1.6} /> 复制
+                            <Copy size={12} strokeWidth={1.6} /> {text("topicsCopy", "复制")}
                         {/if}
                     </button>
                 {/if}
@@ -190,7 +194,7 @@
                     onclick={onReloadRequest}
                     title="从人物文档重新读取个人备注"
                 >
-                    <RefreshCw size={12} strokeWidth={1.6} class={loading ? "fn__rotate" : ""} /> 重读
+                    <RefreshCw size={12} strokeWidth={1.6} class={loading ? "fn__rotate" : ""} /> {text("c3_1254_contacts_c2_032", "重读")}
                 </button>
                 <button
                     type="button"
@@ -198,14 +202,14 @@
                     disabled={loading || saving || legacyBusy}
                     onclick={() => void enterEdit()}
                 >
-                    <Pencil size={12} strokeWidth={1.6} /> 编辑
+                    <Pencil size={12} strokeWidth={1.6} /> {text("detailEdit", "编辑")}
                 </button>
             {/if}
         </div>
     </div>
 
     {#if loading}
-        <p class="ft__smaller ft__on-surface" role="status" style="margin: 4px 0;">正在读取个人备注…</p>
+        <p class="ft__smaller ft__on-surface" role="status" style="margin: 4px 0;">{text("c3_1254_contacts_c2_033", "正在读取个人备注…")}</p>
     {:else if editing}
         <textarea
             bind:this={textareaEl}
@@ -223,8 +227,8 @@
         ></textarea>
         <div class="lvct-person-note-card__edit-footer">
             <span class="ft__smaller ft__on-surface">
-                {draft.length} / {maxLength} · Ctrl+Enter 保存
-                {#if saved}<span class="lvct-chip lvct-chip--success" style="margin-left: 6px;">已保存</span>{/if}
+                {draft.length} / {maxLength} {text("c3_1254_contacts_c2_034", "· Ctrl+Enter 保存")}
+                {#if saved}<span class="lvct-chip lvct-chip--success" style="margin-left: 6px;">{text("c3_1254_contacts_c2_030", "已保存")}</span>{/if}
             </span>
             <div class="lvct-person-note-card__edit-btns">
                 <button
@@ -232,13 +236,13 @@
                     class="b3-button b3-button--outline b3-button--small"
                     disabled={loading || saving || legacyBusy || reloadConfirm}
                     onclick={onReloadRequest}
-                >重新读取</button>
+                >{text("retryLoad", "重新读取")}</button>
                 <button
                     type="button"
                     class="b3-button b3-button--cancel b3-button--small"
                     disabled={saving || legacyBusy}
                     onclick={onCancelEdit}
-                >取消</button>
+                >{text("dashCancel", "取消")}</button>
                 <button
                     type="button"
                     class="b3-button b3-button--primary b3-button--small"
@@ -262,16 +266,16 @@
         >{displayNote}</div>
         {#if showExpandToggle}
             <div class="lvct-person-note-card__expand-bar">
-                <span class="ft__smaller ft__on-surface">共 {lineCount} 行 · {displayNote.length} 字</span>
+                <span class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_035", "共")} {lineCount} {text("c3_1254_contacts_c2_036", "行 ·")} {displayNote.length} {text("c3_1254_contacts_c2_037", "字")}</span>
                 <button
                     type="button"
                     class="lvct-detail__link-action lvct-person-note-card__expand-btn"
                     onclick={() => (expanded = !expanded)}
                 >
                     {#if expanded}
-                        收起部分行 <ChevronUp size={13} strokeWidth={1.7} />
+                        {text("c3_1254_contacts_c2_038", "收起部分行")} <ChevronUp size={13} strokeWidth={1.7} />
                     {:else}
-                        展开全文（{lineCount} 行） <ChevronDown size={13} strokeWidth={1.7} />
+                        {text("c3_1254_contacts_c2_039", "展开全文（")}{lineCount} {text("c3_1254_contacts_c2_040", "行）")} <ChevronDown size={13} strokeWidth={1.7} />
                     {/if}
                 </button>
             </div>
@@ -283,40 +287,40 @@
             disabled={loading || saving || legacyBusy}
             onclick={() => void enterEdit()}
         >
-            <span>暂无个人备注 · 点击记录职业履历、性格偏好或长期备忘…</span>
+            <span>{text("c3_1254_contacts_c2_041", "暂无个人备注 · 点击记录职业履历、性格偏好或长期备忘…")}</span>
         </button>
     {/if}
 
     {#if reloadConfirm}
         <div class="lvct-person-fields__confirm" role="group" style="margin-top: 8px;">
-            <p>个人备注有未保存草稿。如何处理？</p>
-            <button type="button" class="b3-button b3-button--outline" onclick={() => onReloadConfirm(true)}>保留草稿读取最新</button>
-            <button type="button" class="b3-button b3-button--cancel" onclick={() => onReloadConfirm(false)}>放弃草稿读取最新</button>
-            <button type="button" class="b3-button b3-button--text" onclick={onReloadCancel}>取消</button>
+            <p>{text("c3_1254_contacts_c2_042", "个人备注有未保存草稿。如何处理？")}</p>
+            <button type="button" class="b3-button b3-button--outline" onclick={() => onReloadConfirm(true)}>{text("c3_1254_contacts_c2_043", "保留草稿读取最新")}</button>
+            <button type="button" class="b3-button b3-button--cancel" onclick={() => onReloadConfirm(false)}>{text("c3_1254_contacts_c2_044", "放弃草稿读取最新")}</button>
+            <button type="button" class="b3-button b3-button--text" onclick={onReloadCancel}>{text("dashCancel", "取消")}</button>
         </div>
     {/if}
     {#if latestVisible && dirty}
         <div class="lvct-detail__person-note-latest" style="margin-top: 8px;">
-            <span class="ft__smaller ft__on-surface">文档最新已存内容：</span>
+            <span class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_045", "文档最新已存内容：")}</span>
             <pre style="white-space:pre-wrap;margin:4px 0">{note || "（空）"}</pre>
         </div>
     {/if}
     {#if error}
         <div class="lvct-form__error" role="alert" style="margin-top: 8px;">
-            个人备注{errorKind === "load" ? "读取" : "保存"}失败：{error}
+            {text("c3_personDetailPersonalNotes", "个人备注")}{errorKind === "load" ? "读取" : "保存"}{text("c3_1254_contacts_c2_046", "失败：")}{error}
         </div>
         {#if canInspectLegacy && errorKind === "load" && !legacyDetached && onInspectLegacy}
-            <button type="button" class="b3-button b3-button--outline" style="margin-top: 6px;" onclick={onInspectLegacy}>核对旧备注</button>
+            <button type="button" class="b3-button b3-button--outline" style="margin-top: 6px;" onclick={onInspectLegacy}>{text("c3_1254_contacts_c2_047", "核对旧备注")}</button>
         {/if}
     {/if}
     {#if legacySnapshot}
         <div class="lvct-person-fields__confirm" role="group" style="margin-top: 8px;">
             <pre style="white-space:pre-wrap;margin:4px 0">{legacySnapshot.content}</pre>
             {#if onDetachLegacy}
-                <button type="button" class="b3-button b3-button--outline" disabled={legacyBusy} onclick={onDetachLegacy}>保留原文并解除旧备注关联</button>
+                <button type="button" class="b3-button b3-button--outline" disabled={legacyBusy} onclick={onDetachLegacy}>{text("c3_1254_contacts_c2_048", "保留原文并解除旧备注关联")}</button>
             {/if}
         </div>
     {/if}
     {#if legacyError}<p class="lvct-form__error" role="alert" style="margin-top: 6px;">{legacyError}</p>{/if}
-    {#if legacyDetached}<p class="ft__smaller" role="status" style="margin-top: 6px;">已解除旧备注关联，全部原文仍在人物文档中。</p>{/if}
+    {#if legacyDetached}<p class="ft__smaller" role="status" style="margin-top: 6px;">{text("c3_1254_contacts_c2_049", "已解除旧备注关联，全部原文仍在人物文档中。")}</p>{/if}
 </section>
