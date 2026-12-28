@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.54** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.54](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54)
+**当前版本：v2026.12.55** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,21 +26,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.54 · 八仓统一发版：受控写入 MCP + 首屏精简 + 联系方式与多电话 + 概览重构 + 裸中文清零）
+## 🚀 本次更新要点（v2026.12.55 · 人脉精简第二步：完整档案核心化 + 备注提炼）
 
-> 本版为 v2026.12.54 八仓统一发版之人脉仓：新增默认关闭的 `lv_contacts_write` 受控写入 MCP 最小 PoC；联系方式置顶并支持多电话分隔录入；人物详情概览重构为结构化速览；新建/编辑首屏精简并合并单位入口；设置页新增全局搜索与分区直达；完成全仓裸中文清零与依赖升级适配。不改用户原始 Markdown、数据模型与预算 JSON，不改共享 kit 实现。
+> 本版为人脉精简专项第二步：完整档案页签默认只展示核心模块，其余低频模块统一收进默认折叠的「更多资料」；新建/编辑备注与个人备注编辑态下方新增「从备注提炼要点（可选）」，逐项勾选确认才写入。不改用户原始 Markdown、数据模型与预算 JSON，不改 schema、不删字段、不迁移旧数据，不改门禁与测试基线。
 
-- **受控写入 MCP 最小 PoC**：新增 `lv_contacts_write` / `update_person`，仅允许修改电话、邮箱、微信、分组、标签 5 个白名单字段且只针对单条联系人；默认关闭 `mcpWritesEnabled`，每次写入需预览脱敏 diff，经一次性 `confirmToken`（120 秒）+ 基线重核 + 写前备份，支持回滚与脱敏审计，不改人物 Markdown/IAL。
-- **联系方式与多电话**：详情页「联系方式」面板置顶常显并可快捷添加/编辑；新建/编辑电话框支持顿号或分号分隔多个号码，主号写总表、其余写入电话渠道，编辑时回显全部号码。
-- **概览重构与首屏精简**：人物详情概览改为固定优先级结构化卡片（单位与组织、职业与特长、关系与重要日期）、地址直显、备注限高摘要，会前破冰与「记一笔」入口收敛；新建/编辑首屏精简并合并单位与组织入口，其余资料收进默认折叠的「更多资料（可选）」，编辑备注与完整档案同源（完整档案核心化与备注提炼留 12.55）。
-- **设置页全局搜索**：设置页支持关键词归一化检索 6 大分区设置项，回车直达并高亮命中项。
-- **质量与兼容**：全仓裸中文 367→0（C1–C4 四片，静态扫描最终 0）；Dependabot #31 依赖升级适配并修复 IIFE 沙箱与 QuickRecord 响应式循环。
-- **验证口径**：`pnpm check`、全量 `pnpm test`（含生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.54` tag CI Release 实际资产为准。
+- **完整档案核心化**：完整档案默认只展示 联系方式 → 个人备注 → 单位与职业（组织归属 + 轻量单位 + 职业/技能专长）→ 重要日期与最近交互（生日、初识溯源、最近 3 条互动与查看全部）；偏好要点、人情行程、身份补充与文档资产统一收进默认折叠的「更多资料（N 项）」，保留原分组 id、空模块托盘、按需启用与全部编辑入口；锚点栏新增核心锚点，点击低频分组锚点自动展开「更多资料」并定位目标分组。
+- **备注提炼要点（可选）**：在新建联系人、编辑资料与完整档案个人备注编辑态的备注框下方新增「从备注提炼要点（可选）」；点击后才复用本地 `extractFactsFromText` 生成候选，默认全不勾选，逐项勾选并点击「确认写入所选」后才写入偏好要点；未确认或「取消提炼」零写入，写入失败保留勾选可重试，不自动修改单位、生日、关系等其他字段。
+- **验证口径**：`pnpm check`、全量 `pnpm test`（unit + 生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.55` tag CI Release 实际资产为准。
 
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.54（2026-12-28）**：八仓统一发版（人脉）：受控写入 MCP 最小 PoC、联系方式与多电话、概览重构、首屏精简第一步、设置页全局搜索、Dependabot 适配与全仓裸中文 367→0；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.52（2026-12-28）**：维护与减债版（人脉）：7 个高频界面组件 266 处裸中文迁至中英 i18n 词条（静态扫描 633→367）；合并 Dependabot Actions 升级；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.51（2026-12-28）**：八仓统一发版（人脉）：移动端 390px 走查修复、只读 `lv_contacts` 内核 MCP、C3 三模块 548 处裸中文迁 i18n、共享底座加固。
 - **v2026.12.48（2026-12-27）**：第 0 档收尾小包统一版本（人脉）：同步 lv-kit 2026.12.48 共享底座（通知套件瘦身、动态 `getDoc()`、`lv-kernel-mcp.ts` 封装）；无功能、交互与数据模型改动。
@@ -167,7 +165,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.54](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

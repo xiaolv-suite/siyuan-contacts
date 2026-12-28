@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.54** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.55** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,21 +24,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.54 (Unified 8-Plugin Release: Controlled MCP Writes, Streamlined Inputs, Contact Channels & Multi-Phone, Overview Redesign & Zero Bare Chinese)
+## 🚀 What's New in v2026.12.55 (Streamlined Profile Part 2: Core Profile Modules & Optional Note Key-Point Extraction)
 
-> This v2026.12.54 unified eight-plugin release for Lv Contacts adds the default-off `lv_contacts_write` controlled MCP write PoC, surfaces contact channels with multi-phone input, redesigns the person overview into structured cards, streamlines add/edit first screens while deduplicating organization entries, adds global settings search, and clears all bare-Chinese strings with dependency maintenance. User Markdown, data model and budget JSON are unchanged, and the shared kit implementation is untouched.
+> This v2026.12.55 release completes the second step of the Lv Contacts streamlining effort: the full profile tab now shows only core modules by default and tucks low-frequency modules into a single collapsed "More details" section, while add/edit note fields and the full-profile note editor offer an optional "Extract key points from note" action that writes only individually selected candidates after explicit confirmation. User Markdown, data model and budget JSON are unchanged; there are no schema changes, field removals, data migrations, gate or test-baseline changes.
 
-- **Controlled MCP write PoC**: adds `lv_contacts_write` / `update_person`, limited to five whitelisted fields (phone, email, WeChat, group, tags) on a single contact; disabled by default (`mcpWritesEnabled`), every write requires a redacted diff preview, one-time `confirmToken` (120s), baseline recheck, pre-write backup, rollback and redacted audit; never touches person Markdown/IAL.
-- **Contact channels & multi-phone**: the contact-channels panel is pinned on top of the detail view with quick add/edit; the phone field in add/edit dialogs accepts multiple numbers separated by commas/semicolons (first is primary in the roster cell, the rest are stored as phone channels), and edit reloads every number.
-- **Overview redesign & streamlined inputs**: the person overview now shows prioritized structured cards (organization, profession & skills, relationship & key dates), directly visible addresses and a compact note summary, while icebreakers and quick-record actions move to the header/activity tab; add/edit first screens keep only core fields with other details in a collapsed "More details (optional)" section, organization entries are deduplicated, and the edit note shares the same source as the full profile (full-profile core modules and note extraction follow in 12.55).
-- **Global settings search**: search settings entries across 6 sections with keyword normalization, jumping to and highlighting the matched setting.
-- **Quality & compatibility**: bare-Chinese strings reduced from 367 to 0 across four cleanup batches (final static scan 0); Dependabot #31 dependency maintenance with IIFE sandbox and QuickRecord reactive-loop fixes.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.54` tag CI Release.
+- **Core full-profile view**: the full profile tab now shows only contact channels → personal note → organization & profession (memberships, lightweight organizations, occupations/skills) → key dates & recent interactions (birthday, how you met, latest 3 interactions and view-all) by default; preferences, exchanges, social context and documents collapse into one "More details (N items)" section while keeping all original group ids, empty-module tray, on-demand activation and edit entries; new core anchors are added and clicking a low-frequency group anchor expands More details and jumps to the target group.
+- **Optional key-point extraction from notes**: add-contact, edit-contact and the full-profile note editor get an "Extract key points from note (optional)" action under the note field; candidates are generated locally with `extractFactsFromText` only after clicking, start unchecked, and only individually selected items are written to preferences & facts after clicking "Save selected"; canceling or not confirming writes nothing, failed writes keep selections for retry, and other fields such as organizations, birthdays or relationships are never modified automatically.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.55` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.54 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: default-off `lv_contacts_write` controlled MCP write PoC, contact channels & multi-phone, overview redesign, streamlined add/edit first screens, global settings search, Dependabot maintenance and full bare-Chinese cleanup (367→0); user Markdown, data model and budget JSON unchanged.
 - **v2026.12.52 (2026-12-28)**: Maintenance & debt-reduction release for Lv Contacts: 266 bare-Chinese strings across 7 high-frequency UI components migrated to bilingual i18n entries (static scan 633→367); Dependabot Actions upgrade merged; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.51 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: mobile 390px walkthrough fixes, read-only `lv_contacts` kernel MCP, C3 i18n cleanup (548 strings across three modules) and shared kit hardening.
 - **v2026.12.48 (2026-12-27)**: Unified Track 0 close-out patch for Lv Contacts: syncs the lv-kit 2026.12.48 shared base (slimmer notice kit, dynamic `getDoc()`, `lv-kernel-mcp.ts` wrapper); no functional, interaction or data-model changes.
@@ -136,7 +134,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.54](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54).
+1. Download `package.zip` from the [latest stable Release v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
