@@ -9,12 +9,13 @@
     import { OrganizationProfileConflictError } from "../../data/organization-profiles";
     import { requestErrorMessage } from "../../shared/error-presenter";
 
-    let { facade, initialName = "", hostCloseChannel, onCreated, onClose }: {
+    let { facade, initialName = "", hostCloseChannel, onCreated, onClose, i18n }: {
         facade: ContactsPluginFacade;
         initialName?: string;
         hostCloseChannel?: HostCloseChannel;
         onCreated: (created: { docId: string; name: string }) => void;
         onClose: () => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
 
     let alive = true;
@@ -76,7 +77,7 @@
 </script>
 
 <div class="lvct-contact-organization-dialog">
-    <OrganizationProfileEditor bind:this={editor} {initial} {saving} {error} onSave={save} onCancel={onClose} />
+    <OrganizationProfileEditor bind:this={editor} {initial} {saving} {error} {i18n} onSave={save} onCancel={onClose} />
 </div>
 
 <style>

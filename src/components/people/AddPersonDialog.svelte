@@ -642,7 +642,7 @@
                         <b class="lvct-add-person__group-title">{text("c3_1254_contacts_groupOrg", "单位与组织")}</b>
                         <label class="lvct-form__item">
                             <span>{text("formUnit", "单位 / 机构（选填，选已有机构或直接输入）")}</span>
-                            <OrgComboBox
+                            <OrgComboBox {i18n}
                                 formalOrgs={quickOrgFormalCandidates}
                                 people={regionUsagePeople as any}
                                 value={quickUnitCompany}
@@ -662,7 +662,7 @@
                             />
                         </label>
                         {#if quickUnitCompany.trim()}
-                            <LightweightOrgMetaFields showKind={false} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running} />
+                            <LightweightOrgMetaFields {i18n} showKind={false} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running} />
                         {/if}
                         {#if onLoadOrgCandidates}
                             <button
@@ -680,7 +680,7 @@
                                 <div id="lvct-add-person-org-history" class="lvct-add-person__group" role="group" aria-label={text("formOrgGroup", "单位与组织经历")}>
                                     <b>{text("formOrgHistory", "组织经历（可选，可选择多个组织）")}</b>
                                     <div class="lvct-add-person__org-selector" bind:this={organizationSelector}>
-                                        <OrgMultiSelect items={orgSelectorCandidates} value={selectedOrgDocIds} disabled={running || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null} creating={creatingOrganization}
+                                        <OrgMultiSelect {i18n} items={orgSelectorCandidates} value={selectedOrgDocIds} disabled={running || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null} creating={creatingOrganization}
                                             onToggle={toggleOrgAffiliation} onCreate={onCreateOrganization ? (name) => void createOrganizationFromContact(name) : undefined} />
                                     </div>
                                     {#if removingOrganization || removingOrgEntryKey !== null}

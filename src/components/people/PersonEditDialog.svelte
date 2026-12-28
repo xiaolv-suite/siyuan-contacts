@@ -1258,7 +1258,7 @@
                     <div class="lvct-person-edit__quick-org">
                         <label class="lvct-form__item">
                             <span>{text("c3_1254_contacts_editUnitLabel", "单位 / 机构（当前或常用；选已有机构或直接输入）")}</span>
-                            <OrgComboBox
+                            <OrgComboBox {i18n}
                                 formalOrgs={quickOrgFormalCandidates}
                                 people={regionUsagePeople as any}
                                 value={quickUnitCompany}
@@ -1280,7 +1280,7 @@
                         </label>
                         <small class="lvct-form__hint">{text("c3_1254_contacts_editUnitHint", "直接输入可保存为轻量单位；更多过往经历在下方添加。")}</small>
                         {#if quickUnitCompany.trim()}
-                            <LightweightOrgMetaFields bind:kind={quickUnitKind} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running || profileBusy} />
+                            <LightweightOrgMetaFields {i18n} bind:kind={quickUnitKind} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running || profileBusy} />
                         {/if}
                     </div>
                 {/if}
@@ -1290,7 +1290,7 @@
             {:else}
                 {#if onLoadOrgCandidates && onAddOrgMembership}
                     <p class="lvct-form__hint">{text("c3_1254_contacts_moreOrgEntryHint", "添加其他组织经历（学校、过往单位等，可选多个）；已登记经历在下方核对。")}</p>
-                    <OrgMultiSelect items={orgCandidates} value={selectedOrgIds} existingIds={[...activeOrgIds]} lockedIds={orgDrafts.filter((entry) => entry.attempted).map((entry) => entry.orgDocId)}
+                    <OrgMultiSelect {i18n} items={orgCandidates} value={selectedOrgIds} existingIds={[...activeOrgIds]} lockedIds={orgDrafts.filter((entry) => entry.attempted).map((entry) => entry.orgDocId)}
                         disabled={profileBusy || running || Boolean(removingOrgDocId)} creating={creatingOrganization} onToggle={toggleOrgDraft}
                         onCreate={onCreateOrganization ? (name) => void createOrganizationFromEditor(name) : undefined} />
                     {#if removingOrgDocId}
