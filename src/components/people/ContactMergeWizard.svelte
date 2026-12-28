@@ -264,11 +264,11 @@
     <header class="lvct-merge__head">
         <h3 id="lvct-merge-title" class="lvct-merge__title">{translateText(i18n, "mergeTitle", "合并重复联系人")}</h3>
         <p class="ft__smaller ft__on-surface" style="margin-top: 0;">
-            并排比对 <b>{effectivePrimary.name}</b> 与 <b>{effectiveSecondary.name}</b>，逐字段选择保留方。可随时重置默认值。人物文档与互动、关系历史会保留。
+            {text("c3_1252_contacts_0213", "并排比对")} <b>{effectivePrimary.name}</b> {text("c3_1252_contacts_0214", "与")} <b>{effectiveSecondary.name}</b>{text("c3_1252_contacts_0215", "，逐字段选择保留方。可随时重置默认值。人物文档与互动、关系历史会保留。")}
         </p>
         <div class="lvct-merge__switch" role="group" aria-label="切换主次人物">
             <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={switchPrimarySecondary} disabled={submitting}>
-                <ChevronLeft size={14} strokeWidth={1.6} /> 切换主次 <ChevronRight size={14} strokeWidth={1.6} />
+                <ChevronLeft size={14} strokeWidth={1.6} /> {text("c3_1252_contacts_0216", "切换主次")} <ChevronRight size={14} strokeWidth={1.6} />
             </button>
             <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" type="button" onclick={resetDefault} disabled={submitting}>
                 {text("wb2_mergeResetDefault", "重置默认")}
@@ -277,10 +277,10 @@
     </header>
 
     <div class="lvct-merge__headrow" role="row">
-        <div class="lvct-merge__col lvct-merge__col--label">字段</div>
-        <div class="lvct-merge__col">主人物（保留）：<b>{effectivePrimary.name}</b></div>
-        <div class="lvct-merge__col">次人物（合并后解绑）：<b>{effectiveSecondary.name}</b></div>
-        <div class="lvct-merge__col lvct-merge__col--choice">选择保留方</div>
+        <div class="lvct-merge__col lvct-merge__col--label">{text("c3_1252_contacts_0217", "字段")}</div>
+        <div class="lvct-merge__col">{text("c3_1252_contacts_0218", "主人物（保留）：")}<b>{effectivePrimary.name}</b></div>
+        <div class="lvct-merge__col">{text("c3_1252_contacts_0219", "次人物（合并后解绑）：")}<b>{effectiveSecondary.name}</b></div>
+        <div class="lvct-merge__col lvct-merge__col--choice">{text("c3_1252_contacts_0220", "选择保留方")}</div>
     </div>
 
     {#each Object.entries(fieldLabels) as [field, label] (field)}
@@ -298,7 +298,7 @@
                         checked={sel.choice === "primary"}
                         onchange={() => updateFieldChoice(field as keyof ContactMergePlan["fields"], "primary")}
                     />
-                    <span>主</span>
+                    <span>{text("c3_1252_contacts_0221", "主")}</span>
                 </label>
                 <label class="lvct-merge__radio">
                     <input
@@ -308,7 +308,7 @@
                         checked={sel.choice === "secondary"}
                         onchange={() => updateFieldChoice(field as keyof ContactMergePlan["fields"], "secondary")}
                     />
-                    <span>次</span>
+                    <span>{text("c3_1252_contacts_0023", "次")}</span>
                 </label>
                 <label class="lvct-merge__radio">
                     <input
@@ -318,7 +318,7 @@
                         checked={sel.choice === "custom"}
                         onchange={() => updateFieldChoice(field as keyof ContactMergePlan["fields"], "custom", "")}
                     />
-                    <span>自定义</span>
+                    <span>{text("c3_1252_contacts_0222", "自定义")}</span>
                 </label>
                 {#if field !== "birthday" && primaryValue(field as keyof ContactMergePlan["fields"]) && secondaryValue(field as keyof ContactMergePlan["fields"]) && primaryValue(field as keyof ContactMergePlan["fields"]) !== secondaryValue(field as keyof ContactMergePlan["fields"])}
                     <button
@@ -327,7 +327,7 @@
                         style="padding: 1px 8px; border-radius: var(--lv-r-pill, 9999px);"
                         onclick={() => mergeBothValues(field as keyof ContactMergePlan["fields"])}
                         title="合并保留主次双方的值（顿号分隔）"
-                    >保留两者</button>
+                    >{text("c3_1252_contacts_0223", "保留两者")}</button>
                 {/if}
                 {#if sel.choice === "custom"}
                     {#if field === "birthday"}
@@ -370,21 +370,21 @@
     {/each}
 
     <div class="lvct-merge__row lvct-merge__row--tags" role="row">
-        <div class="lvct-merge__col lvct-merge__col--label">标签</div>
+        <div class="lvct-merge__col lvct-merge__col--label">{text("c3_1252_contacts_0224", "标签")}</div>
         <div class="lvct-merge__col" data-field-primary="tags">{effectivePrimary.tags.join("、") || "—"}</div>
         <div class="lvct-merge__col" data-field-secondary="tags">{effectiveSecondary.tags.join("、") || "—"}</div>
         <div class="lvct-merge__col lvct-merge__col--choice" role="group" aria-label="标签合并模式">
             <label class="lvct-merge__radio">
                 <input type="radio" name="merge-tags" value="union" checked={plan.tagsMode === "union"} onchange={() => setTagsMode("union")} />
-                <span>并集去重</span>
+                <span>{text("c3_1252_contacts_0225", "并集去重")}</span>
             </label>
             <label class="lvct-merge__radio">
                 <input type="radio" name="merge-tags" value="primary" checked={plan.tagsMode === "primary"} onchange={() => setTagsMode("primary")} />
-                <span>仅主</span>
+                <span>{text("c3_1252_contacts_0226", "仅主")}</span>
             </label>
             <label class="lvct-merge__radio">
                 <input type="radio" name="merge-tags" value="secondary" checked={plan.tagsMode === "secondary"} onchange={() => setTagsMode("secondary")} />
-                <span>仅次</span>
+                <span>{text("c3_1252_contacts_0227", "仅次")}</span>
             </label>
             <input
                 class="b3-text-field fn__block lvct-merge__custom"
@@ -399,23 +399,23 @@
 
     {#if resolved}
         <section class="lvct-merge__preview" aria-label="合并预览">
-            <h4>合并预览</h4>
+            <h4>{text("c3_1252_contacts_0228", "合并预览")}</h4>
             <dl class="lvct-merge__preview-grid">
-                <div><dt>姓名</dt><dd>{resolved.draft.name}</dd></div>
-                <div><dt>电话</dt><dd>{resolved.draft.phone || "—"}</dd></div>
-                <div><dt>邮箱</dt><dd>{resolved.draft.email || "—"}</dd></div>
-                <div><dt>微信</dt><dd>{resolved.draft.wechat || "—"}</dd></div>
-                <div><dt>网站</dt><dd>{resolved.draft.website || "—"}</dd></div>
-                <div><dt>生日</dt><dd>{resolved.draft.birthday ? BirthDateCodec.formatDisplay({ birthday: resolved.draft.birthday, isLunar: Boolean(resolved.draft.isLunar), lunarLeap: Boolean(resolved.draft.lunarLeap) }) : "—"}</dd></div>
-                <div><dt>分组</dt><dd>{resolved.draft.group || "—"}</dd></div>
-                <div><dt>标签</dt><dd>{resolved.draft.tags.join("、") || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0229", "姓名")}</dt><dd>{resolved.draft.name}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0230", "电话")}</dt><dd>{resolved.draft.phone || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0231", "邮箱")}</dt><dd>{resolved.draft.email || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0232", "微信")}</dt><dd>{resolved.draft.wechat || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0233", "网站")}</dt><dd>{resolved.draft.website || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0234", "生日")}</dt><dd>{resolved.draft.birthday ? BirthDateCodec.formatDisplay({ birthday: resolved.draft.birthday, isLunar: Boolean(resolved.draft.isLunar), lunarLeap: Boolean(resolved.draft.lunarLeap) }) : "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0235", "分组")}</dt><dd>{resolved.draft.group || "—"}</dd></div>
+                <div><dt>{text("c3_1252_contacts_0224", "标签")}</dt><dd>{resolved.draft.tags.join("、") || "—"}</dd></div>
             </dl>
         </section>
     {/if}
 
     {#if validationErrors.length > 0}
         <div class="lvct-merge__errors" role="alert">
-            <ShieldAlert size={16} strokeWidth={1.6} /> 校验未通过：{validationErrors.join("；")}
+            <ShieldAlert size={16} strokeWidth={1.6} /> {text("c3_1252_contacts_0236", "校验未通过：")}{validationErrors.join("；")}
         </div>
     {/if}
 

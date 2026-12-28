@@ -1072,14 +1072,14 @@
                         style="padding: 0 8px; font-size: 12px; color: var(--lvct-accent-text, #4756bc);"
                         onclick={applyAllSuggestedTags}
                         title="一键追加全部推断画像标签"
-                    >+ 采纳全部建议标签</button>
+                    >{text("c3_1252_contacts_0068", "+ 采纳全部建议标签")}</button>
                 {/if}
             </span>
             <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={running} />
             {#if suggestedTags.length > 0}
                 <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
                     <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
-                        <Sparkles size={11} strokeWidth={1.6} /> 智能推断建议：
+                        <Sparkles size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0069", "智能推断建议：")}
                     </span>
                     {#each suggestedTags as stag}
                         <button
@@ -1098,7 +1098,7 @@
     {#if lightweightSupported}
         <div class="lvct-person-edit__quick-org">
             <label class="lvct-form__item">
-                <span>单位 / 机构（选填，选已有机构或直接输入轻量单位）</span>
+                <span>{text("c3_1252_contacts_0070", "单位 / 机构（选填，选已有机构或直接输入轻量单位）")}</span>
                 <OrgComboBox
                     formalOrgs={orgCandidates}
                     people={regionUsagePeople as any}
@@ -1128,7 +1128,7 @@
     <!-- 第 2 组：地区与个人网站（默认折叠，有脏改或按需点开） -->
     <details class="lvct-person-edit__accordion" open={locationsDirty || addressDirty || Boolean(draft.website.trim())}>
         <summary class="lvct-person-edit__accordion-summary">
-            <span>常住地、详细地址、籍贯与个人网站</span>
+            <span>{text("c3_1252_contacts_0071", "常住地、详细地址、籍贯与个人网站")}</span>
             <small class="ft__smaller ft__on-surface">
                 {[residentDraft?.cityName || residentDraft?.rawText, addressDraft.trim(), hometownDraft?.cityName || hometownDraft?.rawText, draft.website.trim() ? "已设网址" : ""].filter(Boolean).join(" · ") || "选填"}
             </small>
@@ -1155,7 +1155,7 @@
                             <small class="lvct-form__hint">{text("formPrimaryDetailedAddressHint", "此处只编辑当前主地址；更多地址可在详情页管理。")}</small>
                         {/if}
                         {#if channelsReadFailed}
-                            <small class="lvct-form__hint lvct-text-danger" role="alert">通讯条目读取失败，地址保存已禁用；请关闭重开后重试。</small>
+                            <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0072", "通讯条目读取失败，地址保存已禁用；请关闭重开后重试。")}</small>
                         {/if}
                     </label>
                     <AmapAddressAssist
@@ -1170,7 +1170,7 @@
             {#if onSaveLocations}
                 <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
                     {#if locationsReadFailed}
-                        <small class="lvct-form__hint lvct-text-danger" role="alert">常住地/籍贯读取失败，保存已禁用；请关闭重开后重试。</small>
+                        <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0073", "常住地/籍贯读取失败，保存已禁用；请关闭重开后重试。")}</small>
                     {/if}
                     <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />
                     <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownDraft = next)} />
@@ -1190,11 +1190,11 @@
             </summary>
             <div class="lvct-person-edit__accordion-body">
             {#if profileLoading}
-                <p role="status">正在读取可编辑资料…</p>
+                <p role="status">{text("c3_1252_contacts_0074", "正在读取可编辑资料…")}</p>
             {:else}
                 {#if !person.isSelf && onLoadRelationshipLabels && onSaveRelationshipLabels}
                     <label class="lvct-form__item">
-                        <span>与我的关系（多个称谓用顿号分隔）</span>
+                        <span>{text("c3_1252_contacts_0075", "与我的关系（多个称谓用顿号分隔）")}</span>
                         <input class="b3-text-field fn__block" type="text" maxlength="1600" bind:value={relationshipDraft} disabled={profileBusy} placeholder="例如：同事、朋友" />
                     </label>
                 {/if}
@@ -1206,9 +1206,9 @@
                         {@const pendingOrg = orgDrafts.find((entry) => entry.orgDocId === removingOrgDocId)}
                         <div class="lvct-person-edit__org-confirm" role="alertdialog" aria-modal="false" aria-label="取消组织经历" tabindex="-1" bind:this={organizationRemovalPanel}
                             onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); keepOrganizationDraft(); } }}>
-                            <p>取消选择「{pendingOrg?.name ?? removingOrgDocId}」将丢失已填写的组织资料。</p>
-                            <button type="button" class="b3-button b3-button--cancel" onclick={keepOrganizationDraft}>保留经历</button>
-                            <button type="button" class="b3-button b3-button--outline" onclick={confirmRemoveOrganizationDraft}>确认移除这条经历</button>
+                            <p>{text("c3_1252_contacts_0076", "取消选择「")}{pendingOrg?.name ?? removingOrgDocId}{text("c3_1252_contacts_0077", "」将丢失已填写的组织资料。")}</p>
+                            <button type="button" class="b3-button b3-button--cancel" onclick={keepOrganizationDraft}>{text("c3_1252_contacts_0078", "保留经历")}</button>
+                            <button type="button" class="b3-button b3-button--outline" onclick={confirmRemoveOrganizationDraft}>{text("c3_1252_contacts_0079", "确认移除这条经历")}</button>
                         </div>
                     {/if}
                     {#each orgDrafts as entry (entry.orgDocId)}
@@ -1217,58 +1217,58 @@
                                 <button type="button" class="b3-button b3-button--text" aria-label={`${entry.attempted ? "放弃本地草稿" : "取消选择"}${entry.name}`} disabled={profileBusy} onclick={() => discardOrgDraft(entry)}>{entry.attempted ? "放弃本地草稿" : "取消选择"}</button>
                             </div>
                             <div class="lvct-form__grid">
-                                <label class="lvct-form__item"><span>归属分类</span><select class="b3-select fn__block" bind:value={entry.affiliationKind} disabled={profileBusy || Boolean(entry.attempted)}><option value="work">工作单位</option><option value="education">学校</option><option value="family">家庭</option><option value="unspecified">其他组织</option></select></label>
-                                <label class="lvct-form__item"><span>当前状态</span><select class="b3-select fn__block" value={entry.status} onchange={(event) => changeOrgDraftStatus(entry, event.currentTarget.value as OrgMembershipStatus)} disabled={profileBusy || Boolean(entry.attempted)}><option value="active" disabled={entry.archived}>当前归属</option><option value="former">已离开/毕业</option></select></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0080", "归属分类")}</span><select class="b3-select fn__block" bind:value={entry.affiliationKind} disabled={profileBusy || Boolean(entry.attempted)}><option value="work">{text("c3_1252_contacts_0081", "工作单位")}</option><option value="education">{text("c3_1252_contacts_0082", "学校")}</option><option value="family">{text("c3_1252_contacts_0083", "家庭")}</option><option value="unspecified">{text("c3_1252_contacts_0084", "其他组织")}</option></select></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0085", "当前状态")}</span><select class="b3-select fn__block" value={entry.status} onchange={(event) => changeOrgDraftStatus(entry, event.currentTarget.value as OrgMembershipStatus)} disabled={profileBusy || Boolean(entry.attempted)}><option value="active" disabled={entry.archived}>{text("c3_1252_contacts_0086", "当前归属")}</option><option value="former">{text("c3_1252_contacts_0087", "已离开/毕业")}</option></select></label>
                             </div>
                             <details class="lvct-person-edit__org-more" bind:open={entry.detailsOpen}>
-                                <summary><span>更多设置</span><small class="ft__on-surface">{orgDetailsSummary(entry)}</small></summary>
+                                <summary><span>{text("c3_1252_contacts_0088", "更多设置")}</span><small class="ft__on-surface">{orgDetailsSummary(entry)}</small></summary>
                                 <div class="lvct-form__grid">
-                                <label class="lvct-form__item"><span>部门/院系</span><input class="b3-text-field fn__block" bind:value={entry.department} disabled={profileBusy || Boolean(entry.attempted)} /></label>
-                                <label class="lvct-form__item"><span>职位/身份</span><input class="b3-text-field fn__block" bind:value={entry.title} disabled={profileBusy || Boolean(entry.attempted)} /></label>
-                                <label class="lvct-form__item"><span>开始日期</span><input class="b3-text-field fn__block" type="date" bind:value={entry.joinedOn} data-org-field="joinedOn" aria-invalid={entry.errorField === "joinedOn"} aria-describedby={entry.errorField === "joinedOn" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} /></label>
-                                <label class="lvct-form__item"><span>结束日期</span><input class="b3-text-field fn__block" type="date" bind:value={entry.leftOn} data-org-field="leftOn" aria-invalid={entry.errorField === "leftOn"} aria-describedby={entry.errorField === "leftOn" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || entry.status === "active" || Boolean(entry.attempted)} /></label>
-                                <label class="lvct-form__item"><span>自定义状态</span><input class="b3-text-field fn__block" maxlength="40" bind:value={entry.statusLabel} data-org-field="statusLabel" aria-invalid={entry.errorField === "statusLabel"} aria-describedby={entry.errorField === "statusLabel" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} placeholder="例如：兼职、社团骨干、休学" /></label>
-                                <label class="lvct-form__item"><span>成员备注</span><input class="b3-text-field fn__block" maxlength="240" bind:value={entry.note} data-org-field="note" aria-invalid={entry.errorField === "note"} aria-describedby={entry.errorField === "note" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} placeholder="仅记录这段组织经历" /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0089", "部门/院系")}</span><input class="b3-text-field fn__block" bind:value={entry.department} disabled={profileBusy || Boolean(entry.attempted)} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0090", "职位/身份")}</span><input class="b3-text-field fn__block" bind:value={entry.title} disabled={profileBusy || Boolean(entry.attempted)} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0091", "开始日期")}</span><input class="b3-text-field fn__block" type="date" bind:value={entry.joinedOn} data-org-field="joinedOn" aria-invalid={entry.errorField === "joinedOn"} aria-describedby={entry.errorField === "joinedOn" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0092", "结束日期")}</span><input class="b3-text-field fn__block" type="date" bind:value={entry.leftOn} data-org-field="leftOn" aria-invalid={entry.errorField === "leftOn"} aria-describedby={entry.errorField === "leftOn" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || entry.status === "active" || Boolean(entry.attempted)} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0093", "自定义状态")}</span><input class="b3-text-field fn__block" maxlength="40" bind:value={entry.statusLabel} data-org-field="statusLabel" aria-invalid={entry.errorField === "statusLabel"} aria-describedby={entry.errorField === "statusLabel" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} placeholder="例如：兼职、社团骨干、休学" /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0094", "成员备注")}</span><input class="b3-text-field fn__block" maxlength="240" bind:value={entry.note} data-org-field="note" aria-invalid={entry.errorField === "note"} aria-describedby={entry.errorField === "note" ? `lvct-org-draft-error-${entry.orgDocId}` : undefined} disabled={profileBusy || Boolean(entry.attempted)} placeholder="仅记录这段组织经历" /></label>
                                 </div>
                             </details>
                             {#if entry.error}<p class="lvct-form__error lvct-person-edit__org-error" id={`lvct-org-draft-error-${entry.orgDocId}`} tabindex="-1" role="alert">{entry.error}</p>{/if}
-                            {#if entry.archived}<p class="ft__smaller ft__on-surface">组织已归档，只能补录历史经历。</p>{/if}
-                            {#if entry.attempted}<p class="ft__smaller ft__on-surface">原输入已保留，请点击底部“保存”核实并重试；已确认的经历不会重复添加。</p>{/if}
+                            {#if entry.archived}<p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0095", "组织已归档，只能补录历史经历。")}</p>{/if}
+                            {#if entry.attempted}<p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0096", "原输入已保留，请点击底部“保存”核实并重试；已确认的经历不会重复添加。")}</p>{/if}
                         </div>
                     {/each}
                     {#if orgMemberships.length > 0}
                         <div class="lvct-person-edit__org-list">
-                            <h5>已有组织经历</h5>
+                            <h5>{text("c3_1252_contacts_0097", "已有组织经历")}</h5>
                             {#each orgMemberships as membership (membership.id)}
                                 <div class="lvct-person-edit__org-item">
                                     <div class="fn__flex-1">
                                         <strong>{membership.orgName}</strong>
                                         <span class="ft__smaller ft__on-surface"> · {affiliationLabel(membership.affiliationKind ?? (membership.orgName === "家庭" ? "family" : undefined))}</span>
                                         <span class="lvct-chip {membership.status === "former" ? "lvct-chip--muted" : "lvct-chip--success"}">{orgMembershipStatusLabel({ ...membership, affiliationKind: membership.affiliationKind ?? (membership.orgName === "家庭" ? "family" : undefined) })}</span>
-                                        {#if membership.removed}<span class="lvct-chip lvct-bucket--stale">组织已移除</span>
-                                        {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">组织已归档</span>{/if}
-                                        {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">组织待核实</span>{/if}
+                                        {#if membership.removed}<span class="lvct-chip lvct-bucket--stale">{text("c3_1252_contacts_0098", "组织已移除")}</span>
+                                        {:else if membership.archived}<span class="lvct-chip lvct-bucket--stale">{text("c3_1252_contacts_0099", "组织已归档")}</span>{/if}
+                                        {#if membership.reachable === false}<span class="lvct-chip lvct-bucket--stale">{text("c3_1252_contacts_0100", "组织待核实")}</span>{/if}
                                         {#if membership.department}<span class="ft__smaller"> · {membership.department}</span>{/if}
                                         {#if membership.title}<span class="ft__smaller"> · {membership.title}</span>{/if}
                                         {#if membership.joinedOn || membership.leftOn}<span class="ft__smaller ft__on-surface"> · {membership.joinedOn || "未知"} – {membership.leftOn || "至今"}</span>{/if}
                                         {#if membership.note}<span class="ft__smaller ft__on-surface" title={membership.note}> · {membership.note}</span>{/if}
                                     </div>
-                                    {#if onUpdateOrgMembership}<button type="button" class="b3-button b3-button--text" onclick={() => startEditMembership(membership)} disabled={profileBusy || profileLoading || membership.removed}>编辑</button>{/if}
-                                    {#if !membership.removed}<button type="button" class="b3-button b3-button--text" onclick={() => addOrgDraft({ docId: membership.orgDocId, name: membership.orgName, archived: membership.archived }, true)} disabled={profileBusy || profileLoading || selectedOrgIds.includes(membership.orgDocId)}>补录历史</button>{/if}
-                                    {#if onRemoveOrgMembership}<button type="button" class="b3-button b3-button--cancel" onclick={() => void removeMembership(membership)} disabled={profileBusy || profileLoading || membership.removed || removingMembershipId === membership.id}>删除</button>{/if}
-                                    {#if membership.removed}<span class="ft__smaller ft__on-surface">组织已移除；恢复组织后才能维护这段经历。</span>{/if}
+                                    {#if onUpdateOrgMembership}<button type="button" class="b3-button b3-button--text" onclick={() => startEditMembership(membership)} disabled={profileBusy || profileLoading || membership.removed}>{text("c3_1252_contacts_0101", "编辑")}</button>{/if}
+                                    {#if !membership.removed}<button type="button" class="b3-button b3-button--text" onclick={() => addOrgDraft({ docId: membership.orgDocId, name: membership.orgName, archived: membership.archived }, true)} disabled={profileBusy || profileLoading || selectedOrgIds.includes(membership.orgDocId)}>{text("c3_1252_contacts_0102", "补录历史")}</button>{/if}
+                                    {#if onRemoveOrgMembership}<button type="button" class="b3-button b3-button--cancel" onclick={() => void removeMembership(membership)} disabled={profileBusy || profileLoading || membership.removed || removingMembershipId === membership.id}>{text("c3_1252_contacts_0103", "删除")}</button>{/if}
+                                    {#if membership.removed}<span class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0104", "组织已移除；恢复组织后才能维护这段经历。")}</span>{/if}
                                 </div>
                                 {#if editingMembershipId === membership.id}
                                     <div class="lvct-form__grid lvct-person-edit__org-edit">
-                                        <label class="lvct-form__item"><span>归属分类</span><select class="b3-select fn__block" bind:value={editingOrgKind} disabled={profileBusy || Boolean(editingAttemptedInput)}><option value="work">工作单位</option><option value="education">学校</option><option value="family">家庭</option><option value="unspecified">其他组织</option></select></label>
-                                        <label class="lvct-form__item"><span>当前状态</span><select class="b3-select fn__block" value={editingOrgStatus} onchange={(event) => changeEditingOrgStatus(event.currentTarget.value as OrgMembershipStatus)} disabled={profileBusy || Boolean(editingAttemptedInput)}><option value="active" disabled={membership.archived}>当前归属</option><option value="former">已离开/毕业</option></select></label>
-                                        <label class="lvct-form__item"><span>自定义状态</span><input class="b3-text-field fn__block" maxlength="40" bind:value={editingOrgStatusLabel} disabled={profileBusy || Boolean(editingAttemptedInput)} placeholder="例如：实习、兼职、休学" /></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0080", "归属分类")}</span><select class="b3-select fn__block" bind:value={editingOrgKind} disabled={profileBusy || Boolean(editingAttemptedInput)}><option value="work">{text("c3_1252_contacts_0081", "工作单位")}</option><option value="education">{text("c3_1252_contacts_0082", "学校")}</option><option value="family">{text("c3_1252_contacts_0083", "家庭")}</option><option value="unspecified">{text("c3_1252_contacts_0084", "其他组织")}</option></select></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0085", "当前状态")}</span><select class="b3-select fn__block" value={editingOrgStatus} onchange={(event) => changeEditingOrgStatus(event.currentTarget.value as OrgMembershipStatus)} disabled={profileBusy || Boolean(editingAttemptedInput)}><option value="active" disabled={membership.archived}>{text("c3_1252_contacts_0086", "当前归属")}</option><option value="former">{text("c3_1252_contacts_0087", "已离开/毕业")}</option></select></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0093", "自定义状态")}</span><input class="b3-text-field fn__block" maxlength="40" bind:value={editingOrgStatusLabel} disabled={profileBusy || Boolean(editingAttemptedInput)} placeholder="例如：实习、兼职、休学" /></label>
                                         <label class="lvct-form__item"><span>{text("orgMemberNote", "成员备注")}</span><input class="b3-text-field fn__block" maxlength="240" bind:value={editingOrgNote} disabled={profileBusy || Boolean(editingAttemptedInput)} placeholder={text("orgMemberNotePlaceholder", "仅记录这段组织经历")} /></label>
-                                        <label class="lvct-form__item"><span>部门/院系</span><input class="b3-text-field fn__block" bind:value={editingOrgDepartment} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
-                                        <label class="lvct-form__item"><span>职位/身份</span><input class="b3-text-field fn__block" bind:value={editingOrgTitle} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
-                                        <label class="lvct-form__item"><span>开始日期</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgJoinedOn} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
-                                        <label class="lvct-form__item"><span>结束日期</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgLeftOn} disabled={profileBusy || Boolean(editingAttemptedInput) || editingOrgStatus === "active"} /></label>
-                                        <div class="lvct-form__actions"><button type="button" class="b3-button b3-button--text" onclick={() => void saveEditMembership()} disabled={profileBusy}>保存</button><button type="button" class="b3-button b3-button--cancel" onclick={cancelEditMembership} disabled={profileBusy}>取消</button></div>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0089", "部门/院系")}</span><input class="b3-text-field fn__block" bind:value={editingOrgDepartment} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0090", "职位/身份")}</span><input class="b3-text-field fn__block" bind:value={editingOrgTitle} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0091", "开始日期")}</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgJoinedOn} disabled={profileBusy || Boolean(editingAttemptedInput)} /></label>
+                                        <label class="lvct-form__item"><span>{text("c3_1252_contacts_0092", "结束日期")}</span><input class="b3-text-field fn__block" type="date" bind:value={editingOrgLeftOn} disabled={profileBusy || Boolean(editingAttemptedInput) || editingOrgStatus === "active"} /></label>
+                                        <div class="lvct-form__actions"><button type="button" class="b3-button b3-button--text" onclick={() => void saveEditMembership()} disabled={profileBusy}>{text("c3_1252_contacts_0105", "保存")}</button><button type="button" class="b3-button b3-button--cancel" onclick={cancelEditMembership} disabled={profileBusy}>{text("c3_1252_contacts_0106", "取消")}</button></div>
                                     </div>
                                 {/if}
                             {/each}
@@ -1278,7 +1278,7 @@
                 {#each membershipReports as report, index (index)}
                     <OrgMembershipResult {report} {i18n} />
                 {/each}
-                {#if recoveredMemberships.length}<p role="status">已重读核实：{recoveredMemberships.join("、")}。成员事实已保留；双链状态请到设置 → 数据与字段 → 组织成员双链核对。</p>{/if}
+                {#if recoveredMemberships.length}<p role="status">{text("c3_1252_contacts_0107", "已重读核实：")}{recoveredMemberships.join("、")}{text("c3_1252_contacts_0108", "。成员事实已保留；双链状态请到设置 → 数据与字段 → 组织成员双链核对。")}</p>{/if}
                 {#if profileError}
                     <p class="lvct-form__error" role="alert">{profileError}</p>
                     <button type="button" class="b3-button b3-button--outline" onclick={() => void loadProfileEditor(true)} disabled={profileBusy || profileLoading}>

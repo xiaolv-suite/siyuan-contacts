@@ -1331,17 +1331,17 @@
         <span class="lvct-org-manager__page-summary" role="status" aria-live="polite" aria-atomic="true">
             {memberLoading ? text("orgMembersLoading", "正在加载成员…") : memberError ? "成员读取失败，当前页待核实" : `${memberTotal ? memberOffset + 1 : 0}–${memberOffset + members.length} / ${memberTotal} 条`}
         </span>
-        <label class="lvct-org-manager__page-size"><span>每页</span>
+        <label class="lvct-org-manager__page-size"><span>{text("c3_1252_contacts_0155", "每页")}</span>
             <select class="b3-select" aria-label="每页成员条数" bind:value={memberPageSize} onchange={() => reloadMembers()} disabled={memberControlsDisabled || memberLoading}>
-                <option value={20}>20 条</option><option value={50}>50 条</option><option value={100}>100 条</option>
+                <option value={20}>{text("c3_1252_contacts_0156", "20 条")}</option><option value={50}>{text("c3_1252_contacts_0157", "50 条")}</option><option value={100}>{text("c3_1252_contacts_0158", "100 条")}</option>
             </select>
         </label>
         <div class="lvct-org-manager__page-buttons">
             <button type="button" class="b3-button b3-button--outline" onclick={() => changeMemberPage(memberOffset - memberPageSize)}
-                disabled={memberControlsDisabled || memberLoading || !!memberError || memberOffset === 0}>上一页</button>
-            <span>第 {memberPageNumber} / {memberPageCount} 页</span>
+                disabled={memberControlsDisabled || memberLoading || !!memberError || memberOffset === 0}>{text("c3_1252_contacts_0159", "上一页")}</button>
+            <span>{text("c3_1252_contacts_0160", "第")} {memberPageNumber} / {memberPageCount} {text("c3_1252_contacts_0161", "页")}</span>
             <button type="button" class="b3-button b3-button--outline" onclick={() => changeMemberPage(memberOffset + memberPageSize)}
-                disabled={memberControlsDisabled || memberLoading || !!memberError || !memberHasMore}>下一页</button>
+                disabled={memberControlsDisabled || memberLoading || !!memberError || !memberHasMore}>{text("c3_1252_contacts_0162", "下一页")}</button>
         </div>
     </nav>
 {/snippet}
@@ -1409,7 +1409,7 @@
                                 <li><button type="button" class="lvct-org-manager__org-item"
                                     class:lvct-org-manager__org-item--active={org.docId === currentOrgDocId}
                                     disabled={busy || loading || selectionGuardBusy} onclick={() => selectOrg(org.docId)}>
-                                    {org.name}<small>（已移除）</small>
+                                    {org.name}<small>{text("c3_1252_contacts_0163", "（已移除）")}</small>
                                 </button></li>
                             {/each}
                         </ul>
@@ -1475,7 +1475,7 @@
                         {/if}
                         {#if facade.removeOrganization && !currentOrg.removed}
                             <button type="button" class="b3-button b3-button--cancel" disabled={busy || loading || organizationsRefreshing || memberLoading || hasDraft}
-                                onclick={() => { removingOrganization = true; }}>移除组织</button>
+                                onclick={() => { removingOrganization = true; }}>{text("c3_1252_contacts_0164", "移除组织")}</button>
                         {/if}
                     </div>
                 {/if}
@@ -1518,24 +1518,23 @@
                 {/if}
                 {#if removingOrganization}
                     <div class="lvct-org-manager__remove-confirm" role="group" aria-label="移除组织确认">
-                        <b>从插件移除「{currentOrg.name}」？</b>
-                        <p>组织将从日常列表和选组织入口隐藏。原始组织文档、组织资料和全部成员历史均保留；从“已移除”中恢复后，组织会回到活跃状态。</p>
-                        <p>保留文档：<button type="button" class="b3-button b3-button--text" onclick={() => { void facade.openDoc(currentOrg.docId); onClose?.(); }}>{currentOrg.name}</button>
-                            · 当前成员 {currentOrg.memberships.filter((entry) => entry.status === "active").length} 条
-                            · 历史成员 {currentOrg.memberships.filter((entry) => entry.status === "former").length} 条</p>
+                        <b>{text("c3_1252_contacts_0165", "从插件移除「")}{currentOrg.name}」？</b>
+                        <p>{text("c3_1252_contacts_0166", "组织将从日常列表和选组织入口隐藏。原始组织文档、组织资料和全部成员历史均保留；从“已移除”中恢复后，组织会回到活跃状态。")}</p>
+                        <p>{text("c3_1252_contacts_0167", "保留文档：")}<button type="button" class="b3-button b3-button--text" onclick={() => { void facade.openDoc(currentOrg.docId); onClose?.(); }}>{currentOrg.name}</button>
+                            {text("c3_1252_contacts_0168", "· 当前成员")} {currentOrg.memberships.filter((entry) => entry.status === "active").length} {text("c3_1252_contacts_0169", "条\n                            · 历史成员")} {currentOrg.memberships.filter((entry) => entry.status === "former").length} {text("c3_1252_contacts_0170", "条")}</p>
                         <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;">
-                            <button type="button" class="b3-button b3-button--cancel" disabled={busy} onclick={() => { removingOrganization = false; }}>取消</button>
-                            <button type="button" class="b3-button b3-button--primary" disabled={busy || organizationsRefreshing} onclick={removeCurrentOrg}>确认移除组织</button>
+                            <button type="button" class="b3-button b3-button--cancel" disabled={busy} onclick={() => { removingOrganization = false; }}>{text("c3_1252_contacts_0106", "取消")}</button>
+                            <button type="button" class="b3-button b3-button--primary" disabled={busy || organizationsRefreshing} onclick={removeCurrentOrg}>{text("c3_1252_contacts_0171", "确认移除组织")}</button>
                         </div>
                     </div>
                 {/if}
                 {#if currentOrg.removed}
-                    <p class="ft__smaller ft__on-surface" role="status">此组织已从插件移除。组织文档及 {currentOrg.memberships.length} 条成员历史已保留；恢复后组织回到活跃状态，可继续管理。</p>
-                    <button type="button" class="b3-button b3-button--text" onclick={() => { void facade.openDoc(currentOrg.docId); onClose?.(); }}>打开保留的组织文档</button>
+                    <p class="ft__smaller ft__on-surface" role="status">{text("c3_1252_contacts_0172", "此组织已从插件移除。组织文档及")} {currentOrg.memberships.length} {text("c3_1252_contacts_0173", "条成员历史已保留；恢复后组织回到活跃状态，可继续管理。")}</p>
+                    <button type="button" class="b3-button b3-button--text" onclick={() => { void facade.openDoc(currentOrg.docId); onClose?.(); }}>{text("c3_1252_contacts_0174", "打开保留的组织文档")}</button>
                     <div class="lvct-org-manager__members lvct-org-manager__members--removed" aria-busy={memberLoading}>
                         <div class="fn__flex" style="gap: 8px; align-items: center; flex-wrap: wrap;">
-                            <b>已保留的成员历史</b>
-                            <span class="ft__smaller ft__on-surface">{memberTotal} 条记录 · 只读</span>
+                            <b>{text("c3_1252_contacts_0175", "已保留的成员历史")}</b>
+                            <span class="ft__smaller ft__on-surface">{memberTotal} {text("c3_1252_contacts_0176", "条记录 · 只读")}</span>
                         </div>
                         {#if memberError}
                             <ViewState compact error title={text("orgMembersError", "成员读取失败，结果尚未核实")} description={memberError}>
@@ -1544,7 +1543,7 @@
                         {:else if memberLoading && members.length === 0}
                             <ViewState compact loading title={text("orgMembersLoading", "正在加载成员…")} />
                         {:else if members.length === 0}
-                            <p class="ft__smaller ft__on-surface">暂无可显示的成员历史。</p>
+                            <p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0177", "暂无可显示的成员历史。")}</p>
                         {:else}
                             <ul class="lvct-org-manager__member-list" aria-label="已移除组织的成员历史">
                                 {#each members as member (member.id)}
@@ -1564,7 +1563,7 @@
                 <div class="lvct-org-manager__members" aria-busy={busy}>
                     <div class="fn__flex" style="gap: 8px; align-items: center; flex-wrap: wrap;">
                         <b>{text("orgMembersTitle", "成员")}</b>
-                        <span class="ft__smaller ft__on-surface">{memberSummary.people} 人 · {memberSummary.active} 条当前 · {memberSummary.former} 条历史</span>
+                        <span class="ft__smaller ft__on-surface">{memberSummary.people} {text("c3_1252_contacts_0178", "人 ·")} {memberSummary.active} {text("c3_1252_contacts_0179", "条当前 ·")} {memberSummary.former} {text("c3_1252_contacts_0180", "条历史")}</span>
                         <button type="button" class="b3-button b3-button--outline"
                             style="border-radius: var(--lv-r-pill, 9999px);"
                             disabled={busy || loading || organizationsRefreshing || memberLoading || selectionGuardBusy || !!memberError || memberTotal === 0}
@@ -1589,7 +1588,7 @@
                                 onchange={(event) => toggleSelectAllCurrentPage((event.currentTarget as HTMLInputElement).checked)}
                                 disabled={members.length === 0 || busy}
                             />
-                            <span class="ft__smaller">全选本页</span>
+                            <span class="ft__smaller">{text("c3_1252_contacts_0181", "全选本页")}</span>
                         </label>
                         <input class="b3-text-field fn__flex-1" style="border-radius: var(--lv-r-pill, 9999px);" type="search" bind:value={memberQuery}
                             placeholder={text("orgMemberSearch", "搜索姓名、部门、职位、状态或备注")}
@@ -1608,14 +1607,14 @@
                                 class:lvct-seg__item--active={memberViewMode === "grid"}
                                 onclick={() => (memberViewMode = "grid")}
                                 title="网格小卡片视图"
-                            >卡片</button>
+                            >{text("c3_1252_contacts_0134", "卡片")}</button>
                             <button
                                 type="button"
                                 class="lvct-seg__item"
                                 class:lvct-seg__item--active={memberViewMode === "list"}
                                 onclick={() => (memberViewMode = "list")}
                                 title="精简单列列表视图"
-                            >列表</button>
+                            >{text("c3_1252_contacts_0182", "列表")}</button>
                         </span>
                     </div>
 
@@ -1624,7 +1623,7 @@
                     <!-- 批量操作栏（当有选中成员时出现） -->
                     {#if selectedMemberIds.length > 0}
                         <div class="lvct-org-manager__batch-bar fn__flex" role="toolbar" aria-label="批量成员操作">
-                            <span class="lvct-org-manager__batch-count">已选 <b>{selectedMemberIds.length}</b> 人</span>
+                            <span class="lvct-org-manager__batch-count">{text("c3_1252_contacts_0144", "已选")} <b>{selectedMemberIds.length}</b> {text("c3_1252_contacts_0183", "人")}</span>
                             <button
                                 type="button"
                                 class="b3-button b3-button--outline b3-button--small"
@@ -1632,7 +1631,7 @@
                                 disabled={busy || batchOperating || currentOrg?.archived}
                                 onclick={() => void batchUpdateStatus("active")}
                                 title="批量设为在职/在读状态"
-                            >设为在职</button>
+                            >{text("c3_1252_contacts_0184", "设为在职")}</button>
                             <button
                                 type="button"
                                 class="b3-button b3-button--outline b3-button--small"
@@ -1640,7 +1639,7 @@
                                 disabled={busy || batchOperating}
                                 onclick={() => void batchUpdateStatus("former")}
                                 title="批量设为已离开状态"
-                            >设为离开</button>
+                            >{text("c3_1252_contacts_0185", "设为离开")}</button>
                             <button
                                 type="button"
                                 class="b3-button b3-button--outline b3-button--small"
@@ -1648,29 +1647,29 @@
                                 disabled={busy || batchOperating}
                                 onclick={exportSelectedMembersTsv}
                                 title="复制选中成员的 TSV 格式表格"
-                            >复制 TSV</button>
+                            >{text("c3_1252_contacts_0186", "复制 TSV")}</button>
                             <button
                                 type="button"
                                 class="b3-button b3-button--cancel b3-button--small"
                                 style="border-radius: var(--lv-r-pill, 9999px);"
                                 disabled={busy || batchOperating}
                                 onclick={() => (batchRemoveConfirm = !batchRemoveConfirm)}
-                            >批量移除</button>
+                            >{text("c3_1252_contacts_0187", "批量移除")}</button>
                             <button
                                 type="button"
                                 class="b3-button b3-button--text b3-button--small"
                                 style="border-radius: var(--lv-r-pill, 9999px);"
                                 disabled={busy || batchOperating}
                                 onclick={() => { selectedMemberIds = []; batchRemoveConfirm = false; }}
-                            >取消选择</button>
+                            >{text("c3_1252_contacts_0188", "取消选择")}</button>
                         </div>
                         {#if batchRemoveConfirm}
                             <div class="lvct-org-manager__member-confirm" role="group" aria-label="确认批量移除">
-                                <p>确定批量移除选中的 {selectedMemberIds.length} 条成员历史记录吗？将删除成员关系并重建双链，人物和组织文档均完整保留。</p>
+                                <p>{text("c3_1252_contacts_0189", "确定批量移除选中的")} {selectedMemberIds.length} {text("c3_1252_contacts_0190", "条成员历史记录吗？将删除成员关系并重建双链，人物和组织文档均完整保留。")}</p>
                                 <button class="b3-button b3-button--cancel" disabled={batchOperating || busy} onclick={batchRemoveSelected}>
                                     {batchOperating ? "批量移除中…" : `确认移除选中的 ${selectedMemberIds.length} 条记录`}
                                 </button>
-                                <button class="b3-button b3-button--outline" disabled={batchOperating || busy} onclick={() => (batchRemoveConfirm = false)}>取消</button>
+                                <button class="b3-button b3-button--outline" disabled={batchOperating || busy} onclick={() => (batchRemoveConfirm = false)}>{text("c3_1252_contacts_0106", "取消")}</button>
                             </div>
                         {/if}
                     {/if}
@@ -1928,7 +1927,7 @@
                                                 aria-expanded={expandedMemberId === member.id} aria-controls={`lvct-member-actions-${member.id}`}
                                                 aria-label={`更多成员操作：${member.personName}`}
                                                 disabled={busy || hasDraft || !!memberError || !!movingMemberId}
-                                                onclick={() => void toggleMemberActions(member.id)}>更多</button>
+                                                onclick={() => void toggleMemberActions(member.id)}>{text("c3_1252_contacts_0191", "更多")}</button>
                                             {#if expandedMemberId === member.id}
                                                 <span id={`lvct-member-actions-${member.id}`} class="lvct-org-manager__member-menu" role="group" aria-label={`更多成员操作：${member.personName}`}>
                                                     {#if facade.moveOrganizationMember}
@@ -1961,7 +1960,7 @@
                 </div>
                 {/if}
             {:else if organizationReadError && orgs.length === 0}
-                <p class="ft__smaller ft__on-surface" role="status">组织列表读取失败，请先在左侧重新读取后再查看成员。</p>
+                <p class="ft__smaller ft__on-surface" role="status">{text("c3_1252_contacts_0192", "组织列表读取失败，请先在左侧重新读取后再查看成员。")}</p>
             {:else}
                 <p class="ft__smaller ft__on-surface">{text("orgPickHint", "从左侧选择一个组织查看成员。")}</p>
             {/if}
