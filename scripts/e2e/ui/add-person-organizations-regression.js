@@ -158,4 +158,19 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
             assert(data.creates.length === 0 && state.details.length === 0 && fixture.querySelector('input[type="tel"]').value === "13800000222", "组织创建提前写入人物或覆盖基础资料");
         } finally { await unmount(instance); }
     });
+    await test("issue#52 新建联系人：电话框分隔录入多号，主号写总表、其余交 onSaveExtended 写入渠道", async () => {
+        const { data, state } = setup(settings, kernel, {
+            initial: { ...emptyDraft(), name: "多电话新建人物", phone: "13800001111、13900002222；13700003333" },
+        });
+        const instance = mount(AddPersonDialog, { target: fixture, props: state.props });
+        try {
+            await until(() => fixture.querySelector('input[type="tel"]'), "电话输入未渲染");
+            assert(fixture.querySelector('input[type="tel"]').value === "13800001111、13900002222；13700003333", "多电话初始输入被改写");
+            button("创建联系人").click();
+            await until(() => state.created.length === 1 && state.closed === 1, "新建多电话联系人未完成");
+            assert(state.created[0].phone === "13800001111", "总表主电话应只写首个号码");
+            assert(state.details.length === 1 && JSON.stringify(state.details[0].details.phoneValues) === JSON.stringify(["13800001111", "13900002222", "13700003333"]), "多电话未通过扩展 phoneValues 交给新建保存链");
+            assert(data.creates.length === 1, "多电话新建重复创建人物");
+        } finally { await unmount(instance); }
+    });
 }
