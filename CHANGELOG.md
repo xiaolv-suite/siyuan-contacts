@@ -1,5 +1,15 @@
 # 更新日志 / Changelog
 
+## v2026.12.52 - 2026-12-28
+
+### 维护与减债版（人脉）：裸中文再降 266 处 + Actions 依赖维护
+
+> 承接 `v2026.12.51`。本版为 v2026.12.52 维护+减债版之人脉仓：7 个高频界面组件 266 处裸中文迁至中英 i18n 词条（静态扫描 633 → 367），合并 Dependabot Actions 升级；不改用户原始 Markdown、数据模型与预算 JSON，不改门禁、预算与测试基线。
+
+- **i18n 裸中文再降 266 处**：`RelationGraph`、`PersonEditDialog`、`VCardDialog`、`OrgManagerDialog`、`AddPersonDialog`、`ContactMergeWizard`、`ExchangesHubDialog` 7 个组件旧裸中文命中全部清零（+258 个 `c3_1252_contacts_*` 双语键，zh-CN / en 对齐），静态扫描 633 → 367（目标 ≥250，其余命中保持未增）。
+- **依赖维护**：Dependabot `#30` 合并（`actions/upload-artifact` v4 → v7）；npm minor/patch 组 `#31` 因升级后 IIFE 测试环境 `Element is not defined` 暂缓，待后续依赖适配专项。
+- **验证口径**：`pnpm check`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm test`（含生态可靠性 81/81）、`pnpm test:ui` / `pnpm test:ui:mobile` 各 531/531、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.52` tag CI Release 实际资产为准。
+
 ## v2026.12.51 - 2026-12-28
 
 ### 八仓统一发版（人脉）：移动端 390px 走查修复 + lv_contacts 只读 MCP + C3 i18n 裸中文清零 + 共享底座加固
