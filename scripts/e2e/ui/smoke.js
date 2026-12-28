@@ -118,9 +118,10 @@ const testPersonDocId = (index) => `20260927000000-${String(index).padStart(7, "
 const fixture = document.querySelector("#fixture");
 const results = [];
 const runtimeErrors = [];
+let currentCase = "init";
 const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
-window.addEventListener("error", (event) => runtimeErrors.push(event.message));
-window.addEventListener("unhandledrejection", (event) => runtimeErrors.push(String(event.reason)));
+window.addEventListener("error", (event) => runtimeErrors.push(`[${currentCase}] ${event.message}${event.error?.stack ? `\n${event.error.stack}` : ""}`));
+window.addEventListener("unhandledrejection", (event) => runtimeErrors.push(`[${currentCase}] ${String(event.reason)}`));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 async function until(predicate, message) {
     const deadline = Date.now() + 4000;
@@ -501,6 +502,7 @@ let mounted;
 const caseFilter = new URLSearchParams(location.search).get("filter");
 async function test(name, action) {
     if (caseFilter && !new RegExp(caseFilter).test(name)) return;
+    currentCase = name;
     resetKernel();
     (window.__cases = window.__cases || []).push(name);
     try {
