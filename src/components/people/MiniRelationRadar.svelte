@@ -174,14 +174,14 @@
                 font-weight="600"
                 pointer-events="none"
             >
-                {current.name} (核心)
+                {current.name} {text("c3_1254_contacts_radar_core", "(核心)")}
             </text>
         </g>
     </svg>
 
     <div class="ft__smaller ft__on-surface" style="text-align: center; margin-top: -6px; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 4px;">
         <Sparkles size={12} strokeWidth={1.6} style="color: var(--lvct-accent-text, #4756bc);" />
-        <span>提示：点击雷达网络中的任一节点，可平滑穿透至该好友详情档案</span>
+        <span>{text("c3_1254_contacts_radar_hint", "提示：点击雷达网络中的任一节点，可平滑穿透至该好友详情档案")}</span>
     </div>
     {#if hiddenCount > 0}
         <div class="lvct-radar-more ft__smaller ft__on-surface" role="status">

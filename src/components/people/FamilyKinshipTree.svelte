@@ -270,7 +270,7 @@
         <span class="lvct-kinship-tree__title">
             <Heart size={14} strokeWidth={1.6} class="lvct-icon-inline" style="color: #e11d48;" />
             <b>{text("kinshipTreeTitle", "家庭与亲属树谱")}</b>
-            <span class="ft__smaller ft__on-surface">（{items.length} 位亲属成员）</span>
+            <span class="ft__smaller ft__on-surface">（{items.length} {text("c3_1254_contacts_kinship_countSuffix", "位亲属成员）")}</span>
         </span>
         {#if !adding}
             <button
@@ -474,7 +474,7 @@
 
         {#if items.length === 0 && !adding}
             <div class="lvct-kinship-tree__empty ft__smaller ft__on-surface">
-                暂未登记家庭与亲属。可点击上方「添加亲属」记录配偶、子女、父母等重要家属信息。
+                {text("c3_1254_contacts_kinship_empty", "暂未登记家庭与亲属。可点击上方「添加亲属」记录配偶、子女、父母等重要家属信息。")}
             </div>
         {/if}
     </div>
@@ -557,7 +557,7 @@
                     disabled={saving}
                     onclick={resetAddForm}
                 >
-                    取消
+                    {text("c3_1254_contacts_cancel", "取消")}
                 </button>
             </div>
         </div>

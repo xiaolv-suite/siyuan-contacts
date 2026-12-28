@@ -305,20 +305,20 @@
         {@const primaryDup = dupCtx.duplicates[0]}
         <div class="lvct-trash-dup-prompt" role="alertdialog" aria-label="恢复查重确认">
             <div class="ft__smaller">
-                名册中已存在疑似相同联系人 <b>{primaryDup.name}</b>{primaryDup.phone ? ` (${primaryDup.phone})` : ""}，请选择恢复方式：
+                {text("c3_1254_contacts_trash_dupPrefix", "名册中已存在疑似相同联系人")} <b>{primaryDup.name}</b>{primaryDup.phone ? ` (${primaryDup.phone})` : ""}{text("c3_1254_contacts_trash_dupSuffix", "，请选择恢复方式：")}
             </div>
             <div class="ft__smaller ft__on-surface" style="margin: 6px 0 8px;">
                 {mergeConfirmText(dupCtx.entry)}
             </div>
             <div class="lvct-trash-dup-actions">
                 <button type="button" class="b3-button b3-button--cancel b3-button--small" onclick={() => (pendingDuplicateRestore = null)}>
-                    取消恢复
+                    {text("c3_1254_contacts_trash_cancelRestore", "取消恢复")}
                 </button>
                 <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void executeRestoreWithResolution(dupCtx.entry, { duplicateResolution: "merge", mergeTargetDocId: primaryDup.docId })}>
-                    并入已有联系人
+                    {text("c3_1254_contacts_trash_mergeExisting", "并入已有联系人")}
                 </button>
                 <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={() => void executeRestoreWithResolution(dupCtx.entry, { duplicateResolution: "restore_separate" })}>
-                    仍独立恢复
+                    {text("c3_1254_contacts_trash_restoreSeparate", "仍独立恢复")}
                 </button>
             </div>
         </div>

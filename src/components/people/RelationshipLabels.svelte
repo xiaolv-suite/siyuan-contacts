@@ -6,14 +6,18 @@
     import { MigrationWriteUnknownError } from "../../domain/migration-records";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { lvNotify } from "../../libs/lv-notice-kit";
+    import { translateText } from "../../domain/translation";
 
-    let { personDocId, revision = 0, onLoad, onSave, onChanged, onCountChange }: {
+    let { personDocId, revision = 0, onLoad, onSave, onChanged, onCountChange, i18n }: {
         personDocId: string; revision?: number;
         onLoad: (personDocId: string) => Promise<RelationshipLabelEditorState>;
         onSave: (personDocId: string, selfDocId: string, labels: string[], expected: PersonRelationshipLabels | null) => Promise<PersonRelationshipLabels>;
         onChanged: () => void;
         onCountChange?: (count: number) => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
     let snapshot: RelationshipLabelEditorState | null = $state(null);
     let draft = $state("");
     let loading = $state(true);
@@ -105,7 +109,7 @@
 <section class="lvct-detail__section lvct-relationship-labels">
     <div class="lvct-detail__section-head" style="margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
         <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">
-            <h4 style="margin: 0;">与我的关系</h4>
+            <h4 style="margin: 0;">{text("c3_1254_contacts_relationship_title", "与我的关系")}</h4>
             {#if (snapshot?.record?.labels ?? []).length > 0}
                 {#each snapshot?.record?.labels ?? [] as label}
                     <span class="lvct-chip lvct-chip--group font-size-11" style="border-radius: var(--lv-r-pill, 9999px);">
@@ -114,11 +118,11 @@
                 {/each}
             {/if}
         </div>
-        <button class="b3-button b3-button--text b3-button--small" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy || loading || (dirty && !unknown)} onclick={() => void load()}>重新读取核实称谓</button>
+        <button class="b3-button b3-button--text b3-button--small" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy || loading || (dirty && !unknown)} onclick={() => void load()}>{text("c3_1254_contacts_relationship_reload", "重新读取核实称谓")}</button>
     </div>
-    {#if loading}<p role="status" class="ft__smaller">正在核实本人参照与称谓…</p>
+    {#if loading}<p role="status" class="ft__smaller">{text("c3_1254_contacts_relationship_loading", "正在核实本人参照与称谓…")}</p>
     {:else if readError}<p role="alert" class="lvct-form__error">{readError}</p>
-    {:else if !snapshot?.selfDocId}<p class="ft__smaller">请先在设置中设置本人档案。</p>
+    {:else if !snapshot?.selfDocId}<p class="ft__smaller">{text("c3_1254_contacts_relationship_noSelf", "请先在设置中设置本人档案。")}</p>
     {:else}
         <div class="fn__flex" style="gap: 8px; align-items: center; flex-wrap: wrap;">
             <input
@@ -139,7 +143,7 @@
                 onclick={() => void save()}
                 disabled={busy || unknown || !dirty}
             >{busy ? "保存中…" : "保存称谓"}</button>
-            <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => { message = ""; void load(false); }}>取消称谓草稿</button>
+            <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => { message = ""; void load(false); }}>{text("c3_1254_contacts_relationship_cancelDraft", "取消称谓草稿")}</button>
         </div>
     {/if}
     {#if message}<p role="status" tabindex="-1" class="ft__smaller" style="margin-top: 4px;" bind:this={resultElement}>{message}</p>{/if}

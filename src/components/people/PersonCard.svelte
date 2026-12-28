@@ -14,6 +14,7 @@
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
     import type { KinshipSearchHit } from "../../domain/contact-search";
     import { maskPhone, maskWechat, maskEmail } from "../../domain/privacy-mask";
+    import { translateText } from "../../domain/translation";
 
     let {
         person,
@@ -36,6 +37,7 @@
         isMobile = false,
         kinshipHits = [],
         privacyShield = false,
+        i18n,
     }: {
         person: ContactSummary;
         onOpen: (person: ContactSummary) => void;
@@ -62,7 +64,10 @@
         kinshipHits?: readonly KinshipSearchHit[];
         /** 隐私保护盾：名片上的手机/微信/邮箱默认遮罩，点击显形 5 秒 */
         privacyShield?: boolean;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     const kinshipHitSummary = $derived.by(() => {
         if (!kinshipHits?.length) return "";
@@ -246,7 +251,7 @@
                     <span class="lvct-person-card__compact-name-wrap">
                         <strong class="lvct-person-card__name" title={person.name}>{person.name}</strong>
                         {#if kinshipHitSummary}
-                            <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联：{kinshipHitSummary}</span>
+                            <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>{text("c3_1254_contacts_person_kinshipLabel", "亲属关联：")}{kinshipHitSummary}</span>
                         {:else if workText || (isFieldVisible("tags") && person.group)}
                             <span class="lvct-person-card__compact-org font-size-11" title={workText || person.group}>{workText || person.group}</span>
                         {/if}
@@ -308,7 +313,7 @@
                     <span class="lvct-person-card__name" title={person.name}>
                         <span class="lvct-person-card__name-text">{person.name}</span>
                         {#if person.isSelf}
-                            <span class="lvct-p-role-chip">本人</span>
+                            <span class="lvct-p-role-chip">{text("c3_1254_contacts_person_self", "本人")}</span>
                         {:else if isFieldVisible("tags") && person.group}
                             <span class="lvct-p-role-chip">{person.group}</span>
                         {/if}
@@ -317,7 +322,7 @@
                         <span class="lvct-person-card__sub" title={cardSubtitle}>{cardSubtitle}</span>
                     {/if}
                     {#if kinshipHitSummary}
-                        <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>亲属关联命中：{kinshipHitSummary}</span>
+                        <span class="lvct-person-card__kinship-hit" title={`亲属关联命中：${kinshipHitSummary}`}>{text("c3_1254_contacts_person_kinshipHitLabel", "亲属关联命中：")}{kinshipHitSummary}</span>
                     {/if}
                 </span>
             </button>
