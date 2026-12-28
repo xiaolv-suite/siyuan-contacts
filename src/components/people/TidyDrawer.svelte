@@ -211,7 +211,7 @@
                             title={text("adoptPersonTip", "采纳该联系人的全部推荐信息")}
                         >
                             {#if isFullyAdopted}
-                                <Check size={12} class="lvct-icon-inline" /> 已采纳
+                                <Check size={12} class="lvct-icon-inline" /> {text("c3_1254_contacts_tidy_adopted", "已采纳")}
                             {:else}
                                 {text("adoptSingle", "全部采纳")}
                             {/if}

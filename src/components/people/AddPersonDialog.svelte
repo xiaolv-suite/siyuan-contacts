@@ -753,9 +753,9 @@
                                 <input class="b3-text-field fn__block" type="url" bind:value={draft.website} placeholder="https://" disabled={baseFieldsLocked} />
                             </label>
                         </div>
-                        <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (residentLocation = next)} />
+                        <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentLocation} people={regionUsagePeople} disabled={running} {i18n} onChange={(next) => (residentLocation = next)} />
                         <small class="lvct-form__hint">{text("formResidentHint", "同城匹配/筛选只以常住地为准；不选时不会从详细地址猜城市。")}</small>
-                        <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownLocation = next)} />
+                        <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownLocation} people={regionUsagePeople} disabled={running} {i18n} onChange={(next) => (hometownLocation = next)} />
                         <label class="lvct-form__item"><span>{text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span><input class="b3-text-field fn__block" type="text" maxlength="200" bind:value={detailedAddress} oninput={handleAddressInput} disabled={running} placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")} /><small class="lvct-form__hint">{text("formDetailedAddressHint", "仅作地址文本与导航；不覆盖常住地，不用于猜城市。")}</small></label>
                         <AmapAddressAssist
                             {i18n}
