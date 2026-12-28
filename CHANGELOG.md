@@ -1,5 +1,15 @@
 # 更新日志 / Changelog
 
+## v2026.12.55 - 2026-12-29
+
+### 人脉精简第二步：完整档案核心化 + 备注提炼要点（可选）
+
+> 承接 `v2026.12.54`。本版落地方向为「默认极简、按需展开、备注兜底、数据不删」的第二步（topic#195 ③④）：完整档案页签默认只展示核心模块，其余低频模块统一收进默认折叠的「更多资料」；新建/编辑备注与完整档案个人备注编辑态下方新增「从备注提炼要点（可选）」，复用 `extractFactsFromText` 生成候选，逐项勾选确认才写入，未确认/取消零写入。不改用户原始 Markdown、schema、数据模型、预算 JSON、门禁与测试基线，不删字段、不迁移旧数据。
+
+- **完整档案核心化（#65）**：`PersonDetail` 完整档案默认只展示 联系方式 → 个人备注 → 单位与职业（组织归属 + 轻量单位 + 职业/技能专长）→ 重要日期与最近交互（生日倒计时、初识溯源/引荐人、最近 3 条互动 + 查看全部互动）；偏好要点、人情行程、身份补充与文档资产统一收进默认折叠的 `<details id="lvct-rec-more">`「更多资料（N 项）」，保留原 `#lvct-rec-identity` / `#lvct-rec-memory` / `#lvct-rec-social` / `#lvct-rec-assets` 分组 id、空模块托盘、按需启用与全部编辑入口；锚点栏新增「单位与职业」「重要日期与最近交互」并保留既有分组锚点，点击低频分组锚点自动展开「更多资料」并定位目标分组；初识溯源移入核心重要日期，单位/职业移入核心单位与职业，分组计数与摘要去重。新增 11 个 `c3_1255_contacts_profile*` 中英键；新增 `tests/issue195-profile-core.test.ts` 与 `scripts/e2e/ui/profile-core-regression.js`。
+- **备注提炼要点（可选）（#67）**：新增 `domain/note-fact-extract.ts`（复用 `extractFactsFromText`、忌口标注、去重与原子合并幂等）与共用 `NoteFactExtractor.svelte`：新建联系人、编辑资料与完整档案个人备注编辑态备注框下方新增「从备注提炼要点（可选）」，点击后才生成候选，默认全不勾选，逐项勾选并点击「确认写入所选」后才写入偏好要点；未确认或「取消提炼」零写入，无候选不显示预览；写入失败保留候选与勾选并可重试（丢失回执重试不重复写入）；关闭守卫 busy 纳入写入态、`persistAll`/`submit`/`retryFailed` 并发基线拦截，写前不放行关闭；新建联系人确认后暂存要点随 `ContactExtendedDraft.noteFacts` 创建时一并写入，改备注清空暂存；不自动保存备注或修改单位、生日、关系等其他字段。新增 23 个 `c3_1255_contacts_noteExtract*` / `c3_1255_contacts_factCategory*` 中英键；新增 `tests/note-fact-extract.test.ts`、`tests/issue195-note-extract.test.ts` 与 `scripts/e2e/ui/note-extract-regression.js`。
+- **验证口径**：`pnpm check`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test`（unit + 生态可靠性 81/81）、`pnpm test:ui` / `pnpm test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.55` tag CI Release 实际资产为准。
+
 ## v2026.12.54 - 2026-12-28
 
 ### 八仓统一发版（人脉）：受控写入 MCP 最小 PoC + 首屏精简与概览重构 + 联系方式与多电话 + 设置搜索 + 裸中文清零
