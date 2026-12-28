@@ -623,7 +623,7 @@
                     {#if org.profile?.description}<p class="lvct-orgs-view__card-description">{org.profile.description}</p>{/if}
                     <div class="ft__smaller ft__on-surface">
                         {text("orgsCardMembers", "", { n: activeCountOf(org) })}
-                        {#if formerCountOf(org) > 0}<span class="lvct-orgs-view__card-history"> · {formerCountOf(org)} 条历史</span>{/if}
+                        {#if formerCountOf(org) > 0}<span class="lvct-orgs-view__card-history"> · {formerCountOf(org)} {text("c3_1252_contacts_0180", "条历史")}</span>{/if}
                     </div>
                     <div class="lvct-orgs-view__card-actions">
                         <button type="button" class="b3-button b3-button--text" disabled={loading || !!errorText}
@@ -669,15 +669,15 @@
             <div class="lvct-home__card lvct-orgs-cockpit" bind:this={cockpitElement} role="region" aria-label="选定组织架构全景">
                 <div class="lvct-orgs-cockpit__header">
                     <div class="lvct-orgs-cockpit__title-wrap">
-                        <span class="lvct-orgs-cockpit__tag" style="display: inline-flex; align-items: center;"><Building2 size={13} class="lvct-icon-inline" /> 组织人脉全貌</span>
+                        <span class="lvct-orgs-cockpit__tag" style="display: inline-flex; align-items: center;"><Building2 size={13} class="lvct-icon-inline" /> {text("c3_1254_contacts_org_038", "组织人脉全貌")}</span>
                         <h4>{activeSelectedOrg.name}</h4>
                         <span class="lvct-text-muted font-size-12">
                             {#if activeOrgMembersLoading}
-                                （正在读取成员…）
+                                {text("c3_1254_contacts_org_039", "（正在读取成员…）")}
                             {:else if activeOrgMembersError}
-                                （成员读取失败）
+                                {text("c3_1254_contacts_org_040", "（成员读取失败）")}
                             {:else}
-                                （共 {activeOrgMembers.length} 名成员）
+                                {text("c3_1254_contacts_org_041", "（共")} {activeOrgMembers.length} {text("c3_1254_contacts_org_042", "名成员）")}
                             {/if}
                         </span>
                     </div>
@@ -690,11 +690,11 @@
                                 oncontextmenu={(e) => { e.preventDefault(); void activeOrg.openDocMenu?.(activeSelectedOrg.docId, e); }}
                                 title="在思源笔记中打开该组织的实体文档（右键呼出原生菜单）"
                             >
-                                <ExternalLink size={13} class="lvct-icon-inline" /> 打开文档 &gt;
+                                <ExternalLink size={13} class="lvct-icon-inline" /> {text("c3_1254_contacts_org_043", "打开文档 >")}
                             </button>
                         {/if}
                         <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenOrgManager(activeSelectedOrg.docId)}>
-                            管理架构 &gt;
+                            {text("c3_1254_contacts_org_044", "管理架构 >")}
                         </button>
                         {#if onOpenPeople}
                             <button
@@ -705,7 +705,7 @@
                                     onOpenPeople?.({ workQuery: activeSelectedOrg.name, memberDocIds, label: `组织 · ${activeSelectedOrg.name}` });
                                 }}
                             >
-                                在名册中筛选 &gt;
+                                {text("c3_1254_contacts_org_045", "在名册中筛选 >")}
                             </button>
                         {/if}
                     </div>
@@ -714,14 +714,14 @@
                 <!-- 部门分布胶囊栏（点击按部门筛选） -->
                 {#if departmentStats.length > 0}
                     <div class="lvct-orgs-cockpit__depts">
-                        <span class="lvct-text-muted font-size-11">部门导航：</span>
+                        <span class="lvct-text-muted font-size-11">{text("c3_1254_contacts_org_046", "部门导航：")}</span>
                         <button
                             type="button"
                             class="b3-chip font-size-11"
                             class:b3-chip--primary={selectedDept === ""}
                             onclick={() => (selectedDept = "")}
                         >
-                            全部 <b>{activeOrgMembers.length}</b>
+                            {text("graphTimelineAll", "全部")} <b>{activeOrgMembers.length}</b>
                         </button>
                         {#each departmentStats as dept}
                             <button
@@ -738,10 +738,10 @@
 
                 <!-- 成员小网格 -->
                 {#if activeOrgMembersLoading}
-                    <div class="ft__smaller ft__on-surface">正在加载组织成员架构…</div>
+                    <div class="ft__smaller ft__on-surface">{text("c3_1254_contacts_org_047", "正在加载组织成员架构…")}</div>
                 {:else if activeOrgMembersError}
                     <div class="lvct-inline-error" role="alert">
-                        成员读取失败，结果尚未核实：{activeOrgMembersError}
+                        {text("c3_1254_contacts_org_048", "成员读取失败，结果尚未核实：")}{activeOrgMembersError}
                     </div>
                 {:else if displayedMembers.length > 0}
                     <div class="lvct-orgs-cockpit__members">
@@ -764,7 +764,7 @@
                                     <div class="fn__flex" style="align-items: center; gap: 4px;">
                                         <b>{member.personName}</b>
                                         {#if leader}
-                                            <span class="lvct-chip font-size-10" style="padding: 0 4px; background: var(--lv-heat-cool-soft); color: var(--lv-heat-cool); font-weight: 600;">负责人</span>
+                                            <span class="lvct-chip font-size-10" style="padding: 0 4px; background: var(--lv-heat-cool-soft); color: var(--lv-heat-cool); font-weight: 600;">{text("c3_1254_contacts_org_049", "负责人")}</span>
                                         {/if}
                                     </div>
                                     <span class="lvct-text-muted font-size-11">
@@ -778,7 +778,7 @@
                         {/each}
                     </div>
                 {:else}
-                    <p class="ft__smaller ft__on-surface">该部门暂无成员，点击上方「全部」查看其他成员。</p>
+                    <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_org_050", "该部门暂无成员，点击上方「全部」查看其他成员。")}</p>
                 {/if}
             </div>
         {/if}

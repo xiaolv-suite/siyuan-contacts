@@ -160,7 +160,7 @@
         <div class="lvct-org-recovery__header">
             <div class="lvct-org-recovery__title-wrap">
                 <ShieldAlert size={16} strokeWidth={1.6} class="ft__primary" />
-                <strong class="lvct-org-recovery__title">组织操作续做</strong>
+                <strong class="lvct-org-recovery__title">{text("c3_1254_contacts_org_072", "组织操作续做")}</strong>
             </div>
             <button
                 type="button"
@@ -172,7 +172,7 @@
                 <span>{busy && !actingRequestId ? "核实中…" : "只读核实待处理操作"}</span>
             </button>
         </div>
-        <p class="lvct-org-recovery__desc">重开窗口先只读核实原请求。未知结果不会再次创建或改写；继续只补尚未发送或明确拒绝的步骤。</p>
+        <p class="lvct-org-recovery__desc">{text("c3_1254_contacts_org_073", "重开窗口先只读核实原请求。未知结果不会再次创建或改写；继续只补尚未发送或明确拒绝的步骤。")}</p>
         {#if errorMessage}<p class="lvct-form__error" role="alert">{errorMessage}</p>{/if}
         {#each reports as entry (entry.operation.requestId)}
             {@const isThisActing = actingRequestId === entry.operation.requestId}
@@ -184,7 +184,7 @@
                     {#if entry.status === "complete"}
                         <span class="lvct-org-step-tag lvct-org-step--verified">
                             <CheckCircle2 size={11} strokeWidth={1.6} />
-                            已完成
+                            {text("fuStatusDone", "已完成")}
                         </span>
                     {/if}
                 </div>
@@ -199,20 +199,20 @@
                     {#if entry.operation.kind === "create"}
                         {@const step = stepInfo(entry.operation.createState)}
                         <div class="lvct-org-recovery__step-row">
-                            <span class="lvct-org-recovery__step-name">创建状态：</span>
+                            <span class="lvct-org-recovery__step-name">{text("c3_1254_contacts_org_074", "创建状态：")}</span>
                             <span class="lvct-org-step-tag lvct-org-step--{step.tone}">{step.label}</span>
                         </div>
                     {:else}
                         <div class="lvct-org-recovery__step-row">
-                            <span class="lvct-org-recovery__step-name">原标题：</span>
+                            <span class="lvct-org-recovery__step-name">{text("c3_1254_contacts_org_075", "原标题：")}</span>
                             <span>{entry.operation.originalName}</span>
                         </div>
                         {@const titleStep = stepInfo(entry.operation.titleState)}
                         {@const markerStep = stepInfo(entry.operation.markerState)}
                         <div class="lvct-org-recovery__step-row">
-                            <span class="lvct-org-recovery__step-name">标题状态：</span>
+                            <span class="lvct-org-recovery__step-name">{text("c3_1254_contacts_org_076", "标题状态：")}</span>
                             <span class="lvct-org-step-tag lvct-org-step--{titleStep.tone}">{titleStep.label}</span>
-                            <span class="lvct-org-recovery__step-name" style="margin-left: 8px;">标记状态：</span>
+                            <span class="lvct-org-recovery__step-name" style="margin-left: 8px;">{text("c3_1254_contacts_org_077", "标记状态：")}</span>
                             <span class="lvct-org-step-tag lvct-org-step--{markerStep.tone}">{markerStep.label}</span>
                         </div>
                     {/if}

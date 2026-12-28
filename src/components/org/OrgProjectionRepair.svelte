@@ -179,15 +179,15 @@
                 <span class="lvct-org-projection__metric-value">{projectionStats.total}</span>
             </div>
             <div class="lvct-org-projection__metric">
-                <span class="lvct-org-projection__metric-label">一致/已核实</span>
+                <span class="lvct-org-projection__metric-label">{text("c3_1254_contacts_org_078", "一致/已核实")}</span>
                 <span class="lvct-org-projection__metric-value lvct-org-projection__metric-val--success">{projectionStats.unchanged}</span>
             </div>
             <div class="lvct-org-projection__metric">
-                <span class="lvct-org-projection__metric-label">待修复/差异</span>
+                <span class="lvct-org-projection__metric-label">{text("c3_1254_contacts_org_079", "待修复/差异")}</span>
                 <span class="lvct-org-projection__metric-value lvct-org-projection__metric-val--warning">{projectionStats.pending}</span>
             </div>
             <div class="lvct-org-projection__metric">
-                <span class="lvct-org-projection__metric-label">异常/未知</span>
+                <span class="lvct-org-projection__metric-label">{text("c3_1254_contacts_org_080", "异常/未知")}</span>
                 <span class="lvct-org-projection__metric-value lvct-org-projection__metric-val--abnormal">{projectionStats.abnormal}</span>
             </div>
         </div>
