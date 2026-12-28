@@ -227,15 +227,15 @@
         {:else if auditErrorText && !auditReport}
             <ViewState compact error title="资料体检无法核实" description="读取故障未被当作空结果，请修复后重新运行。" />
             <div class="lvct-review__section">
-                <button type="button" class="b3-button b3-button--outline" onclick={loadAudit}>重新读取体检</button>
+                <button type="button" class="b3-button b3-button--outline" onclick={loadAudit}>{text("c3_1254_contacts_c4_001", "重新读取体检")}</button>
             </div>
         {:else if auditReport}
             <div class="lvct-review__section">
-                <b>资料体检</b>
+                <b>{text("c3_1254_contacts_c4_002", "资料体检")}</b>
                 <p class="ft__smaller ft__on-surface">{text("wb2_reviewAuditReadOnly", "只读检查，不会写入或修改任何数据；修复预览仅展示范围，确认前零写入。")}</p>
-                <button type="button" class="b3-button b3-button--outline" onclick={loadAudit} disabled={auditLoading}>重新核实全部模块</button>
+                <button type="button" class="b3-button b3-button--outline" onclick={loadAudit} disabled={auditLoading}>{text("c3_1254_contacts_c4_003", "重新核实全部模块")}</button>
                 {#if retryFailedAuditModules && Object.values(auditReport.modules).some((module) => module.state === "failed")}
-                    <button type="button" class="b3-button b3-button--text" onclick={retryFailedAudit} disabled={auditLoading}>只重试失败模块</button>
+                    <button type="button" class="b3-button b3-button--text" onclick={retryFailedAudit} disabled={auditLoading}>{text("c3_1254_contacts_c4_004", "只重试失败模块")}</button>
                 {/if}
             </div>
             {#each Object.values(auditReport.modules) as module (module.module)}
@@ -246,9 +246,9 @@
                     </div>
                     <p class="ft__smaller ft__on-surface">{moduleDescription(module)}</p>
                     {#if module.state === "unknown"}
-                        <p class="ft__smaller ft__on-surface">本模块未核实，不能显示为正常空态。</p>
+                        <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_005", "本模块未核实，不能显示为正常空态。")}</p>
                     {/if}
-                    {#if module.stale}<p class="ft__smaller ft__on-surface">以下为上次已核实问题，本次故障期间保留，当前仍待复核。</p>{/if}
+                    {#if module.stale}<p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_006", "以下为上次已核实问题，本次故障期间保留，当前仍待复核。")}</p>{/if}
                     {#if module.issues.length > 0}
                         <ul class="lvct-settings__missing">
                             {#each module.issues as issue (issue.kind)}
@@ -256,17 +256,17 @@
                                     <div class="ft__smaller ft__on-surface">{issue.samples.length > 0 ? issue.samples.join("、") : "已定位对象"}</div>
                                     <div>{issue.reason}</div>
                                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
-                                        <button type="button" class="b3-button b3-button--text" onclick={() => (auditPreviewIssue = issue)}>预览修复范围</button>
+                                        <button type="button" class="b3-button b3-button--text" onclick={() => (auditPreviewIssue = issue)}>{text("c3_1254_contacts_c4_007", "预览修复范围")}</button>
                                         {#if onOpenPeople && auditJumpLabels[issue.kind] && !module.stale && module.state === "success"}
-                                            <button type="button" class="b3-button b3-button--text" onclick={() => onOpenPeople?.({ itemIds: issue.itemIds, label: auditJumpLabels[issue.kind]! })}>查看这 {issue.itemIds.length} 人</button>
-                                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => onOpenPeople?.({ itemIds: issue.itemIds, label: `直达修复 · ${auditJumpLabels[issue.kind]}` })}>直达修补</button>
+                                            <button type="button" class="b3-button b3-button--text" onclick={() => onOpenPeople?.({ itemIds: issue.itemIds, label: auditJumpLabels[issue.kind]! })}>{text("c3_1254_contacts_c4_008", "查看这")} {issue.itemIds.length} {text("stripAvatarFallbackPerson", "人")}</button>
+                                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => onOpenPeople?.({ itemIds: issue.itemIds, label: `直达修复 · ${auditJumpLabels[issue.kind]}` })}>{text("wb2_reviewJumpFix", "直达修补")}</button>
                                         {/if}
                                     </div>
                                 </li>
                             {/each}
                         </ul>
                     {:else if module.state === "success" && module.readStatus !== "not_found"}
-                        <p class="ft__smaller ft__on-surface">本模块未发现体检问题。</p>
+                        <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_009", "本模块未发现体检问题。")}</p>
                     {/if}
                 </section>
             {/each}
@@ -274,7 +274,7 @@
                 {@const previewLabels = auditPreviewIssue.samples.length > 0 ? auditPreviewIssue.samples : []}
                 {@const previewTotal = auditPreviewIssue.repair.targetIds.length}
                 <div class="lvct-review__section" role="status">
-                    <b>修复预览：{auditPreviewIssue.repair.action}</b>
+                    <b>{text("c3_1254_contacts_c4_010", "修复预览：")}{auditPreviewIssue.repair.action}</b>
                     <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewSummary", "共涉及 {count} 项；{impact} 确认前不会写入任何数据。", { count: previewTotal, impact: auditPreviewIssue.repair.impact })}</p>
                     {#if previewLabels.length > 0}
                         <ul class="lvct-audit-preview-targets">
@@ -303,16 +303,16 @@
                     {/if}
                     <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
                         {#if onOpenPeople && auditPreviewIssue.itemIds && auditPreviewIssue.itemIds.length > 0}
-                            <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={() => onOpenPeople?.({ itemIds: auditPreviewIssue!.itemIds, label: `批量修补 · ${auditJumpLabels[auditPreviewIssue!.kind] || auditPreviewIssue!.repair.action}` })}>一键直达全部待修补联系人 ({auditPreviewIssue.itemIds.length})</button>
+                            <button type="button" class="b3-button b3-button--primary b3-button--small" onclick={() => onOpenPeople?.({ itemIds: auditPreviewIssue!.itemIds, label: `批量修补 · ${auditJumpLabels[auditPreviewIssue!.kind] || auditPreviewIssue!.repair.action}` })}>{text("c3_1254_contacts_c4_011", "一键直达全部待修补联系人 (")}{auditPreviewIssue.itemIds.length})</button>
                         {/if}
-                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (auditPreviewIssue = null)}>关闭预览</button>
+                        <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => (auditPreviewIssue = null)}>{text("c3_1254_contacts_c4_012", "关闭预览")}</button>
                     </div>
                 </div>
             {/if}
             {#if auditReport.issues.length === 0 && Object.values(auditReport.modules).every((module) => module.state === "success")}
-                <p class="ft__smaller ft__on-surface">所有模块均已核实，未发现资料质量问题。</p>
+                <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_013", "所有模块均已核实，未发现资料质量问题。")}</p>
             {:else if Object.values(auditReport.modules).some((module) => module.state !== "success")}
-                <p class="ft__smaller ft__on-surface">报告仍有模块失败或未知，不能据此判定没有问题。</p>
+                <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_014", "报告仍有模块失败或未知，不能据此判定没有问题。")}</p>
             {/if}
         {:else}
             <ViewState compact title="尚未生成体检报告" description="读取完成后才会显示模块结果。" />
@@ -344,7 +344,7 @@
         <ViewState compact title={text("reviewPickRange", "选择区间后生成报表")} description={text("reviewPickRangeDesc", "选择「自定义」并填写起止日期，即可生成本区间回顾。")} />
     {:else}
         {#if errorText}
-            <p class="ft__smaller ft__on-surface">当前展示上次成功生成的报表，本次所选区间仍待核实。</p>
+            <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_015", "当前展示上次成功生成的报表，本次所选区间仍待核实。")}</p>
             <button type="button" class="b3-button b3-button--outline" onclick={load}>{text("reviewRetry", "重试读取报表")}</button>
         {/if}
         <div class="lvct-review__hero">
@@ -383,13 +383,13 @@
                 <ol class="lvct-review__top">
                     {#each report.topPeople as item (item.personDocId)}
                         <li class="lvct-review__top-item">
-                            <span>{item.name || text("reviewUnknownPerson", "（未知名下人物）")} · <b>{item.count}</b> 次</span>
+                            <span>{item.name || text("reviewUnknownPerson", "（未知名下人物）")} · <b>{item.count}</b> {text("heatmapTimesUnit", "次")}</span>
                             {#if onOpenPeople && item.name}
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
                                     onclick={() => onOpenPeople?.({ memberDocIds: [item.personDocId], label: `最常联系 · ${item.name}` })}
-                                >在名册中查看</button>
+                                >{text("c3_1254_contacts_c4_016", "在名册中查看")}</button>
                             {/if}
                         </li>
                     {/each}
@@ -429,9 +429,9 @@
                     </button>
                     {#if createdDocInfo}
                         <span class="ft__smaller" style="color: var(--lvct-success, #16a34a);">
-                            已生成《{safeDocTitleFromHPath(createdDocInfo.hpath)}》
+                            {text("c3_1254_contacts_c4_017", "已生成《")}{safeDocTitleFromHPath(createdDocInfo.hpath)}》
                             {#if onOpenDoc}
-                                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(createdDocInfo!.docId)}>在主编辑器打开 ↗</button>
+                                <button type="button" class="b3-button b3-button--text b3-button--small" onclick={() => onOpenDoc?.(createdDocInfo!.docId)}>{text("detailOpenInMainEditor", "在主编辑器打开 ↗")}</button>
                             {/if}
                         </span>
                     {/if}

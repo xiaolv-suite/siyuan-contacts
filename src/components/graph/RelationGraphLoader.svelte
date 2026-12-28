@@ -6,6 +6,7 @@
     import type { ContactsPluginFacade } from "../../types";
     import { loadContactsChunk } from "../../libs/chunk-loader";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
     import ViewState from "../ViewState.svelte";
     import { createRelationGraphHostBridge } from "./graph-host-bridge";
 
@@ -38,6 +39,8 @@
     } = $props();
 
     const hostBridge = createRelationGraphHostBridge();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(facade.i18n, key, fallback, values));
     let mountTarget: HTMLDivElement | undefined = $state();
     let chunkLoading = $state(true);
     let chunkError = $state("");
@@ -106,7 +109,7 @@
     <ViewState loading={true} title="正在按需加载关系图谱…" description="首次打开关系图谱时加载 Cytoscape 引擎与画布组件。" />
 {:else if chunkError}
     <ViewState error={true} title="关系图谱加载失败" description={chunkError}>
-        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>重试加载</button>
+        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>{text("offlineMapLoaderRetry", "重试加载")}</button>
     </ViewState>
 {:else}
     <div class="lvct-graph-chunk-host" bind:this={mountTarget}></div>

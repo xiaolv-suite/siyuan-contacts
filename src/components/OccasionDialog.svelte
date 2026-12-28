@@ -583,7 +583,7 @@
             <div class="lvct-occ-dialog__panel-head">
                 <div class="lvct-occ-dialog__panel-title" id="lvct-occ-attendee-label">
                     <Users size={14} strokeWidth={1.7} class="ft__primary" />
-                    <span>{text("occFieldAttendees", "参与联系人 *")}（{selectedCount} 人）</span>
+                    <span>{text("occFieldAttendees", "参与联系人 *")}（{selectedCount} {text("c3_1252_contacts_0121", "人）")}</span>
                 </div>
                 <span class="lvct-occ-dialog__panel-note">{text("occAttendeeHint", "可多选 · 分组快筛")}</span>
             </div>

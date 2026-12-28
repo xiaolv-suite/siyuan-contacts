@@ -5,6 +5,8 @@
     import { createCloseScope } from "./close-guard";
     import { getFocusableElements } from "../shared/focusable-elements";
     import { acquireModalBodyClass } from "../shared/modal-host";
+    import { translateText } from "../domain/translation";
+    import { getContactsI18nMessages } from "../shared/i18n-runtime";
     import { dialogEscapeScope, registerDialogEscapeScope } from "../libs/dialog-escape-scope";
     import {
         applyResizeDelta,
@@ -33,6 +35,7 @@
         beforeClose,
         onClose,
         children,
+        i18n,
     }: {
         title: string;
         closeLabel?: string;
@@ -51,7 +54,10 @@
         beforeClose?: () => Promise<boolean>;
         onClose: () => void;
         children: Snippet;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n ?? getContactsI18nMessages(), key, fallback, values));
 
     let panel: HTMLDivElement | undefined = $state();
     let closing = false;
@@ -413,7 +419,7 @@
             }}
         >
             <div class="lv-dialog-title-wrap">
-                <span class="lv-dialog-title-badge" aria-hidden="true">驴</span>
+                <span class="lv-dialog-title-badge" aria-hidden="true">{text("c3_1254_contacts_c4_072", "驴")}</span>
                 <h2 id={titleId} class="lvct-dialog-panel__title">{title}</h2>
             </div>
             {#if maximizable && isDesktop}

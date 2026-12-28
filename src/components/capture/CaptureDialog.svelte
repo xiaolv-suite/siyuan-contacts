@@ -527,11 +527,11 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
             {#each [...aiProfileCandidates, ...aiFollowUpCandidates] as candidate}
                 {#if candidate.checked}
                     <div class="lvct-capture__candidate">
-                        <p class="ft__smaller">AI 已接受草稿 · {candidate.personName} · {candidate.kind === "profile" ? `${candidate.field}：${candidate.value}` : `${candidate.title} · ${candidate.dueDate}`} · {stageText(candidate.status)}</p>
+                        <p class="ft__smaller">{text("c3_1254_contacts_c4_037", "AI 已接受草稿 ·")} {candidate.personName} · {candidate.kind === "profile" ? `${candidate.field}：${candidate.value}` : `${candidate.title} · ${candidate.dueDate}`} · {stageText(candidate.status)}</p>
                         {#if candidate.writeCheckpoint}
                             <details class="ft__smaller">
                                 <summary>{text("wb2_techDetails", "技术详情")}</summary>
-                                <span>目标 {candidate.writeCheckpoint.docId} · {candidate.writeCheckpoint.itemId}</span>
+                                <span>{text("c3_1254_contacts_c4_038", "目标")} {candidate.writeCheckpoint.docId} · {candidate.writeCheckpoint.itemId}</span>
                             </details>
                         {/if}
                         {#if !candidate.writeCheckpoint && candidate.status === "pending"}
@@ -658,12 +658,12 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 </fieldset>
                 <p class="ft__smaller">{text("captureAiPreflightPrivacyNotice", "只发送下方最终全文，名册仅本地核对。去除策略不能保证识别自由文本中的微信号或秘密，请自行核对。原文/回复不写日志。")}</p>
                 {#if aiPreflight}
-                    <p class="ft__smaller"><b>目标通道：{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b>{text("captureAiBuiltinOnly", "（均为思源内置 AI，不暗中改道外部网关）")}</p>
-                    <p class="ft__smaller">最终 {aiPreflight.characters} 字符 / {aiPreflight.bytes} UTF-8 字节；去除联系方式 {aiPreflight.removed.contacts} 项、元数据 {aiPreflight.removed.metadata} 项；截断 {aiPreflight.removed.truncated} 字符</p>
+                    <p class="ft__smaller"><b>{text("c3_1254_contacts_c4_039", "目标通道：")}{resolveLvAiDestinationLabel({ channel: "siyuan", endpoint: aiPreflight.endpoint }).label}</b>{text("captureAiBuiltinOnly", "（均为思源内置 AI，不暗中改道外部网关）")}</p>
+                    <p class="ft__smaller">{text("c3_1254_contacts_c4_040", "最终")} {aiPreflight.characters} {text("c3_1254_contacts_c4_041", "字符 /")} {aiPreflight.bytes} {text("c3_1254_contacts_c4_042", "UTF-8 字节；去除联系方式")} {aiPreflight.removed.contacts} {text("c3_1254_contacts_c4_043", "项、元数据")} {aiPreflight.removed.metadata} {text("c3_1254_contacts_c4_044", "项；截断")} {aiPreflight.removed.truncated} {text("c3_1254_contacts_c4_045", "字符")}</p>
                     <details class="ft__smaller">
                         <summary>{text("wb2_techDetails", "技术详情")}</summary>
-                        <p>POST {aiPreflight.endpoint}（旧版宿主自动回退 /api/ai/chatGPT）</p>
-                        <p>来源 {aiPreflight.sourceDocId} · {aiPreflight.sourceKind} · 字段 {aiPreflight.fields.join("、")}</p>
+                        <p>POST {aiPreflight.endpoint}{text("c3_1254_contacts_c4_046", "（旧版宿主自动回退 /api/ai/chatGPT）")}</p>
+                        <p>{text("c3_1254_contacts_c4_047", "来源")} {aiPreflight.sourceDocId} · {aiPreflight.sourceKind} {text("c3_1254_contacts_c4_048", "· 字段")} {aiPreflight.fields.join("、")}</p>
                     </details>
                     <label class="lvct-form__item"><span>{text("captureAiFinalPromptLabel", "最终实际发送文本（包含提示词）")}</span><textarea class="b3-text-field fn__block" rows="9" readonly value={aiPreflight.msg}></textarea></label>
                 {/if}
@@ -689,12 +689,12 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                         <p><b>{candidate.personName || "场合"}</b> · {candidate.kind} / {candidate.field} · {candidate.decision}</p>
                         <details class="ft__smaller">
                             <summary>{text("wb2_techDetails", "技术详情")}</summary>
-                            <p>来源 {candidate.evidence.sourceKind} · {candidate.evidence.sourceDocId} · 证据 {candidate.evidence.status} · 位置 {candidate.evidence.start ?? "未知"}</p>
+                            <p>{text("c3_1254_contacts_c4_047", "来源")} {candidate.evidence.sourceKind} · {candidate.evidence.sourceDocId} {text("c3_1254_contacts_c4_049", "· 证据")} {candidate.evidence.status} {text("c3_1254_contacts_c4_050", "· 位置")} {candidate.evidence.start ?? "未知"}</p>
                         </details>
                         <blockquote>{candidate.evidence.quote || "无可核实原文证据；需人工核对。"}</blockquote>
-                        {#if candidate.conflict}<p class="ft__smaller lvct-text-danger">同人同字段存在不同建议，只能接受一项。</p>{/if}
+                        {#if candidate.conflict}<p class="ft__smaller lvct-text-danger">{text("c3_1254_contacts_c4_051", "同人同字段存在不同建议，只能接受一项。")}</p>{/if}
                         {#if candidate.kind === "relation"}
-                            <p class="ft__smaller">{candidate.personName} ↔ {candidate.personB}（{candidate.value}）· 仅展示草稿，不写关系或笔记</p>
+                            <p class="ft__smaller">{candidate.personName} ↔ {candidate.personB}（{candidate.value}{text("c3_1254_contacts_c4_052", "）· 仅展示草稿，不写关系或笔记")}</p>
                         {:else}
                             {#if candidate.kind === "followup"}
                                 <label class="lvct-form__item"><span>{text("captureFollowUpTitleLabel", "跟进标题")}</span><input class="b3-text-field" bind:value={candidate.title} oninput={() => editCandidate(candidate)} /></label>

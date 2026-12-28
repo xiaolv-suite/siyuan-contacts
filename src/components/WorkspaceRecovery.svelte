@@ -7,14 +7,18 @@
     import type { SettingsRebindPreview, SettingsAnchorPatch } from "../services/settings-health";
     import { attachDialogRootClass } from "../shared/modal-host";
     import { requestErrorMessage } from "../shared/error-presenter";
+    import { translateText } from "../domain/translation";
 
-    let { facade, workspace, onReady, onRetry, onStartInit }: {
+    let { facade, workspace, onReady, onRetry, onStartInit, i18n }: {
         facade: ContactsPluginFacade;
         workspace: WorkspaceState;
         onReady: (settings: ContactsSettings) => void;
         onRetry: () => void | Promise<void>;
         onStartInit: () => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let scanning = $state(false);
     let retrying = $state(false);
@@ -114,32 +118,32 @@
     <div class="lvct-recovery__icon">!</div>
     <h1>{labels[workspace.kind]}</h1>
     <p class="lvct-recovery__message">{workspace.message ?? "插件已暂停读取联系人数据库，原有文档和插件数据不会被删除。"}</p>
-    <p class="lvct-recovery__rule">{#if workspace.kind === "syncing"}插件会在同步完成后自动重读，无需重建锚点；也可手动重新读取。{:else}请先重新核验或扫描原数据库。插件不会把读取失败当成空库，也不会自动创建第二套联系人数据库。{/if}</p>
+    <p class="lvct-recovery__rule">{#if workspace.kind === "syncing"}{text("c3_1254_contacts_c4_057", "插件会在同步完成后自动重读，无需重建锚点；也可手动重新读取。")}{:else}{text("c3_1254_contacts_c4_058", "请先重新核验或扫描原数据库。插件不会把读取失败当成空库，也不会自动创建第二套联系人数据库。")}{/if}</p>
     <div class="lvct-recovery__actions">
         <button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void retryWorkspace()}>{retrying ? "核验中…" : "重新读取并核验"}</button>
         {#if workspace.kind !== "syncing"}
             <button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(false)}>{scanning ? "扫描中…" : "扫描全库候选"}</button>
             {#if scanCursor}<button class="b3-button" disabled={busy || scanning || retrying} onclick={() => void scan(true)}>{scanning ? "扫描中…" : "继续扫描"}</button>{/if}
-            <button class="b3-button" disabled={busy || scanning || retrying} onclick={onStartInit}>进入初始化向导（明确新建或复用）</button>
+            <button class="b3-button" disabled={busy || scanning || retrying} onclick={onStartInit}>{text("c3_1254_contacts_c4_059", "进入初始化向导（明确新建或复用）")}</button>
         {/if}
     </div>
     {#if message}<p class="lvct-recovery__message">{message}</p>{/if}
     {#if candidates.length}
         <div class="lvct-recovery__candidates">
-            <h2>候选数据库</h2>
+            <h2>{text("c3_1254_contacts_c4_060", "候选数据库")}</h2>
             {#each candidates as candidate (candidate.dbBlockId)}
                 <article class:selected={selected?.dbBlockId === candidate.dbBlockId}>
                     <div><strong>{candidate.notebookName}</strong> · {candidate.hpath}</div>
-                    <small>宿主 {candidate.hostDocId} · 数据库块 …{candidate.dbBlockId.slice(-7)} · 匹配字段 {candidate.matchedFields}</small>
-                    <button class="b3-button" disabled={busy} onclick={() => previewCandidate(candidate)}>预览重绑</button>
+                    <small>{text("c3_1254_contacts_c4_061", "宿主")} {candidate.hostDocId} {text("c3_1254_contacts_c4_062", "· 数据库块 …")}{candidate.dbBlockId.slice(-7)} {text("c3_1254_contacts_c4_063", "· 匹配字段")} {candidate.matchedFields}</small>
+                    <button class="b3-button" disabled={busy} onclick={() => previewCandidate(candidate)}>{text("c3_1254_contacts_c4_064", "预览重绑")}</button>
                 </article>
             {/each}
         </div>
     {/if}
     {#if preview && selected}
         <div class="lvct-recovery__confirm">
-            <p>已核实「{preview.notebookName} / {preview.hostDocName}」及字段关系。将更新设置锚点，不会删除联系人文档。</p>
-            <button class="b3-button b3-button--text" disabled={busy} onclick={confirmRebind}>确认重绑并恢复工作台</button>
+            <p>{text("c3_1254_contacts_c4_065", "已核实「")}{preview.notebookName} / {preview.hostDocName}{text("c3_1254_contacts_c4_066", "」及字段关系。将更新设置锚点，不会删除联系人文档。")}</p>
+            <button class="b3-button b3-button--text" disabled={busy} onclick={confirmRebind}>{text("c3_1254_contacts_c4_067", "确认重绑并恢复工作台")}</button>
         </div>
     {/if}
     </section>

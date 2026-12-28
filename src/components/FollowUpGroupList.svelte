@@ -59,7 +59,7 @@
                 class:lvct-fu-group__pill--active={selectedPerspective === "all"}
                 aria-selected={selectedPerspective === "all"}
                 onclick={() => { selectedPerspective = "all"; }}
-            >全部</button>
+            >{text("graphTimelineAll", "全部")}</button>
             <button
                 type="button"
                 role="tab"
@@ -67,7 +67,7 @@
                 class:lvct-fu-group__pill--active={selectedPerspective === "person"}
                 aria-selected={selectedPerspective === "person"}
                 onclick={() => { selectedPerspective = "person"; }}
-            >按人物</button>
+            >{text("c3_1254_contacts_c4_068", "按人物")}</button>
             {#if orgNameByDocId && orgNameByDocId.size > 0}
                 <button
                     type="button"
@@ -76,7 +76,7 @@
                     class:lvct-fu-group__pill--active={selectedPerspective === "org"}
                     aria-selected={selectedPerspective === "org"}
                     onclick={() => { selectedPerspective = "org"; }}
-                >按组织</button>
+                >{text("c3_1254_contacts_c4_069", "按组织")}</button>
             {/if}
             {#if departmentByDocId && departmentByDocId.size > 0}
                 <button
@@ -86,7 +86,7 @@
                     class:lvct-fu-group__pill--active={selectedPerspective === "department"}
                     aria-selected={selectedPerspective === "department"}
                     onclick={() => { selectedPerspective = "department"; }}
-                >按部门</button>
+                >{text("c3_1254_contacts_c4_070", "按部门")}</button>
             {/if}
             {#if sourceLabelByFollowUpId && sourceLabelByFollowUpId.size > 0}
                 <button
@@ -96,7 +96,7 @@
                     class:lvct-fu-group__pill--active={selectedPerspective === "source"}
                     aria-selected={selectedPerspective === "source"}
                     onclick={() => { selectedPerspective = "source"; }}
-                >按文档</button>
+                >{text("c3_1254_contacts_c4_071", "按文档")}</button>
             {/if}
         </div>
         <div class="lvct-fu-group__list">

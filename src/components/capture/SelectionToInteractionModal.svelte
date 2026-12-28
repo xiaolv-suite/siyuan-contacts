@@ -18,6 +18,7 @@
     import { attachPopover } from "../../libs/popover";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { swipeDismiss } from "../../shared/swipe-dismiss.ts";
+    import { translateText } from "../../domain/translation";
 
     let {
         initialText = "",
@@ -27,6 +28,7 @@
         rect = null,
         onSave,
         onClose,
+        i18n,
     }: {
         initialText?: string;
         blockId?: string;
@@ -35,7 +37,10 @@
         rect?: { left: number; top: number; right: number; bottom: number; width: number; height: number } | null;
         onSave: (payload: { person: ContactSummary; note: string; type: InteractionType; blockId?: string }) => Promise<void>;
         onClose: () => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     const selectablePeople = $derived.by(() => people.filter((p) => !p.isSelf));
     // svelte-ignore state_referenced_locally
@@ -196,7 +201,7 @@
         <div class="lvct-selection-modal__head">
             <div class="lvct-selection-modal__title">
                 <Users size={15} strokeWidth={1.8} class="lvct-icon-inline" />
-                <b>人脉：记一笔互动</b>
+                <b>{text("c3_1254_contacts_c4_053", "人脉：记一笔互动")}</b>
             </div>
             <button
                 type="button"
@@ -225,7 +230,7 @@
                             type="button"
                             class="b3-button b3-button--text lvct-selection-modal__change-btn"
                             onclick={startChangePerson}
-                        >更换</button>
+                        >{text("c3_1254_contacts_c4_054", "更换")}</button>
                     </div>
                 {:else}
                     <div class="lvct-selection-modal__search-wrap">
@@ -240,7 +245,7 @@
                         <div class="lvct-selection-modal__candidates" role="listbox">
                             {#if filteredCandidates.length === 0}
                                 <div class="lvct-selection-modal__empty-candidate ft__smaller lvct-text-muted">
-                                    未找到匹配联系人
+                                    {text("occNoMatchingPeople", "未找到匹配联系人")}
                                 </div>
                             {:else}
                                 {#each filteredCandidates as c (c.docId)}
@@ -270,7 +275,7 @@
                     class:lvct-selection-modal__type-chip--active={type === "meeting"}
                     onclick={() => selectType("meeting")}
                 >
-                    <Users size={13} strokeWidth={1.6} /> 面谈
+                    <Users size={13} strokeWidth={1.6} /> {text("c3_1254_contacts_c4_055", "面谈")}
                 </button>
                 <button
                     type="button"
@@ -278,7 +283,7 @@
                     class:lvct-selection-modal__type-chip--active={type === "call"}
                     onclick={() => selectType("call")}
                 >
-                    <Phone size={13} strokeWidth={1.6} /> 电话
+                    <Phone size={13} strokeWidth={1.6} /> {text("peoplePhone", "电话")}
                 </button>
                 <button
                     type="button"
@@ -286,7 +291,7 @@
                     class:lvct-selection-modal__type-chip--active={type === "message"}
                     onclick={() => selectType("message")}
                 >
-                    <MessageCircle size={13} strokeWidth={1.6} /> 微信
+                    <MessageCircle size={13} strokeWidth={1.6} /> {text("peopleWechat", "微信")}
                 </button>
             </div>
 
@@ -302,7 +307,7 @@
                 ></textarea>
                 {#if blockId}
                     <div class="lvct-selection-modal__backlink-hint ft__smaller lvct-text-muted" style="display: inline-flex; align-items: center; gap: 4px;">
-                        <Link2 size={12} strokeWidth={1.6} /> 自动附带源笔记块链接
+                        <Link2 size={12} strokeWidth={1.6} /> {text("c3_1254_contacts_c4_056", "自动附带源笔记块链接")}
                     </div>
                 {/if}
             </div>
@@ -320,7 +325,7 @@
                 class="b3-button b3-button--cancel lvct-selection-modal__btn"
                 onclick={requestDismiss}
                 disabled={saving}
-            >取消</button>
+            >{text("dashCancel", "取消")}</button>
             <button
                 type="button"
                 class="b3-button b3-button--primary lvct-selection-modal__btn"
