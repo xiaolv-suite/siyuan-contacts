@@ -526,10 +526,24 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
     const prevWindow = (globalThis as any).window;
     const prevDoc = (globalThis as any).document;
     const prevSiyuan = (globalThis as any).__lvSiyuan;
+    const prevElement = (globalThis as any).Element;
+    const prevNode = (globalThis as any).Node;
+    const prevText = (globalThis as any).Text;
     const fakeWin: any = {
         location: { protocol: "http:", pathname: "/stage/build/app/index.html" },
         __lvChunks: { existingSentinel: { ok: true } },
     };
+    // Svelte 5.62+ 在 chunk 顶层执行 init_operations()（Element/Node/Text.prototype + firstChild/nextSibling getter）；
+    // Node 测试环境没有 DOM，用最小占位原型对齐浏览器全局，仅为验证 IIFE 注册契约（不改断言/业务）。
+    class FakeNode {
+        get firstChild(): null { return null; }
+        get nextSibling(): null { return null; }
+    }
+    class FakeElement extends FakeNode {}
+    class FakeText extends FakeNode {}
+    (globalThis as any).Element = FakeElement;
+    (globalThis as any).Node = FakeNode;
+    (globalThis as any).Text = FakeText;
     (globalThis as any).window = fakeWin;
     (globalThis as any).__lvSiyuan = {};
     try {
@@ -589,6 +603,9 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         (globalThis as any).window = prevWindow;
         (globalThis as any).document = prevDoc;
         (globalThis as any).__lvSiyuan = prevSiyuan;
+        (globalThis as any).Element = prevElement;
+        (globalThis as any).Node = prevNode;
+        (globalThis as any).Text = prevText;
     }
 
     // 4. RelationGraphLoader 缺失降级 UI 与重试按钮守卫

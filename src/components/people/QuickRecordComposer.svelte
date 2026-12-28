@@ -202,7 +202,10 @@
     const canSwitchPerson = $derived(Boolean(showPersonPicker && people && people.length > 0));
 
     $effect(() => {
-        if (person && person !== selectedPerson) selectedPerson = person;
+        // Svelte 5.63 的响应式代理与原始对象身份可能不同（state_proxy_equality_mismatch）：
+        // 不能用 person !== selectedPerson 比较对象身份，否则每次 effect 都重新赋值自身形成循环；
+        // 用稳定业务键 docId 判断父级是否切换到另一位联系人。
+        if (person && person.docId !== selectedPerson?.docId) selectedPerson = person;
     });
 
     function prefersTouchNoAutoFocus(): boolean {
