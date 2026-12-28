@@ -178,11 +178,11 @@
     {/if}
     <div class="lvct-mobile-search__results">
         {#if !keyword.trim()}
-            <p class="ft__smaller ft__on-surface">输入关键词秒搜联系人档案、组织机构与历史互动记录。</p>
+            <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c4_033", "输入关键词秒搜联系人档案、组织机构与历史互动记录。")}</p>
         {:else if loading}
-            <p class="ft__smaller ft__on-surface" role="status">正在检索…</p>
+            <p class="ft__smaller ft__on-surface" role="status">{text("c3_1254_contacts_c4_034", "正在检索…")}</p>
         {:else if results.length === 0}
-            <p class="ft__smaller ft__on-surface" role="status">未找到与「{keyword.trim()}」匹配的联系人、组织或记录。</p>
+            <p class="ft__smaller ft__on-surface" role="status">{text("c3_1254_contacts_c4_035", "未找到与「")}{keyword.trim()}{text("c3_1254_contacts_c4_036", "」匹配的联系人、组织或记录。")}</p>
         {:else}
             {#each results as item (item.id)}
                 <button

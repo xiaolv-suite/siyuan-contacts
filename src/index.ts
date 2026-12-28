@@ -57,7 +57,7 @@ import { clearContactsBridgeCallerProof, initContactsBridgeCallerProof } from ".
 import { contactFacadeMethods } from "./services/contact-facade-methods";
 import { uiCoordinatorMethods } from "./panels/ui-coordinator";
 import { flushPendingCheckinReconcile } from "./services/checkin-reconcile";
-import { configureContactsI18n } from "./shared/i18n-runtime";
+import { configureContactsI18n, t as tx } from "./shared/i18n-runtime";
 
 function notify(msg: string, timeout = 3000, type: "info" | "error" = "info"): void {
     if (type === "error") {
@@ -306,7 +306,7 @@ export default class LvContactsPlugin extends Plugin {
         } catch (error) {
             if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive && preferencesEpoch === this.preferencesEpoch) {
                 const errMsg = requestErrorMessage(error);
-                notify((this.i18n?.["toast.prefReadFailed"] ?? "偏好读取失败，当前值尚未核实：${err}").replace("${err}", errMsg), 6000, "error");
+                notify(tx("toast.prefReadFailed", "偏好读取失败，当前值尚未核实：${err}").replace("${err}", errMsg), 6000, "error");
             }
         }
         safePerfMark("lvct-view-prefs-end");

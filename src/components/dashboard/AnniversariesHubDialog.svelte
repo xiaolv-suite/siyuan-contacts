@@ -468,11 +468,11 @@
 
                             <div class="anniv-countdown-badge {item.isToday ? 'is-today' : ''}">
                                 {#if item.isToday}
-                                    <span class="countdown-text font-bold"><PartyPopper size={12} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />今天</span>
+                                    <span class="countdown-text font-bold"><PartyPopper size={12} strokeWidth={1.7} class="lvct-icon-inline" aria-hidden="true" />{text("dashFuToday", "今天")}</span>
                                 {:else if item.daysUntil === 1}
-                                    <span class="countdown-text">明天</span>
+                                    <span class="countdown-text">{text("dashSnoozeTomorrow", "明天")}</span>
                                 {:else}
-                                    <span class="countdown-text">{item.daysUntil} 天后</span>
+                                    <span class="countdown-text">{item.daysUntil} {text("c3_1254_contacts_c4_026", "天后")}</span>
                                 {/if}
                                 <span class="countdown-date">{item.displayDate}</span>
                             </div>
@@ -480,7 +480,7 @@
 
                         {#if item.yearsCount && item.yearsCount > 0}
                             <div class="anniv-years-badge">
-                                <Sparkles size={12} class="lvct-icon-inline" /> 满 {item.yearsCount} 周年纪念
+                                <Sparkles size={12} class="lvct-icon-inline" /> {text("c3_1254_contacts_c4_027", "满")} {item.yearsCount} {text("c3_1254_contacts_c4_028", "周年纪念")}
                             </div>
                         {/if}
 
@@ -550,9 +550,9 @@
                                     title="同步该纪念日到小驴管家日程提醒"
                                 >
                                     {#if syncedItemId === item.id}
-                                        <Check size={12} style="margin-right: 2px; color: var(--lvct-success);" /> 已同步管家
+                                        <Check size={12} style="margin-right: 2px; color: var(--lvct-success);" /> {text("c3_1254_contacts_c4_029", "已同步管家")}
                                     {:else}
-                                        <Bell size={12} style="margin-right: 2px;" /> 同步管家
+                                        <Bell size={12} style="margin-right: 2px;" /> {text("c3_1254_contacts_c4_030", "同步管家")}
                                     {/if}
                                 </button>
                             {/if}

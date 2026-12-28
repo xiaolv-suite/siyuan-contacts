@@ -1186,7 +1186,7 @@
                     initialOrgDocId={graphInitialOrgDocId}
                 />
             {:else if current === "orgs"}
-                <LazyContactsLowFreq
+                <LazyContactsLowFreq i18n={facade.i18n}
                     name="orgs-view"
                     loadingTitle="正在加载组织视图…"
                     props={{
@@ -1203,7 +1203,7 @@
                     }}
                 />
             {:else if current === "settings"}
-                <LazyContactsLowFreq
+                <LazyContactsLowFreq i18n={facade.i18n}
                     name="settings"
                     loadingTitle="正在加载设置页…"
                     props={{
@@ -1235,7 +1235,7 @@
 
 {#if organizationOpen}
     <LvctDialog title={text("orgManagerTitle", "组织管理")} closeLabel={text("dialog.close", "关闭")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-manager" onClose={() => void closeOrganization()}>
-        <LazyContactsLowFreq
+        <LazyContactsLowFreq i18n={facade.i18n}
             name="org-manager"
             loadingTitle="正在加载组织管理…"
             props={{
@@ -1399,7 +1399,7 @@
 <!-- 详情或编辑窗口内新建组织时，资料窗口必须在已有模态之上。 -->
 {#if organizationProfileOpen}
     <LvctDialog title={organizationProfileDocId ? text("orgEditTitle", "编辑组织资料") : text("orgCreateTitle", "新建组织")} wide closeOnBackdrop={false} panelClass="lvct-dialog-panel--org-profile-editor" beforeClose={() => organizationProfileEditor?.requestClose?.() ?? Promise.resolve(false)} onClose={() => { if (!organizationProfileSaving) { organizationProfileOpen = false; returnToContactAfterOrganizationProfile = false; organizationProfileCompletion?.(); organizationProfileCompletion = null; } }}>
-        <LazyContactsLowFreq
+        <LazyContactsLowFreq i18n={facade.i18n}
             bind:this={organizationProfileEditor}
             name="org-profile-editor"
             loadingTitle="正在加载组织资料编辑器…"

@@ -66,6 +66,7 @@
 {:else}
     <WorkspaceRecovery
         {facade}
+        i18n={facade.i18n}
         workspace={workspaceState}
         onRetry={async () => { await facade.reloadWorkspaceState(); }}
         onStartInit={() => { settings = null; workspaceState = { kind: "uninitialized" }; }}

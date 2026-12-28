@@ -303,10 +303,10 @@
         >
             <div class="lvct-heatmap__tooltip-date">{hoveredDay.dateKey}</div>
             {#if hoveredDay.count === 0}
-                <div class="lvct-heatmap__tooltip-status">无交往记录</div>
+                <div class="lvct-heatmap__tooltip-status">{text("c3_1254_contacts_c4_031", "无交往记录")}</div>
             {:else}
                 <div class="lvct-heatmap__tooltip-headline">
-                    <b>{hoveredDay.count} 次互动</b> · {hoveredDay.peopleCount} 位联系人
+                    <b>{hoveredDay.count} {text("reviewHeroUnit", "次互动")}</b> · {hoveredDay.peopleCount} {text("c3_1254_contacts_c4_032", "位联系人")}
                 </div>
                 {#if hoveredDay.personNames && hoveredDay.personNames.length > 0}
                     <div class="lvct-heatmap__tooltip-names">

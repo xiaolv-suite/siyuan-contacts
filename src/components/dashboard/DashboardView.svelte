@@ -1611,7 +1611,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             aria-expanded={weekGlanceExpanded}
                             onclick={() => (weekGlanceExpanded = !weekGlanceExpanded)}
                         >
-                            <Calendar size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> 本周日程 {weekGlanceExpanded ? "▴" : "▾"}
+                            <Calendar size={13.5} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c4_018", "本周日程")} {weekGlanceExpanded ? "▴" : "▾"}
                         </button>
                     {/if}
                     {#if overdueCount > 0 && !overdueRetry}
@@ -1652,7 +1652,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 class="b3-button b3-button--outline lvct-dash__head-action"
                                 onclick={() => { moreToolsOpen = false; regionExplorerOpen = true; }}
                             >
-                                <MapPin size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 城市与地图
+                                <MapPin size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c4_019", "城市与地图")}
                             </button>
                             {#if facade.discoverPotentialConnections}
                                 <button
@@ -1702,16 +1702,16 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             <!-- 4 枚轻量筛选胶囊 -->
             <div class="lvct-dash__queue-pills" role="tablist" aria-label="行动队列筛选">
                 <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "all"} aria-selected={actionFilter === "all"} onclick={() => (actionFilter = "all")}>
-                    全部 ({actions.length})
+                    {text("c3_1252_contacts_0248", "全部 (")}{actions.length})
                 </button>
                 <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "birthday"} aria-selected={actionFilter === "birthday"} onclick={() => (actionFilter = "birthday")}>
-                    生日 ({birthdayActionCount})
+                    {text("c3_1254_contacts_c4_020", "生日 (")}{birthdayActionCount})
                 </button>
                 <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "followup"} aria-selected={actionFilter === "followup"} onclick={() => (actionFilter = "followup")}>
-                    待办跟进 ({followUpActionCount})
+                    {text("c3_1254_contacts_c4_021", "待办跟进 (")}{followUpActionCount})
                 </button>
                 <button type="button" role="tab" class="b3-chip" class:b3-chip--primary={actionFilter === "stale"} aria-selected={actionFilter === "stale"} onclick={() => (actionFilter = "stale")}>
-                    久未联系 ({staleActionCount})
+                    {text("c3_1254_contacts_c4_022", "久未联系 (")}{staleActionCount})
                 </button>
             </div>
 
@@ -1719,7 +1719,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             {#if weekGlanceExpanded && weekGlanceDays.length > 0}
                 <div class="lvct-week-glance" role="region" aria-label="本周人脉日程滑轨">
                     <div class="lvct-week-glance__header">
-                        <span class="lvct-week-glance__title" style="display: inline-flex; align-items: center;"><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 本周日程视窗</span>
+                        <span class="lvct-week-glance__title" style="display: inline-flex; align-items: center;"><Calendar size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_c4_023", "本周日程视窗")}</span>
                         <div class="fn__flex" style="gap: 6px; align-items: center;">
                             {#if facade.createWeeklyDigestDoc}
                                 <button
@@ -1833,7 +1833,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             {:else if filteredActions.length === 0}
                     <ViewState compact icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "") : "可切换其他筛选胶囊或前往联系人列表。"}>
                     {#if actionFilter !== "all"}
-                        <button class="b3-button b3-button--outline" onclick={() => (actionFilter = "all")}>查看全部行动</button>
+                        <button class="b3-button b3-button--outline" onclick={() => (actionFilter = "all")}>{text("dashViewAllActions", "查看全部行动")}</button>
                     {:else}
                         <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "")}</button>
                     {/if}
@@ -1894,11 +1894,11 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                         </button>
                                     {:else if topFollowUp?.followUpId}
                                         <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={fuBusy} onclick={() => completeFollowUp(topFollowUp.followUpId!, topFollowUp.label || card.person.name)}>
-                                            完成
+                                            {text("dashFuComplete", "完成")}
                                         </button>
                                     {:else}
                                         <button type="button" class="b3-button b3-button--outline lvct-dash__quick-button" disabled={quickBusy} onclick={() => void startQuickRecord(card.person)}>
-                                            记一笔
+                                            {text("dashQuickRecord", "记一笔")}
                                         </button>
                                     {/if}
                                     {#if !isNeverCard(card)}
@@ -1915,7 +1915,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                                     void runRowAction(() => snoozeStale(card.person, 7));
                                                 }
                                             }}
-                                        >延后 7 天</button>
+                                        >{text("wb2_annivSnooze7", "延后 7 天")}</button>
                                     {/if}
                                 </div>
                             {/if}
@@ -2027,7 +2027,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         <aside class="lvct-dash__workspace-rail" aria-label={text("dashWorkspaceRailAria", "")}>
             {#if !isMobileScreen}
                 <div class="lvct-home__card lvct-dash__rail-quick" hidden={railQuickCollapsed}>
-                    <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 快速记一笔</h3>
+                    <h3><MessageSquare size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("we1_railQuickTrigger", "快速记一笔")}</h3>
                     <QuickRecordComposer
                         mode="compact"
                         multiline={false}
@@ -2123,14 +2123,14 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                         <div class="lvct-dash__on-this-day-title">
                             <span class="lvct-dash__on-this-day-icon" aria-hidden="true"><Clock size={14} strokeWidth={1.6} /></span>
                             <b>{text("dashOnThisDayTitle", "")}</b>
-                            <span class="ft__smaller ft__on-surface">（{data.onThisDayMemories.length} 条）</span>
+                            <span class="ft__smaller ft__on-surface">（{data.onThisDayMemories.length} {text("c3_1254_contacts_c4_024", "条）")}</span>
                         </div>
                     </div>
                     <div class="lvct-dash__on-this-day-list">
                         {#each data.onThisDayMemories as memory (memory.eventId)}
                             <div class="lvct-dash__memory-item">
                                 <div class="lvct-dash__memory-badge">
-                                    <span class="lvct-dash__memory-years">{memory.yearsAgo} 年前</span>
+                                    <span class="lvct-dash__memory-years">{memory.yearsAgo} {text("c3_1254_contacts_c4_025", "年前")}</span>
                                     <small class="lvct-dash__memory-date">{memory.localDate}</small>
                                 </div>
                                 <div class="lvct-dash__memory-main">
