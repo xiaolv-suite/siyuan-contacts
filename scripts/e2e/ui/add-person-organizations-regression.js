@@ -29,6 +29,7 @@ async function toggleDetails(details) {
     await tick();
 }
 async function open(root, until) {
+    await tick();
     if (!trigger(root)) {
         const historyToggle = [...root.querySelectorAll("button")].find((node) => /展开多段组织经历/.test(node.textContent || ""));
         if (historyToggle) {
@@ -75,7 +76,7 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
         state.saveHook = async () => { if (rejectExtended) { rejectExtended = false; throw new Error("补充资料首次明确拒绝"); } };
         const instance = mount(AddPersonDialog, { target: fixture, props: state.props });
         try {
-            button("补充资料（可选）").click(); await select(fixture, ORGS, until, input, assert);
+            button("更多资料（可选）").click(); await select(fixture, ORGS, until, input, assert);
             const work = cards(fixture, ORGS[0].docId)[0], school = cards(fixture, ORGS[1].docId)[0], family = cards(fixture, ORGS[2].docId)[0];
             assert(!work.querySelector("details").open && !control(work, "归属分类").closest("details") && !control(work, "当前状态").closest("details"), "新增组织没有统一的基础字段和折叠设置");
             set(work, "归属分类", "work", assert); set(work, "部门/院系", "当前部门", assert); set(work, "职位/身份", "当前职位", assert); set(work, "成员备注", "工作当前备注", assert);
@@ -112,7 +113,7 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
         const instance = mount(AddPersonDialog, { target: fixture, props: state.props });
         const confirm = () => fixture.querySelector('[role="alertdialog"][aria-label="取消组织的全部经历"]');
         try {
-            button("补充资料（可选）").click(); await select(fixture, [ORGS[0], ORGS[2]], until, input, assert);
+            button("更多资料（可选）").click(); await select(fixture, [ORGS[0], ORGS[2]], until, input, assert);
             const work = cards(fixture, ORGS[0].docId)[0];
             set(work, "成员备注", "保留当前草稿", assert); button("补录历史", work).click(); await tick();
             const history = cards(fixture, ORGS[0].docId)[1]; set(history, "成员备注", "保留历史草稿", assert);
@@ -139,7 +140,7 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
         const created = { docId: "20261017000000-addn001", name: "新建人物里的新组织" };
         const instance = mount(AddPersonDialog, { target: fixture, props: state.props });
         try {
-            button("补充资料（可选）").click(); await select(fixture, [ORGS[0]], until, input, assert);
+            button("更多资料（可选）").click(); await select(fixture, [ORGS[0]], until, input, assert);
             const work = cards(fixture, ORGS[0].docId)[0]; set(work, "成员备注", "新建组织前的备注", assert);
             set(fixture.querySelector("#lvct-contact-extra-body"), "与我的关系", "新建前称谓", assert);
             const details = work.querySelector("details"); await toggleDetails(details);
@@ -172,5 +173,44 @@ export async function runAddPersonOrganizationRegression({ test, assert, setting
             assert(state.details.length === 1 && JSON.stringify(state.details[0].details.phoneValues) === JSON.stringify(["13800001111", "13900002222", "13700003333"]), "多电话未通过扩展 phoneValues 交给新建保存链");
             assert(data.creates.length === 1, "多电话新建重复创建人物");
         } finally { await unmount(instance); }
+    });
+    await test("topic#195 新建首屏精简：核心字段与备注默认可见，其余收进默认折叠的更多资料，只填姓名与备注可直接创建", async () => {
+        const { state } = setup(settings, kernel, { initial: { ...emptyDraft(), name: "精简新建人物" } });
+        const instance = mount(AddPersonDialog, { target: fixture, props: state.props });
+        try {
+            await tick();
+            const nameInput = fixture.querySelector("#lvct-contact-name");
+            const phoneInput = fixture.querySelector('input[type="tel"]');
+            const noteInput = fixture.querySelector('textarea[maxlength="5000"]');
+            assert(nameInput && phoneInput && noteInput, "首屏缺少姓名、电话或备注");
+            assert(fixture.querySelectorAll(".lvct-form__grid label.lvct-form__item, .lvct-form__grid .lvct-form__item").length >= 3, "首屏联系方式未排在首屏");
+            assert(fixture.textContent.includes("微信") && fixture.textContent.includes("邮箱") && fixture.textContent.includes("分组"), "首屏核心字段不完整");
+            assert(!fixture.querySelector("#lvct-contact-extra-body"), "更多资料不应默认展开");
+            assert(!fixture.querySelector('input[placeholder="https://"]') && !fixture.querySelector(".lvct-birthday-field"), "网站与生日不应默认出现在首屏");
+            const toggle = button("更多资料（可选）");
+            assert(toggle.getAttribute("aria-expanded") === "false", "更多资料触发器初始状态错误");
+            assert(fixture.textContent.includes("按需展开，均可留空"), "更多资料折叠时缺少摘要提示");
+            input(noteInput, "峰会认识，喜欢浅烘手冲，对花生过敏");
+            button("创建联系人").click();
+            await until(() => state.created.length === 1 && state.closed === 1, "只填姓名与备注未完成创建");
+            assert(state.details.length === 1 && state.details[0].details.note === "峰会认识，喜欢浅烘手冲，对花生过敏", "首屏备注未进入新建保存链");
+            assert(state.details[0].details.orgMemberships.length === 0 && !state.details[0].details.phoneValues, "未展开更多资料却写入扩展字段");
+        } finally { await unmount(instance); }
+
+        const second = setup(settings, kernel, { initial: { ...emptyDraft(), name: "展开更多资料人物" } });
+        const expanded = mount(AddPersonDialog, { target: fixture, props: second.state.props });
+        try {
+            await tick();
+            button("更多资料（可选）").click();
+            await tick();
+            const body = fixture.querySelector("#lvct-contact-extra-body");
+            assert(body, "更多资料展开后未渲染内容");
+            for (const label of ["单位 / 机构（选填，选已有机构或直接输入）", "职业／技能专长（选填，与单位解耦）", "网站", "标签（空格/逗号分隔）", "与我的关系", "其他叫法（别名）"]) {
+                assert([...body.querySelectorAll("label span")].some((node) => node.textContent.trim() === label), `更多资料缺少字段：${label}`);
+            }
+            assert(body.querySelector(".lvct-birthday-field"), "更多资料缺少生日字段");
+            assert(body.querySelector(".lvct-region-picker, [class*='region']"), "更多资料缺少地区选择");
+            assert(button("收起更多资料"), "展开后未显示收起入口");
+        } finally { await unmount(expanded); }
     });
 }

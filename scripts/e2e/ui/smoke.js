@@ -954,6 +954,8 @@ await test("粘贴并识别：分组预览、勾选回填草稿、冲突默认�
     const nameInput = [...fixture.querySelectorAll(".lvct-form input")].find((node) => node.type === "text");
     assert(nameInput?.value === "张三", "姓名未回填");
     assert(fixture.querySelector('.lvct-form input[type="tel"]')?.value === "13800138000", "电话未回填");
+    button("更多资料（可选）").click();
+    await tick();
     const tagsInput = [...fixture.querySelectorAll(".lvct-form input")].find((node) => node.placeholder?.includes("球友"));
     assert(tagsInput?.value.includes("家人"), "标签未回填");
     /* 冲突：已有值默认不覆盖，用户明确勾选后才写入 */
@@ -1778,7 +1780,7 @@ await test("新建联系人先核验组织和本人前置条件，不因补充�
     } });
     button("新建联系人").click();
     await until(() => fixture.querySelector(".lvct-form input[type=text]"), "新建弹窗未打开");
-    const extraToggle = button("补充资料（可选）");
+    const extraToggle = button("更多资料（可选）");
     assert(extraToggle.getAttribute("aria-expanded") === "false" && extraToggle.getAttribute("aria-controls") === null, "补充资料收起时不应保留悬空 aria-controls");
     extraToggle.click();
     await until(() => fixture.querySelector("#lvct-contact-extra-body"), "补充资料面板未打开");
@@ -1792,7 +1794,7 @@ await test("新建联系人先核验组织和本人前置条件，不因补充�
     assert(contactNameInput.getAttribute("aria-describedby") && fixture.querySelector(`#${contactNameInput.getAttribute("aria-describedby")}`)?.textContent.includes("请输入联系人姓名"), "姓名错误未通过 aria-describedby 关联到字段");
     assert(document.activeElement === contactNameInput, "姓名缺失时焦点未定位到姓名字段");
     input(contactNameInput, "关系前置核验的人");
-    button("补充资料（可选）").click();
+    button("更多资料（可选）").click();
     await tick();
     const relationshipInput = fixture.querySelector('[placeholder^="例如：同事、朋友、校友"]');
     input(relationshipInput, "同事");

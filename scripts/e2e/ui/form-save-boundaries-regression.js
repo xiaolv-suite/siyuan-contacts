@@ -129,7 +129,7 @@ export async function runFormSaveBoundariesRegression({ test, assert, kernel, se
             }, onCreated: (person) => created.push(structuredClone(person)), onClose() { closed++; },
         } });
         try {
-            button("补充资料（可选）").click();
+            button("更多资料（可选）").click();
             await tick(); input(fixture.querySelector('textarea[maxlength="5000"]'), "重试前的补充资料");
             await tick(); saveButton(fixture).click();
             await until(() => fixture.textContent.includes("联系人已创建，但补充资料保存失败") && !saveButton(fixture).disabled, "创建成功补充失败没有保留窗口");

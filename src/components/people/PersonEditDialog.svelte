@@ -53,6 +53,8 @@
         amapEnabled = false,
         onLoadLightweightOrgs,
         onSaveLightweightOrgs,
+        onLoadPersonNote,
+        onSavePersonNote,
         onLoadPeople,
         hostCloseChannel,
         onSaved,
@@ -84,6 +86,9 @@
         amapEnabled?: boolean;
         onLoadLightweightOrgs?: (personDocId: string) => Promise<LightweightAffiliation[]>;
         onSaveLightweightOrgs?: (personDocId: string, items: readonly LightweightAffiliation[]) => Promise<LightweightAffiliation[]>;
+        /** 编辑资料核心区「备注」与完整档案个人备注同源（人物文档独立备注块）。 */
+        onLoadPersonNote?: (personDocId: string) => Promise<string>;
+        onSavePersonNote?: (personDocId: string, note: string, expected?: string) => Promise<string>;
         onLoadPeople?: () => Promise<readonly Person[]>;
         /** D-40：libs/dialog 注入的宿主关闭通道（X/Esc/遮罩经守卫路由）；缺省保持宿主原行为 */
         hostCloseChannel?: { request?: (close: () => void) => void; check?: () => Promise<boolean> };
@@ -113,6 +118,17 @@
         tags: [...(initialPatch?.tags ?? openedDraft.tags)],
     })));
     let tagsText: string = $state(untrack(() => draft.tags.join(" ")));
+    const noteSupported = untrack(() => typeof onLoadPersonNote === "function" && typeof onSavePersonNote === "function");
+    let noteDraft = $state("");
+    let noteSaved = $state("");
+    let noteLoaded = $state(false);
+    let noteLoading = $state(false);
+    let noteLoadFailed = $state(false);
+    let noteError = $state("");
+    let noteRevision = 0;
+    let noteRequest = 0;
+    let noteLoadTask: Promise<void> | null = null;
+    const noteDirty = $derived.by(() => noteSupported && noteDraft.replace(/\r\n?/g, "\n").trim() !== noteSaved);
     let running: boolean = $state(false);
     let groupValid = $state(true);
     let errorText: string = $state("");
@@ -133,6 +149,58 @@
         return window.innerWidth <= 680 || window.matchMedia?.("(pointer: coarse)")?.matches === true;
     }
     onDestroy(() => { alive = false; });
+    function normalizePersonNoteValue(value: unknown): string {
+        return String(value ?? "").replace(/\r\n?/g, "\n").trim();
+    }
+    async function loadPersonNoteState(): Promise<void> {
+        if (!noteSupported || !alive) return;
+        const loader = onLoadPersonNote;
+        if (!loader) return;
+        const request = ++noteRequest;
+        const startRevision = noteRevision;
+        noteLoading = true;
+        noteError = "";
+        try {
+            const loaded = normalizePersonNoteValue(await loader(person.docId));
+            if (!alive || request !== noteRequest) return;
+            noteSaved = loaded;
+            if (noteRevision === startRevision) noteDraft = loaded;
+            noteLoaded = true;
+            noteLoadFailed = false;
+        } catch (error) {
+            if (!alive || request !== noteRequest) return;
+            noteLoaded = false;
+            noteLoadFailed = true;
+            noteError = requestErrorMessage(error);
+        } finally {
+            if (alive && request === noteRequest) noteLoading = false;
+        }
+    }
+    function startPersonNoteLoad(): Promise<void> {
+        noteLoadTask = loadPersonNoteState();
+        return noteLoadTask;
+    }
+    async function savePersonNoteDraft(): Promise<void> {
+        if (!noteSupported || !noteDirty) return;
+        if (noteLoading && noteLoadTask) await noteLoadTask;
+        if (!alive) throw new Error("编辑窗口已关闭，未发送新写入");
+        if (noteLoadFailed || !noteLoaded) {
+            throw new Error(text("c3_1254_contacts_noteLoadFailed", "备注读取失败，已暂停编辑备注，避免覆盖原文；请重试读取。"));
+        }
+        const saver = onSavePersonNote;
+        if (!saver) return;
+        noteError = "";
+        try {
+            const saved = normalizePersonNoteValue(await saver(person.docId, noteDraft, noteSaved));
+            if (!alive) return;
+            noteSaved = saved;
+            noteDraft = saved;
+            onSaved();
+        } catch (error) {
+            if (alive) noteError = requestErrorMessage(error);
+            throw error;
+        }
+    }
 
     const initialLocs = untrack(() => (typeof extractLocationsFromPerson === "function" ? extractLocationsFromPerson(person) : {}));
     let baseLocationsSnapshot: ContactLocations = $state(initialLocs);
@@ -202,7 +270,7 @@
             hometownDraft = merged.hometown;
             locationsReadFailed = false;
         }).catch(() => {
-            if (alive) locationsReadFailed = true;
+            if (alive) { locationsReadFailed = true; moreOpen = true; }
         });
     }
     const loadChannelsInit = untrack(() => ({ fn: onLoadChannels, docId: person.docId }));
@@ -225,7 +293,7 @@
                 basePhoneValues = values;
             }
         }).catch(() => {
-            if (alive) channelsReadFailed = true;
+            if (alive) { channelsReadFailed = true; moreOpen = true; }
         });
     }
 
@@ -261,6 +329,7 @@
     let profileBusy = $state(false);
     let profileError = $state("");
     let profileMessage = $state("");
+    let moreOpen = $state(false);
     let relationshipSnapshot = $state<RelationshipLabelEditorState | null>(null);
     let relationshipDraft = $state("");
     let orgCandidates = $state<ReadonlyArray<{ docId: string; name: string; archived?: boolean }>>([]);
@@ -363,6 +432,7 @@
     async function showFieldError(issue: ValidationIssue): Promise<void> {
         fieldErrors = { [issue.field]: issue.message };
         validationFocusField = issue.field;
+        if (issue.field === "birthday") moreOpen = true;
         await tick();
         const target = issue.field === "email"
             ? emailInput
@@ -376,6 +446,23 @@
     const profileSupported = $derived.by(() => Boolean(onLoadRelationshipLabels || (onLoadOrgCandidates && onAddOrgMembership)));
     const activeOrgIds = $derived.by(() => new Set(orgMemberships.filter((membership) => membership.status === "active").map((membership) => membership.orgDocId)));
     const selectedOrgIds = $derived.by(() => orgDrafts.map((entry) => entry.orgDocId));
+    const quickOrgFormalCandidates = $derived.by(() => orgCandidates.filter((org) => {
+        if (org.archived) return false;
+        if (activeOrgIds.has(org.docId)) return false;
+        if (orgDrafts.some((entry) => entry.orgDocId === org.docId)) return false;
+        return true;
+    }));
+    const moreSummary = $derived.by(() => {
+        const parts: string[] = [];
+        if (quickUnitCompany.trim() || orgMemberships.length > 0 || orgDrafts.length > 0) parts.push(text("c3_1254_contacts_summaryUnit", "单位"));
+        if (draft.birthday.trim()) parts.push(text("formBirthday", "生日"));
+        if (draft.website.trim() || addressDraft.trim() || residentDraft || hometownDraft) parts.push(text("c3_1254_contacts_summaryRegion", "地区地址"));
+        if (!person.isSelf && relationshipDraft.trim()) parts.push(text("c3_1254_contacts_summaryRelation", "关系"));
+        if (parts.length === 0) return text("c3_1254_contacts_moreSummaryEmpty", "按需展开，均可留空");
+        return text("c3_1254_contacts_moreSummaryFilled", "已填：{fields}", {
+            fields: parts.join(text("c3_1254_contacts_listSep", "、")),
+        });
+    });
     function affiliationLabel(kind: OrgAffiliationKind | undefined): string {
         return kind === "family" ? "家庭" : kind === "work" ? "工作单位" : kind === "education" ? "学校" : "其他组织";
     }
@@ -387,7 +474,7 @@
     }
     function toggleOrgDraft(docId: string): void {
         const existing = orgDrafts.find((entry) => entry.orgDocId === docId);
-        if (existing?.attempted) { profileError = "这段经历的保存结果待核实，请先核实并重试，保留原输入。"; return; }
+        if (existing?.attempted) { profileError = "这段经历的保存结果待核实，请先核实并重试，保留原输入。"; moreOpen = true; return; }
         if (existing) requestRemoveOrgDraft(existing);
         else {
             const org = orgCandidates.find((entry) => entry.docId === docId);
@@ -487,6 +574,7 @@
             }
         } catch (error) {
             profileError = requestErrorMessage(error);
+            moreOpen = true;
         } finally { profileLoading = false; }
     }
     /** 新建组织后留在编辑页，并立即刷新候选，避免用户看到过期的“暂无组织”。 */
@@ -509,6 +597,7 @@
             }
         } catch (error) {
             profileError = requestErrorMessage(error);
+            moreOpen = true;
         } finally {
             creatingOrganization = false;
             // 候选刷新会重建组织区内容；恢复当前按钮，创建成功后则进入已更新的组织选择框。
@@ -536,7 +625,7 @@
     }
     function startEditMembership(membership: import("../../services/org").PersonOrgMembershipView): void {
         if (profileBusy || profileLoading || membership.removed) return;
-        if (editingAttemptedInput) { profileError = "请先核实正在编辑经历的原保存结果，或取消这条本地编辑。"; return; }
+        if (editingAttemptedInput) { profileError = "请先核实正在编辑经历的原保存结果，或取消这条本地编辑。"; moreOpen = true; return; }
         editingMembershipId = membership.id;
         editingMembershipSnapshot = membershipSnapshot(membership);
         editingOrgDepartment = membership.department;
@@ -593,7 +682,7 @@
                 profileMessage = text("personEditOrgRemoved", "组织归属已删除");
                 onSaved();
                 await loadProfileEditor(true);
-            } catch (error) { profileError = requestErrorMessage(error); }
+            } catch (error) { profileError = requestErrorMessage(error); moreOpen = true; }
             finally { profileBusy = false; }
         } finally {
             if (alive) removingMembershipId = null;
@@ -603,6 +692,7 @@
     if (typeof onMount === "function") onMount(() => {
         if (!prefersTouchNoAutoFocus()) void tick().then(() => { if (alive) phoneInput?.focus({ preventScroll: true }); });
         if (profileSupported) void loadProfileEditor();
+        if (noteSupported) void startPersonNoteLoad();
     });
     function orgDraftInput(entry: OrgDraft): OrgDraftInput {
         return { department: entry.department.trim(), title: entry.title.trim(), joinedOn: entry.joinedOn, leftOn: entry.leftOn,
@@ -627,6 +717,7 @@
         entry.error = message;
         entry.errorField = field;
         entry.detailsOpen = true;
+        moreOpen = true;
         await tick();
         if (!alive) return;
         const card = [...(profileSection?.querySelectorAll<HTMLElement>(".lvct-person-edit__org-draft") ?? [])].find((node) => node.dataset.orgDocId === entry.orgDocId);
@@ -768,6 +859,7 @@
             profileMessage = "组织归属与关系称谓已保存";
         } catch (error) {
             profileError = requestErrorMessage(error);
+            moreOpen = true;
         } finally {
             if (changed && alive) onSaved();
             profileBusy = false;
@@ -842,6 +934,7 @@
                 await saveProfileEditor();
                 if (profileError) throw new Error(profileError);
             }
+            if (noteDirty) await savePersonNoteDraft();
             if (alive) onClose();
         } catch (error) {
             if (alive) errorText = requestErrorMessage(error);
@@ -926,6 +1019,7 @@
             await saveProfileEditor();
             if (profileError) throw new Error(profileError);
         }
+        if (noteDirty) await savePersonNoteDraft();
         if (lightweightDirty) {
             const trimmedCompany = quickUnitCompany.trim();
             if (quickUnitFormalDocId && trimmedCompany && onAddOrgMembership) {
@@ -992,8 +1086,8 @@
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || profileBusy || profileLoading || creatingOrganization,
-        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || phoneChannelsDirty || lightweightDirty,
-        changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(phoneChannelsDirty ? ["电话条目有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
+        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || phoneChannelsDirty || lightweightDirty || noteDirty,
+        changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(phoneChannelsDirty ? ["电话条目有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...(noteDirty ? [text("c3_1254_contacts_noteUnsaved", "备注有未保存修改")] : []), ...profileChanges()],
         save: persistAll,
     };
     const guardedClose = useCloseGuard(closeGuardItem);
@@ -1069,164 +1163,133 @@
         </button>
     </div>
 
-    <!-- 第 1 组：核心联系与身份（高频字段置顶默认展开） -->
-    <div class="lvct-form__grid">
-        <label class="lvct-form__item">
-            <span>{text("formPhone", "电话")}</span>
-            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:this={phoneInput} bind:value={draft.phone} placeholder={text("c3_1253_contacts_phoneMultiPlaceholder", "多个号码用顿号或分号分隔")} disabled={running} />
-        </label>
-        <label class="lvct-form__item">
-            <span>{text("formWechat", "微信")}</span>
-            <input class="b3-text-field fn__block" type="text" bind:value={draft.wechat} disabled={running} />
-        </label>
-        <label class="lvct-form__item">
-            <span>{text("formEmail", "邮箱")}</span>
-            <input class="b3-text-field fn__block" type="email" bind:this={emailInput} bind:value={draft.email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "lvct-person-edit-email-error" : undefined} oninput={() => clearFieldError("email")} disabled={running} />
-            {#if fieldErrors.email}<small id="lvct-person-edit-email-error" class="lvct-form__error" role="alert">{fieldErrors.email}</small>{/if}
-        </label>
-        <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={running} />
-        <div class="lvct-form__item" bind:this={birthdayField}>
-            <span>{text("formBirthday", "生日")}</span>
-            <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} invalid={Boolean(fieldErrors.birthday)} describedBy={fieldErrors.birthday ? "lvct-person-edit-birthday-error" : undefined} disabled={running} onValueChange={(value) => { draft.birthday = value; clearFieldError("birthday"); }} onModeChange={(isLunar) => { draft.isLunar = isLunar; clearFieldError("birthday"); }} onLeapChange={(lunarLeap) => { draft.lunarLeap = lunarLeap; clearFieldError("birthday"); }} />
-            {#if fieldErrors.birthday}<small id="lvct-person-edit-birthday-error" class="lvct-form__error" role="alert">{fieldErrors.birthday}</small>{/if}
+    <!-- 第 1 组：核心资料（高频字段置顶默认展开） -->
+    <div class="lvct-person-edit__core">
+        <div class="lvct-form__item lvct-person-edit__name">
+            <span>{text("formName", "姓名")}</span>
+            <div class="lvct-person-edit__name-value">{draft.name || "—"}</div>
+            <small class="lvct-form__hint">{text("c3_1254_contacts_editNameHint", "姓名跟随人物文档名；如需修改，请在思源中重命名对应文档。")}</small>
         </div>
-        <label class="lvct-form__item">
-            <span style="display: flex; align-items: center; justify-content: space-between;">
-                <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
-                {#if suggestedTags.length > 0}
-                    <button
-                        type="button"
-                        class="b3-button b3-button--text b3-button--small"
-                        style="padding: 0 8px; font-size: 12px; color: var(--lvct-accent-text, #4756bc);"
-                        onclick={applyAllSuggestedTags}
-                        title="一键追加全部推断画像标签"
-                    >{text("c3_1252_contacts_0068", "+ 采纳全部建议标签")}</button>
-                {/if}
-            </span>
-            <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={running} />
-            {#if suggestedTags.length > 0}
-                <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
-                    <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
-                        <Sparkles size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0069", "智能推断建议：")}
-                    </span>
-                    {#each suggestedTags as stag}
+        <div class="lvct-form__grid">
+            <label class="lvct-form__item">
+                <span>{text("formPhone", "电话")}</span>
+                <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:this={phoneInput} bind:value={draft.phone} placeholder={text("c3_1253_contacts_phoneMultiPlaceholder", "多个号码用顿号或分号分隔")} disabled={running} />
+            </label>
+            <label class="lvct-form__item">
+                <span>{text("formWechat", "微信")}</span>
+                <input class="b3-text-field fn__block" type="text" bind:value={draft.wechat} disabled={running} />
+            </label>
+            <label class="lvct-form__item">
+                <span>{text("formEmail", "邮箱")}</span>
+                <input class="b3-text-field fn__block" type="email" bind:this={emailInput} bind:value={draft.email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "lvct-person-edit-email-error" : undefined} oninput={() => clearFieldError("email")} disabled={running} />
+                {#if fieldErrors.email}<small id="lvct-person-edit-email-error" class="lvct-form__error" role="alert">{fieldErrors.email}</small>{/if}
+            </label>
+            <GroupField {i18n} value={draft.group} onValueChange={(value) => (draft.group = value)} onValidityChange={(valid) => (groupValid = valid)} label={text("formGroup", "分组")} ungroupedLabel={text("formUngrouped", "未分组")} {availableGroups} disabled={running} />
+        </div>
+        <div class="lvct-form__grid">
+            <label class="lvct-form__item lvct-person-edit__tags">
+                <span style="display: flex; align-items: center; justify-content: space-between;">
+                    <span>{text("formTagsLabel", "标签（空格/逗号分隔）")}</span>
+                    {#if suggestedTags.length > 0}
                         <button
                             type="button"
-                            class="b3-chip font-size-11"
-                            style="cursor: pointer;"
-                            title={`点击将「${stag}」追加到标签`}
-                            onclick={() => appendSuggestedTag(stag)}
-                        >+ {stag}</button>
-                    {/each}
-                </div>
-            {/if}
-        </label>
+                            class="b3-button b3-button--text b3-button--small"
+                            style="padding: 0 8px; font-size: 12px; color: var(--lvct-accent-text, #4756bc);"
+                            onclick={applyAllSuggestedTags}
+                            title="一键追加全部推断画像标签"
+                        >{text("c3_1252_contacts_0068", "+ 采纳全部建议标签")}</button>
+                    {/if}
+                </span>
+                <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={running} />
+                {#if suggestedTags.length > 0}
+                    <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
+                        <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
+                            <Sparkles size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0069", "智能推断建议：")}
+                        </span>
+                        {#each suggestedTags as stag}
+                            <button
+                                type="button"
+                                class="b3-chip font-size-11"
+                                style="cursor: pointer;"
+                                title={`点击将「${stag}」追加到标签`}
+                                onclick={() => appendSuggestedTag(stag)}
+                            >+ {stag}</button>
+                        {/each}
+                    </div>
+                {/if}
+            </label>
+        </div>
+        {#if noteSupported}
+            <label class="lvct-form__item lvct-person-edit__note">
+                <span>{text("c3_1254_contacts_noteLabel", "备注（想到什么写什么）")}</span>
+                <textarea
+                    class="b3-text-field fn__block"
+                    rows="3"
+                    maxlength="5000"
+                    bind:value={noteDraft}
+                    oninput={() => { noteRevision += 1; }}
+                    placeholder={text("c3_1254_contacts_notePlaceholder", "比如：怎么认识的、近况、聊过什么、需要记的事…")}
+                    disabled={running || noteLoading || noteLoadFailed}
+                    aria-invalid={Boolean(noteError)}
+                ></textarea>
+                {#if noteLoadFailed && noteError}
+                    <small class="lvct-form__error" role="alert">{text("c3_1254_contacts_noteLoadFailed", "备注读取失败，已暂停编辑备注，避免覆盖原文；请重试读取。")} · {noteError} <button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void startPersonNoteLoad()} disabled={noteLoading}>{text("c3_1254_contacts_noteRetry", "重试读取备注")}</button></small>
+                {:else if noteError}
+                    <small class="lvct-form__error" role="alert">{noteError}</small>
+                {:else}
+                    <small class="lvct-form__hint">{noteLoading ? text("c3_1254_contacts_noteLoading", "正在读取备注…") : text("c3_1254_contacts_editNoteHint", "保存后与完整档案的个人备注同步。")}</small>
+                {/if}
+            </label>
+        {/if}
     </div>
 
-    {#if lightweightSupported}
-        <div class="lvct-person-edit__quick-org">
-            <label class="lvct-form__item">
-                <span>{text("c3_1252_contacts_0070", "单位 / 机构（选填，选已有机构或直接输入轻量单位）")}</span>
-                <OrgComboBox
-                    formalOrgs={orgCandidates}
-                    people={regionUsagePeople as any}
-                    value={quickUnitCompany}
-                    selectedFormalDocId={quickUnitFormalDocId}
-                    disabled={running || profileBusy}
-                    onCreateFormal={onCreateOrganization ? async (name) => {
-                        const created = await onCreateOrganization(name);
-                        if (created && alive) {
-                            orgCandidates = [...orgCandidates.filter((e) => e.docId !== created.docId), created];
-                            quickUnitCompany = created.name;
-                            quickUnitFormalDocId = created.docId;
-                        }
-                    } : undefined}
-                    onChange={(sel) => {
-                        quickUnitCompany = sel.company;
-                        quickUnitFormalDocId = sel.formalOrgDocId;
-                    }}
-                />
-            </label>
-            {#if quickUnitCompany.trim()}
-                <LightweightOrgMetaFields bind:kind={quickUnitKind} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running || profileBusy} />
-            {/if}
-        </div>
-    {/if}
-
-    <!-- 第 2 组：地区与个人网站（默认折叠，有脏改或按需点开） -->
-    <details class="lvct-person-edit__accordion" open={locationsDirty || addressDirty || Boolean(draft.website.trim())}>
-        <summary class="lvct-person-edit__accordion-summary">
-            <span>{text("c3_1252_contacts_0071", "常住地、详细地址、籍贯与个人网站")}</span>
-            <small class="ft__smaller ft__on-surface">
-                {[residentDraft?.cityName || residentDraft?.rawText, addressDraft.trim(), hometownDraft?.cityName || hometownDraft?.rawText, draft.website.trim() ? "已设网址" : ""].filter(Boolean).join(" · ") || "选填"}
-            </small>
+    <!-- 第 2 组：更多资料（默认折叠；单位与组织 / 关系与称谓 / 生日、地区与网站） -->
+    <details class="lvct-person-edit__accordion lvct-person-edit__more" bind:open={moreOpen}>
+        <summary class="lvct-person-edit__accordion-summary lvct-person-edit__more-summary">
+            <span id="lvct-person-edit-more-title">{text("c3_1254_contacts_moreToggle", "更多资料（可选）")}</span>
+            <small class="ft__smaller ft__on-surface">{moreSummary}</small>
         </summary>
-        <div class="lvct-person-edit__accordion-body">
-            <label class="lvct-form__item">
-                <span>{text("formWebsite", "网站")}</span>
-                <input class="b3-text-field fn__block" type="url" bind:value={draft.website} disabled={running} />
-            </label>
-            {#if onSaveChannels}
-                <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
-                    <label class="lvct-form__item">
-                        <span>{multipleAddressChannels ? text("formPrimaryDetailedAddress", "主详细地址（当前主地址）") : text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span>
-                        <input
-                            class="b3-text-field fn__block"
-                            type="text"
-                            maxlength="200"
-                            placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")}
-                            bind:value={addressDraft}
-                            oninput={handleAddressDraftInput}
-                            disabled={running}
-                        />
-                        {#if multipleAddressChannels}
-                            <small class="lvct-form__hint">{text("formPrimaryDetailedAddressHint", "此处只编辑当前主地址；更多地址可在详情页管理。")}</small>
+        <div class="lvct-person-edit__accordion-body lvct-person-edit__more-body">
+    {#if profileSupported || lightweightSupported}
+        <div class="lvct-person-edit__profile" bind:this={profileSection}>
+            <section class="lvct-person-edit__group" aria-labelledby="lvct-person-edit-unit-title">
+                <b id="lvct-person-edit-unit-title" class="lvct-person-edit__group-title">{text("c3_1254_contacts_groupOrg", "单位与组织")}</b>
+                {#if lightweightSupported}
+                    <div class="lvct-person-edit__quick-org">
+                        <label class="lvct-form__item">
+                            <span>{text("c3_1254_contacts_editUnitLabel", "单位 / 机构（当前或常用；选已有机构或直接输入）")}</span>
+                            <OrgComboBox
+                                formalOrgs={quickOrgFormalCandidates}
+                                people={regionUsagePeople as any}
+                                value={quickUnitCompany}
+                                selectedFormalDocId={quickUnitFormalDocId}
+                                disabled={running || profileBusy}
+                                onCreateFormal={onCreateOrganization ? async (name) => {
+                                    const created = await onCreateOrganization(name);
+                                    if (created && alive) {
+                                        orgCandidates = [...orgCandidates.filter((e) => e.docId !== created.docId), created];
+                                        quickUnitCompany = created.name;
+                                        quickUnitFormalDocId = created.docId;
+                                    }
+                                } : undefined}
+                                onChange={(sel) => {
+                                    quickUnitCompany = sel.company;
+                                    quickUnitFormalDocId = sel.formalOrgDocId;
+                                }}
+                            />
+                        </label>
+                        <small class="lvct-form__hint">{text("c3_1254_contacts_editUnitHint", "直接输入可保存为轻量单位；更多过往经历在下方添加。")}</small>
+                        {#if quickUnitCompany.trim()}
+                            <LightweightOrgMetaFields bind:kind={quickUnitKind} bind:department={quickUnitDept} bind:title={quickUnitTitle} disabled={running || profileBusy} />
                         {/if}
-                        {#if channelsReadFailed}
-                            <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0072", "通讯条目读取失败，地址保存已禁用；请关闭重开后重试。")}</small>
-                        {/if}
-                    </label>
-                    <AmapAddressAssist
-                        {i18n}
-                        enabled={amapEnabled}
-                        city={residentDraft?.cityName ?? ""}
-                        disabled={running}
-                        onPick={handleAmapAddressPick}
-                    />
-                </div>
-            {/if}
-            {#if onSaveLocations}
-                <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
-                    {#if locationsReadFailed}
-                        <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0073", "常住地/籍贯读取失败，保存已禁用；请关闭重开后重试。")}</small>
-                    {/if}
-                    <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />
-                    <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownDraft = next)} />
-                </div>
-            {/if}
-        </div>
-    </details>
-
-    <!-- 第 3 组：组织归属与我的关系（折叠后置，取消独立保存按钮，由底部主「保存」统一事务提交） -->
-    {#if profileSupported}
-        <details class="lvct-person-edit__accordion lvct-person-edit__profile" open={orgDrafts.length > 0 || Boolean(profileError) || Boolean(removingOrgDocId)} bind:this={profileSection}>
-            <summary class="lvct-person-edit__accordion-summary">
-                <span id="lvct-person-edit-profile-title">{person.isSelf ? "组织归属" : "组织归属与我的关系"}</span>
-                <small class="ft__smaller ft__on-surface">
-                    {orgMemberships.length > 0 ? `已登记 ${orgMemberships.length} 段经历` : "选填"}
-                </small>
-            </summary>
-            <div class="lvct-person-edit__accordion-body">
+                    </div>
+                {/if}
+                {#if profileSupported}
             {#if profileLoading}
                 <p role="status">{text("c3_1252_contacts_0074", "正在读取可编辑资料…")}</p>
             {:else}
-                {#if !person.isSelf && onLoadRelationshipLabels && onSaveRelationshipLabels}
-                    <label class="lvct-form__item">
-                        <span>{text("c3_1252_contacts_0075", "与我的关系（多个称谓用顿号分隔）")}</span>
-                        <input class="b3-text-field fn__block" type="text" maxlength="1600" bind:value={relationshipDraft} disabled={profileBusy} placeholder="例如：同事、朋友" />
-                    </label>
-                {/if}
                 {#if onLoadOrgCandidates && onAddOrgMembership}
+                    <p class="lvct-form__hint">{text("c3_1254_contacts_moreOrgEntryHint", "添加其他组织经历（学校、过往单位等，可选多个）；已登记经历在下方核对。")}</p>
                     <OrgMultiSelect items={orgCandidates} value={selectedOrgIds} existingIds={[...activeOrgIds]} lockedIds={orgDrafts.filter((entry) => entry.attempted).map((entry) => entry.orgDocId)}
                         disabled={profileBusy || running || Boolean(removingOrgDocId)} creating={creatingOrganization} onToggle={toggleOrgDraft}
                         onCreate={onCreateOrganization ? (name) => void createOrganizationFromEditor(name) : undefined} />
@@ -1315,9 +1378,75 @@
                 {/if}
                 {#if profileMessage}<p role="status">{profileMessage}</p>{/if}
             {/if}
-            </div>
-        </details>
+                {/if}
+            </section>
+            {#if profileSupported && !profileLoading}
+                {#if !person.isSelf && onLoadRelationshipLabels && onSaveRelationshipLabels}
+                    <section class="lvct-person-edit__group lvct-person-edit__group--relation" aria-labelledby="lvct-person-edit-relation-title">
+                        <b id="lvct-person-edit-relation-title" class="lvct-person-edit__group-title">{text("c3_1254_contacts_groupRelationLabels", "关系与称谓")}</b>
+                        <label class="lvct-form__item">
+                            <span>{text("c3_1252_contacts_0075", "与我的关系（多个称谓用顿号分隔）")}</span>
+                            <input class="b3-text-field fn__block" type="text" maxlength="1600" bind:value={relationshipDraft} disabled={profileBusy} placeholder="例如：同事、朋友" />
+                        </label>
+                    </section>
+                {/if}
+            {/if}
+        </div>
     {/if}
+            <section class="lvct-person-edit__group lvct-person-edit__region" aria-labelledby="lvct-person-edit-region-title">
+                <b id="lvct-person-edit-region-title" class="lvct-person-edit__group-title">{text("c3_1254_contacts_groupBirthdayRegion", "生日、地区与网站")}</b>
+                <div class="lvct-form__grid">
+                    <div class="lvct-form__item" bind:this={birthdayField}>
+                        <span>{text("formBirthday", "生日")}</span>
+                        <BirthdayField label={text("formBirthday", "生日")} value={draft.birthday} isLunar={draft.isLunar} lunarLeap={Boolean(draft.lunarLeap)} invalid={Boolean(fieldErrors.birthday)} describedBy={fieldErrors.birthday ? "lvct-person-edit-birthday-error" : undefined} disabled={running} onValueChange={(value) => { draft.birthday = value; clearFieldError("birthday"); }} onModeChange={(isLunar) => { draft.isLunar = isLunar; clearFieldError("birthday"); }} onLeapChange={(lunarLeap) => { draft.lunarLeap = lunarLeap; clearFieldError("birthday"); }} />
+                        {#if fieldErrors.birthday}<small id="lvct-person-edit-birthday-error" class="lvct-form__error" role="alert">{fieldErrors.birthday}</small>{/if}
+                    </div>
+                    <label class="lvct-form__item">
+                        <span>{text("formWebsite", "网站")}</span>
+                        <input class="b3-text-field fn__block" type="url" bind:value={draft.website} disabled={running} />
+                    </label>
+                </div>
+                {#if onSaveChannels}
+                    <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
+                        <label class="lvct-form__item">
+                            <span>{multipleAddressChannels ? text("formPrimaryDetailedAddress", "主详细地址（当前主地址）") : text("formDetailedAddress", "详细地址（街道 / 门牌，选填）")}</span>
+                            <input
+                                class="b3-text-field fn__block"
+                                type="text"
+                                maxlength="200"
+                                placeholder={text("formDetailedAddressPlaceholder", "可直接录入详细街道/门牌，保存后与详情页地址渠道同源")}
+                                bind:value={addressDraft}
+                                oninput={handleAddressDraftInput}
+                                disabled={running}
+                            />
+                            {#if multipleAddressChannels}
+                                <small class="lvct-form__hint">{text("formPrimaryDetailedAddressHint", "此处只编辑当前主地址；更多地址可在详情页管理。")}</small>
+                            {/if}
+                            {#if channelsReadFailed}
+                                <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0072", "通讯条目读取失败，地址保存已禁用；请关闭重开后重试。")}</small>
+                            {/if}
+                        </label>
+                        <AmapAddressAssist
+                            {i18n}
+                            enabled={amapEnabled}
+                            city={residentDraft?.cityName ?? ""}
+                            disabled={running}
+                            onPick={handleAmapAddressPick}
+                        />
+                    </div>
+                {/if}
+                {#if onSaveLocations}
+                    <div class="lvct-person-edit__locations" style="display: flex; flex-direction: column; gap: 10px;">
+                        {#if locationsReadFailed}
+                            <small class="lvct-form__hint lvct-text-danger" role="alert">{text("c3_1252_contacts_0073", "常住地/籍贯读取失败，保存已禁用；请关闭重开后重试。")}</small>
+                        {/if}
+                        <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (residentDraft = next)} />
+                        <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={running} onChange={(next) => (hometownDraft = next)} />
+                    </div>
+                {/if}
+            </section>
+        </div>
+    </details>
 
     {#if errorText}
         <!-- D-35：读屏即时播报 + 焦点迁移 -->
@@ -1402,4 +1531,14 @@
     .lvct-person-edit__org-more summary small { font-size: 12px; }
     .lvct-person-edit__org-more[open] summary { margin-bottom: 8px; }
     .lvct-person-edit__org-draft :global(.lvct-form__grid) { margin-bottom: 0; }
+    .lvct-person-edit__core { display: flex; flex-direction: column; gap: var(--lvct-sp-3); min-width: 0; }
+    .lvct-person-edit__name-value { min-height: 36px; display: flex; align-items: center; font-weight: 600; color: var(--lvct-text-1); overflow-wrap: anywhere; }
+    .lvct-person-edit__tags { grid-column: 1 / -1; }
+    .lvct-person-edit__note textarea { min-height: 72px; resize: vertical; }
+    .lvct-person-edit__more-summary { min-height: 44px; }
+    .lvct-person-edit__more-body { gap: 12px; }
+    .lvct-person-edit__group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .lvct-person-edit__group + .lvct-person-edit__group { padding-top: 12px; border-top: 1px solid var(--lvct-border-hairline, var(--lvct-border-subtle)); }
+    .lvct-person-edit__group-title { font-size: 13px; font-weight: 600; color: var(--lvct-text-1); overflow-wrap: anywhere; }
+    .lvct-person-edit__quick-org { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 0; }
 </style>

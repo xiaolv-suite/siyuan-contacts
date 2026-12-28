@@ -8354,7 +8354,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 amapEnabled: preferences?.amapAddressSearchEnabled ?? false,
                 onLoadLightweightOrgs,
                 onSaveLightweightOrgs,
-                onSaved: () => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); refreshAfterEdit(); },
+                onLoadPersonNote,
+                onSavePersonNote,
+                onSaved: () => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); void loadPersonNoteState(true); refreshAfterEdit(); },
                 onClose: () => (editing = false),
             }}
         />
