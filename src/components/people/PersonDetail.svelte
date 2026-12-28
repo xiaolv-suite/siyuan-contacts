@@ -93,6 +93,7 @@
         type PersonOccupation,
     } from "../../domain/occupations.ts";
     import { orderRecordGroups, type RecordGroupKey, type RecordGroupMeta } from "../../domain/detail-sections.ts";
+    import { buildOverviewAddressRows, capOverviewItems } from "../../domain/person-overview.ts";
     import PersonNoteCard from "./PersonNoteCard.svelte";
     import OrgComboBox from "../org/OrgComboBox.svelte";
     import LightweightOrgMetaFields from "../org/LightweightOrgMetaFields.svelte";
@@ -112,7 +113,7 @@
     import RegionPicker from "./RegionPicker.svelte";
     import { pushFlashcardSafely } from "../../libs/ecosystem-bridge-kit";
     import { getContactsBridgeCallerProof } from "../../services/bridge-caller-proof";
-    import { lvNotify, lvLaunchpad } from "../../libs/lv-notice-kit";
+    import { lvNotify } from "../../libs/lv-notice-kit";
     import { FACT_CATEGORY_META, type FactCategory, type PersonFactItem } from "../../domain/doc-section";
     import type { DetailCollapsedSections } from "../../domain/preferences";
     import { listContacts, removeContact, updateContactFields } from "../../services/contacts";
@@ -847,11 +848,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     function switchTabInternal(next: typeof activeTab): void {
         activeTab = next;
     }
+    /** 概览改为纯浏览页后，所有“转入速记”统一落到活动页 Composer。 */
     async function focusOverviewQuickNote(): Promise<void> {
-        switchTabInternal("overview");
-        await tick();
-        overviewComposerRef?.scrollInputIntoView?.();
-        overviewComposerRef?.focusInput?.();
+        await focusActivityQuickNote();
     }
     async function focusActivityQuickNote(): Promise<void> {
         switchTabInternal("activity");
@@ -1041,8 +1040,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let channelsReadFailed = $state(false);
     let addingChannel = $state(false);
     let editingChannelId = $state<string | null>(null);
-    // Phase 2A：地址默认折叠，仅本地展开；高德外链必须经过确认
-    let revealedAddressId = $state("");
+    // Phase 2A：高德外链必须经过确认
     let amapConfirmOpen = $state(false);
     let amapConfirmAddress = $state("");
     let amapConfirmLabel = $state("");
@@ -1299,10 +1297,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         } finally {
             channelsSaving = false;
         }
-    }
-
-    function toggleAddressReveal(id: string) {
-        revealedAddressId = revealedAddressId === id ? "" : id;
     }
 
     async function editAddressChannel(channel: ContactChannel) {
@@ -2106,36 +2100,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     const previousPerson = $derived(currentIndex > 0 ? orderedPeople[currentIndex - 1] : null);
     const nextPerson = $derived(currentIndex >= 0 && currentIndex < orderedPeople.length - 1 ? orderedPeople[currentIndex + 1] : null);
     const birthday = $derived(nextBirthday(current.birthday, current.isLunar, new Date(), Boolean(current.lunarLeap)));
-
-    let briefTouchStartX = 0;
-    let briefTouchStartY = 0;
-    function onBriefTouchStart(e: TouchEvent) {
-        if (e.touches.length !== 1) return;
-        const target = e.target as HTMLElement | null;
-        if (target?.closest("button, a, input, select, textarea, [role='button'], [role='tab'], summary")) {
-            briefTouchStartX = 0;
-            briefTouchStartY = 0;
-            return;
-        }
-        briefTouchStartX = e.touches[0].clientX;
-        briefTouchStartY = e.touches[0].clientY;
-    }
-    function onBriefTouchEnd(e: TouchEvent) {
-        if (e.changedTouches.length !== 1 || briefTouchStartX === 0) return;
-        const dx = e.changedTouches[0].clientX - briefTouchStartX;
-        const dy = e.changedTouches[0].clientY - briefTouchStartY;
-        briefTouchStartX = 0;
-        briefTouchStartY = 0;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-            if (dx < 0 && nextPerson && !busy) {
-                lvLaunchpad.haptic(6);
-                void navigate(nextPerson);
-            } else if (dx > 0 && previousPerson && !busy) {
-                lvLaunchpad.haptic(6);
-                void navigate(previousPerson);
-            }
-        }
-    }
 
     async function loadOthers() {
         if (!detailAlive) return;
@@ -3220,7 +3184,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     let convertedBlockIds = $state<string[]>([]);
-    let overviewComposerRef: { focusInput?: () => void; scrollInputIntoView?: () => void } | undefined = $state();
     let activityComposerRef: { focusInput?: () => void } | undefined = $state();
 
     async function scrollToRecordSection() {
@@ -3228,10 +3191,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             await focusActivityQuickNote();
             return;
         }
-        if (await selectTab("overview")) {
+        if (await selectTab("activity")) {
             await tick();
-            overviewComposerRef?.scrollInputIntoView?.();
-            overviewComposerRef?.focusInput?.();
+            activityComposerRef?.focusInput?.();
         }
     }
     const allConvertedBlockIds = $derived.by(() => {
@@ -5280,6 +5242,125 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     const quickChannels = $derived(channels.filter((ch) => ch.type !== "address"));
     const addressChannels = $derived(channels.filter((ch) => ch.type === "address"));
 
+    // ---- 概览（快速浏览）结构化摘要：固定优先级、有内容才展示、每块限高/限条 ----
+    type OverviewCardKey = "org" | "occupations" | "relations";
+    interface OverviewCardModel {
+        key: OverviewCardKey;
+        title: string;
+        lines: Array<{ text: string; tag: string }>;
+        chips: Array<{ name: string; meta: string }>;
+        overflow: number;
+    }
+    const overviewAddressRowsResult = $derived.by(() => buildOverviewAddressRows({
+        resident: effectiveLocations.resident,
+        hometown: effectiveLocations.hometown,
+        cityDisplay,
+        addressChannels,
+        limit: 3,
+    }));
+    const overviewAddressRows = $derived(overviewAddressRowsResult.rows);
+    const overviewAddressHidden = $derived(overviewAddressRowsResult.hiddenCount);
+
+    const overviewOrgData = $derived.by(() => {
+        const activeFormal = orgMemberships.filter((m) => m.status === "active" && !m.removed);
+        const pastFormal = orgMemberships.filter((m) => m.status !== "active" && !m.removed);
+        const activeItems = [
+            ...activeFormal.map((m) => ({
+                text: [m.orgName, m.department, m.title].filter(Boolean).join(" · "),
+                tag: orgMembershipStatusLabel(m),
+            })),
+            ...lightweightOrgs.map((item) => ({
+                text: formatLightweightAffiliation(item),
+                tag: text("c3_personDetailLightweightRecord", "轻量记录"),
+            })),
+        ].filter((item) => item.text.trim());
+        const activeCap = capOverviewItems(activeItems, 2);
+        const lines: Array<{ text: string; tag: string }> = [...activeCap.visible];
+        let overflow = activeCap.overflow;
+        const pastNames = pastFormal
+            .map((m) => m.orgName.trim())
+            .filter(Boolean);
+        if (pastNames.length > 0) {
+            const visiblePast = pastNames.slice(0, 2).join("、");
+            const pastText = pastNames.length > 2
+                ? `${visiblePast} ${text("c3_personDetailOverviewEtcCount", "等 {p0} 个", { p0: pastNames.length })}`
+                : visiblePast;
+            lines.push({ text: text("c3_personDetailOverviewPastOrgs", "过往：{p0}", { p0: pastText }), tag: "" });
+            overflow += Math.max(0, pastNames.length - 2);
+        }
+        return { lines, overflow };
+    });
+
+    const overviewOccupationData = $derived.by(() => {
+        const items = occupationsState
+            .map((occ) => ({
+                name: occ.name.trim(),
+                meta: [occupationKindLabel(occ.kind, true), occ.level ? occupationLevelLabel(occ.level, true) : ""].filter(Boolean).join(" · "),
+            }))
+            .filter((item) => item.name);
+        return capOverviewItems(items, 3);
+    });
+
+    const overviewRelationData = $derived.by(() => {
+        const lines: Array<{ text: string; tag: string }> = [];
+        if (birthday) {
+            const dateText = formatBirthdayDisplay(current.birthday, current.isLunar, Boolean(current.lunarLeap));
+            const countdown = birthday.daysUntil === 0
+                ? text("c3_personDetailOverviewBirthdayToday", "今天")
+                : text("c3_personDetailOverviewBirthdayInDays", "还有 {p0} 天", { p0: birthday.daysUntil });
+            lines.push({ text: text("c3_personDetailOverviewBirthdayLine", "生日：{p0}", { p0: `${dateText} · ${countdown}` }), tag: "" });
+        }
+        const originParts = [
+            currentOrigin?.metAt?.trim() || "",
+            currentIntroducer ? text("c3_personDetailOverviewIntroducer", "{p0} 引荐", { p0: currentIntroducer.name }) : "",
+        ].filter(Boolean);
+        if (originParts.length > 0) {
+            lines.push({ text: text("c3_personDetailOverviewOriginLine", "初识：{p0}", { p0: originParts.join(" · ") }), tag: "" });
+        }
+        if (relatedPeople.length > 0) {
+            const names = relatedPeople.slice(0, 3).map((p) => p.name.trim()).filter(Boolean);
+            if (names.length > 0) {
+                const suffix = relatedPeople.length > names.length
+                    ? text("c3_personDetailOverviewEtcPeople", " 等 {p0} 人", { p0: relatedPeople.length })
+                    : "";
+                lines.push({ text: text("c3_personDetailOverviewRelatedLine", "相关人脉：{p0}", { p0: names.join("、") + suffix }), tag: "" });
+            }
+        }
+        return capOverviewItems(lines, 3);
+    });
+
+    const overviewCards = $derived.by<OverviewCardModel[]>(() => {
+        const cards: OverviewCardModel[] = [];
+        if (overviewOrgData.lines.length > 0) {
+            cards.push({
+                key: "org",
+                title: text("c3_personDetailOverviewOrgTitle", "单位与组织"),
+                lines: overviewOrgData.lines,
+                chips: [],
+                overflow: overviewOrgData.overflow,
+            });
+        }
+        if (overviewOccupationData.visible.length > 0) {
+            cards.push({
+                key: "occupations",
+                title: text("c3_personDetailOverviewOccupationsTitle", "职业与特长"),
+                lines: [],
+                chips: overviewOccupationData.visible,
+                overflow: overviewOccupationData.overflow,
+            });
+        }
+        if (overviewRelationData.visible.length > 0) {
+            cards.push({
+                key: "relations",
+                title: text("c3_personDetailOverviewRelationsTitle", "关系与重要日期"),
+                lines: overviewRelationData.visible,
+                chips: [],
+                overflow: overviewRelationData.overflow,
+            });
+        }
+        return cards;
+    });
+
     const locationsCount = $derived(
         (effectiveLocations.resident || personRegion.city !== "未知" ? 1 : 0) + (effectiveLocations.hometown ? 1 : 0),
     );
@@ -5426,10 +5507,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 <svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />
 
-{#snippet sharedPersonNoteCard(title: string, extraClass = "")}
+{#snippet sharedPersonNoteCard(title: string, extraClass = "", compact = false)}
     <PersonNoteCard
         {title}
         {extraClass}
+        {compact}
         note={personNote}
         draft={personNoteDraft}
         editing={personNoteEditing}
@@ -5886,7 +5968,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 if (!ok) return;
                             }
                             noteText = greeting;
-                            overviewComposerRef?.focusInput?.();
+                            await focusActivityQuickNote();
                         }}
                         {i18n}
                     />
@@ -5915,85 +5997,54 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     </div>
                 {/if}
 
-                <!-- 会前 3 分钟破冰首屏卡片：最近 3 条互动摘要 + 偏好与禁忌高亮 + 个性化开场白一键复制 -->
-                <div
-                    class="lvct-detail__main-section lvct-detail__premeeting-glance lvct-premeeting-brief"
-                    role="region"
-                    aria-label="会前 3 分钟破冰速览"
-                    ontouchstart={onBriefTouchStart}
-                    ontouchend={onBriefTouchEnd}
-                >
-                    <PreMeetingIcebreakerCard
-                        person={current}
-                        brief={preMeetingBrief}
-                        relationshipLabel={profileText(current.profile, "relationship") !== "—" ? profileText(current.profile, "relationship") : ""}
-                        showIdentity={false}
-                        compact={true}
-                        loadingFacts={factsLoading}
-                        onCopyBrief={handleCopyPreMeetingBrief}
-                        onCopyCallout={handleCopyPreMeetingBriefCallout}
-                        onOpenRecords={() => void selectTab("records")}
-                    />
-                </div>
-
-                <!-- 行内极简速记框：统一复用 QuickRecordComposer（保留 IME 守卫、失败保草稿与日期/方向/要点） -->
-                <div class="lvct-detail__main-section">
-                    <QuickRecordComposer
-                        bind:this={overviewComposerRef}
-                        mode="compact"
-                        multiline={false}
-                        person={current}
-                        {i18n}
-                        bind:note={noteText}
-                        bind:type={recordType}
-                        bind:direction={recordDirection}
-                        bind:date={recordDate}
-                        bind:saveAsFact={detailSaveAsFact}
-                        bind:factCategory={detailFactCategory}
-                        bind:isTaboo={detailFactIsTaboo}
-                        showPersonPicker={false}
-                        showDiarySync={false}
-                        showFactOption={true}
-                        showTemplates={false}
-                        inputWrapClass="lvct-detail__record lvct-detail__quick-note-wrap"
-                        inputClass="lvct-detail__quick-note-input"
-                        submitClass="lvct-detail__quick-note-enter"
-                        submitLabel={recorded && factsSaveError ? text("detailRetryFactSave", "") : text("commonSave", "")}
-                        onNoteInput={() => { recorded = false; quickSaveSuccessToast = false; }}
-                        onSave={handleDetailComposerSave}
-                    />
-                    {#if noteText.trim().length >= 4}
-                        <div class="lvct-detail__quick-type-row" style="margin-top: 6px; justify-content: space-between;">
-                            <button type="button" class="lvct-detail__link-action" disabled={busy} onclick={handleAutoExtractFacts}>
-                                <Sparkles size={12} strokeWidth={1.6} /> {text("c3_personDetailExtractKeyPoints", "智能提炼要点")}
-                            </button>
-                        </div>
-                    {/if}
-                    {#if extractedFactsPreview.length > 0}
-                        <div class="lvct-detail__extracted-preview" role="region" aria-label="智能提炼结果">
-                            <div class="lvct-detail__section-label-row" style="margin-bottom: 6px;">
-                                <span class="lvct-detail__section-hint">{text("c3_personDetailFoundP0MemoryPointS", "识别出 {p0} 条记忆要点", { p0: extractedFactsPreview.length })}</span>
-                                <button type="button" class="lvct-detail__link-action" disabled={factsSaving} onclick={() => void adoptAllExtractedFacts()}>{text("c3_personDetailAdoptAll", "全部采纳")}</button>
-                            </div>
-                            {#each extractedFactsPreview as ef (ef.id)}
-                                <div class="lvct-detail__extracted-row">
-                                    <span>{ef.text}</span>
-                                    <button type="button" class="lvct-detail__link-action" disabled={factsSaving} onclick={() => void adoptExtractedFact(ef)}>{text("c3_personDetailAccept", "+ 采纳")}</button>
+                <!-- 结构化档案摘要：固定优先级（单位与组织 → 职业与特长 → 关系与重要日期），有内容才展示、空块不占位 -->
+                {#if overviewCards.length > 0}
+                    <section class="lvct-detail__overview-cards" aria-label={text("c3_personDetailOverviewCardsAria", "结构化档案摘要")}>
+                        {#each overviewCards as card (card.key)}
+                            <article class="lvct-detail__overview-card lvct-detail__overview-card--{card.key}">
+                                <div class="lvct-detail__overview-card-head">
+                                    <span class="lvct-detail__overview-card-title">
+                                        {#if card.key === "org"}<Building2 size={13.5} strokeWidth={1.6} />{/if}
+                                        {#if card.key === "occupations"}<Star size={13.5} strokeWidth={1.6} />{/if}
+                                        {#if card.key === "relations"}<CalendarDays size={13.5} strokeWidth={1.6} />{/if}
+                                        {card.title}
+                                    </span>
+                                    {#if card.overflow > 0}
+                                        <button type="button" class="lvct-detail__link-action lvct-detail__overview-card-more" title={text("c3_personDetailViewFullArchive", "查看完整档案")} onclick={() => void selectTab("records")}>
+                                            {text("c3_personDetailOverviewMore", "还有 {p0} 项 →", { p0: card.overflow })}
+                                        </button>
+                                    {/if}
                                 </div>
-                            {/each}
-                        </div>
-                    {/if}
-                    {#if factsSaveError}
-                        <div class="lvct-form__error" role="alert" style="margin-top: 6px;">{factsSaveError}</div>
-                    {/if}
-                    {#if quickSaveSuccessToast}
-                        <div class="lvct-detail__quick-note-toast" role="status">{text("c3_personDetailAddedToInteractionTimelineP0", "已记入互动时间线{p0}", { p0: detailSaveAsFact ? text("c3_personDetailAndSyncedToRememberedFacts", "并同步至记住的事") : "" })}</div>
-                    {/if}
-                </div>
+                                {#if card.key === "occupations"}
+                                    <div class="lvct-detail__overview-card-chips">
+                                        {#each card.chips as chip (chip.name + ":" + chip.meta)}
+                                            <span class="lvct-chip lvct-chip--tag lvct-detail__overview-card-chip" title={[chip.name, chip.meta].filter(Boolean).join(" · ")}>
+                                                {chip.name}{#if chip.meta}<small> · {chip.meta}</small>{/if}
+                                            </span>
+                                        {/each}
+                                    </div>
+                                {:else}
+                                    <div class="lvct-detail__overview-card-lines">
+                                        {#each card.lines as line, index (index + ":" + line.text)}
+                                            <div class="lvct-detail__overview-card-line" title={line.text}>
+                                                <span class="lvct-detail__overview-card-line-text">{line.text}</span>
+                                                {#if line.tag}<span class="lvct-detail__overview-card-tag">{line.tag}</span>{/if}
+                                            </div>
+                                        {/each}
+                                    </div>
+                                {/if}
+                            </article>
+                        {/each}
+                    </section>
+                {/if}
+
+                {#if overviewCards.length === 0 && !personNote.trim() && !personNoteLoading && !personNoteEditing}
+                    <p class="lvct-detail__overview-empty-hint">{text("c3_personDetailOverviewEmptyHint", "还没有结构化档案；点右上角「编辑」补充单位、职业和联系方式，或在下方记录个人备注。")}</p>
+                {/if}
 
                 {#if onLoadPersonNote && onSavePersonNote}
                     <div class="lvct-detail__main-section lvct-detail__overview-note-wrap">
-                        {@render sharedPersonNoteCard("个人备注 · 情况与履历")}
+                        {@render sharedPersonNoteCard("个人备注", "lvct-detail__overview-note-card", true)}
                     </div>
                 {/if}
             </div>
@@ -6062,10 +6113,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </div>
                     {/if}
 
-                    {#if quickChannels.length === 0 && addressChannels.length === 0 && !cityDisplay}
+                    {#if quickChannels.length === 0 && overviewAddressRows.length === 0}
                         <p class="lvct-detail__quiet-hint">{text("c3_personDetailNoContactInfoRecordedYet", "暂未登记联系方式，")}<button type="button" class="lvct-detail__inline-link" onclick={() => (editing = true)}>{text("c3_personDetailAddNow", "去补充")}</button></p>
                     {:else}
-                        {#if quickChannels.length > 0 || cityDisplay}
+                        {#if quickChannels.length > 0}
                             <div class="lvct-detail__contact-rows">
                                 {#each quickChannels as ch (ch.id)}
                                     {@const isMasked = privacyMaskActive && revealSeconds === 0 && (ch.type === "phone" || ch.type === "wechat" || ch.type === "email")}
@@ -6073,7 +6124,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     <button
                                         type="button"
                                         class="lvct-detail__contact-row"
-                                        title={copiedField === ch.id ? "已复制" : "点击复制 " + ch.label}
+                                        title={copiedField === ch.id ? text("copied", "已复制") : text("c3_personDetailClickToCopyField", "点击复制 {p0}", { p0: ch.label })}
                                         onclick={() => void handleCopyField(ch.value, ch.id)}
                                     >
                                         <span class="lvct-detail__contact-main">
@@ -6098,128 +6149,67 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         </span>
                                     </button>
                                 {/each}
-                                {#if cityDisplay && addressChannels.length === 0}
-                                    {@const locationText = formatContactLocation(effectiveLocations.resident) || cityDisplay}
-                                    <button
-                                        type="button"
-                                        class="lvct-detail__contact-row"
-                                        onclick={() => void handleCopyField(locationText, "__resident_city")}
-                                        title="点击复制常住地区"
-                                    >
-                                        <span class="lvct-detail__contact-main">
-                                            <MapPin size={13.5} strokeWidth={1.6} />
-                                            <span class="lvct-detail__contact-val is-text">{locationText}</span>
-                                        </span>
-                                        <span class="lvct-detail__copy-hint" class:is-copied={copiedField === "__resident_city"}>
-                                            {#if copiedField === "__resident_city"}
-                                                <Check size={12.5} strokeWidth={1.6} />
-                                                <span>{text("copied", "已复制")}</span>
-                                            {:else}
-                                                <Copy size={12.5} strokeWidth={1.6} />
-                                            {/if}
-                                        </span>
-                                    </button>
-                                {/if}
                             </div>
-                        {:else if addressChannels.length > 0}
-                            <p class="lvct-detail__quiet-hint">{text("c3_personDetailOnlyAnAddressIsRecordedExpandAddressLocation", "仅登记了地址，展开下方「地址与位置」查看。")}</p>
                         {/if}
 
-                        <!-- UI-12：把低频地址/位置详情折叠进 details，保留全部字段与已有操作 -->
-                        {#if addressChannels.length > 0}
-                            <details class="lvct-org-add-details" style="margin-top: 8px;">
-                                <summary class="lvct-org-add-summary" style="min-height: 44px;">
-                                    <span class="lvct-org-add-summary__title">{text("c3_personDetailAddressLocationP0", "地址与位置（{p0}）", { p0: addressChannels.length })}</span>
-                                    <span class="lvct-detail__section-hint">{text("c3_personDetailClickToExpand", "点击展开")}</span>
-                                </summary>
-                                <div style="padding: 0 10px 10px;">
-                                    <div class="lvct-detail__contact-rows">
-                                        {#each addressChannels as ch (ch.id)}
-                                            {@const isAddressRevealed = revealedAddressId === ch.id}
-                                            <div class="lvct-detail__contact-row lvct-detail__contact-row--address">
-                                                <div class="lvct-detail__contact-main">
-                                                    <MapPin size={13.5} strokeWidth={1.6} />
-                                                    <span class="lvct-detail__address-label">{ch.label || "地址"}</span>
-                                                    {#if isAddressRevealed}
-                                                        <span
-                                                            id={`lvct-address-${ch.id}`}
-                                                            class="lvct-detail__contact-val is-text lvct-detail__address-value"
-                                                            aria-live="polite"
-                                                            aria-atomic="true"
-                                                        >{ch.value}</span>
+                        {#if overviewAddressRows.length > 0}
+                            <div class="lvct-detail__address-overview" role="group" aria-label={text("c3_personDetailAddressLocationShort", "地址与位置")}>
+                                <div class="lvct-detail__rail-subhead">{text("c3_personDetailAddressLocationShort", "地址与位置")}</div>
+                                <div class="lvct-detail__contact-rows lvct-detail__address-rows">
+                                    {#each overviewAddressRows as row (row.id)}
+                                        {@const addressMasked = privacyMaskActive && revealSeconds === 0}
+                                        {@const addressDisplay = addressMasked ? text("c3_personDetailAddressMasked", "已遮挡") : row.value}
+                                        {@const addressCopyValue = row.channel.value || row.value}
+                                        <div class="lvct-detail__contact-row lvct-detail__contact-row--address lvct-detail__overview-address-row">
+                                            <div class="lvct-detail__contact-main lvct-detail__overview-address-main">
+                                                <MapPin size={13.5} strokeWidth={1.6} />
+                                                <span class="lvct-detail__address-label">{row.label}</span>
+                                                <span class="lvct-detail__contact-val is-text lvct-detail__address-value" title={row.value}>{addressDisplay}</span>
+                                            </div>
+                                            <span class="lvct-detail__contact-row-actions">
+                                                <button
+                                                    type="button"
+                                                    class="lvct-detail__icon-toggle"
+                                                    title={copiedField === row.id ? text("copied", "已复制") : text("c3_personDetailCopyField", "复制{p0}", { p0: row.label })}
+                                                    aria-label={copiedField === row.id ? text("copied", "已复制") : text("c3_personDetailCopyField", "复制{p0}", { p0: row.label })}
+                                                    onclick={() => void handleCopyField(addressCopyValue, row.id)}
+                                                >
+                                                    {#if copiedField === row.id}
+                                                        <Check size={12.5} strokeWidth={1.6} />
+                                                    {:else}
+                                                        <Copy size={12.5} strokeWidth={1.6} />
                                                     {/if}
-                                                    <button
-                                                        type="button"
-                                                        class="lvct-detail__inline-link lvct-detail__address-reveal"
-                                                        aria-expanded={isAddressRevealed}
-                                                        aria-controls={`lvct-address-${ch.id}`}
-                                                        onclick={() => toggleAddressReveal(ch.id)}
-                                                    >
-                                                        {#if isAddressRevealed}
-                                                            {text("dashCollapse", "收起")}
-                                                        {:else}
-                                                            <span
-                                                                id={`lvct-address-${ch.id}`}
-                                                                class="lvct-detail__address-filled"
-                                                                aria-live="polite"
-                                                                aria-atomic="true"
-                                                            >{text("c3_personDetailFilled", "已填写")}</span>
-                                                            <span class="lvct-detail__address-reveal-action">{text("c3_personDetailClickToView", "点击查看")}</span>
-                                                        {/if}
-                                                    </button>
-                                                    <!-- 手机端把高德入口并入地址行，避免独立 44px 行动作用掉整块留白 -->
-                                                    <button
-                                                        type="button"
-                                                        class="lvct-detail__address-amap lvct-detail__address-amap--inline"
-                                                        title={`在高德查看此地址；仅本次发送这条${ch.label || "地址"}`}
-                                                        aria-label="在高德查看此地址"
-                                                        onclick={() => openAmapAddressConfirm(ch)}
-                                                    >
-                                                        <ExternalLink size={12} strokeWidth={1.6} />
-                                                        <span>{text("c3_personDetailAmap", "高德")}</span>
-                                                    </button>
-                                                </div>
-                                                <span class="lvct-detail__contact-row-actions">
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="lvct-detail__icon-toggle lvct-detail__overview-amap-btn"
+                                                    title={text("c3_personDetailViewThisAddressInAmap", "在高德查看此地址")}
+                                                    aria-label={text("c3_personDetailViewThisAddressInAmap", "在高德查看此地址")}
+                                                    onclick={() => openAmapAddressConfirm(row.channel)}
+                                                >
+                                                    <ExternalLink size={12.5} strokeWidth={1.6} />
+                                                </button>
+                                                {#if row.kind === "channel"}
                                                     <button
                                                         type="button"
                                                         class="lvct-detail__icon-toggle"
-                                                        title={copiedField === ch.id ? "已复制" : `复制${ch.label || "地址"}`}
-                                                        aria-label={copiedField === ch.id ? "已复制" : `复制${ch.label || "地址"}`}
-                                                        onclick={() => void handleCopyField(ch.value, ch.id)}
-                                                    >
-                                                        {#if copiedField === ch.id}
-                                                            <Check size={12.5} strokeWidth={1.6} />
-                                                        {:else}
-                                                            <Copy size={12.5} strokeWidth={1.6} />
-                                                        {/if}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        class="lvct-detail__icon-toggle"
-                                                        title={`编辑${ch.label || "地址"}`}
-                                                        aria-label={`编辑${ch.label || "地址"}`}
-                                                        onclick={() => void editAddressChannel(ch)}
+                                                        title={text("c3_personDetailEditField", "编辑{p0}", { p0: row.label })}
+                                                        aria-label={text("c3_personDetailEditField", "编辑{p0}", { p0: row.label })}
+                                                        onclick={() => void editAddressChannel(row.channel)}
                                                     >
                                                         <Pencil size={12.5} strokeWidth={1.6} />
                                                     </button>
-                                                </span>
-                                            </div>
-                                            <div class="lvct-detail__address-foot">
-                                                <button
-                                                    type="button"
-                                                    class="lvct-detail__address-amap"
-                                                    title={`会先弹窗确认；仅本次把「${ch.label || "地址"}」发送给高德`}
-                                                    onclick={() => openAmapAddressConfirm(ch)}
-                                                >
-                                                    <ExternalLink size={12} strokeWidth={1.6} />
-                                                    <span>{text("c3_personDetailViewThisAddressInAmap", "在高德查看此地址")}</span>
-                                                </button>
-                                                <span class="lvct-detail__address-hint">{text("c3_personDetailOnceConfirmedOnlyThisAddressIsSentThis", "确认后仅本次发送这条地址")}</span>
-                                            </div>
-                                        {/each}
-                                    </div>
+                                                {/if}
+                                            </span>
+                                        </div>
+                                    {/each}
                                 </div>
-                            </details>
+                                {#if overviewAddressHidden > 0}
+                                    <button type="button" class="lvct-detail__link-action lvct-detail__overview-address-more" onclick={() => void selectTab("records")}>
+                                        {text("c3_personDetailOverviewMoreAddresses", "还有 {p0} 个地址，见完整档案 →", { p0: overviewAddressHidden })}
+                                    </button>
+                                {/if}
+                            </div>
                         {/if}
                     {/if}
                     {#if copyFieldError}
@@ -6251,38 +6241,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <p class="lvct-detail__rhythm-caption">{rhythmStatusText}</p>
                 </div>
 
-                <!-- 基本档案与重要日期（单位已在顶部身份行展示，这里不再重复；空项安静隐藏） -->
-                {#if birthday || currentOrigin?.metAt || currentIntroducer}
-                    <!-- UI-12：低频档案字段默认折叠，保留全部字段与只读展示 -->
-                    <details class="lvct-org-add-details" style="margin-top: 18px;">
-                        <summary class="lvct-org-add-summary" style="min-height: 44px;">
-                            <span class="lvct-org-add-summary__title">{text("c3_personDetailBasicProfileImportantDates", "基本档案与重要日期")}</span>
-                            <span class="lvct-detail__section-hint">{text("c3_personDetailClickToExpand", "点击展开")}</span>
-                        </summary>
-                        <div style="padding: 0 14px 12px;">
-                            <dl class="lvct-detail__profile-dl">
-                                {#if birthday}
-                                    <div class="lvct-detail__profile-item">
-                                        <dt>{text("birthdayReminder", "生日提醒")}</dt>
-                                        <dd><strong>{formatBirthdayDisplay(current.birthday, current.isLunar, Boolean(current.lunarLeap))}</strong> · {birthday.daysUntil === 0 ? "今天" : "还有 " + birthday.daysUntil + " 天"}</dd>
-                                    </div>
-                                {/if}
-                                {#if currentOrigin?.metAt || currentIntroducer}
-                                    <div class="lvct-detail__profile-item">
-                                        <dt>{text("wb2_migrated_origins", "初识溯源")}</dt>
-                                        <dd>{[currentOrigin?.metAt, currentIntroducer ? currentIntroducer.name + "引荐" : ""].filter(Boolean).join(" · ")}</dd>
-                                    </div>
-                                {/if}
-                            </dl>
-                        </div>
-                    </details>
-                {/if}
             </aside>
         </div>
 
         <!-- 底部极轻一行入口提示 -->
         <div class="lvct-detail__sheet-footer">
-            <span>{text("c3_personDetailTheOtherP0ProfileFavorAndRelationshipItems", "其余 {p0} 项档案、人情与关系已收在「完整档案」页签", { p0: recordsTabCount })}</span>
+            <span>{recordsTabCount > 0
+                ? text("c3_personDetailTheOtherP0ProfileFavorAndRelationshipItems", "其余 {p0} 项档案、人情与关系已收在「完整档案」页签", { p0: recordsTabCount })
+                : text("c3_personDetailMoreProfileFavorAndRelationsInFullProfile", "更多档案、人情与关系在「完整档案」页签")}</span>
             <button type="button" class="lvct-detail__link-action" onclick={() => void selectTab("records")}>
                 {text("c3_personDetailViewFullProfile", "查看完整档案")} <ArrowRight size={12.5} strokeWidth={1.6} />
             </button>
@@ -6317,6 +6283,33 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             onNoteInput={() => { recorded = false; quickSaveSuccessToast = false; }}
             onSave={handleDetailComposerSave}
         />
+        {#if noteText.trim().length >= 4}
+            <div class="lvct-detail__quick-type-row" style="margin-top: 6px; justify-content: space-between;">
+                <button type="button" class="lvct-detail__link-action" disabled={busy} onclick={handleAutoExtractFacts}>
+                    <Sparkles size={12} strokeWidth={1.6} /> {text("c3_personDetailExtractKeyPoints", "智能提炼要点")}
+                </button>
+            </div>
+        {/if}
+        {#if extractedFactsPreview.length > 0}
+            <div class="lvct-detail__extracted-preview" role="region" aria-label={text("c3_personDetailExtractKeyPoints", "智能提炼要点")}>
+                <div class="lvct-detail__section-label-row" style="margin-bottom: 6px;">
+                    <span class="lvct-detail__section-hint">{text("c3_personDetailFoundP0MemoryPointS", "识别出 {p0} 条记忆要点", { p0: extractedFactsPreview.length })}</span>
+                    <button type="button" class="lvct-detail__link-action" disabled={factsSaving} onclick={() => void adoptAllExtractedFacts()}>{text("c3_personDetailAdoptAll", "全部采纳")}</button>
+                </div>
+                {#each extractedFactsPreview as ef (ef.id)}
+                    <div class="lvct-detail__extracted-row">
+                        <span>{ef.text}</span>
+                        <button type="button" class="lvct-detail__link-action" disabled={factsSaving} onclick={() => void adoptExtractedFact(ef)}>{text("c3_personDetailAccept", "+ 采纳")}</button>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+        {#if factsSaveError}
+            <div class="lvct-form__error" role="alert" style="margin-top: 6px;">{factsSaveError}</div>
+        {/if}
+        {#if quickSaveSuccessToast}
+            <div class="lvct-detail__quick-note-toast" role="status">{text("c3_personDetailAddedToInteractionTimelineP0", "已记入互动时间线{p0}", { p0: detailSaveAsFact ? text("c3_personDetailAndSyncedToRememberedFacts", "并同步至记住的事") : "" })}</div>
+        {/if}
         {#if templatesSupported}
             {#if templateLoadError}
                 <div class="lvct-form__error" role="alert">
@@ -8393,6 +8386,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             relationshipLabel={profileText(current.profile, "relationship") !== "—" ? profileText(current.profile, "relationship") : ""}
             showIdentity={true}
             loadingFacts={factsLoading}
+            onCopyBrief={handleCopyPreMeetingBrief}
+            onCopyCallout={handleCopyPreMeetingBriefCallout}
             onOpenRecords={() => { icebreakerModalOpen = false; void selectTab("records"); }}
         />
     </LvctDialog>

@@ -4408,11 +4408,14 @@ await test("从首页打开详情并记录互动后，首页统计同步刷新",
         .find((node) => node.textContent.includes("从未互动")).click();
     await until(() => fixture.querySelector(".lvct-dash__row-main"), "从未互动组未展开");
     fixture.querySelector(".lvct-dash__row-main").click();
-    await tick();
-    const quickNote = fixture.querySelector('input[aria-label="互动备注"]');
-    assert(quickNote, "详情未渲染速记输入");
+    await until(() => fixture.querySelector(".lvct-detail .lvct-detail__quick-record-btn"), "详情未渲染头部「记一笔」入口");
+    // topic#193：概览改为纯浏览页，头部「记一笔」切到活动页并聚焦统一 Composer。
+    fixture.querySelector(".lvct-detail .lvct-detail__quick-record-btn").click();
+    await until(() => fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]'), "记一笔未切到活动页并展开速记输入");
+    const quickNote = fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]');
     input(quickNote, "首页打开后记录一次");
-    button("保存").click();
+    [...fixture.querySelectorAll("#lvct-detail-panel-activity .lvct-detail__record button")]
+        .find((node) => ["保存", "记一笔"].includes(node.textContent.trim())).click();
     await until(() => loads >= 2 && fixture.textContent.includes("今天没有需要处理的事"), "详情修改没有刷新首页");
 });
 
@@ -7188,18 +7191,22 @@ await test("存储锁实际双上下文：旧保存超过全部等待后恢复�
         const heldBeforeRelease = (await navigator.locks.query()).held.some((lock) => lock.name === "lvct-interaction-events.json");
         mounted = mount(PersonDetail, { target: fixture, props: {
         i18n: zhCNMessages,
-            settings, person,
+            settings, person, initialTab: "activity",
             onRecord: (personDocId, note) => second.record({ personDocId, note, source: "api", externalRef: "waiting-writer" }),
             onLoadInsights: async () => emptyInsights(),
             onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
         } });
-        const draft = fixture.querySelector(".lvct-detail__record input");
+        await until(() => fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]'), "活动页速记 Composer 未渲染");
+        const draft = fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]');
+        const submitRecord = () => [...fixture.querySelectorAll("#lvct-detail-panel-activity .lvct-detail__record button")]
+            .find((node) => ["保存", "记一笔"].includes(node.textContent.trim()));
+        assert(submitRecord(), "活动页速记提交按钮未渲染");
         input(draft, "锁占用时保留的备注");
         await tick();
-        button("保存").click();
+        submitRecord().click();
         await until(() => fixture.textContent.includes("此次操作尚未执行"), "锁等待失败未显示可恢复指引");
         assert(draft.value === "锁占用时保留的备注" && second.writes() === 0
-            && !button("保存").disabled && !fixture.textContent.includes("已记入互动时间线"),
+            && !submitRecord().disabled && !fixture.textContent.includes("已记入互动时间线"),
         "锁超时清空了草稿、误报成功或仍在写入");
         first.releaseSave();
         await until(() => first.pausedSaveFinished(), "旧保存恢复后未完成写入");
@@ -7211,7 +7218,7 @@ await test("存储锁实际双上下文：旧保存超过全部等待后恢复�
         `超时后的排他边界失效：${JSON.stringify({ waiting: waiting[0].status, waitingError: waiting[0].reason?.name,
             writesBeforeRelease, heldBeforeRelease, holder: holderOutcome[0].status, refs: stored.events.map((event) => event.externalRef) })}`);
         second.configureLocks({ acquireTimeoutMs: 5000 });
-        button("保存").click();
+        submitRecord().click();
         await until(() => fixture.textContent.includes("已记入互动时间线"), "原操作结束后未能显式重试");
         const retried = await second.load();
         assert(retried.events.length === 2 && retried.events.some((event) => event.note === "锁占用时保留的备注")
@@ -7668,15 +7675,16 @@ await openRecordGroups(fixture);
     assert(convertBtn, "未找到转互动按钮");
     assert(convertBtn.textContent.includes("转互动"), "按钮文案应为转互动");
     convertBtn.click();
-    await openDetailTab("overview");
 
-    // 检查互动输入框是否已填入话题内容
-    const noteInput = fixture.querySelector('input[aria-label="互动备注"]');
+    // topic#193：转互动统一落到活动页 Composer（不再切回纯浏览的概览页，避免触发脏稿关闭守卫）
+    await until(() => fixture.querySelector("#lvct-detail-tab-activity")?.getAttribute("aria-selected") === "true"
+        && fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]'), "转互动未切到活动页并填入备注");
+    const noteInput = fixture.querySelector('#lvct-detail-panel-activity input[aria-label="互动备注"]');
     assert(noteInput, "未找到互动备注输入框");
     await until(() => noteInput.value === "聊聊开源组件", "转互动未将话题内容填入输入框");
 
     // 点击记录按钮完成互动记录
-    const recordBtn = [...fixture.querySelectorAll(".lvct-detail__record button")]
+    const recordBtn = [...fixture.querySelectorAll("#lvct-detail-panel-activity .lvct-detail__record button")]
         .find((node) => ["保存", "记一笔"].includes(node.textContent.trim()));
     assert(recordBtn, "未找到记录按钮");
     recordBtn.click();
@@ -9521,9 +9529,20 @@ await openRecordGroups(fixture);
         if (staleGuard) { staleGuard.querySelector('button[data-choice="discard"]')?.click(); return false; }
         const overviewTab = fixture.querySelector("#lvct-detail-tab-overview");
         if (overviewTab?.getAttribute("aria-selected") !== "true") { overviewTab?.click(); return false; }
-        return Boolean(fixture.querySelector(".lvct-premeeting-brief")) && fixture.textContent.includes("花生严重过敏");
+        return Boolean(fixture.querySelector("#lvct-detail-panel-overview"));
+    }, "概览页签未切回");
+    // topic#193：概览不再常驻破冰卡，改由顶部「会前破冰」按钮弹窗按需查看（偏好/忌口同步仍在弹窗内验证）。
+    assert(!fixture.querySelector("#lvct-detail-panel-overview .lvct-premeeting-brief"), "概览不应再常驻破冰速览卡");
+    const icebreakerBtn = fixture.querySelector(".lvct-detail__icebreaker-btn");
+    assert(icebreakerBtn, "顶部缺少会前破冰按钮");
+    icebreakerBtn.click();
+    await until(() => {
+        const card = document.querySelector(".lvct-icebreaker-card");
+        return Boolean(card) && card.textContent.includes("花生严重过敏");
     }, "文档事实段忌口未同步至会前 30 秒破冰速览");
     assert(!fixture.textContent.includes("社交资产") && !fixture.textContent.includes("互惠指数") && !fixture.textContent.includes("交往生命周期阶段") && !fixture.textContent.includes("健康度 "), "详情页仍残留已删除的无依据评分或生命周期区块");
+    document.querySelector(".lvct-dialog-panel__close")?.click();
+    await until(() => !document.querySelector(".lvct-dialog-panel"), "会前破冰弹窗未关闭");
 
     fixture.remove();
 });

@@ -110,7 +110,7 @@ test("确认后打开：桌面直接 web、空地址零跳转", () => {
     assert.equal(empty.native.length + empty.web.length, 0);
 });
 
-test("接线：详情确认走 launchAmapAddress；手机地址行内嵌高德入口，桌面仍用独立行", () => {
+test("接线：详情确认走 launchAmapAddress；地址行高德缩为行内图标入口，移动热区 ≥44px", () => {
     const detail = read("src/components/people/PersonDetail.svelte");
     const lib = read("src/libs/amap-launch.ts");
     const scss = read("src/index.scss");
@@ -118,14 +118,14 @@ test("接线：详情确认走 launchAmapAddress；手机地址行内嵌高德�
     assert.match(detail, /import \{ launchAmapAddress \} from "\.\.\/\.\.\/libs\/amap-launch\.ts"/);
     assert.match(detail, /launchAmapAddress\(address, coords\)/);
     assert.doesNotMatch(detail, /openConfirmedAmapAddress/);
-    assert.match(detail, /lvct-detail__address-amap lvct-detail__address-amap--inline/);
+    assert.match(detail, /class="lvct-detail__icon-toggle lvct-detail__overview-amap-btn"/);
+    assert.match(detail, /openAmapAddressConfirm\(row\.channel\)/);
+    assert.equal(detail.includes("lvct-detail__address-amap--inline"), false, "不再保留独立的高德文字行/移动行内胶囊");
+    assert.equal(detail.includes("在高德查看此地址</span>"), false);
     assert.match(lib, /platformUtils/);
     assert.match(lib, /openByMobile/);
     assert.match(lib, /open\(uri, "_blank", "noopener,noreferrer"\)/);
 
-    assert.match(scss, /\.lvct-detail__address-amap--inline \{\s*display: none;/);
-    assert.match(scss, /\.lvct-detail__address-foot \{\s*display: none;/);
-    assert.match(scss, /\.lvct-detail__address-amap--inline \{[\s\S]{0,160}?display: inline-flex;/);
-    // FIX msg#9997/9998：手机行内高德胶囊是唯一点击目标，热区必须 ≥44px。
-    assert.match(scss, /\.lvct-detail__address-amap--inline \{[\s\S]{0,200}?min-height: 44px;/);
+    // 移动端行内图标操作热区仍 ≥44px
+    assert.match(scss, /\.lvct-detail__contact-row-actions \.lvct-detail__icon-toggle \{\s*min-width:\s*44px;\s*min-height:\s*44px;\s*\}/);
 });

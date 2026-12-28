@@ -529,22 +529,12 @@ async function main() {
         await waitUntil(async () => (await commSection.innerText().catch(() => "")).includes(TEST_ADDRESS), "虚构工作地址保存并回显", 15000);
 
         await personDetail.locator("#lvct-detail-tab-overview").click();
-        // UI-12：地址与位置默认折叠进 details，先展开再断言地址隐藏/显示流程。
-        const addressDetails = personDetail.locator("details.lvct-org-add-details").filter({ hasText: "地址与位置" }).first();
-        if (await addressDetails.count()) {
-            const addressDetailsOpen = await addressDetails.evaluate((el) => el.hasAttribute("open")).catch(() => false);
-            if (!addressDetailsOpen) await addressDetails.locator("summary").first().click();
-            await addressDetails.locator(".lvct-detail__contact-row--address").first().waitFor({ state: "visible", timeout: 5000 });
-        }
-        const addressRow = personDetail.locator(".lvct-detail__contact-row--address").filter({ hasText: "工作地址" }).first();
+        // topic#193：地址与位置直接显示紧凑摘要，不再折叠成「已填写 / 点击查看」；高德缩为行内图标。
+        const addressRow = personDetail.locator(".lvct-detail__overview-address-row").filter({ hasText: "工作地址" }).first();
         await addressRow.waitFor({ state: "visible", timeout: 10000 });
-        assert.equal((await addressRow.innerText()).includes(TEST_ADDRESS), false, "地址默认折叠时不应显示原文");
-        const addressReveal = addressRow.locator(".lvct-detail__address-reveal").first();
-        assert.equal(await addressReveal.getAttribute("aria-expanded"), "false");
-        await addressReveal.click();
-        const revealedAddress = addressRow.locator(".lvct-detail__address-value").first();
-        await revealedAddress.waitFor({ state: "visible", timeout: 3000 });
-        assert.equal((await revealedAddress.innerText()).trim(), TEST_ADDRESS);
+        const addressRowText = (await addressRow.innerText()).trim();
+        assert.ok(addressRowText.includes(TEST_ADDRESS), `概览地址行必须直接显示地址原文，实际：${addressRowText}`);
+        assert.equal(addressRowText.includes("已填写"), false, "概览地址不得回退为「已填写」占位");
 
         // 用本地 window.open spy 截获确认后的目标，断言只含单条地址；绝不真实打开外部站点。
         await page.evaluate(() => {
@@ -554,7 +544,7 @@ async function main() {
                 return null;
             };
         });
-        await personDetail.locator(".lvct-detail__address-foot .lvct-detail__address-amap").click();
+        await addressRow.locator(".lvct-detail__overview-amap-btn").click();
         const amapDialog = page.locator(".lvct-address-confirm").first();
         await amapDialog.waitFor({ state: "visible", timeout: 5000 });
         assert.equal(await page.evaluate(() => window.__amapOpenCalls.length), 0, "弹出确认框前不得外跳");

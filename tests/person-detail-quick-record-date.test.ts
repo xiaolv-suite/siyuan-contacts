@@ -7,7 +7,7 @@ const src = readFileSync(fileURLToPath(new URL("../src/components/people/PersonD
 const composer = readFileSync(fileURLToPath(new URL("../src/components/people/QuickRecordComposer.svelte", import.meta.url)), "utf8");
 
 test("行内速记日期入口：概览与活动页统一复用 Composer，提交携带 occurredAt", () => {
-    assert.equal(src.match(/<QuickRecordComposer/g)?.length, 2, "概览与活动页速记都应复用统一 Composer");
+    assert.equal(src.match(/<QuickRecordComposer/g)?.length, 1, "概览改为纯浏览后，活动页速记仍复用统一 Composer，顶部「记一笔」跳活动页聚焦");
     assert.match(src, /bind:date=\{recordDate\}/, "日期输入绑定 recordDate");
     assert.match(composer, /type="date"[\s\S]{0,240}bind:value=\{date\}/, "Composer 日期输入绑定 date");
     assert.match(composer, /max=\{todayStr\}/, "不允许选择未来日期");

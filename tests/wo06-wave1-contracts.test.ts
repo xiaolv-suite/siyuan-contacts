@@ -30,24 +30,23 @@ test("FUNC-17：9 处 onSyncDocProfile 静默吞错全部改为节流警告 + �
     assert.match(helper, /handleSyncDocProfile\(\)/);
 });
 
-test("UI-12：右栏低频字段折叠进 details，字段与摘要入口全部保留", () => {
+test("UI-12 / topic#193：概览地址与重要日期改为直显摘要（不再低频折叠），操作与字段全部保留", () => {
     assert.match(personDetail, /const quickChannels = \$derived\(channels\.filter\(\(ch\) => ch\.type !== "address"\)\);/);
     assert.match(personDetail, /const addressChannels = \$derived\(channels\.filter\(\(ch\) => ch\.type === "address"\)\);/);
+    assert.match(personDetail, /buildOverviewAddressRows\(\{/);
+    assert.match(personDetail, /\{#each overviewAddressRows as row \(row\.id\)\}/);
+    assert.match(personDetail, /openAmapAddressConfirm\(row\.channel\)/, "地址高德操作不得丢失");
+    assert.match(personDetail, /editAddressChannel\(row\.channel\)/, "地址编辑不得丢失");
+    assert.match(personDetail, /class="lvct-detail__address-label">\{row\.label\}/);
 
-    const addressFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">{text("c3_personDetailAddressLocationP0"`, "</details>");
-    assert.match(addressFold, /\{#each addressChannels as ch \(ch\.id\)\}/);
-    assert.match(addressFold, /openAmapAddressConfirm\(ch\)/, "地址操作不得丢失");
-    assert.match(addressFold, /editAddressChannel\(ch\)/, "地址编辑不得丢失");
-
-    const profileFold = sliceBetween(personDetail, `<span class="lvct-org-add-summary__title">{text("c3_personDetailBasicProfileImportantDates"`, "</details>");
-    assert.match(profileFold, /lvct-detail__profile-dl/);
-    assert.match(profileFold, /生日提醒/);
-    assert.match(profileFold, /初识溯源/);
-    assert.match(profileFold, /current\.birthday/);
-    assert.match(profileFold, /currentOrigin\?\.metAt/);
-    assert.match(profileFold, /currentIntroducer/);
-
-    assert.ok((personDetail.match(/<details class="lvct-org-add-details"/g) ?? []).length >= 2, "复用既有 details 折叠样式");
+    // 生日/初识/引荐/相关人脉进入概览固定卡片，不再藏在右栏折叠 details 中
+    assert.match(personDetail, /formatBirthdayDisplay\(current\.birthday, current\.isLunar, Boolean\(current\.lunarLeap\)\)/);
+    assert.match(personDetail, /currentOrigin\?\.metAt\?\.trim\(\)/);
+    assert.match(personDetail, /currentIntroducer/);
+    assert.match(personDetail, /c3_personDetailOverviewRelationsTitle/);
+    assert.match(personDetail, /c3_personDetailOverviewBirthdayLine/);
+    assert.match(personDetail, /c3_personDetailOverviewOriginLine/);
+    assert.equal(personDetail.includes('title: "文档资产", anchorLabel: "文档资产"'), true, "完整档案分组保持原样");
 });
 
 test("3.9 加密本：服务层委托共享 lv-encrypted-notebook，不再保留分叉判定", () => {

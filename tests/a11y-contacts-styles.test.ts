@@ -506,7 +506,8 @@ test("小驴人脉 · GitHub三大标杆融合对齐圈层联络周期、会前�
     const detailSvelte = fs.readFileSync(path.join(SRC, "components", "people", "PersonDetail.svelte"), "utf8");
     assert.match(detailSvelte, /CADENCE_TIERS/);
     assert.match(detailSvelte, /preMeetingBrief/);
-    assert.match(detailSvelte, /lvct-premeeting-brief/);
+    assert.match(detailSvelte, /\{#if icebreakerModalOpen\}[\s\S]{0,900}<PreMeetingIcebreakerCard/, "会前破冰保留在顶部按钮按需打开的弹窗，不再常驻概览");
+    assert.match(detailSvelte, /onCopyBrief=\{handleCopyPreMeetingBrief\}/);
     assert.match(detailSvelte, /lvct-origin-section/);
     assert.match(detailSvelte, /lvct-twenty-activity-header/);
     assert.match(detailSvelte, /handleCopyPreMeetingBrief/);

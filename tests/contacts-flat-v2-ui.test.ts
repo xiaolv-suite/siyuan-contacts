@@ -39,7 +39,7 @@ test("风格 A 石墨清雾：全局双主题设计令牌完整定义且默认�
     assert.equal((compiled.match(/(?:^|[,}\s]):root\b/g) ?? []).length, 0);
 });
 
-test("联系人详情：3 页签清晰结构与 65/35 概览分栏、会前 1 分钟卡、行内速记保草稿与 IME 守卫完整", () => {
+test("联系人详情：3 页签清晰结构与 65/35 概览分栏、结构化摘要卡与活动页速记完整", () => {
     const detail = read("src/components/people/PersonDetail.svelte");
     assert.match(detail, /const tabIds = \["overview", "activity", "records"\] as const;/);
     assert.match(detail, /id="lvct-detail-tab-overview"/);
@@ -49,12 +49,24 @@ test("联系人详情：3 页签清晰结构与 65/35 概览分栏、会前 1 �
     assert.match(detail, /lvct-detail__overview-split/);
     assert.match(detail, /lvct-detail__overview-main/);
     assert.match(detail, /lvct-detail__overview-rail/);
-    assert.match(detail, /lvct-detail__premeeting-glance/);
+    assert.match(detail, /lvct-detail__overview-cards/);
+    assert.match(detail, /lvct-detail__overview-card/);
+    assert.match(detail, /lvct-detail__overview-address-row/);
     assert.match(detail, /lvct-detail__followup-strip/);
     assert.match(detail, /lvct-detail__quick-note-wrap/);
     assert.match(detail, /lvct-detail__contact-rows/);
     assert.match(detail, /lvct-detail__rhythm-track/);
     assert.match(detail, /lvct-detail__sheet-footer/);
+
+    const overviewStart = detail.indexOf('id="lvct-detail-panel-overview"');
+    const activityStart = detail.indexOf('id="lvct-detail-panel-activity"');
+    assert.ok(overviewStart > 0 && activityStart > overviewStart);
+    const overviewPanel = detail.slice(overviewStart, activityStart);
+    assert.equal(overviewPanel.includes("<QuickRecordComposer"), false, "概览不再内嵌大块速记录入，只负责快速浏览");
+    assert.equal(overviewPanel.includes("PreMeetingIcebreakerCard"), false, "概览不再常驻会前破冰卡，改由顶部按钮弹窗按需打开");
+    assert.equal(overviewPanel.includes("lvct-detail__premeeting-glance"), false);
+    assert.match(detail.slice(activityStart), /<QuickRecordComposer/, "活动页仍保留统一速记 Composer");
+    assert.match(detail, /\{#if icebreakerModalOpen\}[\s\S]{0,800}<PreMeetingIcebreakerCard/, "会前破冰保留在顶部按钮触发的弹窗内");
 
     const indexScss = read("src/index.scss");
     assert.match(indexScss, /grid-template-columns:\s*minmax\(0,\s*65fr\)\s*minmax\(0,\s*35fr\)/);

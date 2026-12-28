@@ -2,7 +2,7 @@
     import { tick } from "svelte";
     import { Check, Copy, Pencil, RefreshCw, ChevronDown, ChevronUp } from "@lucide/svelte";
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
-    import { countPersonNoteLines, PERSON_NOTE_CLAMP_LINES, shouldClampPersonNote } from "../../domain/detail-sections";
+    import { countPersonNoteLines, PERSON_NOTE_CLAMP_LINES, PERSON_NOTE_OVERVIEW_CLAMP_LINES, shouldClampPersonNote } from "../../domain/detail-sections";
     import { copyPlainText } from "../../shared/clipboard";
 
     let {
@@ -26,6 +26,7 @@
         maxLength = 5000,
         placeholder = "例如：职业履历、性格偏好、家庭背景，或下次见面前需要记住的长期备忘…",
         extraClass = "",
+        compact = false,
         onDraftChange,
         onEditingChange,
         onSave,
@@ -56,6 +57,8 @@
         maxLength?: number;
         placeholder?: string;
         extraClass?: string;
+        /** 概览摘要模式：仅显示 4 行，可展开全文。 */
+        compact?: boolean;
         onDraftChange: (next: string) => void;
         onEditingChange: (next: boolean) => void;
         onSave: () => void | Promise<void>;
@@ -76,9 +79,10 @@
 
     const displayNote = $derived(dirty ? draft : note);
     const lineCount = $derived(countPersonNoteLines(displayNote));
-    const isClamped = $derived(shouldClampPersonNote(displayNote, expanded, visualOverflow));
+    const clampLines = $derived(compact ? PERSON_NOTE_OVERVIEW_CLAMP_LINES : PERSON_NOTE_CLAMP_LINES);
+    const isClamped = $derived(shouldClampPersonNote(displayNote, expanded, visualOverflow, clampLines));
     const showExpandToggle = $derived(
-        Boolean(displayNote.trim()) && (lineCount > PERSON_NOTE_CLAMP_LINES || visualOverflow),
+        Boolean(displayNote.trim()) && (lineCount > clampLines || visualOverflow),
     );
 
     function autoGrow(el: HTMLTextAreaElement | undefined): void {
@@ -96,7 +100,7 @@
 
     $effect(() => {
         if (!editing && !expanded && bodyEl && displayNote.trim()) {
-            const overflow = bodyEl.scrollHeight > 258;
+            const overflow = bodyEl.scrollHeight > (compact ? 92 : 258);
             if (overflow !== visualOverflow) visualOverflow = overflow;
         } else if (!displayNote.trim() && visualOverflow) {
             visualOverflow = false;
@@ -250,6 +254,7 @@
             bind:this={bodyEl}
             class="lvct-person-note-card__body"
             class:is-clamped={isClamped}
+            class:is-compact={compact}
             role="region"
             aria-label="个人备注内容（点击可编辑）"
             title="点击正文原地编辑"

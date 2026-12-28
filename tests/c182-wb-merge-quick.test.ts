@@ -110,7 +110,7 @@ test("统一速记 Composer：四入口复用、模板防覆写、空备注禁�
     ]) {
         assert.match(read(rel), /QuickRecordComposer/, `${rel} 必须复用统一速记 Composer`);
     }
-    assert.equal((read("src/components/people/PersonDetail.svelte").match(/<QuickRecordComposer/g) ?? []).length, 2);
+    assert.equal((read("src/components/people/PersonDetail.svelte").match(/<QuickRecordComposer/g) ?? []).length, 1, "概览改为结构化速览后仅活动页保留统一 Composer");
 });
 
 test("合并向导与回收站：结构化未完成回执、重置默认、农历自定义生日、守卫与已并入去向", () => {
