@@ -8,7 +8,7 @@
 import { withStoreLock } from "../data/storage";
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
 import { saveInteractionWriteTarget } from "./interaction-write-target";
-import { saveExternalBridgeGate } from "./external-bridge-settings";
+import { saveExternalBridgeGate, saveMcpWriteGate } from "./external-bridge-settings";
 import { resolveInteractionWritePlan } from "../domain/interaction-write-target";
 import { toLocalDateKey, type InteractionAmendment, type InteractionDirection, type InteractionSource, type InteractionType } from "../domain/interactions";
 import { recordCheckinSyncResult, recordHomeSyncResult } from "../data/sync-reminder-log";
@@ -515,6 +515,15 @@ export const contactFacadeMethods = {
     async setExternalBridgeGate(this: any, patch: ExternalBridgeGatePatch): Promise<ContactsSettings> {
         const token = this.lifecycleToken;
         const updated = await saveExternalBridgeGate(this, patch);
+        if (this.isLifecycleActive(token)) this.settings = updated;
+        emitDataChanged({ topics: ["all"] }, token);
+        return updated;
+    },
+
+    /** 显式开启/关闭受控写入 MCP（lv_contacts_write）开关（默认关闭，独立于服务桥开关）。 */
+    async setMcpWriteGate(this: any, enabled: boolean): Promise<ContactsSettings> {
+        const token = this.lifecycleToken;
+        const updated = await saveMcpWriteGate(this, enabled === true);
         if (this.isLifecycleActive(token)) this.settings = updated;
         emitDataChanged({ topics: ["all"] }, token);
         return updated;

@@ -45,6 +45,7 @@
     "preview:isolated": "cross-env TEST_ISOLATED_PORT=43920 node scripts/e2e/e2e-isolated.mjs --stage2-only --keep",
     "seed:isolated": "node scripts/e2e/seed-isolated-preview.mjs",
     "test:e2e:parallel": "node scripts/e2e/parallel-runner.mjs --config scripts/e2e/parallel.example.json",
+    "mcp:write:e2e": "node scripts/mcp-contacts-write-e2e.mjs",
     "spike": "node scripts/spike/av-spike.mjs",
     "spike:init": "node scripts/spike/init-resume-spike.mjs",
     "spike:b13": "node scripts/spike/b13-org-spike.mjs",
