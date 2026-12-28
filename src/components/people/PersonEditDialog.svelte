@@ -23,7 +23,7 @@
     import RegionPicker from "./RegionPicker.svelte";
     import AmapAddressAssist from "./AmapAddressAssist.svelte";
     import { extractLocationsFromPerson, type Person } from "../../domain/region";
-    import { upsertAddressChannel, type ContactChannel } from "../../domain/person-channels";
+    import { phoneValuesFromChannels, splitPhoneInput, upsertAddressChannel, upsertPhoneChannels, type ContactChannel } from "../../domain/person-channels";
     import { addressEditBoundToResident, applyAmapTipToLocation, channelPreciseCoords, clearPreciseCoordsOnManualEdit, residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
     import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
     import { ClipboardPaste, Sparkles } from "@lucide/svelte";
@@ -93,9 +93,11 @@
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
 
     // 已保存基线与识别预填分开；编辑草稿不随父层刷新而变化。
+    const openedPhoneValues = untrack(() => phoneValuesFromChannels(person.channels, person.phone));
+    const openedPhoneText = untrack(() => openedPhoneValues.join("、") || person.phone);
     const openedDraft: ContactDraft = untrack(() => ({
         name: person.name,
-        phone: person.phone,
+        phone: openedPhoneText,
         email: person.email,
         wechat: person.wechat,
         website: person.website,
@@ -106,6 +108,7 @@
         tags: [...person.tags],
     }));
     let baseSnapshot: ContactDraft = $state({ ...openedDraft, tags: [...openedDraft.tags] });
+    let basePhoneValues: string[] = $state<string[]>(untrack(() => [...openedPhoneValues]));
     let draft: ContactDraft = $state(untrack(() => ({ ...openedDraft, ...initialPatch,
         tags: [...(initialPatch?.tags ?? openedDraft.tags)],
     })));
@@ -174,6 +177,7 @@
         return JSON.stringify(next) !== JSON.stringify(baseLocationsSnapshot);
     });
     const addressDirty = $derived.by(() => addressDraft.trim() !== baseAddressSnapshot.trim());
+    const phoneChannelsDirty = $derived.by(() => JSON.stringify(splitPhoneInput(draft.phone)) !== JSON.stringify(basePhoneValues));
     const residentNeedsCoordClear = $derived.by(() => {
         const primaryBound = addressEditBoundToResident(
             Boolean(primaryAddressChannel?.isPrimary),
@@ -204,12 +208,22 @@
     const loadChannelsInit = untrack(() => ({ fn: onLoadChannels, docId: person.docId }));
     if (loadChannelsInit.fn) {
         void loadChannelsInit.fn(loadChannelsInit.docId).then((loaded) => {
-            if (!alive || addressDirty || !Array.isArray(loaded)) return;
+            if (!alive || !Array.isArray(loaded)) return;
             channelsSnapshot = loaded;
-            const address = addressChannelValue(loaded);
-            baseAddressSnapshot = address;
-            addressDraft = address;
             channelsReadFailed = false;
+            if (!addressDirty) {
+                const address = addressChannelValue(loaded);
+                baseAddressSnapshot = address;
+                addressDraft = address;
+            }
+            // 多电话：渠道是事实源；用户未手改电话框时回填全部号码，避免编辑时丢失其余号码。
+            if (draft.phone === baseSnapshot.phone) {
+                const values = phoneValuesFromChannels(loaded, person.phone);
+                const phoneText = values.join("、") || person.phone;
+                if (alive && draft.phone !== phoneText) draft.phone = phoneText;
+                if (alive && baseSnapshot.phone !== phoneText) baseSnapshot = { ...baseSnapshot, phone: phoneText };
+                basePhoneValues = values;
+            }
         }).catch(() => {
             if (alive) channelsReadFailed = true;
         });
@@ -787,7 +801,9 @@
         if (!alive) throw new Error("编辑窗口已关闭，未发送新写入");
         if (!groupValid) throw new Error(text("groupCustomEmpty", "请输入分组名称。"));
         const tags = tagsText.split(/[，,、\s]+/).map((tag) => tag.trim()).filter((tag) => tag.length > 0);
-        const next = { ...draft, tags };
+        const phoneValues = splitPhoneInput(draft.phone);
+        // 总表 phone 单元格始终只写主号码；其余号码由 persistAll 对齐到 phone 渠道。
+        const next = { ...draft, phone: phoneValues[0] ?? "", tags };
         const validationErrors = validateEditDraft(next);
         if (validationErrors.length > 0) {
             await showFieldError(validationErrors[0]);
@@ -810,7 +826,9 @@
         if (!report.complete) {
             throw new Error(`字段尚未完成：${report.unresolved.map((failure) => `${failure.label}（${failure.message}）`).join("、")}；已核实字段保留，请核实并重试未完成字段`);
         }
-        baseSnapshot = { ...next, tags: [...tags] };
+        const displayPhone = phoneValues.join("、");
+        if (draft.phone !== displayPhone) draft.phone = displayPhone;
+        baseSnapshot = { ...next, phone: displayPhone, tags: [...tags] };
         onSaved();
     }
 
@@ -877,20 +895,30 @@
                 onSaved();
             }
         }
-        if (addressDirty && onSaveChannels) {
-            if (channelsReadFailed) throw new Error("通讯条目读取失败，已禁止保存地址以避免覆盖已有条目；请关闭重开后重试");
-            const nextChannels = upsertAddressChannel(
-                channelsSnapshot,
-                addressDraft,
-                channelPreciseCoords(addressPickedLocation, addressDraft),
-            );
+        const phoneValues = splitPhoneInput(draft.phone);
+        if ((phoneChannelsDirty || addressDirty) && onSaveChannels) {
+            if (channelsReadFailed) throw new Error("通讯条目读取失败，已禁止保存电话/地址以避免覆盖已有条目；请关闭重开后重试");
+            let nextChannels = channelsSnapshot;
+            if (phoneChannelsDirty) nextChannels = upsertPhoneChannels(nextChannels, phoneValues);
+            if (addressDirty) {
+                nextChannels = upsertAddressChannel(
+                    nextChannels,
+                    addressDraft,
+                    channelPreciseCoords(addressPickedLocation, addressDraft),
+                );
+            }
             await onSaveChannels(target.docId, nextChannels);
             if (alive) {
                 channelsSnapshot = nextChannels;
-                baseAddressSnapshot = addressDraft.trim();
-                addressPickedLocation = undefined;
-                pickedAddress = "";
-                residentPicked = false;
+                basePhoneValues = [...phoneValues];
+                const displayPhone = phoneValues.join("、");
+                if (draft.phone !== displayPhone) draft.phone = displayPhone;
+                if (addressDirty) {
+                    baseAddressSnapshot = addressDraft.trim();
+                    addressPickedLocation = undefined;
+                    pickedAddress = "";
+                    residentPicked = false;
+                }
                 onSaved();
             }
         }
@@ -964,8 +992,8 @@
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
         busy: () => running || profileBusy || profileLoading || creatingOrganization,
-        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || lightweightDirty,
-        changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
+        dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || phoneChannelsDirty || lightweightDirty,
+        changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(phoneChannelsDirty ? ["电话条目有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...profileChanges()],
         save: persistAll,
     };
     const guardedClose = useCloseGuard(closeGuardItem);
@@ -1045,7 +1073,7 @@
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
             <span>{text("formPhone", "电话")}</span>
-            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:this={phoneInput} bind:value={draft.phone} disabled={running} />
+            <input id="lvct-person-edit-phone" class="b3-text-field fn__block" type="tel" bind:this={phoneInput} bind:value={draft.phone} placeholder={text("c3_1253_contacts_phoneMultiPlaceholder", "多个号码用顿号或分号分隔")} disabled={running} />
         </label>
         <label class="lvct-form__item">
             <span>{text("formWechat", "微信")}</span>

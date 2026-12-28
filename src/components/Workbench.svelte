@@ -31,7 +31,7 @@
     import { createPreferenceRequests, savePreferenceChanges } from "../services/preferences";
     import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
     import type { ContactSummary } from "../domain/person";
-    import { upsertAddressChannel } from "../domain/person-channels";
+    import { upsertAddressChannel, upsertPhoneChannels } from "../domain/person-channels";
     import { channelPreciseCoords } from "../domain/amap-search";
     import type { ContactsPluginFacade, WorkbenchView } from "../types";
     import { OrganizationProfileConflictError } from "../data/organization-profiles";
@@ -1132,6 +1132,10 @@
                         }
                         if (details.locations && (details.locations.resident || details.locations.hometown) && facade.savePersonLocations) {
                             await facade.savePersonLocations(person.docId, details.locations);
+                        }
+                        if (details.phoneValues && details.phoneValues.length > 1 && facade.loadPersonChannels && facade.savePersonChannels) {
+                            const currentChannels = await facade.loadPersonChannels(person.docId);
+                            await facade.savePersonChannels(person.docId, upsertPhoneChannels(currentChannels, details.phoneValues));
                         }
                         if (details.address?.trim() && facade.loadPersonChannels && facade.savePersonChannels) {
                             const currentChannels = await facade.loadPersonChannels(person.docId);

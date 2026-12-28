@@ -31,6 +31,8 @@ export interface ContactExtendedDraft {
     note: string;
     /** 新建时快捷录入的职业／技能专长（顿号/逗号分隔，可写「泥瓦工（主）」）；保存时解析为 IAL 属性 */
     occupations?: string;
+    /** 新建时电话框拆分出的全部号码（首个为主电话，其余写入多条 phone 渠道）。 */
+    phoneValues?: string[];
     /** Phase 2B：新建时直录的详细地址，写入同一条 address 渠道（与详情页同源）。 */
     address?: string;
     locations?: ContactLocations;
