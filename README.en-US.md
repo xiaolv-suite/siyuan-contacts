@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.52** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.52) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.54** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,20 +24,23 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.51 (Unified 8-Plugin Release: Mobile 390px Walkthrough Fixes, Read-Only `lv_contacts` MCP, C3 i18n Cleanup & Shared Kit Hardening)
+## 🚀 What's New in v2026.12.54 (Unified 8-Plugin Release: Controlled MCP Writes, Streamlined Inputs, Contact Channels & Multi-Phone, Overview Redesign & Zero Bare Chinese)
 
-> This v2026.12.51 unified eight-plugin release for Lv Contacts tightens mobile detail/quick-composer headers and safe-area ownership, fixes the 4px full-screen mobile-dialog overflow and the overlapping 44px hit targets in the home more-tools panel, adds the read-only `lv_contacts` kernel MCP capability, clears C3 bare-Chinese strings, and syncs the shared kit hardening. User Markdown, data model and budget JSON are unchanged, and the shared kit implementation is untouched.
+> This v2026.12.54 unified eight-plugin release for Lv Contacts adds the default-off `lv_contacts_write` controlled MCP write PoC, surfaces contact channels with multi-phone input, redesigns the person overview into structured cards, streamlines add/edit first screens while deduplicating organization entries, adds global settings search, and clears all bare-Chinese strings with dependency maintenance. User Markdown, data model and budget JSON are unchanged, and the shared kit implementation is untouched.
 
-- **Mobile walkthrough fixes**: responsive two-row detail header and quick-composer layout with a single safe-area owner, adaptive hero actions and restored active-search focus; host desktop resize handles are hidden and horizontal overflow is clipped so `.lvct-mobile-dialog` stays at 390px; the home more-tools panel uses a 10px row gap and closed panels are not hit-tested, eliminating 44px hit-target overlap; 390×844 desktop/mobile light/dark walkthrough reports 0 anomalies.
-- **Read-only `lv_contacts` kernel MCP**: exposes read-only contact queries on the shared `lv-kernel-mcp.ts` runtime and closes the B1 audit (6 HIGH + 8 MINOR: protocol, schema, error envelope, permission boundary); isolated SiYuan 3.9.1 `/mcp` E2E passes.
-- **C3 i18n cleanup**: 548 bare-Chinese strings across `PersonDetail`, `Settings` and `People` migrated to bilingual entries (+452 `c3_*` keys), with nested values and English spacing fixed and zh/en key parity aligned; static scan drops the three modules from 224/222/102 to 0/0/0.
-- **Shared kit hardening**: syncs the `lv-kernel-mcp.ts` union `schema.type` validation fix and the `lv-ui.ts` `timer: number | undefined` type hardening, with `.lv-kit.lock.json` kept in lockstep.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-check` (`BAZAAR_GATE_OK`) and the isolated walkthrough results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.51` tag CI Release.
+- **Controlled MCP write PoC**: adds `lv_contacts_write` / `update_person`, limited to five whitelisted fields (phone, email, WeChat, group, tags) on a single contact; disabled by default (`mcpWritesEnabled`), every write requires a redacted diff preview, one-time `confirmToken` (120s), baseline recheck, pre-write backup, rollback and redacted audit; never touches person Markdown/IAL.
+- **Contact channels & multi-phone**: the contact-channels panel is pinned on top of the detail view with quick add/edit; the phone field in add/edit dialogs accepts multiple numbers separated by commas/semicolons (first is primary in the roster cell, the rest are stored as phone channels), and edit reloads every number.
+- **Overview redesign & streamlined inputs**: the person overview now shows prioritized structured cards (organization, profession & skills, relationship & key dates), directly visible addresses and a compact note summary, while icebreakers and quick-record actions move to the header/activity tab; add/edit first screens keep only core fields with other details in a collapsed "More details (optional)" section, organization entries are deduplicated, and the edit note shares the same source as the full profile (full-profile core modules and note extraction follow in 12.55).
+- **Global settings search**: search settings entries across 6 sections with keyword normalization, jumping to and highlighting the matched setting.
+- **Quality & compatibility**: bare-Chinese strings reduced from 367 to 0 across four cleanup batches (final static scan 0); Dependabot #31 dependency maintenance with IIFE sandbox and QuickRecord reactive-loop fixes.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.54` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.52 (2026-12-28)**: Maintenance & debt-reduction release for Lv Contacts: 266 bare-Chinese strings across 7 high-frequency UI components migrated to bilingual i18n entries (static scan 633→367); Dependabot Actions upgrade merged; user Markdown, data model and budget JSON unchanged.
+- **v2026.12.51 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: mobile 390px walkthrough fixes, read-only `lv_contacts` kernel MCP, C3 i18n cleanup (548 strings across three modules) and shared kit hardening.
 - **v2026.12.48 (2026-12-27)**: Unified Track 0 close-out patch for Lv Contacts: syncs the lv-kit 2026.12.48 shared base (slimmer notice kit, dynamic `getDoc()`, `lv-kernel-mcp.ts` wrapper); no functional, interaction or data-model changes.
 - **v2026.12.47 (2026-12-26)**: Wave 5 UI modernization E1+E2+E3 (home action cards/anniversaries/pre-meeting brief, compact contacts first screen + combined graph export/mobile folding, complete person profile without duplicate IDs/linear icons/lazy org page) plus 5 independent final-review edge fixes.
 - **v2026.12.46 (2026-12-26)**: Wave 4 D1 UX loop + D2 architecture slimming (offline map/low-frequency chunks, MCP headless blocking, 20 data-sovereignty items) plus real-kernel walkthrough/visual fixes and 3 P1/3 P2 final-review fixes.
@@ -133,7 +136,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.52](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.52).
+1. Download `package.zip` from the [latest stable Release v2026.12.54](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.54).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
