@@ -15,6 +15,7 @@
     } from "../../domain/china-regions";
     import { loadChinaRegionsDataset } from "../../services/china-regions-loader";
     import { requestErrorMessage } from "../../shared/error-presenter";
+    import { translateText } from "../../domain/translation";
     import type { Person } from "../../domain/region";
     import {
         MAX_FREQUENT_REGIONS,
@@ -34,6 +35,7 @@
         value,
         people = [],
         disabled = false,
+        i18n,
         onChange,
     }: {
         kind?: ContactLocationKind;
@@ -41,8 +43,11 @@
         value?: ContactLocation;
         people?: readonly Person[];
         disabled?: boolean;
+        i18n?: Readonly<Record<string, string>>;
         onChange: (next: ContactLocation | undefined) => void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let regionsRevision = $state(getChinaRegionsRevision());
     let usageRevision = $state(getRegionUsageRevision());
@@ -418,7 +423,7 @@
                         class="b3-button b3-button--text b3-button--small lvct-region-picker__clear"
                         {disabled}
                         onclick={handleClear}
-                    >清空</button>
+                    >{text("c3_1254_contacts_regionPicker_clear", "清空")}</button>
                 {/if}
             </div>
         </div>
@@ -486,7 +491,7 @@
                 >{activeMenu.emptyLabel}</button>
 
                 {#if activeMenu.frequent.length > 0}
-                    <div class="lvct-region-picker__group">常用地区</div>
+                    <div class="lvct-region-picker__group">{text("c3_1254_contacts_regionPicker_frequent", "常用地区")}</div>
                     {#each activeMenu.frequent as opt, idx (`freq:${opt.code}`)}
                         {@const flatIdx = 1 + idx}
                         <button
@@ -499,7 +504,7 @@
                             onclick={() => pickOption(opt.code)}
                         >{opt.name}</button>
                     {/each}
-                    <div class="lvct-region-picker__group">全部地区</div>
+                    <div class="lvct-region-picker__group">{text("c3_1254_contacts_regionPicker_all", "全部地区")}</div>
                 {/if}
 
                 {#each activeMenu.all as opt, idx (`all:${opt.code}`)}
@@ -533,7 +538,7 @@
     {#if districtsError}
         <div class="lvct-region-picker__error" role="alert">
             <span>{districtsError}</span>
-            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={disabled || districtsLoading} onclick={() => void ensureFullRegionsLoaded()}>重试</button>
+            <button type="button" class="b3-button b3-button--text b3-button--small" disabled={disabled || districtsLoading} onclick={() => void ensureFullRegionsLoaded()}>{text("c3_1254_contacts_regionPicker_retry", "重试")}</button>
         </div>
     {/if}
     {#if (customDistrictMode || customDistrictName) && selectedCityCode}
@@ -559,7 +564,7 @@
         />
     {:else if legacyRawText}
         <div class="lvct-region-picker__legacy" title="兼容旧自由文本值无损回显">
-            <span class="ft__smaller ft__on-surface">原自由文本：{legacyRawText}</span>
+            <span class="ft__smaller ft__on-surface">{text("c3_1254_contacts_regionPicker_legacyPrefix", "原自由文本：")}{legacyRawText}</span>
         </div>
     {/if}
 </div>

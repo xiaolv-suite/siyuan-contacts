@@ -7135,8 +7135,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {/if}
                     {#if locationEditing}
                         <div class="lvct-detail__locations-editor" style="display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--lvct-r-md, 8px); background: var(--lvct-bg-canvas, var(--b3-theme-background)); border: 1px solid var(--lvct-border-subtle);">
-                            <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (residentDraft = next)} />
-                            <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={locationSaving} onChange={(next) => (hometownDraft = next)} />
+                            <RegionPicker kind="resident" label="常住地（同城匹配依据）" value={residentDraft} people={regionUsagePeople} disabled={locationSaving} {i18n} onChange={(next) => (residentDraft = next)} />
+                            <RegionPicker kind="hometown" label="籍贯 / 老家（用于同乡人脉）" value={hometownDraft} people={regionUsagePeople} disabled={locationSaving} {i18n} onChange={(next) => (hometownDraft = next)} />
                             {#if locationError}<div class="lvct-form__error" role="alert">{locationError}</div>{/if}
                             <div class="fn__flex" style="justify-content: flex-end; gap: 8px;">
                                 <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={locationSaving} onclick={() => { locationEditing = false; locationError = ""; }}>{text("cancel", "")}</button>
@@ -7428,6 +7428,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
             {#if onLoadRelationshipLabels && onSaveRelationshipLabels && !current.isSelf && (isModuleActive("relLabels", relLabelsCountState) || relLabelsReadFailed)}
                 <RelationshipLabels
+                    {i18n}
                     personDocId={current.docId}
                     {revision}
                     onLoad={onLoadRelationshipLabels}

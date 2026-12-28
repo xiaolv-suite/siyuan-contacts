@@ -178,11 +178,11 @@
 {:else if currentPerson}
     <div class="lvct-qf">
         <p class="ft__smaller ft__on-surface">
-            {index + 1} / {queue.length} · 固定人物队列 · 范围：{queuedScopeLabel} · {text("qfCompletionHint", "只列出缺失字段，填写后保存并进下一位。")}<span class="lvct-desktop-kbd-hint">（可按 Tab 切换字段，回车保存）</span>
+            {index + 1} / {queue.length} {text("c3_1254_contacts_profile_queueScope", "· 固定人物队列 · 范围：")}{queuedScopeLabel} · {text("qfCompletionHint", "只列出缺失字段，填写后保存并进下一位。")}<span class="lvct-desktop-kbd-hint">{text("c3_1254_contacts_profile_kbdHint", "（可按 Tab 切换字段，回车保存）")}</span>
         </p>
         <h3 style="margin:0">{currentPerson.name}</h3>
-        <p class="ft__smaller">目标文档 {currentPerson.docId} · 行 {currentPerson.itemId}；来源：补录表单，只写本次填写字段，外部变化会停写冲突项。</p>
-        {#if paused}<p role="status">补录已暂停，队列与输入仍保留。继续后先核实原人物。</p>{/if}
+        <p class="ft__smaller">{text("c3_1254_contacts_profile_targetDoc", "目标文档")} {currentPerson.docId} {text("c3_1254_contacts_profile_line", "· 行")} {currentPerson.itemId}{text("c3_1254_contacts_profile_sourceHint", "；来源：补录表单，只写本次填写字段，外部变化会停写冲突项。")}</p>
+        {#if paused}<p role="status">{text("c3_1254_contacts_profile_paused", "补录已暂停，队列与输入仍保留。继续后先核实原人物。")}</p>{/if}
         <div class="lvct-form__grid">
             {#each missingText as field (field.key)}
                 <label class="lvct-form__item">

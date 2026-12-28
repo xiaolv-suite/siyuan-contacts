@@ -167,6 +167,7 @@ export const uiCoordinatorMethods = {
                 component: ContactPickerModal,
                 props: {
                     people,
+                    i18n: this.i18n,
                     initialDocId: options.selectedDocId ?? "",
                     title: options.title?.trim() || runtimeText("ui.pickerTitle", "选择联系人"),
                     onSelect: (person: ContactSummary | null) => {

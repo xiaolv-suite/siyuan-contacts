@@ -3346,6 +3346,7 @@
             {#if virtualized && virtualTopSpacer > 0}<div class="lvct-people__virtual-spacer" style={`height:${virtualTopSpacer}px`} aria-hidden="true"></div>{/if}
             {#each renderedVisible as person (person.itemId)}
                 <PersonCard
+                    {i18n}
                     {person}
                     {isMobile}
                     compact={cardDensity === "compact"}

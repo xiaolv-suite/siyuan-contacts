@@ -392,9 +392,9 @@
                                     title="复制为思源活动纪要文档 Markdown（包含全体参会人双链）"
                                 >
                                     {#if copiedMemoId === occasion.id}
-                                        <Check size={12} strokeWidth={1.6} class="lvct-text-success lvct-icon-inline" /> 已复制纪要
+                                        <Check size={12} strokeWidth={1.6} class="lvct-text-success lvct-icon-inline" /> {text("c3_1254_contacts_occasions_copied", "已复制纪要")}
                                     {:else}
-                                        <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> 复制纪要
+                                        <Copy size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1254_contacts_occasions_copy", "复制纪要")}
                                     {/if}
                                 </button>
                             </div>

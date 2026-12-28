@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { ContactSummary } from "../../domain/person";
     import PersonPicker from "./PersonPicker.svelte";
+    import { translateText } from "../../domain/translation";
 
     let {
         people = [],
@@ -8,13 +9,17 @@
         title = "选择联系人",
         onSelect,
         onCancel,
+        i18n,
     }: {
         people: readonly ContactSummary[];
         initialDocId?: string;
         title?: string;
         onSelect: (person: ContactSummary | null) => void;
         onCancel: () => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     // svelte-ignore state_referenced_locally
     let selectedItemId = $state(
@@ -52,9 +57,9 @@
         />
     </div>
     <div class="lvct-form__actions">
-        <button type="button" class="b3-button b3-button--cancel" onclick={onCancel}>取消</button>
+        <button type="button" class="b3-button b3-button--cancel" onclick={onCancel}>{text("c3_1254_contacts_cancel", "取消")}</button>
         <button type="button" class="b3-button b3-button--primary" disabled={!selectedPerson} onclick={() => onSelect(selectedPerson)}>
-            确认选择
+            {text("c3_1254_contacts_contactPicker_confirm", "确认选择")}
         </button>
     </div>
 </div>

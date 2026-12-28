@@ -243,7 +243,7 @@
                         <Copy size={12} strokeWidth={1.6} style="margin-right: 3px;" />{text("qfCopyTemplate", "复制空白模板")}
                     {/if}
                 </button>
-                {#if templateCopyError}<span class="lvct-form__error" role="alert">复制失败：{templateCopyError}。可手动填写下方内容。</span>{/if}
+                {#if templateCopyError}<span class="lvct-form__error" role="alert">{text("c3_1254_contacts_quickFill_copyFailedPrefix", "复制失败：")}{templateCopyError}{text("c3_1254_contacts_quickFill_copyFailedSuffix", "。可手动填写下方内容。")}</span>{/if}
             </p>
             <textarea class="b3-text-field fn__block lvct-qf__input" rows="7"
                 style="border-radius: var(--lvct-r-card, 12px);"
@@ -265,7 +265,7 @@
                 <button class="b3-button" style="border-radius: var(--lv-r-pill, 9999px);" disabled={pasteText.trim().length === 0} onclick={recognize}>{text("qfRecognize", "识别")}</button>
             </div>
         {:else}
-            <p class="ft__smaller">来源：本地粘贴/单人表格；目标：当前一个草稿。每项显示原文 → 字段；不同候选值须单选，未识别内容保留并忽略，不直接写联系人。</p>
+            <p class="ft__smaller">{text("c3_1254_contacts_quickFill_sourceHint", "来源：本地粘贴/单人表格；目标：当前一个草稿。每项显示原文 → 字段；不同候选值须单选，未识别内容保留并忽略，不直接写联系人。")}</p>
             {#if visibleItems().length === 0 && (result?.unrecognized.length ?? 0) === 0}
                 <p class="ft__on-surface">{text("qfEmpty", "没有识别到可填充的内容。")}</p>
             {/if}
