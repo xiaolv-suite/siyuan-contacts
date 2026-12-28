@@ -63,6 +63,7 @@ import { runMigrationRegression } from "./migration-regression.js";
 import { runOneDocMigrationRegression } from "./one-doc-migration-regression.js";
 import { runPeopleProfileRegression } from "./people-profile-regression.js";
 import { runProfileCardRegression } from "./profile-card-regression.js";
+import { runProfileCoreRegression } from "./profile-core-regression.js";
 import { runReturnFocusRegression } from "./return-focus-regression.js";
 import { runOrganizationOperationsRegression } from "./organization-operations-regression.js";
 import { runOperationResultRegression } from "./operation-result-regression.js";
@@ -175,6 +176,12 @@ async function openFilterDrawer(root = fixture) {
 /* 完整档案内按需模块（身份/偏好/人情/文档）默认折叠，展开后才能断言其内容。 */
 async function openRecordGroups(root = fixture, keys = ["identity", "memory", "social", "assets"]) {
     await until(() => root.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+    const more = root.querySelector("#lvct-rec-more");
+    if (more && !more.open) {
+        more.querySelector(":scope > summary")?.click();
+        await tick();
+    }
+    if (keys.length === 0) return;
     for (const key of keys) {
         const details = root.querySelector(`#lvct-rec-${key}`);
         assert(details, `完整档案分组未渲染：${key}`);
@@ -1005,6 +1012,8 @@ await test("相关人选择走可搜索选人器：电话关键词筛选、空�
         onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
     } });
     await until(() => fixture.querySelector("#lvct-rec-identity"), "完整档案分组未渲染");
+    const moreGroups = fixture.querySelector("#lvct-rec-more");
+    if (moreGroups && !moreGroups.open) { moreGroups.querySelector(":scope > summary").click(); await tick(); }
     if (!fixture.querySelector("#lvct-rec-identity").open) { fixture.querySelector("#lvct-rec-identity summary").click(); await tick(); }
     [...fixture.querySelectorAll("button")].find((node) => node.textContent.includes("相关人脉")).click();
     await until(() => fixture.querySelector(".lvct-picker__trigger"), "选人器未渲染");
@@ -7741,6 +7750,7 @@ await runMigrationRegression({ test, assert, person, settings, kernel, fixture, 
 await runOneDocMigrationRegression({ test, assert, person, settings, kernel, fixture, until, button });
 await runPeopleProfileRegression({ test, assert, kernel, settings, fixture, until, button });
 await runProfileCardRegression({ test, assert, fixture });
+await runProfileCoreRegression({ test, assert, kernel, settings, person, fixture, until });
 await runReturnFocusRegression({ test, assert, fixture, settings, kernel, until, button });
 await runOperationResultRegression({ test, assert, kernel, settings, fixture, until, button });
 await runExternalBridgeRegression({ test, assert, kernel, settings });

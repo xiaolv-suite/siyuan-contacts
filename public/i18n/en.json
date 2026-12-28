@@ -4440,5 +4440,16 @@
   "c3_1254_contacts_c2_129": "Click to enlarge business card",
   "c3_1254_contacts_c2_130": "Upload business card photo",
   "c3_1254_contacts_c2_131": "(supports PNG/JPG/WebP with high-res compression and viewing)",
-  "c3_1254_contacts_c2_132": "Info to be completed"
+  "c3_1254_contacts_c2_132": "Info to be completed",
+  "c3_1255_contacts_profileCareerActions": "Add organization & profession",
+  "c3_1255_contacts_profileCoreCareer": "Organization & profession",
+  "c3_1255_contacts_profileCoreDates": "Key dates & recent interactions",
+  "c3_1255_contacts_profileBirthdayUnset": "No birthday yet; add it in Edit profile",
+  "c3_1255_contacts_profileOriginActions": "Add how you met",
+  "c3_1255_contacts_profileViewAllInteractions": "View all interactions",
+  "c3_1255_contacts_profileRecentLoading": "Loading interactions…",
+  "c3_1255_contacts_profileRecentEmpty": "No interactions yet; use Quick record at the top.",
+  "c3_1255_contacts_profileMoreTitle": "More details",
+  "c3_1255_contacts_profileMoreCount": "{p0} items",
+  "c3_1255_contacts_profileMoreHint": "Preferences, exchanges, social context & documents"
 }
