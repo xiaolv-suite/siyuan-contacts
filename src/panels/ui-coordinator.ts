@@ -545,6 +545,8 @@ export const uiCoordinatorMethods = {
                     amapEnabled: this.viewPreferences?.amapAddressSearchEnabled ?? false,
                     onLoadLightweightOrgs: this.loadPersonLightweightOrgs ? (docId: string) => this.loadPersonLightweightOrgs(docId) : undefined,
                     onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
+                    onLoadPersonNote: this.loadPersonNote ? (docId: string) => this.loadPersonNote(docId) : undefined,
+                    onSavePersonNote: this.savePersonNote ? (docId: string, note: string, expected?: string) => this.savePersonNote(docId, note, expected) : undefined,
                 },
                 onSaved: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {

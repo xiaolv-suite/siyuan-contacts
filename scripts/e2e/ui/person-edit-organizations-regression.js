@@ -105,7 +105,16 @@ async function toggleDetails(details) {
     await toggled;
     await tick();
 }
+async function ensureMoreOpen(root) {
+    const more = root.querySelector("details.lvct-person-edit__more");
+    if (!more || more.open) return;
+    const toggled = new Promise((resolve) => more.addEventListener("toggle", resolve, { once: true }));
+    more.querySelector(":scope > summary")?.click();
+    await toggled;
+    await tick();
+}
 async function openPicker(root, until) {
+    await ensureMoreOpen(root);
     await until(() => trigger(root) && !trigger(root).disabled, "组织多选入口未就绪");
     if (!searchInput(root)) {
         // 完整回归的结果位于 fixture 之前；先稳定视口，避免焦点滚动被产品按外部滚动关闭。
@@ -626,6 +635,104 @@ export async function runPersonEditOrganizationRegression({ test, assert, settin
             saveButton().click();
             await until(() => state.added.length === 2 && !card(fixture, ORGS[1].docId), "折叠设置修正后未保存");
             assert(state.added[0].extra.department === "折叠仍保留的部门" && state.added[0].extra.note === "第一段独立备注" && state.added[1].extra.leftOn === "2026-01-01", "折叠保存丢失字段或条目串值");
+        } finally { await unmount(instance); }
+    });
+    await test("topic#195 编辑资料分层：核心区姓名只读/标签/备注，单位与关系收进默认折叠的更多资料，备注与完整档案同源保存", async () => {
+        const state = editorState(settings, person);
+        state.relationship = { id: "20261017000000-labe001", selfDocId: "20261017000000-self001", personDocId: person.docId, labels: ["朋友"], createdAt: 1, updatedAt: 2 };
+        let storedNote = "最初备注：微信优先";
+        const noteWrites = [];
+        Object.assign(state.props, {
+            onLoadPersonNote: async (docId) => { assert(docId === person.docId, "备注读取了其他人物"); return storedNote; },
+            onSavePersonNote: async (docId, note, expected) => {
+                assert(docId === person.docId, "备注保存写到了其他人物");
+                noteWrites.push({ note, expected });
+                storedNote = String(note ?? "").replace(/\r\n?/g, "\n").trim();
+                return storedNote;
+            },
+        });
+        const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
+        try {
+            await until(() => fixture.querySelector(".lvct-person-edit__note textarea")?.value === "最初备注：微信优先", "编辑资料未读取备注");
+            await until(() => relationInput(fixture), "称谓输入未读取");
+            const more = fixture.querySelector("details.lvct-person-edit__more");
+            assert(more && !more.open, "更多资料应默认折叠");
+            assert(more.textContent.includes("更多资料（可选）") && more.querySelector("summary").textContent.includes("已填：关系"), "更多资料标题或已填摘要缺失");
+            assert(fixture.querySelector(".lvct-person-edit__name-value")?.textContent.includes(person.name), "核心区未展示只读姓名");
+            assert(fixture.querySelector(".lvct-person-edit__tags") && fixture.querySelector("#lvct-person-edit-phone") && fixture.querySelector(".lvct-person-edit__note textarea"), "核心区缺少标签、电话或备注");
+            assert(more.querySelector(".lvct-person-edit__quick-org") && more.querySelector("button[aria-label='选择组织（可多选）']") && relationInput(fixture) && more.querySelector(".lvct-birthday-field"), "更多资料未统一收纳单位、组织、关系与生日");
+            assert(more.querySelector(".lvct-person-edit__profile .lvct-person-edit__quick-org"), "单位与组织未合并到同一区块");
+            assert(!fixture.querySelector("details.lvct-person-edit__accordion:not(.lvct-person-edit__more)"), "编辑资料仍残留独立折叠区块");
+            input(fixture.querySelector(".lvct-person-edit__note textarea"), "改后的备注：对花生过敏");
+            input(relationInput(fixture), "同事");
+            await tick();
+            saveButton().click();
+            await until(() => state.closed === 1 && state.saved > 0 && state.relationWrites.length === 1, "编辑资料折叠状态未完成合并保存");
+            assert(noteWrites.length === 1 && noteWrites[0].note === "改后的备注：对花生过敏", "编辑备注未与完整档案同源保存");
+            assert(noteWrites[0].expected === "最初备注：微信优先" && storedNote === "改后的备注：对花生过敏", "编辑备注保存基线或回读值错误");
+        } finally { await unmount(instance); }
+    });
+    await test("topic#195 编辑备注：读取失败暂停编辑并提示重试，脏草稿由关闭守卫保护且放弃零写入", async () => {
+        const state = editorState(settings, person);
+        let failLoad = true;
+        const noteWrites = [];
+        Object.assign(state.props, {
+            onLoadPersonNote: async () => { if (failLoad) throw new Error("备注读取失败测试"); return "重试读到的备注"; },
+            onSavePersonNote: async (_docId, note, expected) => { noteWrites.push({ note, expected }); return note; },
+        });
+        const instance = mount(PersonEditDialog, { target: fixture, props: state.props });
+        try {
+            await until(() => fixture.querySelector(".lvct-person-edit__note .lvct-form__error"), "备注读取失败未提示");
+            const noteInput = fixture.querySelector(".lvct-person-edit__note textarea");
+            assert(noteInput.disabled, "备注读取失败后仍允许编辑，可能覆盖原文");
+            failLoad = false;
+            button("重试读取备注").click();
+            await until(() => noteInput.value === "重试读到的备注" && !noteInput.disabled, "重试读取备注未恢复");
+            input(noteInput, "尚未保存的备注改动");
+            await tick();
+            button("取消").click();
+            await until(() => document.querySelector(".lvct-closeguard"), "备注脏草稿未触发关闭守卫");
+            assert(state.closed === 0 && noteWrites.length === 0, "备注放弃前已关闭或写入");
+            document.querySelector('.lvct-closeguard button[data-choice="discard"]').click();
+            await until(() => state.closed === 1, "放弃备注草稿未关闭");
+            assert(noteWrites.length === 0, "放弃备注草稿仍写入了备注");
+        } finally {
+            await unmount(instance);
+            document.body.querySelector(".lvct-closeguard")?.remove();
+        }
+    });
+    await test("topic#195 人物详情编辑入口：备注读取与保存经 PersonDetail 透传到编辑资料", async () => {
+        let storedNote = "详情预置备注";
+        const saves = [];
+        const facade = {
+            settings, viewPreferences: DEFAULT_VIEW_PREFERENCES, listContacts: async () => [person],
+            loadRecentInteractions: async () => ({}), loadPersonInsights: async () => ({ timeline: [], coAttendance: [], totalEvents: 0 }),
+            loadPersonNote: async () => storedNote,
+            savePersonNote: async (docId, note, expected) => { saves.push({ docId, note, expected }); storedNote = String(note ?? "").trim(); return storedNote; },
+            listPersonExchanges: async () => [], listPersonAliases: async () => [], listCommonOrgBackground: async () => [],
+            listPersonFollowUps: async () => [], getPersonCadence: async () => null, listTemplates: async () => [],
+            listOrganizations: async () => [], listPersonOrgMemberships: async () => [],
+            loadPersonRelationshipLabels: async () => ({ selfDocId: "20261017000000-self001", record: null }),
+            savePersonRelationshipLabels: async () => {},
+        };
+        const instance = mount(WorkbenchHost, { target: fixture, props: {
+            settings, preferences: DEFAULT_VIEW_PREFERENCES, initialView: "people", isMobile: window.innerWidth < 700,
+            facade, onPreferencesUpdated() {}, onOpenPersonDoc() {},
+        } });
+        try {
+            await until(() => fixture.querySelector(".lvct-person-card"), "工作台人物入口未读取");
+            fixture.querySelector(".lvct-person-card").click();
+            await until(() => fixture.querySelector(".lvct-detail__header-actions button"), "工作台人物详情未打开");
+            button("编辑", fixture.querySelector(".lvct-detail__header-actions")).click();
+            await until(() => fixture.querySelector(".lvct-person-edit__note textarea")?.value === "详情预置备注", "详情编辑未加载备注");
+            input(fixture.querySelector(".lvct-person-edit__note textarea"), "详情编辑改后备注");
+            await tick();
+            const save = [...fixture.querySelectorAll(".lvct-form__actions button")].find((node) => node.textContent.trim() === "保存");
+            assert(save && !save.disabled, "详情编辑缺少可用保存按钮");
+            save.click();
+            await until(() => saves.length === 1, "详情编辑备注未经 PersonDetail 保存");
+            assert(saves[0].docId === person.docId && saves[0].note === "详情编辑改后备注" && saves[0].expected === "详情预置备注", "详情编辑备注保存内容或基线错误");
+            assert(storedNote === "详情编辑改后备注", "详情编辑备注未写回基线");
         } finally { await unmount(instance); }
     });
 }
