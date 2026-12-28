@@ -12,6 +12,7 @@
 - **设置页全局搜索（#59）**：设置页支持关键词归一化（NFKC/大小写/空白）检索 6 大分区设置项，回车直达并高亮命中项。
 - **依赖适配与裸中文清零（#57/#60–#63）**：Dependabot #31 依赖升级适配并修复 IIFE 沙箱与 QuickRecord 响应式循环；人脉裸中文 C1–C4 四片共 367 处清零（静态扫描 367→0），中英词条对齐。
 - **验证口径**：`pnpm check`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test`（unit + 生态可靠性 81/81）、`pnpm test:ui` / `pnpm test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.54` tag CI Release 实际资产为准。
+- **本地构建（2026-12-28）**：`package.zip` 2944672 B / SHA-256 `966bd0eb6ad7d3ebf49cd66715b7e0d9b5266f6e1a21d0a9387100c6b2364b95`（`package.zip.sha256` 已回填本地真值，格式 `<hex>  package.zip`；沿用历史两阶段契约，发版后按 Linux Release 实际资产回写）；`dist/index.js` 2174548 B（gzip 662914 B）、`dist/index.css` 602091 B、`dist/kernel.js` 80386 B、`dist/plugin.json` 2272 B（version 2026.12.54）；`check:bundle` PASS（662914 ≤ 721162，余 58248 B）；`pnpm check` 0 errors（445 条既有 Svelte deprecation warnings，源码未改），全量 `pnpm test` 2042/2042 + 生态可靠性 81/81，`check:release` PASS，`audit:tokens` 通过，`pnpm test:ui` / `test:ui:mobile` 各 538/538，`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`（listed=2026.12.52）、`release.py bazaar-check` `BAZAAR_GATE_OK`。
 
 ## v2026.12.52 - 2026-12-28
 
