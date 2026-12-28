@@ -4042,5 +4042,10 @@
   "c3_1252_contacts_0255": "🤝 Favors (",
   "c3_1252_contacts_0256": "Cancelled",
   "c3_1252_contacts_0257": "✓ Mark as settled",
-  "c3_1252_contacts_0258": "Settled"
+  "c3_1252_contacts_0258": "Settled",
+  "c3_1253_contacts_channelsQuickGroupLabel": "Add basic contact details",
+  "c3_1253_contacts_channelsQuickPhone": "Phone",
+  "c3_1253_contacts_channelsQuickWechat": "WeChat",
+  "c3_1253_contacts_channelsQuickEmail": "Email",
+  "c3_1253_contacts_channelsEmptyHint": "Add basic contact details such as phone, WeChat and email right here; this uses the same data as Edit profile above and stays in sync."
 }

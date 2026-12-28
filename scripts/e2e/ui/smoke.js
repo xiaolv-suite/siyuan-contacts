@@ -2707,6 +2707,34 @@ await test("详情子面板：草稿取消保留原标签和人物，保存挂�
     }
 });
 
+await test("issue#51：概览联系方式编辑图标直达完整档案「联系方式」区，空库自动展开手机号表单并可保存回显", async () => {
+    let stored = [];
+    mounted = mount(PersonDetail, { target: fixture, props: {
+        i18n: zhCNMessages, settings, person,
+        onRecord: async () => {}, onLoadInsights: async () => emptyInsights(),
+        onLoadChannels: async () => stored.map((channel) => ({ ...channel })),
+        onSaveChannels: async (_docId, channels) => {
+            stored = channels.map((channel) => ({ ...channel }));
+        },
+        onOpenPersonDoc() {}, onNavigate() {}, onChanged() {}, onDeleted() {}, onClose() {},
+    } });
+    await until(() => fixture.querySelector(".lvct-detail__rail-head"), "概览联系方式区未渲染");
+    fixture.querySelector('.lvct-detail__rail-head button[title="联系方式"]').click();
+    await until(() => fixture.querySelector("#lvct-rec-channels .lvct-channel-form-card"), "空库点击联系方式编辑未展开基础录入表单");
+    const section = fixture.querySelector("#lvct-rec-channels .lvct-detail__comm-section");
+    assert(section.textContent.includes("手机号") && section.textContent.includes("微信") && section.textContent.includes("邮箱"), "联系方式区缺少基础字段快捷入口");
+    assert(section.closest(".lvct-detail__group-body") === null, "联系方式区不应再收纳在折叠分组内");
+    const identityGroup = fixture.querySelector("#lvct-rec-identity");
+    assert(!identityGroup || Boolean(section.compareDocumentPosition(identityGroup) & Node.DOCUMENT_POSITION_FOLLOWING), "联系方式区应位于身份人脉分组之前");
+    input(section.querySelector('input[aria-label="手机号内容"]'), "13912345678");
+    await tick();
+    [...section.querySelectorAll("button")].find((node) => node.textContent.includes("确认添加")).click();
+    await until(() => stored.some((channel) => channel.type === "phone" && channel.value === "13912345678"), "基础手机号未保存");
+    await until(() => fixture.querySelector("#lvct-rec-channels")?.textContent.includes("13912345678"), "保存后联系方式区未回显手机号");
+    await unmount(mounted);
+    mounted = undefined;
+});
+
 await test("人物独立备注：详情加载、保存失败重试与清空写回均保留输入", async () => {
     let storedNote = "已有特殊情况";
     let saveAttempts = 0;

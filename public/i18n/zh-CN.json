@@ -4042,5 +4042,10 @@
   "c3_1252_contacts_0255": "🤝 人情 (",
   "c3_1252_contacts_0256": "已取消",
   "c3_1252_contacts_0257": "✓ 标为已结清",
-  "c3_1252_contacts_0258": "已结清"
+  "c3_1252_contacts_0258": "已结清",
+  "c3_1253_contacts_channelsQuickGroupLabel": "添加基础联系方式",
+  "c3_1253_contacts_channelsQuickPhone": "手机号",
+  "c3_1253_contacts_channelsQuickWechat": "微信",
+  "c3_1253_contacts_channelsQuickEmail": "邮箱",
+  "c3_1253_contacts_channelsEmptyHint": "电话、微信、邮箱等基础联系方式可直接在这里添加；与顶部「编辑资料」为同一份数据，两处修改会保持同步。"
 }
