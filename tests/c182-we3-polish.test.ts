@@ -48,7 +48,7 @@ test("E3-3 固定 UI chrome emoji 线性化并保留用户自填、图标选项�
     assert.doesNotMatch(anniv, /[\u{1F900}-\u{1F9FF}\u{1F300}-\u{1F5FF}\u{1F380}-\u{1F3FF}]/u, "纪念日固定分类/今天不得残留彩色 emoji");
     assert.match(anniv, /Handshake,[\s\S]{0,120}Heart,[\s\S]{0,120}Briefcase,[\s\S]{0,120}Award,[\s\S]{0,120}Calendar,[\s\S]{0,120}PartyPopper/);
     assert.match(anniv, /<CategoryIcon size=\{12\} strokeWidth=\{1\.7\} class="lvct-icon-inline" aria-hidden="true" \/>/);
-    assert.match(anniv, /<PartyPopper size=\{12\} strokeWidth=\{1\.7\} class="lvct-icon-inline" aria-hidden="true" \/>今天/);
+    assert.match(anniv, /<PartyPopper size=\{12\} strokeWidth=\{1\.7\} class="lvct-icon-inline" aria-hidden="true" \/>\{text\("dashFuToday", "今天"\)\}/);
 
     const pre = read("src/components/dashboard/PreMeetingHubDialog.svelte");
     assert.doesNotMatch(pre, /📌/);

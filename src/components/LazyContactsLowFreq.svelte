@@ -10,6 +10,7 @@
     import { withRemoteGuardOwner } from "./close-guard";
     import { requestErrorMessage } from "../shared/error-presenter";
     import type { ContactsLowFreqComponentName } from "../chunks/contacts-lowfreq-types";
+    import { translateText } from "../domain/translation";
 
     let {
         name,
@@ -17,6 +18,7 @@
         loadingTitle = "正在按需加载界面…",
         loadingDescription = "首次打开时加载对应组件，之后复用已缓存的分包。",
         errorTitle = "界面加载失败",
+        i18n,
         ...rest
     }: {
         name: ContactsLowFreqComponentName;
@@ -25,7 +27,10 @@
         loadingDescription?: string;
         errorTitle?: string;
         [key: string]: unknown;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let mountTarget: HTMLDivElement | undefined = $state();
     let loading = $state(true);
@@ -87,7 +92,7 @@
     <ViewState loading={true} title={loadingTitle} description={loadingDescription} />
 {:else if error}
     <ViewState error={true} title={errorTitle} description={error}>
-        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>重试加载</button>
+        <button type="button" class="b3-button b3-button--outline" onclick={() => void loadAndMount()}>{text("offlineMapLoaderRetry", "重试加载")}</button>
     </ViewState>
 {:else}
     <div class="lvct-lowfreq-chunk-host" bind:this={mountTarget}></div>

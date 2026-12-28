@@ -189,7 +189,7 @@ export const uiCoordinatorMethods = {
         const editor = getActiveEditor(true);
         const rootId = editor?.protyle?.block?.rootID || visibleEditorRootId();
         if (!rootId) {
-            notify(this.i18n?.["toast.openNoteFirst"] ?? "请先打开一篇笔记再捕获人员", 3000);
+            notify(tx("toast.openNoteFirst", "请先打开一篇笔记再捕获人员"), 3000);
             return;
         }
         this.openCaptureDialog(rootId);
@@ -198,7 +198,7 @@ export const uiCoordinatorMethods = {
     openCaptureDialog(this: any, docId: string): void {
         if (!this.isLifecycleActive()) return;
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
         this.openOwnedDialog({
@@ -218,7 +218,7 @@ export const uiCoordinatorMethods = {
         const lifecycleToken = this.lifecycleToken;
         if (!this.isLifecycleActive(lifecycleToken)) return;
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
         let inFlight = wholeDocRecognizeInFlight.get(this);
@@ -278,12 +278,12 @@ export const uiCoordinatorMethods = {
         const lifecycleToken = this.lifecycleToken;
         if (!this.isLifecycleActive(lifecycleToken)) return;
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
         const text = rawText.trim();
         if (!text) {
-            notify(this.i18n?.["toast.noRecognizableContent"] ?? "没有可识别的内容", 3000);
+            notify(tx("toast.noRecognizableContent", "没有可识别的内容"), 3000);
             return;
         }
         const result = parseContactText(text);
@@ -294,7 +294,7 @@ export const uiCoordinatorMethods = {
         const resolution = await resolveRecognizeTarget(this.settings, rootDocId);
         if (!this.isLifecycleActive(lifecycleToken)) return;
         if (resolution.status === "failed") {
-            notify(this.i18n?.["toast.rosterReadFailed"] ?? "人脉名册读取失败，本次识别已取消（未做任何写入）；请稍后重新触发「识别资料」", 6000);
+            notify(tx("toast.rosterReadFailed", "人脉名册读取失败，本次识别已取消（未做任何写入）；请稍后重新触发「识别资料」"), 6000);
             return;
         }
         const person = resolution.status === "bound" ? resolution.person : null;
@@ -347,13 +347,13 @@ export const uiCoordinatorMethods = {
         const lifecycleToken = this.lifecycleToken;
         if (!this.isLifecycleActive(lifecycleToken)) return;
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
 
         const text = args.rawText.trim();
         if (!text) {
-            notify(this.i18n?.["toast.noSelectedInteraction"] ?? "没有选中的互动内容", 3000);
+            notify(tx("toast.noSelectedInteraction", "没有选中的互动内容"), 3000);
             return;
         }
 
@@ -406,6 +406,7 @@ export const uiCoordinatorMethods = {
                 name: "selection-to-interaction",
                 loadingTitle: "正在加载选区互动…",
                 props: {
+                i18n: this.i18n,
                 initialText: text,
                 blockId,
                 people,
@@ -1107,7 +1108,7 @@ export const uiCoordinatorMethods = {
         const opening = openSiYuanDocument(this.app, docId, options);
         void opening.catch((error: unknown) => {
             if (!this.isLifecycleActive()) return;
-            notify((this.i18n?.["toast.openDocFailed"] ?? "打开文档失败，请重试：${err}").replace("${err}", requestErrorMessage(error)), 6000, "error");
+            notify((tx("toast.openDocFailed", "打开文档失败，请重试：${err}")).replace("${err}", requestErrorMessage(error)), 6000, "error");
         });
         return opening;
     },
@@ -1127,7 +1128,7 @@ export const uiCoordinatorMethods = {
 
     openSettings(this: any) {
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
         this.openOwnedDialog({
@@ -1146,7 +1147,7 @@ export const uiCoordinatorMethods = {
     openSyncReminders(this: any): void {
         if (!this.isLifecycleActive()) return;
         if (!this.settings) {
-            notify(this.i18n?.["toast.workspaceNotReady"] ?? "请先完成人脉工作空间初始化", 3000);
+            notify(tx("toast.workspaceNotReady", "请先完成人脉工作空间初始化"), 3000);
             return;
         }
         let closeOwned = () => {};
