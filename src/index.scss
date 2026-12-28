@@ -2903,6 +2903,205 @@ body[data-theme-mode="dark"] .lvct-people__batchbar,
     small { margin-top: var(--lvct-sp-1); color: var(--lvct-text-3); font-size: var(--lvct-fs-caption); }
 }
 
+/* ========================================================================= */
+/* 快赢 · 设置搜索（contacts）：全局作用域样式，沿用 lvct 令牌与 12px/44px 触控基线 */
+/* ========================================================================= */
+.lvct-settings__search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: min(100%, 560px);
+    min-width: 0;
+    margin: 0 0 var(--lvct-sp-3);
+}
+
+.lvct-settings__search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--lvct-text-3);
+    pointer-events: none;
+}
+
+.lvct-settings .lvct-settings__search-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 40px 6px 36px;
+    border-radius: var(--lv-r-pill, 9999px);
+    background: var(--lvct-surface-inset);
+    border-color: var(--lvct-border-subtle);
+    color: var(--lvct-text-1);
+    font-size: var(--lvct-fs-body);
+}
+
+.lvct-settings .lvct-settings__search-input:focus {
+    border-color: var(--lvct-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lvct-accent) 18%, transparent);
+}
+
+.lvct-settings__search-clear {
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--lvct-text-2);
+    cursor: pointer;
+}
+
+.lvct-settings__search-clear:hover {
+    background: var(--lvct-bg-hover);
+    color: var(--lvct-text-1);
+}
+
+.lvct-settings__search-clear:focus-visible,
+.lvct-settings__search-item:focus-visible {
+    outline: 2px solid var(--lvct-accent);
+    outline-offset: 2px;
+}
+
+.lvct-settings[data-settings-searching="true"] .lvct-settings__panel {
+    display: none !important;
+}
+
+.lvct-settings__search-results {
+    display: grid;
+    gap: 2px;
+    padding: var(--lvct-sp-4);
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 16px);
+    background: var(--lvct-bg-surface);
+}
+
+.lvct-settings__search-status {
+    padding: 2px 8px 6px;
+    color: var(--lvct-text-3);
+    font-size: var(--lvct-fs-caption);
+}
+
+.lvct-settings__search-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px;
+    border: 0;
+    border-radius: var(--lvct-r-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lvct-settings__search-item:hover {
+    background: var(--lvct-bg-hover);
+}
+
+.lvct-settings__search-item:focus-visible {
+    background: var(--lvct-bg-hover);
+    outline-offset: -2px;
+}
+
+.lvct-settings__search-item-main {
+    display: grid;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.lvct-settings__search-item-title {
+    color: var(--lvct-text-1);
+    font-size: var(--lvct-fs-body);
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.lvct-settings__search-item-desc {
+    color: var(--lvct-text-3);
+    font-size: var(--lvct-fs-caption);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.lvct-settings__search-item-section {
+    flex: 0 0 auto;
+    color: var(--lvct-text-3);
+    font-size: var(--lvct-fs-caption);
+    line-height: 1.55;
+    white-space: nowrap;
+}
+
+.lvct-settings__search-empty {
+    display: grid;
+    gap: 4px;
+    padding: 12px 8px;
+    color: var(--lvct-text-3);
+    font-size: var(--lvct-fs-caption);
+    line-height: 1.6;
+}
+
+.lvct-settings__search-empty strong {
+    color: var(--lvct-text-1);
+    font-size: var(--lvct-fs-body);
+    overflow-wrap: anywhere;
+}
+
+.lvct-settings [data-settings-search-hit="true"] {
+    outline: 2px solid var(--lvct-accent);
+    outline-offset: -2px;
+    border-radius: var(--lvct-r-sm);
+    transition: outline-color var(--lvct-dur-fast) var(--lvct-ease);
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+    .lvct-settings__search {
+        width: 100%;
+    }
+
+    .lvct-settings .lvct-settings__search-input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .lvct-settings__search-clear {
+        right: 0;
+        width: 44px;
+        height: 44px;
+    }
+
+    .lvct-settings__search-item {
+        min-height: 56px;
+    }
+}
+
+@media (forced-colors: active) {
+    .lvct-settings__search-clear:focus-visible,
+    .lvct-settings__search-item:focus-visible,
+    .lvct-settings [data-settings-search-hit="true"] {
+        outline: 2px solid Highlight !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lvct-settings [data-settings-search-hit="true"] {
+        transition: none;
+    }
+}
+
 .lvct-settings__form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
