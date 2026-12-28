@@ -580,7 +580,7 @@
     <label class="lvct-form__item">
         <span>{text("formName", "姓名")} <b class="ft__error">*</b></span>
         <input id="lvct-contact-name" class="b3-text-field fn__block" bind:this={nameInput} type="text" bind:value={draft.name} placeholder={text("formNameHint", "联系人文档名将以此为题")} aria-invalid={nameInvalid} aria-describedby={nameInvalid ? "lvct-contact-name-error" : undefined} oninput={() => { if (draft.name.trim()) nameInvalid = false; }} />
-        {#if nameInvalid}<small id="lvct-contact-name-error" class="lvct-form__error" role="alert">请输入联系人姓名</small>{/if}
+        {#if nameInvalid}<small id="lvct-contact-name-error" class="lvct-form__error" role="alert">{text("c3_1252_contacts_0193", "请输入联系人姓名")}</small>{/if}
     </label>
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
@@ -661,12 +661,12 @@
                             <div class="lvct-add-person__org-confirm" role="alertdialog" aria-modal="false" aria-label="取消组织的全部经历" tabindex="-1" bind:this={organizationRemovalPanel}
                                 onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); keepOrganizationAffiliations(); } }}>
                                 {#if removingOrganization}
-                                    <p>取消选择「{organizationName(removingOrganization)}」将移除该组织的全部 {orgAffiliations.filter((entry) => entry.orgDocId === removingOrganization).length} 条未保存经历，包括已填写的历史资料。</p>
+                                    <p>{text("c3_1252_contacts_0076", "取消选择「")}{organizationName(removingOrganization)}{text("c3_1252_contacts_0194", "」将移除该组织的全部")} {orgAffiliations.filter((entry) => entry.orgDocId === removingOrganization).length} {text("c3_1252_contacts_0195", "条未保存经历，包括已填写的历史资料。")}</p>
                                 {:else}
                                     {@const pendingIndex = orgAffiliationKeys.indexOf(removingOrgEntryKey as number)}
-                                    <p>移除「{pendingIndex >= 0 ? organizationName(orgAffiliations[pendingIndex].orgDocId) : "该组织"}」这条经历将丢失已填写的组织资料。</p>
+                                    <p>{text("c3_1252_contacts_0196", "移除「")}{pendingIndex >= 0 ? organizationName(orgAffiliations[pendingIndex].orgDocId) : "该组织"}{text("c3_1252_contacts_0197", "」这条经历将丢失已填写的组织资料。")}</p>
                                 {/if}
-                                <button type="button" class="b3-button b3-button--cancel" onclick={keepOrganizationAffiliations}>保留经历</button>
+                                <button type="button" class="b3-button b3-button--cancel" onclick={keepOrganizationAffiliations}>{text("c3_1252_contacts_0078", "保留经历")}</button>
                                 <button type="button" class="b3-button b3-button--outline" onclick={() => removingOrganization ? removeOrganizationAffiliations(removingOrganization) : removePendingOrgAffiliation()}>{removingOrganization ? "确认移除全部经历" : "确认移除这条经历"}</button>
                             </div>
                         {/if}
@@ -674,35 +674,35 @@
                             <div class="lvct-add-person__org-draft" data-org-doc-id={affiliation.orgDocId} data-entry-id={orgAffiliationKeys[index]}>
                                 <div class="lvct-add-person__org-head">
                                     <strong>{organizationName(affiliation.orgDocId)}</strong>
-                                    <button type="button" class="b3-button b3-button--text" onclick={() => appendOrgAffiliation(affiliation.orgDocId, true)} disabled={running || creatingOrganization}>补录历史</button>
-                                    <button type="button" class="b3-button b3-button--text" aria-label={`移除这条${organizationName(affiliation.orgDocId)}`} onclick={() => requestRemoveOrgAffiliation(index)} disabled={running || creatingOrganization || removingOrganization !== "" || removingOrgEntryKey !== null}>移除这条</button>
+                                    <button type="button" class="b3-button b3-button--text" onclick={() => appendOrgAffiliation(affiliation.orgDocId, true)} disabled={running || creatingOrganization}>{text("c3_1252_contacts_0102", "补录历史")}</button>
+                                    <button type="button" class="b3-button b3-button--text" aria-label={`移除这条${organizationName(affiliation.orgDocId)}`} onclick={() => requestRemoveOrgAffiliation(index)} disabled={running || creatingOrganization || removingOrganization !== "" || removingOrgEntryKey !== null}>{text("c3_1252_contacts_0198", "移除这条")}</button>
                                 </div>
                                 <div class="lvct-form__grid">
-                                <label class="lvct-form__item"><span>归属分类</span><select class="b3-select fn__block" value={affiliation.orgAffiliationKind} onchange={(event) => patchOrgAffiliation(index, { orgAffiliationKind: event.currentTarget.value as ContactOrgAffiliationDraft["orgAffiliationKind"] })} disabled={running || !affiliation.orgDocId}>
-                                    <option value="work">工作单位</option><option value="education">学校</option><option value="family">家庭</option><option value="unspecified">其他组织</option>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0080", "归属分类")}</span><select class="b3-select fn__block" value={affiliation.orgAffiliationKind} onchange={(event) => patchOrgAffiliation(index, { orgAffiliationKind: event.currentTarget.value as ContactOrgAffiliationDraft["orgAffiliationKind"] })} disabled={running || !affiliation.orgDocId}>
+                                    <option value="work">{text("c3_1252_contacts_0081", "工作单位")}</option><option value="education">{text("c3_1252_contacts_0082", "学校")}</option><option value="family">{text("c3_1252_contacts_0083", "家庭")}</option><option value="unspecified">{text("c3_1252_contacts_0084", "其他组织")}</option>
                                 </select></label>
-                                <label class="lvct-form__item"><span>当前状态</span><select class="b3-select fn__block" value={affiliation.orgStatus} onchange={(event) => changeOrgStatus(index, event.currentTarget.value as ContactOrgAffiliationDraft["orgStatus"])} disabled={running || !affiliation.orgDocId}>
-                                    <option value="active" disabled={Boolean(orgCandidates.find((org) => org.docId === affiliation.orgDocId)?.archived)}>当前归属</option><option value="former">已离开/毕业</option>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0085", "当前状态")}</span><select class="b3-select fn__block" value={affiliation.orgStatus} onchange={(event) => changeOrgStatus(index, event.currentTarget.value as ContactOrgAffiliationDraft["orgStatus"])} disabled={running || !affiliation.orgDocId}>
+                                    <option value="active" disabled={Boolean(orgCandidates.find((org) => org.docId === affiliation.orgDocId)?.archived)}>{text("c3_1252_contacts_0086", "当前归属")}</option><option value="former">{text("c3_1252_contacts_0087", "已离开/毕业")}</option>
                                 </select></label>
                                 </div>
                                 <details class="lvct-add-person__org-more" data-entry-id={orgAffiliationKeys[index]} open={expandedOrgDetails[orgAffiliationKeys[index]] === true} ontoggle={(event) => { if (event.currentTarget.isConnected) expandedOrgDetails = { ...expandedOrgDetails, [Number(event.currentTarget.dataset.entryId)]: event.currentTarget.open }; }}>
-                                    <summary>更多设置{filledOrgDetails(affiliation) ? ` · 已填写 ${filledOrgDetails(affiliation)} 项` : "（可选）"}</summary>
+                                    <summary>{text("c3_1252_contacts_0088", "更多设置")}{filledOrgDetails(affiliation) ? ` · 已填写 ${filledOrgDetails(affiliation)} 项` : "（可选）"}</summary>
                                     <div class="lvct-form__grid">
-                                <label class="lvct-form__item"><span>自定义状态</span><input class="b3-text-field fn__block" maxlength="40" value={affiliation.orgStatusLabel} oninput={(event) => patchOrgAffiliation(index, { orgStatusLabel: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} placeholder="例如：实习、兼职、休学" /></label>
-                                <label class="lvct-form__item"><span>部门/院系</span><input class="b3-text-field fn__block" value={affiliation.orgDepartment} oninput={(event) => patchOrgAffiliation(index, { orgDepartment: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
-                                <label class="lvct-form__item"><span>职位/身份</span><input class="b3-text-field fn__block" value={affiliation.orgTitle} oninput={(event) => patchOrgAffiliation(index, { orgTitle: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
-                                <label class="lvct-form__item"><span>开始日期</span><input class="b3-text-field fn__block" type="date" value={affiliation.orgJoinedOn} oninput={(event) => patchOrgAffiliation(index, { orgJoinedOn: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
-                                <label class="lvct-form__item"><span>结束日期</span><input class="b3-text-field fn__block" type="date" value={affiliation.orgLeftOn} oninput={(event) => patchOrgAffiliation(index, { orgLeftOn: event.currentTarget.value })} disabled={running || !affiliation.orgDocId || affiliation.orgStatus === "active"} /></label>
-                                <label class="lvct-form__item"><span>成员备注</span><input class="b3-text-field fn__block" maxlength="240" value={affiliation.orgNote ?? ""} oninput={(event) => patchOrgAffiliation(index, { orgNote: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} placeholder="仅记录这段组织经历" /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0093", "自定义状态")}</span><input class="b3-text-field fn__block" maxlength="40" value={affiliation.orgStatusLabel} oninput={(event) => patchOrgAffiliation(index, { orgStatusLabel: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} placeholder="例如：实习、兼职、休学" /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0089", "部门/院系")}</span><input class="b3-text-field fn__block" value={affiliation.orgDepartment} oninput={(event) => patchOrgAffiliation(index, { orgDepartment: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0090", "职位/身份")}</span><input class="b3-text-field fn__block" value={affiliation.orgTitle} oninput={(event) => patchOrgAffiliation(index, { orgTitle: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0091", "开始日期")}</span><input class="b3-text-field fn__block" type="date" value={affiliation.orgJoinedOn} oninput={(event) => patchOrgAffiliation(index, { orgJoinedOn: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0092", "结束日期")}</span><input class="b3-text-field fn__block" type="date" value={affiliation.orgLeftOn} oninput={(event) => patchOrgAffiliation(index, { orgLeftOn: event.currentTarget.value })} disabled={running || !affiliation.orgDocId || affiliation.orgStatus === "active"} /></label>
+                                <label class="lvct-form__item"><span>{text("c3_1252_contacts_0094", "成员备注")}</span><input class="b3-text-field fn__block" maxlength="240" value={affiliation.orgNote ?? ""} oninput={(event) => patchOrgAffiliation(index, { orgNote: event.currentTarget.value })} disabled={running || !affiliation.orgDocId} placeholder="仅记录这段组织经历" /></label>
                                     </div>
                                 </details>
-                                {#if orgCandidates.find((org) => org.docId === affiliation.orgDocId)?.archived}<p class="ft__smaller ft__on-surface">组织已归档，只能登记为离开或毕业的历史经历。</p>{/if}
+                                {#if orgCandidates.find((org) => org.docId === affiliation.orgDocId)?.archived}<p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0199", "组织已归档，只能登记为离开或毕业的历史经历。")}</p>{/if}
                             </div>
                         {/each}
                         {#if !extraLoading}
-                            <span class="lvct-form__hint">{orgCandidates.length === 0 ? "暂无可选组织。" : "每段组织经历独立保留；同一组织可补录多段历史。"}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void reloadOrgCandidates()} disabled={running || creatingOrganization}>重新读取</button></span>
+                            <span class="lvct-form__hint">{orgCandidates.length === 0 ? "暂无可选组织。" : "每段组织经历独立保留；同一组织可补录多段历史。"}<button type="button" class="b3-button b3-button--text lvct-form__inline-action" onclick={() => void reloadOrgCandidates()} disabled={running || creatingOrganization}>{text("c3_1252_contacts_0200", "重新读取")}</button></span>
                         {/if}
-                        {#if extraError}<p class="lvct-form__error" role="alert">组织读取失败：{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>重试</button></p>{/if}
+                        {#if extraError}<p class="lvct-form__error" role="alert">{text("c3_1252_contacts_0201", "组织读取失败：")}{extraError} <button type="button" class="b3-button b3-button--text" onclick={() => void openExtended()}>{text("c3_1252_contacts_0202", "重试")}</button></p>{/if}
                     </div>
                 {/if}
             {/if}
@@ -713,7 +713,7 @@
         <input class="b3-text-field fn__block" type="text" bind:value={tagsText} disabled={baseFieldsLocked} placeholder={text("formTagsPlaceholder", "球友 重点")} />
         <small class="lvct-form__hint">{text("formTagsHint", "宏观分类（行业/兴趣/来源）；职业技能请填上一栏。")}</small>
     </label>
-    {#if createdPerson}<p class="lvct-form__hint" role="status">联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。</p>{/if}
+    {#if createdPerson}<p class="lvct-form__hint" role="status">{text("c3_1252_contacts_0203", "联系人已创建，仅继续保存补充资料；基础资料请完成后编辑。")}</p>{/if}
 
     {#if extendedSupported}
         <section class="lvct-form__optional" aria-labelledby="lvct-contact-extra-toggle">
@@ -722,7 +722,7 @@
             </button>
             {#if extraOpen}
                 <div id="lvct-contact-extra-body" class="lvct-form__optional-body">
-                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">以下更多资料均可留空，创建后可在联系人详情随时修改。</p>
+                    <p id="lvct-contact-extra-title" class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0204", "以下更多资料均可留空，创建后可在联系人详情随时修改。")}</p>
                     <div class="lvct-add-person__group" role="group" aria-label={text("formAliasGroup", "怎么称呼 TA")}>
                         <b class="lvct-add-person__group-title">{text("formAliasGroup", "怎么称呼 TA")}</b>
                         <label class="lvct-form__item"><span>{text("formAliasesLabel", "其他叫法（别名）")}</span><input class="b3-text-field fn__block" maxlength="80" bind:value={aliases} disabled={running} placeholder={text("formAliasesPlaceholder", "小名、英文名、张老师；顿号分隔")} /><small class="lvct-form__hint">{text("formAliasesHint", "用于识别与搜索；勿填“王总”泛称；区别于关系。")}</small></label>
@@ -797,8 +797,8 @@
         {/if}
         {#if selfSetupOpen}
             <section class="lvct-form__optional-body" aria-label="设置本人档案" aria-busy={selfSetupBusy}>
-                <b>设置本人档案</b>
-                <p class="lvct-form__hint">设置完成后会回到这里；当前联系人及补充资料草稿会保留。</p>
+                <b>{text("c3_1252_contacts_0205", "设置本人档案")}</b>
+                <p class="lvct-form__hint">{text("c3_1252_contacts_0206", "设置完成后会回到这里；当前联系人及补充资料草稿会保留。")}</p>
                 {#if onCreateSelfProfile}
                     <button type="button" class="b3-button b3-button--outline" disabled={selfSetupBusy} onclick={() => void createSelfProfileFromContact()}>
                         {selfSetupBusy ? "处理中…" : "创建本人档案「我自己」"}
@@ -806,9 +806,9 @@
                 {/if}
                 {#if onLoadSelfCandidates && selfCandidates.length > 0}
                     <label class="lvct-form__item">
-                        <span>或指定一位已有联系人</span>
+                        <span>{text("c3_1252_contacts_0207", "或指定一位已有联系人")}</span>
                         <select class="b3-select fn__block" bind:value={selfCandidateItemId} disabled={selfSetupBusy || !!selfPreview}>
-                            <option value="">选择联系人…</option>
+                            <option value="">{text("c3_1252_contacts_0208", "选择联系人…")}</option>
                             {#each selfCandidates as candidate (candidate.itemId)}<option value={candidate.itemId}>{candidate.name}{candidate.phone ? ` · ${candidate.phone}` : ""}</option>{/each}
                         </select>
                     </label>
@@ -818,15 +818,15 @@
                         </button>
                     {/if}
                 {:else if onLoadSelfCandidates && !selfSetupBusy}
-                    <p class="lvct-form__hint">暂无可指定的现有联系人，可以创建「我自己」档案。</p>
+                    <p class="lvct-form__hint">{text("c3_1252_contacts_0209", "暂无可指定的现有联系人，可以创建「我自己」档案。")}</p>
                 {/if}
                 {#if selfPreview}
                     <div class="lvct-form__optional-body" role="region" aria-label="本人身份影响预览">
                         <p>{selfPreview.previousName} → {selfPreview.target?.name ?? "未指定本人"}</p>
-                        <p>普通联系人统计：{selfPreview.ordinaryBefore} → {selfPreview.ordinaryAfter}</p>
-                        <p class="lvct-form__hint">首页行动和统计、图谱默认中心将随本人变化；原人物资料与历史记录保留。</p>
+                        <p>{text("c3_1252_contacts_0210", "普通联系人统计：")}{selfPreview.ordinaryBefore} → {selfPreview.ordinaryAfter}</p>
+                        <p class="lvct-form__hint">{text("c3_1252_contacts_0211", "首页行动和统计、图谱默认中心将随本人变化；原人物资料与历史记录保留。")}</p>
                         <button type="button" class="b3-button" disabled={selfSetupBusy} onclick={() => void confirmSelfCandidate()}>{selfSetupBusy ? "保存中…" : "确认指定本人"}</button>
-                        <button type="button" class="b3-button b3-button--text" disabled={selfSetupBusy} onclick={() => (selfPreview = null)}>取消预览</button>
+                        <button type="button" class="b3-button b3-button--text" disabled={selfSetupBusy} onclick={() => (selfPreview = null)}>{text("c3_1252_contacts_0212", "取消预览")}</button>
                     </div>
                 {/if}
                 {#if selfSetupError}<p class="lvct-form__error" role="alert">{selfSetupError}</p>{/if}

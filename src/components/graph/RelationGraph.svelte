@@ -2973,7 +2973,7 @@
             </div>
         </div>
         <details class="lvct-graph-advanced" bind:open={graphFiltersOpen}>
-            <summary><span class="lvct-graph-advanced__label">{text("graphFiltersSummary", "")}{#if activeFilterCount} · {activeFilterCount} 项条件{/if}</span></summary>
+            <summary><span class="lvct-graph-advanced__label">{text("graphFiltersSummary", "")}{#if activeFilterCount} · {activeFilterCount} {text("c3_1252_contacts_0001", "项条件")}{/if}</span></summary>
             <div class="lvct-graph-toolbar__filters">
             <div class="lvct-graph-toolbar__filter-group lvct-graph-toolbar__filter-group--scope">
                 {#if orgOverlay.nodes.length > 0 || orgNarrowId}
@@ -3238,7 +3238,7 @@
                 {#each displayGraph.nodes.slice(0, textLimit) as node (node.id)}
                     <li>
                         <button class="b3-button b3-button--text" data-graph-id={node.id} title={node.id} onclick={() => openTextNode(node)} aria-label={`${node.kind === "org" ? "聚焦组织" : "打开人物"} ${node.label} ${node.id}`}>{node.label}</button>
-                        <span>{node.kind === "org" ? "组织" : "人物"} · 图内连接 {node.degree}</span>
+                        <span>{node.kind === "org" ? "组织" : "人物"} {text("c3_1252_contacts_0002", "· 图内连接")} {node.degree}</span>
                         <button class="b3-button b3-button--outline" onclick={() => void locateNode(node.id)}>{text("graphLocateCanvas", "")}</button>
                         {#if node.kind === "org" && onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(node.id)}>{text("graphOrgHoverOpen", "")}</button>{/if}
                         {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === node.id} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => void openSourceDocument(node.id)} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); void facade.openDocMenu?.(node.id, e); }}>{sourceOpeningDocId === node.id ? "正在打开…" : "打开来源文档"}</button>{/if}
@@ -3251,7 +3251,7 @@
                 <li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{#if edgeMeta?.type} · {relationEdgeTypeLabel(edgeMeta.type)}{/if}{#if edgeMeta?.closeness} · {relationClosenessLabel(edgeMeta.closeness)}{/if}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>
             {/each}</ul>
             {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{pathNodeLabel(id)}</li>{/each}</ol>{/if}
-            <p role="status">文本已列出 {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} 节点，{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} 边；导出包含完整展示快照。</p>
+            <p role="status">{text("c3_1252_contacts_0003", "文本已列出")} {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} {text("c3_1252_contacts_0004", "节点，")}{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} {text("c3_1252_contacts_0005", "边；导出包含完整展示快照。")}</p>
             {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "")}</button>{/if}
         </section>
     {:else}
@@ -3273,12 +3273,12 @@
             {/if}
             {#if timelineEnabled && timeSpan.years.length === 0}
                 <div class="lvct-graph-timeline-player" role="status">
-                    <span class="ft__smaller ft__on-surface">当前图谱暂无可按时间回放的记录（节点缺少创建/互动日期），可先关闭或补充记录后再试。</span>
+                    <span class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0006", "当前图谱暂无可按时间回放的记录（节点缺少创建/互动日期），可先关闭或补充记录后再试。")}</span>
                     <button
                         type="button"
                         class="b3-button b3-button--small b3-button--text lvct-graph-timeline-reset"
                         onclick={() => { timelineEnabled = false; resetTimeline(); }}
-                    >退出时间演化</button>
+                    >{text("c3_1252_contacts_0007", "退出时间演化")}</button>
                 </div>
             {:else if timelineEnabled && timeSpan.years.length > 0}
                 <div class="lvct-graph-timeline-player" role="toolbar" aria-label="人脉时间演化回放">
@@ -3303,19 +3303,19 @@
                             class="lvct-seg__item"
                             class:lvct-seg__item--active={timelineGranularity === "year"}
                             onclick={() => { pauseTimeline(); timelineGranularity = "year"; }}
-                        >年</button>
+                        >{text("c3_1252_contacts_0008", "年")}</button>
                         <button
                             type="button"
                             class="lvct-seg__item"
                             class:lvct-seg__item--active={timelineGranularity === "month"}
                             onclick={() => { pauseTimeline(); timelineGranularity = "month"; }}
-                        >月</button>
+                        >{text("c3_1252_contacts_0009", "月")}</button>
                         <button
                             type="button"
                             class="lvct-seg__item"
                             class:lvct-seg__item--active={timelineGranularity === "day"}
                             onclick={() => { pauseTimeline(); timelineGranularity = "day"; }}
-                        >天</button>
+                        >{text("c3_1252_contacts_0010", "天")}</button>
                     </div>
 
                     {#if timelineGranularity === "year"}
@@ -3338,10 +3338,10 @@
 
                         <div class="lvct-graph-timeline-info fn__flex">
                             <span class="b3-chip b3-chip--primary font-size-11">
-                                <b>{activeYear} 年</b>
+                                <b>{activeYear} {text("c3_1252_contacts_0008", "年")}</b>
                             </span>
                             <span class="ft__smaller ft__on-surface">
-                                {displayGraph.nodes.length} 节点 · {displayGraph.edges.length} 关系
+                                {displayGraph.nodes.length} {text("c3_1252_contacts_0011", "节点 ·")} {displayGraph.edges.length} {text("c3_1252_contacts_0012", "关系")}
                             </span>
                         </div>
                     {:else if timelineGranularity === "month"}
@@ -3367,7 +3367,7 @@
                                 <b>{activeMonthKey}</b>
                             </span>
                             <span class="ft__smaller ft__on-surface">
-                                {displayGraph.nodes.length} 节点 · {displayGraph.edges.length} 关系
+                                {displayGraph.nodes.length} {text("c3_1252_contacts_0011", "节点 ·")} {displayGraph.edges.length} {text("c3_1252_contacts_0012", "关系")}
                             </span>
                         </div>
                     {:else}
@@ -3393,12 +3393,12 @@
                                 <b>{activeDayKey}</b>
                             </span>
                             <div style="display: inline-flex; gap: 2px;">
-                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 1} onclick={() => (dayStep = 1)}>+1天</button>
-                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 7} onclick={() => (dayStep = 7)}>+7天</button>
-                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 30} onclick={() => (dayStep = 30)}>+30天</button>
+                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 1} onclick={() => (dayStep = 1)}>{text("c3_1252_contacts_0013", "+1天")}</button>
+                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 7} onclick={() => (dayStep = 7)}>{text("c3_1252_contacts_0014", "+7天")}</button>
+                                <button type="button" class="b3-chip font-size-10" class:b3-chip--primary={dayStep === 30} onclick={() => (dayStep = 30)}>{text("c3_1252_contacts_0015", "+30天")}</button>
                             </div>
                             <span class="ft__smaller ft__on-surface">
-                                {displayGraph.nodes.length} 节点 · {displayGraph.edges.length} 关系
+                                {displayGraph.nodes.length} {text("c3_1252_contacts_0011", "节点 ·")} {displayGraph.edges.length} {text("c3_1252_contacts_0012", "关系")}
                             </span>
                         </div>
                     {/if}
@@ -3434,16 +3434,16 @@
                     {#if layoutMenuOpen}
                         <div class="lvct-graph__layout-menu" role="menu">
                             <button type="button" class="b3-button b3-button--text lvct-graph__layout-item" class:active={activeLayout === "cose"} onclick={() => changeLayout("cose")}>
-                                <Network size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 力导向聚类 (CoSE)
+                                <Network size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0016", "力导向聚类 (CoSE)")}
                             </button>
                             <button type="button" class="b3-button b3-button--text lvct-graph__layout-item" class:active={activeLayout === "concentric"} onclick={() => changeLayout("concentric")}>
-                                <Target size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 六度辐射圈 (六度人脉)
+                                <Target size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0017", "六度辐射圈 (六度人脉)")}
                             </button>
                             <button type="button" class="b3-button b3-button--text lvct-graph__layout-item" class:active={activeLayout === "breadthfirst"} onclick={() => changeLayout("breadthfirst")}>
-                                <GitFork size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 层级展开 (族谱树)
+                                <GitFork size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0018", "层级展开 (族谱树)")}
                             </button>
                             <button type="button" class="b3-button b3-button--text lvct-graph__layout-item" class:active={activeLayout === "circle"} onclick={() => changeLayout("circle")}>
-                                <CircleDot size={14} strokeWidth={1.6} class="lvct-icon-inline" /> 全局环形 (全景圈)
+                                <CircleDot size={14} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0019", "全局环形 (全景圈)")}
                             </button>
                         </div>
                     {/if}
@@ -3483,25 +3483,25 @@
 
                     {#if activeEvidence.kind === "related"}
                         <div class="ft__smaller ft__on-surface" style="margin: 6px 0;">
-                            已在人脉数据库中登记为正式双向关系。
+                            {text("c3_1252_contacts_0020", "已在人脉数据库中登记为正式双向关系。")}
                             {#if activeEvidence.commonOrgNames && activeEvidence.commonOrgNames.length > 0}
-                                <div style="display: flex; align-items: center; gap: 4px;"><Building2 size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 共同组织：{activeEvidence.commonOrgNames.join("、")}</div>
+                                <div style="display: flex; align-items: center; gap: 4px;"><Building2 size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0021", "共同组织：")}{activeEvidence.commonOrgNames.join("、")}</div>
                             {/if}
                             {#if activeEvidence.coAttendanceCount && activeEvidence.coAttendanceCount > 0}
-                                <div style="display: flex; align-items: center; gap: 4px;"><Users size={13} strokeWidth={1.6} class="lvct-icon-inline" /> 同场活动：{activeEvidence.coAttendanceCount} 次</div>
+                                <div style="display: flex; align-items: center; gap: 4px;"><Users size={13} strokeWidth={1.6} class="lvct-icon-inline" /> {text("c3_1252_contacts_0022", "同场活动：")}{activeEvidence.coAttendanceCount} {text("c3_1252_contacts_0023", "次")}</div>
                             {/if}
                         </div>
                     {:else if activeEvidence.kind === "introducer"}
                         <div class="ft__smaller ft__on-surface" style="margin: 6px 0;">
-                            {activeEvidence.sourceName} 是 {activeEvidence.targetName} 的初识引荐人（溯源自 Monica 人脉引荐链路）。
+                            {activeEvidence.sourceName} {text("c3_1252_contacts_0024", "是")} {activeEvidence.targetName} {text("c3_1252_contacts_0025", "的初识引荐人（溯源自 Monica 人脉引荐链路）。")}
                         </div>
                     {:else if activeEvidence.kind === "member"}
                         <div class="ft__smaller ft__on-surface" style="margin: 6px 0;">
-                            {activeEvidence.sourceName} 属于组织【{activeEvidence.targetName}】（状态：{activeEvidence.memberStatus === "former" ? "历史成员/校友" : "在职成员"}）。
+                            {activeEvidence.sourceName} {text("c3_1252_contacts_0026", "属于组织【")}{activeEvidence.targetName}{text("c3_1252_contacts_0027", "】（状态：")}{activeEvidence.memberStatus === "former" ? "历史成员/校友" : "在职成员"}）。
                         </div>
                     {:else if activeEvidence.kind === "co_occurrence"}
                         <div class="ft__smaller ft__on-surface" style="margin: 6px 0;">
-                            基于多参与者同场活动推断出的弱联系（共同出席 {activeEvidence.coCount} 次）。
+                            {text("c3_1252_contacts_0028", "基于多参与者同场活动推断出的弱联系（共同出席")} {activeEvidence.coCount} {text("c3_1252_contacts_0029", "次）。")}
                         </div>
                         {#if establishRelationError}
                             <div class="b3-label b3-label--error ft__smaller" style="margin-bottom: 6px;">{establishRelationError}</div>
@@ -3516,7 +3516,7 @@
                         </button>
                     {:else if activeEvidence.kind === "ref"}
                         <div class="ft__smaller ft__on-surface" style="margin: 6px 0;">
-                            由思源笔记正文中的块链接或反链所构成的原生文档引用。
+                            {text("c3_1252_contacts_0030", "由思源笔记正文中的块链接或反链所构成的原生文档引用。")}
                         </div>
                     {/if}
 
@@ -3529,7 +3529,7 @@
                                     const p = allPeopleByDocId.get(activeEvidence!.sourceId);
                                     if (p) openSnapshotPerson(p);
                                 }}
-                            >查看 {activeEvidence.sourceName}</button>
+                            >{text("c3_1252_contacts_0031", "查看")} {activeEvidence.sourceName}</button>
                         {/if}
                         {#if allPeopleByDocId.has(activeEvidence.targetId)}
                             <button
@@ -3539,7 +3539,7 @@
                                     const p = allPeopleByDocId.get(activeEvidence!.targetId);
                                     if (p) openSnapshotPerson(p);
                                 }}
-                            >查看 {activeEvidence.targetName}</button>
+                            >{text("c3_1252_contacts_0031", "查看")} {activeEvidence.targetName}</button>
                         {/if}
                         {#if allPeopleByDocId.has(activeEvidence.sourceId) && allPeopleByDocId.has(activeEvidence.targetId)}
                             {@const p1 = allPeopleByDocId.get(activeEvidence.sourceId)}
@@ -3558,7 +3558,7 @@
                             type="button"
                             class="b3-button b3-button--text ft__smaller"
                             onclick={() => { activeEvidence = null; }}
-                        >关闭</button>
+                        >{text("c3_1252_contacts_0032", "关闭")}</button>
                     </div>
                 </div>
             {:else if displayedOrg}
@@ -3579,7 +3579,7 @@
                     </div>
                     <div class="ft__smaller ft__on-surface">{graphMode === "native" ? text("graphOrgHoverConnections", "", { n: displayedOrg.degree }) : text("graphOrgHoverMembers", "", { n: displayedOrg.degree })}</div>
                     <button class="b3-button b3-button--text" onclick={() => { const id = displayedOrg?.id; clearHover(); if (id) focusOrganization(id); }}>{text("graphOrgFocus", "")}</button>
-                    <button class="b3-button b3-button--text" onclick={() => { selectedOrgId = ""; clearHover(); }}>关闭组织信息</button>
+                    <button class="b3-button b3-button--text" onclick={() => { selectedOrgId = ""; clearHover(); }}>{text("c3_1252_contacts_0033", "关闭组织信息")}</button>
                     {#if onOpenOrgs}<button class="b3-button b3-button--text" onclick={() => onOpenOrgs?.(displayedOrg?.id)}>{text("graphOrgHoverOpen", "")}</button>{/if}
                     {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === displayedOrg.id} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => { if (displayedOrg) void openSourceDocument(displayedOrg.id); }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); if (displayedOrg) void facade.openDocMenu?.(displayedOrg.id, e); }}>{sourceOpeningDocId === displayedOrg.id ? "正在打开…" : "打开来源文档"}</button>{/if}
                 </div>
@@ -3620,8 +3620,8 @@
                     {/if}
                     <button class="b3-button b3-button--text" onclick={openHoveredPerson}>{text("graphOpenDetail", "")}</button>
                     <div style="display: flex; gap: 4px; margin: 2px 0;">
-                        <button type="button" class="b3-chip font-size-11" onclick={() => { const p = hoveredPerson; clearHover(); if (p) openSnapshotPerson(p, "activity"); }} title="直达交往互动时间流并记录"><Zap size={11} strokeWidth={1.6} /> 记互动</button>
-                        <button type="button" class="b3-chip font-size-11" onclick={() => { const docId = hoveredPerson?.docId; clearHover(); if (docId) { focusId = docId; compareId = ""; } }} title="将该节点设为关系分析中心"><Target size={11} strokeWidth={1.6} /> 设为中心</button>
+                        <button type="button" class="b3-chip font-size-11" onclick={() => { const p = hoveredPerson; clearHover(); if (p) openSnapshotPerson(p, "activity"); }} title="直达交往互动时间流并记录"><Zap size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0034", "记互动")}</button>
+                        <button type="button" class="b3-chip font-size-11" onclick={() => { const docId = hoveredPerson?.docId; clearHover(); if (docId) { focusId = docId; compareId = ""; } }} title="将该节点设为关系分析中心"><Target size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0035", "设为中心")}</button>
                     </div>
                     <button class="b3-button b3-button--text" onclick={() => { if (hoveredPerson) onOpenPeople({ itemIds: [hoveredPerson.itemId], label: `图谱定位 · ${hoveredPerson.name}` }); }}>{text("graphFocusInPeople", "")}</button>
                     {#if facade?.openDoc}<button class="b3-button b3-button--text" disabled={Boolean(sourceOpeningDocId)} aria-busy={sourceOpeningDocId === hoveredPerson.docId} title="点击打开来源文档（右键呼出原生菜单）" onclick={() => { if (hoveredPerson) void openSourceDocument(hoveredPerson.docId); }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); if (hoveredPerson) void facade.openDocMenu?.(hoveredPerson.docId, e); }}>{sourceOpeningDocId === hoveredPerson.docId ? "正在打开…" : "打开来源文档"}</button>{/if}
@@ -3666,7 +3666,7 @@
                         <!-- 快捷通讯资料 -->
                         <div class="lvct-graph-drawer__section">
                             <div class="lvct-between" style="display: flex; align-items: center; justify-content: space-between;">
-                                <div class="lvct-graph-drawer__section-title">通讯资料</div>
+                                <div class="lvct-graph-drawer__section-title">{text("c3_1252_contacts_0036", "通讯资料")}</div>
                                 <button
                                     type="button"
                                     class="b3-button b3-button--text b3-button--small"
@@ -3676,13 +3676,13 @@
                                 >
                                     {#if drawerPrivacyActive && drawerRevealSeconds === 0}
                                         <EyeOff size={12} style="color: var(--lvct-accent-text, #4756bc);" />
-                                        <span style="color: var(--lvct-accent-text, #4756bc);">遮罩中</span>
+                                        <span style="color: var(--lvct-accent-text, #4756bc);">{text("c3_1252_contacts_0037", "遮罩中")}</span>
                                     {:else if drawerPrivacyActive && drawerRevealSeconds > 0}
                                         <Eye size={12} style="color: var(--lvct-success, #16a34a);" />
                                         <span style="color: var(--lvct-success, #16a34a);">{drawerRevealSeconds}s</span>
                                     {:else}
                                         <Shield size={12} />
-                                        <span>隐私盾</span>
+                                        <span>{text("c3_1252_contacts_0038", "隐私盾")}</span>
                                     {/if}
                                 </button>
                             </div>
@@ -3735,14 +3735,14 @@
                                 </div>
                             {/if}
                             {#if !drawerPerson.phone && !drawerPerson.wechat && !drawerPerson.email}
-                                <div class="lvct-graph-drawer__field-empty">未登记通讯资料</div>
+                                <div class="lvct-graph-drawer__field-empty">{text("c3_1252_contacts_0039", "未登记通讯资料")}</div>
                             {/if}
                         </div>
 
                         <!-- 组织归属 -->
                         {#if workText && workText !== "未填写" && workText !== "尚未核实" && workText !== "—"}
                             <div class="lvct-graph-drawer__section">
-                                <div class="lvct-graph-drawer__section-title">组织归属</div>
+                                <div class="lvct-graph-drawer__section-title">{text("c3_1252_contacts_0040", "组织归属")}</div>
                                 <div class="lvct-graph-drawer__field">
                                     <Briefcase size={13} class="lvct-graph-drawer__field-icon" />
                                     <span class="lvct-graph-drawer__field-val">{workText}</span>
@@ -3752,11 +3752,11 @@
 
                         <!-- 拓扑连接 -->
                         <div class="lvct-graph-drawer__section">
-                            <div class="lvct-graph-drawer__section-title">拓扑连接</div>
+                            <div class="lvct-graph-drawer__section-title">{text("c3_1252_contacts_0041", "拓扑连接")}</div>
                             <div class="ft__smaller ft__on-surface">
-                                图内连接度数：<b>{snapshot.relationGraph.nodes.find((n) => n.id === drawerPerson?.docId)?.degree ?? 0}</b>
+                                {text("c3_1252_contacts_0042", "图内连接度数：")}<b>{snapshot.relationGraph.nodes.find((n) => n.id === drawerPerson?.docId)?.degree ?? 0}</b>
                                 {#if drawerPerson.tags && drawerPerson.tags.length > 0}
-                                    <br />标签：{drawerPerson.tags.join(" · ")}
+                                    <br />{text("c3_1252_contacts_0043", "标签：")}{drawerPerson.tags.join(" · ")}
                                 {/if}
                             </div>
                         </div>
@@ -3764,7 +3764,7 @@
                         <!-- 谈资与事实 -->
                         {#if drawerFacts.length > 0}
                             <div class="lvct-graph-drawer__section">
-                                <div class="lvct-graph-drawer__section-title">谈资备忘</div>
+                                <div class="lvct-graph-drawer__section-title">{text("c3_1252_contacts_0044", "谈资备忘")}</div>
                                 <div style="display: flex; flex-direction: column; gap: 5px;">
                                     {#each drawerFacts.slice(0, 5) as f (f.id)}
                                         <div class="ft__smaller ft__on-surface lvct-drawer-fact-item" style="padding: 5px 8px; background: var(--lvct-bg-elevated); border-radius: var(--lvct-r-sm); border: 1px solid var(--lvct-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -3801,7 +3801,7 @@
                             onclick={() => openSnapshotPerson(drawerPerson!)}
                             title="在完整弹窗中查看与编辑该联系人"
                         >
-                            <ExternalLink size={13} class="lvct-icon-inline" /> 完整档案
+                            <ExternalLink size={13} class="lvct-icon-inline" /> {text("c3_1252_contacts_0045", "完整档案")}
                         </button>
                         <button
                             type="button"
@@ -3809,7 +3809,7 @@
                             onclick={() => openSnapshotPerson(drawerPerson!, "activity")}
                             title="直达交往互动时间流并记录"
                         >
-                            <MessageSquarePlus size={13} class="lvct-icon-inline" /> 记互动
+                            <MessageSquarePlus size={13} class="lvct-icon-inline" /> {text("c3_1252_contacts_0034", "记互动")}
                         </button>
                         <button
                             type="button"
@@ -3817,7 +3817,7 @@
                             onclick={() => { focusId = drawerPerson!.docId; compareId = ""; closeDrawer(); }}
                             title="将该人物设为关系分析中心"
                         >
-                            🎯 设为中心
+                            {text("c3_1252_contacts_0046", "🎯 设为中心")}
                         </button>
                         {#if facade?.openDoc}
                             <button
@@ -3827,7 +3827,7 @@
                                 oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); void facade.openDocMenu?.(drawerPerson!.docId, e); }}
                                 title="在思源主编辑器中打开该文档（右键呼出原生菜单）"
                             >
-                                打开文档 ↗
+                                {text("c3_1252_contacts_0047", "打开文档 ↗")}
                             </button>
                         {/if}
                     </div>
@@ -3844,7 +3844,7 @@
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
-            >{snapshotStatusText}<span class="lvct-graph-summary__status-counts"> · 展示 {snapshot.counts.displayedNodes} 节点 / {snapshot.counts.displayedEdges} 边</span></p>
+            >{snapshotStatusText}<span class="lvct-graph-summary__status-counts"> {text("c3_1252_contacts_0048", "· 展示")} {snapshot.counts.displayedNodes} {text("c3_1252_contacts_0049", "节点 /")} {snapshot.counts.displayedEdges} {text("c3_1252_contacts_0050", "边")}</span></p>
         </div>
         <dl class="lvct-graph-summary__stats" aria-label={text("graphSnapshotStats", "")}>
             <div><dt>{text("graphDisplayedNodes", "")}</dt><dd>{snapshot.counts.displayedNodes}</dd></div>
@@ -3854,18 +3854,18 @@
     </section>
     <div class="lvct-graph-reading-note">
         <span>{graphMode === "relations" ? "人物：实线 · 组织成员：虚线" : "思源双链引用：点线 · 只读文档引用索引"}</span>
-        <span>点人物查看详情，点组织聚焦；键盘阅读请切换文本视图。</span>
+        <span>{text("c3_1252_contacts_0051", "点人物查看详情，点组织聚焦；键盘阅读请切换文本视图。")}</span>
     </div>
     {#if graphMode === "native" && !loading && !nativeLoading && snapshot.state === "ready" && snapshot.graph.nodes.length > 0 && snapshot.graph.edges.length === 0}
-        <p class="lvct-graph-export-status">当前范围暂无文档引用。打开人物或组织的来源文档，在思源中插入另一登记文档的块引用，再刷新这里；普通跳转链接不会生成双链连线。</p>
+        <p class="lvct-graph-export-status">{text("c3_1252_contacts_0052", "当前范围暂无文档引用。打开人物或组织的来源文档，在思源中插入另一登记文档的块引用，再刷新这里；普通跳转链接不会生成双链连线。")}</p>
     {/if}
     {#if resultExportMessage}<p class="lvct-graph-export-status" role="status">{resultExportMessage}</p>{/if}
-    {#if sourceOpeningDocId}<p class="lvct-graph-export-status" role="status">正在打开来源文档…</p>{/if}
+    {#if sourceOpeningDocId}<p class="lvct-graph-export-status" role="status">{text("c3_1252_contacts_0053", "正在打开来源文档…")}</p>{/if}
     {#if sourceOpenStatus}<p class="lvct-graph-export-status" role="status">{sourceOpenStatus}</p>{/if}
-    {#if sourceOpenError}<p class="lvct-form__error" role="alert">{sourceOpenError} 原入口可再次点击重试。</p>{/if}
+    {#if sourceOpenError}<p class="lvct-form__error" role="alert">{sourceOpenError} {text("c3_1252_contacts_0054", "原入口可再次点击重试。")}</p>{/if}
     {#if graphMode === "relations" && !loading && !errorText && snapshot.people.length > 0}
         <details class="lvct-graph-explore" bind:open={graphExploreOpen}>
-            <summary>更多关系查询 · 自定义中心/对比、直接/二度/共同联系人与最短路径{#if focusId}（已选 {nodeName(focusId)}）{/if}</summary>
+            <summary>{text("c3_1252_contacts_0055", "更多关系查询 · 自定义中心/对比、直接/二度/共同联系人与最短路径")}{#if focusId}{text("c3_1252_contacts_0056", "（已选")} {nodeName(focusId)}）{/if}</summary>
         <div class="lvct-graph-query">
             <div class="lvct-graph-query__fields">
             <div class="lvct-graph-query__picker-field" role="group" aria-label={text("graphCenterLabel", "")}>
@@ -3962,12 +3962,12 @@
     <section class="lvct-graph-evidence" aria-label="图谱来源与诊断">
         <details class="lvct-graph-summary__details" open={snapshot.state === "unknown" || snapshot.state === "center_missing"}>
             <summary>{text("graphSummaryDetails", "")}</summary>
-            <p>登记 {snapshot.counts.registered ?? "未知"} · 来源节点 {snapshot.counts.sourceNodes ?? "未知"} / 边 {snapshot.counts.sourceEdges ?? "未知"} · 范围内 {snapshot.counts.rangeNodes} · 筛选后 {snapshot.counts.filteredNodes} · 范围排除 {snapshot.counts.rangeExcluded ?? "未知"} · 筛选排除 {snapshot.counts.filterExcluded}</p>
+            <p>{text("c3_1252_contacts_0057", "登记")} {snapshot.counts.registered ?? "未知"} {text("c3_1252_contacts_0058", "· 来源节点")} {snapshot.counts.sourceNodes ?? "未知"} {text("c3_1252_contacts_0059", "/ 边")} {snapshot.counts.sourceEdges ?? "未知"} {text("c3_1252_contacts_0060", "· 范围内")} {snapshot.counts.rangeNodes} {text("c3_1252_contacts_0061", "· 筛选后")} {snapshot.counts.filteredNodes} {text("c3_1252_contacts_0062", "· 范围排除")} {snapshot.counts.rangeExcluded ?? "未知"} {text("c3_1252_contacts_0063", "· 筛选排除")} {snapshot.counts.filterExcluded}</p>
             <p>{graphMode === "relations" ? `${graphEdgeLabel("related")}；${graphEdgeLabel("co_occurrence")}（细虚线）；${graphEdgeLabel("member", "active")}（虚线）、${graphEdgeLabel("member", "former")}（点线）、${graphEdgeLabel("member", "mixed")}（加粗虚线）。只有 related 参与关系查询。` : `${graphEdgeLabel("ref")}（含回链）；只读思源双链索引，只展示登记文档之间的引用，不是整库图，不修改思源图谱设置。`}</p>
-            {#if graphMode === "native"}<p>使用思源自己的图谱或反链：打开节点的来源文档，再从思源文档菜单进入关系图或反链。此处采用同一份双链索引独立绘制，不代替思源原生面板。</p>{/if}
-            {#if graphMode === "native" && (groupFilter || isolatedOnly)}<p>已保留关系图分组/无关系筛选；这些条件不应用于文档引用图。</p>{/if}
+            {#if graphMode === "native"}<p>{text("c3_1252_contacts_0064", "使用思源自己的图谱或反链：打开节点的来源文档，再从思源文档菜单进入关系图或反链。此处采用同一份双链索引独立绘制，不代替思源原生面板。")}</p>{/if}
+            {#if graphMode === "native" && (groupFilter || isolatedOnly)}<p>{text("c3_1252_contacts_0065", "已保留关系图分组/无关系筛选；这些条件不应用于文档引用图。")}</p>{/if}
             {#if snapshot.retainedByRange.length}<p>{text("graphRangeRetained", "", { names: snapshot.retainedByRange.map(nodeName).join("、") })}</p>{/if}
-            {#if snapshot.retainedByFilter.length}<p>中心优先保留：{snapshot.retainedByFilter.map(nodeName).join("、")}（未满足全部筛选）</p>{/if}
+            {#if snapshot.retainedByFilter.length}<p>{text("c3_1252_contacts_0066", "中心优先保留：")}{snapshot.retainedByFilter.map(nodeName).join("、")}{text("c3_1252_contacts_0067", "（未满足全部筛选）")}</p>{/if}
         </details>
         {#if snapshot.result.status !== "none"}<p role={snapshot.result.status === "unknown" || snapshot.result.status === "center_missing" ? "alert" : "status"}>{snapshot.result.reason}</p>{/if}
         {#if snapshot.diagnostics.length}<details class="lvct-graph-diagnostics" open={snapshot.state === "unknown" || snapshot.state === "center_missing"}>

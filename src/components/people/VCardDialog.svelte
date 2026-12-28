@@ -383,23 +383,23 @@
 
 <div class="lvct-import lvct-vcard">
     <details class="lvct-vcard__boundary" open>
-        <summary>通讯录交换边界</summary>
+        <summary>{text("c3_1252_contacts_0109", "通讯录交换边界")}</summary>
         <div class="lvct-vcard__boundary-grid">
             <div>
-                <b>当前支持</b>
-                <p>姓名、电话、邮箱、网站、公历生日、标签；本插件导出的农历生日可通过 <code>X-LVCT-BDAY-LUNAR</code> 回读。</p>
+                <b>{text("c3_1252_contacts_0110", "当前支持")}</b>
+                <p>{text("c3_1252_contacts_0111", "姓名、电话、邮箱、网站、公历生日、标签；本插件导出的农历生日可通过")} <code>X-LVCT-BDAY-LUNAR</code> {text("c3_1252_contacts_0112", "回读。")}</p>
             </div>
             <div>
-                <b>不会写入 vCard</b>
-                <p>组织任职、关系图、互动、跟进、提醒、本人标记、AI 内容、思源文档 ID 和私密资料。</p>
+                <b>{text("c3_1252_contacts_0113", "不会写入 vCard")}</b>
+                <p>{text("c3_1252_contacts_0114", "组织任职、关系图、互动、跟进、提醒、本人标记、AI 内容、思源文档 ID 和私密资料。")}</p>
             </div>
             <div>
-                <b>导入限制</b>
-                <p>当前联系人模型为单电话/邮箱/网站字段；默认将多个电话合并为文本、邮箱和网址取首项，也可在预览中明确选择本次主值。未选值不会作为独立条目保存。ORG、ADR、NOTE、PHOTO、UID 等会标记为忽略或待核对。</p>
+                <b>{text("c3_1252_contacts_0115", "导入限制")}</b>
+                <p>{text("c3_1252_contacts_0116", "当前联系人模型为单电话/邮箱/网站字段；默认将多个电话合并为文本、邮箱和网址取首项，也可在预览中明确选择本次主值。未选值不会作为独立条目保存。ORG、ADR、NOTE、PHOTO、UID 等会标记为忽略或待核对。")}</p>
             </div>
             <div>
-                <b>在线同步状态</b>
-                <p>这里是本地 .vcf 文件交换，当前尚未连接 CardDAV 服务器；CardDAV 需要单独的地址簿、权限、冲突和删除确认流程。</p>
+                <b>{text("c3_1252_contacts_0117", "在线同步状态")}</b>
+                <p>{text("c3_1252_contacts_0118", "这里是本地 .vcf 文件交换，当前尚未连接 CardDAV 服务器；CardDAV 需要单独的地址簿、权限、冲突和删除确认流程。")}</p>
             </div>
         </div>
     </details>
@@ -415,7 +415,7 @@
                     disabled={exporting}
                     onclick={() => (exportScope = "all")}
                 >
-                    全部联系人
+                    {text("c3_1252_contacts_0119", "全部联系人")}
                 </button>
                 {#if hasActiveFilter && filteredPeople.length > 0}
                     <button
@@ -426,7 +426,7 @@
                         disabled={exporting}
                         onclick={() => (exportScope = "filtered")}
                     >
-                        当前筛选（{filteredPeople.length} 人）
+                        {text("c3_1252_contacts_0120", "当前筛选（")}{filteredPeople.length} {text("c3_1252_contacts_0121", "人）")}
                     </button>
                 {/if}
                 {#if selectedPeople.length > 0}
@@ -438,13 +438,13 @@
                         disabled={exporting}
                         onclick={() => (exportScope = "selected")}
                     >
-                        已选中（{selectedPeople.length} 人）
+                        {text("c3_1252_contacts_0122", "已选中（")}{selectedPeople.length} {text("c3_1252_contacts_0121", "人）")}
                     </button>
                 {/if}
             </div>
             {#if exportSampleNames}
                 <div class="ft__smaller ft__on-surface" style="margin-top: 2px;">
-                    包含：{exportSampleNames}
+                    {text("c3_1252_contacts_0123", "包含：")}{exportSampleNames}
                 </div>
             {/if}
             <div class="fn__flex" style="align-items: center; gap: 8px; margin-top: 6px;">
@@ -469,7 +469,7 @@
             {parsing ? text("vcardParsing", "解析中…") : "选择 .vcf / .csv 文件…"}
         </button>
         <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={downloadCsvTemplate} title="下载带标准表头的 CSV/Excel 模版文件，填好后可直接在此导入">
-            <Download size={14} strokeWidth={1.6} /> 下载 Excel/CSV 导入模板
+            <Download size={14} strokeWidth={1.6} /> {text("c3_1252_contacts_0124", "下载 Excel/CSV 导入模板")}
         </button>
         <input
             bind:this={fileInput}
@@ -479,7 +479,7 @@
             onchange={onFileChange}
         />
         <span class="ft__smaller ft__on-surface fn__flex-1 lvct-vcard__note">
-            支持 vCard 2.1/3.0/4.0 或标准 CSV/Excel 表格；自动识别姓名、电话、微信、邮箱、生日、标签、公司与职位。
+            {text("c3_1252_contacts_0125", "支持 vCard 2.1/3.0/4.0 或标准 CSV/Excel 表格；自动识别姓名、电话、微信、邮箱、生日、标签、公司与职位。")}
         </span>
     </div>
 
@@ -493,9 +493,9 @@
             <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => fileInput?.click()}>{text("vcardPickAgain", "重新选择文件")}</button>
         </ViewState>
     {:else if report}
-        {#if errorText}<p class="lvct-form__error" role="alert">{errorText}；原队列及断点保留。</p>{/if}
-        <p role="status">已确认 {report.expected ?? lastChosen.length} 项；未执行 {reportPending.length} 项。{report.paused ? "已暂停，原队列保留" : "本轮结束"}</p>
-        {#if retrying}<p role="status">{statusText}</p><button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (pauseRequested = true)} disabled={pauseRequested}>当前项结束后暂停</button>{/if}
+        {#if errorText}<p class="lvct-form__error" role="alert">{errorText}{text("c3_1252_contacts_0126", "；原队列及断点保留。")}</p>{/if}
+        <p role="status">{text("c3_1252_contacts_0127", "已确认")} {report.expected ?? lastChosen.length} {text("c3_1252_contacts_0128", "项；未执行")} {reportPending.length} {text("c3_1252_contacts_0129", "项。")}{report.paused ? "已暂停，原队列保留" : "本轮结束"}</p>
+        {#if retrying}<p role="status">{statusText}</p><button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => (pauseRequested = true)} disabled={pauseRequested}>{text("c3_1252_contacts_0130", "当前项结束后暂停")}</button>{/if}
         <ViewState compact icon={retryable ? "!" : "✓"}
             title={retryable ? text("vcardReportPartialTitle", "导入结束，部分联系人未完成") : text("vcardReportDoneTitle", "导入完成")}
             description={text("vcardReportSummary", "新增 {imported} 人，跳过 {skipped} 人，失败 {failed} 人，待核对 {unknown} 人。", { imported: report.imported, skipped: reportSkipped.length, failed: reportFailed.length, unknown: reportUnknown.length })}>
@@ -507,7 +507,7 @@
                     {retrying ? text("vcardRetrying", "核对并重试中…") : text("vcardRetryButton", "核对名册并重试（{n} 项）", { n: reportFailed.length + reportUnknown.length + reportPending.length })}
                 </button>
                 {#if reportFailed.length + reportUnknown.length > 0}
-                    <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runRetry(true)} disabled={retrying}>仅核实重试失败/未知项</button>
+                    <button class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => runRetry(true)} disabled={retrying}>{text("c3_1252_contacts_0131", "仅核实重试失败/未知项")}</button>
                 {/if}
             {/if}
         </ViewState>
@@ -515,17 +515,17 @@
         <div class="lvct-vcard__report">
             {#if methodReport.length}
                 <details open class="lvct-vcard__loss-report">
-                    <summary>联系方式写入范围（未写入项保留在本窗口）</summary>
-                    <p class="ft__smaller ft__on-surface">以下是本次确认的字段选择。联系人是否保存成功，以上方逐项结果为准；未写入值未保存在联系人中，请保留源文件。</p>
+                    <summary>{text("c3_1252_contacts_0132", "联系方式写入范围（未写入项保留在本窗口）")}</summary>
+                    <p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0133", "以下是本次确认的字段选择。联系人是否保存成功，以上方逐项结果为准；未写入值未保存在联系人中，请保留源文件。")}</p>
                     <ul>{#each methodReport as item}
-                        <li>卡片 {item.planIndex + 1} · {item.name} · {item.label}：{item.value || "（留空）"}
-                            {#if item.compatibility}<p>多个电话合并为一个文本字段；类型标签和独立条目不会保存。</p>{/if}
-                            {#if item.omitted.length}<ul>{#each item.omitted as candidate}<li>未写入 {candidate.property} #{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""}：{candidate.value || "（空值）"}</li>{/each}</ul>{/if}
+                        <li>{text("c3_1252_contacts_0134", "卡片")} {item.planIndex + 1} · {item.name} · {item.label}：{item.value || "（留空）"}
+                            {#if item.compatibility}<p>{text("c3_1252_contacts_0135", "多个电话合并为一个文本字段；类型标签和独立条目不会保存。")}</p>{/if}
+                            {#if item.omitted.length}<ul>{#each item.omitted as candidate}<li>{text("c3_1252_contacts_0136", "未写入")} {candidate.property} #{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""}：{candidate.value || "（空值）"}</li>{/each}</ul>{/if}
                         </li>
                     {/each}</ul>
                 </details>
             {/if}
-            {#if reportPending.length}<details open><summary>未执行（{reportPending.length}）</summary><ul>{#each reportPending as item (item.planIndex)}<li>卡片 {item.planIndex + 1} · {item.name} · 保留原队列</li>{/each}</ul></details>{/if}
+            {#if reportPending.length}<details open><summary>{text("c3_1252_contacts_0137", "未执行（")}{reportPending.length}）</summary><ul>{#each reportPending as item (item.planIndex)}<li>{text("c3_1252_contacts_0134", "卡片")} {item.planIndex + 1} · {item.name} {text("c3_1252_contacts_0138", "· 保留原队列")}</li>{/each}</ul></details>{/if}
             {#if retryable}
                 <p class="ft__smaller ft__on-surface">{text("vcardCheckpointWarning", "未完成项的重试断点只保留在本窗口。关闭或更换文件前请保存诊断信息；重新导入不会恢复这些断点。")}</p>
             {/if}
@@ -562,19 +562,19 @@
     {:else if plans && plans.length === 0}
         <div class="lvct-empty lvct-empty--compact">
             <div class="lvct-empty__icon" aria-hidden="true">⌁</div>
-            <b>没有可导入的联系人</b>
+            <b>{text("c3_1252_contacts_0139", "没有可导入的联系人")}</b>
             <p>{statusText || "请选择包含姓名字段的 vCard 文件。"}</p>
             <div class="lvct-empty__actions">
-                <button class="b3-button b3-button--outline" onclick={() => fileInput?.click()} disabled={parsing || importing}>重新选择文件</button>
+                <button class="b3-button b3-button--outline" onclick={() => fileInput?.click()} disabled={parsing || importing}>{text("c3_1252_contacts_0140", "重新选择文件")}</button>
             </div>
         </div>
     {:else if plans}
-        <p role="status">来源：vCard 文件；已选择 {selectedCount} 项，目标为逐卡独立请求文档。同名须按下列稳定 ID 核对，勾选同名项表示另建独立人物。</p>
-        <p class="ft__smaller ft__on-surface">电话、邮箱、网址各写入一个现有字段；多值可在下方选择。未选值不会保存，请保留源文件。类型标签只用于核对。</p>
+        <p role="status">{text("c3_1252_contacts_0141", "来源：vCard 文件；已选择")} {selectedCount} {text("c3_1252_contacts_0142", "项，目标为逐卡独立请求文档。同名须按下列稳定 ID 核对，勾选同名项表示另建独立人物。")}</p>
+        <p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0143", "电话、邮箱、网址各写入一个现有字段；多值可在下方选择。未选值不会保存，请保留源文件。类型标签只用于核对。")}</p>
         <div class="lvct-vcard__preview-summary" role="status" aria-label="导入映射摘要">
-            <span>已选 {previewStats.cards} 张卡片 · 将写入字段 {previewStats.mapped} 项</span>
-            <span>将忽略属性 {previewStats.ignored} 项</span>
-            <span class:lvct-vcard__preview-summary--warn={previewStats.review > 0}>待人工核对 {previewStats.review} 项</span>
+            <span>{text("c3_1252_contacts_0144", "已选")} {previewStats.cards} {text("c3_1252_contacts_0145", "张卡片 · 将写入字段")} {previewStats.mapped} {text("c3_1252_contacts_0146", "项")}</span>
+            <span>{text("c3_1252_contacts_0147", "将忽略属性")} {previewStats.ignored} {text("c3_1252_contacts_0146", "项")}</span>
+            <span class:lvct-vcard__preview-summary--warn={previewStats.review > 0}>{text("c3_1252_contacts_0148", "待人工核对")} {previewStats.review} {text("c3_1252_contacts_0146", "项")}</span>
         </div>
         <div class="lvct-import__list">
             <label class="lvct-import__row lvct-import__row--head">
@@ -607,9 +607,9 @@
                         {#if candidates.length > 1}
                         <div class="lvct-vcard__multi-choice">
                             <label>
-                                <span>{spec.label} {candidates.length} 项 · 本次写入值</span>
+                                <span>{spec.label} {candidates.length} {text("c3_1252_contacts_0149", "项 · 本次写入值")}</span>
                                 <select class="b3-select" aria-label={`第 ${index + 1} 张卡片的${spec.label}主值`} value={String(primaryIndex(index, spec.field))} disabled={!selected[index]} onchange={(event) => choosePrimary(index, spec.field, Number((event.currentTarget as HTMLSelectElement).value))}>
-                                    {#if spec.field === "phone"}<option value="-1">沿用兼容合并值：{plan.contact.phone}</option>{/if}
+                                    {#if spec.field === "phone"}<option value="-1">{text("c3_1252_contacts_0150", "沿用兼容合并值：")}{plan.contact.phone}</option>{/if}
                                     {#each candidates as candidate, valueIndex}<option value={String(valueIndex)} disabled={candidate.disabled}>#{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""} · {candidate.value || "（空值）"}</option>{/each}
                                 </select>
                             </label>
@@ -618,7 +618,7 @@
                                     <li>#{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""} · {candidate.value || "（空值）"} <b>（{candidateOutcome(index, candidate, candidateIndex)}）</b></li>
                                 {/each}
                             </ul>
-                            {#if spec.field === "phone" && primaryIndex(index, "phone") === -1}<span class="ft__smaller ft__on-surface">多个电话会成为一个文本字段，不会形成独立条目。</span>{/if}
+                            {#if spec.field === "phone" && primaryIndex(index, "phone") === -1}<span class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0151", "多个电话会成为一个文本字段，不会形成独立条目。")}</span>{/if}
                         </div>
                         {/if}
                     {/each}
@@ -636,13 +636,13 @@
                         {/each}
                         {#if plan.sameNameInBatch}<span class="ft__smaller">{text("vcardBatchSameName", "本文件中有同名卡片，请核对卡片序号和资料")}</span>{/if}
                     {/if}
-                    {#if plan.unresolvedDocIds?.length}<span class="ft__smaller lvct-text-danger">未绑定同名文档尚未核实，已停止新建：{plan.unresolvedDocIds.join("、")}；请在文档收编中按 ID 核对。</span>{/if}
+                    {#if plan.unresolvedDocIds?.length}<span class="ft__smaller lvct-text-danger">{text("c3_1252_contacts_0152", "未绑定同名文档尚未核实，已停止新建：")}{plan.unresolvedDocIds.join("、")}{text("c3_1252_contacts_0153", "；请在文档收编中按 ID 核对。")}</span>{/if}
                 </div>
             {/each}
         </div>
     {:else}
         <ViewState compact icon="↥" title="导入已有通讯录" description="选择通讯录导出的 .vcf 文件，预览并确认后再导入。">
-            <button class="b3-button b3-button--outline" onclick={() => fileInput?.click()} disabled={exporting}>选择文件</button>
+            <button class="b3-button b3-button--outline" onclick={() => fileInput?.click()} disabled={exporting}>{text("c3_1252_contacts_0154", "选择文件")}</button>
         </ViewState>
     {/if}
 
@@ -651,7 +651,7 @@
     {/if}
 
     <div class="lvct-form__actions">
-        <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onClose)} disabled={operationBusy}>关闭</button>
+        <button class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => guardedClose(onClose)} disabled={operationBusy}>{text("c3_1252_contacts_0032", "关闭")}</button>
         {#if !report}
             <button class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={runImport} disabled={importing || parsing || exporting || !!errorText || !plans || selectedCount === 0}>
                 {importing ? "导入中…" : `导入为联系人（${selectedCount}）`}

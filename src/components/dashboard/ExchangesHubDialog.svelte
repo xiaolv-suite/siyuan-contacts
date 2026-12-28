@@ -220,7 +220,7 @@
         <ViewState compact loading title="正在读取全库人情往来记录…" />
     {:else if loadError}
         <ViewState compact error title="读取人情账本失败" description={loadError}>
-            <button type="button" class="b3-button b3-button--outline" onclick={loadData}>重试</button>
+            <button type="button" class="b3-button b3-button--outline" onclick={loadData}>{text("c3_1252_contacts_0202", "重试")}</button>
         </ViewState>
     {:else if summary}
         {#if actionError}
@@ -239,25 +239,25 @@
         <div class="lvct-exchanges-hub__stats-grid">
             <div class="lvct-exchanges-hub__stat-card">
                 <span class="lvct-exchanges-hub__stat-num">{summary.totalRecords}</span>
-                <span class="lvct-exchanges-hub__stat-label">往来总笔数</span>
+                <span class="lvct-exchanges-hub__stat-label">{text("c3_1252_contacts_0237", "往来总笔数")}</span>
             </div>
             <div class="lvct-exchanges-hub__stat-card lvct-exchanges-hub__stat-card--warn">
                 <span class="lvct-exchanges-hub__stat-num">{summary.openCount}</span>
-                <span class="lvct-exchanges-hub__stat-label">待处理/待答谢</span>
+                <span class="lvct-exchanges-hub__stat-label">{text("c3_1252_contacts_0238", "待处理/待答谢")}</span>
             </div>
             <div class="lvct-exchanges-hub__stat-card lvct-exchanges-hub__stat-card--success">
                 <span class="lvct-exchanges-hub__stat-num">{summary.settledCount}</span>
-                <span class="lvct-exchanges-hub__stat-label">已结清/已答谢</span>
+                <span class="lvct-exchanges-hub__stat-label">{text("c3_1252_contacts_0239", "已结清/已答谢")}</span>
             </div>
             <div class="lvct-exchanges-hub__stat-card">
                 <span class="lvct-exchanges-hub__stat-num">🎁 {summary.byKind.item}</span>
-                <span class="lvct-exchanges-hub__stat-label">礼品 · 款项 {summary.byKind.money} · 人情 {summary.byKind.favor}</span>
+                <span class="lvct-exchanges-hub__stat-label">{text("c3_1252_contacts_0240", "礼品 · 款项")} {summary.byKind.money} {text("c3_1252_contacts_0241", "· 人情")} {summary.byKind.favor}</span>
             </div>
         </div>
 
         {#if createdDocInfo}
             <div class="lvct-exchanges-hub__notice fn__flex" role="status">
-                <span>🧧 <b>人情账簿文档</b> 已成功生成至 <code>{createdDocInfo.hpath}</code></span>
+                <span>🧧 <b>{text("c3_1252_contacts_0242", "人情账簿文档")}</b> {text("c3_1252_contacts_0243", "已成功生成至")} <code>{createdDocInfo.hpath}</code></span>
                 <button
                     type="button"
                     class="b3-button b3-button--small b3-button--text"
@@ -267,7 +267,7 @@
                         facade.openPersonDoc?.(createdDocInfo!.docId);
                     }}
                 >
-                    在主编辑器打开 ↗
+                    {text("c3_1252_contacts_0244", "在主编辑器打开 ↗")}
                 </button>
             </div>
         {/if}
@@ -275,7 +275,7 @@
         {#if summary.moneySummary.byCurrency?.length}
             <div class="fn__flex" style="gap: 8px; flex-wrap: wrap;" aria-label="按币种统计，不做汇率换算">
                 {#each summary.moneySummary.byCurrency as total (total.currency)}
-                    <span class="lvct-chip lvct-chip--tag">{total.currency} · 收到 {formatExchangeAmount(total.receivableTotal, total.currency, 2)} · 送出 {formatExchangeAmount(total.payableTotal, total.currency, 2)}</span>
+                    <span class="lvct-chip lvct-chip--tag">{total.currency} {text("c3_1252_contacts_0245", "· 收到")} {formatExchangeAmount(total.receivableTotal, total.currency, 2)} {text("c3_1252_contacts_0246", "· 送出")} {formatExchangeAmount(total.payableTotal, total.currency, 2)}</span>
                 {/each}
             </div>
         {/if}
@@ -283,53 +283,53 @@
         <!-- 筛选与控制条 -->
         <div class="lvct-exchanges-hub__filter-bar fn__flex">
             <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
-                <span class="ft__smaller ft__on-surface">状态：</span>
+                <span class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0247", "状态：")}</span>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={statusFilter === "all"}
                     onclick={() => (statusFilter = "all")}
-                >全部 ({summary.totalRecords})</button>
+                >{text("c3_1252_contacts_0248", "全部 (")}{summary.totalRecords})</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={statusFilter === "open"}
                     onclick={() => (statusFilter = "open")}
-                >待处理 ({summary.openCount})</button>
+                >{text("c3_1252_contacts_0249", "待处理 (")}{summary.openCount})</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={statusFilter === "settled"}
                     onclick={() => (statusFilter = "settled")}
-                >已结清 ({summary.settledCount})</button>
+                >{text("c3_1252_contacts_0250", "已结清 (")}{summary.settledCount})</button>
             </div>
 
             <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
-                <span class="ft__smaller ft__on-surface">类别：</span>
+                <span class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0251", "类别：")}</span>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={kindFilter === "all"}
                     onclick={() => (kindFilter = "all")}
-                >全部</button>
+                >{text("c3_1252_contacts_0252", "全部")}</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={kindFilter === "item"}
                     onclick={() => (kindFilter = "item")}
-                >🎁 礼品 ({summary.byKind.item})</button>
+                >{text("c3_1252_contacts_0253", "🎁 礼品 (")}{summary.byKind.item})</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={kindFilter === "money"}
                     onclick={() => (kindFilter = "money")}
-                >💰 款项 ({summary.byKind.money})</button>
+                >{text("c3_1252_contacts_0254", "💰 款项 (")}{summary.byKind.money})</button>
                 <button
                     type="button"
                     class="b3-chip font-size-11"
                     class:b3-chip--primary={kindFilter === "favor"}
                     onclick={() => (kindFilter = "favor")}
-                >🤝 人情 ({summary.byKind.favor})</button>
+                >{text("c3_1252_contacts_0255", "🤝 人情 (")}{summary.byKind.favor})</button>
             </div>
             <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap; flex: 1 1 220px;">
                 <input
@@ -447,7 +447,7 @@
                         </div>
                         <div class="lvct-exchanges-hub__row-actions">
                             {#if r.status === "cancelled"}
-                                <span class="lvct-chip lvct-chip--tag">已取消</span>
+                                <span class="lvct-chip lvct-chip--tag">{text("c3_1252_contacts_0256", "已取消")}</span>
                             {:else}
                                 <button
                                     type="button"
@@ -460,9 +460,9 @@
                                     title={r.status === "open" ? "标记为已结清/已答谢" : "重新设为待处理"}
                                 >
                                     {#if r.status === "open"}
-                                        ✓ 标为已结清
+                                        {text("c3_1252_contacts_0257", "✓ 标为已结清")}
                                     {:else}
-                                        <CheckCircle2 size={12} class="lvct-text-success lvct-icon-inline" /> 已结清
+                                        <CheckCircle2 size={12} class="lvct-text-success lvct-icon-inline" /> {text("c3_1252_contacts_0258", "已结清")}
                                     {/if}
                                 </button>
                             {/if}
@@ -485,7 +485,7 @@
                     <FileText size={13} class="lvct-icon-inline" /> {creatingDoc ? "账簿生成中…" : "沉淀为思源账簿文档 ↗"}
                 </button>
             {/if}
-            <button type="button" class="b3-button b3-button--cancel" onclick={onClose}>关闭</button>
+            <button type="button" class="b3-button b3-button--cancel" onclick={onClose}>{text("c3_1252_contacts_0032", "关闭")}</button>
         </div>
     {/if}
 </div>
