@@ -181,7 +181,7 @@ test("统一速记 Composer：模板非空不覆盖、空备注禁存要点、�
     const dash = dashboard();
     assert.match(dash, /<QuickRecordComposer/);
     const detail = personDetail();
-    assert.equal((detail.match(/<QuickRecordComposer/g) ?? []).length, 2);
+    assert.equal((detail.match(/<QuickRecordComposer/g) ?? []).length, 1, "概览改为结构化速览后仅活动页保留统一 Composer");
 });
 
 test("主包瘦身：22 个低频弹窗/抽屉进入 contacts-lowfreq 懒分包，主包不再静态导入", () => {

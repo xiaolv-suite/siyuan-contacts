@@ -50,6 +50,8 @@ export function orderRecordGroups(
 }
 
 export const PERSON_NOTE_CLAMP_LINES = 12;
+/** 概览页个人备注只做摘要，限高 4 行，完整内容可展开。 */
+export const PERSON_NOTE_OVERVIEW_CLAMP_LINES = 4;
 
 export function countPersonNoteLines(note: string): number {
     if (!note) return 0;
@@ -60,7 +62,8 @@ export function shouldClampPersonNote(
     note: string,
     expanded: boolean,
     overflowsVisualLimit = false,
+    clampLines = PERSON_NOTE_CLAMP_LINES,
 ): boolean {
     if (expanded || !note.trim()) return false;
-    return countPersonNoteLines(note) > PERSON_NOTE_CLAMP_LINES || overflowsVisualLimit;
+    return countPersonNoteLines(note) > clampLines || overflowsVisualLimit;
 }

@@ -393,16 +393,19 @@ test("Phase2A 安全基础：单条地址生成高德搜索 URI，只带 keyword
     assert.doesNotMatch(body, /person|name|phone|mobile|tel/i);
 });
 
-test("Phase2A UI：地址默认折叠，确认后才外发单条地址，地图卡不露出地址原文", () => {
+test("Phase2A UI：地址直接显示紧凑摘要，确认后才外发单条地址，地图卡不露出地址原文", () => {
     const detail = read("components/people/PersonDetail.svelte");
     const mapSrc = read("components/people/OfflineContactsMap.svelte");
 
-    // 地址行默认折叠；展开只发生在本地
-    assert.match(detail, /revealedAddressId = \$state\(""\)/);
-    assert.match(detail, /已填写/);
-    assert.match(detail, /点击查看/);
-    assert.match(detail, /aria-expanded=\{isAddressRevealed\}/);
-    assert.match(detail, /toggleAddressReveal/);
+    // topic#193：地址与位置直接显示省市区/原文摘要，不再用「已填写 点击查看」占位
+    assert.match(detail, /buildOverviewAddressRows\(\{/);
+    assert.match(detail, /\{#each overviewAddressRows as row \(row\.id\)\}/);
+    assert.match(detail, /class="lvct-detail__contact-row lvct-detail__contact-row--address lvct-detail__overview-address-row"/);
+    assert.match(detail, /privacyMaskActive && revealSeconds === 0/);
+    assert.match(detail, /c3_personDetailAddressMasked/);
+    assert.equal(detail.includes("revealedAddressId"), false);
+    assert.equal(detail.includes("toggleAddressReveal"), false);
+    assert.equal(detail.includes("点击查看"), false);
 
     // 只使用既有地址通道，且只在确认后把该条地址交给 URI 纯函数
     assert.match(detail, /normalizeAmapAddressKeyword\(channel\.value\)/);
@@ -436,13 +439,11 @@ test("Phase2A UI：地址默认折叠，确认后才外发单条地址，地图�
     assert.match(dialogSrc, /previousActive\?\.focus\(\)/);
     assert.match(dialogSrc, /getFocusableElements\(panel\)/);
 
-    // 多地址按 label 辨识；读屏展开有 aria-live 反馈；操作 aria-label 带 label
-    assert.match(detail, /\{ch\.label \|\| "地址"\}/);
-    assert.match(detail, /aria-live="polite"/);
-    assert.match(detail, /aria-atomic="true"/);
-    assert.match(detail, /复制\$\{ch\.label \|\| "地址"\}/);
-    assert.match(detail, /编辑\$\{ch\.label \|\| "地址"\}/);
-    assert.match(detail, /仅本次把「\$\{ch\.label \|\| "地址"\}」发送给高德/);
+    // 多地址按 label 辨识；操作 aria-label 带 label；高德统一走确认弹窗
+    assert.match(detail, /class="lvct-detail__address-label">\{row\.label\}/);
+    assert.match(detail, /text\("c3_personDetailCopyField", "复制\{p0\}", \{ p0: row\.label \}\)/);
+    assert.match(detail, /text\("c3_personDetailEditField", "编辑\{p0\}", \{ p0: row\.label \}\)/);
+    assert.match(detail, /aria-label=\{text\("c3_personDetailViewThisAddressInAmap", "在高德查看此地址"\)\}/);
     assert.match(detail, /amapConfirmLabel = channel\.label \|\| "地址"/);
 
     // 地址编辑仍可选，且地址输入上限 200；手机快捷联系方式不展示地址原文

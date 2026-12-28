@@ -232,7 +232,7 @@ test("终审修复 6：QuickRecordDialog 与 PersonDetail 透传忌口红线 isT
     assert.match(quickDialog, /appendPersonFact\(plugin, payload\.person\.docId, \{[\s\S]{0,300}payload\.factCategory === "preference" && payload\.isTaboo \? \{ isTaboo: true \} : \{\}/);
 
     const detail = read("src/components/people/PersonDetail.svelte");
-    assert.equal((detail.match(/bind:isTaboo=\{detailFactIsTaboo\}/g) ?? []).length, 2, "概览与活动页两个 Composer 都应绑定忌口状态");
+    assert.equal((detail.match(/bind:isTaboo=\{detailFactIsTaboo\}/g) ?? []).length, 1, "概览改为纯浏览后由活动页 Composer 绑定忌口状态");
     assert.match(detail, /detailFactIsTaboo = payload\.factCategory === "preference" && Boolean\(payload\.isTaboo\)/);
     assert.match(detail, /detailFactCategory === "preference" && detailFactIsTaboo \? \{ isTaboo: true \} : \{\}/);
 });

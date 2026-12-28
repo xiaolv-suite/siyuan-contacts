@@ -37,14 +37,15 @@ test("【P0-3】PersonDetail 跨页签转入与互动页签统一 Composer 原�
     assert.ok(detail.includes("function switchTabInternal("));
     assert.ok(detail.includes("async function focusOverviewQuickNote()"));
     assert.ok(detail.includes("async function focusActivityQuickNote()"));
-    // 互动与时间轴页签统一复用 Composer，模板芯片由 Composer 非空询问/追加，不再误跳回概览 Tab
-    assert.equal(detail.match(/<QuickRecordComposer/g)?.length, 2);
+    // 概览改为结构化速览后不再内嵌 Composer；活动页保留统一 Composer，模板芯片由 Composer 非空询问/追加
+    assert.equal(detail.match(/<QuickRecordComposer/g)?.length, 1);
     assert.ok(composer.includes("async function applyTemplateChip("));
     assert.ok(composer.includes("quickRecordTemplateAppendMsg"));
     assert.ok(!detail.includes('applyQuickInteractionChip("call", "电话联络 30 分钟"); await focusOverviewQuickNote()'));
-    // 行程 / 便签 / 承诺 / 谈资 / 模板调用受控内部聚焦
+    // 行程 / 便签 / 承诺 / 谈资 / 模板调用受控内部聚焦（概览别名统一落到活动页 Composer）
     const focusMatches = detail.match(/await focus(?:Overview|Activity)QuickNote\(\)/g) ?? [];
     assert.ok(focusMatches.length >= 6, `应至少 6 处跨页签/快捷转入调用 focus*QuickNote，实际 ${focusMatches.length}`);
+    assert.match(detail, /async function scrollToRecordSection\(\)[\s\S]{0,240}selectTab\("activity"\)[\s\S]{0,160}activityComposerRef\?\.focusInput\?\.\(\)/);
 });
 
 test("【P0-4】PeopleView 向 <PersonCard> 透传 {isMobile}", () => {
