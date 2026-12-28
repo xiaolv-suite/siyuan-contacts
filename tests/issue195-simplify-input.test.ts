@@ -104,6 +104,9 @@ test("topic#195 新增文案：中英词条齐全、英文无中文，并连续�
     const zhKeys = Object.keys(zh);
     const enKeys = Object.keys(en);
     const anchor = "c3_1253_contacts_phoneMultiPlaceholder";
-    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor) + 1), added, "新增键应连续追加在中文词表末尾");
-    assert.deepEqual(enKeys.slice(enKeys.indexOf(anchor) + 1), added, "新增键应连续追加在英文词表末尾");
+    const zhAdded = zhKeys.filter((key) => key.startsWith("c3_1254_contacts_"));
+    const enAdded = enKeys.filter((key) => key.startsWith("c3_1254_contacts_"));
+    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor) + 1, zhKeys.indexOf(anchor) + 1 + zhAdded.length), zhAdded, "c3_1254 键应连续追加在中文词表末尾（其后允许后续波次继续追加）");
+    assert.deepEqual(enKeys.slice(enKeys.indexOf(anchor) + 1, enKeys.indexOf(anchor) + 1 + enAdded.length), enAdded, "c3_1254 键应连续追加在英文词表末尾（其后允许后续波次继续追加）");
+    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor) + 1 + zhAdded.length), Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_")), "后续波次键只应追加在 c3_1254 之后");
 });

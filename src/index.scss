@@ -17866,6 +17866,89 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     gap: 12px;
 }
 
+.lvct-detail__core-module {
+    padding: 12px 14px;
+    border: 1px solid var(--lvct-border-subtle);
+    border-radius: var(--lvct-r-card, 10px);
+    background: var(--lvct-bg-surface);
+}
+
+.lvct-detail__career-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.lvct-detail__key-dates {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.lvct-detail__key-date-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 13px;
+}
+
+.lvct-detail__key-date-label {
+    font-weight: 600;
+    color: var(--lvct-text-1);
+}
+
+.lvct-detail__key-date-value {
+    color: var(--lvct-text-2);
+    overflow-wrap: anywhere;
+}
+
+.lvct-detail__core-recent {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--lvct-border-hairline);
+    min-width: 0;
+}
+
+.lvct-detail__core-recent-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
+}
+
+.lvct-detail__core-recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 8px;
+    font-size: 12.5px;
+    color: var(--lvct-text-2);
+    min-width: 0;
+}
+
+.lvct-detail__core-recent-note {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lvct-detail__more-card {
+    margin-bottom: 0;
+}
+
+.lvct-detail__more-body {
+    gap: 10px;
+}
+
+.lvct-detail__more-body .lvct-detail__group-card:last-child {
+    margin-bottom: 0;
+}
+
 .lvct-detail__anchor-bar {
     display: flex;
     flex-wrap: wrap;

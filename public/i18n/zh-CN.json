@@ -4440,5 +4440,16 @@
   "c3_1254_contacts_c2_129": "点击放大查看名片",
   "c3_1254_contacts_c2_130": "上传纸质名片照片",
   "c3_1254_contacts_c2_131": "（支持 PNG/JPG/WebP 高清压缩查阅）",
-  "c3_1254_contacts_c2_132": "资料待补充"
+  "c3_1254_contacts_c2_132": "资料待补充",
+  "c3_1255_contacts_profileCareerActions": "补充单位与职业",
+  "c3_1255_contacts_profileCoreCareer": "单位与职业",
+  "c3_1255_contacts_profileCoreDates": "重要日期与最近交互",
+  "c3_1255_contacts_profileBirthdayUnset": "未填写生日，可在编辑资料中补充",
+  "c3_1255_contacts_profileOriginActions": "补充初识溯源",
+  "c3_1255_contacts_profileViewAllInteractions": "查看全部互动",
+  "c3_1255_contacts_profileRecentLoading": "正在加载互动记录…",
+  "c3_1255_contacts_profileRecentEmpty": "还没有互动记录，可在顶部「记一笔」记录。",
+  "c3_1255_contacts_profileMoreTitle": "更多资料",
+  "c3_1255_contacts_profileMoreCount": "{p0} 项",
+  "c3_1255_contacts_profileMoreHint": "偏好要点、人情行程、身份补充与文档资产"
 }
