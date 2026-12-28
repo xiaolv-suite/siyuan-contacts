@@ -16,6 +16,7 @@
     import { getContext, onDestroy, onMount, tick } from "svelte";
     import { CONTACTS_CONTEXT_KEY, type ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
+import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     import { subscribeDataChangedDebounced, subscribePersonNavigation, subscribeWorkbenchNavigation } from "../libs/data-events";
     import { lvLaunchpad, lvTicker } from "../libs/lv-notice-kit";
     import { isNavigationDocId, personReturnContext, resolveNavigationPerson } from "../domain/navigation";
@@ -1160,6 +1161,17 @@
                         if (details.note.trim()) {
                             const currentNote = typeof facade.loadPersonNote === "function" ? await facade.loadPersonNote(person.docId) : "";
                             if (currentNote !== details.note.trim()) await facade.savePersonNote(person.docId, details.note.trim(), currentNote);
+                        }
+                        const noteFactsToSave = details.noteFacts ?? [];
+                        if (noteFactsToSave.length) {
+                            if (typeof facade.updatePersonFacts === "function") {
+                                await facade.updatePersonFacts(person.docId, (current: any) => mergeFactsWithoutDuplicates(current, noteFactsToSave));
+                            } else if (typeof facade.loadPersonFacts === "function" && typeof facade.savePersonFacts === "function") {
+                                const current = await facade.loadPersonFacts(person.docId);
+                                await facade.savePersonFacts(person.docId, mergeFactsWithoutDuplicates(current, noteFactsToSave));
+                            } else {
+                                throw new Error(text("c3_1255_contacts_noteExtractUnsupported", "当前环境暂不支持保存提炼要点"));
+                            }
                         }
                     }}
                 />

@@ -22,6 +22,7 @@ import { disposeActiveCloseGuards } from "../components/close-guard";
 import { createLifecycleToken, LIFECYCLE_CONTEXT, type LifecycleToken } from "../domain/lifecycle";
 import { emitDataChanged, requestWorkbenchNavigation } from "../libs/data-events";
 import { translateText } from "../domain/translation";
+import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
 import { loadInteractionStore } from "../data/interactions";
 import { pruneExpiredTrashAndPersist } from "../data/trash";
 import { interactionTypeLabel } from "../domain/interactions";
@@ -549,6 +550,9 @@ export const uiCoordinatorMethods = {
                     onSaveLightweightOrgs: this.savePersonLightweightOrgs ? (docId: string, items: any) => this.savePersonLightweightOrgs(docId, items) : undefined,
                     onLoadPersonNote: this.loadPersonNote ? (docId: string) => this.loadPersonNote(docId) : undefined,
                     onSavePersonNote: this.savePersonNote ? (docId: string, note: string, expected?: string) => this.savePersonNote(docId, note, expected) : undefined,
+                    onLoadPersonFacts: this.loadPersonFacts ? (docId: string) => this.loadPersonFacts(docId) : undefined,
+                    onSavePersonFacts: this.savePersonFacts ? (docId: string, items: any) => this.savePersonFacts(docId, items) : undefined,
+                    onUpdatePersonFacts: this.updatePersonFacts ? (docId: string, mutator: any) => this.updatePersonFacts(docId, mutator) : undefined,
                 },
                 onSaved: () => {
                     if (this.isLifecycleActive(lifecycleToken)) {
@@ -696,6 +700,17 @@ export const uiCoordinatorMethods = {
                     if (details.note?.trim()) {
                         const currentNote = await this.loadPersonNote(person.docId);
                         if (currentNote !== details.note.trim()) await this.savePersonNote(person.docId, details.note.trim(), currentNote);
+                    }
+                    const noteFactsToSave = details.noteFacts ?? [];
+                    if (noteFactsToSave.length) {
+                        if (typeof this.updatePersonFacts === "function") {
+                            await this.updatePersonFacts(person.docId, (current: any) => mergeFactsWithoutDuplicates(current, noteFactsToSave));
+                        } else if (typeof this.loadPersonFacts === "function" && typeof this.savePersonFacts === "function") {
+                            const current = await this.loadPersonFacts(person.docId);
+                            await this.savePersonFacts(person.docId, mergeFactsWithoutDuplicates(current, noteFactsToSave));
+                        } else {
+                            throw new Error(runtimeText("c3_1255_contacts_noteExtractUnsupported", "当前环境暂不支持保存提炼要点"));
+                        }
                     }
                 },
                 onCreated: (person: ContactSummary, options?: { openDetail?: boolean }) => {

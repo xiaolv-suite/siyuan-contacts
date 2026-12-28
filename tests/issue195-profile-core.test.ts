@@ -79,6 +79,10 @@ test("topic#195 ③ 新增核心/更多资料文案中英齐备并追加在词�
     assert.equal(zh.c3_1255_contacts_profileCoreDates, "重要日期与最近交互");
     assert.equal(zh.c3_1255_contacts_profileMoreTitle, "更多资料");
     const zhKeys = Object.keys(zh);
+    const enKeys = Object.keys(en);
     const anchor = "c3_1255_contacts_profileCareerActions";
-    assert.equal(zhKeys.indexOf(anchor), zhKeys.length - added.length, "新增键应连续追加在中文词表末尾");
+    assert.ok(zhKeys.indexOf(anchor) > 0);
+    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor), zhKeys.indexOf(anchor) + added.length), added, "profile 键应连续追加在中文词表末尾（其后允许后续波次继续追加）");
+    assert.deepEqual(enKeys.slice(enKeys.indexOf(anchor), enKeys.indexOf(anchor) + added.length), added, "profile 键应连续追加在英文词表末尾（其后允许后续波次继续追加）");
+    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor) + added.length), Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_noteExtract") || key.startsWith("c3_1255_contacts_factCategory")), "后续波次键只应追加在 profile 键之后");
 });

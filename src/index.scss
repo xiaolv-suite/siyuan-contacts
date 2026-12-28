@@ -17838,6 +17838,166 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     border-top: 1px dashed var(--lvct-border-hairline);
 }
 
+/* topic#195 ④：备注提炼要点入口（新建 / 编辑资料 / 完整档案个人备注编辑态共用） */
+.lvct-add-person__note-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.lvct-person-edit__note-extract,
+.lvct-person-note-card__editor-below {
+    margin-top: 6px;
+}
+
+.lvct-note-extract {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.lvct-note-extract__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.lvct-note-extract__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 2px;
+}
+
+.lvct-note-extract__preview {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--lvct-bg-rail);
+    border: 1px solid var(--lvct-border-hairline);
+    border-radius: 8px;
+    min-width: 0;
+}
+
+.lvct-note-extract__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.lvct-note-extract__headline {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--lvct-text-1);
+}
+
+.lvct-note-extract__count {
+    font-size: 12px;
+    color: var(--lvct-text-3);
+}
+
+.lvct-note-extract__hint {
+    margin: 0;
+}
+
+.lvct-note-extract__empty {
+    margin: 0;
+}
+
+.lvct-note-extract__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lvct-note-extract__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 2px;
+    cursor: pointer;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--lvct-text-2);
+    min-width: 0;
+
+    input[type="checkbox"] {
+        flex-shrink: 0;
+        width: 16px;
+        height: 16px;
+        margin: 2px 0 0;
+        accent-color: var(--b3-theme-primary);
+    }
+}
+
+.lvct-note-extract__cat,
+.lvct-note-extract__taboo {
+    flex-shrink: 0;
+}
+
+.lvct-note-extract__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lvct-note-extract__error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.lvct-note-extract__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.lvct-note-extract__done {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    color: var(--lvct-fresh);
+}
+
+@media (max-width: 680px) {
+    .lvct-note-extract__trigger,
+    .lvct-note-extract__row,
+    .lvct-note-extract__actions .b3-button,
+    .lvct-note-extract__retry {
+        min-height: 44px;
+    }
+
+    .lvct-note-extract__row {
+        align-items: center;
+    }
+
+    .lvct-note-extract__row input[type="checkbox"] {
+        margin-top: 0;
+    }
+
+    .lvct-note-extract__actions {
+        justify-content: stretch;
+    }
+
+    .lvct-note-extract__actions .b3-button {
+        flex: 1 1 auto;
+    }
+}
+
 .lvct-person-note-card__empty {
     appearance: none;
     width: 100%;

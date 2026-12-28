@@ -27,6 +27,9 @@
     import { addressEditBoundToResident, applyAmapTipToLocation, channelPreciseCoords, clearPreciseCoordsOnManualEdit, residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords, type AmapTipHit } from "../../domain/amap-search";
     import type { ContactLocation, ContactLocations } from "../../domain/china-regions";
     import { ClipboardPaste, Sparkles } from "@lucide/svelte";
+    import NoteFactExtractor from "./NoteFactExtractor.svelte";
+    import { mergeFactsWithoutDuplicates } from "../../domain/note-fact-extract";
+    import type { PersonFactItem } from "../../domain/doc-section";
     import { inferPersonaTags } from "../../domain/tag-inference.ts";
     import { onDestroy, onMount, tick, untrack } from "svelte";
     import { requestErrorMessage } from "../../shared/error-presenter";
@@ -55,6 +58,9 @@
         onSaveLightweightOrgs,
         onLoadPersonNote,
         onSavePersonNote,
+        onLoadPersonFacts,
+        onSavePersonFacts,
+        onUpdatePersonFacts,
         onLoadPeople,
         hostCloseChannel,
         onSaved,
@@ -89,6 +95,13 @@
         /** 编辑资料核心区「备注」与完整档案个人备注同源（人物文档独立备注块）。 */
         onLoadPersonNote?: (personDocId: string) => Promise<string>;
         onSavePersonNote?: (personDocId: string, note: string, expected?: string) => Promise<string>;
+        /** topic#195 ④：备注提炼要点的读取 / 原子更新 / 兜底保存链路。 */
+        onLoadPersonFacts?: (personDocId: string) => Promise<PersonFactItem[]>;
+        onSavePersonFacts?: (personDocId: string, items: readonly PersonFactItem[]) => Promise<void>;
+        onUpdatePersonFacts?: (
+            personDocId: string,
+            mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>,
+        ) => Promise<readonly PersonFactItem[]>;
         onLoadPeople?: () => Promise<readonly Person[]>;
         /** D-40：libs/dialog 注入的宿主关闭通道（X/Esc/遮罩经守卫路由）；缺省保持宿主原行为 */
         hostCloseChannel?: { request?: (close: () => void) => void; check?: () => Promise<boolean> };
@@ -119,6 +132,8 @@
     })));
     let tagsText: string = $state(untrack(() => draft.tags.join(" ")));
     const noteSupported = untrack(() => typeof onLoadPersonNote === "function" && typeof onSavePersonNote === "function");
+    const noteFactExtractSupported = untrack(() => typeof onUpdatePersonFacts === "function" || (typeof onSavePersonFacts === "function" && typeof onLoadPersonFacts === "function"));
+    let noteExtractBusy = $state(false);
     let noteDraft = $state("");
     let noteSaved = $state("");
     let noteLoaded = $state(false);
@@ -200,6 +215,19 @@
             if (alive) noteError = requestErrorMessage(error);
             throw error;
         }
+    }
+    /** topic#195 ④：确认后只把勾选要点写入偏好要点；优先走文档锁内原子更新，保留既有事实并去重。 */
+    async function commitNoteExtractedFacts(selected: readonly PersonFactItem[]): Promise<void> {
+        if (!alive) throw new Error(text("c3_1255_contacts_noteExtractClosed", "编辑窗口已关闭，未发送新写入"));
+        if (typeof onUpdatePersonFacts === "function") {
+            await onUpdatePersonFacts(person.docId, (current) => mergeFactsWithoutDuplicates(current, selected));
+        } else if (typeof onSavePersonFacts === "function" && typeof onLoadPersonFacts === "function") {
+            const current = await onLoadPersonFacts(person.docId);
+            await onSavePersonFacts(person.docId, mergeFactsWithoutDuplicates(current, selected));
+        } else {
+            throw new Error(text("c3_1255_contacts_noteExtractUnsupported", "当前环境暂不支持保存提炼要点"));
+        }
+        if (alive) onSaved();
     }
 
     const initialLocs = untrack(() => (typeof extractLocationsFromPerson === "function" ? extractLocationsFromPerson(person) : {}));
@@ -925,7 +953,7 @@
     }
 
     async function retryFailed(): Promise<void> {
-        if (running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || failedFields.length === 0) return;
+        if (running || profileBusy || noteExtractBusy || creatingOrganization || (profileSupported && profileLoading) || failedFields.length === 0) return;
         running = true;
         errorText = "";
         try {
@@ -970,6 +998,7 @@
     const profileChanges = (): string[] => profileDirty ? ["组织归属或与我的关系有未保存修改"] : [];
     const baseDraftDirty = (): boolean => JSON.stringify({ ...draft, tags: tagsText.split(/[，,、\s]+/).filter(Boolean) }) !== JSON.stringify(baseSnapshot);
     async function persistAll(): Promise<void> {
+        if (noteExtractBusy) throw new Error(text("c3_1255_contacts_noteExtractBusy", "要点正在写入，请稍候再保存。"));
         if (profileSupported && (profileLoading || profileBusy || creatingOrganization)) throw new Error("组织资料正在处理，请稍后再保存。");
         if (baseDraftDirty()) await persist();
         const clearResidentCoords = residentNeedsCoordClear || !addressDraft.trim();
@@ -1085,7 +1114,7 @@
     }
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
-        busy: () => running || profileBusy || profileLoading || creatingOrganization,
+        busy: () => running || profileBusy || profileLoading || creatingOrganization || noteExtractBusy,
         dirty: () => baseDraftDirty() || profileDirty || locationsDirty || addressDirty || phoneChannelsDirty || lightweightDirty || noteDirty,
         changes: () => [...draftChanges(), ...((locationsDirty || addressDirty) ? ["常住地/籍贯/详细地址有未保存修改"] : []), ...(phoneChannelsDirty ? ["电话条目有未保存修改"] : []), ...(lightweightDirty ? ["单位与职务有未保存修改"] : []), ...(noteDirty ? [text("c3_1254_contacts_noteUnsaved", "备注有未保存修改")] : []), ...profileChanges()],
         save: persistAll,
@@ -1105,7 +1134,7 @@
     }
 
     async function submit() {
-        if (running) return;
+        if (running || noteExtractBusy) return;
         const tags = tagsText.split(/[，,、\s]+/).map((tag) => tag.trim()).filter((tag) => tag.length > 0);
         const validationErrors = validateEditDraft({ ...draft, tags });
         if (validationErrors.length > 0) {
@@ -1229,7 +1258,7 @@
                     bind:value={noteDraft}
                     oninput={() => { noteRevision += 1; }}
                     placeholder={text("c3_1254_contacts_notePlaceholder", "比如：怎么认识的、近况、聊过什么、需要记的事…")}
-                    disabled={running || noteLoading || noteLoadFailed}
+                    disabled={running || noteLoading || noteLoadFailed || noteExtractBusy}
                     aria-invalid={Boolean(noteError)}
                 ></textarea>
                 {#if noteLoadFailed && noteError}
@@ -1240,6 +1269,18 @@
                     <small class="lvct-form__hint">{noteLoading ? text("c3_1254_contacts_noteLoading", "正在读取备注…") : text("c3_1254_contacts_editNoteHint", "保存后与完整档案的个人备注同步。")}</small>
                 {/if}
             </label>
+            {#if noteFactExtractSupported}
+                <div class="lvct-person-edit__note-extract">
+                    <NoteFactExtractor
+                        {i18n}
+                        note={noteDraft}
+                        mode="immediate"
+                        disabled={running || noteLoading || noteLoadFailed || profileBusy}
+                        onConfirm={commitNoteExtractedFacts}
+                        onBusyChange={(busy) => { noteExtractBusy = busy; }}
+                    />
+                </div>
+            {/if}
         {/if}
     </div>
 
@@ -1454,11 +1495,11 @@
     {/if}
 
     <div class="lvct-form__actions">
-        <button class="b3-button b3-button--cancel" onclick={() => guardedClose(onClose)} disabled={running}>{text("formCancel", "取消")}</button>
+        <button class="b3-button b3-button--cancel" onclick={() => guardedClose(onClose)} disabled={running || noteExtractBusy}>{text("formCancel", "取消")}</button>
         {#if failedFields.length > 0}
-            <button class="b3-button b3-button--outline" onclick={retryFailed} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>{text("formRetryFailed", "核实并重试未完成字段")}</button>
+            <button class="b3-button b3-button--outline" onclick={retryFailed} disabled={running || noteExtractBusy || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>{text("formRetryFailed", "核实并重试未完成字段")}</button>
         {/if}
-        <button class="b3-button b3-button--primary" onclick={submit} disabled={running || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>
+        <button class="b3-button b3-button--primary" onclick={submit} disabled={running || noteExtractBusy || profileBusy || creatingOrganization || (profileSupported && profileLoading) || !groupValid}>
             {running ? text("formSaving", "保存中…") : text("formSave", "保存")}
         </button>
     </div>
