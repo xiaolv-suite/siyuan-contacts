@@ -1,6 +1,8 @@
 <script lang="ts">
     import { CreditCard, Maximize2, Upload, Trash2 } from "@lucide/svelte";
     import { resolveAvatarUrl } from "../../../shared/avatar-processor.ts";
+    import { translateText } from "../../../domain/translation";
+    import { getContactsI18nMessages } from "../../../shared/i18n-runtime";
 
     let {
         businessCardUrl,
@@ -19,6 +21,8 @@
         onDelete: () => void;
         onViewLarge: () => void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
 
     let cardFileInput: HTMLInputElement | null = $state(null);
 
@@ -36,7 +40,7 @@
     <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <div class="fn__flex" style="align-items: center; gap: 6px;">
             <CreditCard size={14} style="color: var(--lvct-accent-text, #4756bc);" />
-            <h4 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--lvct-text-1);">实体纸质名片</h4>
+            <h4 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--lvct-text-1);">{text("c3_1254_contacts_c2_126", "实体纸质名片")}</h4>
         </div>
         {#if businessCardUrl}
             <div class="fn__flex" style="align-items: center; gap: 6px;">
@@ -46,7 +50,7 @@
                     style="padding: 2px 7px;"
                     onclick={onViewLarge}
                 >
-                    <Maximize2 size={12} /> 查看大图
+                    <Maximize2 size={12} /> {text("c3_1254_contacts_c2_127", "查看大图")}
                 </button>
                 <button
                     type="button"
@@ -55,7 +59,7 @@
                     onclick={() => cardFileInput?.click()}
                     disabled={cardSaving}
                 >
-                    <Upload size={12} /> 更换
+                    <Upload size={12} /> {text("c3_1254_contacts_c2_128", "更换")}
                 </button>
                 <button
                     type="button"
@@ -95,7 +99,7 @@
                 <img src={resolveAvatarUrl(businessCardUrl)} alt="纸质名片" class="lvct-card-preview-img" />
                 <div class="lvct-card-preview-overlay">
                     <Maximize2 size={16} />
-                    <span>点击放大查看名片</span>
+                    <span>{text("c3_1254_contacts_c2_129", "点击放大查看名片")}</span>
                 </div>
             </div>
         </div>
@@ -109,8 +113,8 @@
         >
             <div class="lvct-card-upload-inner">
                 <CreditCard size={14} style="color: var(--lvct-text-3);" />
-                <span class="lvct-card-upload-title" style="margin: 0; font-size: 12px;">上传纸质名片照片</span>
-                <span class="lvct-card-upload-desc" style="font-size: 12px;">（支持 PNG/JPG/WebP 高清压缩查阅）</span>
+                <span class="lvct-card-upload-title" style="margin: 0; font-size: 12px;">{text("c3_1254_contacts_c2_130", "上传纸质名片照片")}</span>
+                <span class="lvct-card-upload-desc" style="font-size: 12px;">{text("c3_1254_contacts_c2_131", "（支持 PNG/JPG/WebP 高清压缩查阅）")}</span>
             </div>
         </div>
     {/if}

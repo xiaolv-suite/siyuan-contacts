@@ -7,6 +7,8 @@
     import { resolveAvatarUrl } from "../../shared/avatar-processor";
     import { copyPlainText } from "../../shared/clipboard";
     import { lvLaunchpad } from "../../libs/lv-notice-kit";
+    import { translateText } from "../../domain/translation";
+    import { getContactsI18nMessages } from "../../shared/i18n-runtime";
 
     let {
         person,
@@ -29,6 +31,8 @@
         onCopyBrief?: () => Promise<void> | void;
         onCopyCallout?: () => Promise<void> | void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
 
     let openerCopied = $state(false);
     let briefCopied = $state(false);
@@ -133,17 +137,17 @@
 
     <div class="lvct-icebreaker-card__toolbar">
         <span class="lvct-icebreaker-card__kicker">
-            <Sparkles size={13} strokeWidth={1.7} /> 会前 3 分钟破冰速览
+            <Sparkles size={13} strokeWidth={1.7} /> {text("c3_1254_contacts_c2_069", "会前 3 分钟破冰速览")}
         </span>
         <div class="lvct-icebreaker-card__actions">
             <button type="button" class="lvct-detail__link-action" onclick={() => void copyFullBrief()}>
-                {#if briefCopied}<Check size={11.5} strokeWidth={1.7} /> 已复制速览{:else}<Copy size={11.5} strokeWidth={1.6} /> 复制速览{/if}
+                {#if briefCopied}<Check size={11.5} strokeWidth={1.7} /> {text("c3_1254_contacts_c2_070", "已复制速览")}{:else}<Copy size={11.5} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_071", "复制速览")}{/if}
             </button>
             <button type="button" class="lvct-detail__link-action" onclick={() => void copyCallout()}>
-                {#if calloutCopied}<Check size={11.5} strokeWidth={1.7} /> 已复制引述{:else}引述块{/if}
+                {#if calloutCopied}<Check size={11.5} strokeWidth={1.7} /> {text("c3_1254_contacts_c2_072", "已复制引述")}{:else}{text("c3_1254_contacts_c2_073", "引述块")}{/if}
             </button>
             {#if onOpenRecords}
-                <button type="button" class="lvct-detail__link-action" onclick={onOpenRecords}>管理 →</button>
+                <button type="button" class="lvct-detail__link-action" onclick={onOpenRecords}>{text("c3_1254_contacts_c2_074", "管理 →")}</button>
             {/if}
             {#if compact}
                 <button
@@ -179,7 +183,7 @@
     <div class="lvct-icebreaker-card__body-collapsible">
     <div class="lvct-icebreaker-card__section">
         <div class="lvct-icebreaker-card__section-title">
-            <Clock size={12} strokeWidth={1.6} /> 最近互动摘要（近 3 条）
+            <Clock size={12} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_075", "最近互动摘要（近 3 条）")}
         </div>
         {#if brief.recentInteractions.length > 0}
             <ul class="lvct-icebreaker-card__timeline">
@@ -191,40 +195,40 @@
                 {/each}
             </ul>
         {:else}
-            <p class="lvct-icebreaker-card__empty">暂无往期互动记录，可用下方开场白发起初次破冰。</p>
+            <p class="lvct-icebreaker-card__empty">{text("c3_1254_contacts_c2_076", "暂无往期互动记录，可用下方开场白发起初次破冰。")}</p>
         {/if}
     </div>
 
     {#if brief.pendingPromises.length > 0 || brief.topics.length > 0 || brief.openExchanges.length > 0}
         <div class="lvct-icebreaker-card__highlights">
             {#if brief.pendingPromises.length > 0}
-                <div><b>待履约</b><span>{brief.pendingPromises.slice(0, 2).join("；")}</span></div>
+                <div><b>{text("promisesPendingSub", "待履约")}</b><span>{brief.pendingPromises.slice(0, 2).join("；")}</span></div>
             {/if}
             {#if brief.topics.length > 0}
-                <div><b>谈资</b><span>{brief.topics.slice(0, 2).join("；")}</span></div>
+                <div><b>{text("c3_1254_contacts_c2_077", "谈资")}</b><span>{brief.topics.slice(0, 2).join("；")}</span></div>
             {/if}
             {#if brief.openExchanges.length > 0}
-                <div><b>未结人情</b><span>{brief.openExchanges.slice(0, 2).join("；")}</span></div>
+                <div><b>{text("c3_1254_contacts_c2_078", "未结人情")}</b><span>{brief.openExchanges.slice(0, 2).join("；")}</span></div>
             {/if}
         </div>
     {/if}
 
     {#if loadingFacts}
-        <p class="lvct-icebreaker-card__empty" role="status">正在同步补充记忆要点…</p>
+        <p class="lvct-icebreaker-card__empty" role="status">{text("c3_1254_contacts_c2_079", "正在同步补充记忆要点…")}</p>
     {/if}
 
     <div class="lvct-icebreaker-card__opener">
         <div class="lvct-icebreaker-card__opener-head">
-            <span><MessageSquareQuote size={12.5} strokeWidth={1.6} /> 个性化开场白</span>
+            <span><MessageSquareQuote size={12.5} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_080", "个性化开场白")}</span>
             <button
                 type="button"
                 class="b3-button b3-button--outline b3-button--small lvct-icebreaker-card__copy-opener"
                 onclick={() => void copyOpener()}
             >
                 {#if openerCopied}
-                    <Check size={12} strokeWidth={1.7} /> 已复制开场白
+                    <Check size={12} strokeWidth={1.7} /> {text("c3_1254_contacts_c2_081", "已复制开场白")}
                 {:else}
-                    <Copy size={12} strokeWidth={1.6} /> 一键复制开场白
+                    <Copy size={12} strokeWidth={1.6} /> {text("c3_1254_contacts_c2_082", "一键复制开场白")}
                 {/if}
             </button>
         </div>

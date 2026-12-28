@@ -14,6 +14,8 @@
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { copyPlainText } from "../../shared/clipboard";
     import { useCloseGuard } from "../close-guard";
+    import { translateText } from "../../domain/translation";
+    import { getContactsI18nMessages } from "../../shared/i18n-runtime";
 
     let { personDocId, revision = 0, onLoad, onSave, onOpenDocument, onCountChange }: {
         personDocId: string;
@@ -23,6 +25,8 @@
         onOpenDocument?: () => void;
         onCountChange?: (count: number) => void;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
 
     let baseline: PersonFieldsState | null = $state(null);
     let draft: PersonField[] = $state([]);
@@ -412,14 +416,14 @@
 
 <section class="lvct-detail__section lvct-person-fields" bind:this={editorElement} aria-busy={busy}>
     <div class="lvct-person-fields__heading">
-        <h4>补充资料</h4>
+        <h4>{text("offlineMapAddInfo", "补充资料")}</h4>
         {#if baseline && !editing && !loading}
-            <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => beginEditing()}>编辑补充资料</button>
+            <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => beginEditing()}>{text("c3_1254_contacts_c2_001", "编辑补充资料")}</button>
         {/if}
     </div>
-    <p class="ft__smaller ft__on-surface">可添加同名的多条资料，用分组整理为两层。这些资料随人物文档备份；暂不用于快捷联系、全局搜索、通讯录导出或插件迁移包。</p>
+    <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_002", "可添加同名的多条资料，用分组整理为两层。这些资料随人物文档备份；暂不用于快捷联系、全局搜索、通讯录导出或插件迁移包。")}</p>
     {#if externalChanged}
-        <p class="lvct-person-fields__notice" role="status">资料有新变化，当前草稿已保留；保存时会核对原资料，也可重新读取后再编辑。</p>
+        <p class="lvct-person-fields__notice" role="status">{text("c3_1254_contacts_c2_003", "资料有新变化，当前草稿已保留；保存时会核对原资料，也可重新读取后再编辑。")}</p>
     {/if}
     {#if errorText}
         <div class="lvct-form__error" role="alert" tabindex="-1" bind:this={resultElement}>
@@ -427,37 +431,37 @@
             {#if emptyLabels.length > 0}
                 <ul>{#each emptyLabels as item (item.id)}<li><a href={`#${componentId}-${item.id}-label`}>{item.kind === "group" ? "请填写分组名称" : "请填写条目名称"}</a></li>{/each}</ul>
             {/if}
-            {#if editing}<p>草稿已保留。可修改后再次保存，或重新读取核对；重新读取前可选择保存或放弃草稿。</p>{/if}
+            {#if editing}<p>{text("c3_1254_contacts_c2_004", "草稿已保留。可修改后再次保存，或重新读取核对；重新读取前可选择保存或放弃草稿。")}</p>{/if}
         </div>
     {:else if statusText}
         <p class="lvct-person-fields__result" role="status" tabindex="-1" bind:this={resultElement}>{statusText}</p>
     {/if}
     {#if loading}
-        <p role="status">正在读取补充资料…</p>
+        <p role="status">{text("c3_1254_contacts_c2_005", "正在读取补充资料…")}</p>
     {:else if baseline}
         {#if editing}
-            <p class="ft__smaller">名称必填，内容可留空；最多 {MAX_PERSON_FIELDS_ITEMS} 项（含分组），当前 {draft.length} 项。修改在保存后写入人物文档。</p>
+            <p class="ft__smaller">{text("c3_1254_contacts_c2_006", "名称必填，内容可留空；最多")} {MAX_PERSON_FIELDS_ITEMS} {text("c3_1254_contacts_c2_007", "项（含分组），当前")} {draft.length} {text("c3_1254_contacts_c2_008", "项。修改在保存后写入人物文档。")}</p>
             <div class="lvct-person-fields__editor">
                 {#each draft as item (item.id)}
                     <div class="lvct-person-fields__item" data-field-id={item.id} data-field-kind={item.kind}>
                         <div class="lvct-person-fields__item-heading"><strong>{item.kind === "group" ? "分组" : "条目"}</strong>
                             <div class="lvct-person-fields__item-actions">
-                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={`上移${item.label || (item.kind === "group" ? "分组" : "条目")}`} disabled={blocked || siblingIndex(item.id, -1) < 0} onclick={() => move(item.id, -1)}>上移</button>
-                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={`下移${item.label || (item.kind === "group" ? "分组" : "条目")}`} disabled={blocked || siblingIndex(item.id, 1) < 0} onclick={() => move(item.id, 1)}>下移</button>
-                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked} onclick={() => requestDelete(item.id)}>删除</button>
+                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={`上移${item.label || (item.kind === "group" ? "分组" : "条目")}`} disabled={blocked || siblingIndex(item.id, -1) < 0} onclick={() => move(item.id, -1)}>{text("occupationsMoveUp", "上移")}</button>
+                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" aria-label={`下移${item.label || (item.kind === "group" ? "分组" : "条目")}`} disabled={blocked || siblingIndex(item.id, 1) < 0} onclick={() => move(item.id, 1)}>{text("occupationsMoveDown", "下移")}</button>
+                                <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked} onclick={() => requestDelete(item.id)}>{text("tplManagerDelete", "删除")}</button>
                             </div>
                         </div>
-                        <label class="lvct-field__row" for={`${componentId}-${item.id}-label`}><span>{item.kind === "group" ? "分组名称" : "条目名称"}（必填）</span>
+                        <label class="lvct-field__row" for={`${componentId}-${item.id}-label`}><span>{item.kind === "group" ? "分组名称" : "条目名称"}{text("c3_1254_contacts_c2_009", "（必填）")}</span>
                             <input id={`${componentId}-${item.id}-label`} class="b3-text-field" style="border-radius: var(--lv-r-pill, 9999px);" type="text" value={item.label} maxlength={MAX_PERSON_FIELD_LABEL_LENGTH} aria-label={item.kind === "group" ? "分组名称" : "条目名称"} aria-invalid={attemptedValidation && !item.label.trim()} aria-describedby={attemptedValidation && !item.label.trim() ? `${componentId}-${item.id}-error` : undefined} required disabled={blocked} oninput={(event) => updateLabel(item.id, event.currentTarget.value)} />
-                            {#if attemptedValidation && !item.label.trim()}<small id={`${componentId}-${item.id}-error`} class="lvct-form__error">名称不能为空。</small>{/if}
+                            {#if attemptedValidation && !item.label.trim()}<small id={`${componentId}-${item.id}-error`} class="lvct-form__error">{text("c3_1254_contacts_c2_010", "名称不能为空。")}</small>{/if}
                         </label>
                         {#if item.kind === "entry"}
-                            <label class="lvct-field__row" for={`${componentId}-${item.id}-value`}><span>内容</span>
+                            <label class="lvct-field__row" for={`${componentId}-${item.id}-value`}><span>{text("exchangeDescription", "内容")}</span>
                                 <textarea id={`${componentId}-${item.id}-value`} class="b3-text-field" style="border-radius: var(--lvct-r-card, 10px);" rows="3" value={item.value} maxlength={MAX_PERSON_FIELD_VALUE_LENGTH} aria-label="内容" disabled={blocked} oninput={(event) => updateValue(item.id, event.currentTarget.value)}></textarea>
                             </label>
-                            <label class="lvct-field__row" for={`${componentId}-${item.id}-parent`}><span>所属分组</span>
+                            <label class="lvct-field__row" for={`${componentId}-${item.id}-parent`}><span>{text("c3_1254_contacts_c2_011", "所属分组")}</span>
                                 <select id={`${componentId}-${item.id}-parent`} class="b3-select" style="border-radius: var(--lv-r-pill, 9999px);" value={item.parentId ?? ""} aria-label="所属分组" disabled={blocked} onchange={(event) => updateParent(item.id, event.currentTarget.value)}>
-                                    <option value="">不分组</option>
+                                    <option value="">{text("c3_1254_contacts_c2_012", "不分组")}</option>
                                     {#each groups as group (group.id)}<option value={group.id}>{group.label || "未命名分组"}</option>{/each}
                                 </select>
                             </label>
@@ -465,17 +469,17 @@
                         {#if pendingDeleteId === item.id}
                             <div class="lvct-person-fields__confirm" role="group" aria-label={item.kind === "group" ? "确认删除分组" : "确认删除资料条目"}>
                                 {#if item.kind === "group"}
-                                    <p>删除“{item.label || "未命名分组"}”时，如何处理其中的 {draft.filter((child) => child.kind === "entry" && child.parentId === item.id).length} 条资料？选择后仍需保存补充资料。</p>
+                                    <p>{text("c3_1254_contacts_c2_013", "删除“")}{item.label || "未命名分组"}{text("c3_1254_contacts_c2_014", "”时，如何处理其中的")} {draft.filter((child) => child.kind === "entry" && child.parentId === item.id).length} {text("c3_1254_contacts_c2_015", "条资料？选择后仍需保存补充资料。")}</p>
                                     <div class="lvct-person-fields__actions">
-                                        <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(true)}>保留子条目（解除分组）</button>
-                                        <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(false)}>连同子条目删除</button>
-                                        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => pendingDeleteId = ""}>取消</button>
+                                        <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(true)}>{text("c3_1254_contacts_c2_016", "保留子条目（解除分组）")}</button>
+                                        <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(false)}>{text("c3_1254_contacts_c2_017", "连同子条目删除")}</button>
+                                        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => pendingDeleteId = ""}>{text("dashCancel", "取消")}</button>
                                     </div>
                                 {:else}
-                                    <p>从草稿中删除“{item.label || "未命名条目"}”？保存前仍可取消整份修改。</p>
+                                    <p>{text("c3_1254_contacts_c2_018", "从草稿中删除“")}{item.label || "未命名条目"}{text("c3_1254_contacts_c2_019", "”？保存前仍可取消整份修改。")}</p>
                                     <div class="lvct-person-fields__actions">
-                                        <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(false)}>确认删除条目</button>
-                                        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => pendingDeleteId = ""}>取消</button>
+                                        <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => confirmDelete(false)}>{text("c3_1254_contacts_c2_020", "确认删除条目")}</button>
+                                        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => pendingDeleteId = ""}>{text("dashCancel", "取消")}</button>
                                     </div>
                                 {/if}
                             </div>
@@ -484,26 +488,26 @@
                 {/each}
             </div>
             <div class="lvct-person-fields__actions">
-                <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked || draft.length >= MAX_PERSON_FIELDS_ITEMS} onclick={() => void add("entry")}>添加资料条目</button>
-                <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked || draft.length >= MAX_PERSON_FIELDS_ITEMS} onclick={() => void add("group")}>添加分组</button>
+                <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked || draft.length >= MAX_PERSON_FIELDS_ITEMS} onclick={() => void add("entry")}>{text("c3_1254_contacts_c2_021", "添加资料条目")}</button>
+                <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked || draft.length >= MAX_PERSON_FIELDS_ITEMS} onclick={() => void add("group")}>{text("c3_1254_contacts_c2_022", "添加分组")}</button>
                 <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={blocked || !dirty} onclick={() => void save()}>{saving ? "保存中…" : "保存补充资料"}</button>
-                <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void cancelEditing()}>取消编辑</button>
+                <button type="button" class="b3-button b3-button--cancel" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void cancelEditing()}>{text("wc2_kinshipCancelEdit", "取消编辑")}</button>
             </div>
         {:else if baseline.snapshot.items.length === 0}
-            <p class="ft__smaller ft__on-surface">还没有补充资料。可添加多个电话、地址、家庭信息等自定义条目。</p>
-            <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void add("entry")}>添加资料条目</button>
+            <p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_023", "还没有补充资料。可添加多个电话、地址、家庭信息等自定义条目。")}</p>
+            <button type="button" class="b3-button b3-button--outline" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void add("entry")}>{text("c3_1254_contacts_c2_021", "添加资料条目")}</button>
         {:else}
             <div class="lvct-person-fields__filter">
-                <label class="lvct-field__row" for={`${componentId}-filter`}><span>筛选补充资料</span>
+                <label class="lvct-field__row" for={`${componentId}-filter`}><span>{text("c3_1254_contacts_c2_024", "筛选补充资料")}</span>
                     <input id={`${componentId}-filter`} class="b3-text-field" style="border-radius: var(--lv-r-pill, 9999px);" type="search" aria-label="筛选补充资料" placeholder="名称、分组或内容" value={filterQuery} oninput={(event) => changeFilter(event.currentTarget.value)} />
                 </label>
                 <div class="lvct-person-fields__filter-actions">
                     <p class="ft__smaller ft__on-surface" role="status" aria-atomic="true">{filterQuery.trim() ? `找到 ${filtered.matchedEntryCount} / ${totalEntryCount} 条资料` : `共 ${totalEntryCount} 条资料`}</p>
-                    {#if filterQuery}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => changeFilter("")}>清空筛选</button>{/if}
+                    {#if filterQuery}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" onclick={() => changeFilter("")}>{text("c3_1254_contacts_c2_025", "清空筛选")}</button>{/if}
                 </div>
             </div>
-            {#if copyInFlight && !copyPendingId}<p class="ft__smaller ft__on-surface" role="status">正在完成复制，请稍候再复制。</p>{/if}
-            {#if filtered.items.length === 0}<p class="ft__smaller ft__on-surface">没有匹配的补充资料，请更换关键词或清空筛选。</p>{/if}
+            {#if copyInFlight && !copyPendingId}<p class="ft__smaller ft__on-surface" role="status">{text("c3_1254_contacts_c2_026", "正在完成复制，请稍候再复制。")}</p>{/if}
+            {#if filtered.items.length === 0}<p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_027", "没有匹配的补充资料，请更换关键词或清空筛选。")}</p>{/if}
             <div class="lvct-person-fields__list">
                 {#each filtered.items.filter((item) => item.kind === "group" || !item.parentId) as item (item.id)}
                     {#if item.kind === "group"}
@@ -514,7 +518,7 @@
                                     {#if child.kind === "entry"}<div class="lvct-person-fields__value" data-field-id={child.id}><dt>{child.label}</dt><dd>{@render readonlyValue(child)}</dd></div>{/if}
                                 {/each}
                             </dl>
-                            {#if !filtered.items.some((child) => child.kind === "entry" && child.parentId === item.id)}<p class="ft__smaller ft__on-surface">分组中还没有条目。</p>{/if}
+                            {#if !filtered.items.some((child) => child.kind === "entry" && child.parentId === item.id)}<p class="ft__smaller ft__on-surface">{text("c3_1254_contacts_c2_028", "分组中还没有条目。")}</p>{/if}
                         </div>
                     {:else}
                         <dl class="lvct-person-fields__values"><div class="lvct-person-fields__value" data-field-id={item.id}><dt>{item.label}</dt><dd>{@render readonlyValue(item)}</dd></div></dl>
@@ -524,8 +528,8 @@
         {/if}
     {/if}
     <div class="lvct-person-fields__actions lvct-person-fields__recovery">
-        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void reread()}>重新读取</button>
-        {#if onOpenDocument}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={onOpenDocument}>打开人物文档</button>{/if}
+        <button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={() => void reread()}>{text("retryLoad", "重新读取")}</button>
+        {#if onOpenDocument}<button type="button" class="b3-button b3-button--text" style="border-radius: var(--lv-r-pill, 9999px);" disabled={busy} onclick={onOpenDocument}>{text("c3_1254_contacts_c2_029", "打开人物文档")}</button>{/if}
     </div>
 </section>
 

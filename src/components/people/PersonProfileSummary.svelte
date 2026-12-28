@@ -1,7 +1,11 @@
 <script lang="ts">
     import type { PersonProfile } from "../../domain/people-profiles";
     import { profileText } from "../../domain/people-profiles";
+    import { translateText } from "../../domain/translation";
+    import { getContactsI18nMessages } from "../../shared/i18n-runtime";
     let { profile, compact = false, hideEmpty = false, plain = false }: { profile?: PersonProfile; compact?: boolean; hideEmpty?: boolean; plain?: boolean } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
     const plainLine = $derived.by(() => {
         if (!profile) return "";
         const placeholders = new Set(["未填写", "尚未核实", "组织归属尚未核实", "称谓尚未核实", "请先设置本人"]);
@@ -48,15 +52,15 @@
                     <b>{row.label}：</b>{row.value}
                 </span>
             {/each}
-            {#if hideEmpty && compactRows.length === 0}<span>资料待补充</span>{/if}
+            {#if hideEmpty && compactRows.length === 0}<span>{text("c3_1254_contacts_c2_132", "资料待补充")}</span>{/if}
         </span>
         {/if}
     {:else}
     <dl class="lvct-profile-summary" aria-label="组织成员与本人称谓资料">
-        <div><dt>家庭</dt><dd>{profileText(profile, "family")}</dd></div>
-        <div><dt>工作单位</dt><dd>{profileText(profile, "work")}</dd></div>
-        <div><dt>学校</dt><dd>{profileText(profile, "education")}</dd></div>
-        <div><dt>与我的关系</dt><dd>{profileText(profile, "relationship")}</dd></div>
+        <div><dt>{text("c3_personDetailFamily", "家庭")}</dt><dd>{profileText(profile, "family")}</dd></div>
+        <div><dt>{text("orgAffiliationWork", "工作单位")}</dt><dd>{profileText(profile, "work")}</dd></div>
+        <div><dt>{text("orgAffiliationEducation", "学校")}</dt><dd>{profileText(profile, "education")}</dd></div>
+        <div><dt>{text("formRelationLabel", "与我的关系")}</dt><dd>{profileText(profile, "relationship")}</dd></div>
     </dl>
     {/if}
 {/if}

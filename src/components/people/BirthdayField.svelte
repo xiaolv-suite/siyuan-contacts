@@ -6,6 +6,8 @@
         lunarToSolar,
     } from "../../domain/lunar";
     import { BirthDateCodec } from "../../domain/birth-date-codec.ts";
+    import { translateText } from "../../domain/translation";
+    import { getContactsI18nMessages } from "../../shared/i18n-runtime";
 
     let {
         value = "",
@@ -30,6 +32,8 @@
         invalid?: boolean;
         describedBy?: string;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(getContactsI18nMessages(), key, fallback, values));
 
     const MIN_YEAR = 1900;
     const MAX_YEAR = 2100;
@@ -186,23 +190,23 @@
 
 <div class="lvct-birthday-field" aria-invalid={invalid} aria-describedby={describedBy}>
     <div class="lvct-birthday-field__mode" role="group" aria-label="生日历法">
-        <button type="button" class:lvct-birthday-field__mode-active={!isLunar} class="b3-button b3-button--text" aria-pressed={!isLunar} onclick={() => switchMode(false)} {disabled}>公历</button>
-        <button type="button" class:lvct-birthday-field__mode-active={isLunar} class="b3-button b3-button--text" aria-pressed={isLunar} onclick={() => switchMode(true)} {disabled}>农历</button>
+        <button type="button" class:lvct-birthday-field__mode-active={!isLunar} class="b3-button b3-button--text" aria-pressed={!isLunar} onclick={() => switchMode(false)} {disabled}>{text("qfCalendarSolar", "公历")}</button>
+        <button type="button" class:lvct-birthday-field__mode-active={isLunar} class="b3-button b3-button--text" aria-pressed={isLunar} onclick={() => switchMode(true)} {disabled}>{text("formLunar", "农历")}</button>
     </div>
     {#if modeError}<small class="ft__error" role="alert">{modeError}</small>{/if}
     {#if isLunar}
         <div class="lvct-birthday-field__lunar" aria-label={`${label}（农历）`}>
             <select class="b3-select" aria-label="农历年份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarUnknownYear ? "0" : (lunarYear || "")} onchange={(event) => updateLunarPart("year", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
-                <option value="">年</option>
-                <option value="0">未知年份</option>
-                {#each years as year}<option value={year}>{year}年</option>{/each}
+                <option value="">{text("c3_1252_contacts_0008", "年")}</option>
+                <option value="0">{text("c3_1254_contacts_c2_083", "未知年份")}</option>
+                {#each years as year}<option value={year}>{year}{text("c3_1252_contacts_0008", "年")}</option>{/each}
             </select>
             <select class="b3-select" aria-label="农历月份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarMonth || ""} onchange={(event) => updateLunarPart("month", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
-                <option value="">月</option>
-                {#each LUNAR_MONTH_NAMES as name, index}<option value={index + 1}>{name}月</option>{/each}
+                <option value="">{text("c3_1252_contacts_0009", "月")}</option>
+                {#each LUNAR_MONTH_NAMES as name, index}<option value={index + 1}>{name}{text("c3_1252_contacts_0009", "月")}</option>{/each}
             </select>
             <select class="b3-select" aria-label="农历日期" aria-invalid={invalid} aria-describedby={describedBy} value={lunarDay || ""} onchange={(event) => updateLunarPart("day", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
-                <option value="">日</option>
+                <option value="">{text("c3_1254_contacts_c2_084", "日")}</option>
                 {#each validLunarDays as day}<option value={day}>{LUNAR_DAY_NAMES[day - 1]}</option>{/each}
             </select>
             {#if canBeLeapMonth || lunarLeap}
@@ -214,13 +218,13 @@
                         aria-label="闰月"
                         onchange={(event) => toggleLeapMonth((event.currentTarget as HTMLInputElement).checked)}
                     />
-                    <span>闰{lunarMonth ? LUNAR_MONTH_NAMES[lunarMonth - 1] : ""}月</span>
+                    <span>{text("c3_1254_contacts_c2_085", "闰")}{lunarMonth ? LUNAR_MONTH_NAMES[lunarMonth - 1] : ""}{text("c3_1252_contacts_0009", "月")}</span>
                 </label>
             {/if}
         </div>
-        <small class="lvct-form__hint">直接选择农历年、月、日；保存时会按农历计算生日提醒。</small>
+        <small class="lvct-form__hint">{text("c3_1254_contacts_c2_086", "直接选择农历年、月、日；保存时会按农历计算生日提醒。")}</small>
     {:else}
         <input class="b3-text-field fn__block" type="date" aria-label={`${label}（公历）`} aria-invalid={invalid} aria-describedby={describedBy} value={value} oninput={(event) => onValueChange((event.currentTarget as HTMLInputElement).value)} {disabled} />
-        <small class="lvct-form__hint">按公历选择生日。</small>
+        <small class="lvct-form__hint">{text("c3_1254_contacts_c2_087", "按公历选择生日。")}</small>
     {/if}
 </div>
