@@ -95,6 +95,8 @@
     import { orderRecordGroups, type RecordGroupKey, type RecordGroupMeta } from "../../domain/detail-sections.ts";
     import { buildOverviewAddressRows, capOverviewItems } from "../../domain/person-overview.ts";
     import PersonNoteCard from "./PersonNoteCard.svelte";
+    import NoteFactExtractor from "./NoteFactExtractor.svelte";
+    import { mergeFactsWithoutDuplicates } from "../../domain/note-fact-extract";
     import OrgComboBox from "../org/OrgComboBox.svelte";
     import LightweightOrgMetaFields from "../org/LightweightOrgMetaFields.svelte";
     import { isPersonStarred, togglePersonStarred, type ViewPreferences } from "../../domain/preferences";
@@ -532,6 +534,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let personNoteLegacyDetached = $state(false);
     let personNoteLegacyRequest = 0;
     let personNoteLegacyTarget = "";
+    let noteExtractBusy = $state(false);
+    const noteFactExtractSupported = $derived(
+        typeof onUpdatePersonFacts === "function" || (typeof onSavePersonFacts === "function" && typeof onLoadPersonFacts === "function"),
+    );
     // 联系节奏草稿与已保存基线必须在关闭守卫注册前建立，避免守卫首次读取时引用未初始化状态。
     let cadenceMode: "global" | "custom" | "paused" = $state("global");
     let cadenceDays = $state(14);
@@ -618,7 +624,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     function requestPersonNoteReload(): void {
-        if (!onLoadPersonNote || personNoteLoading || personNoteSaving || personNoteLegacyBusy) return;
+        if (!onLoadPersonNote || personNoteLoading || personNoteSaving || personNoteLegacyBusy || noteExtractBusy) return;
         personNoteLegacySnapshot = null;
         personNoteLegacyError = "";
         personNoteReloadTarget = `${current.docId}/${current.itemId}`;
@@ -628,7 +634,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     /** 仅处理个人备注；读取失败前不放弃草稿，也不处理其他区域的未保存修改。 */
     async function reloadPersonNote(keepDraft: boolean): Promise<void> {
-        if (!onLoadPersonNote || personNoteLoading || personNoteSaving || personNoteLegacyBusy
+        if (!onLoadPersonNote || personNoteLoading || personNoteSaving || personNoteLegacyBusy || noteExtractBusy
             || personNoteReloadTarget !== `${current.docId}/${current.itemId}`) return;
         const request = ++personNoteRequest;
         const targetDocId = current.docId;
@@ -746,7 +752,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     }
 
     async function savePersonNoteState(rethrowOnFailure = false): Promise<void> {
-        if (!onSavePersonNote || personNoteSaving) return;
+        if (!onSavePersonNote || personNoteSaving || noteExtractBusy) return;
         const targetDocId = current.docId;
         const targetItemId = current.itemId;
         const draftRevision = personNoteDraftRevision;
@@ -774,7 +780,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
     useCloseGuard({
-        busy: () => busy || deleting || personNoteSaving || personNoteLegacyBusy || followUpBusy || cadenceSaving,
+        busy: () => busy || deleting || personNoteSaving || personNoteLegacyBusy || noteExtractBusy || followUpBusy || cadenceSaving,
         dirty: () => personNoteDirty || cadenceDirty,
         changes: () => [
             ...(personNoteDirty ? ["人物独立备注尚未保存"] : []),
@@ -786,9 +792,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         },
     });
     let personNoteEditing = $state(false);
+    let lastPersonNoteResetDocId = untrack(() => current.docId);
     $effect(() => {
-        void current.docId;
+        const docId = current.docId;
+        if (docId === lastPersonNoteResetDocId) return;
         untrack(() => {
+            lastPersonNoteResetDocId = docId;
             personNoteEditing = false;
         });
     });
@@ -805,6 +814,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteErrorKind = "";
     }
     function handlePersonNoteCancelEdit(): void {
+        if (noteExtractBusy) return;
         personNoteDraft = personNote;
         personNoteDraftRevision += 1;
         personNoteEditing = false;
@@ -1864,6 +1874,18 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const next = [...mutate(baseline)];
         await onSavePersonFacts(targetDocId, next);
         return next;
+    }
+
+    /** topic#195 备注提炼：确认后只把勾选要点写入偏好要点；保留既有事实并去重，失败时抛出供候选区重试。 */
+    async function commitPersonNoteExtractedFacts(selected: readonly PersonFactItem[]): Promise<void> {
+        if (!current?.docId) throw new Error(text("c3_1255_contacts_noteExtractClosed", "编辑窗口已关闭，未发送新写入"));
+        const targetDocId = current.docId;
+        const next = await commitFactsUpdate(targetDocId, (currentFacts) => mergeFactsWithoutDuplicates(currentFacts, selected));
+        if (detailAlive && current.docId === targetDocId) {
+            facts = next;
+            factsReadVerified = true;
+            factsSaveError = "";
+        }
     }
 
     async function adoptExtractedFact(fact: PersonFactItem): Promise<void> {
@@ -5518,6 +5540,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
 <svelte:window onpointerdowncapture={handleDetailPointerDown} onkeydown={handleDetailGlobalKeydown} />
 
+{#snippet noteFactExtractor()}
+    {#if noteFactExtractSupported}
+        <NoteFactExtractor
+            {i18n}
+            note={personNoteDraft}
+            mode="immediate"
+            disabled={personNoteSaving || personNoteLegacyBusy}
+            onConfirm={commitPersonNoteExtractedFacts}
+            onBusyChange={(busy) => { noteExtractBusy = busy; }}
+        />
+    {/if}
+{/snippet}
+
 {#snippet sharedPersonNoteCard(title: string, extraClass = "", compact = false)}
     <PersonNoteCard
         {title}
@@ -5527,7 +5562,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         draft={personNoteDraft}
         editing={personNoteEditing}
         loading={personNoteLoading}
-        saving={personNoteSaving}
+        saving={personNoteSaving || noteExtractBusy}
         saved={personNoteSaved}
         error={personNoteError}
         errorKind={personNoteErrorKind}
@@ -5548,6 +5583,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onReloadCancel={() => (personNoteReloadConfirm = false)}
         onInspectLegacy={() => void inspectPersonNoteLegacy()}
         onDetachLegacy={() => void detachPersonNoteLegacy()}
+        editorBelow={noteFactExtractor}
     />
 {/snippet}
 
@@ -8445,6 +8481,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 onSaveLightweightOrgs,
                 onLoadPersonNote,
                 onSavePersonNote,
+                onLoadPersonFacts,
+                onSavePersonFacts,
+                onUpdatePersonFacts,
                 onSaved: () => { emitDataChanged({ topics: ["people"], docIds: [current.docId] }); void loadLocations(); void loadLightweightOrgs(); void loadPersonNoteState(true); refreshAfterEdit(); },
                 onClose: () => (editing = false),
             }}

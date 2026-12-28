@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { tick } from "svelte";
+    import { tick, type Snippet } from "svelte";
     import { Check, Copy, Pencil, RefreshCw, ChevronDown, ChevronUp } from "@lucide/svelte";
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
     import { countPersonNoteLines, PERSON_NOTE_CLAMP_LINES, PERSON_NOTE_OVERVIEW_CLAMP_LINES, shouldClampPersonNote } from "../../domain/detail-sections";
@@ -38,6 +38,7 @@
         onReloadCancel,
         onInspectLegacy,
         onDetachLegacy,
+        editorBelow,
     }: {
         title?: string;
         note: string;
@@ -70,6 +71,8 @@
         onReloadCancel: () => void;
         onInspectLegacy?: () => void;
         onDetachLegacy?: () => void;
+        /** topic#195 ④：编辑态备注框下方附加区（如从备注提炼要点）。 */
+        editorBelow?: Snippet;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(getContactsI18nMessages(), key, fallback, values));
@@ -251,6 +254,9 @@
                 >{saving ? "保存中…" : "保存备注"}</button>
             </div>
         </div>
+        {#if editorBelow}
+            <div class="lvct-person-note-card__editor-below">{@render editorBelow()}</div>
+        {/if}
     {:else if displayNote.trim()}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

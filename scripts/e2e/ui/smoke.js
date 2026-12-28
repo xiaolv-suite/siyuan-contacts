@@ -64,6 +64,7 @@ import { runOneDocMigrationRegression } from "./one-doc-migration-regression.js"
 import { runPeopleProfileRegression } from "./people-profile-regression.js";
 import { runProfileCardRegression } from "./profile-card-regression.js";
 import { runProfileCoreRegression } from "./profile-core-regression.js";
+import { runNoteExtractRegression } from "./note-extract-regression.js";
 import { runReturnFocusRegression } from "./return-focus-regression.js";
 import { runOrganizationOperationsRegression } from "./organization-operations-regression.js";
 import { runOperationResultRegression } from "./operation-result-regression.js";
@@ -7751,6 +7752,7 @@ await runOneDocMigrationRegression({ test, assert, person, settings, kernel, fix
 await runPeopleProfileRegression({ test, assert, kernel, settings, fixture, until, button });
 await runProfileCardRegression({ test, assert, fixture });
 await runProfileCoreRegression({ test, assert, kernel, settings, person, fixture, until });
+await runNoteExtractRegression({ test, assert, kernel, settings, person, fixture, until, input, button });
 await runReturnFocusRegression({ test, assert, fixture, settings, kernel, until, button });
 await runOperationResultRegression({ test, assert, kernel, settings, fixture, until, button });
 await runExternalBridgeRegression({ test, assert, kernel, settings });

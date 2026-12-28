@@ -313,7 +313,7 @@ function detailSaveController(save: (docId: string, draft: string, expected: str
         .match(/async function savePersonNoteState\(rethrowOnFailure = false\): Promise<void> \{[\s\S]*?\n    \}(?=\n    useCloseGuard)/)![0];
     const body = ts.transpileModule(`
         let current = { docId: "${docId}", itemId: "20261016000000-item001" };
-        let detailAlive = true, personNoteSaving = false, personNoteSaved = false;
+        let detailAlive = true, personNoteSaving = false, personNoteSaved = false, noteExtractBusy = false;
         let personNote = "旧值", personNoteDraft = "草稿", personNoteError = "", personNoteErrorKind = "";
         let personNoteDraftRevision = 0;
         const requestErrorMessage = (error) => error.message;

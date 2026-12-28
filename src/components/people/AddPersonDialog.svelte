@@ -28,7 +28,9 @@
     import { validateContactExtendedDraft } from "../../domain/contact-create";
     import { splitPhoneInput } from "../../domain/person-channels";
     import type { SelfIdentity, SelfIdentityChangePreview } from "../../domain/self-identity";
-    import { onDestroy, onMount, tick } from "svelte";
+    import { onDestroy, onMount, tick, untrack } from "svelte";
+    import NoteFactExtractor from "./NoteFactExtractor.svelte";
+    import type { PersonFactItem } from "../../domain/doc-section";
 
     let {
         settings,
@@ -117,6 +119,17 @@
     let relationshipLabels = $state("");
     let occupationsText = $state("");
     let note = $state("");
+    let noteFacts: PersonFactItem[] = $state([]);
+    let noteExtractBusy = $state(false);
+    let lastNoteForFacts = $state(untrack(() => note.trim()));
+    $effect(() => {
+        const next = note.trim();
+        untrack(() => {
+            if (next === lastNoteForFacts) return;
+            lastNoteForFacts = next;
+            noteFacts = [];
+        });
+    });
     let residentLocation = $state<ContactLocation | undefined>(undefined);
     let hometownLocation = $state<ContactLocation | undefined>(undefined);
     let detailedAddress = $state("");
@@ -356,7 +369,8 @@
                 ...(saveMultiPhones ? { phoneValues } : {}),
                 ...(detailedAddress.trim() ? { address: detailedAddress.trim() } : {}),
                 ...(locations ? { locations } : {}),
-                ...(lightweightOrgs ? { lightweightOrgs } : {}) };
+                ...(lightweightOrgs ? { lightweightOrgs } : {}),
+                ...(noteFacts.length ? { noteFacts: noteFacts.map((fact) => ({ ...fact })) } : {}) };
             const affiliationErrors = validateContactExtendedDraft(extendedDetails);
             if (affiliationErrors.length) {
                 expandedOrgDetails = Object.fromEntries(orgAffiliationKeys.map((key) => [key, true]));
@@ -516,12 +530,13 @@
         if (residentLocation || hometownLocation || detailedAddress.trim()) changes.push("常住地/籍贯/详细地址已填写");
         if (quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim()) changes.push("单位与职务已填写");
         if (note.trim()) changes.push("人物备注已填写");
+        if (noteFacts.length) changes.push(text("c3_1255_contacts_noteExtractStagedGuard", "已确认 {p0} 条待随联系人写入的要点", { p0: noteFacts.length }));
         return changes;
     }
     let formRoot: HTMLDivElement | undefined = $state();
     const closeGuardItem = {
-        busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null,
-        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || occupationsText.trim() || note.trim() || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
+        busy: () => running || creatingOrganization || extraLoading || Boolean(removingOrganization) || removingOrgEntryKey !== null || noteExtractBusy,
+        dirty: () => !saved && (JSON.stringify(draft) !== JSON.stringify(emptyDraft()) || tagsText.trim().length > 0 || orgAffiliations.some((entry) => Boolean(entry.orgDocId || entry.orgDepartment || entry.orgTitle || entry.orgJoinedOn || entry.orgLeftOn || entry.orgStatusLabel.trim() || entry.orgNote?.trim())) || Boolean(aliases.trim() || relationshipLabels.trim() || occupationsText.trim() || note.trim() || noteFacts.length || residentLocation || hometownLocation || detailedAddress.trim() || quickUnitCompany.trim() || quickUnitDept.trim() || quickUnitTitle.trim())),
         changes: () => [...draftChanges(), ...(creationRequest ? [text("contactCheckpointWarning", "原请求断点仅保留在当前窗口。关闭不会删除已保存文档；请核实后继续，不能凭同名重新建档。")] : [])],
         save: async () => {
             const person = await persist();
@@ -544,7 +559,7 @@
     });
 
     async function submit(openDetail = false) {
-        if (running || creatingOrganization || extraLoading || removingOrganization) return;
+        if (running || creatingOrganization || extraLoading || removingOrganization || noteExtractBusy) return;
         nameInvalid = draft.name.trim().length === 0;
         if (nameInvalid) {
             errorText = "";
@@ -621,11 +636,21 @@
     </div>
     </fieldset>
     {#if extendedSupported}
-        <label class="lvct-form__item lvct-add-person__note">
-            <span>{text("c3_1254_contacts_noteLabel", "备注（想到什么写什么）")}</span>
-            <textarea class="b3-text-field fn__block" rows="2" maxlength="5000" bind:value={note} disabled={running} placeholder={text("c3_1254_contacts_notePlaceholder", "比如：怎么认识的、近况、聊过什么、需要记的事…")}></textarea>
-            <small class="lvct-form__hint">{text("c3_1254_contacts_noteHint", "先随手记一句，之后可在完整档案里继续补充。")}</small>
-        </label>
+        <div class="lvct-form__item lvct-add-person__note">
+            <label class="lvct-add-person__note-field">
+                <span>{text("c3_1254_contacts_noteLabel", "备注（想到什么写什么）")}</span>
+                <textarea class="b3-text-field fn__block" rows="2" maxlength="5000" bind:value={note} disabled={running} placeholder={text("c3_1254_contacts_notePlaceholder", "比如：怎么认识的、近况、聊过什么、需要记的事…")}></textarea>
+                <small class="lvct-form__hint">{text("c3_1254_contacts_noteHint", "先随手记一句，之后可在完整档案里继续补充。")}</small>
+            </label>
+            <NoteFactExtractor
+                {i18n}
+                note={note}
+                mode="staged"
+                disabled={running}
+                onConfirm={(facts) => { noteFacts = facts.map((fact) => ({ ...fact })); }}
+                onBusyChange={(busy) => { noteExtractBusy = busy; }}
+            />
+        </div>
     {/if}
     {#if extendedSupported}
         <section class="lvct-form__optional" aria-labelledby="lvct-contact-extra-toggle">
