@@ -7187,7 +7187,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         <div class="lvct-org-combo-card">
                             <label class="lvct-form__item">
                                 <span>{text("c3_personDetailCompanyOrganizationNameChooseAnExistingOrganizat", "单位 / 机构名称（选已有机构或直接输入轻量单位）")}</span>
-                                <OrgComboBox
+                                <OrgComboBox {i18n}
                                     formalOrgs={orgCandidates}
                                     people={others}
                                     value={addUnitCompany}
@@ -7208,7 +7208,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     }}
                                 />
                             </label>
-                            <LightweightOrgMetaFields
+                            <LightweightOrgMetaFields {i18n}
                                 compact
                                 bind:kind={addUnitKind}
                                 bind:department={addUnitDept}
@@ -7278,7 +7278,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <div class="lvct-org-add lvct-org-add--edit lvct-detail__org-full-row">
                                             <label class="lvct-org-add__field lvct-org-add__field--wide"><span>{text("c3_personDetailOrganizationName", "单位名称")}</span><input class="b3-text-field" maxlength="120" bind:value={editLwCompany} disabled={lightweightOrgsBusy} /></label>
                                             <div class="lvct-org-add__field lvct-org-add__field--wide">
-                                                <LightweightOrgMetaFields compact bind:kind={editLwKind} bind:department={editLwDept} bind:title={editLwTitle} disabled={lightweightOrgsBusy} />
+                                                <LightweightOrgMetaFields {i18n} compact bind:kind={editLwKind} bind:department={editLwDept} bind:title={editLwTitle} disabled={lightweightOrgsBusy} />
                                             </div>
                                             <div class="lvct-org-add__footer">
                                                 <div class="lvct-org-add__btns">

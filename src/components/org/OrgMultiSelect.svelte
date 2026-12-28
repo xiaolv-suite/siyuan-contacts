@@ -4,8 +4,9 @@
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
     import { getFrontend } from "siyuan";
     import { Check, ChevronDown, Plus, Search, X } from "@lucide/svelte";
+    import { translateText } from "../../domain/translation";
 
-    let { items, value, existingIds = [], lockedIds = [], disabled = false, creating = false, onToggle, onCreate }: {
+    let { items, value, existingIds = [], lockedIds = [], disabled = false, creating = false, onToggle, onCreate, i18n }: {
         items: readonly { docId: string; name: string; archived?: boolean }[];
         value: readonly string[];
         existingIds?: readonly string[];
@@ -14,7 +15,10 @@
         creating?: boolean;
         onToggle: (docId: string) => void;
         onCreate?: (name: string) => void;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
     let open = $state(false);
     let query = $state("");
     let wrap: HTMLElement | undefined = $state();
@@ -114,7 +118,7 @@
             <label class="lvct-org-multi__search"><Search size={16} aria-hidden="true" />
                 <input class="b3-text-field" type="search" aria-label="搜索组织" placeholder="搜索组织名称…" bind:value={query} bind:this={search} />
             </label>
-            <p class="lvct-org-multi__result-count ft__smaller ft__on-surface">找到 {filtered.length} 个组织；可用方向键移动、空格勾选</p>
+            <p class="lvct-org-multi__result-count ft__smaller ft__on-surface">{text("c3_1254_contacts_org_059", "找到")} {filtered.length} {text("c3_1254_contacts_org_060", "个组织；可用方向键移动、空格勾选")}</p>
             <div class="lvct-org-multi__options" role="group" aria-label="可选择的组织">
                 {#each filtered as org (org.docId)}
                     <label class="lvct-org-multi__option" class:lvct-org-multi__option--selected={value.includes(org.docId) || existingIds.includes(org.docId)}>
@@ -123,9 +127,9 @@
                             disabled={disabled || existingIds.includes(org.docId) || lockedIds.includes(org.docId)} onchange={(event) => toggleOption(event, org.docId)} />
                         <span><strong>{org.name}</strong>
                             {#if duplicateNames.has(org.name)}<small>{org.docId}</small>{/if}
-                            {#if existingIds.includes(org.docId)}<small>已有当前归属，可在下方编辑</small>
-                            {:else if lockedIds.includes(org.docId)}<small>原保存结果待核实</small>
-                            {:else if org.archived}<small>已归档 · 仅补录历史经历</small>{/if}
+                            {#if existingIds.includes(org.docId)}<small>{text("c3_1254_contacts_org_061", "已有当前归属，可在下方编辑")}</small>
+                            {:else if lockedIds.includes(org.docId)}<small>{text("c3_1254_contacts_org_062", "原保存结果待核实")}</small>
+                            {:else if org.archived}<small>{text("c3_1254_contacts_org_063", "已归档 · 仅补录历史经历")}</small>{/if}
                         </span>
                         {#if value.includes(org.docId)}<Check size={15} aria-hidden="true" />{/if}
                     </label>
@@ -134,8 +138,8 @@
                 {/each}
             </div>
             <div class="lvct-org-multi__footer">
-                {#if onCreate}<button type="button" class="b3-button b3-button--text" disabled={disabled || creating} onclick={create}><Plus size={15} aria-hidden="true" />新建组织{query.trim() ? `「${query.trim()}」` : ""}</button>{/if}
-                <button type="button" class="b3-button b3-button--outline" onclick={() => { close(); trigger?.focus({ preventScroll: true }); }}>完成选择</button>
+                {#if onCreate}<button type="button" class="b3-button b3-button--text" disabled={disabled || creating} onclick={create}><Plus size={15} aria-hidden="true" />{text("orgsCreateFirst", "新建组织")}{query.trim() ? `「${query.trim()}」` : ""}</button>{/if}
+                <button type="button" class="b3-button b3-button--outline" onclick={() => { close(); trigger?.focus({ preventScroll: true }); }}>{text("c3_1254_contacts_org_064", "完成选择")}</button>
             </div>
         </div>
     {/if}
@@ -150,9 +154,9 @@
             {/each}
         </div>
     {/if}
-    <p class="lvct-org-multi__status ft__smaller ft__on-surface" id={`${id}-status`} role="status" aria-live="polite" aria-atomic="true">{open ? `找到 ${filtered.length} 个组织。` : ""}本次待保存 {selected.length} 个组织{existingCount ? `，已有 ${existingCount} 个当前归属` : ""}。</p>
+    <p class="lvct-org-multi__status ft__smaller ft__on-surface" id={`${id}-status`} role="status" aria-live="polite" aria-atomic="true">{open ? `找到 ${filtered.length} 个组织。` : ""}{text("c3_1254_contacts_org_065", "本次待保存")} {selected.length} {text("c3_1254_contacts_org_066", "个组织")}{existingCount ? `，已有 ${existingCount} 个当前归属` : ""}。</p>
     <div class="lvct-org-multi__summary">
-        <span class="ft__smaller ft__on-surface">可选择家庭、单位、学校、社团等，在下方分别设置经历。</span>
+        <span class="ft__smaller ft__on-surface">{text("c3_1254_contacts_org_067", "可选择家庭、单位、学校、社团等，在下方分别设置经历。")}</span>
         {#if onCreate}<button type="button" class="b3-button b3-button--text" disabled={disabled || creating} onclick={create}>{creating ? "组织创建中…" : "新建组织"}</button>{/if}
     </div>
 </div>

@@ -4,6 +4,7 @@
     import { getFrontend } from "siyuan";
     import { attachPopover } from "../../libs/popover";
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
+    import { translateText } from "../../domain/translation";
     import {
         buildOrgComboCandidates,
         type LightweightAffiliation,
@@ -20,6 +21,7 @@
         ariaLabel = "单位或机构名称",
         onChange,
         onCreateFormal,
+        i18n,
     }: {
         formalOrgs?: readonly { docId: string; name: string; archived?: boolean }[];
         people?: readonly { lightweightOrgs?: readonly LightweightAffiliation[] }[];
@@ -30,7 +32,10 @@
         ariaLabel?: string;
         onChange: (selection: { company: string; formalOrgDocId: string; source: "formal" | "lightweight" }) => void;
         onCreateFormal?: (initialName: string) => void | Promise<void>;
+        i18n?: Readonly<Record<string, string>>;
     } = $props();
+    const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
+        translateText(i18n, key, fallback, values));
 
     let open = $state(false);
     let highlightedIndex = $state(-1);
@@ -178,9 +183,9 @@
             oninput={handleInput}
         />
         {#if selectedFormalDocId}
-            <span class="lvct-org-combo__mode-badge is-formal">正式机构</span>
+            <span class="lvct-org-combo__mode-badge is-formal">{text("c3_1254_contacts_org_051", "正式机构")}</span>
         {:else if value.trim()}
-            <span class="lvct-org-combo__mode-badge is-lightweight">轻量单位</span>
+            <span class="lvct-org-combo__mode-badge is-lightweight">{text("c3_1254_contacts_org_052", "轻量单位")}</span>
         {/if}
         {#if value}
             <button
@@ -218,8 +223,8 @@
                         close();
                     }}
                 >
-                    <span class="lvct-org-combo__option-name">直接使用轻量单位「{value.trim()}」</span>
-                    <span class="lvct-org-combo__badge is-lightweight">无需新建机构文档</span>
+                    <span class="lvct-org-combo__option-name">{text("c3_1254_contacts_org_053", "直接使用轻量单位「")}{value.trim()}」</span>
+                    <span class="lvct-org-combo__badge is-lightweight">{text("c3_1254_contacts_org_054", "无需新建机构文档")}</span>
                 </button>
             {/if}
 
@@ -237,20 +242,20 @@
                         >
                             <span class="lvct-org-combo__option-name">
                                 {candidate.name}
-                                {#if candidate.archived}<small class="ft__smaller ft__on-surface">（已归档）</small>{/if}
+                                {#if candidate.archived}<small class="ft__smaller ft__on-surface">{text("c3_1254_contacts_org_055", "（已归档）")}</small>{/if}
                             </span>
                             {#if candidate.source === "formal"}
-                                <span class="lvct-org-combo__badge is-formal">正式机构</span>
+                                <span class="lvct-org-combo__badge is-formal">{text("c3_1254_contacts_org_051", "正式机构")}</span>
                             {:else}
                                 <span class="lvct-org-combo__badge is-reuse">
-                                    复用已有名称{candidate.usageCount && candidate.usageCount > 1 ? ` · ${candidate.usageCount}人` : ""}
+                                    {text("c3_1254_contacts_org_056", "复用已有名称")}{candidate.usageCount && candidate.usageCount > 1 ? ` · ${candidate.usageCount}人` : ""}
                                 </span>
                             {/if}
                         </button>
                     {/each}
                 </div>
             {:else if !value.trim()}
-                <p class="lvct-org-combo__empty">暂无已有机构或轻量单位，直接输入名称即可保存。</p>
+                <p class="lvct-org-combo__empty">{text("c3_1254_contacts_org_057", "暂无已有机构或轻量单位，直接输入名称即可保存。")}</p>
             {/if}
 
             {#if onCreateFormal}
@@ -264,7 +269,7 @@
                             void onCreateFormal(name);
                         }}
                     >
-                        <Plus size={13} strokeWidth={1.6} /> 新建正式机构文档{value.trim() ? `「${value.trim()}」` : ""}
+                        <Plus size={13} strokeWidth={1.6} /> {text("c3_1254_contacts_org_058", "新建正式机构文档")}{value.trim() ? `「${value.trim()}」` : ""}
                     </button>
                 </div>
             {/if}
