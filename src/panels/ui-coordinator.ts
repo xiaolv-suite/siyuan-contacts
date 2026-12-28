@@ -29,7 +29,7 @@ import { lvAutomation, lvLaunchpad, lvNotify, lvTicker, type LvSearchResultItem 
 import { requestErrorMessage } from "../shared/error-presenter";
 import type { ContactSummary, ContactDraft } from "../domain/person";
 import { emptyDraft } from "../domain/person";
-import { upsertAddressChannel } from "../domain/person-channels";
+import { upsertAddressChannel, upsertPhoneChannels } from "../domain/person-channels";
 import { channelPreciseCoords } from "../domain/amap-search";
 import { matchesContactQuery, findMatchedKinshipMembers, scoreOmniResult } from "../domain/contact-search";
 import { pickDefaultQuickRecordPerson } from "../domain/quick-record-default";
@@ -664,6 +664,10 @@ export const uiCoordinatorMethods = {
                     }
                     if (details.locations && (details.locations.resident || details.locations.hometown) && this.savePersonLocations) {
                         await this.savePersonLocations(person.docId, details.locations);
+                    }
+                    if (details.phoneValues && details.phoneValues.length > 1 && this.loadPersonChannels && this.savePersonChannels) {
+                        const currentChannels = await this.loadPersonChannels(person.docId);
+                        await this.savePersonChannels(person.docId, upsertPhoneChannels(currentChannels, details.phoneValues));
                     }
                     if (details.address?.trim() && this.loadPersonChannels && this.savePersonChannels) {
                         const currentChannels = await this.loadPersonChannels(person.docId);

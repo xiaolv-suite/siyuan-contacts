@@ -3156,6 +3156,45 @@ await test("字段编辑界面：邮箱和生日校验关联到字段并聚焦�
     assert(document.activeElement === birthday && birthdayState.writes.length === 0 && saved === 0 && !closed, "生日校验未聚焦字段、仍写入或关闭编辑页");
 });
 
+await test("issue#52 编辑联系人：电话框回显全部号码，保存时拆分主号与多条电话渠道", async () => {
+    const state = configureContactVerificationKernel();
+    let saved = 0;
+    let closed = false;
+    let channelsSnapshot = [
+        { id: "w1", type: "wechat", label: "微信", value: "wx_demo" },
+        { id: "p1", type: "phone", label: "手机", value: "13800138000", isPrimary: true },
+        { id: "a1", type: "address", label: "公司地址", value: "上海市浦东新区" },
+        { id: "p2", type: "phone", label: "备用号码", value: "13900139000" },
+    ];
+    let savedChannels = null;
+    mounted = mount(PersonEditDialog, { target: fixture, props: {
+        i18n: zhCNMessages,
+        settings,
+        person: { ...person, phone: "13800138000", channels: channelsSnapshot },
+        onLoadChannels: async () => structuredClone(channelsSnapshot),
+        onSaveChannels: async (_docId, next) => { savedChannels = structuredClone(next); channelsSnapshot = next; },
+        onSaved: () => { saved += 1; }, onClose: () => { closed = true; },
+    } });
+    await until(() => fixture.querySelector("#lvct-person-edit-phone")?.value === "13800138000、13900139000", "编辑电话框未回显全部号码");
+    const phoneInput = fixture.querySelector("#lvct-person-edit-phone");
+    input(phoneInput, "13900139000；13700137000、13800138000");
+    await tick();
+    button("保存").click();
+    await until(() => closed, "多电话编辑保存后未关闭");
+    assert(saved >= 1 && savedChannels, "多电话编辑未完成保存或未写渠道");
+    const phoneChannels = savedChannels.filter((channel) => channel.type === "phone");
+    assert(JSON.stringify(phoneChannels.map((channel) => [channel.value, channel.isPrimary === true])) === JSON.stringify([
+        ["13900139000", true],
+        ["13700137000", false],
+        ["13800138000", false],
+    ]), "多电话保存未按首个主号+其余号码拆分");
+    assert(phoneChannels[0].id === "p2", "相同号码未复用既有电话渠道");
+    assert(phoneChannels[2].id === "p1", "相同号码未复用既有电话渠道");
+    assert(JSON.stringify(savedChannels.filter((channel) => channel.type !== "phone").map((channel) => channel.id)) === JSON.stringify(["w1", "a1"]), "多电话保存破坏了非电话渠道");
+    const phoneCell = state.rendered.view.rows[0].cells.find((cell) => cell.value?.type === "phone");
+    assert(phoneCell?.value?.phone?.content === "13900139000", "总表 phone 单元格应只写首个主号");
+});
+
 await test("CODE-02.4 编辑写前预校验：非法生日/邮箱零写入，逐字段失败报告可重试", async () => {
     let setCellCount = 0;
     let failWechat = true;

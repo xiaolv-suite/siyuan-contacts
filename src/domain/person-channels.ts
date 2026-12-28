@@ -104,6 +104,89 @@ export function newChannelId(): string {
     return `chan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 多电话录入分隔符：顿号、中英文分号/逗号、斜杠、竖线与换行（不拆空格/连字符/加号）。 */
+const PHONE_INPUT_SEPARATOR = /[、;；,，/／|｜\r\n]+/;
+
+function cleanPhoneToken(value: unknown): string {
+    return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** 去空、去重、保序；输入可以是数组或已拆分的字符串列表。 */
+export function normalizePhoneValues(values: readonly unknown[]): string[] {
+    const result: string[] = [];
+    const seen = new Set<string>();
+    for (const item of values) {
+        const value = cleanPhoneToken(item);
+        if (!value || seen.has(value)) continue;
+        seen.add(value);
+        result.push(value);
+    }
+    return result;
+}
+
+/** 表单电话框解析：支持一次粘贴/输入多个号码，用顿号、分号、逗号、斜杠等分隔。 */
+export function splitPhoneInput(raw: string | undefined | null): string[] {
+    const text = String(raw ?? "");
+    if (!text.trim()) return [];
+    return normalizePhoneValues(text.split(PHONE_INPUT_SEPARATOR));
+}
+
+/** 编辑表单回显：以电话渠道顺序为准；渠道未加载/为空时回退总表主电话（可能含旧版分隔符）。 */
+export function phoneValuesFromChannels(channels: readonly ContactChannel[] | undefined, fallbackPrimary?: string): string[] {
+    const fromChannels = (channels ?? [])
+        .filter((channel) => channel.type === "phone")
+        .map((channel) => cleanPhoneToken(channel.value))
+        .filter(Boolean);
+    return normalizePhoneValues([...splitPhoneInput(fallbackPrimary), ...fromChannels]);
+}
+
+/**
+ * 以电话输入框为准对齐电话渠道：
+ * - 第一个号码为 isPrimary（总表主电话），其余为普通 phone 渠道；
+ * - 相同号码尽量复用原渠道 id/标签/createdAt；
+ * - 非电话渠道原样保留，电话渠道替换在原第一个电话槽位（无则前置）；
+ * - 空列表表示清空全部电话渠道（由调用方决定是否写总表 phone=""）。
+ */
+export function upsertPhoneChannels(channels: readonly ContactChannel[], phoneValues: readonly string[]): ContactChannel[] {
+    const values = normalizePhoneValues(phoneValues);
+    const existingPhones = channels.filter((channel) => channel.type === "phone");
+    const usedIds = new Set<string>();
+    const meta = CHANNEL_TYPE_MAP.phone;
+    const nextPhones: ContactChannel[] = values.map((value, index) => {
+        const matched = existingPhones.find((channel) => channel.value === value && !usedIds.has(channel.id));
+        if (matched) {
+            usedIds.add(matched.id);
+            const next: ContactChannel = { ...matched, value };
+            if (index === 0) next.isPrimary = true;
+            else delete next.isPrimary;
+            return next;
+        }
+        return {
+            id: newChannelId(),
+            type: "phone",
+            label: index === 0 ? (meta.presetLabels[0] || meta.label) : (meta.presetLabels[4] || meta.label),
+            value,
+            ...(index === 0 ? { isPrimary: true } : {}),
+            createdAt: Date.now(),
+        };
+    });
+
+    const result: ContactChannel[] = [];
+    let inserted = false;
+    for (const channel of channels) {
+        if (channel.type === "phone") {
+            if (!inserted) {
+                result.push(...nextPhones);
+                inserted = true;
+            }
+            continue;
+        }
+        result.push({ ...channel });
+    }
+    if (!inserted && nextPhones.length > 0) result.unshift(...nextPhones);
+    return result;
+}
+
 /**
  * 校验并规范化条目列表
  */

@@ -26,6 +26,7 @@
     import { ClipboardPaste } from "@lucide/svelte";
     import type { ContactExtendedDraft, ContactOrgAffiliationDraft } from "../../domain/contact-create";
     import { validateContactExtendedDraft } from "../../domain/contact-create";
+    import { splitPhoneInput } from "../../domain/person-channels";
     import type { SelfIdentity, SelfIdentityChangePreview } from "../../domain/self-identity";
     import { onDestroy, onMount, tick } from "svelte";
 
@@ -329,9 +330,15 @@
             const locations = (residentLocation || hometownLocation)
                 ? { ...(residentLocation ? { resident: residentLocation } : {}), ...(hometownLocation ? { hometown: hometownLocation } : {}) }
                 : undefined;
+            const phoneValues = splitPhoneInput(draft.phone);
+            const saveMultiPhones = Boolean(onSaveExtended) && phoneValues.length > 1;
+            const contactDraft = onSaveExtended
+                ? { ...draft, phone: phoneValues[0] ?? "", tags }
+                : { ...draft, tags };
             const extendedDetails: ContactExtendedDraft = { orgMemberships: mergedMemberships,
                 orgDocId: firstOrg.orgDocId, orgDepartment: firstOrg.orgDepartment, orgTitle: firstOrg.orgTitle,
                 orgJoinedOn: firstOrg.orgJoinedOn, orgAffiliationKind: firstOrg.orgAffiliationKind, aliases, relationshipLabels, occupations: occupationsText, note,
+                ...(saveMultiPhones ? { phoneValues } : {}),
                 ...(detailedAddress.trim() ? { address: detailedAddress.trim() } : {}),
                 ...(locations ? { locations } : {}),
                 ...(lightweightOrgs ? { lightweightOrgs } : {}) };
@@ -341,7 +348,7 @@
                 throw new Error(affiliationErrors.join("；"));
             }
             if (!createdPerson && onValidateExtended) await onValidateExtended(extendedDetails);
-            const person = createdPerson ?? await createContact(settings, { ...draft, tags }, {
+            const person = createdPerson ?? await createContact(settings, contactDraft, {
                 request: creationRequest,
                 allowSameName: currentPreview !== null && creationChoice === "new",
                 reuseDocId: currentPreview && creationChoice !== "new" ? creationChoice || undefined : undefined,
@@ -585,7 +592,7 @@
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
             <span>{text("formPhone", "电话")}</span>
-            <input class="b3-text-field fn__block" type="tel" bind:value={draft.phone} />
+            <input class="b3-text-field fn__block" type="tel" bind:value={draft.phone} placeholder={text("c3_1253_contacts_phoneMultiPlaceholder", "多个号码用顿号或分号分隔")} />
         </label>
         <label class="lvct-form__item">
             <span>{text("formWechat", "微信")}</span>

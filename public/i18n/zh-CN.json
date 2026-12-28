@@ -4082,5 +4082,6 @@
   "c3_mcpWriteDialogMsgOn": "开启后，经你授权的思源 MCP 客户端可通过 lv_contacts_write 修改联系人的电话、邮箱、微信、分组、标签；每次写入仍需先预览 diff 并确认，写前备份、可回滚。只影响这 5 个字段，不改 Markdown。",
   "c3_mcpWriteUnsupported": "当前版本不支持设置 MCP 写入开关",
   "c3_mcpWriteToastOn": "MCP 受控写入已开启。",
-  "c3_mcpWriteToastOff": "MCP 受控写入已关闭。"
+  "c3_mcpWriteToastOff": "MCP 受控写入已关闭。",
+  "c3_1253_contacts_phoneMultiPlaceholder": "多个号码用顿号或分号分隔"
 }
