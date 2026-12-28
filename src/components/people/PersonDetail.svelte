@@ -2635,7 +2635,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     // ---- E-14 & Wave 2 人物详情各区块折叠偏好与智能排序 ----
     let localCollapsed = $state<DetailCollapsedSections>({});
     let localAutoSort = $state(untrack(() => preferences?.autoSortPopulatedSections ?? true));
-    let pulsedRecordSection = $state<RecordGroupKey | "note" | "">("");
+    let pulsedRecordSection = $state<RecordGroupKey | "note" | "channels" | "">("");
     let pulseSectionTimer: ReturnType<typeof setTimeout> | null = null;
 
     $effect(() => {
@@ -2673,6 +2673,28 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             try {
                 await onPreferencesChange({ ...preferences, autoSortPopulatedSections: next });
             } catch {}
+        }
+    }
+
+    async function jumpToChannelsSection(): Promise<void> {
+        pulsedRecordSection = "channels";
+        if (pulseSectionTimer) clearTimeout(pulseSectionTimer);
+        pulseSectionTimer = setTimeout(() => {
+            if (detailAlive && pulsedRecordSection === "channels") pulsedRecordSection = "";
+        }, 1200);
+        await tick();
+        const el = detailRootEl?.querySelector<HTMLElement>("#lvct-rec-channels");
+        const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
+
+    /** 概览「联系方式」编辑图标：切到完整档案并直达联系方式区；无条目时直接展开手机号输入表单。 */
+    async function openChannelsEditor(): Promise<void> {
+        activateModule("channels");
+        await selectTab("records");
+        await jumpToChannelsSection();
+        if (channels.length === 0 && !addingChannel && !channelsReadFailed) {
+            openAddChannel("phone");
         }
     }
 
@@ -5277,10 +5299,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         socialGroupCount > 0 || promisesReadFailed || itinerariesReadFailed || Boolean(giftIdeasError) || Boolean(anniversariesError) || Boolean(projectsError),
     );
     const assetsGroupCount = $derived(
-        channels.length + (originHasContent ? 1 : 0) + scratchpads.length + (businessCardUrl ? 1 : 0) + personFieldsCountState,
+        (originHasContent ? 1 : 0) + scratchpads.length + (businessCardUrl ? 1 : 0) + personFieldsCountState,
     );
     const assetsHasContent = $derived(
-        assetsGroupCount > 0 || channelsReadFailed || scratchpadsReadFailed || originReadFailed || Boolean(channelsError) || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
+        assetsGroupCount > 0 || scratchpadsReadFailed || originReadFailed || Boolean(cardError) || Boolean(originError) || personFieldsReadFailed,
     );
     const recordGroupMetas = $derived<RecordGroupMeta[]>([
         { key: "identity", title: "身份与人脉", anchorLabel: "身份与人脉", count: identityGroupCount, hasContent: identityHasContent },
@@ -6019,7 +6041,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     <span>{text("c3_personDetailMask", "遮挡")}</span>
                                 {/if}
                             </button>
-                            <button type="button" class="lvct-detail__icon-toggle" onclick={() => void selectTab("records")} title="管理多维联系方式">
+                            <button type="button" class="lvct-detail__icon-toggle" onclick={() => void openChannelsEditor()} title={text("c3_personDetailContactInfo", "联系方式")} aria-label={text("c3_personDetailContactInfo", "联系方式")}>
                                 <Pencil size={12} strokeWidth={1.6} />
                             </button>
                         </div>
@@ -6962,6 +6984,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <button
                     type="button"
                     class="lvct-detail__anchor-pill is-primary"
+                    class:is-empty={channels.length === 0}
+                    onclick={() => void jumpToChannelsSection()}
+                >{text("c3_personDetailContactInfo", "联系方式")}{#if channels.length > 0} ({channels.length}){/if}</button>
+                <button
+                    type="button"
+                    class="lvct-detail__anchor-pill"
                     onclick={() => void jumpToRecordSection("note")}
                 >{text("c3_personDetailPersonalNotes", "个人备注")}</button>
                 {#each orderedRecordGroups as grp (grp.key)}
@@ -6988,12 +7016,109 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
         </div>
 
+        <!-- 联系方式（基础电话/微信/邮箱等多维条目；始终置顶，概览「联系方式」编辑图标直达此处） -->
+        <div id="lvct-rec-channels" class:lvct-detail__section-pulsed={pulsedRecordSection === "channels"}>
+            {@render channelsGroupBody()}
+        </div>
+
         <!-- 个人备注（固定置顶第 1 顺位，与概览共用响应式草稿与阅读/编辑态组件） -->
         {#if onLoadPersonNote && onSavePersonNote}
             <div id="lvct-rec-note" class:lvct-detail__section-pulsed={pulsedRecordSection === "note"}>
                 {@render sharedPersonNoteCard("个人备注", "lvct-detail__person-note")}
             </div>
         {/if}
+
+        {#snippet channelsGroupBody()}
+                <section class="lvct-detail__section lvct-detail__comm-section">
+                    <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+                        <h4 style="margin: 0; font-size: 13px; font-weight: 600;">{text("c3_personDetailContactInfo", "联系方式")}{#if channels.length > 0}<span class="ft__smaller ft__on-surface" style="font-weight: 400; margin-left: 6px;">({channels.length})</span>{/if}</h4>
+                        <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={channelsReadFailed} onclick={() => openAddChannel("phone")}>
+                            <Plus size={12} /> {text("c3_personDetailAddEntry", "添加条目")}
+                        </button>
+                    </div>
+                    <div class="lvct-detail__channel-quick" role="group" aria-label={text("c3_1253_contacts_channelsQuickGroupLabel", "添加基础联系方式")}>
+                        <button type="button" class="b3-chip" disabled={channelsReadFailed} onclick={() => openAddChannel("phone")}>{text("c3_1253_contacts_channelsQuickPhone", "手机号")}</button>
+                        <button type="button" class="b3-chip" disabled={channelsReadFailed} onclick={() => openAddChannel("wechat")}>{text("c3_1253_contacts_channelsQuickWechat", "微信")}</button>
+                        <button type="button" class="b3-chip" disabled={channelsReadFailed} onclick={() => openAddChannel("email")}>{text("c3_1253_contacts_channelsQuickEmail", "邮箱")}</button>
+                    </div>
+                    {#if channels.length === 0 && !addingChannel && !channelsReadFailed}
+                        <p class="ft__smaller ft__on-surface" style="margin: 0 0 8px;">{text("c3_1253_contacts_channelsEmptyHint", "电话、微信、邮箱等基础联系方式可直接在这里添加；与顶部「编辑资料」为同一份数据，两处修改会保持同步。")}</p>
+                    {/if}
+                    {#if channelsReadFailed}
+                        <div class="lvct-form__error" role="alert">
+                            {channelsError}
+                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadChannels()}>{text("retryRead", "重试读取")}</button>
+                        </div>
+                    {/if}
+                    {#if addingChannel}
+                        <div class="lvct-channel-form-card" role="region" aria-label="添加新条目">
+                            <div class="lvct-channel-form__types">
+                                {#each CHANNEL_TYPES as meta}
+                                    <button type="button" class="b3-chip font-size-11 lvct-channel-type-btn {draftType === meta.type ? 'is-active' : ''}" onclick={() => changeDraftType(meta.type)}>{meta.label}</button>
+                                {/each}
+                            </div>
+                            <div class="lvct-channel-form__row">
+                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="条目标签" placeholder="标签名称" bind:value={draftLabel} />
+                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`${CHANNEL_TYPE_MAP[draftType].label}内容`} maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
+                                <label class="fn__flex lvct-channel-form__primary-toggle" style="align-items: center; gap: 4px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>{text("c3_personDetailSetAsPrimary", "设为主条目")}</span></label>
+                            </div>
+                            {#if draftType === "address"}
+                                <div class="ft__smaller lvct-text-muted">{text("c3_personDetailAddressIsOptionalMax200CharactersSavedCollapsed", "地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。")}</div>
+                                <AmapAddressAssist
+                                    {i18n}
+                                    enabled={preferences?.amapAddressSearchEnabled ?? false}
+                                    city={draftIsPrimary ? (locationsState.resident?.cityName ?? "") : ""}
+                                    onPick={(hit) => applyDetailAmapPick(hit, "draft")}
+                                />
+                            {/if}
+                            {#if channelsError}<div class="ft__smaller lvct-text-danger">{channelsError}</div>{/if}
+                            <div class="lvct-channel-form__actions">
+                                <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={handleSaveNewChannel}>{text("c3_personDetailConfirmAdd", "确认添加")}</button>
+                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { addingChannel = false; channelsError = ""; draftPickedLocation = undefined; draftPickedAddress = ""; }}>{text("dashCancel", "取消")}</button>
+                            </div>
+                        </div>
+                    {/if}
+                    {#each channels as ch (ch.id)}
+                        {@const actionHref = getChannelActionHref(ch)}
+                        {#if editingChannelId === ch.id}
+                            <div class="lvct-channel-form-card lvct-channel-form-card--edit">
+                                <div class="lvct-channel-form__row lvct-channel-form__row--edit">
+                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="编辑条目标签" bind:value={editLabel} />
+                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`编辑${CHANNEL_TYPE_MAP[editType].label}内容`} maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
+                                    <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={() => void handleSaveEditedChannel(ch.id)}>{text("orgMemberSave", "保存")}</button>
+                                    <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; editPickedLocation = undefined; editPickedAddress = ""; }}>{text("dashCancel", "取消")}</button>
+                                </div>
+                                {#if editType === "address"}
+                                    <div class="ft__smaller lvct-text-muted">{text("c3_personDetailAddressIsOptionalMax200CharactersSavedCollapsed", "地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。")}</div>
+                                    <AmapAddressAssist
+                                        {i18n}
+                                        enabled={preferences?.amapAddressSearchEnabled ?? false}
+                                        city={(editIsPrimary || ch.isPrimary) ? (locationsState.resident?.cityName ?? "") : ""}
+                                        onPick={(hit) => applyDetailAmapPick(hit, "edit")}
+                                    />
+                                {/if}
+                            </div>
+                        {:else}
+                            {@const isChannelMasked = privacyMaskActive && revealSeconds === 0 && (ch.type === "phone" || ch.type === "wechat" || ch.type === "email")}
+                            {@const displayChannelValue = isChannelMasked ? maskContactValue(ch.type, ch.value) : ch.value}
+                            <div class="lvct-channel-item">
+                                <div class="lvct-channel-item__lead"><span class="lvct-channel-label">{ch.label}</span></div>
+                                <div class="lvct-channel-item__body">
+                                    {#if actionHref && !isChannelMasked}
+                                        <a href={actionHref} class="lvct-channel-val-link">{displayChannelValue}</a>
+                                    {:else}
+                                        <span class="lvct-channel-val-text">{displayChannelValue}</span>
+                                    {/if}
+                                </div>
+                                <div class="lvct-channel-item__actions">
+                                    <button type="button" class="b3-button b3-button--text b3-button--small" disabled={channelsReadFailed} aria-label={`编辑${ch.label}`} title="编辑条目" onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
+                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" disabled={channelsReadFailed} aria-label={`删除${ch.label}`} title="删除条目" onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
+                                </div>
+                            </div>
+                        {/if}
+                    {/each}
+                </section>
+        {/snippet}
 
         {#snippet identityGroupBody()}
             <!-- 常住地与籍贯（有数据或点选胶囊时展开） -->
@@ -7921,90 +8046,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         {/snippet}
 
         {#snippet assetsGroupBody()}
-            {#if isModuleActive("channels", channels.length) || addingChannel || Boolean(channelsError) || channelsReadFailed}
-                <section class="lvct-detail__section lvct-detail__comm-section">
-                    <div class="lvct-detail__fields-header fn__flex" style="align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                        <h4 style="margin: 0; font-size: 13px; font-weight: 600;">{text("c3_personDetailChannelsProfileEntriesP0", "通讯与多维资料条目 ({p0})", { p0: channels.length })}</h4>
-                        <button type="button" class="b3-button b3-button--outline b3-button--small" disabled={channelsReadFailed} onclick={() => openAddChannel("phone")}>
-                            <Plus size={12} /> {text("c3_personDetailAddEntry", "添加条目")}
-                        </button>
-                    </div>
-                    {#if channelsReadFailed}
-                        <div class="lvct-form__error" role="alert">
-                            {channelsError}
-                            <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => void loadChannels()}>{text("retryRead", "重试读取")}</button>
-                        </div>
-                    {/if}
-                    {#if addingChannel}
-                        <div class="lvct-channel-form-card" role="region" aria-label="添加新条目">
-                            <div class="lvct-channel-form__types">
-                                {#each CHANNEL_TYPES as meta}
-                                    <button type="button" class="b3-chip font-size-11 lvct-channel-type-btn {draftType === meta.type ? 'is-active' : ''}" onclick={() => changeDraftType(meta.type)}>{meta.label}</button>
-                                {/each}
-                            </div>
-                            <div class="lvct-channel-form__row">
-                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="条目标签" placeholder="标签名称" bind:value={draftLabel} />
-                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`${CHANNEL_TYPE_MAP[draftType].label}内容`} maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
-                                <label class="fn__flex lvct-channel-form__primary-toggle" style="align-items: center; gap: 4px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>{text("c3_personDetailSetAsPrimary", "设为主条目")}</span></label>
-                            </div>
-                            {#if draftType === "address"}
-                                <div class="ft__smaller lvct-text-muted">{text("c3_personDetailAddressIsOptionalMax200CharactersSavedCollapsed", "地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。")}</div>
-                                <AmapAddressAssist
-                                    {i18n}
-                                    enabled={preferences?.amapAddressSearchEnabled ?? false}
-                                    city={draftIsPrimary ? (locationsState.resident?.cityName ?? "") : ""}
-                                    onPick={(hit) => applyDetailAmapPick(hit, "draft")}
-                                />
-                            {/if}
-                            {#if channelsError}<div class="ft__smaller lvct-text-danger">{channelsError}</div>{/if}
-                            <div class="lvct-channel-form__actions">
-                                <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={handleSaveNewChannel}>{text("c3_personDetailConfirmAdd", "确认添加")}</button>
-                                <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { addingChannel = false; channelsError = ""; draftPickedLocation = undefined; draftPickedAddress = ""; }}>{text("dashCancel", "取消")}</button>
-                            </div>
-                        </div>
-                    {/if}
-                    {#each channels as ch (ch.id)}
-                        {@const actionHref = getChannelActionHref(ch)}
-                        {#if editingChannelId === ch.id}
-                            <div class="lvct-channel-form-card lvct-channel-form-card--edit">
-                                <div class="lvct-channel-form__row lvct-channel-form__row--edit">
-                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="编辑条目标签" bind:value={editLabel} />
-                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`编辑${CHANNEL_TYPE_MAP[editType].label}内容`} maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
-                                    <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={() => void handleSaveEditedChannel(ch.id)}>{text("orgMemberSave", "保存")}</button>
-                                    <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; editPickedLocation = undefined; editPickedAddress = ""; }}>{text("dashCancel", "取消")}</button>
-                                </div>
-                                {#if editType === "address"}
-                                    <div class="ft__smaller lvct-text-muted">{text("c3_personDetailAddressIsOptionalMax200CharactersSavedCollapsed", "地址选填，最多 200 字；默认折叠保存，不会自动上传或发送给高德。")}</div>
-                                    <AmapAddressAssist
-                                        {i18n}
-                                        enabled={preferences?.amapAddressSearchEnabled ?? false}
-                                        city={(editIsPrimary || ch.isPrimary) ? (locationsState.resident?.cityName ?? "") : ""}
-                                        onPick={(hit) => applyDetailAmapPick(hit, "edit")}
-                                    />
-                                {/if}
-                            </div>
-                        {:else}
-                            {@const isChannelMasked = privacyMaskActive && revealSeconds === 0 && (ch.type === "phone" || ch.type === "wechat" || ch.type === "email")}
-                            {@const displayChannelValue = isChannelMasked ? maskContactValue(ch.type, ch.value) : ch.value}
-                            <div class="lvct-channel-item">
-                                <div class="lvct-channel-item__lead"><span class="lvct-channel-label">{ch.label}</span></div>
-                                <div class="lvct-channel-item__body">
-                                    {#if actionHref && !isChannelMasked}
-                                        <a href={actionHref} class="lvct-channel-val-link">{displayChannelValue}</a>
-                                    {:else}
-                                        <span class="lvct-channel-val-text">{displayChannelValue}</span>
-                                    {/if}
-                                </div>
-                                <div class="lvct-channel-item__actions">
-                                    <button type="button" class="b3-button b3-button--text b3-button--small" disabled={channelsReadFailed} aria-label={`编辑${ch.label}`} title="编辑条目" onclick={() => startEditChannel(ch)}><Edit3 size={12} /></button>
-                                    <button type="button" class="b3-button b3-button--text b3-button--small lvct-text-danger" disabled={channelsReadFailed} aria-label={`删除${ch.label}`} title="删除条目" onclick={() => void handleRemoveChannel(ch.id)}><Trash2 size={12} /></button>
-                                </div>
-                            </div>
-                        {/if}
-                    {/each}
-                </section>
-            {/if}
-
             {#if isModuleActive("origin", originHasContent ? 1 : 0) || originEditing || Boolean(originError) || originReadFailed}
                 <section class="lvct-origin-section">
                     <div class="lvct-detail__section-head" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -8122,9 +8163,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
 
             <div class="lvct-detail__enable-bar" role="group" aria-label="按需启用文档与通讯模块">
-                {#if !isModuleActive("channels", channels.length) && !addingChannel}
-                    <button type="button" class="b3-chip" onclick={() => { activateModule("channels"); openAddChannel("phone"); }}>{text("c3_personDetailContactChannels", "+ 多维通讯")}</button>
-                {/if}
                 {#if onLoadOrigin && onSaveOrigin && !originReadFailed && !isModuleActive("origin", originHasContent ? 1 : 0) && !originEditing}
                     <button type="button" class="b3-chip" onclick={() => { activateModule("origin"); originEditing = true; }}>{text("c3_personDetailHowWeMet", "+ 初识溯源")}</button>
                 {/if}
@@ -8167,7 +8205,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         {:else if grp.key === "social"}
                             {[exchangeCount > 0 ? `${exchangeCount} 笔人情` : "", promises.length > 0 ? `${promises.length} 项承诺` : "", itineraries.length > 0 ? `${itineraries.length} 次行程` : "", anniversaries.length > 0 ? `${anniversaries.length} 个纪念日` : ""].filter(Boolean).join(" · ") || "按需记录"}
                         {:else}
-                            {[channels.length > 0 ? `${channels.length} 条通讯` : "", originHasContent ? "1 条初识" : "", businessCardUrl ? "名片" : "", personFieldsCountState > 0 ? `${personFieldsCountState} 条补充` : ""].filter(Boolean).join(" · ") || "按需记录"}
+                            {[originHasContent ? "1 条初识" : "", businessCardUrl ? "名片" : "", personFieldsCountState > 0 ? `${personFieldsCountState} 条补充` : ""].filter(Boolean).join(" · ") || "按需记录"}
                         {/if}
                     </span>
                 </summary>
