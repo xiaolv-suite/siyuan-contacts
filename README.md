@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.60** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.60](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60)
+**当前版本：v2026.12.61** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.61](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,20 +26,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.60 · Wave 2 共享底座原语、Svelte 分包外置与虚拟人脉体验）
+## 🚀 本次更新要点（v2026.12.61 · Wave 3：PersonDetail 子视图拆分、SCSS 去重 26.5%、确定性打包与 Stage B 基线）
 
-> 本版为 2026.12.60 统一发版之人脉仓：同步 lv-kit 2026.12.60 共享底座 36 项（6 个 core 原语）与 `check-redlines` 门禁；主包外置 Svelte 与共享运行时，低频分包重组为 settings / data-io / hub 三组；空名册新增「一键体验 3 位虚拟人脉」并可一键清除；IME 守卫与农历表统一复用共享 `isImeComposing` 与 `core/lv-lunar`。不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据。
+> 本版为 2026.12.61 统一发版之人脉仓：拆解 `PersonDetail.svelte` 巨石为 8 个 Svelte 5 子视图并接入 `RequestScope` 取消跨人/刷新竞态；`src/index.scss` 等价去重 548,202 → 403,050 B（−26.48%，非 kit `!important` 696 → 664）；补齐 vCard `rawExt` 保留/注入防护与 ICS `VALARM`；MCP 写确认/基线/回滚跨重启持久化；MiniRelationRadar 移动 44px 与可访问名称；切换确定性 jszip 打包并同步 Wave 3 Stage B lv-kit 42 项 lock、`check-redlines.mjs` 与 `important-baseline.json`。不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据。
 
-- **共享底座同步与红线门禁（PR #79）**：Stage B `sync-kit` 36 项，新增 `src/libs/core/lv-sync-safe-persist.ts`、`lv-concurrency.ts`、`lv-storage-layers.ts`、`lv-ime.ts`、`lv-lunar.ts`、`lv-kernel-readonly.ts`；同步 `lv-encrypted-notebook` 与 `lv-notice-kit` 共享资产；接入 `scripts/check-redlines.mjs`，4 个 GitHub Action 固定 SHA 并统一 `linux-zip-preflight.yml` Node 24 预检。
-- **共享原语业务接入（PR #80）**：`src/libs/ime.ts` 兼容再导出共享 `isImeComposing(e)`，统一替换 `OccasionDialog`、Ctrl+Enter、文档搜索 Escape 及 34+ 组件/文本搜索 Enter 的 IME 守卫；`src/domain/lunar.ts` 删除 235 行重复农历表，改为再导出共享 `core/lv-lunar.ts` 唯一事实源。
-- **Svelte 外置与分包重组（PR #78 / T-W2-02）**：`src/index.ts` 通过共享全局变量外置 Svelte 运行时（`svelte`、`svelte/internal/client`、`svelte/reactivity`），原 `contacts-lowfreq` 拆分重组为 `settings` / `data-io` / `hub` 三个独立 IIFE 分包并共享同一 CSS；补充 `run-provenance` / `extra-release-assets`、关键词与发布元数据。
-- **虚拟人脉体验（PR #78）**：空名册新增「一键体验 3 位虚拟人脉」，创建带 `custom-lvct-demo=true` 标记的 3 位虚拟联系人及两两关系并打开图谱；横幅可「一键清除虚拟人脉」，仅删除本记录创建且仍带标记的文档，不触碰已有联系人。
-- **验证口径**：`pnpm check`、全量 `pnpm test`（unit + 生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.60` tag CI Release 实际资产为准。
-
-
+- **PersonDetail 拆分与请求竞态治理（T-W3-07）**：`PersonDetail.svelte` 8,658 → 7,709 行，拆出 8 个 `src/components/people/detail/` 子视图；新增 `src/domain/request-scope.ts`（AbortController-backed RequestScope）统一覆盖异步加载器，切换联系人或刷新时取消旧请求。
+- **SCSS 去重与可访问性/互通增强（T-W3-07）**：`src/index.scss` 548,202 → 403,050 B（−26.48%）、非 kit `!important` 696 → 664，编译 `dist/index.css` 605.98 → 568.80 kB 且 0 视觉/移动/深色回归；vCard 保留未映射扩展属性 `rawExt`（注入/二进制防护 + `custom-lvct-vcard-rawext` IAL 投影）并新增 RFC 5545 VALARM；MCP 写 `confirmToken`/`PendingBaseline`/`rollbackToken` 跨重启持久化；`MiniRelationRadar.svelte` 本地化 aria-label、≥12px 与移动 44px 列表。
+- **确定性打包与 Stage B 基线（T-W3-03 / Stage B）**：以 `scripts/deterministic-zip.mjs` 替换 zip 插件（SOURCE_DATE_EPOCH 优先、CalVer 12:00Z 兜底、确定性 buildId，连续构建字节一致）；同步 lv-kit 42 项 lock 与 `scripts/check-redlines.mjs` / `scripts/important-baseline.json`。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.61` 与 devkit `bazaar-check --version 2026.12.61` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.61` tag CI Release 实际资产为准。
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.60**：Wave 2 共享底座 36 项/6 个 core 原语与 `check-redlines`；Svelte 与共享运行时外置、`settings`/`data-io`/`hub` 三组低频分包；一键体验/清除 3 位虚拟人脉；共享 `isImeComposing` 与 `core/lv-lunar` 唯一事实源。
 - **v2026.12.57（2026-12-29）**：合并快照/失败回滚与 7 天撤销、渠道损坏显式恢复、农历表 1933/2060 修正 60 天，以及 lv-kit 2026.12.57 同步与 `check-redlines` 门禁；不改用户原始 Markdown、schema、数据模型与预算 JSON。
 - **v2026.12.56（2026-12-29）**：vCard/ICS 互通修复（TEL URI `tel:` 归一化、ICS UTF-8 字节折行与 CATEGORIES 逐项转义、vCard ORG/ADR 转义分号分段与多 TEL 往返、孤立 CR 转义）与移动新建联系人 `+` 按钮无障碍；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.55（2026-12-29）**：人脉精简第二步：完整档案核心化（核心模块默认展示、低频模块收进「更多资料」）与备注提炼要点（可选，逐项确认才写入）；不改用户原始 Markdown、数据模型与预算 JSON。
@@ -170,7 +168,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.60](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.61](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。
