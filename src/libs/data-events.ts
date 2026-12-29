@@ -29,6 +29,9 @@ const sourceId = `window-${Math.random().toString(36).slice(2)}`;
 const dataChannel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel(`${LVCT_DATA_CHANGED}:channel`)
     : undefined;
+if (dataChannel && typeof (dataChannel as unknown as { unref?: () => void }).unref === "function") {
+    (dataChannel as unknown as { unref: () => void }).unref();
+}
 
 dataChannel?.addEventListener("message", (event: MessageEvent<unknown>) => {
     const normalized = normalizeDataChange(event.data);

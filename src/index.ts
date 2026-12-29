@@ -8,6 +8,7 @@ import * as svelteNamespace from "svelte";
 import * as svelteInternalClientNamespace from "svelte/internal/client";
 import * as svelteReactivityNamespace from "svelte/reactivity";
 import * as lvNoticeKitNamespace from "./libs/lv-notice-kit";
+import { installContactsSharedHost } from "./libs/contacts-shared-host";
 const contactsSharedGlobals = {
     __lvSiyuan: siyuanNamespace,
     __lvContactsNoticeKit: lvNoticeKitNamespace,
@@ -19,6 +20,10 @@ const contactsSharedGlobals = {
 if (typeof window !== "undefined") {
     Object.assign(window, contactsSharedGlobals);
     Object.assign(globalThis, contactsSharedGlobals);
+    installContactsSharedHost();
+} else {
+    Object.assign(globalThis, contactsSharedGlobals);
+    installContactsSharedHost();
 }
 import "./index.scss";
 import { installLvNoticeRuntime, lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";

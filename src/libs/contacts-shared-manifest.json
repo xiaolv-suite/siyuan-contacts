@@ -1,0 +1,685 @@
+{
+  "hostGlobal": "__lvContactsShared",
+  "libsGlobal": "__lvContactsLibs",
+  "hostModules": [
+    {
+      "key": "sharedI18nRuntime",
+      "src": "shared/i18n-runtime.ts"
+    },
+    {
+      "key": "domainTranslation",
+      "src": "domain/translation.ts"
+    },
+    {
+      "key": "domainChinaRegions",
+      "src": "domain/china-regions.ts"
+    },
+    {
+      "key": "domainLunar",
+      "src": "domain/lunar.ts"
+    },
+    {
+      "key": "componentsCloseGuard",
+      "src": "components/close-guard.ts"
+    },
+    {
+      "key": "libsDataEvents",
+      "src": "libs/data-events.ts"
+    },
+    {
+      "key": "servicesEncryptedNotebook",
+      "src": "services/encrypted-notebook.ts"
+    },
+    {
+      "key": "apiClient",
+      "src": "api/client.ts"
+    }
+  ],
+  "libsModules": [
+    {
+      "key": "apiAv",
+      "src": "api/av.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "apiBlocks",
+      "src": "api/blocks.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "apiMapAsset",
+      "src": "api/map-asset.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "apiSqlCoalescer",
+      "src": "api/sql-coalescer.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "componentsDashboardReviewReportDialog",
+      "src": "components/dashboard/ReviewReportDialog.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsLvctDialog",
+      "src": "components/LvctDialog.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsOrgOrganizationProfileEditor",
+      "src": "components/org/OrganizationProfileEditor.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsOrgOrgMembershipResult",
+      "src": "components/org/OrgMembershipResult.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsPeopleAmapAddressAssist",
+      "src": "components/people/AmapAddressAssist.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsPeopleGroupField",
+      "src": "components/people/GroupField.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsPeoplePersonPicker",
+      "src": "components/people/PersonPicker.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsPeopleRegionPicker",
+      "src": "components/people/RegionPicker.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsStatusNotice",
+      "src": "components/StatusNotice.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "componentsViewState",
+      "src": "components/ViewState.svelte",
+      "kind": "svelte"
+    },
+    {
+      "key": "dataAmapKeyStorage",
+      "src": "data/amap-key-storage.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataAnniversaries",
+      "src": "data/anniversaries.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataCadences",
+      "src": "data/cadences.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataExchanges",
+      "src": "data/exchanges.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataFollowups",
+      "src": "data/followups.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataGiftIdeas",
+      "src": "data/gift-ideas.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataInteractions",
+      "src": "data/interactions.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataItineraries",
+      "src": "data/itineraries.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataKinship",
+      "src": "data/kinship.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataLifecycleStage",
+      "src": "data/lifecycle-stage.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataOccasions",
+      "src": "data/occasions.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataOrgMembership",
+      "src": "data/org-membership.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataOrganizationProfiles",
+      "src": "data/organization-profiles.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataPersonAliases",
+      "src": "data/person-aliases.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataPersonOrigins",
+      "src": "data/person-origins.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataPersonRelationshipLabels",
+      "src": "data/person-relationship-labels.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataPersonScratchpad",
+      "src": "data/person-scratchpad.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataProjects",
+      "src": "data/projects.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataPromises",
+      "src": "data/promises.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataRegistry",
+      "src": "data/registry.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataReminderDismissals",
+      "src": "data/reminder-dismissals.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataSectionHashes",
+      "src": "data/section-hashes.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataSelfIdentity",
+      "src": "data/self-identity.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataSocialPreferences",
+      "src": "data/social-preferences.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataStorage",
+      "src": "data/storage.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "dataTopics",
+      "src": "data/topics.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainAiExtract",
+      "src": "domain/ai-extract.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainAliasCore",
+      "src": "domain/alias-core.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainAmapSearch",
+      "src": "domain/amap-search.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainAmapUri",
+      "src": "domain/amap-uri.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainAnniversaries",
+      "src": "domain/anniversaries.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainBirthDateCodec",
+      "src": "domain/birth-date-codec.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainCadence",
+      "src": "domain/cadence.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainChunkVersion",
+      "src": "domain/chunk-version.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainCityTopic",
+      "src": "domain/city-topic.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainContactSearch",
+      "src": "domain/contact-search.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainContactWrite",
+      "src": "domain/contact-write.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainDateKey",
+      "src": "domain/date-key.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainDuplicateCheck",
+      "src": "domain/duplicate-check.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainExchanges",
+      "src": "domain/exchanges.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainFields",
+      "src": "domain/fields.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainFollowups",
+      "src": "domain/followups.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainFormat",
+      "src": "domain/format.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainGiftIdeas",
+      "src": "domain/gift-ideas.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainImport",
+      "src": "domain/import.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainInteractionTemplates",
+      "src": "domain/interaction-templates.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainInteractions",
+      "src": "domain/interactions.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainItineraries",
+      "src": "domain/itineraries.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainKinship",
+      "src": "domain/kinship.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainLifecycleStage",
+      "src": "domain/lifecycle-stage.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainLightweightOrg",
+      "src": "domain/lightweight-org.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainMediaReference",
+      "src": "domain/media-reference.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainMigrationRecords",
+      "src": "domain/migration-records.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainModel",
+      "src": "domain/model.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOccasionCluster",
+      "src": "domain/occasion-cluster.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOccasions",
+      "src": "domain/occasions.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOccupations",
+      "src": "domain/occupations.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOrgMembership",
+      "src": "domain/org-membership.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOrganizationOperations",
+      "src": "domain/organization-operations.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOrganizationProfile",
+      "src": "domain/organization-profile.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainOrganizationScan",
+      "src": "domain/organization-scan.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPeopleProfiles",
+      "src": "domain/people-profiles.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonAliases",
+      "src": "domain/person-aliases.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonChannels",
+      "src": "domain/person-channels.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonFields",
+      "src": "domain/person-fields.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonNote",
+      "src": "domain/person-note.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonOrigin",
+      "src": "domain/person-origin.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonRelationshipLabels",
+      "src": "domain/person-relationship-labels.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPersonScratchpad",
+      "src": "domain/person-scratchpad.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPerson",
+      "src": "domain/person.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPinyin",
+      "src": "domain/pinyin.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPreMeetingHub",
+      "src": "domain/pre-meeting-hub.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPreferences",
+      "src": "domain/preferences.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainProjects",
+      "src": "domain/projects.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainPromises",
+      "src": "domain/promises.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainRegion",
+      "src": "domain/region.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainRegistry",
+      "src": "domain/registry.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainRelationMeta",
+      "src": "domain/relation-meta.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainReminderDismissals",
+      "src": "domain/reminder-dismissals.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainRoster",
+      "src": "domain/roster.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainSelfIdentity",
+      "src": "domain/self-identity.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainSha256",
+      "src": "domain/sha256.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainSocialPreferences",
+      "src": "domain/social-preferences.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainStoreIntegrity",
+      "src": "domain/store-integrity.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainTagInference",
+      "src": "domain/tag-inference.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainTopics",
+      "src": "domain/topics.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainTrash",
+      "src": "domain/trash.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainUnorganizedTidy",
+      "src": "domain/unorganized-tidy.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "domainVcard",
+      "src": "domain/vcard.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsConfirmDialog",
+      "src": "libs/confirm-dialog.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsCoreLvIme",
+      "src": "libs/core/lv-ime.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsDialogEscapeScope",
+      "src": "libs/dialog-escape-scope.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsLvAiGate",
+      "src": "libs/lv-ai-gate.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsLvAssetBase",
+      "src": "libs/lv-asset-base.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsLvEncryptedNotebook",
+      "src": "libs/lv-encrypted-notebook.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "libsPopover",
+      "src": "libs/popover.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesCityTopic",
+      "src": "services/city-topic.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesContacts",
+      "src": "services/contacts.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesDocSection",
+      "src": "services/doc-section.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesFollowupSync",
+      "src": "services/followup-sync.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesImportScan",
+      "src": "services/import-scan.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesInit",
+      "src": "services/init.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesMediaResources",
+      "src": "services/media-resources.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesOccupationDictionaryLoader",
+      "src": "services/occupation-dictionary-loader.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesOrg",
+      "src": "services/org.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesPeopleProfiles",
+      "src": "services/people-profiles.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesPersonDocument",
+      "src": "services/person-document.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesPersonFields",
+      "src": "services/person-fields.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "servicesRoster",
+      "src": "services/roster.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedAsync",
+      "src": "shared/async.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedAvatarProcessor",
+      "src": "shared/avatar-processor.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedClipboard",
+      "src": "shared/clipboard.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedErrorPresenter",
+      "src": "shared/error-presenter.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedFocusableElements",
+      "src": "shared/focusable-elements.ts",
+      "kind": "ts"
+    },
+    {
+      "key": "sharedModalHost",
+      "src": "shared/modal-host.ts",
+      "kind": "ts"
+    }
+  ]
+}

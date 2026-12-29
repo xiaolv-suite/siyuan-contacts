@@ -171,7 +171,7 @@ test("跨 chunk 单例：主包与懒分包独立模块实例共享同一 escape
     assert.doesNotMatch(scopeSrc, /^const scopeElements = new Set/m);
 });
 
-test("构建产物核对：dist 主包与 offline-map 等懒分包内均使用同一 Symbol.for 共享键（未构建时跳过）", (t) => {
+test("构建产物核对：dist 主包与共享 libs 分包均使用同一 Symbol.for 共享键，功能分包通过共享桥复用无重复副本（未构建时跳过）", (t) => {
     const distDir = path.join(ROOT, "dist");
     const mainFile = path.join(distDir, "index.js");
     if (!fs.existsSync(mainFile)) {
@@ -179,17 +179,38 @@ test("构建产物核对：dist 主包与 offline-map 等懒分包内均使用�
         return;
     }
     const keyPattern = /Symbol\.for\(["'`]lvct\.dialog-escape-scope\.v1["'`]\)/;
-    const chunkFiles = [
-        "index.js",
+    const ownerBundles = ["index.js", "chunks/libs.js"];
+    for (const rel of ownerBundles) {
+        const filePath = path.join(distDir, rel);
+        assert.ok(fs.existsSync(filePath), `应存在 ${rel}`);
+        const code = fs.readFileSync(filePath, "utf8");
+        assert.match(code, keyPattern, `${rel} 应使用同一跨 chunk Symbol.for 共享键`);
+    }
+
+    const featureChunks = [
         "chunks/offline-map.js",
         "chunks/settings.js",
         "chunks/data-io.js",
         "chunks/hub.js",
         "chunks/relation-graph.js",
-    ].filter((rel) => fs.existsSync(path.join(distDir, rel)));
-    assert.ok(chunkFiles.includes("index.js") && chunkFiles.includes("chunks/offline-map.js"), "应存在主包与 offline-map 分包");
-    for (const rel of chunkFiles) {
+    ];
+    for (const rel of featureChunks) {
+        const filePath = path.join(distDir, rel);
+        assert.ok(fs.existsSync(filePath), `应存在功能分包 ${rel}`);
+        const code = fs.readFileSync(filePath, "utf8");
+        assert.doesNotMatch(
+            code,
+            keyPattern,
+            `${rel} 不应再重复内联 dialog-escape-scope，而应统一复用 chunks/libs.js 中的共享实现`,
+        );
+    }
+
+    for (const rel of ["chunks/offline-map.js", "chunks/hub.js", "chunks/relation-graph.js"]) {
         const code = fs.readFileSync(path.join(distDir, rel), "utf8");
-        assert.match(code, keyPattern, `${rel} 应使用同一跨 chunk Symbol.for 共享键`);
+        assert.match(
+            code,
+            /__lvContactsLibs\.componentsLvctDialog/,
+            `${rel} 应通过 __lvContactsLibs.componentsLvctDialog 复用共享 LvctDialog（其内部共享同一 Symbol.for 注册表）`,
+        );
     }
 });
