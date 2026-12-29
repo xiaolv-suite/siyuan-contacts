@@ -567,3 +567,17 @@ test("小驴人脉 · 手机端全屏容器选择器、visualViewport 软键盘�
 
 
 
+
+test("AXE-CT-01: 移动端工作台隐藏文字的新建联系人/搜索图标按钮具备本地化 aria-label", () => {
+    const workbench = fs.readFileSync(path.join(SRC, "components", "Workbench.svelte"), "utf8");
+    assert.match(
+        workbench,
+        /aria-label=\{text\("peopleCreate",\s*"新建联系人"\)\}[^\n]*requestPeopleAction\("create"\)/,
+        "新建联系人 44×44 图标按钮必须保留可访问名称",
+    );
+    assert.match(
+        workbench,
+        /aria-label=\{text\("homeSearchAction",\s*"搜索"\)\}[^\n]*submitGlobalSearch/,
+        "搜索图标按钮必须保留可访问名称",
+    );
+});

@@ -255,7 +255,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     // frequently emitted by Xiaomi/Android contact exports) to serve as fallback.
     const fn = first("FN").trim();
     const nickname = first("NICKNAME").trim();
-    const orgRaw = first("ORG").trim();
+    const orgRaw = rawFirst("ORG").trim();
     const orgParts = orgRaw ? splitUnescaped(orgRaw, ";").map((p) => unescapeVcf(p).trim()) : [];
     const org = orgParts[0] || "";
     const orgDept = orgParts.slice(1).filter(Boolean).join(" · ");
@@ -264,9 +264,14 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         title = orgDept;
     }
 
-    const phones = all("TEL")
-        .map((value) => unescapeVcf(value).trim())
-        .filter((value) => value.length > 0);
+    const telEntries = props
+        .filter((prop) => prop.name === "TEL")
+        .map((prop) => ({
+            value: normalizeTelephoneValue(prop.value),
+            type: prop.types.map((type) => type.trim()).filter(Boolean).join(","),
+        }))
+        .filter((entry) => entry.value.length > 0);
+    const phones = telEntries.map((entry) => entry.value);
     const emails = all("EMAIL").map((value) => unescapeVcf(value).trim()).filter((value) => value.length > 0);
 
     let name = fn || structuredName(rawFirst("N")).trim() || nickname || org;
@@ -321,7 +326,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
 
     const wechat = first("X-WECHAT").trim();
     const rawNote = unescapeVcf(rawFirst("NOTE")).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-    const adr = first("ADR").trim();
+    const adr = rawFirst("ADR").trim();
     let city = "";
     if (adr) {
         const parts = splitUnescaped(adr, ";").map((p) => unescapeVcf(p).trim());
@@ -341,6 +346,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         name,
         phone: uniquePhones.join(" / "),
         ...(phones.length > 1 ? { phoneValues: phones } : {}),
+        ...(phones.length > 1 ? { extraPhones: telEntries.map(({value, type}) => ({value, ...(type ? {type} : {})})) } : {}),
         email: emails[0] ?? "",
         ...(emails.length > 1 ? { emailValues: emails } : {}),
         website: websites[0] ?? "",
@@ -361,13 +367,18 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     };
 }
 
+/** vCard 4.0 TEL URI（TEL;VALUE=uri:tel:+...）归一为裸号码；scheme 大小写不敏感 */
+function normalizeTelephoneValue(raw: string): string {
+    return unescapeVcf(raw).trim().replace(/^tel:\s*/i, "").trim();
+}
+
 function contactMethodPreview(props: readonly VCardProperty[]): VCardMethodPreview[] | undefined {
     const fields = { TEL: "phone", EMAIL: "email", URL: "website" } as const;
     const sourceIndexes = { TEL: 0, EMAIL: 0, URL: 0 };
     const candidates: VCardMethodPreview[] = [];
     for (const prop of props) {
         if (prop.name !== "TEL" && prop.name !== "EMAIL" && prop.name !== "URL") continue;
-        const value = unescapeVcf(prop.value).trim();
+        const value = prop.name === "TEL" ? normalizeTelephoneValue(prop.value) : unescapeVcf(prop.value).trim();
         candidates.push({
             field: fields[prop.name], property: prop.name, sourceIndex: ++sourceIndexes[prop.name],
             types: [...prop.types], value, disabled: value.length === 0,
@@ -597,8 +608,11 @@ export function serializeVcf(people: readonly VCardContact[]): string {
             for (const ep of person.extraPhones) {
                 const val = ep.value.trim();
                 if (!val) continue;
-                const typeTag = ep.type?.trim().toUpperCase() || "CELL";
-                lines.push(`TEL;TYPE=${escapeVcf(typeTag)}:${escapeVcf(val)}`);
+                const typeTag = (ep.type?.trim() || "CELL").split(",")
+                    .map((part) => escapeVcf(part.trim().toUpperCase()))
+                    .filter(Boolean)
+                    .join(",") || "CELL";
+                lines.push(`TEL;TYPE=${typeTag}:${escapeVcf(val)}`);
             }
         } else {
             const phone = person.phone.trim();

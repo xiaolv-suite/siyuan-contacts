@@ -133,3 +133,92 @@ test("ical-export domain: 单人物与批量序列化及文件名生成", () => 
     const batchFilename = buildBatchIcsFilename("全量纪念日/导出", "2026-10-30");
     assert.equal(batchFilename, "小驴人脉_全量纪念日_导出_2026-10-30.ics");
 });
+
+test("ical-export domain: foldIcsLine 按 UTF-8 octets ≤75 折行且不劈开 emoji 代理对", () => {
+    const utf8Bytes = (value: string) => Buffer.byteLength(value, "utf8");
+    const assertFolded = (original: string, label: string) => {
+        const folded = foldIcsLine(original);
+        const physical = folded.split("\r\n");
+        for (const [index, part] of physical.entries()) {
+            assert.ok(utf8Bytes(part) <= 75, `${label}: 第 ${index} 物理行 ${utf8Bytes(part)} B 超过 75 B`);
+            if (index > 0) assert.ok(part.startsWith(" "), `${label}: 续行必须以空格开头`);
+        }
+        assert.equal(folded.replace(/\r\n /g, ""), original, `${label}: 展开必须还原原逻辑行`);
+        assert.equal(folded.includes("\uFFFD"), false, `${label}: 不得出现 U+FFFD`);
+        assert.equal(new TextDecoder("utf-8", {fatal: true}).decode(new TextEncoder().encode(folded)), folded, `${label}: UTF-8 往返必须合法`);
+        return folded;
+    };
+    const cjk = "DESCRIPTION:" + "林晚晴测试中文长描述".repeat(8);
+    const foldedCjk = assertFolded(cjk, "cjk");
+    assert.ok(foldedCjk.includes("\r\n "));
+    // 59 个 a 时 emoji 恰好落在首行 75 B 边界；60 个 a 时整枚 emoji 必须进入续行。
+    for (const count of [59, 60]) {
+        const original = "DESCRIPTION:" + "a".repeat(count) + "🎂" + "z".repeat(10);
+        const folded = assertFolded(original, `emoji-${count}`);
+        assert.ok(folded.includes("🎂"));
+        assert.ok(folded.split("\r\n").every((part) => !part.includes("\uFFFD")));
+    }
+    const exact75 = "SUMMARY:" + "a".repeat(67);
+    assert.equal(utf8Bytes(exact75), 75);
+    assert.equal(foldIcsLine(exact75), exact75, "恰好 75 B 不折行");
+    assert.ok(foldIcsLine("SUMMARY:" + "a".repeat(68)).includes("\r\n "), "76 B 必须折行");
+});
+
+test("F3: escapeIcsText 将 CR、CRLF、LF 统一转义为 \\n", () => {
+    assert.equal(escapeIcsText("甲\r乙\r\n丙\n丁"), "甲\\n乙\\n丙\\n丁");
+    assert.equal(escapeIcsText("no-break"), "no-break");
+});
+
+test("ical-export domain: CATEGORIES 逐项转义后用未转义逗号连接", () => {
+    const events: IcsEventItem[] = [
+        {uid: "ev-cat-1", summary: "分类", startDateStr: "20260101", isAllDay: true, isYearly: false, categories: ["生日", "人脉"]},
+        {uid: "ev-cat-2", summary: "特殊分类", startDateStr: "20260102", isAllDay: true, isYearly: false, categories: ["a,b", "c;d"]},
+    ];
+    const ics = serializeIcsCalendar(events, "分类测试");
+    const logical = ics.replace(/\r\n /g, "").replace(/\r\n$/, "").split("\r\n");
+    assert.deepEqual(logical.filter((line) => line.startsWith("CATEGORIES:")), [
+        "CATEGORIES:生日,人脉",
+        "CATEGORIES:a\\,b,c\\;d",
+    ]);
+    assert.equal(ics.includes("CATEGORIES:生日\\,人脉"), false, "列表分隔符不得被转义成单分类");
+});
+
+test("ical-export domain: 中文/emoji 重要日期导出所有物理行 ≤75 octets 且可展开往返", () => {
+    const person: ContactSummary = {
+        docId: "doc-1256",
+        itemId: "item-1256",
+        name: "林晚晴 / 测试（含表情 🎂）",
+        phone: "",
+        email: "",
+        wechat: "",
+        website: "",
+        birthday: "1990-05-18",
+        isLunar: false,
+        group: "",
+        tags: [],
+        relatedItemIds: [],
+    };
+    const annivs: AnniversaryItem[] = [{
+        id: "anniv-1256",
+        personDocId: "doc-1256",
+        title: "结婚纪念（含表情 🎂）",
+        category: "wedding",
+        date: "2016-10-10",
+        isLunar: false,
+        createdAt: 1,
+        updatedAt: 1,
+    }];
+    const ics = serializePersonAnniversariesToIcs(person, annivs, {baseYear: 2026, expandYears: 2});
+    const physical = ics.replace(/\r\n$/, "").split("\r\n");
+    assert.ok(physical.length > 10);
+    for (const [index, line] of physical.entries()) {
+        assert.ok(Buffer.byteLength(line, "utf8") <= 75, `第 ${index} 物理行 ${Buffer.byteLength(line, "utf8")} B 超过 75 B`);
+    }
+    const logical = ics.replace(/\r\n /g, "").replace(/\r\n$/, "").split("\r\n");
+    assert.equal(logical[0], "BEGIN:VCALENDAR");
+    assert.equal(logical[logical.length - 1], "END:VCALENDAR");
+    assert.equal(logical.filter((line) => line === "BEGIN:VEVENT").length, 2);
+    assert.equal(logical.filter((line) => line.startsWith("CATEGORIES:")).every((line) => !line.includes("\\,")), true);
+    assert.equal(ics.includes("\uFFFD"), false);
+    assert.ok(ics.includes("🎂"));
+});

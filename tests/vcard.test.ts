@@ -592,3 +592,106 @@ test("VCF 跨格式号码智能去重、城市地址归一化、组织部门派�
     assert.equal(contact.city, "北京");
     assert.equal(contact.note, "第一行便签\n第二行便签");
 });
+
+test("vCard 4.0 TEL URI：tel: scheme 大小写不敏感剥离并覆盖 phone/phoneValues/methodPreview", () => {
+    const vcf = [
+        "BEGIN:VCARD",
+        "VERSION:4.0",
+        "FN:URI 号码",
+        "TEL;VALUE=uri:tel:+82-10-5550-0177",
+        "TEL;VALUE=URI;TYPE=work:TEL:+55-11-5550-0166",
+        "TEL:+1-418-656-9254;ext=102",
+        "item1.TEL;VALUE=uri:tel:+33-01-23-45-67",
+        "END:VCARD",
+    ].join("\r\n");
+    for (const parse of [parseVcf, parseVcfForImport]) {
+        const [contact] = parse(vcf);
+        assert.equal(contact.phone, "+82-10-5550-0177 / +55-11-5550-0166 / +1-418-656-9254;ext=102 / +33-01-23-45-67");
+        assert.deepEqual(contact.phoneValues, [
+            "+82-10-5550-0177",
+            "+55-11-5550-0166",
+            "+1-418-656-9254;ext=102",
+            "+33-01-23-45-67",
+        ]);
+        assert.deepEqual(contact.methodPreview?.filter((item) => item.field === "phone").map((item) => item.value), [
+            "+82-10-5550-0177",
+            "+55-11-5550-0166",
+            "+1-418-656-9254;ext=102",
+            "+33-01-23-45-67",
+        ]);
+    }
+    const [single] = parseVcfForImport([
+        "BEGIN:VCARD",
+        "VERSION:4.0",
+        "FN:单号",
+        "TEL;VALUE=uri:tel:+1-111-555-1212",
+        "END:VCARD",
+    ].join("\r\n"));
+    assert.equal(single.phone, "+1-111-555-1212");
+    assert.equal(Object.hasOwn(single, "methodPreview"), false);
+});
+
+test("F1: ORG/ADR 先按未转义分号切段再反转义，转义分号不破坏分段", () => {
+    const vcf = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        "FN:分号测试",
+        "ORG:青禾\\;科技;研发\\;二部;平台组",
+        "ADR;TYPE=HOME:;;街道\\;一号;北京市;;;",
+        "END:VCARD",
+    ].join("\r\n");
+    for (const parse of [parseVcf, parseVcfForImport]) {
+        const [contact] = parse(vcf);
+        assert.equal(contact.org, "青禾;科技");
+        assert.equal(contact.department, "研发;二部 · 平台组");
+        assert.equal(contact.title, "研发;二部 · 平台组");
+        assert.equal(contact.city, "北京");
+    }
+});
+
+test("F2: 多 TEL 解析回填 extraPhones 保留 TYPE，serializeVcf 往返输出多条 TEL", () => {
+    const vcf = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        "FN:多号码",
+        "TEL;TYPE=CELL:+86 138 0013 8000",
+        "TEL;TYPE=WORK,VOICE:010-88888888",
+        "TEL;VALUE=uri:tel:+1-111-555-1212",
+        "END:VCARD",
+    ].join("\r\n");
+    const [contact] = parseVcf(vcf);
+    assert.equal(contact.phone, "+86 138 0013 8000 / 010-88888888 / +1-111-555-1212");
+    assert.deepEqual(contact.extraPhones, [
+        {value: "+86 138 0013 8000", type: "CELL"},
+        {value: "010-88888888", type: "WORK,VOICE"},
+        {value: "+1-111-555-1212"},
+    ]);
+    const output = serializeVcf([contact]);
+    const telLines = output.split("\r\n").filter((line) => line.startsWith("TEL;"));
+    assert.deepEqual(telLines, [
+        "TEL;TYPE=CELL:+86 138 0013 8000",
+        "TEL;TYPE=WORK,VOICE:010-88888888",
+        "TEL;TYPE=CELL:+1-111-555-1212",
+    ]);
+    const [reparsed] = parseVcfForImport(output);
+    assert.equal(reparsed.phone, contact.phone);
+    assert.deepEqual(reparsed.extraPhones, [
+        {value: "+86 138 0013 8000", type: "CELL"},
+        {value: "010-88888888", type: "WORK,VOICE"},
+        {value: "+1-111-555-1212", type: "CELL"},
+    ]);
+});
+
+test("F1 往返: ORG/ADR 含转义分号经 serializeVcf → parseVcf 不丢失分段", () => {
+    const person = base({
+        name: "分号往返",
+        org: "青禾;科技",
+        department: "研发;二部 · 平台组",
+        city: "北京市",
+        phone: "13800009999",
+    });
+    const [reparsed] = parseVcfForImport(serializeVcf([person]));
+    assert.equal(reparsed.org, "青禾;科技");
+    assert.equal(reparsed.department, "研发;二部 · 平台组");
+    assert.equal(reparsed.city, "北京");
+});
