@@ -14,6 +14,7 @@
 - **本地构建（2026-12-29）**：`dist/index.js` 2200210 B（gzip 670429 B）、`dist/index.css` 605398 B、`dist/kernel.js` 80386 B、`dist/plugin.json` 2272 B（version 2026.12.57）、`package.zip` 2962332 B / SHA-256 `aff64edb40d6e25129fae65ae00835aa1f7fdda10e154408f4c5df7d62382e8a`（本地 Windows 快照留档；`package.zip.sha256` 保持 v2026.12.56 官方 sidecar 不动）；`check:bundle` PASS（670429 ≤ 721162，余 50733 B）。
 - **本地验证（2026-12-29）**：`pnpm check` 0 errors（既有 Svelte deprecation warnings）；完整 `pnpm test` PASS（unit 2071/2071 + 生态可靠性 81/81）；`pnpm build` PASS；`pnpm check:bundle` PASS（670429 ≤ 721162，余 50733 B）；`node scripts/check-release.mjs` PASS（构建后 sidecar 校验通过，tracked `package.zip.sha256` 已恢复官方 v2026.12.56 sidecar）；`pnpm run audit:tokens` PASS；`node scripts/check-redlines.mjs` 0 违规；`bazaar-release-preflight --tag v2026.12.57` `BAZAAR_PREFLIGHT_OK`（listed=2026.12.56，zip=2962332B）；devkit `bazaar-check` `BAZAAR_GATE_OK`（issues 0，entries 32）。
 - **验证与发布**：最终发行资产以 `v2026.12.57` tag CI Release 为准并另行回写；`pnpm test:ui` / `test:ui:mobile` 由 CI 复验。
+- **发布资产**：v2026.12.57 Release（2026-12-29，release id 502145401，published 2026-12-29T09:25:58Z）：`package.zip` 2,962,331 B / SHA-256 `df25c0aa9186e2378ab41609ec5f4d029496b401ccd59f4ae1edef80372bd8b5`（`package.zip.sha256` 资产 78 B / asset SHA-256 `4530f3e2c0c505fc9c1d96b83a196d5b29898dffe5555fed31308589783249cb`，已按 Release 实际资产回写）；本地 Windows 快照 2,962,332 B / SHA-256 `aff64edb40d6e25129fae65ae00835aa1f7fdda10e154408f4c5df7d62382e8a`（差 1 B、平台构建差异，以 Release 为准）。
 
 ## v2026.12.56 - 2026-12-29
 
