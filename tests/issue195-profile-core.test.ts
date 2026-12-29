@@ -84,5 +84,8 @@ test("topic#195 ③ 新增核心/更多资料文案中英齐备并追加在词�
     assert.ok(zhKeys.indexOf(anchor) > 0);
     assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor), zhKeys.indexOf(anchor) + added.length), added, "profile 键应连续追加在中文词表末尾（其后允许后续波次继续追加）");
     assert.deepEqual(enKeys.slice(enKeys.indexOf(anchor), enKeys.indexOf(anchor) + added.length), added, "profile 键应连续追加在英文词表末尾（其后允许后续波次继续追加）");
-    assert.deepEqual(zhKeys.slice(zhKeys.indexOf(anchor) + added.length), Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_noteExtract") || key.startsWith("c3_1255_contacts_factCategory")), "后续波次键只应追加在 profile 键之后");
+    const noteAdded = Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_noteExtract") || key.startsWith("c3_1255_contacts_factCategory"));
+    const profileAfter = zhKeys.slice(zhKeys.indexOf(anchor) + added.length);
+    assert.deepEqual(profileAfter.slice(0, noteAdded.length), noteAdded, "后续波次键只应追加在 profile 键之后");
+    assert.ok(profileAfter.slice(noteAdded.length).every((key) => key.startsWith("c3_")), "profile 之后仍只允许后续波次 c3_ 键");
 });

@@ -27,6 +27,14 @@ export interface ContactChannel {
     createdAt?: number;
 }
 
+/** 通讯渠道属性/受控区块数据损坏时的显式恢复错误；调用方不得把它静默降级为空数组。 */
+export class PersonChannelsCorruptError extends Error {
+    constructor(detail: string) {
+        super(`联系人通讯渠道数据损坏：${detail}。原数据已保留未覆盖；请修复人物文档属性 custom-lvct-channels 或「通讯与联系」受控区块，或从备份恢复后重试。`);
+        this.name = "PersonChannelsCorruptError";
+    }
+}
+
 export interface ChannelTypeMeta {
     type: ChannelType;
     label: string;
@@ -185,6 +193,33 @@ export function upsertPhoneChannels(channels: readonly ContactChannel[], phoneVa
     }
     if (!inserted && nextPhones.length > 0) result.unshift(...nextPhones);
     return result;
+}
+
+/**
+ * 严格解析 custom-lvct-channels 属性（兼容 URL 编码与原始 JSON）：
+ * 无效 JSON / 非数组一律抛出带恢复提示的 PersonChannelsCorruptError，绝不静默返回 []。
+ */
+export function parseChannelsAttribute(raw: unknown, context = "custom-lvct-channels"): ContactChannel[] {
+    const text = String(raw ?? "").trim();
+    if (!text) return [];
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(decodeURIComponent(text));
+    } catch {
+        try {
+            parsed = JSON.parse(text);
+        } catch (err) {
+            throw new PersonChannelsCorruptError(
+                `${context} 不是合法 JSON（${err instanceof Error ? err.message : String(err)}）`,
+            );
+        }
+    }
+    if (!Array.isArray(parsed)) {
+        throw new PersonChannelsCorruptError(
+            `${context} 应为 JSON 数组，实际为 ${parsed === null ? "null" : typeof parsed}`,
+        );
+    }
+    return normalizeChannels(parsed);
 }
 
 /**

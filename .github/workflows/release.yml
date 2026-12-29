@@ -24,7 +24,7 @@ jobs:
       contents: write
     uses: xiaolv-suite/.github/.github/workflows/reusable-plugin-release.yml@main
     with:
-      plugin-name: 小驴人脉
+      plugin-name: siyuan-contacts
       node-version: "24"
       browser-mode: setup-chrome
       browser-env-var: LVCT_TEST_BROWSER

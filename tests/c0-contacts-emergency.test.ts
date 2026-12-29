@@ -442,3 +442,39 @@ test("C0 大文档归一化压测：0.8MB 正文（约 8.7MB .sy）不出现病�
     assert.ok(normalized.length < markdown.length);
     assert.ok(elapsed < 5_000, `归一化耗时 ${elapsed.toFixed(1)}ms 应保持在秒级内`);
 });
+
+test("C0 loadPersonChannels：custom-lvct-channels 损坏 JSON 显式报恢复提示，不静默返回 []", async () => {
+    const { PersonChannelsCorruptError, parseChannelsAttribute } = await import("../src/domain/person-channels.ts");
+    const malformed = parseChannelsAttribute;
+    assert.throws(() => malformed("{bad-json", "custom-lvct-channels"), (err: unknown) => {
+        assert.ok(err instanceof PersonChannelsCorruptError);
+        assert.match((err as Error).message, /custom-lvct-channels/);
+        assert.match((err as Error).message, /恢复/);
+        return true;
+    });
+    const DOC = "20261214000000-chanbad";
+    mockRouteHandler = (route, body) => {
+        if (route === "/api/query/sql") {
+            const stmt = String(body.stmt ?? "");
+            if (stmt.includes("ial")) {
+                return {
+                    code: 0,
+                    msg: "",
+                    data: [{ id: DOC, ial: `{: id="${DOC}" custom-lvct-channels="${encodeURIComponent("{bad-json")}"}` }],
+                };
+            }
+            return { code: 0, msg: "", data: [] };
+        }
+        return { code: 0, msg: "", data: null };
+    };
+    const plugin = { settings: {}, lifecycleToken: 1 } as any;
+    await assert.rejects(
+        () => contactFacadeMethods.loadPersonChannels.call(plugin, DOC),
+        (err: unknown) => {
+            assert.ok(err instanceof PersonChannelsCorruptError);
+            assert.match((err as Error).message, /custom-lvct-channels/);
+            assert.match((err as Error).message, /恢复/);
+            return true;
+        },
+    );
+});

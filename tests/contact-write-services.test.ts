@@ -233,6 +233,25 @@ function fixture(options: { wrappedSetterResponse?: boolean; pageCap?: number; u
             state.docIals.set(id, ial);
             return accepted();
         }
+        if (route === "/api/attr/getBlockAttrs") {
+            const id = String(body.id ?? "");
+            const ial = state.docIals.get(id) ?? `{: id="${id}"}`;
+            const attrs: Record<string, string> = {};
+            for (const m of ial.matchAll(/(custom-[a-z0-9-]+|alias|icon)="([^"]*)"/g)) attrs[m[1]] = m[2];
+            return accepted(attrs);
+        }
+        if (route === "/api/av/addAttributeViewBlocks") {
+            for (const src of (Array.isArray(body.srcs) ? body.srcs : []) as Array<{ id?: string; content?: string }>) {
+                const docId = String(src?.id ?? "");
+                if (!docId || state.rows.some((row) => row.cells.some((cell) => cell.value.block?.id === docId))) continue;
+                state.blockSeq += 1;
+                state.rows.push({
+                    id: `20261004000000-reb${String(state.blockSeq).padStart(4, "0")}`,
+                    cells: [{ valueType: "block", value: { keyID: "primary", type: "block", block: { id: docId, content: String(src.content ?? "人物") } } }],
+                } as AvRow);
+            }
+            return accepted();
+        }
         if (route === "/api/block/insertBlock") {
             state.blockSeq += 1;
             const raw = String(body.data ?? "");
@@ -1401,13 +1420,18 @@ test("W1-1243 merge: 局部迁移失败显式汇总报告并阻止次人物移�
             assert.match(error.message, /未移入回收站/);
             const failures = (error as { failures?: Array<{ step: string; label: string }> }).failures ?? [];
             assert.ok(failures.some((failure) => failure.step === "promises" && failure.label === "信诺承诺"));
+            assert.equal((error as { rollback?: { ok: boolean } }).rollback?.ok, true, "失败必须执行自动补偿回滚");
             return true;
         },
     );
     assert.equal(state.store.get(TRASH_STORAGE_KEY), undefined, "局部失败时严禁把次人物移入回收站");
     const topics = state.store.get(TOPICS_STORAGE_KEY) as { topics: Record<string, Array<{ text: string }>> };
-    assert.equal(topics.topics[secondaryDocId], undefined);
-    assert.ok(topics.topics[personDocId]?.some((topic) => topic.text === "喜欢咖啡"), "其余已成功步骤保留供核对重试");
+    assert.ok(topics.topics[secondaryDocId]?.some((topic) => topic.text === "喜欢咖啡"), "失败自动回滚后次人物原始谈资已恢复");
+    assert.equal(topics.topics[personDocId], undefined, "失败自动回滚后主人物不保留半迁移谈资");
+    const snapshotStore = state.store.get("contact-merge-snapshots.json") as { snapshots: Array<{ status: string; rollbackErrors?: string[] }> };
+    const failedSnapshot = snapshotStore.snapshots.find((entry) => entry.status === "rolled_back" || entry.status === "rollback_failed");
+    assert.ok(failedSnapshot, "失败必须落盘快照状态");
+    assert.equal(failedSnapshot.status, "rolled_back", `回滚应完整成功：${(failedSnapshot.rollbackErrors ?? []).join("；")}`);
 });
 
 test("E-31 merge service: executeContactMerge 完整合并主次人物，迁移互动/跟进/谈资/礼物/账本/组织并移入回收站", async () => {
@@ -1892,4 +1916,136 @@ test("终审修复：合并提醒暂缓按完整键迁移多条纪念日，并�
         ["anniversary:anniv-a:", "anniversary:anniv-b:2026-11-30", "anniversary:anniv-c:2026-10-31", "birthday::2026-12-31"],
         "主人物已有两条纪念日与 birthday 必须全部保留，独有 anniv-c 改绑且次级孤儿删除",
     );
+});
+
+test("E-31 merge snapshot: 合并前快照落盘、7 天撤销入口与撤销恢复主次人物/关联数据/回收站", async () => {
+    const { state, settings, plugin } = fixture();
+    const secondaryDocId = "20261004000000-docu001";
+    const secondaryItemId = "20261004000000-rowu001";
+    state.docs.add(secondaryDocId);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [
+            { valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } },
+            { valueType: "phone", value: { keyID: "phone", type: "phone", phone: { content: "13900002222" } } },
+            { valueType: "email", value: { keyID: "email", type: "email", email: { content: "sec@example.com" } } },
+            { valueType: "mSelect", value: { keyID: "tags", type: "mSelect", mSelect: [{ content: "旧标签" }] } },
+        ],
+    } as AvRow);
+    state.store.set(TOPICS_STORAGE_KEY, {
+        schemaVersion: 1,
+        topics: { [secondaryDocId]: [{ id: "t-u1", text: "次人物喜欢咖啡", createdAt: 1000 }] },
+    });
+    state.store.set(GIFT_IDEAS_STORAGE_KEY, {
+        schemaVersion: 1,
+        ideas: { [secondaryDocId]: [{ id: "g-u1", type: "idea", status: "idea", title: "送咖啡豆", personDocId: secondaryDocId, createdAt: 1000, updatedAt: 1000 }] },
+    });
+    const { MERGE_SNAPSHOT_STORAGE_KEY, MERGE_SNAPSHOT_TTL_MS } = await import("../src/domain/merge-snapshot.ts");
+    const { listMergeUndoEntries, undoContactMerge } = await import("../src/services/merge-snapshot.ts");
+    const primaryContact: ContactSummary = {
+        docId: personDocId, itemId: personItemId, name: "人物", phone: "old-phone", email: "old@example.com", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: ["原标签"], relatedItemIds: [],
+    };
+    const secondaryContact: ContactSummary = {
+        docId: secondaryDocId, itemId: secondaryItemId, name: "次要人物", phone: "13900002222", email: "sec@example.com", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: ["旧标签"], relatedItemIds: [],
+    };
+    const plan = buildDefaultMergePlan(primaryContact, secondaryContact);
+    plan.fields.email = { choice: "secondary" };
+    const before = Date.now();
+    const result = await executeContactMerge(plugin, settings, plan);
+    assert.ok(result.snapshotId, "合并结果必须返回快照 id");
+    assert.ok(result.undoExpiresAt >= before + MERGE_SNAPSHOT_TTL_MS - 50, "快照有效期应为合并前 7 天");
+    assert.ok(result.undoExpiresAt <= Date.now() + MERGE_SNAPSHOT_TTL_MS + 50);
+    const rawStore = state.store.get(MERGE_SNAPSHOT_STORAGE_KEY) as { snapshots: Array<{ id: string; status: string; stores: Record<string, unknown>; expiresAt: number }> };
+    const stored = rawStore.snapshots.find((entry) => entry.id === result.snapshotId)!;
+    assert.equal(stored.status, "committed", "成功合并快照标记 committed");
+    assert.ok(TOPICS_STORAGE_KEY in stored.stores, "快照必须包含每个会被迁移改写的存储原始值");
+    assert.equal((await listMergeUndoEntries(plugin)).length, 1, "7 天内可撤销列表应包含本次合并");
+    // 合并后：主人物邮箱已修改、次人物谈资已迁移、次人物行已解绑并移入回收站
+    const mergedPrimaryEmail = state.rows.find((row) => row.id === personItemId)!.cells.find((cell) => cell.value.keyID === "email")!.value.email!.content;
+    assert.equal(mergedPrimaryEmail, "sec@example.com");
+    assert.equal(state.rows.some((row) => row.id === secondaryItemId), false);
+    assert.ok(state.store.get(TOPICS_STORAGE_KEY));
+
+    const undone = await undoContactMerge(plugin, settings, result.snapshotId);
+    assert.equal(undone.report.ok, true, `撤销应完全成功：${undone.report.errors.join("；")}`);
+    assert.equal(undone.report.reboundSecondary, true, "撤销必须把次人物重新绑回 AV");
+    const primaryRow = state.rows.find((row) => row.id === personItemId)!;
+    assert.equal(primaryRow.cells.find((cell) => cell.value.keyID === "email")!.value.email!.content, "old@example.com", "主人物字段恢复到合并前");
+    const rebornSecondary = state.rows.find((row) => row.cells.some((cell) => cell.value.block?.id === secondaryDocId));
+    assert.ok(rebornSecondary, "次人物行应恢复在 AV 中");
+    assert.equal(rebornSecondary!.cells.find((cell) => cell.value.keyID === "email")?.value.email?.content, "sec@example.com", "次人物字段恢复到合并前");
+    const topicsAfter = state.store.get(TOPICS_STORAGE_KEY) as { topics: Record<string, Array<{ text: string }>> };
+    assert.equal(topicsAfter.topics[personDocId], undefined, "主人物半迁移谈资已撤销");
+    assert.ok(topicsAfter.topics[secondaryDocId]?.some((topic) => topic.text === "次人物喜欢咖啡"), "次人物谈资已恢复");
+    const giftsAfter = state.store.get(GIFT_IDEAS_STORAGE_KEY) as { ideas: Record<string, Array<{ title: string }>> };
+    assert.equal(giftsAfter.ideas[personDocId], undefined, "主人物半迁移礼物点子已撤销");
+    assert.ok(giftsAfter.ideas[secondaryDocId]?.some((idea) => idea.title === "送咖啡豆"), "次人物礼物点子已恢复");
+    assert.equal((await listMergeUndoEntries(plugin)).length, 0, "已撤销记录不再出现在可撤销列表");
+    const afterStore = state.store.get(MERGE_SNAPSHOT_STORAGE_KEY) as { snapshots: Array<{ id: string; status: string; undoneAt?: number }> };
+    const afterEntry = afterStore.snapshots.find((entry) => entry.id === result.snapshotId)!;
+    assert.equal(afterEntry.status, "undone");
+    assert.equal(typeof afterEntry.undoneAt, "number");
+});
+
+test("E-31 merge snapshot: 超过 7 天的快照不可撤销并给出明确提示", async () => {
+    const { state, settings, plugin } = fixture();
+    const secondaryDocId = "20261004000000-doce001";
+    const secondaryItemId = "20261004000000-rowe001";
+    state.docs.add(secondaryDocId);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [
+            { valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } },
+            { valueType: "email", value: { keyID: "email", type: "email", email: { content: "sec-expire@example.com" } } },
+        ],
+    } as AvRow);
+    const { MERGE_SNAPSHOT_STORAGE_KEY } = await import("../src/domain/merge-snapshot.ts");
+    const { listMergeUndoEntries, undoContactMerge } = await import("../src/services/merge-snapshot.ts");
+    const primaryContact: ContactSummary = {
+        docId: personDocId, itemId: personItemId, name: "人物", phone: "old-phone", email: "old@example.com", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: ["原标签"], relatedItemIds: [],
+    };
+    const secondaryContact: ContactSummary = {
+        docId: secondaryDocId, itemId: secondaryItemId, name: "次要人物", phone: "", email: "sec-expire@example.com", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: [], relatedItemIds: [],
+    };
+    const plan = buildDefaultMergePlan(primaryContact, secondaryContact);
+    plan.fields.email = { choice: "secondary" };
+    const result = await executeContactMerge(plugin, settings, plan);
+    const store = state.store.get(MERGE_SNAPSHOT_STORAGE_KEY) as { snapshots: Array<{ id: string; expiresAt: number }> };
+    const entry = store.snapshots.find((item) => item.id === result.snapshotId)!;
+    entry.expiresAt = Date.now() - 1;
+    assert.equal((await listMergeUndoEntries(plugin)).length, 0, "过期快照不再出现在可撤销列表");
+    await assert.rejects(() => undoContactMerge(plugin, settings, result.snapshotId), /7 天|过期/);
+});
+
+test("E-31 merge snapshot: 快照日志损坏时合并前 fail-closed，不写入任何 AV/存储迁移", async () => {
+    const { state, settings, plugin } = fixture();
+    const secondaryDocId = "20261004000000-docb001";
+    const secondaryItemId = "20261004000000-rowb001";
+    state.docs.add(secondaryDocId);
+    state.rows.push({
+        id: secondaryItemId,
+        cells: [
+            { valueType: "block", value: { keyID: "primary", type: "block", block: { id: secondaryDocId, content: "次要人物" } } },
+        ],
+    } as AvRow);
+    state.store.set("contact-merge-snapshots.json", { broken: true });
+    const writesBefore = state.writes.length;
+    const primaryContact: ContactSummary = {
+        docId: personDocId, itemId: personItemId, name: "人物", phone: "old-phone", email: "old@example.com", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: ["原标签"], relatedItemIds: [],
+    };
+    const secondaryContact: ContactSummary = {
+        docId: secondaryDocId, itemId: secondaryItemId, name: "次要人物", phone: "", email: "", wechat: "",
+        website: "", birthday: "", isLunar: false, group: "", tags: [], relatedItemIds: [],
+    };
+    await assert.rejects(
+        () => executeContactMerge(plugin, settings, buildDefaultMergePlan(primaryContact, secondaryContact)),
+        /合并快照日志.*损坏/,
+    );
+    assert.equal(state.writes.length, writesBefore, "快照日志不可用时不得先写 AV");
+    assert.equal(state.rows.some((row) => row.id === secondaryItemId), true, "次人物不得被移走");
 });

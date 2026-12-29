@@ -4473,5 +4473,17 @@
   "c3_1255_contacts_factCategoryQuote": "观点",
   "c3_1255_contacts_factCategoryPreference": "喜好/忌口",
   "c3_1255_contacts_factCategoryBackground": "背景经历",
-  "c3_1255_contacts_factCategoryFact": "关键事实"
+  "c3_1255_contacts_factCategoryFact": "关键事实",
+  "c3_1256_contacts_mergeUndoSectionTitle": "合并撤销（7 天内）",
+  "c3_1256_contacts_mergeUndoSectionDesc": "重复联系人合并成功后 7 天内可在此撤销：恢复合并前的主次人物资料与已迁移的关联数据。",
+  "c3_1256_contacts_mergeUndoUnavailable": "当前版本未提供合并撤销能力。",
+  "c3_1256_contacts_mergeUndoEmpty": "近 7 天内没有可撤销的合并记录。",
+  "c3_1256_contacts_mergeUndoRemaining": "剩余 {n} 天",
+  "c3_1256_contacts_mergeUndoEntryMeta": "合并快照：{id}",
+  "c3_1256_contacts_mergeUndoBusy": "撤销中…",
+  "c3_1256_contacts_mergeUndoBtn": "撤销合并",
+  "c3_1256_contacts_mergeUndoConfirmTitle": "撤销合并",
+  "c3_1256_contacts_mergeUndoConfirmMsg": "将恢复「{secondary}」并撤销之前并入「{primary}」的合并，主次人物资料与迁移的关联数据会回到合并前状态。确定继续吗？",
+  "c3_1256_contacts_mergeUndoConfirmBtn": "撤销合并",
+  "c3_1256_contacts_mergeUndoDone": "已撤销合并，主次人物资料与关联数据已恢复到合并前状态。"
 }

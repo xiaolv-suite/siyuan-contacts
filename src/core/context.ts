@@ -212,6 +212,8 @@ export interface IWorkspaceManagementContext {
     createOccasion?(input: any): Promise<any>;
     deleteOccasion?(occasionId: string): Promise<void>;
     executeContactMerge?(plan: any): Promise<any>;
+    listContactMergeUndos?(): Promise<any[]>;
+    undoContactMerge?(snapshotId: string): Promise<any>;
     createBatchFlashcardsDoc?(people: readonly any[], options?: any): Promise<any>;
     createPersonFlashcardsDoc?(person: any, facts?: any, topics?: any, options?: any): Promise<any>;
     createBriefingDoc?(input: any, dateStr?: string): Promise<any>;

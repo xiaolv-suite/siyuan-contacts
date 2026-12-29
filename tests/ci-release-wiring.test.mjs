@@ -61,3 +61,8 @@ test("发布流程显式执行 .cjs 用例并在日志中打印实际执行数",
     assert.match(release, /verify-commands:\s*\|-[\s\S]*^\s+pnpm test:unit\s*$/m);
     assert.match(release, /verify-commands:\s*\|-[\s\S]*^\s+pnpm test:ecosystem:reliability\s*$/m);
 });
+
+test("release.yml plugin-name 使用仓 slug 而非中文显示名", () => {
+    assert.match(release, /^      plugin-name:\s*siyuan-contacts\s*$/m);
+    assert.doesNotMatch(release, /plugin-name:\s*小驴人脉/);
+});

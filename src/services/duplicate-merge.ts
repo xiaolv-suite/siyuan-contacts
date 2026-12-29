@@ -83,12 +83,23 @@ import { REMINDER_DISMISSALS_STORAGE_KEY } from "../data/reminder-dismissals.ts"
 import { normalizeDismissalStoreForWrite, reminderDismissalKey } from "../domain/reminder-dismissals.ts";
 import { REGISTRY_STORAGE_KEY } from "../data/registry.ts";
 import { normalizeRegistryStoreForWrite } from "../domain/registry.ts";
+import {
+    attachMergeRollbackReport,
+    captureContactMergeSnapshot,
+    finishMergeSnapshotFailure,
+    markMergeSnapshotCommitted,
+    rollbackMergeSnapshot,
+} from "./merge-snapshot.ts";
 
 export interface ExecuteMergeResult {
     primaryDocId: string;
     secondaryDocId: string;
     mergedDraft: ContactDraft;
     auditSnapshot: MergeAuditSnapshot;
+    /** 合并前快照日志 id：7 天内在设置页「合并撤销」可恢复（失败自动回滚时仍留档）。 */
+    snapshotId: string;
+    /** 快照可撤销截止时间（合并前 7 天，epoch ms）。 */
+    undoExpiresAt: number;
     migrated: {
         interactions: number;
         followUps: number;
@@ -237,6 +248,9 @@ async function runContactMerge(
         addTrashEntries(trashStore, [createTrashEntry(secondary)], Date.now());
     }
 
+    // 0.5 合并前快照日志（在任何写操作之前落盘；捕获或落盘失败即中止，不产生任何改动）
+    const snapshot = await captureContactMergeSnapshot(plugin, { primary, secondary });
+    try {
     // 1. 写回主人物属性视图；未完全收敛前严禁迁移数据或解绑删除次人物
     const writeReport = await writeDraftCells(settings, primary.itemId, draft, {
         mode: "edit",
@@ -1292,12 +1306,40 @@ async function runContactMerge(
         docIds: [primary.docId, secondary.docId, ...affectedOrgDocIds],
     });
 
-    return {
+    const result: ExecuteMergeResult = {
         primaryDocId: primary.docId,
         secondaryDocId: secondary.docId,
         mergedDraft: draft,
         auditSnapshot,
+        snapshotId: snapshot.id,
+        undoExpiresAt: snapshot.expiresAt,
         migrated,
         warnings,
     };
+    try {
+        await markMergeSnapshotCommitted(plugin, snapshot.id, warnings);
+    } catch (snapshotError) {
+        warnings.push(`合并撤销快照状态回写失败：${mergeErrorMessage(snapshotError)}`);
+    }
+    return result;
+    } catch (error) {
+        // 任一阶段失败：自动按合并前快照补偿回滚，原错误不丢失并附带 rollback 报告
+        const rollback = await rollbackMergeSnapshot(plugin, settings, snapshot).catch((rollbackError) => ({
+            ok: false,
+            errors: [`自动回滚执行异常：${mergeErrorMessage(rollbackError)}`],
+            restoredStores: 0,
+            restoredPrimaryAttrs: false,
+            restoredSecondaryAttrs: false,
+            reboundSecondary: false,
+        }));
+        try {
+            await finishMergeSnapshotFailure(plugin, snapshot.id, error, rollback);
+        } catch (snapshotError) {
+            console.warn("[LvContacts] 合并失败快照状态回写失败:", snapshotError);
+        }
+        attachMergeRollbackReport(error, rollback);
+        invalidateRoster();
+        emitDataChanged({ topics: ["people", "memberships"], docIds: [primary.docId, secondary.docId] });
+        throw error;
+    }
 }
