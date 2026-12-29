@@ -3,6 +3,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -148,7 +149,7 @@ test("合并向导与回收站：结构化未完成回执、重置默认、农�
 });
 
 test("详情头部/守卫：上一位下一位常驻、隐私提示、项目搜索、引荐人 PersonPicker、Tab3 守卫与星标错误", () => {
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /class="lvct-detail__header-nav"/);
     assert.match(detail, /wb2_detailPreviousAria/);
     assert.match(detail, /wb2_detailNextAria/);

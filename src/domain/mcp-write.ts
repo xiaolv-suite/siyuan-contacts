@@ -35,8 +35,10 @@ export const MCP_WRITE_SETTINGS_KEY = "mcpWritesEnabled";
 export const MCP_WRITE_CONFIRM_TTL_MS = 120_000;
 export const MCP_WRITE_AUDIT_FILE = "mcp-write-audit.json";
 export const MCP_WRITE_BACKUP_FILE = "mcp-write-backups.json";
+export const MCP_WRITE_STATE_FILE = "mcp-write-state.json";
 export const MCP_WRITE_AUDIT_LIMIT = 200;
 export const MCP_WRITE_BACKUP_LIMIT = 50;
+export const MCP_WRITE_PENDING_LIMIT = 50;
 export const MCP_CONTACTS_CHANGED_EVENT = "siyuan-contacts.mcp-contacts-changed";
 export const MCP_WRITE_CHANNEL = "mcp:lv_contacts_write";
 
@@ -103,8 +105,33 @@ export interface McpBackupRecord {
     itemId: string;
     fields: McpBackupField[];
     status: McpBackupStatus;
+    rollbackToken?: string;
     rolledBackAt?: number;
     failureCode?: string;
+}
+
+export interface McpPersistedConfirmToken {
+    token: string;
+    action: string;
+    argsHash: string;
+    expiresAt: number;
+}
+
+export interface McpPersistedBaseline {
+    argsHash: string;
+    docId: string;
+    itemId: string;
+    anchors: { notebookId: string; avId: string; dbBlockId: string };
+    before: McpWriteValues;
+    after: McpWriteValues;
+    changedFields: McpWriteField[];
+    at: number;
+}
+
+export interface McpPersistedWriteState {
+    schemaVersion: 1;
+    pendingTokens: McpPersistedConfirmToken[];
+    pendingBaselines: McpPersistedBaseline[];
 }
 
 export interface McpContactsChangedNotice {
@@ -350,6 +377,204 @@ export function updateMcpBackupStatus(
     return normalizeMcpBackups(raw).map((record) => record.backupId === backupId
         ? { ...record, status, ...(extra.rolledBackAt !== undefined ? { rolledBackAt: extra.rolledBackAt } : {}), ...(extra.failureCode ? { failureCode: extra.failureCode } : {}) }
         : record);
+}
+
+/** 将签发的 rollbackToken 持久化回填到对应备份记录，支持内核重启后凭原令牌一次性回滚。 */
+export function attachMcpBackupRollbackToken(
+    raw: unknown,
+    backupId: string,
+    rollbackToken: string,
+): McpBackupRecord[] {
+    const cleanToken = cleanText(rollbackToken);
+    if (!cleanToken) return normalizeMcpBackups(raw);
+    return normalizeMcpBackups(raw).map((record) => record.backupId === backupId
+        ? { ...record, rollbackToken: cleanToken }
+        : record);
+}
+
+/** 按 rollbackToken 查找备份记录（仅精确匹配非空字符串）。 */
+export function findMcpBackupByRollbackToken(
+    raw: unknown,
+    rollbackToken: string,
+): McpBackupRecord | null {
+    const cleanToken = cleanText(rollbackToken);
+    if (!cleanToken) return null;
+    const list = normalizeMcpBackups(raw);
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (list[i].rollbackToken === cleanToken) return list[i];
+    }
+    return null;
+}
+
+function normalizePersistedValues(raw: unknown): McpWriteValues | null {
+    if (!isRecord(raw)) return null;
+    const tags = Array.isArray(raw.tags)
+        ? raw.tags.filter((item): item is string => typeof item === "string")
+        : [];
+    return {
+        phone: typeof raw.phone === "string" ? raw.phone : "",
+        email: typeof raw.email === "string" ? raw.email : "",
+        wechat: typeof raw.wechat === "string" ? raw.wechat : "",
+        group: typeof raw.group === "string" ? raw.group : "",
+        tags: [...tags],
+    };
+}
+
+function normalizePersistedToken(raw: unknown): McpPersistedConfirmToken | null {
+    if (!isRecord(raw)) return null;
+    const token = cleanText(raw.token);
+    const action = cleanText(raw.action);
+    const argsHash = cleanText(raw.argsHash);
+    const expiresAt = typeof raw.expiresAt === "number" && Number.isFinite(raw.expiresAt) ? raw.expiresAt : 0;
+    if (!token || !action || !argsHash || expiresAt <= 0) return null;
+    return { token, action, argsHash, expiresAt };
+}
+
+function normalizePersistedBaseline(raw: unknown): McpPersistedBaseline | null {
+    if (!isRecord(raw)) return null;
+    const argsHash = cleanText(raw.argsHash);
+    const docId = cleanText(raw.docId);
+    const itemId = cleanText(raw.itemId);
+    const anchorsRaw = isRecord(raw.anchors) ? raw.anchors : null;
+    const notebookId = anchorsRaw ? cleanText(anchorsRaw.notebookId) : "";
+    const avId = anchorsRaw ? cleanText(anchorsRaw.avId) : "";
+    const dbBlockId = anchorsRaw ? cleanText(anchorsRaw.dbBlockId) : "";
+    const before = normalizePersistedValues(raw.before);
+    const after = normalizePersistedValues(raw.after);
+    const at = typeof raw.at === "number" && Number.isFinite(raw.at) ? raw.at : 0;
+    if (!argsHash || !docId || !itemId || !notebookId || !avId || !dbBlockId || !before || !after || at <= 0) {
+        return null;
+    }
+    const changedFields = Array.isArray(raw.changedFields)
+        ? raw.changedFields.filter(isMcpWriteField)
+        : [];
+    return {
+        argsHash,
+        docId,
+        itemId,
+        anchors: { notebookId, avId, dbBlockId },
+        before,
+        after,
+        changedFields,
+        at,
+    };
+}
+
+/** 规范化并按 TTL/容量裁剪持久化确认令牌与预览基线状态。 */
+export function normalizeMcpWriteState(
+    raw: unknown,
+    nowMs: number,
+    baselineTtlMs: number,
+): McpPersistedWriteState {
+    const obj = isRecord(raw) ? raw : {};
+    const rawTokens = Array.isArray(obj.pendingTokens) ? obj.pendingTokens : [];
+    const rawBaselines = Array.isArray(obj.pendingBaselines) ? obj.pendingBaselines : [];
+
+    const tokens: McpPersistedConfirmToken[] = [];
+    for (const item of rawTokens) {
+        const parsed = normalizePersistedToken(item);
+        if (!parsed) continue;
+        if (parsed.expiresAt < nowMs) continue;
+        tokens.push(parsed);
+    }
+
+    const baselines: McpPersistedBaseline[] = [];
+    for (const item of rawBaselines) {
+        const parsed = normalizePersistedBaseline(item);
+        if (!parsed) continue;
+        if (nowMs - parsed.at > baselineTtlMs) continue;
+        baselines.push(parsed);
+    }
+
+    return {
+        schemaVersion: 1,
+        pendingTokens: tokens.slice(-MCP_WRITE_PENDING_LIMIT),
+        pendingBaselines: baselines.slice(-MCP_WRITE_PENDING_LIMIT),
+    };
+}
+
+export function upsertMcpPersistedToken(
+    raw: unknown,
+    entry: McpPersistedConfirmToken,
+    nowMs: number,
+    baselineTtlMs: number,
+): McpPersistedWriteState {
+    const state = normalizeMcpWriteState(raw, nowMs, baselineTtlMs);
+    const filtered = state.pendingTokens.filter((item) => item.token !== entry.token);
+    filtered.push({ ...entry });
+    return {
+        schemaVersion: 1,
+        pendingTokens: filtered.slice(-MCP_WRITE_PENDING_LIMIT),
+        pendingBaselines: state.pendingBaselines,
+    };
+}
+
+/** 一次性查找并消费持久化 confirmToken（过期令牌也一并摘除，由调用方给出准确过期错误）。 */
+export function consumeMcpPersistedToken(
+    raw: unknown,
+    token: string,
+    nowMs: number,
+    baselineTtlMs: number,
+): { state: McpPersistedWriteState; entry: McpPersistedConfirmToken | null } {
+    const clean = cleanText(token);
+    const obj = isRecord(raw) ? raw : {};
+    const rawTokens = Array.isArray(obj.pendingTokens) ? obj.pendingTokens : [];
+    let matched: McpPersistedConfirmToken | null = null;
+    const remaining: McpPersistedConfirmToken[] = [];
+    for (const item of rawTokens) {
+        const parsed = normalizePersistedToken(item);
+        if (!parsed) continue;
+        if (clean && parsed.token === clean && !matched) {
+            matched = parsed;
+            continue;
+        }
+        if (parsed.expiresAt >= nowMs) remaining.push(parsed);
+    }
+    const baseState = normalizeMcpWriteState(raw, nowMs, baselineTtlMs);
+    return {
+        state: {
+            schemaVersion: 1,
+            pendingTokens: remaining.slice(-MCP_WRITE_PENDING_LIMIT),
+            pendingBaselines: baseState.pendingBaselines,
+        },
+        entry: matched,
+    };
+}
+
+export function upsertMcpPersistedBaseline(
+    raw: unknown,
+    entry: McpPersistedBaseline,
+    nowMs: number,
+    baselineTtlMs: number,
+): McpPersistedWriteState {
+    const state = normalizeMcpWriteState(raw, nowMs, baselineTtlMs);
+    const filtered = state.pendingBaselines.filter((item) => item.argsHash !== entry.argsHash);
+    filtered.push({
+        ...entry,
+        anchors: { ...entry.anchors },
+        before: { ...entry.before, tags: [...entry.before.tags] },
+        after: { ...entry.after, tags: [...entry.after.tags] },
+        changedFields: [...entry.changedFields],
+    });
+    return {
+        schemaVersion: 1,
+        pendingTokens: state.pendingTokens,
+        pendingBaselines: filtered.slice(-MCP_WRITE_PENDING_LIMIT),
+    };
+}
+
+export function deleteMcpPersistedBaseline(
+    raw: unknown,
+    argsHash: string,
+    nowMs: number,
+    baselineTtlMs: number,
+): McpPersistedWriteState {
+    const state = normalizeMcpWriteState(raw, nowMs, baselineTtlMs);
+    return {
+        schemaVersion: 1,
+        pendingTokens: state.pendingTokens,
+        pendingBaselines: state.pendingBaselines.filter((item) => item.argsHash !== argsHash),
+    };
 }
 
 /* ------------------------------ 广播通知契约 ------------------------------ */

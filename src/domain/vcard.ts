@@ -79,8 +79,79 @@ export interface VCardContact {
     tags: string[];
     /** 输入卡片里未映射到联系人字段契约的属性名；仅提示，不写入。 */
     unsupportedProperties?: string[];
+    /** 未映射扩展属性的原始展开行（跳过超大二进制 PHOTO/LOGO/SOUND/KEY），用于导入持久化与回导保真。 */
+    rawExt?: string[];
     /** 日期等已识别但无法安全映射的属性说明；仅提示，不猜测写入。 */
     needsReview?: string[];
+}
+
+export const VCARD_RAW_EXT_ATTR = "custom-lvct-vcard-rawext";
+export const VCARD_RAW_EXT_MAX_LINES = 32;
+export const VCARD_RAW_EXT_MAX_BYTES = 4096;
+const VCARD_RAW_EXT_BINARY_PROPS = new Set(["PHOTO", "LOGO", "SOUND", "KEY"]);
+const VCARD_RAW_EXT_BINARY_MAX_LEN = 512;
+const VCARD_RAW_EXT_FORBIDDEN_PROPS = new Set(["BEGIN", "END", "VERSION"]);
+
+/** 规范化并清洗 vCard 扩展原文行：防换行/边界注入、跳过二进制大字段、严格限条数与字节数 */
+export function sanitizeVcfRawExtLines(rawLines: readonly string[] | undefined): string[] {
+    if (!Array.isArray(rawLines) || rawLines.length === 0) return [];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    let totalLen = 0;
+    for (const item of rawLines) {
+        if (typeof item !== "string") continue;
+        // 严禁内嵌换行符，防止伪造/截断 BEGIN:VCARD / END:VCARD
+        if (/[\r\n]/.test(item)) continue;
+        const line = item.trim();
+        if (!line) continue;
+        const colon = findValueColon(line);
+        if (colon <= 0) continue;
+        const head = line.slice(0, colon).trim();
+        if (!looksLikePropertyLine(line)) continue;
+        const firstSeg = head.split(";")[0].trim().toUpperCase();
+        const dot = firstSeg.indexOf(".");
+        const propName = dot >= 0 ? firstSeg.slice(dot + 1) : firstSeg;
+        if (!propName || VCARD_RAW_EXT_FORBIDDEN_PROPS.has(propName)) continue;
+        if (VCARD_RAW_EXT_BINARY_PROPS.has(propName)) {
+            const upperHead = head.toUpperCase();
+            if (line.length > VCARD_RAW_EXT_BINARY_MAX_LEN || /(?:^|;)\s*(?:ENCODING\s*=\s*(?:B|BASE64)|BASE64)\b/.test(upperHead)) {
+                continue;
+            }
+        }
+        if (seen.has(line)) continue;
+        if (out.length >= VCARD_RAW_EXT_MAX_LINES) break;
+        if (totalLen + line.length > VCARD_RAW_EXT_MAX_BYTES) continue;
+        seen.add(line);
+        out.push(line);
+        totalLen += line.length;
+    }
+    return out;
+}
+
+/** 序列化 rawExt 为文档 IAL 属性值（URI 编码 JSON，空数组返回空串） */
+export function serializeVcfRawExtAttr(rawLines: readonly string[] | undefined): string {
+    const clean = sanitizeVcfRawExtLines(rawLines);
+    if (clean.length === 0) return "";
+    return encodeURIComponent(JSON.stringify(clean));
+}
+
+/** 从文档 IAL 反序列化 rawExt（容错损坏内容，始终经过安全清洗与上限裁剪） */
+export function parseVcfRawExtAttr(raw: string | undefined): string[] {
+    if (!raw || typeof raw !== "string") return [];
+    const decodedText = raw.replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim();
+    if (!decodedText) return [];
+    for (const candidate of [
+        () => JSON.parse(decodeURIComponent(decodedText)),
+        () => JSON.parse(decodedText),
+    ]) {
+        try {
+            const parsed: unknown = candidate();
+            if (Array.isArray(parsed)) return sanitizeVcfRawExtLines(parsed as string[]);
+        } catch (_err) {
+            // 尝试下一种解码格式
+        }
+    }
+    return [];
 }
 
 export interface VcfDocumentCheckpoint {
@@ -105,6 +176,8 @@ interface VCardProperty {
     types: string[];
     /** 已做 QP 解码、未做转义还原的值 */
     value: string;
+    /** 展开后的原始属性行（用于未映射扩展属性回导保真） */
+    rawLine: string;
 }
 
 /** 物理行展开：RFC 6350 折行（续行以空格/制表符开头）+ QP 软换行（续行不以空格开头的常见变体） */
@@ -316,6 +389,11 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         "X-WECHAT", "ORG", "TITLE", "NOTE", "ADR", "NICKNAME",
     ]);
     const unsupportedProperties = [...new Set(props.map((prop) => prop.name).filter((name) => !supported.has(name)))];
+    const rawExt = sanitizeVcfRawExtLines(
+        props
+            .filter((prop) => !supported.has(prop.name))
+            .map((prop) => prop.rawLine),
+    );
     for (const property of ["EMAIL", "URL"]) {
         if (all(property).length > 1) unsupportedProperties.push(`${property}（第 2 项起）`);
     }
@@ -363,6 +441,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         ...(rawNote ? { note: rawNote } : {}),
         ...(city ? { city } : {}),
         ...(unsupportedProperties.length > 0 ? { unsupportedProperties } : {}),
+        ...(rawExt.length > 0 ? { rawExt } : {}),
         ...(needsReview.length > 0 ? { needsReview } : {}),
     };
 }
@@ -424,7 +503,7 @@ function parsePropertyLine(line: string): VCardProperty | null {
         if (!isValidQuotedPrintable(value)) return null;
         value = decodeQuotedPrintable(value, params.CHARSET ?? "");
     }
-    return { name, params, types, value };
+    return { name, params, types, value, rawLine: line };
 }
 
 function splitPreviewTypes(value: string): string[] {
@@ -654,6 +733,11 @@ export function serializeVcf(people: readonly VCardContact[]): string {
         if (person.note?.trim()) {
             lines.push(`NOTE:${escapeVcf(person.note.trim())}`);
         }
+        if (person.rawExt && person.rawExt.length > 0) {
+            for (const extLine of sanitizeVcfRawExtLines(person.rawExt)) {
+                lines.push(extLine);
+            }
+        }
         lines.push("END:VCARD");
     }
     return lines.length > 0 ? lines.join("\r\n") + "\r\n" : "";
@@ -795,6 +879,11 @@ export function buildVCardContactFromSummary(person: ContactSummary): VCardConta
         }
     }
     if (extraAddresses.length > 0) contact.extraAddresses = extraAddresses;
+
+    if (person.vcardRawExt && person.vcardRawExt.length > 0) {
+        const rawExt = sanitizeVcfRawExtLines(person.vcardRawExt);
+        if (rawExt.length > 0) contact.rawExt = rawExt;
+    }
 
     return contact;
 }

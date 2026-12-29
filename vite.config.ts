@@ -3,10 +3,14 @@ import { dirname, resolve } from "path";
 import { defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
 
 import { useLiveReload } from "./scripts/siyuan_live_reload.js";
+import {
+    packDeterministicZip,
+    resolveDeterministicBuildId,
+    resolveReleaseZipMtime,
+} from "./scripts/deterministic-zip.mjs";
 
 const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
@@ -39,8 +43,9 @@ const CHUNK_EXTERNALS = {
 const buildTarget = env.VITE_BUILD_TARGET === "kernel" ? "kernel" : "app";
 
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
-// 构建指纹：同版本热更后分片 URL 仍能失效旧缓存（显式 options.version 仍优先）
-const buildId = `${pluginManifest.version}-${Date.now().toString(36)}`;
+const releaseZipMtime = resolveReleaseZipMtime(pluginManifest.version, env.SOURCE_DATE_EPOCH);
+// 构建指纹：dev 模式实时破热更缓存；生产构建按确定性发版时间戳推导，保证同源码连续两次 build 产物逐字节一致
+const buildId = resolveDeterministicBuildId(pluginManifest.version, isDev, releaseZipMtime);
 const packageImageTargets = [
     ["icon", "icon.png"],
     ["preview", "preview.png"],
@@ -81,12 +86,13 @@ export default defineConfig(buildTarget === "kernel" ? {
                     "src/api/kernel-readonly.ts",
                 ]),
             ] : [
-                /* package.zip 由 kernel 构建在全部前端/分包产物写入 dist 后统一打包；
-                   条目 mtime 保持真实构建时间（vite-plugin-zip-pack 直接采用落盘时间）。 */
-                zipPack({
+                /* T-W3-03：package.zip 由 kernel 构建在全部前端/分包产物写入 dist 后统一确定性打包；
+                   固定条目排序 + POSIX 路径 + SOURCE_DATE_EPOCH/CalVer 12:00Z mtime（绝不用 1980 纪元）。 */
+                deterministicZipPack({
                     inDir: "./dist",
                     outDir: "./",
                     outFileName: "package.zip",
+                    date: releaseZipMtime,
                 }),
             ],
             external: [],
@@ -197,6 +203,24 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     },
 });
+
+function deterministicZipPack(options: { inDir: string; outDir: string; outFileName: string; date: Date }): Plugin {
+    return {
+        name: "deterministic-zip-pack",
+        apply: "build",
+        enforce: "post",
+        closeBundle: {
+            sequential: true,
+            async handler() {
+                const result = await packDeterministicZip({
+                    ...options,
+                    baseUrl: import.meta.url,
+                });
+                console.log(`\x1b[32m  - Deterministic ${options.outFileName} generated (${result.bytes} bytes, SHA-256: ${result.sha256})\x1b[0m`);
+            },
+        },
+    };
+}
 
 function externalizeContactsSharedKits(): Plugin {
     const targets = [

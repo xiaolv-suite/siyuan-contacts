@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { isBacklinkOverflow, toggleBacklinkExpanded } from "../src/domain/backlink-clamp.ts";
@@ -27,7 +28,7 @@ test("展开/收起按单条切换，不影响其它反链", () => {
 });
 
 test("人物详情反链卡片接入限高、展开按钮与 aria 状态", () => {
-    const detail = read("components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /class:is-clamped=\{overflowingBacklinkIds\.includes\(bItem\.blockId\) && !isBacklinkExpanded\(bItem\.blockId\)\}/);
     assert.match(detail, /use:backlinkClamp=\{bItem\.blockId\}/);
     assert.match(detail, /aria-expanded=\{isBacklinkExpanded\(bItem\.blockId\)\}/);

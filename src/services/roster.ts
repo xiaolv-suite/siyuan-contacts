@@ -19,6 +19,7 @@ import { parseContactLocationsAttr, type ContactLocations } from "../domain/chin
 import { LUNAR_BIRTHDAY_ATTR, parseLunarBirthdayAttr } from "../domain/person";
 import { LIGHTWEIGHT_ORGS_ATTR, parseLightweightOrgsAttr, type LightweightAffiliation } from "../domain/lightweight-org";
 import { OCCUPATIONS_ATTR, parseOccupationsAttr, type PersonOccupation } from "../domain/occupations";
+import { VCARD_RAW_EXT_ATTR, parseVcfRawExtAttr } from "../domain/vcard";
 
 let cache: RosterEntry | null = null;
 let cacheKey: string | null = null;
@@ -37,6 +38,7 @@ export interface DocIalProjection {
     lunarBirthday?: { birthday: string; lunarLeap: boolean };
     lightweightOrgs?: LightweightAffiliation[];
     occupations?: PersonOccupation[];
+    vcardRawExt?: string[];
 }
 
 function extractLocationsIalValue(ial: string): string | undefined {
@@ -96,12 +98,17 @@ export function parseLocationsAndChannelsFromRows(
             const parsedOcc = parseOccupationsAttr(occMatch[1]);
             if (parsedOcc.length > 0) entry.occupations = parsedOcc;
         }
+        const rawExtMatch = ial.match(new RegExp(`(?:^|[\\s{:])${VCARD_RAW_EXT_ATTR}="([^"]*)"`));
+        if (rawExtMatch?.[1]) {
+            const parsedRawExt = parseVcfRawExtAttr(rawExtMatch[1]);
+            if (parsedRawExt.length > 0) entry.vcardRawExt = parsedRawExt;
+        }
         targetMap.set(r.id, entry);
     }
 }
 
 function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection | undefined): ContactSummary {
-    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday && !extra.lightweightOrgs && !extra.occupations)) return person;
+    if (!extra || (!extra.channels && !extra.locations && !extra.lunarBirthday && !extra.lightweightOrgs && !extra.occupations && !extra.vcardRawExt)) return person;
     const lunarOverride = extra.lunarBirthday && (person.isLunar || !person.birthday)
         ? {
             birthday: extra.lunarBirthday.birthday,
@@ -115,6 +122,7 @@ function applyDocIalProjection(person: ContactSummary, extra: DocIalProjection |
         ...(extra.locations ? { locations: extra.locations } : {}),
         ...(extra.lightweightOrgs ? { lightweightOrgs: extra.lightweightOrgs } : {}),
         ...(extra.occupations ? { occupations: extra.occupations } : {}),
+        ...(extra.vcardRawExt ? { vcardRawExt: extra.vcardRawExt } : {}),
         ...lunarOverride,
     };
 }
@@ -131,7 +139,7 @@ export async function enrichContactLocationsAndChannels(
             const batch = docIds.slice(i, i + 500);
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%')`,
+                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%' OR ial LIKE '%${VCARD_RAW_EXT_ATTR}%')`,
                 { dedupe: false },
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);
@@ -150,7 +158,7 @@ export function createContactLocationsAndChannelsProjection(): (people: ContactS
         const map = new Map<string, DocIalProjection>();
         try {
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%') LIMIT 5000`,
+                `SELECT id, ial FROM blocks WHERE type = 'd' AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%' OR ial LIKE '%${VCARD_RAW_EXT_ATTR}%') LIMIT 5000`,
                 { dedupe: false },
             );
             parseLocationsAndChannelsFromRows(rows, map);

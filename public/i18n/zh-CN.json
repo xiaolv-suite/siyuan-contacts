@@ -4493,5 +4493,8 @@
   "demoPeopleClearing": "正在清除虚拟人脉…",
   "demoPeopleClearFailed": "清除虚拟人脉失败：{error}",
   "demoPeopleClearPartial": "已解除虚拟人脉显示，但部分文档清理未完成：{details}",
-  "demoPeopleSeeded": "已创建 3 位虚拟人脉用于体验，可随时一键清除。"
+  "demoPeopleSeeded": "已创建 3 位虚拟人脉用于体验，可随时一键清除。",
+  "c3_radarRegionAria": "以 {name} 为核心的关系雷达（{count} 位关联联系人）",
+  "c3_radarNodeAria": "查看关联联系人 {name}{meta}",
+  "c3_radarMobileListAria": "{name} 的关联联系人列表"
 }

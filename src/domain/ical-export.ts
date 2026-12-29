@@ -19,12 +19,19 @@ export interface IcsEventItem {
     isAllDay: boolean;
     isYearly: boolean;
     categories?: string[];
+    /** 单个提前提醒天数（0 = 当天 09:00，N >= 1 = 提前 N 天，负数禁用） */
+    alarmDaysBefore?: number;
+    /** 多档提前提醒天数（优先于 alarmDaysBefore；例如 [7, 1]） */
+    alarmOffsets?: readonly number[];
 }
 
 export interface IcsExportOptions {
     includeBirthday?: boolean;
     includeAnniversaries?: boolean;
+    /** 提前提醒天数：默认 1 天；0 表示当天 09:00 提醒；传负数（如 -1）禁用 VALARM */
     alarmDaysBefore?: number;
+    /** 可选多档提醒天数（如 [7, 1]）；显式传入时覆盖默认单档 */
+    alarmOffsets?: readonly number[];
     /** 农历事件展开起始公历年（默认当年） */
     baseYear?: number;
     /** 农历事件向后展开年数（默认 8 年，范围 1–20） */
@@ -103,6 +110,38 @@ export function nextDayYmd(ymd: string): string {
     return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
 }
 
+/** 归一化事件的 VALARM 提前天数列表（降序去重，范围 0..365）；负数显式关闭 */
+export function normalizeIcsAlarmDays(
+    item: Pick<IcsEventItem, "alarmDaysBefore" | "alarmOffsets">,
+): number[] {
+    if (Array.isArray(item.alarmOffsets)) {
+        const clean = item.alarmOffsets
+            .filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+            .map((value) => Math.floor(value))
+            .filter((value) => value >= 0 && value <= 365);
+        return [...new Set(clean)].sort((a, b) => b - a);
+    }
+    if (typeof item.alarmDaysBefore === "number" && Number.isFinite(item.alarmDaysBefore)) {
+        const days = Math.floor(item.alarmDaysBefore);
+        if (days < 0) return [];
+        return [Math.min(365, days)];
+    }
+    return [];
+}
+
+/** 生成符合 RFC 5545 §3.6.6 的 VALARM 原始行（未折行，由 serializeIcsCalendar 统一 foldIcsLine） */
+export function buildIcsValarmLines(summary: string, daysBefore: number): string[] {
+    const clamped = Math.max(0, Math.min(365, Math.floor(daysBefore)));
+    const trigger = clamped === 0 ? "TRIGGER;RELATED=START:PT9H" : `TRIGGER:-P${clamped}D`;
+    return [
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${escapeIcsText(summary || "提醒")}`,
+        trigger,
+        "END:VALARM",
+    ];
+}
+
 export function serializeIcsCalendar(
     events: readonly IcsEventItem[],
     calName = "小驴人脉 · 重要日期与纪念日",
@@ -137,6 +176,9 @@ export function serializeIcsCalendar(
             rawLines.push(`CATEGORIES:${ev.categories.map((category) => escapeIcsText(category)).join(",")}`);
         }
         rawLines.push("TRANSP:TRANSPARENT");
+        for (const days of normalizeIcsAlarmDays(ev)) {
+            rawLines.push(...buildIcsValarmLines(ev.summary, days));
+        }
         rawLines.push("END:VEVENT");
     }
 
@@ -155,6 +197,27 @@ function expandLunarOccurrencesToSolarYmd(
         .map((item) => ({ year: item.year, ymd: item.ymd }));
 }
 
+function resolveOptionAlarmOffsets(options: IcsExportOptions): number[] | null {
+    if (Array.isArray(options.alarmOffsets)) {
+        return normalizeIcsAlarmDays({ alarmOffsets: options.alarmOffsets });
+    }
+    if (typeof options.alarmDaysBefore === "number" && Number.isFinite(options.alarmDaysBefore)) {
+        return normalizeIcsAlarmDays({ alarmDaysBefore: options.alarmDaysBefore });
+    }
+    return null;
+}
+
+function resolveAnniversaryAlarmOffsets(anniv: AnniversaryItem, explicitOffsets: number[] | null): number[] {
+    if (explicitOffsets !== null) return explicitOffsets;
+    if (Array.isArray(anniv.remindOffsets) && anniv.remindOffsets.length > 0) {
+        return normalizeIcsAlarmDays({ alarmOffsets: anniv.remindOffsets });
+    }
+    if (typeof anniv.remindDaysBefore === "number" && Number.isFinite(anniv.remindDaysBefore)) {
+        return normalizeIcsAlarmDays({ alarmDaysBefore: anniv.remindDaysBefore });
+    }
+    return [1];
+}
+
 export function buildContactEventsForIcs(
     person: ContactSummary,
     anniversaries: readonly AnniversaryItem[] = [],
@@ -168,6 +231,8 @@ export function buildContactEventsForIcs(
     const expandYears = Number.isFinite(options.expandYears)
         ? Math.max(1, Math.min(20, Math.floor(options.expandYears!)))
         : 8;
+    const explicitAlarmOffsets = resolveOptionAlarmOffsets(options);
+    const birthdayAlarmOffsets = explicitAlarmOffsets !== null ? explicitAlarmOffsets : [1];
 
     // 1. 生日
     if (includeBirthday && person.birthday) {
@@ -183,6 +248,7 @@ export function buildContactEventsForIcs(
                     isAllDay: true,
                     isYearly: false,
                     categories: ["生日", "人脉"],
+                    ...(birthdayAlarmOffsets.length > 0 ? { alarmOffsets: birthdayAlarmOffsets } : {}),
                 });
             }
         } else {
@@ -196,6 +262,7 @@ export function buildContactEventsForIcs(
                     isAllDay: true,
                     isYearly: true,
                     categories: ["生日", "人脉"],
+                    ...(birthdayAlarmOffsets.length > 0 ? { alarmOffsets: birthdayAlarmOffsets } : {}),
                 });
             }
         }
@@ -207,6 +274,7 @@ export function buildContactEventsForIcs(
             if (anniv.remindDisabled) continue;
             const catMeta = ANNIVERSARY_CATEGORY_LABELS[anniv.category] ?? { label: "纪念日", icon: "🌟" };
             const desc = anniv.note ? `${anniv.note}\n` : "";
+            const annivAlarms = resolveAnniversaryAlarmOffsets(anniv, explicitAlarmOffsets);
 
             if (anniv.isLunar) {
                 const leapTag = anniv.lunarLeap ? " · 闰月" : "";
@@ -220,6 +288,7 @@ export function buildContactEventsForIcs(
                         isAllDay: true,
                         isYearly: false,
                         categories: ["纪念日", catMeta.label, "人脉"],
+                        ...(annivAlarms.length > 0 ? { alarmOffsets: annivAlarms } : {}),
                     });
                 }
             } else {
@@ -233,6 +302,7 @@ export function buildContactEventsForIcs(
                     isAllDay: true,
                     isYearly: true,
                     categories: ["纪念日", catMeta.label, "人脉"],
+                    ...(annivAlarms.length > 0 ? { alarmOffsets: annivAlarms } : {}),
                 });
             }
         }

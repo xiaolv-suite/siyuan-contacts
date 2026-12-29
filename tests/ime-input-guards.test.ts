@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -41,7 +42,7 @@ test("IME 守卫: PeopleView 移动端与桌面双搜索框及移动弹层 Escap
 });
 
 test("IME 守卫: PersonDetail 十二类输入提交与取消让路 + 统一速记 Composer 让路", () => {
-    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 12);
+    assert.equal(count(readPersonDetailSources()), 12);
     assert.equal(count(read("src/components/people/QuickRecordComposer.svelte")), 1);
 });
 
