@@ -41,18 +41,33 @@ export function escapeIcsText(text: string): string {
         .replace(/\r?\n/g, "\\n");
 }
 
-/** RFC 5545 规定单行不可超过 75 字节，超长需 CRLF + 空格折行 */
+/** RFC 5545 规定单行不可超过 75 字节（UTF-8 octets），超长需 CRLF + 空格折行 */
 export function foldIcsLine(line: string): string {
-    if (line.length <= 72) return line;
-    const parts: string[] = [];
-    let cur = line;
-    let first = true;
-    while (cur.length > 0) {
-        const limit = first ? 72 : 71;
-        parts.push(cur.slice(0, limit));
-        cur = cur.slice(limit);
-        first = false;
+    const codePoints: Array<{char: string; bytes: number}> = [];
+    let totalBytes = 0;
+    for (const char of line) {
+        const codePoint = char.codePointAt(0)!;
+        const bytes = codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+        totalBytes += bytes;
+        codePoints.push({char, bytes});
     }
+    if (totalBytes <= 75) return line;
+    const parts: string[] = [];
+    let current = "";
+    let currentBytes = 0;
+    let limit = 75;
+    for (const {char, bytes} of codePoints) {
+        if (currentBytes + bytes > limit) {
+            parts.push(current);
+            current = "";
+            currentBytes = 0;
+            // 续行以单个空格开头，前导空格也计入 75 字节上限。
+            limit = 74;
+        }
+        current += char;
+        currentBytes += bytes;
+    }
+    if (current) parts.push(current);
     return parts.join("\r\n ");
 }
 
@@ -119,7 +134,7 @@ export function serializeIcsCalendar(
             rawLines.push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
         }
         if (ev.categories && ev.categories.length > 0) {
-            rawLines.push(`CATEGORIES:${escapeIcsText(ev.categories.join(","))}`);
+            rawLines.push(`CATEGORIES:${ev.categories.map((category) => escapeIcsText(category)).join(",")}`);
         }
         rawLines.push("TRANSP:TRANSPARENT");
         rawLines.push("END:VEVENT");

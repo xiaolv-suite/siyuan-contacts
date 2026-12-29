@@ -265,7 +265,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     }
 
     const phones = all("TEL")
-        .map((value) => unescapeVcf(value).trim())
+        .map((value) => normalizeTelephoneValue(value))
         .filter((value) => value.length > 0);
     const emails = all("EMAIL").map((value) => unescapeVcf(value).trim()).filter((value) => value.length > 0);
 
@@ -361,13 +361,18 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     };
 }
 
+/** vCard 4.0 TEL URI（TEL;VALUE=uri:tel:+...）归一为裸号码；scheme 大小写不敏感 */
+function normalizeTelephoneValue(raw: string): string {
+    return unescapeVcf(raw).trim().replace(/^tel:\s*/i, "").trim();
+}
+
 function contactMethodPreview(props: readonly VCardProperty[]): VCardMethodPreview[] | undefined {
     const fields = { TEL: "phone", EMAIL: "email", URL: "website" } as const;
     const sourceIndexes = { TEL: 0, EMAIL: 0, URL: 0 };
     const candidates: VCardMethodPreview[] = [];
     for (const prop of props) {
         if (prop.name !== "TEL" && prop.name !== "EMAIL" && prop.name !== "URL") continue;
-        const value = unescapeVcf(prop.value).trim();
+        const value = prop.name === "TEL" ? normalizeTelephoneValue(prop.value) : unescapeVcf(prop.value).trim();
         candidates.push({
             field: fields[prop.name], property: prop.name, sourceIndex: ++sourceIndexes[prop.name],
             types: [...prop.types], value, disabled: value.length === 0,
