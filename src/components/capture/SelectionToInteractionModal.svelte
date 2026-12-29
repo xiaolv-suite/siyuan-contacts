@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /**
      * Selection-to-Interaction 划词转互动轻量浮层
      * 桌面端：Popover (~340px 视口防溢出)
@@ -156,7 +157,7 @@
     }
 
     function handleKeydown(e: KeyboardEvent) {
-        if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+        if (e.defaultPrevented || isImeComposing(e)) return;
         if (e.key === "Escape") {
             e.preventDefault();
             if (!saving) onClose();

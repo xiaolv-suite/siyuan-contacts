@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /**
      * 职业／技能专长编辑器（位于 分组低频分包，按需加载）：
      * 多值增删改、排序、类型（职业/技能专长）、主次/熟练度、备注；
@@ -152,7 +153,7 @@
     }
 
     function handleNameKeydown(event: KeyboardEvent, index: number): void {
-        if (composing || event.isComposing || event.keyCode === 229) return;
+        if (composing || isImeComposing(event)) return;
         const list = suggestionsFor(items[index]?.name ?? "");
         if (event.key === "ArrowDown") {
             event.preventDefault();

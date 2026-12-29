@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { tick } from "svelte";
     import { ChevronDown, Plus, X } from "@lucide/svelte";
     import { getFrontend } from "siyuan";
@@ -128,7 +129,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
             if (!open) {

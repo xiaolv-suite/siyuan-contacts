@@ -6,6 +6,7 @@
         type KinshipRole,
     } from "../../domain/kinship.ts";
     import { translateText } from "../../domain/translation";
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { confirmDialog } from "../../libs/confirm-dialog";
     import PersonPicker, { type PickerItem } from "./PersonPicker.svelte";
     import {
@@ -331,6 +332,7 @@
                         disabled={savingNote}
                         style="min-width: 110px; max-width: 190px;"
                         onkeydown={(e) => {
+                            if (isImeComposing(e)) return;
                             if (e.key === "Enter") { e.preventDefault(); void saveEditNote(m); }
                             else if (e.key === "Escape") { e.preventDefault(); cancelEditNote(); }
                         }}

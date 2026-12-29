@@ -1,8 +1,5 @@
 /**
- * 人脉本地 IME 合成事件判定：避免给共享 lv-kit 投影 `lv-focus-trap.ts` 额外增加 export
- * 导致 kit 锁哈希漂移。焦点陷阱内部保留同实现；各 UI 入口统一从这里引用。
+ * 兼容壳：人脉 IME 守卫统一复用共享 `core/lv-ime.ts`（T-W2-16 / Stage B core 原语）。
+ * 旧调用方继续使用 `isImeComposingEvent` 别名；新代码直接使用 `isImeComposing`。
  */
-export function isImeComposingEvent(e: KeyboardEvent): boolean {
-    const ke = e as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
-    return ke.keyCode === 229 || Boolean(ke.isComposing);
-}
+export { isImeComposing, isImeComposing as isImeComposingEvent } from "./core/lv-ime";

@@ -1,3 +1,4 @@
+import { isImeComposing } from "../libs/core/lv-ime";
 /**
  * 关闭守卫（B06 重做）：拦截未保存修改，给出「保存并离开 / 放弃并离开 / 取消」
  * 三选一与改动明细，替代宿主原生 confirm（原生框说不清改了什么、也没有保存出口）。
@@ -403,7 +404,7 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
         let finished = false;
         let cleanupRef: (() => void) | null = null;
         const onKeydown = (event: KeyboardEvent) => {
-            if (event.isComposing || event.keyCode === 229) return;
+            if (isImeComposing(event)) return;
             if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();

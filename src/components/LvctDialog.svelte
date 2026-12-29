@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../libs/core/lv-ime";
     import { onDestroy, onMount, tick } from "svelte";
     import type { Snippet } from "svelte";
     import { Maximize2, Minimize2, X } from "@lucide/svelte";
@@ -213,7 +214,7 @@
 
     function handleKeydown(event: KeyboardEvent) {
         // 中文/日文 IME 合成期（isComposing 或 keyCode === 229）整体让路，对齐 lv-focus-trap.ts 规范
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         // 选人器等子浮层已处理 Esc 时，只收起该浮层。
         if (event.defaultPrevented) return;
         // 嵌套编辑窗口各自处理键盘焦点与 Esc。
@@ -264,7 +265,7 @@
     }
 
     function handleWindowCaptureEscape(event: KeyboardEvent) {
-        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.key !== "Escape" || event.defaultPrevented || isImeComposing(event)) return;
         if (!maximized || !detectDesktop()) return;
         const activePanel = document.activeElement instanceof HTMLElement
             ? document.activeElement.closest(".lvct-dialog-panel")

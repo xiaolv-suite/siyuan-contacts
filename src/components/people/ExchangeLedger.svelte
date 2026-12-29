@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import { onDestroy, untrack } from "svelte";
     import { newExchangeRequestId } from "../../services/exchanges";
@@ -271,6 +272,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             if (!busy && !loading && !readFailed && description.trim()) {

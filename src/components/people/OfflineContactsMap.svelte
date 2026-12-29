@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /**
      * 离线人脉地图组件（Phase 1：零外网、零 API Key、按需懒加载中国省市矢量图）
      * 支持：一人多址智能主锚点（1人=1点）、4视角切换、跨城虚线轨迹、出差拜访清单与免 Key 高德 URI 导航。
@@ -598,7 +599,7 @@
     /** 图层/底图抽屉 Esc：只关闭抽屉并回焦开关；存在更高层弹窗/菜单时让位，避免嵌套浮层串关。 */
     function handleMapWindowKeydown(event: KeyboardEvent): void {
         if (event.key !== "Escape" || event.defaultPrevented) return;
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (!layersDrawerOpen) return;
         if (hasBlockingOverlayAboveMap()) return;
         const target = event.target instanceof HTMLElement ? event.target : null;
@@ -929,7 +930,7 @@
     /** role=application 键盘可达：方向键平移、+/-/= 缩放、0 重置 */
     function handleMapCanvasKeydown(event: KeyboardEvent) {
         if (onlineActive) return;
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const target = event.target as HTMLElement | null;
         if (target?.closest("button, a, input, select, textarea, [contenteditable='true']")) return;

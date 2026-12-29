@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** B03 可搜索选人器：输入即筛 + 键盘上下/回车 + 分组·标签提示 + 空态提示。
      *  浮层复用 popover 定位原语（B02），在 Peek/工作台滚动容器内不被裁剪。
      *  只改选择交互，不改变调用方的写入语义（选中后由调用方走既有服务）。 */
@@ -191,7 +192,7 @@
     }
     function onSearchKeydown(event: KeyboardEvent): void {
         /* IME 合成期让路：ArrowUp/Down 是候选导航，Enter 是确认选字。 */
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "ArrowDown") {
             if (filtered.length === 0) return;
             event.preventDefault();

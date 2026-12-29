@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../libs/core/lv-ime";
     import { requestErrorMessage } from "../shared/error-presenter";
     import type { ContactsPluginFacade } from "../types";
     import type { ContactsSettings } from "../domain/model";
@@ -176,7 +177,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     }
 
     function handleSearchKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
@@ -210,7 +211,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     }
 
     function handleSearchResultKeydown(event: KeyboardEvent, index: number): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
             focusSearchResult((index + 1) % Math.max(1, searchResults.length));
@@ -263,7 +264,7 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     }
 
     function handleSearchWindowKeydown(event: KeyboardEvent): void {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
+        if (event.defaultPrevented || isImeComposing(event) || event.repeat) return;
         if (document.querySelector(".lvct-closeguard, .lvct-confirm-dialog, [role='alertdialog']")) return;
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
             event.preventDefault();

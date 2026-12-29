@@ -4,11 +4,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
- * IME 合成期守卫契约（R18 全生态专项 / R19 固化为回归保护）：
- * 输入框挂载的 Enter/Escape/Arrow 键盘流必须在 isComposing || keyCode === 229 时
+ * IME 合成期守卫契约（R18 全生态专项 / R19 固化为回归保护；W2 Stage B 起统一复用共享 isImeComposing）：
+ * 输入框挂载的 Enter/Escape/Arrow 键盘流必须在 isImeComposing(e) 为真时
  * 整体让路给输入法，防止拼音候选确认键被误判为提交/导航。
  */
-const guard = /(?:e|event)\.isComposing\s*\|\|\s*(?:e|event)\.keyCode === 229/g;
+const guard = /(?<!!)\bisImeComposing\((?:e|event)\)/g;
 const read = (rel: string): string => readFileSync(resolve(import.meta.dirname, "..", rel), "utf8");
 const count = (src: string): number => (src.match(guard) || []).length;
 
@@ -40,8 +40,8 @@ test("IME 守卫: PeopleView 移动端与桌面双搜索框及移动弹层 Escap
     assert.equal(count(read("src/components/people/PeopleView.svelte")), 3);
 });
 
-test("IME 守卫: PersonDetail 十一类输入提交与取消让路 + 统一速记 Composer 让路", () => {
-    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 11);
+test("IME 守卫: PersonDetail 十二类输入提交与取消让路 + 统一速记 Composer 让路", () => {
+    assert.equal(count(read("src/components/people/PersonDetail.svelte")), 12);
     assert.equal(count(read("src/components/people/QuickRecordComposer.svelte")), 1);
 });
 
@@ -49,7 +49,7 @@ test("IME 守卫: 通用 promptDialog 输入回车/Escape 不吞掉输入法选�
     const source = read("src/libs/confirm-dialog.ts");
     const prompt = source.match(/export function promptDialog\([\s\S]*?(?=\n\/\*\*|\nexport function confirmDialog)/)?.[0];
     assert.ok(prompt);
-    assert.match(prompt, /e\.isComposing\s*\|\|\s*e\.keyCode === 229/);
+    assert.match(prompt, /isImeComposing\(e\)/);
 });
 
 
@@ -59,7 +59,7 @@ test("久未联系行内记一笔：展开后自动聚焦，Enter 记录、Escap
     assert.match(source, /bind:this=\{quickInputEl\}[\s\S]*onkeydown=\{\(event\) => handleQuickRecordKeydown\(event, card\.person\)\}/);
     const handler = source.match(/function handleQuickRecordKeydown\([\s\S]*?\n    \}/)?.[0];
     assert.ok(handler);
-    assert.match(handler, /event\.isComposing \|\| event\.keyCode === 229/);
+    assert.match(handler, /isImeComposing\(event\)/);
     assert.match(handler, /event\.key === "Enter"[\s\S]*recordQuick/);
     assert.match(handler, /event\.key === "Escape"[\s\S]*cancelQuickRecord/);
 });

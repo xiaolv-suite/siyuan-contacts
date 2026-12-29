@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import type { ContactsPluginFacade } from "../../types";
     import type { ContactSummary } from "../../domain/person";
     import type { LvSearchResultItem } from "../../libs/lv-notice-kit";
@@ -120,7 +121,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Enter") {
             event.preventDefault();
             if (timer) clearTimeout(timer);

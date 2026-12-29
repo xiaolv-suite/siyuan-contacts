@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import type { ContactsPluginFacade } from "../../types";
     import {
         filterPreMeetingDossiers,
@@ -82,7 +83,7 @@
     }
 
     function handleHubKeydown(event: KeyboardEvent): void {
-        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.key !== "Escape" || event.defaultPrevented || isImeComposing(event)) return;
         const target = event.target instanceof Element ? event.target : null;
         const details = target?.closest<HTMLDetailsElement>("details.dossier-more");
         if (details?.open) {

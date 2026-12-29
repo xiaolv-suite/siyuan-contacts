@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { tick, type Snippet } from "svelte";
     import { Check, Copy, Pencil, RefreshCw, ChevronDown, ChevronUp } from "@lucide/svelte";
     import type { LegacyPersonNoteSnapshot } from "../../domain/person-note";
@@ -140,7 +141,7 @@
     }
 
     function handleTextareaKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             if (!saving && !legacyBusy && !legacySnapshot && !reloadConfirm && dirty) {

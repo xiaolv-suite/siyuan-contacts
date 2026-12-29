@@ -1,3 +1,4 @@
+import { isImeComposing } from "./core/lv-ime";
 /**
  * 自绘浮层定位原语（B02）：fixed 定位 + 视口内钳制。
  *
@@ -157,7 +158,7 @@ export function attachPopover(
         else onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         const target = event.target as Node | null;
         if (event.key === "Escape" && !event.defaultPrevented && target && (panel.contains(target) || wrap.contains(target))) {
             event.preventDefault();

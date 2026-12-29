@@ -33,7 +33,7 @@ test("收口-3 会前速查浮层/菜单 Esc 优先收起、焦点回到收起�
     const pre = read("src/components/dashboard/PreMeetingHubDialog.svelte");
     assert.match(pre, /import \{ onDestroy, tick \} from "svelte";/);
     assert.match(pre, /<div class="lvct-premeeting-hub" bind:this=\{hubRoot\} onkeydown=\{handleHubKeydown\}>/);
-    assert.match(pre, /function handleHubKeydown\(event: KeyboardEvent\): void \{[\s\S]{0,240}event\.key !== "Escape"[\s\S]{0,160}event\.isComposing/);
+    assert.match(pre, /function handleHubKeydown\(event: KeyboardEvent\): void \{[\s\S]{0,240}event\.key !== "Escape"[\s\S]{0,160}isImeComposing\(event\)/);
     assert.match(pre, /const details = target\?\.closest<HTMLDetailsElement>\("details\.dossier-more"\);\s*if \(details\?\.open\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*details\.open = false;\s*details\.querySelector<HTMLElement>\("\.dossier-more-toggle"\)\?\.focus/);
     assert.match(pre, /if \(expandedIcebreakerDocId\) \{[\s\S]{0,260}event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*expandedIcebreakerDocId = "";/);
     assert.match(pre, /data-dossier-doc-id=\{d\.person\.docId\}/);

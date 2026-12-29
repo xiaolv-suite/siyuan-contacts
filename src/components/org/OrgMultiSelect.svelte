@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { tick } from "svelte";
     import { attachPopover } from "../../libs/popover";
     import { registerDialogEscapeScope } from "../../libs/dialog-escape-scope";
@@ -58,7 +59,7 @@
     }
     function onKeydown(event: KeyboardEvent): void {
         /* IME 合成期（拼音/候选导航）键盘语义归输入法，组件导航整体让路。 */
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();

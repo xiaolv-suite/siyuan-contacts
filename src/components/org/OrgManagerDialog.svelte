@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { requestErrorMessage } from "../../shared/error-presenter";
     /** B13.3 组织管理：组织列表/新建/成员维护（svelteDialog 直挂）。
      *  数据经 facade（listOrganizations/createOrganization/listOrganizationMembers/
@@ -1299,7 +1300,7 @@
     }
 
     function handleMemberKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape" && expandedMemberId) {
             event.preventDefault();
             event.stopPropagation();
@@ -1446,7 +1447,7 @@
                     <div class="fn__flex" style="gap: 8px; align-items: center;">
                         <input class="b3-text-field fn__flex-1" bind:value={renameValue} disabled={busy}
                             aria-label={text("orgRenameLabel", "新组织名称")}
-                            onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") saveRename(); }} />
+                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") saveRename(); }} />
                         <button type="button" class="b3-button b3-button--text" disabled={busy || !renameValue.trim()}
                             onclick={saveRename}>{text("orgRenameSave", "保存名称")}</button>
                         <button type="button" class="b3-button b3-button--cancel" disabled={busy}

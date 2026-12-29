@@ -1,3 +1,4 @@
+import { isImeComposing } from "./core/lv-ime";
 /*
  * Svelte 弹窗工具（模板 siyuan-note/plugin-sample-vite-svelte 移植, MIT, frostime）
  */
@@ -213,7 +214,7 @@ export const svelteDialog = (args: {
         const target = event.target as HTMLElement | null;
         if (event.type === "keydown") {
             const kb = event as KeyboardEvent;
-            if (kb.isComposing || kb.keyCode === 229) return;
+            if (isImeComposing(kb)) return;
             if (kb.key !== "Escape") return;
             /* 焦点不在本弹窗内时可能是更上层浮层的 Esc，保持宿主行为 */
             if (!target || !dialog.element.contains(target)) return;

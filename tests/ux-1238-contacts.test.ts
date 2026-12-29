@@ -42,7 +42,7 @@ test("CT-UX-06: 新建/编辑普通 Enter 提交、IME 与点击/组合键安全
         const src = read(rel);
         const fn = src.match(/function handleKeydown\(event: KeyboardEvent\) \{[\s\S]*?\n    \}/)?.[0] ?? "";
         assert.ok(fn, rel + " handleKeydown");
-        assert.match(fn, /event\.isComposing \|\| event\.keyCode === 229/);
+        assert.match(fn, /isImeComposing\(event\)/);
         assert.match(fn, /event\.key === "Enter"/);
         assert.match(fn, /HTMLInputElement|isContentEditable|textarea/i);
         assert.match(fn, /void submit\(/);

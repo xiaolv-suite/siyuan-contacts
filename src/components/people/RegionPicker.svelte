@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { onMount, tick } from "svelte";
     import { attachPopover } from "../../libs/popover";
     import {
@@ -284,7 +285,7 @@
     }
 
     function onPanelKeydown(event: KeyboardEvent) {
-        if (!activeMenu || event.isComposing || event.keyCode === 229) return;
+        if (!activeMenu || isImeComposing(event)) return;
         const total = activeMenu.flat.length;
         if (event.key === "Escape") {
             event.preventDefault();
