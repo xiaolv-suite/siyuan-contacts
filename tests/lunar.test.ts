@@ -104,3 +104,92 @@ test("lunar：农历日期超出该月实际天数时拒绝（区分大小月）
     assert.ok(monthLength === 29 || monthLength === 30, `2024 年腊月长度应合法，实际 ${monthLength}`);
     assert.equal(lunarToSolar(year, 12, monthLength + 1), undefined, `腊月只有 ${monthLength} 天，超出应拒绝`);
 });
+
+const AUTHORITATIVE_60: readonly [string, number, number, number, boolean][] = [
+    // 1933-07-22..1933-08-20：闰五月三十 → 六月廿九（30 天）
+    ["1933-07-22", 1933, 5, 30, true],
+    ["1933-07-23", 1933, 6, 1, false],
+    ["1933-07-24", 1933, 6, 2, false],
+    ["1933-07-25", 1933, 6, 3, false],
+    ["1933-07-26", 1933, 6, 4, false],
+    ["1933-07-27", 1933, 6, 5, false],
+    ["1933-07-28", 1933, 6, 6, false],
+    ["1933-07-29", 1933, 6, 7, false],
+    ["1933-07-30", 1933, 6, 8, false],
+    ["1933-07-31", 1933, 6, 9, false],
+    ["1933-08-01", 1933, 6, 10, false],
+    ["1933-08-02", 1933, 6, 11, false],
+    ["1933-08-03", 1933, 6, 12, false],
+    ["1933-08-04", 1933, 6, 13, false],
+    ["1933-08-05", 1933, 6, 14, false],
+    ["1933-08-06", 1933, 6, 15, false],
+    ["1933-08-07", 1933, 6, 16, false],
+    ["1933-08-08", 1933, 6, 17, false],
+    ["1933-08-09", 1933, 6, 18, false],
+    ["1933-08-10", 1933, 6, 19, false],
+    ["1933-08-11", 1933, 6, 20, false],
+    ["1933-08-12", 1933, 6, 21, false],
+    ["1933-08-13", 1933, 6, 22, false],
+    ["1933-08-14", 1933, 6, 23, false],
+    ["1933-08-15", 1933, 6, 24, false],
+    ["1933-08-16", 1933, 6, 25, false],
+    ["1933-08-17", 1933, 6, 26, false],
+    ["1933-08-18", 1933, 6, 27, false],
+    ["1933-08-19", 1933, 6, 28, false],
+    ["1933-08-20", 1933, 6, 29, false],
+    // 2060-04-30..2060-05-29：四月初一 → 四月三十（30 天）
+    ["2060-04-30", 2060, 4, 1, false],
+    ["2060-05-01", 2060, 4, 2, false],
+    ["2060-05-02", 2060, 4, 3, false],
+    ["2060-05-03", 2060, 4, 4, false],
+    ["2060-05-04", 2060, 4, 5, false],
+    ["2060-05-05", 2060, 4, 6, false],
+    ["2060-05-06", 2060, 4, 7, false],
+    ["2060-05-07", 2060, 4, 8, false],
+    ["2060-05-08", 2060, 4, 9, false],
+    ["2060-05-09", 2060, 4, 10, false],
+    ["2060-05-10", 2060, 4, 11, false],
+    ["2060-05-11", 2060, 4, 12, false],
+    ["2060-05-12", 2060, 4, 13, false],
+    ["2060-05-13", 2060, 4, 14, false],
+    ["2060-05-14", 2060, 4, 15, false],
+    ["2060-05-15", 2060, 4, 16, false],
+    ["2060-05-16", 2060, 4, 17, false],
+    ["2060-05-17", 2060, 4, 18, false],
+    ["2060-05-18", 2060, 4, 19, false],
+    ["2060-05-19", 2060, 4, 20, false],
+    ["2060-05-20", 2060, 4, 21, false],
+    ["2060-05-21", 2060, 4, 22, false],
+    ["2060-05-22", 2060, 4, 23, false],
+    ["2060-05-23", 2060, 4, 24, false],
+    ["2060-05-24", 2060, 4, 25, false],
+    ["2060-05-25", 2060, 4, 26, false],
+    ["2060-05-26", 2060, 4, 27, false],
+    ["2060-05-27", 2060, 4, 28, false],
+    ["2060-05-28", 2060, 4, 29, false],
+    ["2060-05-29", 2060, 4, 30, false],
+];
+
+// 两段区间前后各取一天，锁定 1933 闰五月/六月与 2060 三月/四月/五月交接。
+const AUTHORITATIVE_BOUNDARIES: readonly [string, number, number, number, boolean][] = [
+    ["1933-07-21", 1933, 5, 29, true],
+    ["1933-08-21", 1933, 7, 1, false],
+    ["2060-04-29", 2060, 3, 29, false],
+    ["2060-05-30", 2060, 5, 1, false],
+];
+
+test("lunar：1933 闰五月 / 2060 四月权威表 60 天 + 4 个边界日回归", () => {
+    assert.equal(AUTHORITATIVE_60.length, 60, "fixture 必须覆盖恰好 60 天");
+    const checkRows = (rows: readonly (readonly [string, number, number, number, boolean])[], label: string) => {
+        for (const [solarYmd, year, month, day, leap] of rows) {
+            const [y, m, d] = solarYmd.split("-").map(Number);
+            const got = solarToLunar(solar(y, m, d));
+            assert.deepEqual(got, { year, month, day, leap }, label + ": " + solarYmd + " 应为农历 " + year + (leap ? "闰" : "") + month + "月" + day + "日，实际 " + JSON.stringify(got));
+            const back = lunarToSolar(year, month, day, leap);
+            assert.ok(back, label + ": 农历 " + year + (leap ? "闰" : "") + month + "月" + day + "日 应可反解");
+            assert.equal(keyOf(back), solarYmd, label + ": 农历 " + year + (leap ? "闰" : "") + month + "月" + day + "日 应反解为 " + solarYmd + "，实际 " + keyOf(back));
+        }
+    };
+    checkRows(AUTHORITATIVE_60, "60 天权威区间");
+    checkRows(AUTHORITATIVE_BOUNDARIES, "区间边界日");
+});
