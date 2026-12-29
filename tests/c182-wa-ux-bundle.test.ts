@@ -209,7 +209,11 @@ test("主包瘦身：22 个低频弹窗/抽屉进入 contacts-lowfreq 懒分包�
         "BatchLifecycleStageModal",
         "ContactOrganizationDialog",
     ];
-    const host = read("src/chunks/ContactsLowFreqChunkHost.svelte");
+    const host = [
+        read("src/chunks/SettingsChunkHost.svelte"),
+        read("src/chunks/DataIoChunkHost.svelte"),
+        read("src/chunks/HubChunkHost.svelte"),
+    ].join("\n");
     const types = read("src/chunks/contacts-lowfreq-types.ts");
     for (const name of components) {
         assert.match(host, new RegExp(`import ${name} from "\\.\\./components/(?:[^"/]+/)?${name}\\.svelte"`), `${name} 必须在低频分包宿主内静态导入`);
@@ -238,7 +242,9 @@ test("主包瘦身：22 个低频弹窗/抽屉进入 contacts-lowfreq 懒分包�
     const lazy = read("src/components/LazyContactsLowFreq.svelte");
     assert.match(lazy, /export function requestClose\(\): Promise<boolean>/);
     assert.match(read("src/libs/chunk-loader.ts"), /requestClose\?\(\): Promise<boolean>/);
-    assert.match(read("src/chunks/ContactsLowFreqChunkHost.svelte"), /export async function requestClose\(\): Promise<boolean>/);
+    for (const hostFile of ["SettingsChunkHost.svelte", "DataIoChunkHost.svelte", "HubChunkHost.svelte"]) {
+        assert.match(read(`src/chunks/${hostFile}`), /export async function requestClose\(\): Promise<boolean>/);
+    }
     // OrgsView 保留 getContext 正负契约并支持主包回退注入同一 IOrgContext
     const orgs = read("src/components/org/OrgsView.svelte");
     assert.match(orgs, /getContext<IOrgContext[\s\S]*?>\(CONTACTS_CONTEXT_KEY\)/);

@@ -1,6 +1,6 @@
 /**
  * 迁移包常量（轻量模块）：主包与低频分包共用，避免为读取常量而静态引入整个迁移实现。
- * RM4：迁移实现已下沉到 contacts-lowfreq 分包，主包只保留类型与常量。
+ * RM4：迁移实现已下沉到 分组低频分包，主包只保留类型与常量。
  */
 
 export const MIGRATION_BUNDLE_STORAGE_KEY = "lvct-migration-bundle";

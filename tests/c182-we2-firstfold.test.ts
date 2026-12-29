@@ -82,5 +82,5 @@ test("E2 i18n：we2_* 键 zh/en 对等、英文无中文且追加在词表末尾
     const zhKeys = Object.keys(zh);
     const firstWe2 = zhKeys.indexOf(keys[0]);
     assert.deepEqual(zhKeys.slice(firstWe2, firstWe2 + keys.length), keys, "we2_* 键应连续追加（其后允许后续波次继续追加）");
-    assert.ok(zhKeys.slice(firstWe2).every((key) => key.startsWith("we2_") || key.startsWith("c3_")), "词表末尾只应出现后续波次追加键");
+    assert.ok(zhKeys.slice(firstWe2).every((key) => key.startsWith("we2_") || key.startsWith("c3_") || key.startsWith("demoPeople")), "词表末尾只应出现后续波次追加键");
 });

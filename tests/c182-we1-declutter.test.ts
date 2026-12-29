@@ -92,5 +92,5 @@ test("E1 i18n：we1_* 新键 zh/en 对等且英文无中文、追加在词表末
     const zhKeys = Object.keys(zh);
     const firstWe1 = zhKeys.indexOf(keys[0]);
     assert.deepEqual(zhKeys.slice(firstWe1, firstWe1 + keys.length), keys, "we1_* 键应连续追加在原词表之后（允许后续波次继续追加）");
-    assert.ok(zhKeys.slice(firstWe1).every((key) => key.startsWith("we1_") || key.startsWith("we2_") || key.startsWith("c3_")), "词表末尾只应出现后续波次追加键");
+    assert.ok(zhKeys.slice(firstWe1).every((key) => key.startsWith("we1_") || key.startsWith("we2_") || key.startsWith("c3_") || key.startsWith("demoPeople")), "词表末尾只应出现后续波次追加键");
 });

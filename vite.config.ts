@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import { defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
@@ -12,7 +12,29 @@ const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
-const chunkTarget = env.VITE_CHUNK === "relation-graph" || env.VITE_CHUNK === "offline-map" || env.VITE_CHUNK === "contacts-lowfreq" ? env.VITE_CHUNK : "";
+const ALLOWED_CHUNKS = ["relation-graph", "offline-map", "settings", "data-io", "hub"];
+const chunkTarget = ALLOWED_CHUNKS.includes(env.VITE_CHUNK ?? "") ? env.VITE_CHUNK! : "";
+const SVELTE_CHUNK_EXTERNALS = {
+    "svelte": "lv-contacts-svelte",
+    "svelte/internal/client": "lv-contacts-svelte-internal-client",
+    "svelte/internal/init-operations": "lv-contacts-svelte-init-operations",
+    "svelte/reactivity": "lv-contacts-svelte-reactivity",
+} as const;
+const SVELTE_CHUNK_GLOBALS: Record<string, string> = {
+    "lv-contacts-svelte": "__lvContactsSvelte",
+    "lv-contacts-svelte-internal-client": "__lvContactsSvelteInternalClient",
+    "lv-contacts-svelte-init-operations": "__lvContactsSvelteInitOperations",
+    "lv-contacts-svelte-reactivity": "__lvContactsSvelteReactivity",
+};
+const SHARED_KIT_GLOBALS: Record<string, string> = {
+    "lv-contacts-notice-kit": "__lvContactsNoticeKit",
+};
+const CHUNK_EXTERNALS = {
+    siyuan: "__lvSiyuan",
+    process: "process",
+    ...SVELTE_CHUNK_GLOBALS,
+    ...SHARED_KIT_GLOBALS,
+};
 // 内核只读 MCP（lv_contacts）：VITE_BUILD_TARGET=kernel 产出根目录 kernel.js；前端 app/chunks 构建路径不变。
 const buildTarget = env.VITE_BUILD_TARGET === "kernel" ? "kernel" : "app";
 
@@ -80,7 +102,7 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     },
     publicDir: false,
-    plugins: [svelte()],
+    plugins: [svelte(), externalizeContactsSvelteRuntime(), externalizeContactsSharedKits()],
     define: {
         "process.env.DEV_MODE": JSON.stringify(isDev),
         "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
@@ -94,17 +116,17 @@ export default defineConfig(buildTarget === "kernel" ? {
         sourcemap: isSrcmap ? "inline" : false,
         lib: {
             entry: resolve(import.meta.dirname, `src/chunks/${chunkTarget}.ts`),
-            name: chunkTarget === "offline-map" ? "lvChunk_offlineMap" : chunkTarget === "contacts-lowfreq" ? "lvChunk_contactsLowFreq" : "lvChunk_relationGraph",
+            name: chunkTarget === "offline-map" ? "lvChunk_offlineMap" : chunkTarget === "relation-graph" ? "lvChunk_relationGraph" : `lvChunk_${chunkTarget.replace(/[^a-zA-Z0-9_]/g, "_")}`,
             fileName: () => `chunks/${chunkTarget}.js`,
             formats: ["iife"],
             cssFileName: chunkTarget,
         },
         rollupOptions: {
-            external: ["siyuan", "process"],
+            external: Object.keys(CHUNK_EXTERNALS),
             output: {
                 entryFileNames: `chunks/${chunkTarget}.js`,
                 assetFileNames: (assetInfo) => assetInfo.name?.endsWith(".css") ? `chunks/${chunkTarget}[extname]` : (assetInfo.name ?? "asset"),
-                globals: { siyuan: "__lvSiyuan", process: "process" },
+                globals: CHUNK_EXTERNALS,
             },
         },
     },
@@ -175,6 +197,42 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     },
 });
+
+function externalizeContactsSharedKits(): Plugin {
+    const targets = [
+        { file: "lv-notice-kit", module: "@/libs/lv-notice-kit", globalId: "lv-contacts-notice-kit" },
+    ].map((target) => ({
+        ...target,
+        abs: resolve(import.meta.dirname, `src/libs/${target.file}.ts`).replace(/\\/g, "/"),
+    }));
+    return {
+        name: "externalize-contacts-shared-kits",
+        enforce: "pre",
+        resolveId(source, importer) {
+            for (const target of targets) {
+                if (source === target.module) return { id: target.globalId, external: true };
+                if (!importer) continue;
+                const resolved = resolve(dirname(importer), source).replace(/\\/g, "/");
+                if (resolved === target.abs || `${resolved}.ts` === target.abs) {
+                    return { id: target.globalId, external: true };
+                }
+            }
+            return null;
+        },
+    };
+}
+
+function externalizeContactsSvelteRuntime(): Plugin {
+    return {
+        name: "externalize-contacts-svelte-runtime",
+        enforce: "pre",
+        resolveId(source) {
+            const externalId = SVELTE_CHUNK_EXTERNALS[source as keyof typeof SVELTE_CHUNK_EXTERNALS];
+            if (externalId) return { id: externalId, external: true };
+            return null;
+        },
+    };
+}
 
 function watchExternalFiles(patterns: string[]): Plugin {
     return {

@@ -546,6 +546,16 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
     (globalThis as any).Text = FakeText;
     (globalThis as any).window = fakeWin;
     (globalThis as any).__lvSiyuan = {};
+    const prevSvelte = (globalThis as any).__lvContactsSvelte;
+    const prevSvelteClient = (globalThis as any).__lvContactsSvelteInternalClient;
+    const prevSvelteInit = (globalThis as any).__lvContactsSvelteInitOperations;
+    const prevSvelteReactivity = (globalThis as any).__lvContactsSvelteReactivity;
+    const prevNoticeKit = (globalThis as any).__lvContactsNoticeKit;
+    (globalThis as any).__lvContactsSvelte = await import("svelte");
+    (globalThis as any).__lvContactsSvelteInternalClient = await import("svelte/internal/client");
+    (globalThis as any).__lvContactsSvelteInitOperations = {};
+    (globalThis as any).__lvContactsSvelteReactivity = await import("svelte/reactivity");
+    (globalThis as any).__lvContactsNoticeKit = new Proxy({}, { get: () => () => undefined });
     try {
         const chunkCode = readFileSync(graphChunkPath, "utf8");
         new Function(chunkCode)();
@@ -603,6 +613,11 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         (globalThis as any).window = prevWindow;
         (globalThis as any).document = prevDoc;
         (globalThis as any).__lvSiyuan = prevSiyuan;
+        (globalThis as any).__lvContactsSvelte = prevSvelte;
+        (globalThis as any).__lvContactsSvelteInternalClient = prevSvelteClient;
+        (globalThis as any).__lvContactsSvelteInitOperations = prevSvelteInit;
+        (globalThis as any).__lvContactsSvelteReactivity = prevSvelteReactivity;
+        (globalThis as any).__lvContactsNoticeKit = prevNoticeKit;
         (globalThis as any).Element = prevElement;
         (globalThis as any).Node = prevNode;
         (globalThis as any).Text = prevText;

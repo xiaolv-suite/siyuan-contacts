@@ -20889,3 +20889,28 @@ html.lvct-mobile-workbench-open #lv-notice-host .lv-notice-btn {
     font-weight: 600;
     opacity: 0.78;
 }
+
+
+/* 一键体验 3 位虚拟人脉：引导条与清除入口（桌面/移动自适应） */
+.lvct-people__demo-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lvct-sp-2, 8px);
+    margin: var(--lvct-sp-2, 8px) 0;
+    padding: var(--lvct-sp-3, 12px);
+    border: 1px solid color-mix(in srgb, var(--lvct-accent, #2563eb) 28%, transparent);
+    border-radius: var(--lvct-r-card, 10px);
+    background: color-mix(in srgb, var(--lvct-accent, #2563eb) 8%, var(--b3-theme-surface, transparent));
+    font-size: var(--lvct-fs-12, 12px);
+    line-height: 1.5;
+}
+.lvct-people__demo-banner > span:first-child {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+.lvct-people__demo-error {
+    flex: 1 1 100%;
+    color: var(--b3-theme-error, #b91c1c);
+    overflow-wrap: anywhere;
+}

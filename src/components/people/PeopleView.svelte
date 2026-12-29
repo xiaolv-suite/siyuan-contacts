@@ -126,6 +126,9 @@
         onLoadChannels,
         onSaveChannels,
         onPreferencesChange,
+        demoContactsSeeded = false,
+        onSeedDemoContacts,
+        onClearDemoContacts,
         isMobile = false,
     }: {
         settings: ContactsSettings;
@@ -206,6 +209,9 @@
         onDeleteOccasion?: (occasionId: string) => Promise<void>;
         onLoadPreMeetingDossiers?: () => Promise<import("../../domain/pre-meeting-hub").ContactPreMeetingDossier[]>;
         /** B09-1：移动端工具栏收纳（常驻搜索/视图切换/新建，其余收进底部弹层） */
+        demoContactsSeeded?: boolean;
+        onSeedDemoContacts?: () => Promise<string | null>;
+        onClearDemoContacts?: () => Promise<string[] | void>;
         isMobile?: boolean;
     } = $props();
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) => translateText(i18n, key, fallback, values));
@@ -230,6 +236,9 @@
         return new Promise((resolve) => { focusRequest = { itemId, previousActive: document.activeElement, resolve }; });
     }
     let errorText: string = $state("");
+let demoSeedBusy = $state(false);
+let demoClearBusy = $state(false);
+let demoActionError = $state("");
     let searchText: string = $state("");
     let searchInput: string = $state("");
     let relatedExpanded: boolean = $state(false);
@@ -445,6 +454,38 @@
     }
     let searchInputElement: HTMLInputElement | undefined = $state();
     let keyboardSelectedId: string = $state("");
+
+    async function handleSeedDemoContacts(): Promise<void> {
+        if (!onSeedDemoContacts || demoSeedBusy) return;
+        demoSeedBusy = true;
+        demoActionError = "";
+        try {
+            const firstDocId = await onSeedDemoContacts();
+            await refresh();
+            if (firstDocId && onOpenGraphPerson) onOpenGraphPerson(firstDocId);
+        } catch (error) {
+            demoActionError = text("demoPeopleSeedFailed", "创建虚拟人脉失败：{error}", { error: error instanceof Error ? error.message : String(error) });
+        } finally {
+            demoSeedBusy = false;
+        }
+    }
+
+    async function handleClearDemoContacts(): Promise<void> {
+        if (!onClearDemoContacts || demoClearBusy) return;
+        demoClearBusy = true;
+        demoActionError = "";
+        try {
+            const warnings = await onClearDemoContacts();
+            await refresh();
+            if (Array.isArray(warnings) && warnings.length > 0) {
+                demoActionError = text("demoPeopleClearPartial", "已解除虚拟人脉显示，但部分文档清理未完成：{details}", { details: warnings.join("；") });
+            }
+        } catch (error) {
+            demoActionError = text("demoPeopleClearFailed", "清除虚拟人脉失败：{error}", { error: error instanceof Error ? error.message : String(error) });
+        } finally {
+            demoClearBusy = false;
+        }
+    }
 
     function openAddWithName(name: string) {
         const text = name.trim();
@@ -3248,6 +3289,26 @@
         </div>
     {/if}
 
+    {#if demoContactsSeeded || demoSeedBusy || demoClearBusy || demoActionError}
+        <div class="lvct-people__demo-banner" role="status">
+            <span>
+                {demoClearBusy
+                    ? text("demoPeopleClearing", "正在清除虚拟人脉…")
+                    : demoSeedBusy
+                        ? text("demoPeopleSeeding", "正在创建虚拟人脉…")
+                        : demoContactsSeeded
+                            ? text("demoPeopleSeeded", "已创建 3 位虚拟人脉用于体验，可随时一键清除。")
+                            : ""}
+            </span>
+            {#if demoActionError}<span class="lvct-people__demo-error" role="alert">{demoActionError}</span>{/if}
+            {#if demoContactsSeeded}
+                <button type="button" class="b3-button b3-button--outline" disabled={demoClearBusy || demoSeedBusy} onclick={() => void handleClearDemoContacts()}>
+                    {demoClearBusy ? text("demoPeopleClearing", "正在清除虚拟人脉…") : text("demoPeopleClear", "一键清除虚拟人脉")}
+                </button>
+            {/if}
+        </div>
+    {/if}
+
     {#if errorText}
         <div class="lvct-form__error" role="alert">
             <p>{text("c3_peopleViewFailedToLoadContactsP0", "联系人加载失败：{p0}", { p0: errorText })}</p>
@@ -3294,6 +3355,11 @@
                     <button class="b3-button b3-button--text" onclick={() => (adding = true)}>＋ {text("peopleCreate", "")}</button>
                     <button class="b3-button b3-button--outline" onclick={() => (importing = true)}>{text("peopleEmptyCollectDocs", "")}</button>
                     <button class="b3-button b3-button--outline" onclick={() => (vcarding = true)}>{text("peopleEmptyImportVcard", "")}</button>
+                    {#if onSeedDemoContacts}
+                        <button class="b3-button b3-button--outline" disabled={demoSeedBusy || demoClearBusy} onclick={() => void handleSeedDemoContacts()}>
+                            <Sparkles size={15} strokeWidth={1.6} /> {demoSeedBusy ? text("demoPeopleSeeding", "正在创建虚拟人脉…") : text("demoPeopleSeed", "一键体验 3 位虚拟人脉")}
+                        </button>
+                    {/if}
                 </div>
             {:else if rosterHasMore}
                 <div class="lvct-empty__actions">

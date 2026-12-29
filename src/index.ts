@@ -4,9 +4,21 @@
  */
 import { Plugin, getFrontend, Dialog } from "siyuan";
 import * as siyuanNamespace from "siyuan";
+import * as svelteNamespace from "svelte";
+import * as svelteInternalClientNamespace from "svelte/internal/client";
+import * as svelteReactivityNamespace from "svelte/reactivity";
+import * as lvNoticeKitNamespace from "./libs/lv-notice-kit";
+const contactsSharedGlobals = {
+    __lvSiyuan: siyuanNamespace,
+    __lvContactsNoticeKit: lvNoticeKitNamespace,
+    __lvContactsSvelte: svelteNamespace,
+    __lvContactsSvelteInternalClient: svelteInternalClientNamespace,
+    __lvContactsSvelteInitOperations: {},
+    __lvContactsSvelteReactivity: svelteReactivityNamespace,
+};
 if (typeof window !== "undefined") {
-    (window as any).__lvSiyuan = siyuanNamespace;
-    (globalThis as any).__lvSiyuan = siyuanNamespace;
+    Object.assign(window, contactsSharedGlobals);
+    Object.assign(globalThis, contactsSharedGlobals);
 }
 import "./index.scss";
 import { installLvNoticeRuntime, lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
