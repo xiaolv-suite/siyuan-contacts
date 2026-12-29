@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2026.12.60 - 2026-12-29
+
+### Wave 2 共享底座原语、Svelte 分包外置与虚拟人脉体验
+
+> 承接 `v2026.12.57`。本版为 2026.12.60 统一发版之人脉仓：接入 Wave 2 共享底座（同步 lv-kit 2026.12.60 共 36 项、6 个 core 原语与 `check-redlines` 门禁），主包外置 Svelte 与共享运行时、低频分包重组为 `settings` / `data-io` / `hub` 三组，新增「一键体验 3 位虚拟人脉」（可一键清除），并统一 IME 守卫与农历表到共享 `isImeComposing` / `core/lv-lunar`；不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据。
+
+- **共享底座同步与红线门禁（PR #79）**：Stage B `sync-kit` 36 项，新增 `src/libs/core/lv-sync-safe-persist.ts`、`lv-concurrency.ts`、`lv-storage-layers.ts`、`lv-ime.ts`、`lv-lunar.ts`、`lv-kernel-readonly.ts`；同步 `lv-encrypted-notebook` 与 `lv-notice-kit` 共享资产；接入 `scripts/check-redlines.mjs`，4 个 GitHub Action 固定 SHA 并统一 `linux-zip-preflight.yml` Node 24 预检。
+- **共享原语业务接入（PR #80）**：`src/libs/ime.ts` 兼容再导出共享 `isImeComposing(e)`，统一替换 `OccasionDialog`、Ctrl+Enter、文档搜索 Escape 及 34+ 组件/文本搜索 Enter 的 IME 守卫；`src/domain/lunar.ts` 删除 235 行重复农历表，改为再导出共享 `core/lv-lunar.ts` 唯一事实源；`tests/ime-input-guards.test.ts`、`tests/lunar.test.ts` 等回归保持全绿。
+- **Svelte 外置与分包重组（PR #78 / T-W2-02）**：`src/index.ts` 通过共享全局变量外置 Svelte 运行时（`svelte`、`svelte/internal/client`、`svelte/reactivity`），原 `contacts-lowfreq` 分包拆分重组为 `settings` / `data-io` / `hub` 三个独立 IIFE 分包并共享同一 CSS；补充 `run-provenance` / `extra-release-assets`、发布关键词与元数据。
+- **虚拟人脉体验（PR #78）**：空名册新增「一键体验 3 位虚拟人脉」，创建带 `custom-lvct-demo=true` 标记的 3 位虚拟联系人及两两关系并自动打开图谱；横幅可「一键清除虚拟人脉」，仅解绑并删除本记录创建且仍带标记的文档，不触碰任何已有联系人。
+- **单测**：新增 `tests/wave2-demo-people.test.ts`；更新 IME、分包、元数据与农历相关测试；`tests/phase1-contacts-p01-p04-p11.test.ts` 与 `tests/v3-wave1-contacts.test.ts` 动态对齐 `package.json` 版本。
+- **本地构建（2026-12-29）**：`dist/index.js` 2265655 B（gzip 692084 B）、`dist/index.css` 605982 B、`dist/kernel.js` 80386 B、`dist/plugin.json` 2619 B（version 2026.12.60）、`package.zip` 2945709 B / SHA-256 `3c0cb1ed7b6353d486f3a0d05858a040054868e7515fe5476b8455f718a7b54d`（本地 Windows 快照留档；`package.zip.sha256` 保持 v2026.12.57 官方 sidecar 不动）；`check:bundle` PASS（692084 ≤ 721162，余 29078 B）。
+- **本地验证（2026-12-29）**：`pnpm check` 0 errors（既有 Svelte deprecation warnings 447 条 / 59 文件）；完整 `pnpm test` PASS（unit 2075/2075 + 生态可靠性 81/81）；`pnpm build` PASS；`pnpm check:bundle` PASS（692084 ≤ 721162，余 29078 B）；`node scripts/check-release.mjs` PASS（构建后 sidecar 校验通过，tracked `package.zip.sha256` 已恢复官方 v2026.12.57 sidecar）；`pnpm run audit:tokens` PASS；`node scripts/check-redlines.mjs` 0 违规；`bazaar-release-preflight --tag v2026.12.60` `BAZAAR_PREFLIGHT_OK`（listed=2026.12.57，zip=2945709B）；devkit `bazaar-check` `BAZAAR_GATE_OK`（issues 0，entries 36）；`pnpm test:ui` / `test:ui:mobile` 由 CI 复验。
+- **验证与发布**：最终发行资产以 `v2026.12.60` tag CI Release 为准并另行回写；`pnpm test:ui` / `test:ui:mobile` 由 CI 复验。
+
 ## v2026.12.57 - 2026-12-29
 
 ### 合并快照回滚/7 天撤销、渠道损坏恢复与农历表 1933/2060 修正

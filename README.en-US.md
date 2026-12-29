@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.57** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.57) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.60** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,20 +24,21 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.57 (Merge Undo/Failure Rollback, Channel Corruption Recovery & Lunar Table Fix)
+## 🚀 What's New in v2026.12.60 (Wave 2 Shared Core Primitives, Svelte Chunk Externalization & Demo People)
 
-> This 2026.12.57 unified release for Lv Contacts adds snapshot logging, automatic compensating rollback on failure and 7-day undo for duplicate-contact merges; explicit errors with recovery guidance when channel attributes/controlled blocks are corrupted instead of silently degrading to an empty array; fixes the 1933/2060 lunar tables (60 solar days off by one day); and syncs lv-kit 2026.12.57 plus the `check-redlines` gate. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
+> This 2026.12.60 unified release for Lv Contacts syncs the lv-kit 2026.12.60 shared foundation (36 items, 6 core primitives) and the `check-redlines` gate; externalizes Svelte and shared runtimes from the main bundle and reorganizes low-frequency chunks into `settings` / `data-io` / `hub`; adds a one-click 3-person demo roster that can be cleared in one click; and unifies IME guards and the lunar table on shared `isImeComposing` and `core/lv-lunar`. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
 
-- **Merge snapshot, failure rollback & 7-day undo (PR #73)**: before a merge writes anything, `contact-merge-snapshots.json` records primary/secondary summaries, raw values of 24 plugin-managed JSON store keys and person-document custom attributes; a failed merge compensates automatically from the snapshot and marks `rolled_back` / `rollback_failed`; successful merges stay undoable for 7 days (up to 12 entries) via Settings → "合并撤销（7 天内）" with per-entry confirmation or the `undoContactMerge` facade.
-- **Explicit channel corruption recovery (PR #73)**: `parseChannelsAttribute` in `src/domain/person-channels.ts` strictly parses `custom-lvct-channels` (both URL-encoded and raw JSON); invalid JSON or non-array input throws `PersonChannelsCorruptError` with recovery guidance rather than silently returning an empty array and overwriting original data.
-- **Lunar table fix for 1933/2060 (PR #74)**: `src/domain/lunar.ts` corrects 1933 `0x06e95 → 0x16a95` and 2060 `0x0a2e0 → 0x092e0`, fixing 60 solar days (`1933-07-22..08-20`, `2060-04-30..05-29`) converting one day off; `tests/lunar.test.ts` adds the authoritative 60-day + 4-boundary two-way regression.
-- **lv-kit sync & red-line gate (PR #75)**: syncs `.lv-kit.lock.json`, `lv-encrypted-notebook` (shared `sqlAll` / `sqlChunked` explicit LIMIT ≤64 paging and fail-closed block lookup with encrypted notebooks), `lv-ui` cleanup and `lv-kit-vault.js`; wires `scripts/check-redlines.mjs` and Node 24 preflight alignment; release workflow `plugin-name` corrected to `siyuan-contacts`.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.57` tag CI Release.
+- **Shared core sync & red-line gate (PR #79)**: Stage B `sync-kit` 36 items add `src/libs/core/lv-sync-safe-persist.ts`, `lv-concurrency.ts`, `lv-storage-layers.ts`, `lv-ime.ts`, `lv-lunar.ts` and `lv-kernel-readonly.ts`; syncs shared `lv-encrypted-notebook` / `lv-notice-kit` assets; wires `scripts/check-redlines.mjs`, pins 4 GitHub Actions to SHAs and aligns `linux-zip-preflight.yml` to Node 24.
+- **Shared primitives wired into features (PR #80)**: `src/libs/ime.ts` re-exports shared `isImeComposing(e)`, replacing IME guards in `OccasionDialog`, Ctrl+Enter, document-search Escape and 34+ component/text-search Enter handlers; `src/domain/lunar.ts` drops its 235-line duplicate table and re-exports shared `core/lv-lunar.ts` as the single source of truth.
+- **Svelte externalization & chunk reshuffle (PR #78 / T-W2-02)**: `src/index.ts` exposes shared globals for the Svelte runtime (`svelte`, `svelte/internal/client`, `svelte/reactivity`); the former `contacts-lowfreq` chunk is split into three independent IIFE chunks (`settings` / `data-io` / `hub`) sharing one CSS bundle; adds `run-provenance` / `extra-release-assets`, keywords and release metadata.
+- **Demo people experience (PR #78)**: the empty roster offers "一键体验 3 位虚拟人脉", creating 3 demo contacts tagged `custom-lvct-demo=true` plus pairwise relations and opening the graph; a banner can clear them in one click, deleting only documents created by that record that still carry the tag and never touching existing contacts.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.60` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.57 (2026-12-29)**: merge snapshots / rollback / 7-day undo, explicit channel corruption recovery, 1933/2060 lunar table fix (60 days), and lv-kit 2026.12.57 sync plus the `check-redlines` gate; user Markdown, schema, data model and budget JSON unchanged.
 - **v2026.12.56 (2026-12-29)**: vCard/ICS interop fixes (TEL URI `tel:` normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon splitting and multi-TEL round-trips, lone CR escaping) and mobile add-contact `+` button accessibility; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.55 (2026-12-29)**: Streamlined Profile Part 2 — core full-profile modules by default with low-frequency modules tucked into "More details", plus optional note key-point extraction that writes only individually confirmed candidates; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.54 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: default-off `lv_contacts_write` controlled MCP write PoC, contact channels & multi-phone, overview redesign, streamlined add/edit first screens, global settings search, Dependabot maintenance and full bare-Chinese cleanup (367→0); user Markdown, data model and budget JSON unchanged.
@@ -138,7 +139,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.57](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.57).
+1. Download `package.zip` from the [latest stable Release v2026.12.60](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
