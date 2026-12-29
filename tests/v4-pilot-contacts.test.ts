@@ -551,12 +551,20 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
     const prevSvelteInit = (globalThis as any).__lvContactsSvelteInitOperations;
     const prevSvelteReactivity = (globalThis as any).__lvContactsSvelteReactivity;
     const prevNoticeKit = (globalThis as any).__lvContactsNoticeKit;
+    const prevShared = (globalThis as any).__lvContactsShared;
+    const prevLibs = (globalThis as any).__lvContactsLibs;
+    const { installContactsSharedHost } = await import("../src/libs/contacts-shared-host.ts");
     (globalThis as any).__lvContactsSvelte = await import("svelte");
     (globalThis as any).__lvContactsSvelteInternalClient = await import("svelte/internal/client");
     (globalThis as any).__lvContactsSvelteInitOperations = {};
     (globalThis as any).__lvContactsSvelteReactivity = await import("svelte/reactivity");
     (globalThis as any).__lvContactsNoticeKit = new Proxy({}, { get: () => () => undefined });
+    installContactsSharedHost();
     try {
+        const libsChunkPath = path.join(ROOT, "dist/chunks/libs.js");
+        assert.equal(existsSync(libsChunkPath), true, "dist/chunks/libs.js 必须存在（请先 pnpm build）");
+        new Function(readFileSync(libsChunkPath, "utf8"))();
+        assert.equal(Array.isArray(fakeWin.__lvChunks.libs?.shared), true, "必须先按契约注册 __lvChunks.libs.shared");
         const chunkCode = readFileSync(graphChunkPath, "utf8");
         new Function(chunkCode)();
         assert.equal(fakeWin.__lvChunks.existingSentinel?.ok, true, "IIFE 分包不得整表覆盖 __lvChunks");
@@ -610,6 +618,7 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         assert.equal(cssLoadedBase, "./plugins/siyuan-contacts/");
     } finally {
         invalidateContactsChunk("relation-graph");
+        invalidateContactsChunk("libs");
         (globalThis as any).window = prevWindow;
         (globalThis as any).document = prevDoc;
         (globalThis as any).__lvSiyuan = prevSiyuan;
@@ -618,6 +627,8 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         (globalThis as any).__lvContactsSvelteInitOperations = prevSvelteInit;
         (globalThis as any).__lvContactsSvelteReactivity = prevSvelteReactivity;
         (globalThis as any).__lvContactsNoticeKit = prevNoticeKit;
+        (globalThis as any).__lvContactsShared = prevShared;
+        (globalThis as any).__lvContactsLibs = prevLibs;
         (globalThis as any).Element = prevElement;
         (globalThis as any).Node = prevNode;
         (globalThis as any).Text = prevText;

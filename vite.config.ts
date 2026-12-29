@@ -16,7 +16,7 @@ const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
-const ALLOWED_CHUNKS = ["relation-graph", "offline-map", "settings", "data-io", "hub"];
+const ALLOWED_CHUNKS = ["libs", "relation-graph", "offline-map", "settings", "data-io", "hub"];
 const chunkTarget = ALLOWED_CHUNKS.includes(env.VITE_CHUNK ?? "") ? env.VITE_CHUNK! : "";
 const SVELTE_CHUNK_EXTERNALS = {
     "svelte": "lv-contacts-svelte",
@@ -33,11 +33,43 @@ const SVELTE_CHUNK_GLOBALS: Record<string, string> = {
 const SHARED_KIT_GLOBALS: Record<string, string> = {
     "lv-contacts-notice-kit": "__lvContactsNoticeKit",
 };
+const sharedManifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "src/libs/contacts-shared-manifest.json"), "utf8"),
+) as {
+    hostGlobal: string;
+    libsGlobal: string;
+    hostModules: Array<{ key: string; src: string }>;
+    libsModules: Array<{ key: string; src: string }>;
+};
+function mapManifestModules(entries: Array<{ key: string; src: string }>, globalName: string, idPrefix: string) {
+    return entries.map((entry) => {
+        const cleanSrc = entry.src.replace(/^\.?\//, "");
+        const noExt = cleanSrc.replace(/\.ts$/, "");
+        return {
+            key: entry.key,
+            src: cleanSrc,
+            aliasNoExt: `@/${noExt}`,
+            aliasWithExt: `@/${cleanSrc}`,
+            abs: resolve(import.meta.dirname, "src", cleanSrc).replace(/\\/g, "/"),
+            externalId: `${idPrefix}${entry.key}`,
+            globalExpr: `${globalName}.${entry.key}`,
+        };
+    });
+}
+const SHARED_HOST_MODULES = mapManifestModules(sharedManifest.hostModules, sharedManifest.hostGlobal, "lv-contacts-shared-");
+const SHARED_LIBS_MODULES = mapManifestModules(sharedManifest.libsModules, sharedManifest.libsGlobal, "lv-contacts-libs-");
+const ACTIVE_SHARED_MODULES = chunkTarget === "libs"
+    ? SHARED_HOST_MODULES
+    : [...SHARED_HOST_MODULES, ...SHARED_LIBS_MODULES];
+const SHARED_DOMAIN_GLOBALS: Record<string, string> = Object.fromEntries(
+    ACTIVE_SHARED_MODULES.map((entry) => [entry.externalId, entry.globalExpr]),
+);
 const CHUNK_EXTERNALS = {
     siyuan: "__lvSiyuan",
     process: "process",
     ...SVELTE_CHUNK_GLOBALS,
     ...SHARED_KIT_GLOBALS,
+    ...SHARED_DOMAIN_GLOBALS,
 };
 // 内核只读 MCP（lv_contacts）：VITE_BUILD_TARGET=kernel 产出根目录 kernel.js；前端 app/chunks 构建路径不变。
 const buildTarget = env.VITE_BUILD_TARGET === "kernel" ? "kernel" : "app";
@@ -223,24 +255,35 @@ function deterministicZipPack(options: { inDir: string; outDir: string; outFileN
 }
 
 function externalizeContactsSharedKits(): Plugin {
-    const targets = [
-        { file: "lv-notice-kit", module: "@/libs/lv-notice-kit", globalId: "lv-contacts-notice-kit" },
-    ].map((target) => ({
-        ...target,
-        abs: resolve(import.meta.dirname, `src/libs/${target.file}.ts`).replace(/\\/g, "/"),
-    }));
+    const srcRoot = resolve(import.meta.dirname, "src").replace(/\\/g, "/");
+    const byAbs = new Map<string, string>();
+    const byAlias = new Map<string, string>();
+    const noticeKitAbs = resolve(import.meta.dirname, "src/libs/lv-notice-kit.ts").replace(/\\/g, "/");
+    byAbs.set(noticeKitAbs, "lv-contacts-notice-kit");
+    byAlias.set("@/libs/lv-notice-kit", "lv-contacts-notice-kit");
+    byAlias.set("@/libs/lv-notice-kit.ts", "lv-contacts-notice-kit");
+    for (const entry of ACTIVE_SHARED_MODULES) {
+        byAbs.set(entry.abs, entry.externalId);
+        byAlias.set(entry.aliasNoExt, entry.externalId);
+        byAlias.set(entry.aliasWithExt, entry.externalId);
+    }
     return {
         name: "externalize-contacts-shared-kits",
         enforce: "pre",
         resolveId(source, importer) {
-            for (const target of targets) {
-                if (source === target.module) return { id: target.globalId, external: true };
-                if (!importer) continue;
-                const resolved = resolve(dirname(importer), source).replace(/\\/g, "/");
-                if (resolved === target.abs || `${resolved}.ts` === target.abs) {
-                    return { id: target.globalId, external: true };
-                }
+            const cleanSource = source.split("?")[0];
+            const aliasHit = byAlias.get(cleanSource);
+            if (aliasHit) return { id: aliasHit, external: true };
+            if (cleanSource.startsWith("@/")) {
+                const candidate = resolve(srcRoot, cleanSource.slice(2)).replace(/\\/g, "/");
+                const hit = byAbs.get(candidate) ?? byAbs.get(`${candidate}.ts`);
+                if (hit) return { id: hit, external: true };
             }
+            if (!importer || !cleanSource.startsWith(".")) return null;
+            const cleanImporter = importer.split("?")[0];
+            const resolved = resolve(dirname(cleanImporter), cleanSource).replace(/\\/g, "/");
+            const hit = byAbs.get(resolved) ?? byAbs.get(`${resolved}.ts`);
+            if (hit) return { id: hit, external: true };
             return null;
         },
     };

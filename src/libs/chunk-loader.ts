@@ -7,10 +7,11 @@
  */
 import { resolveLvAssetBase } from "./lv-asset-base.ts";
 import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
+import { assertContactsHostBridgeReady, assertContactsLibsReady } from "./contacts-shared-manifest.ts";
 
-export type ContactsChunkName = "relation-graph" | "offline-map" | "settings" | "data-io" | "hub";
+export type ContactsChunkName = "libs" | "relation-graph" | "offline-map" | "settings" | "data-io" | "hub";
 
-const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph", "settings", "data-io", "hub"]);
+const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["libs", "relation-graph", "settings", "data-io", "hub"]);
 /** 三组低频组件共用同一份全局低频样式（由 settings 分包产出）；首开任一组都先注入共享 CSS。 */
 const SHARED_CSS_CHUNK: Partial<Record<ContactsChunkName, ContactsChunkName>> = {
     "data-io": "settings",
@@ -30,7 +31,13 @@ export interface ContactsChunkMount {
     services?: unknown;
 }
 
+export interface ContactsLibsChunkModule {
+    readonly shared: readonly string[];
+}
+
 export interface ContactsChunkModuleMap {
+    /** 共享 domain/api/services/libs 纯 JS IIFE 分包（无 CSS，自动先于功能分包加载） */
+    "libs": ContactsLibsChunkModule;
     "relation-graph": ContactsChunkMount;
     "offline-map": ContactsChunkMount;
     /** 设置/组织/字段类低频组件：mount(target, { name, props }) 按注册名挂载子组件 */
@@ -49,13 +56,16 @@ declare global {
         __lvContactsSvelteInternalClient?: unknown;
         __lvContactsSvelteInitOperations?: unknown;
         __lvContactsSvelteReactivity?: unknown;
+        __lvContactsNoticeKit?: unknown;
+        __lvContactsShared?: Record<string, unknown>;
+        __lvContactsLibs?: Record<string, unknown>;
     }
 }
 
 declare const __LV_VERSION__: string | undefined;
 declare const __LV_BUILD_ID__: string | undefined;
 
-const pending: Partial<Record<ContactsChunkName, Promise<ContactsChunkMount>>> = {};
+const pending: Partial<Record<ContactsChunkName, Promise<ContactsChunkModuleMap[ContactsChunkName]>>> = {};
 
 export function buildContactsChunkBaseCandidates(): string[] {
     const candidates: string[] = [];
@@ -76,6 +86,10 @@ export function invalidateContactsChunk(name: ContactsChunkName): void {
     }
     if (typeof window !== "undefined" && window.__lvChunks) {
         delete window.__lvChunks[name];
+    }
+    if (name === "libs") {
+        if (typeof window !== "undefined") delete window.__lvContactsLibs;
+        delete (globalThis as { __lvContactsLibs?: Record<string, unknown> }).__lvContactsLibs;
     }
 }
 
@@ -185,6 +199,13 @@ export function loadContactsChunk<T extends ContactsChunkName>(
         return Promise.resolve(registry[name] as ContactsChunkModuleMap[T]);
     }
     return (pending[name] ??= (async () => {
+        // 严守 chunk 加载顺序：注入任何 IIFE 分包脚本前必须确认主包共享桥已就绪，
+        // 功能分包必须先完成共享 libs 分包加载并确认 __lvContactsLibs 就绪。
+        assertContactsHostBridgeReady();
+        if (name !== "libs") {
+            await loadContactsChunk("libs", options);
+            assertContactsLibsReady();
+        }
         const version = resolveContactsChunkVersion(
             options.version,
             typeof __LV_BUILD_ID__ !== "undefined" ? __LV_BUILD_ID__ : undefined,
@@ -199,13 +220,22 @@ export function loadContactsChunk<T extends ContactsChunkName>(
         for (const baseUrl of bases) {
             try {
                 await runScript(name, baseUrl, version, timeoutMs);
-                const reg = typeof window !== "undefined" ? window.__lvChunks : undefined;
+                const reg = (typeof window !== "undefined" ? window.__lvChunks : undefined)
+                    ?? (globalThis as { __lvChunks?: Partial<ContactsChunkModuleMap> }).__lvChunks;
                 const mod = reg?.[name];
-                if (!mod || typeof mod !== "object" || typeof mod.mount !== "function") {
+                const isValid = name === "libs"
+                    ? Boolean(mod && typeof mod === "object" && Array.isArray((mod as ContactsLibsChunkModule).shared))
+                    : Boolean(mod && typeof mod === "object" && typeof (mod as ContactsChunkMount).mount === "function");
+                if (!isValid) {
                     lastError = new Error(`关系图谱分包缺少有效注册导出：${name}（${baseUrl}）`);
                     continue;
                 }
-                runCss(name, baseUrl, version);
+                if (name === "libs") {
+                    assertContactsLibsReady();
+                    runCss(name, baseUrl, version);
+                } else {
+                    runCss(name, baseUrl, version);
+                }
                 return mod as ContactsChunkModuleMap[T];
             } catch (err) {
                 lastError = err;

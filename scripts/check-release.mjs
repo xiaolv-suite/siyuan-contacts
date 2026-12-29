@@ -35,6 +35,8 @@ for (const file of [
     "README.en-US.md",
     "i18n/zh-CN.json",
     "i18n/en.json",
+    "chunks/libs.js",
+    "chunks/libs.css",
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
     "chunks/offline-map.js",
@@ -54,6 +56,8 @@ for (const file of [
 
 const publishResources = Array.isArray(plugin.publish?.resources) ? plugin.publish.resources : [];
 for (const requiredResource of [
+    "chunks/libs.js",
+    "chunks/libs.css",
     "chunks/relation-graph.js",
     "chunks/relation-graph.css",
     "chunks/offline-map.js",
@@ -193,20 +197,25 @@ const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
    同款规则已在 dist/index.css 中，chunk-loader 的 CHUNKS_WITH_CSS 不含 offline-map，运行期不注入）。
    若将来把 offline-map 加进 CHUNKS_WITH_CSS，必须同时把 chunks/offline-map.css 写进
    plugin.json publish.resources，否则集市安装副本缺该文件会 404。 */
-const ALLOWED_CHUNK_FILES = new Set(["relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css", "settings.js", "settings.css", "data-io.js", "data-io.css", "hub.js", "hub.css"]);
+const ALLOWED_CHUNK_FILES = new Set(["libs.js", "libs.css", "relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css", "settings.js", "settings.css", "data-io.js", "data-io.css", "hub.js", "hub.css"]);
 const unexpectedChunkFiles = chunkFiles.filter((name) => !ALLOWED_CHUNK_FILES.has(name));
 check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
 const foreignRequires = [...new Set(requiredIds.filter((id) => id !== "siyuan"))];
 check("index.js require 仅限 siyuan", foreignRequires.length === 0, foreignRequires.join(",") || `共 ${requiredIds.length} 处均为 siyuan`);
-for (const chunkJsName of ["relation-graph.js", "offline-map.js", "settings.js", "data-io.js", "hub.js"]) {
+for (const chunkJsName of ["libs.js", "relation-graph.js", "offline-map.js", "settings.js", "data-io.js", "hub.js"]) {
     const chunkJsPath = path.join(chunksDir, chunkJsName);
     if (fs.existsSync(chunkJsPath)) {
         const chunkJs = fs.readFileSync(chunkJsPath, "utf8");
         const chunkRequires = [...chunkJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
         check(`chunks/${chunkJsName} 为纯 IIFE（0 require）`, chunkRequires.length === 0, chunkRequires.join(",") || "0 require");
     }
+}
+const libsChunkCssPath = path.join(chunksDir, "libs.css");
+if (fs.existsSync(libsChunkCssPath)) {
+    const libsChunkCss = fs.readFileSync(libsChunkCssPath, "utf8");
+    check("chunks/libs.css 包含 0 条 :has(", (libsChunkCss.match(/:has\(/g) ?? []).length === 0);
 }
 const graphChunkCssPath = path.join(chunksDir, "relation-graph.css");
 if (fs.existsSync(graphChunkCssPath)) {

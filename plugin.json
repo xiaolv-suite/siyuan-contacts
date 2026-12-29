@@ -8,6 +8,8 @@
   "disabledInPublish": true,
   "publish": {
     "resources": [
+      "chunks/libs.js",
+      "chunks/libs.css",
       "chunks/relation-graph.js",
       "chunks/relation-graph.css",
       "chunks/offline-map.js",
