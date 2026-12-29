@@ -3482,6 +3482,7 @@ body[data-theme-mode="dark"] .lvct-doc-strip,
 .lvct-settings__mapping > .lvct-form__item { margin: 0; }
 .lvct-graph-view__hover-insights { display: grid; gap: var(--lvct-sp-1); margin: 5px 0; padding-top: 5px; border-top: 1px solid var(--lvct-border-subtle); }
 .lvct-strip__actions { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: var(--lvct-sp-1); }
+/* layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死；P0：必须高于确认框 --lv-z-confirm:1350 与 popover 上限 1349，避免守卫被弹窗压在下面锁死整页 */
 .lvct-closeguard { --lvct-z-guard: 1360; position: fixed; inset: 0; z-index: var(--lvct-z-guard); }
 .lvct-closeguard__mask { position: absolute; inset: 0; background: var(--lvct-overlay); }
 .lvct-closeguard__panel {
