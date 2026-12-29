@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.56** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.57** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.57) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,20 +24,21 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.56 (vCard/ICS Interop Fixes & Mobile Add-Contact Accessibility)
+## 🚀 What's New in v2026.12.57 (Merge Undo/Failure Rollback, Channel Corruption Recovery & Lunar Table Fix)
 
-> This release fixes vCard/ICS interop and mobile accessibility issues found in testing: vCard 4.0 `TEL;VALUE=uri:tel:` scheme normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon handling and multi-TEL round-trips, lone CR escaping in ICS text, and a localized accessible name for the mobile add-contact `+` button. User Markdown, data model and budget JSON are unchanged; there are no schema changes, field removals, data migrations, shared-kit or gate-baseline changes.
+> This 2026.12.57 unified release for Lv Contacts adds snapshot logging, automatic compensating rollback on failure and 7-day undo for duplicate-contact merges; explicit errors with recovery guidance when channel attributes/controlled blocks are corrupted instead of silently degrading to an empty array; fixes the 1933/2060 lunar tables (60 solar days off by one day); and syncs lv-kit 2026.12.57 plus the `check-redlines` gate. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
 
-- **vCard 4.0 TEL URI normalization**: `normalizeTelephoneValue` in `src/domain/vcard.ts` strips a leading `tel:` scheme case-insensitively after `unescapeVcf/trim` (preserving trailing parameters such as `;ext=102`) across `phone`, `phoneValues` and `methodPreview`; empty URI-only values remain filtered out.
-- **UTF-8 byte-aware ICS folding & CATEGORIES**: `foldIcsLine` in `src/domain/ical-export.ts` iterates Unicode code points and counts UTF-8 octets (first line ≤75 octets; continuation lines including leading space ≤75 octets; emoji surrogate pairs are never split); `CATEGORIES` escapes each category with `escapeIcsText` and joins them with unescaped commas.
-- **vCard ORG/ADR & multi-TEL round-trips**: ORG/ADR use raw text split on unescaped `;` before unescaping each segment; parsed multi-TEL cards populate `extraPhones` (preserving TYPE) so `parseVcf → serializeVcf → parseVcf` retains every number and TYPE; `escapeIcsText` normalizes lone CR, LF and CRLF to `\n`.
-- **Mobile accessibility**: the 44×44 mobile add-contact `+` button now has a localized `aria-label` when its text label is visually hidden, and the search icon button has a matching localized `aria-label`; no new bare Chinese.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.56` tag CI Release.
+- **Merge snapshot, failure rollback & 7-day undo (PR #73)**: before a merge writes anything, `contact-merge-snapshots.json` records primary/secondary summaries, raw values of 24 plugin-managed JSON store keys and person-document custom attributes; a failed merge compensates automatically from the snapshot and marks `rolled_back` / `rollback_failed`; successful merges stay undoable for 7 days (up to 12 entries) via Settings → "合并撤销（7 天内）" with per-entry confirmation or the `undoContactMerge` facade.
+- **Explicit channel corruption recovery (PR #73)**: `parseChannelsAttribute` in `src/domain/person-channels.ts` strictly parses `custom-lvct-channels` (both URL-encoded and raw JSON); invalid JSON or non-array input throws `PersonChannelsCorruptError` with recovery guidance rather than silently returning an empty array and overwriting original data.
+- **Lunar table fix for 1933/2060 (PR #74)**: `src/domain/lunar.ts` corrects 1933 `0x06e95 → 0x16a95` and 2060 `0x0a2e0 → 0x092e0`, fixing 60 solar days (`1933-07-22..08-20`, `2060-04-30..05-29`) converting one day off; `tests/lunar.test.ts` adds the authoritative 60-day + 4-boundary two-way regression.
+- **lv-kit sync & red-line gate (PR #75)**: syncs `.lv-kit.lock.json`, `lv-encrypted-notebook` (shared `sqlAll` / `sqlChunked` explicit LIMIT ≤64 paging and fail-closed block lookup with encrypted notebooks), `lv-ui` cleanup and `lv-kit-vault.js`; wires `scripts/check-redlines.mjs` and Node 24 preflight alignment; release workflow `plugin-name` corrected to `siyuan-contacts`.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.57` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.56 (2026-12-29)**: vCard/ICS interop fixes (TEL URI `tel:` normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon splitting and multi-TEL round-trips, lone CR escaping) and mobile add-contact `+` button accessibility; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.55 (2026-12-29)**: Streamlined Profile Part 2 — core full-profile modules by default with low-frequency modules tucked into "More details", plus optional note key-point extraction that writes only individually confirmed candidates; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.54 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: default-off `lv_contacts_write` controlled MCP write PoC, contact channels & multi-phone, overview redesign, streamlined add/edit first screens, global settings search, Dependabot maintenance and full bare-Chinese cleanup (367→0); user Markdown, data model and budget JSON unchanged.
 - **v2026.12.52 (2026-12-28)**: Maintenance & debt-reduction release for Lv Contacts: 266 bare-Chinese strings across 7 high-frequency UI components migrated to bilingual i18n entries (static scan 633→367); Dependabot Actions upgrade merged; user Markdown, data model and budget JSON unchanged.
@@ -137,7 +138,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.56](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56).
+1. Download `package.zip` from the [latest stable Release v2026.12.57](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.57).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
