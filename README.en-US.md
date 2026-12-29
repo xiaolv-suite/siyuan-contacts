@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.60** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.61** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,20 +24,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.60 (Wave 2 Shared Core Primitives, Svelte Chunk Externalization & Demo People)
+## 🚀 What's New in v2026.12.61 (Wave 3: PersonDetail Subviews, SCSS Dedupe -26.5%, Deterministic Zip & Stage B Baseline)
 
-> This 2026.12.60 unified release for Lv Contacts syncs the lv-kit 2026.12.60 shared foundation (36 items, 6 core primitives) and the `check-redlines` gate; externalizes Svelte and shared runtimes from the main bundle and reorganizes low-frequency chunks into `settings` / `data-io` / `hub`; adds a one-click 3-person demo roster that can be cleared in one click; and unifies IME guards and the lunar table on shared `isImeComposing` and `core/lv-lunar`. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
+> This 2026.12.61 unified release for Lv Contacts splits the `PersonDetail.svelte` monolith into 8 Svelte 5 subviews with an AbortController-backed `RequestScope` eliminating cross-person/refresh races; deduplicates `src/index.scss` from 548,202 to 403,050 B (−26.48%, non-kit `!important` 696→664); preserves vCard `rawExt` (with injection/binary guards) and adds ICS `VALARM`; persists MCP write confirmToken/baseline/rollback tokens across restarts; upgrades MiniRelationRadar mobile 44px/accessibility; and switches to deterministic jszip packaging plus Wave 3 Stage B lv-kit (42 lock entries), `check-redlines.mjs` and `important-baseline.json`. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
 
-- **Shared core sync & red-line gate (PR #79)**: Stage B `sync-kit` 36 items add `src/libs/core/lv-sync-safe-persist.ts`, `lv-concurrency.ts`, `lv-storage-layers.ts`, `lv-ime.ts`, `lv-lunar.ts` and `lv-kernel-readonly.ts`; syncs shared `lv-encrypted-notebook` / `lv-notice-kit` assets; wires `scripts/check-redlines.mjs`, pins 4 GitHub Actions to SHAs and aligns `linux-zip-preflight.yml` to Node 24.
-- **Shared primitives wired into features (PR #80)**: `src/libs/ime.ts` re-exports shared `isImeComposing(e)`, replacing IME guards in `OccasionDialog`, Ctrl+Enter, document-search Escape and 34+ component/text-search Enter handlers; `src/domain/lunar.ts` drops its 235-line duplicate table and re-exports shared `core/lv-lunar.ts` as the single source of truth.
-- **Svelte externalization & chunk reshuffle (PR #78 / T-W2-02)**: `src/index.ts` exposes shared globals for the Svelte runtime (`svelte`, `svelte/internal/client`, `svelte/reactivity`); the former `contacts-lowfreq` chunk is split into three independent IIFE chunks (`settings` / `data-io` / `hub`) sharing one CSS bundle; adds `run-provenance` / `extra-release-assets`, keywords and release metadata.
-- **Demo people experience (PR #78)**: the empty roster offers "一键体验 3 位虚拟人脉", creating 3 demo contacts tagged `custom-lvct-demo=true` plus pairwise relations and opening the graph; a banner can clear them in one click, deleting only documents created by that record that still carry the tag and never touching existing contacts.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.60` tag CI Release.
-
-
+- **PersonDetail split & request race frontier (T-W3-07)**: `PersonDetail.svelte` 8,658 → 7,709 lines with 8 subviews under `src/components/people/detail/`; adds `src/domain/request-scope.ts` (AbortController-backed RequestScope) across async loaders so old requests cancel on contact switch or refresh.
+- **SCSS dedupe, vCard/ICS & MCP persistence (T-W3-07)**: `src/index.scss` 548,202 → 403,050 B (−26.48%), non-kit `!important` 696→664, compiled `dist/index.css` 605.98→568.80 kB with zero visual/mobile/dark regressions; vCard preserves unmapped extended `rawExt` (injection/binary guards + `custom-lvct-vcard-rawext` IAL projection) and adds RFC 5545 VALARM; MCP writes persist confirmToken/PendingBaseline/rollbackToken across kernel restarts; `MiniRelationRadar.svelte` localizes aria-label, ≥12px type and mobile 44px touch rows.
+- **Deterministic zip & Stage B baseline (T-W3-03 / Stage B)**: replaces the zip plugin with `scripts/deterministic-zip.mjs` (SOURCE_DATE_EPOCH priority, CalVer 12:00Z fallback, deterministic buildId, byte-identical consecutive builds); syncs 42 lv-kit lock entries plus verbatim `scripts/check-redlines.mjs` and `scripts/important-baseline.json`.
+- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.61` and devkit `bazaar-check --version 2026.12.61` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.61` tag CI Release.
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.60**: Wave 2 36-entry shared base / 6 core primitives with `check-redlines`; Svelte/shared runtime externalization and `settings`/`data-io`/`hub` low-frequency chunks; one-click demo roster creation/clearance; shared `isImeComposing` and `core/lv-lunar` single source.
 - **v2026.12.57 (2026-12-29)**: merge snapshots / rollback / 7-day undo, explicit channel corruption recovery, 1933/2060 lunar table fix (60 days), and lv-kit 2026.12.57 sync plus the `check-redlines` gate; user Markdown, schema, data model and budget JSON unchanged.
 - **v2026.12.56 (2026-12-29)**: vCard/ICS interop fixes (TEL URI `tel:` normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon splitting and multi-TEL round-trips, lone CR escaping) and mobile add-contact `+` button accessibility; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.55 (2026-12-29)**: Streamlined Profile Part 2 — core full-profile modules by default with low-frequency modules tucked into "More details", plus optional note key-point extraction that writes only individually confirmed candidates; user Markdown, data model and budget JSON unchanged.
@@ -139,7 +137,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.60](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.60).
+1. Download `package.zip` from the [latest stable Release v2026.12.61](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 
