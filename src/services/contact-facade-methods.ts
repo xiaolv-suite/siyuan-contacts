@@ -139,6 +139,7 @@ import { executeContactMerge } from "./duplicate-merge";
 import { listMergeUndoEntries, undoContactMerge as undoContactMergeSnapshot } from "./merge-snapshot";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
+import { seedDemoContacts as seedDemoContactsService, clearDemoContacts as clearDemoContactsService, hasDemoContacts as hasDemoContactsService } from "./demo-people";
 import {
     loadPersonAnniversaries,
     addPersonAnniversary,
@@ -2265,6 +2266,24 @@ export const contactFacadeMethods = {
                 if (p) return syncPersonProfileDocSection(p, { plugin: this });
             }).catch((err: unknown) => warnDocSectionSyncFailure(personDocId, "基本档案（移除亲属）", err));
         }
+        return res;
+    },
+
+    async hasDemoContacts(this: any): Promise<boolean> {
+        return hasDemoContactsService(this);
+    },
+
+    async seedDemoContacts(this: any) {
+        if (!this.settings) throw new Error("工作空间尚未初始化，无法创建虚拟人脉");
+        const res = await seedDemoContactsService(this, this.settings);
+        emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
+        return res;
+    },
+
+    async clearDemoContacts(this: any) {
+        if (!this.settings) return { removedRows: 0, removedDocs: 0, warnings: [] };
+        const res = await clearDemoContactsService(this, this.settings);
+        emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
         return res;
     },
 };

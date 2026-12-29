@@ -4485,5 +4485,13 @@
   "c3_1256_contacts_mergeUndoConfirmTitle": "撤销合并",
   "c3_1256_contacts_mergeUndoConfirmMsg": "将恢复「{secondary}」并撤销之前并入「{primary}」的合并，主次人物资料与迁移的关联数据会回到合并前状态。确定继续吗？",
   "c3_1256_contacts_mergeUndoConfirmBtn": "撤销合并",
-  "c3_1256_contacts_mergeUndoDone": "已撤销合并，主次人物资料与关联数据已恢复到合并前状态。"
+  "c3_1256_contacts_mergeUndoDone": "已撤销合并，主次人物资料与关联数据已恢复到合并前状态。",
+  "demoPeopleSeed": "一键体验 3 位虚拟人脉",
+  "demoPeopleSeeding": "正在创建虚拟人脉…",
+  "demoPeopleSeedFailed": "创建虚拟人脉失败：{error}",
+  "demoPeopleClear": "一键清除虚拟人脉",
+  "demoPeopleClearing": "正在清除虚拟人脉…",
+  "demoPeopleClearFailed": "清除虚拟人脉失败：{error}",
+  "demoPeopleClearPartial": "已解除虚拟人脉显示，但部分文档清理未完成：{details}",
+  "demoPeopleSeeded": "已创建 3 位虚拟人脉用于体验，可随时一键清除。"
 }

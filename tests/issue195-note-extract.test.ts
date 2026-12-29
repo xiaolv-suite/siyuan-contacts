@@ -127,6 +127,6 @@ test("topic#195 ④ 新增文案中英齐备并连续追加在 c3_1255 profile �
     const enAfter = enKeys.slice(enKeys.indexOf(profileTail) + 1);
     assert.deepEqual(zhAfter.slice(0, added.length), added, "④ 新增键应连续追加在中文词表末尾");
     assert.deepEqual(enAfter.slice(0, added.length), added, "④ 新增键应连续追加在英文词表末尾");
-    assert.ok(zhAfter.slice(added.length).every((key) => key.startsWith("c3_")), "其后允许后续波次继续追加 c3_ 键");
-    assert.ok(enAfter.slice(added.length).every((key) => key.startsWith("c3_")), "其后允许后续波次继续追加 c3_ 键");
+    assert.ok(zhAfter.slice(added.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople")), "其后允许后续波次继续追加 c3_ 键");
+    assert.ok(enAfter.slice(added.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople")), "其后允许后续波次继续追加 c3_ 键");
 });

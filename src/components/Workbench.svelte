@@ -497,6 +497,7 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     let regionExplorerRequested = $state(0);
     let regionExplorerInitialCity = $state("");
     let dataRevision = $state(0);
+    let demoContactsSeeded = $state(false);
     let peopleFocusIds: string[] = $state([]);
     let peopleFocusLabel = $state("");
     let peopleFocusSort: PeopleSortMode | undefined = $state(undefined);
@@ -646,6 +647,9 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     }
 
     onMount(() => {
+        void facade.hasDemoContacts?.().then((seeded) => {
+            if (lifecycleToken.isAlive()) demoContactsSeeded = seeded;
+        }).catch(() => {});
         // Store the selected in-plugin view in the current history entry without changing
         // the host URL; this preserves browser Back/Forward and refresh restoration safely.
         const restored = historyEntry();
@@ -1050,6 +1054,17 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
                     onLoadChannels={facade.loadPersonChannels ? (docId) => facade.loadPersonChannels!(docId) : undefined}
                     onSaveChannels={facade.savePersonChannels ? (docId, channels) => facade.savePersonChannels!(docId, channels) : undefined}
                     onPreferencesChange={savePreferences}
+                    demoContactsSeeded={demoContactsSeeded}
+                    onSeedDemoContacts={facade.seedDemoContacts ? async () => {
+                        const result = await facade.seedDemoContacts!();
+                        demoContactsSeeded = result.docIds.length > 0;
+                        return result.firstDocId;
+                    } : undefined}
+                    onClearDemoContacts={facade.clearDemoContacts ? async () => {
+                        const result = await facade.clearDemoContacts!();
+                        demoContactsSeeded = await facade.hasDemoContacts?.().catch(() => false) ?? false;
+                        return result.warnings;
+                    } : undefined}
                     {onOpenPersonDoc}
                     onOpenGraphPerson={openGraphPerson}
                     onOpenOrgs={() => void selectView("orgs")}

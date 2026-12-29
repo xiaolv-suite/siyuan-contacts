@@ -8,9 +8,14 @@
 import { resolveLvAssetBase } from "./lv-asset-base.ts";
 import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
 
-export type ContactsChunkName = "relation-graph" | "offline-map" | "contacts-lowfreq";
+export type ContactsChunkName = "relation-graph" | "offline-map" | "settings" | "data-io" | "hub";
 
-const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph", "contacts-lowfreq"]);
+const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["relation-graph", "settings", "data-io", "hub"]);
+/** 三组低频组件共用同一份全局低频样式（由 settings 分包产出）；首开任一组都先注入共享 CSS。 */
+const SHARED_CSS_CHUNK: Partial<Record<ContactsChunkName, ContactsChunkName>> = {
+    "data-io": "settings",
+    hub: "settings",
+};
 
 export interface ContactsChunkMount {
     mount(
@@ -28,14 +33,22 @@ export interface ContactsChunkMount {
 export interface ContactsChunkModuleMap {
     "relation-graph": ContactsChunkMount;
     "offline-map": ContactsChunkMount;
-    /** 设置页 + 低频弹窗：mount(target, { name, props }) 按注册名挂载子组件 */
-    "contacts-lowfreq": ContactsChunkMount;
+    /** 设置/组织/字段类低频组件：mount(target, { name, props }) 按注册名挂载子组件 */
+    "settings": ContactsChunkMount;
+    /** 导入导出、通讯录、捕获与数据维护类低频组件 */
+    "data-io": ContactsChunkMount;
+    /** 人物/组织/场合/仪表盘弹窗与抽屉类低频组件 */
+    "hub": ContactsChunkMount;
 }
 
 declare global {
     interface Window {
         __lvChunks?: Partial<ContactsChunkModuleMap>;
         __lvSiyuan?: unknown;
+        __lvContactsSvelte?: unknown;
+        __lvContactsSvelteInternalClient?: unknown;
+        __lvContactsSvelteInitOperations?: unknown;
+        __lvContactsSvelteReactivity?: unknown;
     }
 }
 
@@ -66,9 +79,8 @@ export function invalidateContactsChunk(name: ContactsChunkName): void {
     }
 }
 
-function injectChunkCss(name: ContactsChunkName, baseUrl: string, version: string): void {
-    if (!CHUNKS_WITH_CSS.has(name)) return;
-    if (typeof document === "undefined") return;
+function injectCssLink(name: ContactsChunkName, baseUrl: string, version: string): void {
+    if (typeof document === "undefined" || typeof document.getElementById !== "function") return;
     const id = `lv-chunk-css-${name}`;
     const href = `${baseUrl}chunks/${name}.css?v=${encodeURIComponent(version)}`;
     const existing = document.getElementById(id) as HTMLLinkElement | null;
@@ -90,6 +102,14 @@ function injectChunkCss(name: ContactsChunkName, baseUrl: string, version: strin
     (document.head || document.body)?.appendChild(link);
 }
 
+function injectChunkCss(name: ContactsChunkName, baseUrl: string, version: string): void {
+    if (typeof document === "undefined") return;
+    const shared = SHARED_CSS_CHUNK[name];
+    if (shared && shared !== name) injectCssLink(shared, baseUrl, version);
+    if (!CHUNKS_WITH_CSS.has(name)) return;
+    injectCssLink(name, baseUrl, version);
+}
+
 function injectChunkScript(
     name: ContactsChunkName,
     baseUrl: string,
@@ -97,7 +117,7 @@ function injectChunkScript(
     timeoutMs = 15000,
 ): Promise<void> {
     return new Promise((resolve, reject) => {
-        if (typeof document === "undefined") {
+        if (typeof document === "undefined" || typeof document.getElementById !== "function") {
             reject(new Error(`当前运行环境无 DOM，无法加载分包：${name}`));
             return;
         }

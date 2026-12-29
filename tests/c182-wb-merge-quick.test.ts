@@ -144,7 +144,7 @@ test("合并向导与回收站：结构化未完成回执、重置默认、农�
     assert.match(trash, /wb2_trashMergedBadge/);
     assert.match(trash, /wb2_trashMergedCannotRestore/);
     assert.match(trash, /wb2_trashOpenMergedTarget/);
-    assert.match(read("src/chunks/ContactsLowFreqChunkHost.svelte"), /<ContactMergeWizard bind:this=\{activeChild\}/);
+    assert.match(read("src/chunks/DataIoChunkHost.svelte"), /<ContactMergeWizard bind:this=\{activeChild\}/);
 });
 
 test("详情头部/守卫：上一位下一位常驻、隐私提示、项目搜索、引荐人 PersonPicker、Tab3 守卫与星标错误", () => {

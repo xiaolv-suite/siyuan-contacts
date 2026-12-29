@@ -1,6 +1,6 @@
 /**
- * OPT-07a 回归：设置页 + 5 个低频弹窗进入确定性 IIFE 懒分包；
- * 主包只留轻量宿主，加密写入准入与日记错误透传保持可读提示。
+ * OPT-07a / Wave 2 回归：低频界面按 settings / data-io / hub 三组确定性 IIFE 懒分包加载；
+ * 分包外置共享 Svelte 运行时与 lv-notice-kit，主包只留轻量宿主。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,26 +12,35 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
 test("低频分包：构建脚本、加载器白名单与发布资源齐全", () => {
     const pkg = JSON.parse(read("package.json"));
-    assert.match(pkg.scripts["build:app"], /build:chunk:lowfreq/);
-    assert.match(pkg.scripts["build:chunk:lowfreq"], /VITE_CHUNK=contacts-lowfreq/);
+    assert.match(pkg.scripts["build:app"], /build:chunk:settings/);
+    assert.match(pkg.scripts["build:app"], /build:chunk:dataio/);
+    assert.match(pkg.scripts["build:app"], /build:chunk:hub/);
+    assert.match(pkg.scripts["build:chunk:settings"], /VITE_CHUNK=settings/);
+    assert.match(pkg.scripts["build:chunk:dataio"], /VITE_CHUNK=data-io/);
+    assert.match(pkg.scripts["build:chunk:hub"], /VITE_CHUNK=hub/);
 
     const vite = read("vite.config.ts");
-    assert.match(vite, /contacts-lowfreq/);
+    assert.match(vite, /"settings", "data-io", "hub"/);
 
     const loader = read("src/libs/chunk-loader.ts");
-    assert.match(loader, /"relation-graph" \| "offline-map" \| "contacts-lowfreq"/);
-    assert.match(loader, /CHUNKS_WITH_CSS[\s\S]*?contacts-lowfreq/);
+    assert.match(loader, /"relation-graph" \| "offline-map" \| "settings" \| "data-io" \| "hub"/);
+    assert.match(loader, /CHUNKS_WITH_CSS[\s\S]*?settings[\s\S]*?data-io[\s\S]*?hub/);
 
     const plugin = JSON.parse(read("plugin.json"));
-    assert.ok(plugin.publish.resources.includes("chunks/contacts-lowfreq.js"));
-    assert.ok(plugin.publish.resources.includes("chunks/contacts-lowfreq.css"));
+    for (const name of ["settings", "data-io", "hub"]) {
+        assert.ok(plugin.publish.resources.includes(`chunks/${name}.js`), `缺 chunks/${name}.js`);
+        assert.ok(plugin.publish.resources.includes(`chunks/${name}.css`), `缺 chunks/${name}.css`);
+    }
+    assert.equal(plugin.publish.resources.includes("chunks/contacts-lowfreq.js"), false);
 
     const release = read("scripts/check-release.mjs");
-    assert.match(release, /contacts-lowfreq\.js/);
-    assert.match(release, /contacts-lowfreq\.css/);
+    for (const name of ["settings", "data-io", "hub"]) {
+        assert.match(release, new RegExp(`chunks/${name}\\.js`));
+        assert.match(release, new RegExp(`chunks/${name}\\.css`));
+    }
 });
 
-test("低频分包：设置页与 5 个低频弹窗只在 chunk 内静态导入", () => {
+test("低频分包：设置页与 5 个高频重弹窗只在分组 chunk 内静态导入", () => {
     const heavy = [
         "SettingsView.svelte",
         "org/OrgManagerDialog.svelte",
@@ -40,9 +49,13 @@ test("低频分包：设置页与 5 个低频弹窗只在 chunk 内静态导入"
         "OccasionDialog.svelte",
         "people/RegionExplorerDialog.svelte",
     ];
-    const host = read("src/chunks/ContactsLowFreqChunkHost.svelte");
+    const host = [
+        read("src/chunks/SettingsChunkHost.svelte"),
+        read("src/chunks/DataIoChunkHost.svelte"),
+        read("src/chunks/HubChunkHost.svelte"),
+    ].join("\n");
     for (const component of heavy) {
-        assert.match(host, new RegExp(`from "\\.\\./components/${component.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `${component} 必须在低频分包宿主内`);
+        assert.match(host, new RegExp(`from \\"\\.\\./components/${component.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `${component} 必须在分组低频分包宿主内`);
     }
     const mainFiles = [
         "src/components/Workbench.svelte",
@@ -64,28 +77,32 @@ test("低频分包：设置页与 5 个低频弹窗只在 chunk 内静态导入"
     assert.match(workbench, /<LazyContactsLowFreq[\s\S]*?name="org-manager"/);
 });
 
-test("低频分包：dist 产物存在、为纯 IIFE 且按键合并注册", () => {
-    const chunkPath = path.join(ROOT, "dist/chunks/contacts-lowfreq.js");
-    assert.ok(existsSync(chunkPath), "dist/chunks/contacts-lowfreq.js 必须存在（先 pnpm build）");
-    const chunkCode = readFileSync(chunkPath, "utf8");
-    assert.equal([...chunkCode.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].length, 0, "低频分包必须 0 require");
-    assert.match(chunkCode, /__lvChunks/, "分包必须按键合并注册");
-    assert.match(chunkCode, /contacts-lowfreq/, "分包必须注册 contacts-lowfreq 键");
-    assert.ok(existsSync(path.join(ROOT, "dist/chunks/contacts-lowfreq.css")), "低频分包样式必须随包发布");
+test("低频分包：三组 dist 产物存在、为纯 IIFE 且按键合并注册", () => {
+    for (const name of ["settings", "data-io", "hub"]) {
+        const chunkPath = path.join(ROOT, `dist/chunks/${name}.js`);
+        assert.ok(existsSync(chunkPath), `dist/chunks/${name}.js 必须存在（先 pnpm build）`);
+        const chunkCode = readFileSync(chunkPath, "utf8");
+        assert.equal([...chunkCode.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].length, 0, `${name} 分包必须 0 require`);
+        assert.match(chunkCode, /__lvChunks/, "分包必须按键合并注册");
+        assert.match(chunkCode, new RegExp(`\["${name}"\]`), `分包必须注册 ${name} 键`);
+        assert.match(chunkCode, /__lvContactsSvelte/, "分包必须读取宿主 __lvContactsSvelte 桥");
+        assert.equal(chunkCode.includes("invalid_bundler_config"), false, `${name} 分包不得内嵌 Svelte 客户端运行时`);
+        assert.ok(existsSync(path.join(ROOT, `dist/chunks/${name}.css`)), `${name} 分包样式必须随包发布`);
+    }
+    assert.equal(existsSync(path.join(ROOT, "dist/chunks/contacts-lowfreq.js")), false, "旧低频单包应已退役");
 });
 
-test("低频分包：低频分包本体 ≥300 KiB，重组件不再回主包", () => {
+test("低频分包：Svelte 运行时共享桥与分包体积", () => {
+    const indexTs = read("src/index.ts");
+    for (const key of ["__lvContactsSvelte", "__lvContactsSvelteInternalClient", "__lvContactsSvelteInitOperations", "__lvContactsSvelteReactivity", "__lvContactsNoticeKit"]) {
+        assert.match(indexTs, new RegExp(key), `宿主必须暴露共享桥 ${key}`);
+    }
+    const generator = read("src/libs/chunk-loader.ts");
+    assert.match(generator, /__lvContactsSvelteInternalClient/);
+    const bundleSize = ["settings.js", "data-io.js", "hub.js"].reduce((sum, name) => sum + statSync(path.join(ROOT, "dist/chunks", name)).size, 0);
+    assert.ok(bundleSize >= 300 * 1024, `分组低频分包应 ≥300 KiB，实际 ${bundleSize} B`);
     const indexJs = path.join(ROOT, "dist/index.js");
-    const chunkJs = path.join(ROOT, "dist/chunks/contacts-lowfreq.js");
     assert.ok(existsSync(indexJs), "dist/index.js 必须存在（先 pnpm build）");
-    assert.ok(existsSync(chunkJs), "dist/chunks/contacts-lowfreq.js 必须存在（先 pnpm build）");
-    // GH3：原断言用固定历史基线 2,549,578 B（main 97e23af 实测）比较主包；随主包功能增长，
-    // 2026-12-14 实测只剩 151 B 余量，任何合规改动都会击穿，不能再把历史预算套在当前树上。
-    // 改为直接量拆出的低频分包本体：≥300 KiB 的代码确实不在主包里；配合上一条“主包不得静态
-    // 导入重组件”，拆包收益不缩水，且不随主包功能增长而失效。
-    const MIN_SAVING_BYTES = 300 * 1024;
-    const chunkSize = statSync(chunkJs).size;
-    assert.ok(chunkSize >= MIN_SAVING_BYTES, `低频分包应 ≥300 KiB，实际 ${chunkSize} B`);
 });
 
 test("加密/日记/门户/标题与死开关的源码回归", () => {

@@ -182,7 +182,9 @@ test("构建产物核对：dist 主包与 offline-map 等懒分包内均使用�
     const chunkFiles = [
         "index.js",
         "chunks/offline-map.js",
-        "chunks/contacts-lowfreq.js",
+        "chunks/settings.js",
+        "chunks/data-io.js",
+        "chunks/hub.js",
         "chunks/relation-graph.js",
     ].filter((rel) => fs.existsSync(path.join(distDir, rel)));
     assert.ok(chunkFiles.includes("index.js") && chunkFiles.includes("chunks/offline-map.js"), "应存在主包与 offline-map 分包");

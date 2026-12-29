@@ -317,4 +317,8 @@ export interface ContactsPluginContext
 
     loadViewPreferences(): Promise<ViewPreferences>;
     saveViewPreferences(prefs: ViewPreferences): Promise<ViewPreferences>;
+    /** 一键体验 3 位虚拟人脉（可一键清除）；记录只包含带 demo 标记的文档。 */
+    hasDemoContacts?(): Promise<boolean>;
+    seedDemoContacts?(): Promise<import("../services/demo-people").DemoSeedResult>;
+    clearDemoContacts?(): Promise<import("../services/demo-people").DemoClearResult>;
 }

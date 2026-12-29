@@ -55,12 +55,12 @@ test("D2 CSS 分包化：分包专属源迁出主 index.scss 并进入对应入�
     assert.match(mainScss, /\.lvct-exchange-row\s*\{/);
 
     const entryOffline = read("src/chunks/offline-map.ts");
-    const entryLow = read("src/chunks/contacts-lowfreq.ts");
+    const entryLow = read("src/chunks/settings.ts");
     assert.match(entryOffline, /offline-map\.scss\?inline/);
     assert.match(entryLow, /contacts-lowfreq\.scss/);
 
     const distIndexCss = path.join(ROOT, "dist/index.css");
-    const distLowCss = path.join(ROOT, "dist/chunks/contacts-lowfreq.css");
+    const distLowCss = path.join(ROOT, "dist/chunks/settings.css");
     if (existsSync(distIndexCss)) {
         const mainCss = readFileSync(distIndexCss, "utf8");
         assert.equal(mainCss.includes("lvct-offline-map"), false);

@@ -1,4 +1,4 @@
-/* 低频分包专属样式（从 src/index.scss 原样迁出，保持源顺序；随 contacts-lowfreq chunk 按需加载）。 */
+/* 低频分组共享样式（从 src/index.scss 原样迁出，保持源顺序；随 settings 分包按需加载，data-io/hub 共用）。 */
 
 .lvct-review {
     .b3-button--outline,
