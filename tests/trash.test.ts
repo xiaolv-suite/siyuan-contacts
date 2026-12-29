@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { translateText } from "../src/domain/translation.ts";
@@ -373,7 +374,7 @@ test("E-33 可选归档：源码顺序保证移动失败不解绑，恢复先移
 
 test("E-33 可选归档：删除确认显式选择移动，默认选项保持原文档不动", () => {
     const root = path.resolve(import.meta.dirname, "..");
-    const detail = fs.readFileSync(path.join(root, "src/components/people/PersonDetail.svelte"), "utf8");
+    const detail = readPersonDetailSources(root);
     assert.match(detail, /detailRemoveArchiveToggle/, "单人删除确认必须说明可选归档");
     assert.match(detail, /archiveDocument \? "archive-document" : "roster-only"/);
     assert.ok(detail.includes('text("detailRemoveArchiveHint", ""'), "确认文案必须说明 30 天快照与文档的关系");

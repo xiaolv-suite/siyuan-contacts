@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -14,7 +15,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
 
 test("E3-1 完整档案去双套编号：锚点与区块标题统一简洁中文名并修复纪念日分类标签", () => {
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.doesNotMatch(detail, /[①②③④⑤]|CIRCLES|一、个人备注/, "完整档案不得残留两套编号");
     assert.match(detail, /\{ key: "identity", title: "身份与人脉", anchorLabel: "身份与人脉"/);
     assert.match(detail, /\{ key: "memory", title: "偏好要点", anchorLabel: "偏好要点"/);
@@ -59,7 +60,7 @@ test("E3-3 固定 UI chrome emoji 线性化并保留用户自填、图标选项�
     assert.match(scss, /\.lvct-icon-inline \{[\s\S]{0,320}fill: none !important;[\s\S]{0,120}stroke: currentColor !important;/);
 
     // 保留：图标选项 emoji、规范日记/灾备路径与用户数据契约
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /INTERACTION_TYPE_LABELS\[itype\]\.icon/);
     const settings = read("src/components/SettingsView.svelte");
     assert.match(settings, /🐴 小驴记录/);
@@ -72,7 +73,7 @@ test("E3-5 共享焦点陷阱保持 kit 精确投影，IME 判定迁出为本地
     assert.match(focusTrap, /^function isImeComposingEvent\(e: KeyboardEvent\): boolean \{/m);
     const ime = read("src/libs/ime.ts");
     assert.match(ime, /export \{ isImeComposing, isImeComposing as isImeComposingEvent \} from "\.\/core\/lv-ime";/);
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /import \{ isImeComposing \} from "\.\.\/\.\.\/libs\/core\/lv-ime";/);
     assert.doesNotMatch(detail, /from "\.\.\/\.\.\/libs\/lv-focus-trap"/);
 });

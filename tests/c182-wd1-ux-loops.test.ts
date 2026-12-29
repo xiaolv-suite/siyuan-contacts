@@ -8,6 +8,7 @@
  * 6) 新增联系人单一组织区块/former 去重、详情要点就地编辑、已保存视图芯片、批量节奏、查重与忽略。
  */
 import assert from "node:assert/strict";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -171,7 +172,7 @@ test("D1-1 速记：跟进芯片/自定义日期/标题/跨午夜/独立失败�
     assert.match(dialog, /requestId: pendingFollowUpRequestId/);
     assert.match(dialog, /followUpRecorded: true/);
 
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /detailFactIsTaboo = false;/, "保存忌口后应重置忌口标记");
     assert.match(detail, /detailSaveAsFact = payload\.saveAsFact && !ctx\.factRecorded/);
 
@@ -263,7 +264,7 @@ test("D1-6 联系人：单一组织区块/former 去重、要点就地编辑、�
     assert.match(add, /if \(existingUnitMembership\) \{[\s\S]{0,500}\} else \{[\s\S]{0,500}mergedMemberships\.unshift/);
     assert.equal((add.match(/aria-label=\{text\("formOrgGroup", "单位与组织经历"\)\}/g) ?? []).length, 1, "单位/组织经历应只有一个区块");
 
-    const detail = read("src/components/people/PersonDetail.svelte");
+    const detail = readPersonDetailSources();
     assert.match(detail, /async function saveMemoryEdit/);
     assert.match(detail, /async function removeMemoryItem/);
     assert.match(detail, /wd1_memoryEdit/);

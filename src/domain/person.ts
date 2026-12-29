@@ -125,6 +125,8 @@ export interface ContactSummary {
         linkedDocId?: string;
         note?: string;
     }>;
+    /** 导入自 vCard 且未映射到插件标准字段的扩展属性原文行（有界持久化于 custom-lvct-vcard-rawext，用于回导保真） */
+    vcardRawExt?: string[];
 }
 
 /** 渲染响应的一行 → 联系人摘要。纯函数，逐单元格容错（缺值/未知字段跳过） */

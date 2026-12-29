@@ -8,6 +8,7 @@ import type { Plugin } from "siyuan";
 import type { AvRow, AvValue } from "../src/api/av.ts";
 import type { ContactsSettings } from "../src/domain/model.ts";
 import type { PersonRelationshipLabels } from "../src/domain/person-relationship-labels.ts";
+import { createKeyedRequestScope } from "../src/domain/request-scope.ts";
 import type { ContactSummary } from "../src/domain/person.ts";
 import type { DocumentImportQueue } from "../src/domain/import.ts";
 import { addressEditBoundToResident, residentCoordsNeedClearOnAddressEdit, withoutPreciseCoords } from "../src/domain/amap-search.ts";
@@ -567,9 +568,9 @@ function detailRefreshController(initial: ContactSummary, listContacts: () => Pr
         .replace(/\r\n/g, "\n")
         .match(/async function loadOthers\(\) \{[\s\S]*?\n    \}\n\n    loadOthers\(\);/)![0].replace(/\n\n    loadOthers\(\);$/, "");
     const script = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None } }).outputText;
-    return new Function("listContacts", "initial",
-        "let settings={}; let current=initial; let detailAlive=true; let othersRequest=0; let othersLoading=false; let othersError=''; let others=[];\n"
-        + script + "\nreturn {loadOthers,state(){return {current,others,othersError}},select(person){current=person},dispose(){detailAlive=false;othersRequest++}};")(listContacts, initial);
+    return new Function("listContacts", "initial", "createKeyedRequestScope",
+        "let settings={}; let current=initial; let detailAlive=true; let othersRequest=0; let othersLoading=false; let othersError=''; let others=[]; const detailRequestScopes=createKeyedRequestScope();\n"
+        + script + "\nreturn {loadOthers,state(){return {current,others,othersError}},select(person){current=person;detailRequestScopes.abortAll()},dispose(){detailAlive=false;othersRequest++;detailRequestScopes.abortAll()}};")(listContacts, initial, createKeyedRequestScope);
 }
 
 test("详情关闭守卫：跟进与自定义推迟草稿只允许放弃或取消，不隐式写入", () => {
@@ -632,7 +633,7 @@ function detailPersonNoteController(initial: ContactSummary, loadPersonNote: (do
         .replace(/\r\n/g, "\n")
         .match(/async function loadPersonNoteState\(preserveSaved = false\): Promise<void> \{[\s\S]*?\n    \}(?=\n\n    async function savePersonNoteState)/)![0];
     const script = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.None } }).outputText;
-    return new Function("loadPersonNote", "initial", `
+    return new Function("loadPersonNote", "initial", "createKeyedRequestScope", `
         let current = initial;
         let detailAlive = true;
         let personNoteRequest = 0;
@@ -643,16 +644,17 @@ function detailPersonNoteController(initial: ContactSummary, loadPersonNote: (do
         let personNoteError = "";
         let personNoteErrorKind = "";
         let personNoteSaved = false;
+        const detailRequestScopes = createKeyedRequestScope();
         const onLoadPersonNote = loadPersonNote;
         ${script}
         return {
             loadPersonNoteState,
             state() { return { current, personNote, personNoteDraft, personNoteLoading, personNoteError, personNoteSaved }; },
             editDraft(value) { personNoteDraftRevision += 1; personNoteDraft = value; personNoteSaved = false; },
-            select(person) { current = person; },
-            dispose() { detailAlive = false; personNoteRequest += 1; },
+            select(person) { current = person; detailRequestScopes.abortAll(); },
+            dispose() { detailAlive = false; personNoteRequest += 1; detailRequestScopes.abortAll(); },
         };
-    `)(loadPersonNote, initial);
+    `)(loadPersonNote, initial, createKeyedRequestScope);
 }
 
 test("详情个人备注：迟到读取不能覆盖连续刷新后的最新结果", async () => {

@@ -7,20 +7,14 @@
         CalendarDays,
         Copy,
         ExternalLink,
-        ChevronDown,
-        ChevronRight,
         Network,
         Check,
         Link,
-        Link2,
-        Zap,
         Bell,
-        Calendar,
         FileText,
         Star,
         RefreshCw,
         Phone,
-        Pin,
         MapPin,
         Plus,
         X,
@@ -34,7 +28,6 @@
         Image,
         Pencil,
         Camera,
-        CreditCard,
         Trash2,
         Edit3,
         MoreHorizontal,
@@ -46,13 +39,19 @@
         Users,
         Utensils,
         Gift,
-        AtSign,
         AlertTriangle,
         Compass,
         Building2,
         ArrowUpRight,
         ArrowUpDown,
     } from "@lucide/svelte";
+    import { createKeyedRequestScope } from "../../domain/request-scope.ts";
+    import PersonTopicsSection from "./detail/PersonTopicsSection.svelte";
+    import PersonGiftsSection from "./detail/PersonGiftsSection.svelte";
+    import PersonAnniversariesSection from "./detail/PersonAnniversariesSection.svelte";
+    import PersonProjectsSection from "./detail/PersonProjectsSection.svelte";
+    import PersonFollowUpsSection from "./detail/PersonFollowUpsSection.svelte";
+    import PersonDeleteConfirmDialog from "./detail/PersonDeleteConfirmDialog.svelte";
     import { processAvatarFile, processBusinessCardFile, resolveAvatarUrl } from "../../shared/avatar-processor.ts";
     import { openNativeAssetPicker } from "../../libs/lv-notice-kit.ts";
     import {
@@ -135,10 +134,11 @@ import { emitDataChanged } from "../../libs/data-events";
 import PersonBusinessCardSection from "./detail/PersonBusinessCardSection.svelte";
 import PersonOrgCommonSection from "./detail/PersonOrgCommonSection.svelte";
 import PersonRelationsTab from "./detail/PersonRelationsTab.svelte";
+import PersonBacklinksSection, { type EditingBacklinkDraft } from "./detail/PersonBacklinksSection.svelte";
+import PersonCardViewerModal from "./detail/PersonCardViewerModal.svelte";
 import PersonPicker from "./PersonPicker.svelte";
 import type { PickerItem } from "./PersonPicker.svelte";
 import QuickRecordComposer, { type QuickRecordPayload, type QuickRecordSaveResult } from "./QuickRecordComposer.svelte";
-import { searchDocuments, type DocumentSearchHit } from "../../api/blocks";
 import { buildContactSearchKeywords } from "../../domain/contact-search";
 import { attachPopover } from "../../libs/popover";
 import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/connections-discovery.ts";
@@ -181,33 +181,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     import type { OrgAffiliationKind, OrgMembership, OrgMembershipPatch, OrgMembershipStatus } from "../../domain/org-membership";
     import { confirmDialog } from "../../libs/confirm-dialog";
     import { copyPlainText } from "../../shared/clipboard";
-    import { convertGiftIdeaToExchange, newGiftIdeaId, type GiftIdeaItem, type GiftIdeaStatus, type GiftIdeaType } from "../../domain/gift-ideas";
+    import type { GiftIdeaItem } from "../../domain/gift-ideas";
     import {
-        ANNIVERSARY_CATEGORIES,
-        ANNIVERSARY_CATEGORY_LABELS,
-        anniversaryRemindOffsets,
-        DEFAULT_ANNIVERSARY_REMIND_OFFSETS,
-        newAnniversaryId,
         nextAnniversary,
-        type AnniversaryCategory,
         type AnniversaryItem,
     } from "../../domain/anniversaries";
     import type { IcsExportResult } from "../../services/ical.ts";
     import AnniversaryMilestoneBanner from "./AnniversaryMilestoneBanner.svelte";
     import { extractUpcomingMilestones } from "../../domain/anniversary-milestones.ts";
-    import {
-        newProjectId,
-        type PersonProjectItem,
-        getNextProjectStatus,
-        getProjectStatusMeta,
-    } from "../../domain/projects";
+    import type { PersonProjectItem } from "../../domain/projects";
     import {
         parseBacklinkOccurredTime,
         inferInteractionType,
         cleanInteractionNote,
     } from "../../domain/backlink-converter";
-    import { isBacklinkOverflow, toggleBacklinkExpanded } from "../../domain/backlink-clamp";
-    import { newExchangeRequestId } from "../../services/exchanges";
 
     let {
         settings,
@@ -494,12 +481,24 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let current: ContactSummary = $state(person);
     let others: ContactSummary[] = $state([]);
     let detailAlive = true;
+    const detailRequestScopes = createKeyedRequestScope();
+    let lastRequestScopeDocId = person.docId;
     let othersRequest = 0;
     let relationProjections: RelationProjectionResult[] = $state([]);
     const pendingRelationProjections = $derived(relationProjections.filter((item) => item.status !== "applied"));
     let pendingRelationMutation = $state<{ operation: "add" | "remove"; other: ContactSummary } | null>(null);
+    $effect(() => {
+        const docId = current.docId;
+        if (docId !== lastRequestScopeDocId) {
+            untrack(() => {
+                lastRequestScopeDocId = docId;
+                detailRequestScopes.abortAll();
+            });
+        }
+    });
     onDestroy(() => {
         detailAlive = false;
+        detailRequestScopes.abortAll();
         othersRequest += 1;
         insightsRequest += 1;
         personNoteRequest += 1;
@@ -727,6 +726,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadPersonNoteState(preserveSaved = false): Promise<void> {
         if (!onLoadPersonNote) return;
         const request = ++personNoteRequest;
+        const ticket = detailRequestScopes.next("personNote");
         const targetDocId = current.docId;
         const targetItemId = current.itemId;
         const draftRevision = personNoteDraftRevision;
@@ -737,12 +737,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         personNoteErrorKind = "";
         try {
             const loaded = String((await onLoadPersonNote(targetDocId)) ?? "").replace(/\r\n?/g, "\n").trim();
-            if (!detailAlive || request !== personNoteRequest || current.docId !== targetDocId || current.itemId !== targetItemId || personNoteDraftRevision !== draftRevision) return;
+            if (!detailAlive || !ticket.isCurrent() || request !== personNoteRequest || current.docId !== targetDocId || current.itemId !== targetItemId || personNoteDraftRevision !== draftRevision) return;
             personNote = loaded;
             personNoteDraft = loaded;
             if (!preserveSaved) personNoteSaved = false;
         } catch (error) {
-            if (detailAlive && request === personNoteRequest && current.docId === targetDocId && current.itemId === targetItemId && personNoteDraftRevision === draftRevision) {
+            if (detailAlive && ticket.isCurrent() && request === personNoteRequest && current.docId === targetDocId && current.itemId === targetItemId && personNoteDraftRevision === draftRevision) {
                 personNoteError = requestErrorMessage(error);
                 personNoteErrorKind = "load";
             }
@@ -1026,15 +1026,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function loadInsights() {
         const request = ++insightsRequest;
+        const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("insights");
         insightsLoading = true;
         insightsError = "";
         try {
-            const result = await onLoadInsights(current.docId);
-            if (request === insightsRequest) insights = result;
+            const result = await onLoadInsights(targetDocId);
+            if (detailAlive && request === insightsRequest && ticket.isCurrent() && current.docId === targetDocId) insights = result;
         } catch (error) {
-            if (request === insightsRequest) insightsError = requestErrorMessage(error);
+            if (detailAlive && request === insightsRequest && ticket.isCurrent() && current.docId === targetDocId) insightsError = requestErrorMessage(error);
         } finally {
-            if (request === insightsRequest) insightsLoading = false;
+            if (detailAlive && request === insightsRequest && ticket.isCurrent() && current.docId === targetDocId) insightsLoading = false;
         }
     }
 
@@ -1079,15 +1081,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("channels");
         channelsError = "";
         try {
             const raw = await onLoadChannels(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 channels = alignChannelsWithContact(current, raw);
                 channelsReadFailed = false;
             }
         } catch (err) {
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 channelsReadFailed = true;
                 channelsError = `通讯条目读取失败，已禁止修改以避免覆盖已有条目；请重试。${requestErrorMessage(err)}`;
             }
@@ -1460,16 +1463,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadBusinessCard() {
         if (!onLoadBusinessCard || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("businessCard");
         cardError = "";
         try {
             const url = await onLoadBusinessCard(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 if (url || !businessCardUrl) {
                     businessCardUrl = url;
                 }
             }
         } catch (err) {
-            if (detailAlive && current.docId === targetDocId && !businessCardUrl) businessCardUrl = "";
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId && !businessCardUrl) businessCardUrl = "";
         }
     }
 
@@ -1526,16 +1530,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadKinships() {
         if (!onLoadKinships || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("kinships");
         kinshipsError = "";
         try {
             const list = await onLoadKinships(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 kinships = list;
                 kinshipsReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取亲属成员失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 kinships = [];
                 kinshipsReadFailed = true;
                 kinshipsError = text("personKinshipsReadFailed", "亲属成员读取失败，请重试读取以避免把失败误当作空名单。{err}", { err: requestErrorMessage(err) });
@@ -1550,16 +1555,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadPromises() {
         if (!onLoadPromises || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("promises");
         promisesError = "";
         try {
             const list = await onLoadPromises(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 promises = list;
                 promisesReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取双向承诺失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 promises = [];
                 promisesReadFailed = true;
                 promisesError = text("personPromisesReadFailed", "双向信诺读取失败，请重试读取以避免把失败误当作空列表。{err}", { err: requestErrorMessage(err) });
@@ -1574,16 +1580,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadLifecycleStage() {
         if (!onLoadLifecycleStage || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("lifecycle");
         lifecycleError = "";
         try {
             const res = await onLoadLifecycleStage(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 lifecycleRecord = res;
                 lifecycleReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取交往阶段失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 lifecycleRecord = null;
                 lifecycleReadFailed = true;
                 lifecycleError = text("personLifecycleReadFailed", "交往阶段读取失败，请重试读取以避免误显示为未设置。{err}", { err: requestErrorMessage(err) });
@@ -1598,16 +1605,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadScratchpads() {
         if (!onLoadScratchpads || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("scratchpads");
         scratchpadsError = "";
         try {
             const list = await onLoadScratchpads(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 scratchpads = list;
                 scratchpadsReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取闪念便签失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 scratchpads = [];
                 scratchpadsReadFailed = true;
                 scratchpadsError = text("personScratchpadsReadFailed", "闪念便签读取失败，请重试读取以避免把失败误当作空列表。{err}", { err: requestErrorMessage(err) });
@@ -1622,16 +1630,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadSocialPreferences() {
         if (!onLoadSocialPreferences || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("socialPreferences");
         socialPreferencesError = "";
         try {
             const list = await onLoadSocialPreferences(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 socialPreferences = list;
                 socialPreferencesReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取社交偏好失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 socialPreferences = [];
                 socialPreferencesReadFailed = true;
                 socialPreferencesError = text("personSocialPrefsReadFailed", "社交偏好读取失败，请重试读取以避免把失败误当作空档案。{err}", { err: requestErrorMessage(err) });
@@ -1646,16 +1655,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadItineraries() {
         if (!onLoadItineraries || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("itineraries");
         itinerariesError = "";
         try {
             const list = await onLoadItineraries(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 itineraries = list;
                 itinerariesReadFailed = false;
             }
         } catch (err) {
             console.warn("[LvContacts] 读取拜访行程失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 itineraries = [];
                 itinerariesReadFailed = true;
                 itinerariesError = text("personItinerariesReadFailed", "拜访行程读取失败，请重试读取以避免把失败误当作无行程。{err}", { err: requestErrorMessage(err) });
@@ -1689,10 +1699,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOrigin() {
         if (!onLoadOrigin || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("origin");
         originLoadError = "";
         try {
             const origin = await onLoadOrigin(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 currentOrigin = origin;
                 originReadFailed = false;
                 if (!originEditing) {
@@ -1703,7 +1714,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             }
         } catch (err) {
             console.warn("[LvContacts] 读取初识溯源失败：", err);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 currentOrigin = null;
                 originReadFailed = true;
                 originLoadError = text("personOriginReadFailed", "初识溯源读取失败，请重试读取以避免把失败误当作未记录。{err}", { err: requestErrorMessage(err) });
@@ -1926,24 +1937,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadFacts(): Promise<void> {
         if (!onLoadPersonFacts || !current?.docId) return;
         const targetDocId = current.docId;
+        const ticket = detailRequestScopes.next("facts");
         factsLoading = true;
         factsError = "";
         factsSaveError = "";
         factsReadVerified = false;
         try {
             const list = await onLoadPersonFacts(targetDocId);
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 facts = list;
                 factsReadVerified = true;
             }
         } catch (err) {
-            if (detailAlive && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) {
                 facts = [];
                 factsReadVerified = false;
                 factsError = `读取事实画像失败：${err instanceof Error ? err.message : String(err)}`;
             }
         } finally {
-            if (detailAlive && current.docId === targetDocId) factsLoading = false;
+            if (detailAlive && ticket.isCurrent() && current.docId === targetDocId) factsLoading = false;
         }
     }
 
@@ -2034,12 +2046,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     async function loadTemplates() {
         if (!onListTemplates) return;
+        const ticket = detailRequestScopes.next("templates");
         templateLoadError = "";
         try {
-            templates = await onListTemplates();
+            const next = await onListTemplates();
+            if (detailAlive && ticket.isCurrent()) templates = next;
         } catch (error) {
-            templates = [];
-            templateLoadError = requestErrorMessage(error);
+            if (detailAlive && ticket.isCurrent()) {
+                templates = [];
+                templateLoadError = requestErrorMessage(error);
+            }
         }
     }
     loadTemplates();
@@ -2126,12 +2142,13 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOthers() {
         if (!detailAlive) return;
         const request = ++othersRequest;
+        const ticket = detailRequestScopes.next("others");
         othersLoading = true;
         othersError = "";
         const target = { docId: current.docId, itemId: current.itemId };
         try {
             const people = await listContacts(settings);
-            if (!detailAlive || request !== othersRequest || current.docId !== target.docId || current.itemId !== target.itemId) return;
+            if (!detailAlive || !ticket.isCurrent() || request !== othersRequest || current.docId !== target.docId || current.itemId !== target.itemId) return;
             others = people;
             const matches = people.filter((item) => item.docId === target.docId || item.itemId === target.itemId);
             if (matches.length === 1 && matches[0].docId === target.docId && matches[0].itemId === target.itemId) {
@@ -2140,11 +2157,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             }
             else othersError = "原人物的文档与行绑定已变化或不唯一，当前详情保留；请重新核对稳定文档 ID";
         } catch (error) {
-            if (detailAlive && request === othersRequest && current.docId === target.docId && current.itemId === target.itemId) {
+            if (detailAlive && ticket.isCurrent() && request === othersRequest && current.docId === target.docId && current.itemId === target.itemId) {
                 othersError = requestErrorMessage(error);
             }
         } finally {
-            if (detailAlive && request === othersRequest) othersLoading = false;
+            if (detailAlive && ticket.isCurrent() && request === othersRequest) othersLoading = false;
         }
     }
 
@@ -2302,45 +2319,25 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let topics = $state<import("../../domain/topics").PersonTopicItem[]>([]);
     let topicsLoading = $state(false);
     let topicsError = $state("");
-    let newTopicText = $state("");
-    let addingTopic = $state(false);
-    let copiedTopicId = $state("");
     let pendingConvertedTopicId = $state("");
     let busyTopicId = $state("");
 
     async function loadTopics() {
         if (!onLoadTopics) return;
         const docId = current.docId;
+        const ticket = detailRequestScopes.next("topics");
         topicsLoading = true;
         topicsError = "";
         try {
             const list = await onLoadTopics(docId);
-            if (detailAlive && current.docId === docId) topics = list;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) topics = list;
         } catch (error) {
-            if (detailAlive && current.docId === docId) topicsError = requestErrorMessage(error);
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) topicsError = requestErrorMessage(error);
         } finally {
-            if (detailAlive && current.docId === docId) topicsLoading = false;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) topicsLoading = false;
         }
     }
     loadTopics();
-
-    async function handleAddTopic() {
-        if (!onAddTopic || addingTopic || !newTopicText.trim()) return;
-        addingTopic = true;
-        topicsError = "";
-        try {
-            const list = await onAddTopic(current.docId, newTopicText.trim());
-            if (detailAlive) {
-                topics = list;
-                newTopicText = "";
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) topicsError = requestErrorMessage(error);
-        } finally {
-            if (detailAlive) addingTopic = false;
-        }
-    }
 
     async function handleRemoveTopic(topicId: string) {
         if (!onRemoveTopic || Boolean(busyTopicId)) return;
@@ -2355,20 +2352,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             if (detailAlive) topicsError = requestErrorMessage(error);
         } finally {
             busyTopicId = "";
-        }
-    }
-
-    let copiedTopicTimer: ReturnType<typeof setTimeout> | null = null;
-    async function handleCopyTopic(topic: import("../../domain/topics").PersonTopicItem) {
-        try {
-            await copyPlainText(topic.text);
-            copiedTopicId = topic.id;
-            if (copiedTopicTimer) clearTimeout(copiedTopicTimer);
-            copiedTopicTimer = setTimeout(() => {
-                if (copiedTopicId === topic.id) copiedTopicId = "";
-            }, 1500);
-        } catch (err) {
-            topicsError = `复制失败：${requestErrorMessage(err)}`;
         }
     }
 
@@ -2707,256 +2690,50 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let giftIdeas = $state<GiftIdeaItem[]>([]);
     let giftIdeasLoading = $state(false);
     let giftIdeasError = $state("");
-    let newGiftTitle = $state("");
-    let newGiftType = $state<GiftIdeaType>("idea");
-    let newGiftPrice = $state<string | number>("");
-    let newGiftOccasion = $state("");
-    let addingGift = $state(false);
-    let busyGiftId = $state("");
+    let exchangeReloadKey = $state(0);
 
     async function loadGiftIdeas() {
         if (!onLoadGiftIdeas) return;
         const docId = current.docId;
+        const ticket = detailRequestScopes.next("giftIdeas");
         giftIdeasLoading = true;
         giftIdeasError = "";
         try {
             const list = await onLoadGiftIdeas(docId);
-            if (detailAlive && current.docId === docId) giftIdeas = list;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) giftIdeas = list;
         } catch (error) {
-            if (detailAlive && current.docId === docId) giftIdeasError = requestErrorMessage(error);
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) giftIdeasError = requestErrorMessage(error);
         } finally {
-            if (detailAlive && current.docId === docId) giftIdeasLoading = false;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) giftIdeasLoading = false;
         }
     }
     loadGiftIdeas();
-
-    async function handleAddGiftIdea() {
-        if (!onAddGiftIdea || addingGift || !newGiftTitle.trim()) return;
-        addingGift = true;
-        giftIdeasError = "";
-        try {
-            const rawPrice = typeof newGiftPrice === "number" ? newGiftPrice : newGiftPrice.trim() ? Number(newGiftPrice.trim()) : undefined;
-            const item: GiftIdeaItem = {
-                id: newGiftIdeaId(),
-                personDocId: current.docId,
-                type: newGiftType,
-                status: "idea",
-                title: newGiftTitle.trim(),
-                priceEstimate: typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : undefined,
-                targetOccasion: newGiftOccasion.trim() || undefined,
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-            };
-            const list = await onAddGiftIdea(item);
-            if (detailAlive) {
-                giftIdeas = list;
-                newGiftTitle = "";
-                newGiftPrice = "";
-                newGiftOccasion = "";
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) giftIdeasError = requestErrorMessage(error);
-        } finally {
-            if (detailAlive) addingGift = false;
-        }
-    }
-
-    async function handleToggleGiftStatus(item: GiftIdeaItem) {
-        if (!onUpdateGiftIdea || Boolean(busyGiftId)) return;
-        busyGiftId = item.id;
-        const nextStatus: GiftIdeaStatus = item.status === "idea" ? "purchased" : item.status === "purchased" ? "given" : "idea";
-        try {
-            const list = await onUpdateGiftIdea(current.docId, item.id, { status: nextStatus });
-            if (detailAlive) {
-                giftIdeas = list;
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) giftIdeasError = requestErrorMessage(error);
-        } finally {
-            busyGiftId = "";
-        }
-    }
-
-    let convertedGiftIds = $state<string[]>([]);
-    let exchangeReloadKey = $state(0);
-
-    async function handleConvertGiftToExchange(item: GiftIdeaItem) {
-        if (!onCreateExchange || Boolean(busyGiftId) || convertedGiftIds.includes(item.id)) return;
-        busyGiftId = item.id;
-        giftIdeasError = "";
-        const todayStr = toLocalDateKey(new Date());
-        const exchange = convertGiftIdeaToExchange(item, todayStr);
-        try {
-            await onCreateExchange({
-                requestId: newExchangeRequestId(),
-                personDocId: exchange.personDocId,
-                kind: exchange.kind,
-                direction: exchange.direction,
-                description: exchange.description,
-                amount: exchange.amount,
-                currency: exchange.currency,
-                occurredOn: exchange.occurredOn,
-                dueOn: exchange.dueOn,
-                note: exchange.note,
-            });
-            if (item.status !== "given" && onUpdateGiftIdea) {
-                const updated = await onUpdateGiftIdea(current.docId, item.id, { status: "given" });
-                if (detailAlive) giftIdeas = updated;
-            }
-            if (detailAlive) {
-                convertedGiftIds = [...convertedGiftIds, item.id];
-                exchangeReloadKey += 1;
-            }
-            onChanged();
-        } catch (error) {
-            if (detailAlive) giftIdeasError = requestErrorMessage(error);
-        } finally {
-            busyGiftId = "";
-        }
-    }
-
-    async function handleRemoveGiftIdea(ideaId: string) {
-        if (!onRemoveGiftIdea || Boolean(busyGiftId)) return;
-        busyGiftId = ideaId;
-        try {
-            const list = await onRemoveGiftIdea(current.docId, ideaId);
-            if (detailAlive) {
-                giftIdeas = list;
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) giftIdeasError = requestErrorMessage(error);
-        } finally {
-            busyGiftId = "";
-        }
-    }
 
     // ---- E-36 重要日期与周年纪念日 ----
     const anniversariesSupported = $derived(Boolean(onLoadAnniversaries));
     let anniversaries = $state<AnniversaryItem[]>([]);
     let anniversariesLoading = $state(false);
     let anniversariesError = $state("");
-    let newAnnivTitle = $state("");
-    let newAnnivCategory = $state<AnniversaryCategory>("wedding");
-    let newAnnivDate = $state(toLocalDateKey(new Date()));
-    let newAnnivLunar = $state(false);
-    let newAnnivLunarLeap = $state(false);
-    let newAnnivOffsets = $state<number[]>([30, 14, 7, 1]);
     let addingAnniv = $state(false);
-    let busyAnnivId = $state("");
     let editingAnnivId = $state("");
-    let editAnnivTitle = $state("");
-    let editAnnivCategory = $state<AnniversaryCategory>("wedding");
-    let editAnnivDate = $state("");
-    let editAnnivLunar = $state(false);
-    let editAnnivLunarLeap = $state(false);
-    let editAnnivOffsets = $state<number[]>([]);
+    let busyAnnivId = $state("");
 
     async function loadAnniversaries() {
         if (!onLoadAnniversaries) return;
         const docId = current.docId;
+        const ticket = detailRequestScopes.next("anniversaries");
         anniversariesLoading = true;
         anniversariesError = "";
         try {
             const list = await onLoadAnniversaries(docId);
-            if (detailAlive && current.docId === docId) anniversaries = list;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) anniversaries = list;
         } catch (error) {
-            if (detailAlive && current.docId === docId) anniversariesError = requestErrorMessage(error);
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) anniversariesError = requestErrorMessage(error);
         } finally {
-            if (detailAlive && current.docId === docId) anniversariesLoading = false;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) anniversariesLoading = false;
         }
     }
     loadAnniversaries();
-
-    async function handleAddAnniversary() {
-        if (!onAddAnniversary || addingAnniv || !newAnnivTitle.trim()) return;
-        addingAnniv = true;
-        anniversariesError = "";
-        try {
-            const offsets = newAnnivOffsets.length ? [...newAnnivOffsets] : [7];
-            const item: AnniversaryItem = {
-                id: newAnniversaryId(),
-                personDocId: current.docId,
-                title: newAnnivTitle.trim(),
-                category: newAnnivCategory,
-                date: newAnnivDate,
-                isLunar: newAnnivLunar,
-                ...(newAnnivLunar && newAnnivLunarLeap ? { lunarLeap: true } : {}),
-                remindDaysBefore: Math.max(...offsets),
-                remindOffsets: offsets.sort((a, b) => b - a),
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-            };
-            const list = await onAddAnniversary(item);
-            if (detailAlive) {
-                anniversaries = list;
-                newAnnivTitle = "";
-                newAnnivLunarLeap = false;
-                newAnnivOffsets = [...DEFAULT_ANNIVERSARY_REMIND_OFFSETS];
-                onChanged();
-                syncDocProfileInBackground();
-            }
-        } catch (error) {
-            if (detailAlive) anniversariesError = requestErrorMessage(error);
-        } finally {
-            if (detailAlive) addingAnniv = false;
-        }
-    }
-
-    function toggleAnnivOffset(target: "new" | "edit", offset: number): void {
-        const list = target === "new" ? newAnnivOffsets : editAnnivOffsets;
-        const next = list.includes(offset) ? list.filter((value) => value !== offset) : [...list, offset];
-        const sorted = [...new Set(next)].sort((a, b) => b - a);
-        if (target === "new") newAnnivOffsets = sorted;
-        else editAnnivOffsets = sorted;
-    }
-
-    function startEditAnniversary(anniv: AnniversaryItem): void {
-        editingAnnivId = anniv.id;
-        editAnnivTitle = anniv.title;
-        editAnnivCategory = anniv.category;
-        editAnnivDate = anniv.date;
-        editAnnivLunar = anniv.isLunar;
-        editAnnivLunarLeap = anniv.lunarLeap === true;
-        editAnnivOffsets = anniversaryRemindOffsets(anniv);
-    }
-
-    function cancelEditAnniversary(): void {
-        editingAnnivId = "";
-        editAnnivTitle = "";
-        editAnnivOffsets = [];
-    }
-
-    async function handleSaveAnniversaryEdit(): Promise<void> {
-        if (!onUpdateAnniversary || !editingAnnivId || Boolean(busyAnnivId) || !editAnnivTitle.trim()) return;
-        const id = editingAnnivId;
-        busyAnnivId = id;
-        anniversariesError = "";
-        try {
-            const offsets = editAnnivOffsets.length ? [...editAnnivOffsets].sort((a, b) => b - a) : [7];
-            const list = await onUpdateAnniversary(current.docId, id, {
-                title: editAnnivTitle.trim(),
-                category: editAnnivCategory,
-                date: editAnnivDate,
-                isLunar: editAnnivLunar,
-                ...(editAnnivLunar && editAnnivLunarLeap ? { lunarLeap: true } : { lunarLeap: false }),
-                remindDaysBefore: Math.max(...offsets),
-                remindOffsets: offsets,
-            });
-            if (detailAlive) {
-                anniversaries = list;
-                cancelEditAnniversary();
-                onChanged();
-                syncDocProfileInBackground();
-            }
-        } catch (error) {
-            if (detailAlive) anniversariesError = requestErrorMessage(error);
-        } finally {
-            busyAnnivId = "";
-        }
-    }
 
     async function handleRemoveAnniversary(annivId: string) {
         if (!onRemoveAnniversary || Boolean(busyAnnivId)) return;
@@ -2984,147 +2761,30 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    async function handleToggleAnnivRemind(anniv: AnniversaryItem) {
-        if (!onUpdateAnniversary || Boolean(busyAnnivId)) return;
-        busyAnnivId = anniv.id;
-        const nextDisabled = !anniv.remindDisabled;
-        try {
-            const list = await onUpdateAnniversary(current.docId, anniv.id, { remindDisabled: nextDisabled });
-            if (detailAlive) {
-                anniversaries = list;
-                onChanged();
-                syncDocProfileInBackground();
-            }
-        } catch (error) {
-            if (detailAlive) anniversariesError = requestErrorMessage(error);
-        } finally {
-            busyAnnivId = "";
-        }
-    }
-
-    function handleExportIcs() {
-        if (!onExportAnniversariesIcs) return;
-        const res = onExportAnniversariesIcs(current, anniversaries);
-        const blob = new Blob([res.content], { type: "text/calendar;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = res.filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-    }
-
     // ---- E-37 协作项目与主题 ----
     const projectsSupported = $derived(Boolean(onLoadProjects));
     let projects = $state<PersonProjectItem[]>([]);
     let projectsLoading = $state(false);
     let projectsError = $state("");
-    let newProjTitle = $state("");
-    let newProjRole = $state("");
-    let newProjDocId = $state("");
     let addingProj = $state(false);
     let busyProjectId = $state("");
-    let projectDocQuery = $state("");
-    let projectDocHits = $state<DocumentSearchHit[]>([]);
-    let projectDocSearching = $state(false);
-    let projectDocSearchError = $state("");
-    let projectDocSearchSeq = 0;
-    let projectDocTimer: ReturnType<typeof setTimeout> | null = null;
-    let selectedProjectDoc = $state<DocumentSearchHit | null>(null);
-
-    function handleProjectDocInput(value: string): void {
-        projectDocQuery = value;
-        if (projectDocTimer) clearTimeout(projectDocTimer);
-        if (!value.trim()) {
-            projectDocHits = [];
-            projectDocSearchError = "";
-            projectDocSearching = false;
-            return;
-        }
-        projectDocTimer = setTimeout(() => void runProjectDocSearch(value), 220);
-    }
-
-    async function runProjectDocSearch(query: string): Promise<void> {
-        const seq = ++projectDocSearchSeq;
-        projectDocSearching = true;
-        projectDocSearchError = "";
-        try {
-            const hits = await searchDocuments(query.trim(), 8);
-            if (seq === projectDocSearchSeq && detailAlive) projectDocHits = hits;
-        } catch (err) {
-            if (seq === projectDocSearchSeq && detailAlive) {
-                projectDocHits = [];
-                projectDocSearchError = requestErrorMessage(err);
-            }
-        } finally {
-            if (seq === projectDocSearchSeq && detailAlive) projectDocSearching = false;
-        }
-    }
-
-    function selectProjectDoc(hit: DocumentSearchHit): void {
-        selectedProjectDoc = hit;
-        newProjDocId = hit.id;
-        projectDocQuery = hit.content;
-        projectDocHits = [];
-        projectDocSearchError = "";
-    }
-
-    function clearProjectDoc(): void {
-        selectedProjectDoc = null;
-        newProjDocId = "";
-        projectDocQuery = "";
-        projectDocHits = [];
-        projectDocSearchError = "";
-    }
 
     async function loadProjects() {
         if (!onLoadProjects) return;
         const docId = current.docId;
+        const ticket = detailRequestScopes.next("projects");
         projectsLoading = true;
         projectsError = "";
         try {
             const list = await onLoadProjects(docId);
-            if (detailAlive && current.docId === docId) projects = list;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) projects = list;
         } catch (error) {
-            if (detailAlive && current.docId === docId) projectsError = requestErrorMessage(error);
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) projectsError = requestErrorMessage(error);
         } finally {
-            if (detailAlive && current.docId === docId) projectsLoading = false;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) projectsLoading = false;
         }
     }
     loadProjects();
-
-    async function handleAddProject() {
-        if (!onAddProject || addingProj || !newProjTitle.trim()) return;
-        addingProj = true;
-        projectsError = "";
-        try {
-            const item: PersonProjectItem = {
-                id: newProjectId(),
-                personDocId: current.docId,
-                title: newProjTitle.trim(),
-                docId: selectedProjectDoc?.id || newProjDocId.trim() || undefined,
-                status: "active",
-                role: newProjRole.trim() || undefined,
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-            };
-            const list = await onAddProject(item);
-            if (detailAlive) {
-                projects = list;
-                newProjTitle = "";
-                newProjRole = "";
-                newProjDocId = "";
-                selectedProjectDoc = null;
-                projectDocQuery = "";
-                projectDocHits = [];
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) projectsError = requestErrorMessage(error);
-        } finally {
-            if (detailAlive) addingProj = false;
-        }
-    }
 
     async function handleRemoveProject(projectId: string) {
         if (!onRemoveProject || Boolean(busyProjectId)) return;
@@ -3140,23 +2800,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         busyProjectId = projectId;
         try {
             const list = await onRemoveProject(current.docId, projectId);
-            if (detailAlive) {
-                projects = list;
-                onChanged();
-            }
-        } catch (error) {
-            if (detailAlive) projectsError = requestErrorMessage(error);
-        } finally {
-            busyProjectId = "";
-        }
-    }
-
-    async function handleToggleProjectStatus(proj: PersonProjectItem) {
-        if (!onUpdateProject || Boolean(busyProjectId)) return;
-        busyProjectId = proj.id;
-        const nextStatus = getNextProjectStatus(proj.status);
-        try {
-            const list = await onUpdateProject(current.docId, proj.id, { status: nextStatus });
             if (detailAlive) {
                 projects = list;
                 onChanged();
@@ -3232,38 +2875,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         return ids;
     });
 
-    let backlinkQuery = $state("");
-    let backlinkFilterKind = $state<"all" | "link" | "mention">("all");
-
-    const filteredBacklinks = $derived.by(() => {
-        if (!insights?.backlinks) return [];
-        let list = insights.backlinks;
-        if (backlinkFilterKind !== "all") {
-            list = list.filter((item) => item.kind === backlinkFilterKind);
-        }
-        const q = backlinkQuery.trim().toLowerCase();
-        if (q) {
-            list = list.filter((item) =>
-                item.content.toLowerCase().includes(q) ||
-                item.docTitle.toLowerCase().includes(q) ||
-                item.date.includes(q),
-            );
-        }
-        return list;
-    });
-
-    const backlinkMonthGroups = $derived.by(() => {
-        const list = filteredBacklinks.map((bItem) => {
-            const timeInfo = parseBacklinkOccurredTime(bItem);
-            return {
-                ...bItem,
-                timeInfo,
-                localDate: timeInfo.localDate,
-            };
-        });
-        return groupByMonth(list);
-    });
-
     let copiedBlockUriId = $state("");
     let copiedBlockUriTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -3286,74 +2897,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         }
     }
 
-    let backlinkSummaryCopied = $state(false);
-    let backlinkSummaryTimer: ReturnType<typeof setTimeout> | null = null;
-
-    async function copyBacklinkSummaryMarkdown() {
-        if (!filteredBacklinks.length) return;
-        const lines = [`## 关于 ${current.name} 的笔记反链与提及（共 ${filteredBacklinks.length} 条）`, ""];
-        for (const b of filteredBacklinks) {
-            const timeInfo = parseBacklinkOccurredTime(b);
-            const kindTag = b.kind === "mention" ? "💡 提及" : "🔗 双链";
-            lines.push(`- ${timeInfo.localDate} ${kindTag} 📝 《${b.docTitle}》：${b.content}`);
-        }
-        try {
-            await copyPlainText(lines.join("\n"));
-            backlinkSummaryCopied = true;
-            if (backlinkSummaryTimer) clearTimeout(backlinkSummaryTimer);
-            backlinkSummaryTimer = setTimeout(() => {
-                backlinkSummaryCopied = false;
-            }, 1500);
-        } catch (err) {
-            errorText = `复制反链摘要失败：${requestErrorMessage(err)}`;
-        }
-    }
-
-    interface EditingBacklinkDraft {
-        blockId: string;
-        date: string;
-        type: InteractionType;
-        note: string;
-        originalItem: import("../../services/insights").BacklinkMentionItem;
-    }
     let editingBacklink = $state<EditingBacklinkDraft | null>(null);
     let batchConverting = $state(false);
-    let backlinksCollapsed = $state(false);
-    let expandedBacklinkIds = $state<string[]>([]);
-    let overflowingBacklinkIds = $state<string[]>([]);
-
-    function isBacklinkExpanded(id: string): boolean {
-        return expandedBacklinkIds.includes(id);
-    }
-
-    function toggleBacklinkCard(id: string): void {
-        expandedBacklinkIds = toggleBacklinkExpanded(expandedBacklinkIds, id);
-    }
-
-    /** 反链正文限高：超过 CSS 阈值才显示展开按钮；ResizeObserver 兜住宽度变化。 */
-    function backlinkClamp(node: HTMLElement, id: string) {
-        const sync = () => {
-            const raw = getComputedStyle(node).getPropertyValue("--lvct-backlink-clamp-h").trim();
-            const limit = Number.parseFloat(raw) || 200;
-            const over = isBacklinkOverflow(node.scrollHeight, limit);
-            const known = overflowingBacklinkIds.includes(id);
-            if (over !== known) {
-                overflowingBacklinkIds = over
-                    ? [...overflowingBacklinkIds, id]
-                    : overflowingBacklinkIds.filter((item) => item !== id);
-            }
-        };
-        const timer = setTimeout(sync, 0);
-        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
-        observer?.observe(node);
-        return {
-            update() { sync(); },
-            destroy() {
-                clearTimeout(timer);
-                observer?.disconnect();
-            },
-        };
-    }
 
     function startEditBacklink(item: import("../../services/insights").BacklinkMentionItem) {
         if (editingBacklink?.blockId === item.blockId) {
@@ -3583,9 +3128,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         if (siyuanUriTimer) clearTimeout(siyuanUriTimer);
         if (timelineCopyTimer) clearTimeout(timelineCopyTimer);
         if (copiedBlockUriTimer) clearTimeout(copiedBlockUriTimer);
-        if (backlinkSummaryTimer) clearTimeout(backlinkSummaryTimer);
         if (docSyncTimer) clearTimeout(docSyncTimer);
-        if (copiedTopicTimer) clearTimeout(copiedTopicTimer);
         if (copiedFieldTimer) clearTimeout(copiedFieldTimer);
         if (copyFieldErrorTimer) clearTimeout(copyFieldErrorTimer);
         if (revealInterval) clearInterval(revealInterval);
@@ -3785,6 +3328,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadFollowUps(): Promise<boolean> {
         if (!onListFollowUps) return false;
         const request = ++followUpRequest;
+        const ticket = detailRequestScopes.next("followUps");
         const targetDocId = current.docId;
         if (followUpsLoadedDocId !== targetDocId || Boolean(followUpError)) {
             followUpsLoading = true;
@@ -3793,20 +3337,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         try {
             const next = await onListFollowUps(targetDocId);
             /* 旧请求被新请求取代时，交给当前请求继续显示结果，不制造假失败。 */
-            if (!detailAlive || request !== followUpRequest || current.docId !== targetDocId) return true;
+            if (!detailAlive || !ticket.isCurrent() || request !== followUpRequest || current.docId !== targetDocId) return true;
             followUps = next;
             followUpsLoadedDocId = targetDocId;
             followUpRefreshWarning = "";
             return true;
         } catch (error) {
-            if (detailAlive && request === followUpRequest && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && request === followUpRequest && current.docId === targetDocId) {
                 followUpError = requestErrorMessage(error);
                 followUpsLoadedDocId = "";
                 return false;
             }
             return true;
         } finally {
-            if (detailAlive && request === followUpRequest) followUpsLoading = false;
+            if (detailAlive && ticket.isCurrent() && request === followUpRequest) followUpsLoading = false;
         }
     }
 
@@ -3856,15 +3400,16 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOrgMemberships(): Promise<void> {
         if (!onLoadOrgMemberships) return;
         const request = ++orgReadRequest;
+        const ticket = detailRequestScopes.next("orgMemberships");
         const docId = current.docId;
         orgLoading = true;
         orgReadError = "";
         try {
             const next = await onLoadOrgMemberships(docId);
-            if (detailAlive && request === orgReadRequest && docId === current.docId) orgMemberships = next;
+            if (detailAlive && ticket.isCurrent() && request === orgReadRequest && docId === current.docId) orgMemberships = next;
         } catch (error) {
-            if (detailAlive && request === orgReadRequest && docId === current.docId) orgReadError = requestErrorMessage(error);
-        } finally { if (detailAlive && request === orgReadRequest && docId === current.docId) orgLoading = false; }
+            if (detailAlive && ticket.isCurrent() && request === orgReadRequest && docId === current.docId) orgReadError = requestErrorMessage(error);
+        } finally { if (detailAlive && ticket.isCurrent() && request === orgReadRequest && docId === current.docId) orgLoading = false; }
     }
 
     loadOrgMemberships();
@@ -3905,14 +3450,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOrgCandidates(): Promise<void> {
         if (!onLoadOrgCandidates) return;
         const request = ++orgCandidatesRequest;
+        const ticket = detailRequestScopes.next("orgCandidates");
         orgCandidatesLoading = true;
         orgCandidatesError = "";
         try {
             const next = await onLoadOrgCandidates();
-            if (detailAlive && request === orgCandidatesRequest) orgCandidates = next;
+            if (detailAlive && ticket.isCurrent() && request === orgCandidatesRequest) orgCandidates = next;
         } catch (error) {
-            if (detailAlive && request === orgCandidatesRequest) orgCandidatesError = requestErrorMessage(error);
-        } finally { if (detailAlive && request === orgCandidatesRequest) orgCandidatesLoading = false; }
+            if (detailAlive && ticket.isCurrent() && request === orgCandidatesRequest) orgCandidatesError = requestErrorMessage(error);
+        } finally { if (detailAlive && ticket.isCurrent() && request === orgCandidatesRequest) orgCandidatesLoading = false; }
     }
     async function createOrganizationFromDetail(): Promise<void> {
         if (!onCreateOrganization || addOrgBusy || orgCandidatesLoading) return;
@@ -4081,20 +3627,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadCommonOrgs(): Promise<void> {
         if (!onLoadCommonOrgs) return;
         const request = ++commonOrgsRequest;
+        const ticket = detailRequestScopes.next("commonOrgs");
         const docId = current.docId;
         commonOrgsLoading = true;
         commonOrgsFailed = false;
         try {
             const next = await onLoadCommonOrgs(docId);
-            if (!detailAlive || request !== commonOrgsRequest || docId !== current.docId) return;
+            if (!detailAlive || !ticket.isCurrent() || request !== commonOrgsRequest || docId !== current.docId) return;
             commonOrgs = next;
             commonOrgsFailed = false;
         } catch (error) {
-            if (!detailAlive || request !== commonOrgsRequest || docId !== current.docId) return;
+            if (!detailAlive || !ticket.isCurrent() || request !== commonOrgsRequest || docId !== current.docId) return;
             commonOrgs = [];
             commonOrgsFailed = true;
         } finally {
-            if (detailAlive && request === commonOrgsRequest && docId === current.docId) commonOrgsLoading = false;
+            if (detailAlive && ticket.isCurrent() && request === commonOrgsRequest && docId === current.docId) commonOrgsLoading = false;
         }
     }
 
@@ -4109,21 +3656,22 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadOccupations(): Promise<boolean> {
         if (!onLoadOccupations || !current.docId) return true;
         const docId = current.docId;
+        const ticket = detailRequestScopes.next("occupations");
         occupationsLoading = true;
         occupationsError = "";
         try {
             const fresh = await onLoadOccupations(docId);
-            if (!detailAlive || current.docId !== docId) return false;
+            if (!detailAlive || !ticket.isCurrent() || current.docId !== docId) return false;
             occupationsState = (Array.isArray(fresh) ? fresh : []).map((item) => ({ ...item }));
             current = { ...current, occupations: occupationsState };
             return true;
         } catch (err) {
-            if (detailAlive && current.docId === docId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) {
                 occupationsError = `职业／技能读取失败，禁止编辑：${requestErrorMessage(err)}`;
             }
             return false;
         } finally {
-            if (detailAlive) occupationsLoading = false;
+            if (detailAlive && ticket.isCurrent()) occupationsLoading = false;
         }
     }
     void loadOccupations();
@@ -4168,20 +3716,21 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadLightweightOrgs(): Promise<void> {
         if (!onLoadLightweightOrgs || !current.docId) return;
         const request = ++lightweightOrgsRequest;
+        const ticket = detailRequestScopes.next("lightweightOrgs");
         const docId = current.docId;
         lightweightOrgsLoading = true;
         try {
             const next = await onLoadLightweightOrgs(docId);
-            if (detailAlive && request === lightweightOrgsRequest && current.docId === docId) {
+            if (detailAlive && ticket.isCurrent() && request === lightweightOrgsRequest && current.docId === docId) {
                 lightweightOrgs = next;
                 current = { ...current, lightweightOrgs: next };
             }
         } catch (err) {
-            if (detailAlive && request === lightweightOrgsRequest && current.docId === docId) {
+            if (detailAlive && ticket.isCurrent() && request === lightweightOrgsRequest && current.docId === docId) {
                 lightweightOrgsError = requestErrorMessage(err);
             }
         } finally {
-            if (detailAlive && request === lightweightOrgsRequest && current.docId === docId) {
+            if (detailAlive && ticket.isCurrent() && request === lightweightOrgsRequest && current.docId === docId) {
                 lightweightOrgsLoading = false;
             }
         }
@@ -4360,34 +3909,35 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function preloadRecordSubmoduleCounts(): Promise<void> {
         const docId = current.docId;
         if (!docId) return;
+        const ticket = detailRequestScopes.next("submoduleCounts");
         if (onLoadAliases) {
             void onLoadAliases(docId).then((list) => {
-                if (detailAlive && current.docId === docId) {
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) {
                     aliasesCountState = list.length;
                     aliasesReadFailed = false;
                 }
             }).catch(() => {
-                if (detailAlive && current.docId === docId) aliasesReadFailed = true;
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) aliasesReadFailed = true;
             });
         }
         if (onLoadRelationshipLabels && !current.isSelf) {
             void onLoadRelationshipLabels(docId).then((res) => {
-                if (detailAlive && current.docId === docId) {
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) {
                     relLabelsCountState = res.record?.labels?.length ?? 0;
                     relLabelsReadFailed = false;
                 }
             }).catch(() => {
-                if (detailAlive && current.docId === docId) relLabelsReadFailed = true;
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) relLabelsReadFailed = true;
             });
         }
         if (onLoadPersonFields) {
             void onLoadPersonFields(docId).then((res) => {
-                if (detailAlive && current.docId === docId) {
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) {
                     personFieldsCountState = res.snapshot.items.filter((i) => i.kind === "entry").length;
                     personFieldsReadFailed = false;
                 }
             }).catch(() => {
-                if (detailAlive && current.docId === docId) personFieldsReadFailed = true;
+                if (detailAlive && ticket.isCurrent() && current.docId === docId) personFieldsReadFailed = true;
             });
         }
     }
@@ -4606,13 +4156,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     async function loadCadence() {
         if (!onGetCadence) return;
         const request = ++cadenceRequest;
+        const ticket = detailRequestScopes.next("cadence");
         const targetDocId = current.docId;
         cadenceLoaded = false;
         cadenceError = "";
         cadenceLoadError = "";
         try {
             const cadence = await onGetCadence(targetDocId);
-            if (!detailAlive || request !== cadenceRequest || current.docId !== targetDocId) return;
+            if (!detailAlive || !ticket.isCurrent() || request !== cadenceRequest || current.docId !== targetDocId) return;
             cadenceMode = cadence?.paused ? "paused" : cadence ? "custom" : "global";
             cadenceDays = cadence?.days ?? 14;
             cadenceSavedMode = cadenceMode;
@@ -4620,7 +4171,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             cadenceLoadError = "";
             cadenceLoaded = true;
         } catch (error) {
-            if (detailAlive && request === cadenceRequest && current.docId === targetDocId) {
+            if (detailAlive && ticket.isCurrent() && request === cadenceRequest && current.docId === targetDocId) {
                 cadenceLoadError = requestErrorMessage(error);
                 cadenceLoaded = true;
             }
@@ -4672,10 +4223,11 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             locationsReadFailed = false;
             return;
         }
+        const ticket = detailRequestScopes.next("locations");
         locationError = "";
         try {
             const loaded = await onLoadLocations(docId);
-            if (!detailAlive || current.docId !== docId) return;
+            if (!detailAlive || !ticket.isCurrent() || current.docId !== docId) return;
             locationsState = {
                 resident: loaded.resident ?? fallback.resident,
                 hometown: loaded.hometown ?? fallback.hometown,
@@ -4685,7 +4237,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             };
             locationsReadFailed = false;
         } catch (err) {
-            if (detailAlive && current.docId === docId) {
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) {
                 locationsReadFailed = true;
                 locationError = `常住地/籍贯读取失败，已禁止修改以避免覆盖；请重试。${requestErrorMessage(err)}`;
             }
@@ -4852,8 +4404,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     $effect(() => {
         const docId = current.docId;
         if (docId && !current.avatar && onLoadAvatar) {
+            const ticket = detailRequestScopes.next("avatar");
             onLoadAvatar(docId).then((av) => {
-                if (detailAlive && current.docId === docId && av) {
+                if (detailAlive && ticket.isCurrent() && current.docId === docId && av) {
                     current = { ...current, avatar: av };
                 }
             }).catch(() => {});
@@ -4923,8 +4476,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         const docId = current.docId;
         exchangeReloadKey;
         if (!onLoadExchanges || !docId) { exchangesList = []; return; }
+        const ticket = detailRequestScopes.next("exchanges");
         void onLoadExchanges(docId).then((list) => {
-            if (detailAlive && current.docId === docId) exchangesList = list;
+            if (detailAlive && ticket.isCurrent() && current.docId === docId) exchangesList = list;
         }).catch(() => {});
     });
 
@@ -5141,7 +4695,6 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let moreToolsEl: HTMLDetailsElement | undefined = $state();
     let moreToolsPanelEl: HTMLElement | undefined = $state();
     let moreToolsOpen = $state(false);
-    let cardViewerMaskPointerDownTarget: EventTarget | null = null;
 
     $effect(() => {
         if (!moreToolsOpen || !moreToolsEl || !moreToolsPanelEl) return;
@@ -6621,318 +6174,55 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
         <!-- Issue #87：笔记与日志反向链接（Backlinks / 提及）视窗 -->
         {#if insights && insights.backlinks && insights.backlinks.length > 0}
-            {@const unconvertedCount = insights.backlinks.filter((item) => !allConvertedBlockIds.has(item.blockId)).length}
-            <div class="lvct-detail__section" style="margin-top: 16px; border-top: 1px dashed var(--lvct-border-subtle); padding-top: 14px;">
-                <div class="lvct-detail__section-head" style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                    <div
-                        role="button"
-                        tabindex="0"
-                        style="cursor: pointer; display: flex; align-items: center; gap: 6px; user-select: none;"
-                        onclick={() => (backlinksCollapsed = !backlinksCollapsed)}
-                        onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); backlinksCollapsed = !backlinksCollapsed; } }}
-                    >
-                        {#if backlinksCollapsed}
-                            <ChevronRight size={14} strokeWidth={1.6} />
-                        {:else}
-                            <ChevronDown size={14} strokeWidth={1.6} />
-                        {/if}
-                        <h4 style="margin: 0; display: inline-flex; align-items: center; gap: 5px;"><Link2 size={14.5} strokeWidth={1.6} /> {text("c3_personDetailNoteJournalBacklinksP0", "笔记与日志反链（{p0}）", { p0: insights.backlinks.length })}</h4>
-                        {#if unconvertedCount > 0}
-                            <span class="lvct-chip lvct-bucket--today" style="font-size: 12px; padding: 1px 7px;">{unconvertedCount} {text("c3_personDetailToTransfer", "条待转入")}</span>
-                        {:else}
-                            <span class="lvct-chip lvct-chip--group font-size-11" style="padding: 1px 7px;">{text("c3_personDetailAllTransferred", "已全部转入")}</span>
-                        {/if}
-                    </div>
-                    <div class="lvct-detail__backlinks-header-actions">
-                        <button
-                            type="button"
-                            class="lvct-detail__ghost-btn lvct-detail__backlinks-copy-summary"
-                            title="复制当前过滤后的全部笔记反链为 Markdown 文本"
-                            onclick={copyBacklinkSummaryMarkdown}
-                        >
-                            {#if backlinkSummaryCopied}
-                                <Check size={12} strokeWidth={1.6} class="lvct-text-success" />
-                                <span class="lvct-text-success">{text("c3_personDetailBacklinkSummaryCopied", "已复制反链摘要")}</span>
-                            {:else}
-                                <Copy size={12} strokeWidth={1.6} />
-                                <span>{text("c3_personDetailCopyBacklinkSummary", "复制反链摘要")}</span>
-                            {/if}
-                        </button>
-                        <button
-                            type="button"
-                            class="lvct-detail__ghost-btn lvct-detail__backlinks-refresh-btn"
-                            title="重新扫描全库笔记中的双链与提及反链"
-                            disabled={busy || insightsLoading}
-                            onclick={() => void loadInsights()}
-                        ><RefreshCw size={12} strokeWidth={1.6} class={insightsLoading ? "fn__rotate" : ""} /> <span>{text("c3_personDetailRefreshBacklinks", "刷新反链")}</span></button>
-                        {#if !backlinksCollapsed && unconvertedCount > 0}
-                            <button
-                                type="button"
-                                class="b3-button b3-button--outline b3-button--small lvct-detail__backlinks-convert-all"
-                                disabled={busy || batchConverting}
-                                onclick={convertAllBacklinks}
-                            ><Zap size={12} strokeWidth={1.6} /> <span>{text("c3_personDetailConvertAllToInteractionsP0", "全部转为互动（{p0}）", { p0: unconvertedCount })}</span></button>
-                        {/if}
-                    </div>
-                </div>
-                {#if !backlinksCollapsed}
-                    <div class="lvct-detail__activity-filters">
-                        <input
-                            class="b3-text-field fn__flex-1 lvct-detail__backlinks-search"
-                            type="search"
-                            placeholder="搜索反链笔记标题、内容或日期…"
-                            aria-label="搜索反链笔记标题、内容或日期"
-                            bind:value={backlinkQuery}
-                            style="min-width: 160px;"
-                        />
-                        <div class="lvct-seg" role="group" aria-label="反链类型筛选">
-                            <button
-                                type="button"
-                                class="lvct-seg__item"
-                                class:lvct-seg__item--active={backlinkFilterKind === "all"}
-                                aria-pressed={backlinkFilterKind === "all"}
-                                onclick={() => (backlinkFilterKind = "all")}
-                            >{text("c3_personDetailAllP0", "全部 ({p0})", { p0: insights.backlinks.length })}</button>
-                            <button
-                                type="button"
-                                class="lvct-seg__item"
-                                class:lvct-seg__item--active={backlinkFilterKind === "link"}
-                                aria-pressed={backlinkFilterKind === "link"}
-                                onclick={() => (backlinkFilterKind = "link")}
-                            ><Link2 size={12} strokeWidth={1.6} /><span>{text("c3_personDetailLinksP0", "双链 ({p0})", { p0: insights.backlinks.filter((i) => i.kind === "link").length })}</span></button>
-                            <button
-                                type="button"
-                                class="lvct-seg__item"
-                                class:lvct-seg__item--active={backlinkFilterKind === "mention"}
-                                aria-pressed={backlinkFilterKind === "mention"}
-                                onclick={() => (backlinkFilterKind = "mention")}
-                            ><AtSign size={12} strokeWidth={1.6} /><span>{text("c3_personDetailMentionsP0", "提及 ({p0})", { p0: insights.backlinks.filter((i) => i.kind === "mention").length })}</span></button>
-                        </div>
-                    </div>
-                    <div class="lvct-detail__backlinks-list">
-                        {#if filteredBacklinks.length === 0}
-                            <div class="lvct-detail__empty-notice" style="padding: 20px 16px; text-align: center; color: var(--lvct-text-2); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
-                                <FileText size={24} strokeWidth={1.6} style="opacity: 0.35;" />
-                                <span>{text("c3_personDetailNoMatchingBacklinkRecords", "没有匹配的反链记录。")}</span>
-                                {#if backlinkQuery || backlinkFilterKind !== "all"}
-                                    <button type="button" class="lvct-detail__ghost-btn" onclick={() => { backlinkQuery = ""; backlinkFilterKind = "all"; }}>{text("graphClearFilters", "清除筛选")}</button>
-                                {/if}
-                            </div>
-                        {/if}
-                        {#each backlinkMonthGroups as group (group.month)}
-                            <div class="lvct-detail__month-head" style="margin-top: 8px; margin-bottom: 4px;">
-                                {text("c3_personDetailP0P1Backlinks", "{p0}（{p1} 条反链）", { p0: group.label, p1: group.items.length })}
-                            </div>
-                            {#each group.items as bItem (bItem.blockId)}
-                                {@const timeInfo = bItem.timeInfo}
-                                {@const inferredType = inferInteractionType(bItem.content)}
-                                <div class="lvct-detail__timeline-row lvct-backlink-card">
-                                    <div class="lvct-detail__backlink-head">
-                                        <div class="lvct-detail__backlink-meta">
-                                            <span class="ft__on-surface" style="font-weight: 600; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title={timeInfo.sourceKind === "diary_title" ? "根据日记标题识别发生日期" : "根据段落创建时间识别发生日期"}>
-                                                <Calendar size={12.5} strokeWidth={1.6} /> {timeInfo.localDate}
-                                            </span>
-                                            <span class="lvct-chip lvct-chip--group font-size-11" style="display: inline-flex; align-items: center; gap: 3px;">
-                                                <FileText size={11.5} strokeWidth={1.6} /> {bItem.docTitle}
-                                            </span>
-                                            {#if bItem.kind === "link"}
-                                                <span class="lvct-chip--link-pill"><Link2 size={11} strokeWidth={1.6} /> {text("captureBadgeLink", "双链")}</span>
-                                            {:else}
-                                                <span class="lvct-chip--mention-pill"><AtSign size={11} strokeWidth={1.6} /> {text("c3_personDetailMention", "提及")}</span>
-                                            {/if}
-                                            <span class="lvct-detail__timeline-source" title={`智能识别互动类型为 ${INTERACTION_TYPE_LABELS[inferredType]?.label ?? "其他"}`}>
-                                                {INTERACTION_TYPE_LABELS[inferredType]?.label ?? "互动"}
-                                            </span>
-                                        </div>
-                                        <div class="lvct-detail__backlink-actions">
-                                            <button
-                                                type="button"
-                                                class="lvct-detail__ghost-btn"
-                                                title="在思源中打开该日志文档"
-                                                onclick={() => void handleOpenPersonDoc(bItem.rootId)}
-                                            >{text("captureOpenNote", "打开原笔记")}</button>
-                                            <button
-                                                type="button"
-                                                class="lvct-detail__ghost-btn lvct-detail__copy-block-ref-btn"
-                                                title="点击复制块引用深度定位链接，按住 Ctrl 点击可直接在思源中打开定位该块"
-                                                onclick={(e) => copyBlockUri(bItem.blockId, e)}
-                                            >
-                                                {#if copiedBlockUriId === bItem.blockId}
-                                                    <Check size={11} strokeWidth={1.6} class="lvct-text-success" />
-                                                    <span class="lvct-text-success">{text("c3_personDetailLinkCopied", "已复制链接")}</span>
-                                                {:else}
-                                                    <Link size={11} strokeWidth={1.6} />
-                                                    <span>{text("c3_personDetailCopyBlockReference", "复制块引")}</span>
-                                                {/if}
-                                            </button>
-                                            {#if !allConvertedBlockIds.has(bItem.blockId)}
-                                                <button
-                                                    type="button"
-                                                    class="lvct-detail__ghost-btn lvct-detail__backlink-edit-btn"
-                                                    title="微调发生日期、分类与备注后再转录"
-                                                    disabled={busy}
-                                                    onclick={() => startEditBacklink(bItem)}
-                                                >{editingBacklink?.blockId === bItem.blockId ? "收起微调" : "微调转入"}</button>
-                                            {/if}
-                                            <button
-                                                type="button"
-                                                class="b3-button b3-button--outline b3-button--small lvct-detail__convert-btn"
-                                                class:lvct-text-success={allConvertedBlockIds.has(bItem.blockId)}
-                                                title={allConvertedBlockIds.has(bItem.blockId) ? "已转录为互动事件" : `按历史日期 ${timeInfo.localDate} 转录为正式互动事件`}
-                                                disabled={busy || allConvertedBlockIds.has(bItem.blockId)}
-                                                onclick={() => convertBacklinkToInteraction(bItem)}
-                                            >
-                                                {#if allConvertedBlockIds.has(bItem.blockId)}
-                                                    <Check size={11.5} strokeWidth={1.6} /><span>{text("c3_personDetailConverted", "已转互动")}</span>
-                                                {:else}
-                                                    <Zap size={11.5} strokeWidth={1.6} /><span>{text("c3_personDetailConvertToInteraction", "转为互动")}</span>
-                                                {/if}
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div
-                                        class="lvct-detail__timeline-note"
-                                        class:is-clamped={overflowingBacklinkIds.includes(bItem.blockId) && !isBacklinkExpanded(bItem.blockId)}
-                                        use:backlinkClamp={bItem.blockId}
-                                    >
-                                        {bItem.content}
-                                    </div>
-                                    {#if overflowingBacklinkIds.includes(bItem.blockId)}
-                                        <button
-                                            type="button"
-                                            class="lvct-detail__ghost-btn lvct-detail__backlink-expand"
-                                            aria-expanded={isBacklinkExpanded(bItem.blockId)}
-                                            onclick={() => toggleBacklinkCard(bItem.blockId)}
-                                        >
-                                            {isBacklinkExpanded(bItem.blockId) ? "收起 ↑" : "展开全部 ↓"}
-                                        </button>
-                                    {/if}
-                                    {#if editingBacklink && editingBacklink.blockId === bItem.blockId}
-                                        <div class="lvct-detail__quick-form lvct-detail__backlink-edit-box" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; padding: 8px; background: var(--lvct-bg-surface); border-radius: 6px; border: 1px solid var(--lvct-border-subtle);">
-                                            <input
-                                                class="b3-text-field"
-                                                type="date"
-                                                style="width: 135px;"
-                                                bind:value={editingBacklink.date}
-                                                aria-label="互动发生日期"
-                                            />
-                                            <select class="b3-select" bind:value={editingBacklink.type} aria-label="互动类型">
-                                                {#each INTERACTION_TYPES as itype}
-                                                    <option value={itype}>{INTERACTION_TYPE_LABELS[itype].icon} {INTERACTION_TYPE_LABELS[itype].label}</option>
-                                                {/each}
-                                            </select>
-                                            <input
-                                                class="b3-text-field fn__flex-1"
-                                                type="text"
-                                                placeholder="互动备注内容"
-                                                bind:value={editingBacklink.note}
-                                                aria-label="互动备注内容"
-                                            />
-                                            <button
-                                                type="button"
-                                                class="b3-button b3-button--small lvct-detail__backlink-commit-btn"
-                                                disabled={busy || !editingBacklink.note.trim()}
-                                                onclick={commitEditBacklink}
-                                            >{text("c3_personDetailConfirmTransfer", "确认转入")}</button>
-                                            <button
-                                                type="button"
-                                                class="b3-button b3-button--text b3-button--small"
-                                                disabled={busy}
-                                                onclick={() => (editingBacklink = null)}
-                                            >{text("dashCancel", "取消")}</button>
-                                        </div>
-                                    {/if}
-                                </div>
-                            {/each}
-                        {/each}
-                    </div>
-                {/if}
-            </div>
+            <PersonBacklinksSection
+                personName={current.name}
+                backlinks={insights.backlinks}
+                {allConvertedBlockIds}
+                {busy}
+                {insightsLoading}
+                {batchConverting}
+                {copiedBlockUriId}
+                bind:editingBacklink
+                onRefresh={() => void loadInsights()}
+                onOpenDoc={(docId) => void handleOpenPersonDoc(docId)}
+                onCopyBlockUri={(blockId, event) => void copyBlockUri(blockId, event)}
+                onStartEditBacklink={startEditBacklink}
+                onCommitEditBacklink={() => void commitEditBacklink()}
+                onConvertBacklink={(item) => void convertBacklinkToInteraction(item)}
+                onConvertAllBacklinks={() => void convertAllBacklinks()}
+                onError={(msg) => { errorText = msg; }}
+                {text}
+            />
         {/if}
     </section>
         <div class="lvct-detail__activity-followup-split">
     {#if followUpSupported}
-    <section class="lvct-detail__section">
-        <h4>{text("fuSectionTitle", "")}</h4>
-        {#if followUpActionError}
-            <div class="lvct-form__error" role="alert">{text("fuActionFail", "", { msg: followUpActionError })}</div>
-            {#if followUpFailedRequest}
-                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={retryFailedFollowUp}>
-                    {text("c3_personDetailRetryWithOriginalRequest", "使用原请求重试")}
-                </button>
-            {/if}
-        {/if}
-        {#if followUpRefreshWarning}
-            <StatusNotice error message={followUpRefreshWarning} actionLabel={text("commonRetry", "")} onAction={() => void loadFollowUps()} {i18n} />
-        {/if}
-        {#if followUpError}
-            <ViewState compact error title={text("fuLoadFailTitle", "")} description={followUpError}>
-                <button type="button" class="b3-button b3-button--outline" onclick={loadFollowUps}>{text("commonRetry", "")}</button>
-            </ViewState>
-        {:else if followUpsLoading}
-            <ViewState compact loading title={text("fuLoading", "")} />
-        {:else}
-            {#if openFollowUps.length === 0}
-                <p class="ft__smaller ft__on-surface">{text("fuEmpty", "")}</p>
-            {:else}
-                <div class="lvct-detail__timeline">
-                    {#each openFollowUps as item (item.id)}
-                        <div class="lvct-detail__timeline-row">
-                            <span class="ft__on-surface">{item.dueDate}</span>
-                            <span class="lvct-detail__timeline-note">{item.title || text("fuKeepInTouch", "")}</span>
-                            {#if item.docMissing}<span class="lvct-chip lvct-bucket--stale">{text("fuDocMissing", "")}</span>{/if}
-                            <span class="lvct-chip {item.dueDate < todayKey ? "lvct-bucket--stale" : ""}">{dueLabel(item.dueDate, todayKey)}</span>
-                        </div>
-                        {#if snoozeForId === item.id}
-                            <div class="lvct-detail__snooze">
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "tomorrow")}>{text("fuSnoozeTomorrow", "")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "threeDays")}>{text("fuSnoozeThreeDays", "")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonday")}>{text("fuSnoozeNextMonday", "")}</button>
-                                <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => snooze(item, "nextMonth")}>{text("fuSnoozeNextMonth", "")}</button>
-                                <span class="lvct-detail__snooze-custom">
-                                    <input type="date" class="b3-text-field" aria-label={text("fuSnoozeDateLabel", "")} bind:value={snoozeCustomDate} />
-                                    <button type="button" class="b3-button b3-button--text" disabled={followUpBusy || !snoozeCustomDate} onclick={() => snooze(item, "custom")}>{text("fuSnoozeByDate", "")}</button>
-                                </span>
-                            </div>
-                        {/if}
-                        <div class="lvct-detail__followup-actions">
-                            <button type="button" class="b3-button b3-button--outline" disabled={followUpBusy} onclick={() => { snoozeForId = snoozeForId === item.id ? "" : item.id; snoozeCustomDate = ""; }} aria-expanded={snoozeForId === item.id}>{text("fuPostpone", "")}</button>
-                            <button type="button" class="b3-button b3-button--text" aria-label="完成跟进" title="完成跟进；不会自动记录互动" disabled={followUpBusy} onclick={() => completeFollowUp(item)}>{text("fuComplete", "")}</button>
-                            <button type="button" class="b3-button b3-button--cancel" disabled={followUpBusy} onclick={() => cancelFollowUp(item)}>{text("fuCancelPlan", "")}</button>
-                        </div>
-                    {/each}
-                </div>
-            {/if}
-            {#if closedFollowUps.length > 0}
-                <p class="ft__smaller ft__on-surface">{text("fuRecentlyClosed", "")}{closedFollowUps.slice(0, 3).map((item) => `${item.title || text("fuKeepInTouch", "")}（${item.status === "done" ? "已完成" : "已取消"}）`).join("、")}</p>
-            {/if}
-            {#if showFollowUpCreator}
-                <div class="lvct-detail__record fn__flex">
-                    <input
-                        class="b3-text-field fn__flex-1"
-                        type="text"
-                        placeholder={text("fuTitlePlaceholder", "")}
-                        aria-label={text("fuTitleLabel", "")}
-                        bind:value={followUpTitle}
-                        oninput={clearFailedFollowUpRequest}
-                        disabled={followUpBusy}
-                    />
-                    <input type="date" class="b3-text-field" aria-label={text("fuDateLabel", "")} bind:value={followUpDate} onchange={clearFailedFollowUpRequest} disabled={followUpBusy} />
-                    <button class="b3-button b3-button--text" disabled={followUpBusy} onclick={createFollowUp}>
-                        {followUpBusy ? text("fuAdding", "") : followUpRecorded ? text("fuAddAnother", "") : text("fuAddPlan", "")}
-                    </button>
-                    <button type="button" class="b3-button b3-button--cancel" onclick={() => (showFollowUpCreator = false)} disabled={followUpBusy}>{text("dashCollapse", "收起")}</button>
-                </div>
-            {:else}
-                <div style="margin-top: 6px;">
-                    <button type="button" class="b3-button b3-button--outline b3-button--small" onclick={() => (showFollowUpCreator = true)}>{text("c3_personDetailNewFollowUp", "+ 新建跟进")}</button>
-                </div>
-            {/if}
-            {#if followUpFailedRequest && followUpFailedRequest.title === followUpTitle.trim() && followUpFailedRequest.dueDate === followUpDate}
-                <StatusNotice error message="该跟进请求尚未完全核实。使用原请求重试会先核对已有记录，避免重复创建。" actionLabel="用原请求重试" onAction={retryFailedFollowUp} actionDisabled={followUpBusy} {i18n} />
-            {/if}
-        {/if}
-    </section>
+        <PersonFollowUpsSection
+            {i18n}
+            {todayKey}
+            {openFollowUps}
+            {closedFollowUps}
+            {followUpsLoading}
+            {followUpBusy}
+            {followUpError}
+            {followUpActionError}
+            {followUpRefreshWarning}
+            {followUpFailedRequest}
+            {followUpRecorded}
+            bind:followUpTitle
+            bind:followUpDate
+            bind:showFollowUpCreator
+            bind:snoozeForId
+            bind:snoozeCustomDate
+            onLoadFollowUps={loadFollowUps}
+            onRetryFailedFollowUp={retryFailedFollowUp}
+            onClearFailedFollowUpRequest={clearFailedFollowUpRequest}
+            onCreateFollowUp={createFollowUp}
+            onSnooze={snooze}
+            onCompleteFollowUp={completeFollowUp}
+            onCancelFollowUp={cancelFollowUp}
+            {text}
+        />
     {/if}
     {#if cadenceSupported}
     <section class="lvct-detail__section">
@@ -7854,38 +7144,19 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             {/if}
 
             {#if showTopicsManager && topicsSupported}
-                <section class="lvct-detail__section lvct-detail__topics-section" aria-labelledby="lvct-topics-title">
-                    <h4 id="lvct-topics-title" style="margin: 0 0 6px 0;">{text("topicsTitle", "")}</h4>
-                    {#if topicsError}<p class="ft__smaller lvct-text-danger" role="alert">{topicsError}</p>{/if}
-                    <div class="lvct-detail__topics-input-row">
-                        <input
-                            class="b3-text-field fn__flex-1"
-                            type="text"
-                            placeholder={text("topicsPlaceholder", "")}
-                            aria-label={text("topicsAddAria", "")}
-                            bind:value={newTopicText}
-                            disabled={addingTopic || topicsLoading}
-                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void handleAddTopic(); } }}
-                        />
-                        <button type="button" class="b3-button b3-button--outline" disabled={addingTopic || topicsLoading || !newTopicText.trim()} onclick={handleAddTopic}>
-                            {addingTopic ? text("topicsAdding", "") : text("topicsAddBtn", "")}
-                        </button>
-                    </div>
-                    {#if topics.length > 0}
-                        <ul class="lvct-detail__topics-list">
-                            {#each topics as topic (topic.id)}
-                                <li class="lvct-detail__topic-item">
-                                    <span class="lvct-detail__topic-text" style="display: inline-flex; align-items: center;"><Pin size={12} class="lvct-icon-inline" /> {topic.text}</span>
-                                    <span class="lvct-detail__topic-actions">
-                                        <button type="button" class="b3-button b3-button--text" onclick={() => void handleCopyTopic(topic)}>{copiedTopicId === topic.id ? "已复制 ✓" : "复制"}</button>
-                                        <button type="button" class="b3-button b3-button--text" onclick={() => void handleConvertToInteraction(topic)}>{text("topicsConvertBtn", "转互动")}</button>
-                                        <button type="button" class="b3-button b3-button--cancel" disabled={Boolean(busyTopicId)} onclick={() => void handleRemoveTopic(topic.id)}>×</button>
-                                    </span>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </section>
+                <PersonTopicsSection
+                    personDocId={current.docId}
+                    {topics}
+                    loading={topicsLoading}
+                    bind:error={topicsError}
+                    bind:busyTopicId
+                    onTopicsChange={(next) => { topics = next; }}
+                    {onAddTopic}
+                    onRemoveTopic={handleRemoveTopic}
+                    onConvertToInteraction={handleConvertToInteraction}
+                    {onChanged}
+                    {text}
+                />
             {/if}
         {/snippet}
 
@@ -7935,58 +7206,20 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 />
             {/if}
             {#if giftIdeasSupported && isModuleActive("gifts", giftIdeas.length)}
-                <section class="lvct-detail__section lvct-detail__gifts-section" aria-labelledby="lvct-gifts-title">
-                    <div class="lvct-detail__section-head">
-                        <h4 id="lvct-gifts-title" style="margin: 0;">{text("giftsTitle", "")} ({giftIdeas.length})</h4>
-                    </div>
-                    {#if giftIdeasError}<p class="ft__smaller lvct-text-danger" role="alert">{giftIdeasError}</p>{/if}
-                    <div class="lvct-detail__topics-input-row">
-                        <select class="b3-select" bind:value={newGiftType} aria-label={text("giftsTypeAria", "")}>
-                            <option value="idea">{text("giftsTypeIdea", "")}</option>
-                            <option value="preference">{text("giftsTypePref", "")}</option>
-                        </select>
-                        <input
-                            class="b3-text-field fn__flex-1"
-                            type="text"
-                            placeholder={newGiftType === "idea" ? text("giftsPlaceholderIdea", "") : text("giftsPlaceholderPref", "")}
-                            aria-label={text("giftsTitleAria", "")}
-                            bind:value={newGiftTitle}
-                            disabled={addingGift || giftIdeasLoading}
-                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void handleAddGiftIdea(); } }}
-                        />
-                        {#if newGiftType === "idea"}
-                            <input class="b3-text-field" style="width: 80px;" type="number" inputMode="numeric" min="0" placeholder="预算￥" bind:value={newGiftPrice} disabled={addingGift || giftIdeasLoading} />
-                        {/if}
-                        <button type="button" class="b3-button b3-button--outline" disabled={addingGift || giftIdeasLoading || !newGiftTitle.trim()} onclick={handleAddGiftIdea}>
-                            {addingGift ? text("giftsAdding", "") : text("giftsAddBtn", "")}
-                        </button>
-                    </div>
-                    {#if giftIdeas.length > 0}
-                        <ul class="lvct-detail__topics-list">
-                            {#each giftIdeas as idea (idea.id)}
-                                <li class="lvct-detail__topic-item">
-                                    <span class="lvct-detail__topic-text">
-                                        <span class={`lvct-chip ${idea.type === "idea" ? "lvct-bucket--soon" : "lvct-bucket--today"}`}>{idea.type === "idea" ? "点子" : "偏好"}</span>
-                                        {idea.title}{#if idea.priceEstimate}（￥{idea.priceEstimate}）{/if}
-                                    </span>
-                                    <span class="lvct-detail__topic-actions">
-                                        {#if idea.type === "idea"}
-                                            <button type="button" class="b3-button b3-button--text" disabled={Boolean(busyGiftId)} onclick={() => void handleToggleGiftStatus(idea)}>
-                                                {idea.status === "idea" ? "构思中" : idea.status === "purchased" ? "已采购" : "已送出 ✓"}
-                                            </button>
-                                            {#if idea.status === "given" && onCreateExchange}
-                                                <button type="button" class="b3-button b3-button--outline" disabled={Boolean(busyGiftId) || convertedGiftIds.includes(idea.id)} onclick={() => void handleConvertGiftToExchange(idea)}>
-                                                    {convertedGiftIds.includes(idea.id) ? "已入账" : "转入账本"}
-                                                </button>
-                                            {/if}
-                                        {/if}
-                                        <button type="button" class="b3-button b3-button--cancel" disabled={Boolean(busyGiftId)} onclick={() => void handleRemoveGiftIdea(idea.id)}>×</button>
-                                    </span>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </section>
+                <PersonGiftsSection
+                    personDocId={current.docId}
+                    {giftIdeas}
+                    loading={giftIdeasLoading}
+                    bind:error={giftIdeasError}
+                    onGiftIdeasChange={(next) => { giftIdeas = next; }}
+                    {onAddGiftIdea}
+                    {onUpdateGiftIdea}
+                    {onRemoveGiftIdea}
+                    {onCreateExchange}
+                    onExchangeCreated={() => { exchangeReloadKey += 1; }}
+                    {onChanged}
+                    {text}
+                />
             {/if}
             {#if itinerariesReadFailed}
                 <div class="lvct-form__error" role="alert">
@@ -8023,172 +7256,49 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 />
             {/if}
             {#if anniversariesSupported && isModuleActive("anniversaries", anniversaries.length)}
-                <section class="lvct-detail__section lvct-detail__anniversaries">
-                    <div class="lvct-detail__section-head">
-                        <h4 style="margin: 0;">{text("c3_personDetailImportantDatesAnniversariesP0", "重要日期与纪念日 ({p0})", { p0: anniversaries.length })}</h4>
-                        {#if onExportAnniversariesIcs && (current.birthday || anniversaries.length > 0)}
-                            <button type="button" class="b3-button b3-button--text b3-button--small" style="margin-left: auto;" onclick={handleExportIcs}>
-                                <Calendar size={13} style="margin-right: 2px;" /> {text("exportIcsBtn", "导出 .ics 日历")}
-                            </button>
-                        {/if}
-                    </div>
-                    {#if anniversariesError}<p class="ft__smaller lvct-text-danger" role="alert">{anniversariesError}</p>{/if}
-                    <div class="lvct-detail__anniv-form fn__flex" style="flex-wrap: wrap; gap: 6px; margin: 6px 0;">
-                        <input
-                            class="b3-text-field fn__flex-1"
-                            type="text"
-                            placeholder="纪念日名称（如：相识周年、结婚纪念）"
-                            aria-label="纪念日名称"
-                            bind:value={newAnnivTitle}
-                            disabled={addingAnniv || anniversariesLoading}
-                            onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") { e.preventDefault(); void handleAddAnniversary(); } }}
-                        />
-                        <select class="b3-select" aria-label="纪念日分类" bind:value={newAnnivCategory} disabled={addingAnniv || anniversariesLoading}>
-                            {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
-                        </select>
-                        <input class="b3-text-field" type="date" aria-label="纪念日日期" bind:value={newAnnivDate} disabled={addingAnniv || anniversariesLoading} />
-                        <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;">
-                            <input type="checkbox" bind:checked={newAnnivLunar} disabled={addingAnniv || anniversariesLoading} />
-                            <span>{text("formLunar", "农历")}</span>
-                        </label>
-                        {#if newAnnivLunar}
-                            <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;">
-                                <input type="checkbox" bind:checked={newAnnivLunarLeap} disabled={addingAnniv || anniversariesLoading} />
-                                <span>{text("wb2_mergeLunarLeap", "闰月")}</span>
-                            </label>
-                        {/if}
-                        <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="提前筹备档位">
-                            {#each [30, 14, 7, 1] as offset}
-                                <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
-                                    <input type="checkbox" checked={newAnnivOffsets.includes(offset)} disabled={addingAnniv || anniversariesLoading} onchange={() => toggleAnnivOffset("new", offset)} />
-                                    <span>{text("c3_personDetailP0DaysAgo", "{p0}天前", { p0: offset })}</span>
-                                </label>
-                            {/each}
-                        </div>
-                        <button type="button" class="b3-button b3-button--outline" disabled={addingAnniv || anniversariesLoading || !newAnnivTitle.trim()} onclick={handleAddAnniversary}>{text("c3_personDetailAddAnniversary", "添加纪念日")}</button>
-                    </div>
-                    {#if anniversaries.length > 0}
-                        <ul class="lvct-detail__topics-list">
-                            {#each anniversaries as anniv (anniv.id)}
-                                <li class="lvct-detail__topic-item">
-                                    {#if editingAnnivId === anniv.id}
-                                        <div class="lvct-detail__anniv-edit" style="display: flex; flex-wrap: wrap; gap: 6px; width: 100%;">
-                                            <input class="b3-text-field fn__flex-1" bind:value={editAnnivTitle} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日名称" />
-                                            <select class="b3-select" bind:value={editAnnivCategory} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日分类">
-                                                {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
-                                            </select>
-                                            <input class="b3-text-field" type="date" bind:value={editAnnivDate} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日日期" />
-                                            <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunar} disabled={Boolean(busyAnnivId)} /><span>{text("formLunar", "农历")}</span></label>
-                                            {#if editAnnivLunar}
-                                                <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunarLeap} disabled={Boolean(busyAnnivId)} /><span>{text("wb2_mergeLunarLeap", "闰月")}</span></label>
-                                            {/if}
-                                            <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="编辑提前筹备档位">
-                                                {#each [30, 14, 7, 1] as offset}
-                                                    <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
-                                                        <input type="checkbox" checked={editAnnivOffsets.includes(offset)} disabled={Boolean(busyAnnivId)} onchange={() => toggleAnnivOffset("edit", offset)} />
-                                                        <span>{text("c3_personDetailP0DaysAgo", "{p0}天前", { p0: offset })}</span>
-                                                    </label>
-                                                {/each}
-                                            </div>
-                                            <button type="button" class="b3-button b3-button--primary" disabled={Boolean(busyAnnivId) || !editAnnivTitle.trim()} onclick={() => void handleSaveAnniversaryEdit()}>{text("orgMemberSave", "保存")}</button>
-                                            <button type="button" class="b3-button b3-button--cancel" disabled={Boolean(busyAnnivId)} onclick={cancelEditAnniversary}>{text("dashCancel", "取消")}</button>
-                                        </div>
-                                    {:else}
-                                    <span class="lvct-detail__topic-text">
-                                        <span class="lvct-chip lvct-chip--neutral">{ANNIVERSARY_CATEGORY_LABELS[anniv.category].label}</span>
-                                        <b>{anniv.title}</b> · {anniv.date}{anniv.isLunar ? `（农历${anniv.lunarLeap ? "·闰月" : ""}）` : ""}
-                                        <span class="ft__smaller ft__on-surface"> {text("c3_personDetailP0DaySBefore", "· 提前 {p0} 天", { p0: anniversaryRemindOffsets(anniv).join("/") })}</span>
-                                    </span>
-                                    <span class="lvct-detail__topic-actions">
-                                        <button type="button" class="b3-button b3-button--text" disabled={Boolean(busyAnnivId)} onclick={() => startEditAnniversary(anniv)}>{text("detailEdit", "编辑")}</button>
-                                        <button type="button" class="b3-button b3-button--text" disabled={Boolean(busyAnnivId)} onclick={() => void handleToggleAnnivRemind(anniv)}>
-                                            {anniv.remindDisabled ? "已静音" : "提醒中"}
-                                        </button>
-                                        <button type="button" class="b3-button b3-button--cancel" aria-label="删除纪念日" disabled={Boolean(busyAnnivId)} onclick={() => void handleRemoveAnniversary(anniv.id)}>×</button>
-                                    </span>
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </section>
+                <PersonAnniversariesSection
+                    person={current}
+                    {anniversaries}
+                    loading={anniversariesLoading}
+                    bind:error={anniversariesError}
+                    bind:busyAnnivId
+                    bind:addingAnniv
+                    bind:editingAnnivId
+                    onAnniversariesChange={(next) => { anniversaries = next; }}
+                    onAddAnniversary={onAddAnniversary ? async (item) => {
+                        const res = await onAddAnniversary(item);
+                        syncDocProfileInBackground();
+                        return res;
+                    } : undefined}
+                    onUpdateAnniversary={onUpdateAnniversary ? async (docId, annivId, patch) => {
+                        const res = await onUpdateAnniversary(docId, annivId, patch);
+                        syncDocProfileInBackground();
+                        return res;
+                    } : undefined}
+                    onRemoveAnniversary={handleRemoveAnniversary}
+                    {onExportAnniversariesIcs}
+                    {onChanged}
+                    {text}
+                />
             {/if}
             {#if projectsSupported && isModuleActive("projects", projects.length)}
-                <section class="lvct-detail__section lvct-detail__projects">
-                    <h4 style="margin: 0 0 6px 0;">{text("c3_personDetailCollaborativeProjectsTopicsP0", "协作项目与主题 ({p0})", { p0: projects.length })}</h4>
-                    {#if projectsError}<p class="ft__smaller lvct-text-danger" role="alert">{projectsError}</p>{/if}
-                    <div class="lvct-detail__anniv-form fn__flex" style="flex-wrap: wrap; gap: 6px; margin: 6px 0;">
-                        <input
-                            class="b3-text-field fn__flex-1"
-                            type="text"
-                            aria-label="项目或主题名称"
-                            placeholder="项目或主题名称"
-                            bind:value={newProjTitle}
-                            disabled={addingProj || projectsLoading}
-                            onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") { e.preventDefault(); void handleAddProject(); } }}
-                        />
-                        <input class="b3-text-field" type="text" style="width: 120px;" placeholder="角色分工（可选）" bind:value={newProjRole} disabled={addingProj || projectsLoading} />
-                        <div class="lvct-detail__project-doc-picker" style="flex: 1 1 180px; min-width: 0; position: relative;">
-                            {#if selectedProjectDoc}
-                                <div class="lvct-chip" style="display: inline-flex; align-items: center; gap: 6px; max-width: 100%;">
-                                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{selectedProjectDoc.content || selectedProjectDoc.hpath}</span>
-                                    <button type="button" class="lvct-detail__link-action" aria-label={text("wb2_projectDocClear", "清除关联文档")} onclick={clearProjectDoc}>×</button>
-                                </div>
-                            {:else}
-                                <input
-                                    class="b3-text-field fn__block"
-                                    type="search"
-                                    placeholder={text("wb2_projectDocSearchPlaceholder", "搜索并关联思源文档（可选）")}
-                                    aria-label={text("wb2_projectDocSearchAria", "搜索要关联的项目文档")}
-                                    value={projectDocQuery}
-                                    oninput={(e) => handleProjectDocInput((e.currentTarget as HTMLInputElement).value)}
-                                    disabled={addingProj || projectsLoading}
-                                />
-                                {#if projectDocSearching}
-                                    <p class="ft__smaller ft__on-surface" role="status">{text("wb2_projectDocSearching", "正在搜索文档…")}</p>
-                                {:else if projectDocSearchError}
-                                    <p class="ft__smaller lvct-text-danger" role="alert">{projectDocSearchError}</p>
-                                {:else if projectDocHits.length > 0}
-                                    <ul class="lvct-detail__project-doc-hits" role="listbox" aria-label={text("wb2_projectDocHitsAria", "匹配的文档")} style="list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--lvct-border-subtle);border-radius:8px;max-height:160px;overflow:auto;">
-                                        {#each projectDocHits as hit (hit.id)}
-                                            <li>
-                                                <button type="button" class="b3-button b3-button--text b3-button--small" style="width:100%;justify-content:flex-start;text-align:left;min-height:44px;" onclick={() => selectProjectDoc(hit)}>
-                                                    {hit.content || hit.hpath}
-                                                </button>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                {:else if projectDocQuery.trim()}
-                                    <p class="ft__smaller ft__on-surface">{text("wb2_projectDocNoMatch", "未找到匹配文档，可留空不关联。")}</p>
-                                {/if}
-                            {/if}
-                        </div>
-                        <button type="button" class="b3-button b3-button--outline" disabled={addingProj || projectsLoading || !newProjTitle.trim()} onclick={handleAddProject}>{text("c3_personDetailAddProject", "添加项目")}</button>
-                    </div>
-                    {#if projects.length > 0}
-                        <ul class="lvct-detail__topic-list">
-                            {#each projects as proj (proj.id)}
-                                <li class="lvct-detail__topic-item lvct-detail__project-item">
-                                    <span class="lvct-detail__topic-text">
-                                        <button type="button" class="lvct-chip lvct-detail__project-status-btn {getProjectStatusMeta(proj.status).className}" disabled={Boolean(busyProjectId)} onclick={() => void handleToggleProjectStatus(proj)}>
-                                            {getProjectStatusMeta(proj.status).label}
-                                        </button>
-                                        <b>{proj.title}</b>
-                                        {#if proj.role}<span class="ft__smaller"> · {proj.role}</span>{/if}
-                                    </span>
-                                    <span class="lvct-detail__topic-actions">
-                                        {#if proj.docId}
-                                            <button type="button" class="b3-button b3-button--text" style="min-height: 44px;" title={text("wd1_openLinkedDocTip", "在思源中打开这个项目关联文档")} onclick={() => void handleOpenPersonDoc(proj.docId!)}>
-                                                <ExternalLink size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("wd1_openLinkedDoc", "打开关联文档")}
-                                            </button>
-                                        {/if}
-                                        <button type="button" class="b3-button b3-button--cancel" aria-label="删除项目关联" disabled={Boolean(busyProjectId)} onclick={() => void handleRemoveProject(proj.id)}>×</button>
-                                    </span>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </section>
+                <div class="lvct-detail__projects-host" data-section="lvct-detail__projects">
+                    <PersonProjectsSection
+                        personDocId={current.docId}
+                        {projects}
+                        loading={projectsLoading}
+                        bind:error={projectsError}
+                        bind:busyProjectId
+                        bind:addingProj
+                        onProjectsChange={(next) => { projects = next; }}
+                        {onAddProject}
+                        {onUpdateProject}
+                        onRemoveProject={handleRemoveProject}
+                        onOpenDoc={handleOpenPersonDoc}
+                        {onChanged}
+                        {text}
+                    />
+                </div>
             {/if}
 
             <!-- 按需启用空模块胶囊栏（Zero-Empty-Form Rule） -->
@@ -8373,40 +7483,17 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 </div>
 
 {#if deleteModalOpen}
-    <LvctDialog title={text("detailRemoveConfirmTitle", "", { name: current.name })} beforeClose={() => Promise.resolve(!deleting)} onClose={() => { deleteModalOpen = false; }}>
-        <div class="lvct-form" style="padding: 12px 4px; display: flex; flex-direction: column; gap: 16px;">
-            <div style="line-height: 1.6; color: var(--lvct-text-2); font-size: 13.5px;">
-                {text("detailRemoveConfirmPrompt", "", { name: current.name })}
-                <p style="margin: 8px 0 0; font-size: 12px; color: var(--lvct-text-3);">
-                    {text("detailRemoveConfirmHint", "")}
-                </p>
-                {#if onRemoveContactToTrash}
-                    <label style="display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--b3-border-color); border-radius: 6px; cursor: pointer;">
-                        <input type="checkbox" bind:checked={archiveDocument} disabled={deleting} style="margin-top: 2px;" />
-                        <span>
-                            <span style="color: var(--lvct-text-1); font-weight: 600;">
-                                {text("detailRemoveArchiveToggle", "")}
-                            </span>
-                            <span style="display: block; margin-top: 4px; font-size: 12px; color: var(--lvct-text-3);">
-                                {text("detailRemoveArchiveHint", "")}
-                            </span>
-                        </span>
-                    </label>
-                {/if}
-            </div>
-            {#if errorText}
-                <div class="lvct-form__error" role="alert">{errorText}</div>
-            {/if}
-            <div class="lvct-form__actions" style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 10px;">
-                <button class="b3-button b3-button--cancel" onclick={() => { deleteModalOpen = false; }} disabled={deleting}>
-                    {text("closeDialog", "")}
-                </button>
-                <button class="b3-button b3-button--error" onclick={executeDeleteContact} disabled={deleting || busy}>
-                    {deleting ? text("detailRemoving", "") : text("detailRemoveConfirmTrash", "")}
-                </button>
-            </div>
-        </div>
-    </LvctDialog>
+    <PersonDeleteConfirmDialog
+        personName={current.name}
+        {deleting}
+        {busy}
+        {errorText}
+        canArchive={Boolean(onRemoveContactToTrash)}
+        bind:archiveDocument
+        onClose={() => { deleteModalOpen = false; }}
+        onConfirm={executeDeleteContact}
+        {text}
+    />
 {/if}
 
 {#if amapConfirmOpen}
@@ -8611,48 +7698,12 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 {/if}
 
 {#if cardViewerOpen && businessCardUrl}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-        class="lvct-card-viewer-modal"
-        style={`z-index: ${viewerZIndex()}`}
-        onpointerdown={(e) => { cardViewerMaskPointerDownTarget = e.target; }}
-        onpointerup={() => { setTimeout(() => { cardViewerMaskPointerDownTarget = null; }, 0); }}
-        onpointercancel={() => { cardViewerMaskPointerDownTarget = null; }}
-        onclick={(e) => {
-            const target = cardViewerMaskPointerDownTarget;
-            cardViewerMaskPointerDownTarget = null;
-            if (e.target === e.currentTarget && (target === null || target === e.currentTarget)) cardViewerOpen = false;
-        }}
-    >
-        <div class="lvct-card-viewer-dialog" onclick={(e) => e.stopPropagation()}>
-            <div class="lvct-card-viewer-header">
-                <div class="fn__flex" style="align-items: center; gap: 8px;">
-                    <CreditCard size={16} />
-                    <span style="font-weight: 600;">{text("c3_personDetailP0PhysicalBusinessCard", "{p0} 的实体纸质名片", { p0: current.name })}</span>
-                </div>
-                <div class="fn__flex" style="align-items: center; gap: 6px;">
-                    <button
-                        type="button"
-                        class="b3-button b3-button--outline b3-button--small"
-                        onclick={() => cardFileInput?.click()}
-                    >
-                        {text("c3_personDetailReplaceCard", "更换名片")}
-                    </button>
-                    <button
-                        type="button"
-                        class="b3-button b3-button--text b3-button--small lvct-card-viewer__close-btn"
-                        aria-label="关闭查看器"
-                        onclick={() => (cardViewerOpen = false)}
-                        title="关闭查看器"
-                    >
-                        ✕
-                    </button>
-                </div>
-            </div>
-            <div class="lvct-card-viewer-body">
-                <img src={resolveAvatarUrl(businessCardUrl)} alt={`${current.name} 的实体名片`} class="lvct-card-viewer-img" />
-            </div>
-        </div>
-    </div>
+    <PersonCardViewerModal
+        personName={current.name}
+        {businessCardUrl}
+        zIndex={viewerZIndex()}
+        onReplace={() => cardFileInput?.click()}
+        onClose={() => (cardViewerOpen = false)}
+        {text}
+    />
 {/if}

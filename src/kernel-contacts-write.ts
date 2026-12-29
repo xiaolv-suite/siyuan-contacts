@@ -12,10 +12,18 @@
  */
 import {
     McpToolError,
+    createKernelMcpRuntime,
     hashMcpArgs,
+    redactSensitiveText,
+    type KernelMcpRegistration,
+    type KernelMcpRuntime,
+    type KernelMcpSiyuanLike,
+    type McpActionContext,
     type McpCapabilityDefinition,
+    type McpLoggerLike,
     type McpRollbackRecord,
     type McpSchema,
+    type McpToolEnvelope,
 } from "./libs/lv-kernel-mcp";
 import type {
     KernelReadonlyNotebook,
@@ -33,24 +41,34 @@ import {
     MCP_WRITE_FIELD_LABELS,
     MCP_WRITE_LIMITS,
     MCP_WRITE_SETTINGS_KEY,
+    MCP_WRITE_STATE_FILE,
     MCP_CONTACTS_CHANGED_EVENT,
     appendMcpAuditLog,
     appendMcpBackupRecord,
+    attachMcpBackupRollbackToken,
     buildMcpCellValue,
     buildMcpContactsChangedNotice,
+    consumeMcpPersistedToken,
+    deleteMcpPersistedBaseline,
     diffMcpWriteValues,
     extractMcpValuesFromCells,
+    findMcpBackupByRollbackToken,
     isMcpDocId,
     isRecord,
     maskMcpValue,
     mcpFieldValuesEqual,
     mergeMcpWriteValues,
     normalizeMcpBackups,
+    normalizeMcpWriteState,
     updateMcpBackupStatus,
+    upsertMcpPersistedBaseline,
+    upsertMcpPersistedToken,
     validateMcpWritePatch,
     type McpAuditEntry,
     type McpAuditPhase,
     type McpBackupRecord,
+    type McpPersistedConfirmToken,
+    type McpPersistedWriteState,
     type McpWriteField,
     type McpWriteValues,
 } from "./domain/mcp-write";
@@ -72,8 +90,10 @@ export interface WriteRpcLike {
 
 export interface LvContactsWriteOptions {
     now?: () => number;
+    random?: () => number;
     storage?: WriteStorageLike;
     rpc?: WriteRpcLike;
+    logger?: McpLoggerLike;
 }
 
 interface WriteSettings {
@@ -161,6 +181,74 @@ export function createLvContactsWriteDefinition(
     let auditSeq = 0;
     let backupSeq = 0;
     let auditQueue: Promise<void> = Promise.resolve();
+    let stateQueue: Promise<void> = Promise.resolve();
+
+    function logWarn(message: string): void {
+        if (options.logger && typeof options.logger.warn === "function") {
+            try {
+                options.logger.warn(`[${MCP_WRITE_CAPABILITY}] ${message}`);
+            } catch (_logErr) {
+                return;
+            }
+        }
+    }
+
+    async function readPersistedWriteState(): Promise<McpPersistedWriteState> {
+        try {
+            const raw = await transport.storageJson(MCP_WRITE_STATE_FILE);
+            return normalizeMcpWriteState(raw, now(), BASELINE_TTL_MS);
+        } catch (_readErr) {
+            return { schemaVersion: 1, pendingTokens: [], pendingBaselines: [] };
+        }
+    }
+
+    function updatePersistedWriteState(
+        ctxStorage: WriteStorageLike | undefined,
+        mutator: (raw: unknown) => McpPersistedWriteState,
+    ): Promise<boolean> {
+        const storage = ctxStorage ?? options.storage;
+        let wrote = false;
+        stateQueue = stateQueue.then(async () => {
+            if (!storage || typeof storage.put !== "function") return;
+            try {
+                const raw = await transport.storageJson(MCP_WRITE_STATE_FILE).catch(() => null);
+                const next = mutator(raw);
+                await storage.put(MCP_WRITE_STATE_FILE, JSON.stringify(next));
+                wrote = true;
+            } catch (err) {
+                const detail = err instanceof Error ? err.message : String(err);
+                logWarn(`state persist skipped: ${redactSensitiveText(detail, 120)}`);
+            }
+        });
+        return stateQueue.then(() => wrote);
+    }
+
+    async function hydrateBaselineIfMissing(key: string, docId: string): Promise<PendingBaseline | undefined> {
+        const inMem = baselines.get(key);
+        if (inMem && inMem.docId === docId) return inMem;
+        const persisted = await readPersistedWriteState();
+        const found = persisted.pendingBaselines.find(
+            (item) => item.argsHash === key && item.docId === docId && now() - item.at <= BASELINE_TTL_MS,
+        );
+        if (!found) return undefined;
+        const hydrated: PendingBaseline = {
+            docId: found.docId,
+            itemId: found.itemId,
+            anchors: { ...found.anchors },
+            before: cloneValues(found.before),
+            after: cloneValues(found.after),
+            changedFields: [...found.changedFields],
+            at: found.at,
+            backupId: "",
+        };
+        baselines.set(key, hydrated);
+        return hydrated;
+    }
+
+    function clearBaseline(key: string, ctxStorage?: WriteStorageLike): void {
+        baselines.delete(key);
+        void updatePersistedWriteState(ctxStorage, (raw) => deleteMcpPersistedBaseline(raw, key, now(), BASELINE_TTL_MS));
+    }
 
     /** 串行化整次受控写入（备份→写→回读）与回滚；避免并发确认互踩备份文件与基线。 */
     async function acquireWriteGate(): Promise<() => void> {
@@ -479,7 +567,7 @@ export function createLvContactsWriteDefinition(
                     const diff = diffMcpWriteValues(target.current, after, patchFields);
                     const key = hashMcpArgs(MCP_WRITE_ACTION, args);
                     pruneBaselines();
-                    baselines.set(key, {
+                    const baselineEntry: PendingBaseline = {
                         docId,
                         itemId: target.itemId,
                         anchors: {
@@ -492,7 +580,18 @@ export function createLvContactsWriteDefinition(
                         changedFields: diff.changedFields,
                         at: now(),
                         backupId: "",
-                    });
+                    };
+                    baselines.set(key, baselineEntry);
+                    await updatePersistedWriteState(ctx.storage as WriteStorageLike | undefined, (raw) => upsertMcpPersistedBaseline(raw, {
+                        argsHash: key,
+                        docId: baselineEntry.docId,
+                        itemId: baselineEntry.itemId,
+                        anchors: baselineEntry.anchors,
+                        before: baselineEntry.before,
+                        after: baselineEntry.after,
+                        changedFields: baselineEntry.changedFields,
+                        at: baselineEntry.at,
+                    }, now(), BASELINE_TTL_MS));
                     await persistAudit({
                         phase: "dryRun",
                         docId,
@@ -520,7 +619,7 @@ export function createLvContactsWriteDefinition(
                     const release = await acquireWriteGate();
                     heldReleases.set(key, release);
                     try {
-                        const baseline = baselines.get(key);
+                        const baseline = await hydrateBaselineIfMissing(key, docId);
                         if (!baseline || baseline.docId !== docId) {
                             throw new McpToolError("PREVIEW_REQUIRED", "缺少预览基线，请重新 dryRun 预览");
                         }
@@ -528,17 +627,17 @@ export function createLvContactsWriteDefinition(
                         assertSameAnchors(baseline.anchors, workspace.settings);
                         const target = await loadTarget(workspace, docId);
                         if (target.itemId !== baseline.itemId) {
-                            baselines.delete(key);
+                            clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                             throw new McpToolError("CONFLICT_STALE", "联系人数据库行已变化，未写入，请重新预览");
                         }
                         for (const field of baseline.changedFields) {
                             if (!mcpFieldValuesEqual(field, target.current[field], baseline.before[field])) {
-                                baselines.delete(key);
+                                clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                                 throw new McpToolError("CONFLICT_STALE", "预览后字段已被改动，未写入，请重新预览");
                             }
                         }
                         if (baseline.changedFields.length === 0) {
-                            baselines.delete(key);
+                            clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                             throw new McpToolError("ALREADY_APPLIED", "当前值已等于目标值，无需写入");
                         }
                         requireFieldKeys(workspace.settings, baseline.changedFields);
@@ -599,12 +698,12 @@ export function createLvContactsWriteDefinition(
                         assertSameAnchors(baseline.anchors, workspace.settings);
                         const target = await loadTarget(workspace, docId);
                         if (target.itemId !== baseline.itemId) {
-                            baselines.delete(key);
+                            clearBaseline(key);
                             throw new McpToolError("CONFLICT_STALE", "联系人数据库行已变化，未写入，请重新预览");
                         }
                         for (const field of baseline.changedFields) {
                             if (!mcpFieldValuesEqual(field, target.current[field], baseline.before[field])) {
-                                baselines.delete(key);
+                                clearBaseline(key);
                                 throw new McpToolError("CONFLICT_STALE", "预览后字段已被改动，未写入，请重新预览");
                             }
                         }
@@ -648,7 +747,7 @@ export function createLvContactsWriteDefinition(
                         const diff = baseline ? diffMcpWriteValues(baseline.before, baseline.after, baseline.changedFields) : { diffs: [] };
                         const backupId = baseline && baseline.backupId ? baseline.backupId : undefined;
                         if (mismatched.length > 0) {
-                            baselines.delete(key);
+                            clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                             await persistAudit({
                                 phase: "confirm",
                                 docId,
@@ -661,7 +760,7 @@ export function createLvContactsWriteDefinition(
                             }, ctx.storage as WriteStorageLike | undefined);
                             return { ok: false, verified: false, error: "WRITE_UNVERIFIED", mismatchedFields: mismatched };
                         }
-                        baselines.delete(key);
+                        clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                         await persistAudit({
                             phase: "confirm",
                             docId,
@@ -673,8 +772,8 @@ export function createLvContactsWriteDefinition(
                         }, ctx.storage as WriteStorageLike | undefined);
                         broadcastChanged("update_person", docId, baseline ? baseline.changedFields : patchFields);
                         return { ok: true, verified: true, fields: baseline ? baseline.changedFields : patchFields };
-                    } catch {
-                        baselines.delete(key);
+                    } catch (_readbackErr) {
+                        clearBaseline(key, ctx.storage as WriteStorageLike | undefined);
                         return { ok: false, verified: false, error: "READBACK_FAILED" };
                     } finally {
                         releaseHeld(key);
@@ -756,4 +855,310 @@ export function createLvContactsWriteDefinition(
             },
         },
     };
+}
+
+const CONTROL_KEYS = new Set(["action", "dryRun", "confirmToken", "rollbackToken"]);
+
+function stripControlKeys(raw: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(raw)) {
+        if (!CONTROL_KEYS.has(key)) out[key] = raw[key];
+    }
+    return out;
+}
+
+/**
+ * 带跨重启持久化恢复的受控写入运行时：
+ * - 不改动共享 lv-kernel-mcp.ts 底座；
+ * - 持久化 confirmToken 与预览基线至 mcp-write-state.json（有界 50 条 + TTL 裁剪 + 一次性消费）；
+ * - 持久化 rollbackToken 至 mcp-write-backups.json 对应备份记录（与 status=active 绑定，杜绝重启后重复回滚）。
+ */
+export function createLvContactsWriteRuntime(
+    transport: KernelReadonlyTransport,
+    writeTransport: KernelWriteTransport,
+    options: LvContactsWriteOptions = {},
+    existingDefinition?: McpCapabilityDefinition,
+): KernelMcpRuntime {
+    const now = typeof options.now === "function" ? options.now : () => Date.now();
+    const random = typeof options.random === "function" ? options.random : () => Math.random();
+    const storage = options.storage;
+    const logger = options.logger;
+    const definition = existingDefinition ?? createLvContactsWriteDefinition(transport, writeTransport, options);
+    const runtime = createKernelMcpRuntime({
+        ...definition,
+        storage: definition.storage ?? storage,
+        logger: definition.logger ?? logger,
+        random,
+    });
+    const rollbackActionName = definition.rollbackActionName || "rollback_write";
+    const writeDisabledMessage = definition.writeDisabledMessage || "外部 MCP 写入人脉默认关闭。";
+    let fallbackTokenSeq = 0;
+    let persistenceQueue: Promise<void> = Promise.resolve();
+
+    function nextFallbackToken(prefix: string): string {
+        fallbackTokenSeq += 1;
+        const randA = Math.floor(random() * 0x100000000).toString(36);
+        const randB = Math.floor(random() * 0x100000000).toString(36);
+        return `${prefix}_${now().toString(36)}_${fallbackTokenSeq.toString(36)}_${randA}${randB}`;
+    }
+
+    function warnPersist(detail: string): void {
+        if (logger && typeof logger.warn === "function") {
+            try {
+                logger.warn(`[${MCP_WRITE_CAPABILITY}] ${redactSensitiveText(detail, 140)}`);
+            } catch (_logErr) {
+                return;
+            }
+        }
+    }
+
+    async function persistConfirmToken(entry: McpPersistedConfirmToken): Promise<void> {
+        const putFn = storage?.put;
+        if (!storage || typeof putFn !== "function") return;
+        persistenceQueue = persistenceQueue.then(async () => {
+            try {
+                const raw = await transport.storageJson(MCP_WRITE_STATE_FILE).catch(() => null);
+                const next = upsertMcpPersistedToken(raw, entry, now(), BASELINE_TTL_MS);
+                await putFn.call(storage, MCP_WRITE_STATE_FILE, JSON.stringify(next));
+            } catch (err) {
+                warnPersist(`confirmToken persist failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        });
+        await persistenceQueue;
+    }
+
+    async function consumePersistedConfirmToken(token: string): Promise<McpPersistedConfirmToken | null> {
+        const putFn = storage?.put;
+        if (!storage || typeof putFn !== "function") return null;
+        let matched: McpPersistedConfirmToken | null = null;
+        persistenceQueue = persistenceQueue.then(async () => {
+            try {
+                const raw = await transport.storageJson(MCP_WRITE_STATE_FILE).catch(() => null);
+                const consumed = consumeMcpPersistedToken(raw, token, now(), BASELINE_TTL_MS);
+                matched = consumed.entry;
+                if (consumed.entry) {
+                    await putFn.call(storage, MCP_WRITE_STATE_FILE, JSON.stringify(consumed.state));
+                }
+            } catch (err) {
+                warnPersist(`confirmToken consume failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        });
+        await persistenceQueue;
+        return matched;
+    }
+
+    async function persistBackupRollbackToken(backupId: string, rollbackToken: string): Promise<void> {
+        const putFn = storage?.put;
+        if (!storage || typeof putFn !== "function" || !backupId || !rollbackToken) return;
+        persistenceQueue = persistenceQueue.then(async () => {
+            try {
+                const raw = await transport.storageJson(MCP_WRITE_BACKUP_FILE).catch(() => null);
+                const next = attachMcpBackupRollbackToken(raw, backupId, rollbackToken);
+                await putFn.call(storage, MCP_WRITE_BACKUP_FILE, JSON.stringify(next));
+            } catch (err) {
+                warnPersist(`rollbackToken persist failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        });
+        await persistenceQueue;
+    }
+
+    function createActionCtx(action: string, phase: "confirm" | "rollback"): McpActionContext {
+        return {
+            capability: definition.name,
+            action,
+            phase,
+            dryRun: false,
+            now,
+            storage,
+            logger,
+        };
+    }
+
+    function envelopeError(action: string, error: unknown): McpToolEnvelope {
+        const known = error instanceof McpToolError;
+        const code = known ? error.code : "INTERNAL_ERROR";
+        const message = known ? error.message.slice(0, 300) : "工具执行失败，请查看思源内核日志";
+        return { ok: false, action, error: { code, message } };
+    }
+
+    async function handlePersistedConfirmFallback(
+        raw: Record<string, unknown>,
+        originalRes: McpToolEnvelope,
+    ): Promise<McpToolEnvelope> {
+        if (!(await runtime.isWriteEnabled())) {
+            return { ok: false, action: MCP_WRITE_ACTION, error: { code: "MCP_WRITES_DISABLED", message: writeDisabledMessage } };
+        }
+        const token = typeof raw.confirmToken === "string" ? raw.confirmToken.trim() : "";
+        if (!token) return originalRes;
+        const persisted = await consumePersistedConfirmToken(token);
+        if (!persisted) return originalRes;
+        if (persisted.expiresAt < now()) {
+            return { ok: false, action: MCP_WRITE_ACTION, error: { code: "CONFIRM_TOKEN_INVALID", message: "确认令牌已过期，请重新 dryRun 预览" } };
+        }
+        const args = stripControlKeys(raw);
+        if (persisted.action !== MCP_WRITE_ACTION || persisted.argsHash !== hashMcpArgs(MCP_WRITE_ACTION, args)) {
+            return { ok: false, action: MCP_WRITE_ACTION, error: { code: "CONFIRM_TOKEN_INVALID", message: "确认令牌与当前 action/参数不匹配，请重新 dryRun 预览" } };
+        }
+        const actionDef = definition.actions[MCP_WRITE_ACTION];
+        if (!actionDef) return originalRes;
+        const ctx = createActionCtx(MCP_WRITE_ACTION, "confirm");
+        let backup: unknown = { skipped: true };
+        if (typeof actionDef.backup === "function") {
+            try {
+                backup = await actionDef.backup(args, ctx);
+            } catch (err) {
+                return envelopeError(MCP_WRITE_ACTION, err);
+            }
+        }
+        let result: unknown;
+        try {
+            result = await actionDef.run(args, ctx);
+        } catch (err) {
+            return envelopeError(MCP_WRITE_ACTION, err);
+        }
+        let readback: unknown = { skipped: true };
+        if (typeof actionDef.readback === "function") {
+            try {
+                readback = await actionDef.readback(args, result, ctx);
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                readback = { ok: false, error: "READBACK_FAILED", message: redactSensitiveText(msg, 200) };
+            }
+        }
+        const rollbackToken = nextFallbackToken("rb");
+        const backupId = isRecord(backup) && typeof backup.backupId === "string" ? backup.backupId : "";
+        if (backupId) {
+            await persistBackupRollbackToken(backupId, rollbackToken);
+        }
+        return {
+            ok: true,
+            action: MCP_WRITE_ACTION,
+            data: {
+                result,
+                backup,
+                readback,
+                rollbackToken,
+            },
+        };
+    }
+
+    async function handlePersistedRollbackFallback(
+        raw: Record<string, unknown>,
+        originalRes: McpToolEnvelope,
+    ): Promise<McpToolEnvelope> {
+        if (!(await runtime.isWriteEnabled())) {
+            return { ok: false, action: rollbackActionName, error: { code: "MCP_WRITES_DISABLED", message: writeDisabledMessage } };
+        }
+        const token = typeof raw.rollbackToken === "string" ? raw.rollbackToken.trim() : "";
+        if (!token) return originalRes;
+        let rawBackups: unknown = null;
+        try {
+            rawBackups = await transport.storageJson(MCP_WRITE_BACKUP_FILE);
+        } catch (_readErr) {
+            return originalRes;
+        }
+        const entry = findMcpBackupByRollbackToken(rawBackups, token);
+        if (!entry || entry.status !== "active") return originalRes;
+        const targetAction = entry.action || MCP_WRITE_ACTION;
+        const actionDef = definition.actions[targetAction];
+        if (!actionDef || typeof actionDef.rollback !== "function") return originalRes;
+        const ctx = createActionCtx(rollbackActionName, "rollback");
+        const publicRecord: McpRollbackRecord = {
+            action: targetAction,
+            rollbackToken: token,
+            backup: { backupId: entry.backupId },
+            result: undefined,
+            createdAt: entry.ts,
+            used: true,
+            rolledBack: false,
+        };
+        try {
+            const rollbackResult = await actionDef.rollback({}, ctx, publicRecord);
+            return {
+                ok: true,
+                action: rollbackActionName,
+                data: {
+                    rolledBack: true,
+                    action: targetAction,
+                    result: rollbackResult,
+                },
+            };
+        } catch (err) {
+            return envelopeError(rollbackActionName, err);
+        }
+    }
+
+    async function handler(rawInput: Record<string, unknown>): Promise<McpToolEnvelope> {
+        const raw = isRecord(rawInput) ? rawInput : {};
+        const action = typeof raw.action === "string" ? raw.action.trim() : "";
+        const res = await runtime.handler(rawInput);
+
+        if (action === MCP_WRITE_ACTION) {
+            const dryRun = raw.dryRun === undefined ? true : raw.dryRun === true;
+            if (dryRun && res.ok && isRecord(res.data)) {
+                const confirmToken = typeof res.data.confirmToken === "string" ? res.data.confirmToken.trim() : "";
+                const expiresAt = typeof res.data.expiresAt === "number" ? res.data.expiresAt : 0;
+                if (confirmToken && expiresAt > 0) {
+                    await persistConfirmToken({
+                        token: confirmToken,
+                        action: MCP_WRITE_ACTION,
+                        argsHash: hashMcpArgs(MCP_WRITE_ACTION, stripControlKeys(raw)),
+                        expiresAt,
+                    });
+                }
+                return res;
+            }
+            if (!dryRun && res.ok && isRecord(res.data)) {
+                const usedToken = typeof raw.confirmToken === "string" ? raw.confirmToken.trim() : "";
+                if (usedToken) await consumePersistedConfirmToken(usedToken);
+                const backupObj = isRecord(res.data.backup) ? res.data.backup : null;
+                const backupId = backupObj && typeof backupObj.backupId === "string" ? backupObj.backupId : "";
+                const rollbackToken = typeof res.data.rollbackToken === "string" ? res.data.rollbackToken.trim() : "";
+                if (backupId && rollbackToken) {
+                    await persistBackupRollbackToken(backupId, rollbackToken);
+                }
+                return res;
+            }
+            if (!dryRun && !res.ok && res.error?.code === "CONFIRM_TOKEN_INVALID") {
+                return await handlePersistedConfirmFallback(raw, res);
+            }
+        }
+
+        if (action === rollbackActionName && !res.ok && res.error?.code === "ROLLBACK_TOKEN_INVALID") {
+            return await handlePersistedRollbackFallback(raw, res);
+        }
+
+        return res;
+    }
+
+    return {
+        name: runtime.name,
+        config: runtime.config,
+        handler,
+        getAuditLog: runtime.getAuditLog,
+        getActionNames: runtime.getActionNames,
+        isWriteEnabled: runtime.isWriteEnabled,
+    };
+}
+
+/** 注册带跨重启令牌/备份恢复能力的 lv_contacts_write capability 到思源内核。 */
+export async function registerLvContactsWriteCapability(
+    siyuan: KernelMcpSiyuanLike,
+    writeDefinition: McpCapabilityDefinition,
+    transport: KernelReadonlyTransport,
+    writeTransport: KernelWriteTransport,
+    options: LvContactsWriteOptions = {},
+): Promise<KernelMcpRegistration> {
+    if (!siyuan || typeof siyuan !== "object" || !siyuan.agent) {
+        throw new Error("registerLvContactsWriteCapability requires siyuan.agent");
+    }
+    const runtime = createLvContactsWriteRuntime(transport, writeTransport, {
+        ...options,
+        storage: options.storage ?? (siyuan.storage as WriteStorageLike | undefined),
+        logger: options.logger ?? siyuan.logger,
+    }, writeDefinition);
+    const reg = await siyuan.agent.registerCapability(runtime.name, runtime.config, (input) => runtime.handler(input));
+    const registeredName = typeof reg?.name === "string" && reg.name ? reg.name : runtime.name;
+    const registeredId = typeof reg?.id === "string" && reg.id ? reg.id : undefined;
+    return { runtime, registered: { name: registeredName, id: registeredId } };
 }

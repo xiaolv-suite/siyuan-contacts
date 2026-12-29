@@ -24,7 +24,12 @@ import { nextAnniversary, type AnniversaryItem } from "./domain/anniversaries.ts
 import { decodeLunarBirthdayAttr } from "./domain/birth-date-codec.ts";
 import { lunarToSolar } from "./domain/lunar.ts";
 import { createKernelWriteTransport } from "./api/kernel-write.ts";
-import { createLvContactsWriteDefinition, type WriteRpcLike, type WriteStorageLike } from "./kernel-contacts-write.ts";
+import {
+    createLvContactsWriteDefinition,
+    registerLvContactsWriteCapability,
+    type WriteRpcLike,
+    type WriteStorageLike,
+} from "./kernel-contacts-write.ts";
 import { MCP_WRITE_CAPABILITY } from "./domain/mcp-write.ts";
 
 const CAPABILITY_NAME = "lv_contacts";
@@ -1440,7 +1445,16 @@ if (typeof siyuan !== "undefined") {
         await api.logger.info(`[${api.plugin.name}] kernel MCP loading (read-only ${CAPABILITY_NAME} + write ${MCP_WRITE_CAPABILITY})`);
         const reg = await registerKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, definition);
         registeredName = reg.registered.name || CAPABILITY_NAME;
-        const writeReg = await registerKernelMcpCapability(api as unknown as KernelMcpSiyuanLike, writeDefinition);
+        const writeReg = await registerLvContactsWriteCapability(
+            api as unknown as KernelMcpSiyuanLike,
+            writeDefinition,
+            transport,
+            writeTransport,
+            {
+                storage: (api as unknown as { storage?: WriteStorageLike }).storage,
+                rpc: (api as unknown as { rpc?: WriteRpcLike }).rpc,
+            },
+        );
         writeRegisteredName = writeReg.registered.name || MCP_WRITE_CAPABILITY;
         await api.logger.info(`[${api.plugin.name}] registered capability ${CAPABILITY_NAME} as ${registeredName} (read-only); ${MCP_WRITE_CAPABILITY} as ${writeRegisteredName} (controlled write)`);
     };

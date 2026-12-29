@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readPersonDetailSources } from "./person-detail-sources.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
@@ -284,7 +285,7 @@ test("P1-2 · removeDailyNoteInteractionByEventId 查询限定 source 并在读�
 });
 
 test("P1-3 · PersonDetail 删除分支统一走 removeContactToTrash 30 天回收站，不再直调 deleteBlock", () => {
-    const detailSrc = readSrc("components/people/PersonDetail.svelte");
+    const detailSrc = readPersonDetailSources();
     assert.equal(detailSrc.includes("deleteBlock("), false, "PersonDetail 不得绕过回收站直调 deleteBlock");
     assert.match(detailSrc, /onRemoveContactToTrash/);
     assert.match(detailSrc, /detailRemoveConfirmHint/);
@@ -399,7 +400,7 @@ test("亮点② · 会前 3 分钟破冰首屏卡片：含头像/关系圈、最
     assert.match(cardSrc, /copyPlainText/);
     assert.equal(cardSrc.includes(":has("), false);
 
-    const detailSrc = readSrc("components/people/PersonDetail.svelte");
+    const detailSrc = readPersonDetailSources();
     assert.match(detailSrc, /PreMeetingIcebreakerCard/);
 
     const compiled = sass.compile(path.join(SRC, "index.scss"), { style: "compressed" }).css;
@@ -958,7 +959,7 @@ test("止血1-B · findDailyNoteDocument 支持非补零 2006/1/2 模板与 rend
 
 test("止血2 · 反链一键转互动与划词转互动默认不重抄进日记且保留原块引用；正常手动新建仍同步日记", async () => {
     // 1. PersonDetail 三处反链转互动静态透传 skipDailyNoteSync: true 与 externalRef
-    const detailSrc = readSrc("components/people/PersonDetail.svelte");
+    const detailSrc = readPersonDetailSources();
     for (const fnName of ["commitEditBacklink", "convertAllBacklinks", "convertBacklinkToInteraction"]) {
         const idx = detailSrc.indexOf(`async function ${fnName}(`);
         assert.ok(idx >= 0, `缺少 ${fnName}`);

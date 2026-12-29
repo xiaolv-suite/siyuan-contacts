@@ -3,7 +3,13 @@
  * 写放大控制对齐收编路径（DATA-CONTRACT §4）：逐篇建文档不可避免，
  * 绑行 200/批合并、绑定映射一次批量、单元格写入复用 contacts 的 writeDraftCells。
  */
-import { buildVCardContactFromSummary, parseVcfForImport, serializeVcf } from "../domain/vcard.ts";
+import {
+    buildVCardContactFromSummary,
+    parseVcfForImport,
+    serializeVcf,
+    serializeVcfRawExtAttr,
+    VCARD_RAW_EXT_ATTR,
+} from "../domain/vcard.ts";
 import { parseCsvContacts } from "../domain/csv-contacts.ts";
 import type { VCardContact, VcfDocumentCheckpoint } from "../domain/vcard.ts";
 import { emptyDraft, formatLunarBirthdayAttr, LUNAR_BIRTHDAY_ATTR, validateDraft } from "../domain/person";
@@ -177,6 +183,10 @@ async function persistImportedDocExtras(docId: string, contact: VCardContact): P
     if (lightweightOrgs.length > 0) {
         const serialized = serializeLightweightOrgsAttr(lightweightOrgs);
         if (serialized) attrs[LIGHTWEIGHT_ORGS_ATTR] = serialized;
+    }
+    if (contact.rawExt && contact.rawExt.length > 0) {
+        const serializedRawExt = serializeVcfRawExtAttr(contact.rawExt);
+        if (serializedRawExt) attrs[VCARD_RAW_EXT_ATTR] = serializedRawExt;
     }
     if (Object.keys(attrs).length > 0) {
         await runExtra("channels/locations/lightweight-orgs", async () => {

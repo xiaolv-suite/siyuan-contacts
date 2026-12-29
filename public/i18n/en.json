@@ -4493,5 +4493,8 @@
   "demoPeopleClearing": "Clearing virtual contacts…",
   "demoPeopleClearFailed": "Could not clear virtual contacts: {error}",
   "demoPeopleClearPartial": "Virtual contacts were removed from the roster, but some documents could not be deleted: {details}",
-  "demoPeopleSeeded": "3 virtual contacts are ready to explore. Clear them anytime."
+  "demoPeopleSeeded": "3 virtual contacts are ready to explore. Clear them anytime.",
+  "c3_radarRegionAria": "Relationship radar centered on {name} ({count} related contacts)",
+  "c3_radarNodeAria": "View related contact {name}{meta}",
+  "c3_radarMobileListAria": "Related contacts for {name}"
 }
