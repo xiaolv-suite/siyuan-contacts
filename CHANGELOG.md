@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## v2026.12.56 - 2026-12-29
+
+### vCard/ICS 互通修复与移动新建联系人按钮无障碍
+
+> 承接 `v2026.12.55`。本版为 2026.12.56 统一发版之人脉仓：修复 vCard 4.0 `TEL;VALUE=uri:tel:` 前缀归一化、ICS 按 UTF-8 字节折行与 CATEGORIES 逐项转义、vCard ORG/ADR 转义分号分段与多 TEL 往返、ICS 孤立 CR 转义及移动端新建联系人 `+` 按钮无障碍（PR #70）；不改用户原始 Markdown、schema、数据模型、预算 JSON、共享 kit 与门禁基线，不删字段、不迁移旧数据。
+
+- **vCard 4.0 TEL URI 归一化（B-VCF-01）**：`src/domain/vcard.ts` 新增 `normalizeTelephoneValue`，对 TEL 值 `unescapeVcf/trim` 后大小写不敏感剥离 `tel:` scheme 并保留 `;ext=102` 等后续参数，覆盖 `phone` / `phoneValues` 与 `methodPreview`；纯 `tel:` 空值继续过滤，不产生预览候选。
+- **ICS UTF-8 字节折行（B-ICS-01=F4）**：`src/domain/ical-export.ts` 的 `foldIcsLine` 改为 Unicode 码点遍历 + UTF-8 字节计数（首行 ≤75 octets，续行含前导空格 ≤75 octets，不劈开 emoji 代理对；恰好 75 B 不折、>75 B 必折）。
+- **ICS CATEGORIES 分隔符（B-ICS-02）**：`CATEGORIES` 改为逐项 `escapeIcsText` 后用未转义逗号连接，分类内逗号/分号单独转义、列表分隔符不再被误转义。
+- **vCard ORG/ADR 与多 TEL 往返（F1/F2）**：ORG/ADR 改用 `rawFirst` 保留原始转义文本，先 `splitUnescaped(";")` 再逐段 `unescapeVcf`（修复 `\;` 误当分隔符）；多 TEL 解析回填 `extraPhones`（按源顺序保留 TYPE，`serializeVcf` 支持逗号多 TYPE），`parseVcf → serializeVcf → parseVcf` 保留全部号码与 TYPE。
+- **ICS 孤立 CR 转义（F3）**：`escapeIcsText` 换行转义改为 `/\r\n|\r|\n/g` → `\n`，覆盖孤立 `\r`。
+- **移动无障碍（AXE-CT-01）**：`src/components/Workbench.svelte` 移动端隐藏 `.lvct-workbench__header-btn-text` 后，新建联系人 44×44 `+` 按钮补本地化 `aria-label`（`text("peopleCreate", "新建联系人")`），搜索图标按钮同步补本地化 `aria-label`；无裸中文新增。
+- **单测**：`tests/vcard.test.ts`、`tests/ical-export.test.ts`、`tests/a11y-contacts-styles.test.ts` 新增 vCard TEL URI、ORG/ADR、多 TEL TYPE 往返、CR/CRLF/LF、UTF-8 折行/emoji/CATEGORIES 与 aria-label 回归断言。
+- **本地构建（2026-12-29）**：`package.zip` 2955177 B / SHA-256 `ed572bbf78f8524d62f21955ef6c2526395be844da94ad451c8cf75cc4f50b79`（本地 Windows 快照留档；`package.zip.sha256` 已按本地构建回填，Release 后按实际资产回写）；`dist/index.js` 2189105 B（gzip 666905 B）、`dist/index.css` 605398 B、`dist/kernel.js` 80386 B、`dist/plugin.json` 2272 B（version 2026.12.56）；`check:bundle` PASS（666905 ≤ 721162，余 54257 B）；`pnpm check` 0 errors（447 条既有 Svelte deprecation warnings），全量 `pnpm test` 2063/2063 + 生态可靠性 81/81，`check:release` PASS，`audit:tokens` 通过，`bazaar-release-preflight` `BAZAAR_PREFLIGHT_OK`（version=2026.12.56 listed=2026.12.55 zip=2955177B），devkit `bazaar-check` `BAZAAR_GATE_OK`（issues 0，entries 32）。
+- **验证与发布**：已通过本地全门禁（`pnpm check`、`pnpm build`、`pnpm test` 2063/2063 + eco 81/81、`check:bundle`、`check:release`、`audit:tokens`、`bazaar-release-preflight`、devkit `bazaar-check`）；`v2026.12.56` 发布资产由后续 tag CI Release 生成并另行回写。
+
 ## v2026.12.55 - 2026-12-29
 
 ### 人脉精简第二步：完整档案核心化 + 备注提炼要点（可选）

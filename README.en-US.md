@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.55** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.56** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,18 +24,21 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.55 (Streamlined Profile Part 2: Core Profile Modules & Optional Note Key-Point Extraction)
+## 🚀 What's New in v2026.12.56 (vCard/ICS Interop Fixes & Mobile Add-Contact Accessibility)
 
-> This v2026.12.55 release completes the second step of the Lv Contacts streamlining effort: the full profile tab now shows only core modules by default and tucks low-frequency modules into a single collapsed "More details" section, while add/edit note fields and the full-profile note editor offer an optional "Extract key points from note" action that writes only individually selected candidates after explicit confirmation. User Markdown, data model and budget JSON are unchanged; there are no schema changes, field removals, data migrations, gate or test-baseline changes.
+> This release fixes vCard/ICS interop and mobile accessibility issues found in testing: vCard 4.0 `TEL;VALUE=uri:tel:` scheme normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon handling and multi-TEL round-trips, lone CR escaping in ICS text, and a localized accessible name for the mobile add-contact `+` button. User Markdown, data model and budget JSON are unchanged; there are no schema changes, field removals, data migrations, shared-kit or gate-baseline changes.
 
-- **Core full-profile view**: the full profile tab now shows only contact channels → personal note → organization & profession (memberships, lightweight organizations, occupations/skills) → key dates & recent interactions (birthday, how you met, latest 3 interactions and view-all) by default; preferences, exchanges, social context and documents collapse into one "More details (N items)" section while keeping all original group ids, empty-module tray, on-demand activation and edit entries; new core anchors are added and clicking a low-frequency group anchor expands More details and jumps to the target group.
-- **Optional key-point extraction from notes**: add-contact, edit-contact and the full-profile note editor get an "Extract key points from note (optional)" action under the note field; candidates are generated locally with `extractFactsFromText` only after clicking, start unchecked, and only individually selected items are written to preferences & facts after clicking "Save selected"; canceling or not confirming writes nothing, failed writes keep selections for retry, and other fields such as organizations, birthdays or relationships are never modified automatically.
-- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.55` tag CI Release.
+- **vCard 4.0 TEL URI normalization**: `normalizeTelephoneValue` in `src/domain/vcard.ts` strips a leading `tel:` scheme case-insensitively after `unescapeVcf/trim` (preserving trailing parameters such as `;ext=102`) across `phone`, `phoneValues` and `methodPreview`; empty URI-only values remain filtered out.
+- **UTF-8 byte-aware ICS folding & CATEGORIES**: `foldIcsLine` in `src/domain/ical-export.ts` iterates Unicode code points and counts UTF-8 octets (first line ≤75 octets; continuation lines including leading space ≤75 octets; emoji surrogate pairs are never split); `CATEGORIES` escapes each category with `escapeIcsText` and joins them with unescaped commas.
+- **vCard ORG/ADR & multi-TEL round-trips**: ORG/ADR use raw text split on unescaped `;` before unescaping each segment; parsed multi-TEL cards populate `extraPhones` (preserving TYPE) so `parseVcf → serializeVcf → parseVcf` retains every number and TYPE; `escapeIcsText` normalizes lone CR, LF and CRLF to `\n`.
+- **Mobile accessibility**: the 44×44 mobile add-contact `+` button now has a localized `aria-label` when its text label is visually hidden, and the search icon button has a matching localized `aria-label`; no new bare Chinese.
+- **Verification**: `pnpm check`, full `pnpm test` (including 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `pnpm test:ui` / `test:ui:mobile`, `bazaar-release-preflight` and `release.py bazaar-check` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.56` tag CI Release.
 
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.55 (2026-12-29)**: Streamlined Profile Part 2 — core full-profile modules by default with low-frequency modules tucked into "More details", plus optional note key-point extraction that writes only individually confirmed candidates; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.54 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: default-off `lv_contacts_write` controlled MCP write PoC, contact channels & multi-phone, overview redesign, streamlined add/edit first screens, global settings search, Dependabot maintenance and full bare-Chinese cleanup (367→0); user Markdown, data model and budget JSON unchanged.
 - **v2026.12.52 (2026-12-28)**: Maintenance & debt-reduction release for Lv Contacts: 266 bare-Chinese strings across 7 high-frequency UI components migrated to bilingual i18n entries (static scan 633→367); Dependabot Actions upgrade merged; user Markdown, data model and budget JSON unchanged.
 - **v2026.12.51 (2026-12-28)**: Unified 8-plugin release for Lv Contacts: mobile 390px walkthrough fixes, read-only `lv_contacts` kernel MCP, C3 i18n cleanup (548 strings across three modules) and shared kit hardening.
@@ -134,7 +137,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55).
+1. Download `package.zip` from the [latest stable Release v2026.12.56](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

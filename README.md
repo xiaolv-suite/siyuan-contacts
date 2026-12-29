@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.55** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55)
+**当前版本：v2026.12.56** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.56](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,18 +26,21 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.55 · 人脉精简第二步：完整档案核心化 + 备注提炼）
+## 🚀 本次更新要点（v2026.12.56 · vCard/ICS 互通修复与移动新建联系人无障碍）
 
-> 本版为人脉精简专项第二步：完整档案页签默认只展示核心模块，其余低频模块统一收进默认折叠的「更多资料」；新建/编辑备注与个人备注编辑态下方新增「从备注提炼要点（可选）」，逐项勾选确认才写入。不改用户原始 Markdown、数据模型与预算 JSON，不改 schema、不删字段、不迁移旧数据，不改门禁与测试基线。
+> 本版修复近期实测发现的 vCard / ICS 互通与移动无障碍问题：vCard 4.0 `TEL;VALUE=uri:tel:` 前缀归一化、ICS 按 UTF-8 字节折行与 CATEGORIES 逐项转义、vCard ORG/ADR 转义分号分段与多 TEL 往返、ICS 孤立 CR 转义，以及移动端新建联系人 `+` 按钮的本地化 accessible name。不改用户原始 Markdown、数据模型与预算 JSON，不改 schema、不删字段、不迁移旧数据，不改共享 kit 与门禁基线。
 
-- **完整档案核心化**：完整档案默认只展示 联系方式 → 个人备注 → 单位与职业（组织归属 + 轻量单位 + 职业/技能专长）→ 重要日期与最近交互（生日、初识溯源、最近 3 条互动与查看全部）；偏好要点、人情行程、身份补充与文档资产统一收进默认折叠的「更多资料（N 项）」，保留原分组 id、空模块托盘、按需启用与全部编辑入口；锚点栏新增核心锚点，点击低频分组锚点自动展开「更多资料」并定位目标分组。
-- **备注提炼要点（可选）**：在新建联系人、编辑资料与完整档案个人备注编辑态的备注框下方新增「从备注提炼要点（可选）」；点击后才复用本地 `extractFactsFromText` 生成候选，默认全不勾选，逐项勾选并点击「确认写入所选」后才写入偏好要点；未确认或「取消提炼」零写入，写入失败保留勾选可重试，不自动修改单位、生日、关系等其他字段。
-- **验证口径**：`pnpm check`、全量 `pnpm test`（unit + 生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.55` tag CI Release 实际资产为准。
+- **vCard 4.0 TEL URI 归一化**：`src/domain/vcard.ts` 的 `normalizeTelephoneValue` 在 `unescapeVcf/trim` 后大小写不敏感剥离 `tel:` scheme（保留 `;ext=102` 等后续参数），覆盖 `phone` / `phoneValues` 与 `methodPreview`；纯 `tel:` 空值继续过滤。
+- **ICS UTF-8 字节折行与 CATEGORIES**：`src/domain/ical-export.ts` 的 `foldIcsLine` 按 Unicode 码点遍历 + UTF-8 字节计数（首行 ≤75 octets，续行含前导空格 ≤75 octets，不劈开 emoji 代理对）；`CATEGORIES` 改为逐项 `escapeIcsText` 后用未转义逗号连接，列表分隔符不再被误转义。
+- **vCard ORG/ADR 与多 TEL 往返**：vCard 的 ORG/ADR 改为 `rawFirst` 原始文本按未转义 `;` 切分后逐段反转义；多 TEL 解析回填 `extraPhones`（保留 TYPE），`parseVcf → serializeVcf → parseVcf` 保留全部号码与 TYPE；`escapeIcsText` 统一转义 `CR / LF / CRLF` 为 `\n`。
+- **移动无障碍**：移动端隐藏「新建联系人」文字后，44×44 `+` 按钮补本地化 `aria-label`（并同步搜索按钮 `aria-label`），无裸中文新增。
+- **验证口径**：`pnpm check`、全量 `pnpm test`（unit + 生态可靠性 81/81）、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`audit:tokens`、`pnpm test:ui` / `test:ui:mobile`、`bazaar-release-preflight` 与 `release.py bazaar-check` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.56` tag CI Release 实际资产为准。
 
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.55（2026-12-29）**：人脉精简第二步：完整档案核心化（核心模块默认展示、低频模块收进「更多资料」）与备注提炼要点（可选，逐项确认才写入）；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.54（2026-12-28）**：八仓统一发版（人脉）：受控写入 MCP 最小 PoC、联系方式与多电话、概览重构、首屏精简第一步、设置页全局搜索、Dependabot 适配与全仓裸中文 367→0；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.52（2026-12-28）**：维护与减债版（人脉）：7 个高频界面组件 266 处裸中文迁至中英 i18n 词条（静态扫描 633→367）；合并 Dependabot Actions 升级；不改用户原始 Markdown、数据模型与预算 JSON。
 - **v2026.12.51（2026-12-28）**：八仓统一发版（人脉）：移动端 390px 走查修复、只读 `lv_contacts` 内核 MCP、C3 三模块 548 处裸中文迁 i18n、共享底座加固。
@@ -165,7 +168,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.55](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.55) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.56](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.56) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。
