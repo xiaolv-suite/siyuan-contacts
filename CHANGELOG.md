@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2026.12.57 - 2026-12-29
+
+### 合并快照回滚/7 天撤销、渠道损坏恢复与农历表 1933/2060 修正
+
+> 承接 `v2026.12.56`。本版为 2026.12.57 统一发版之人脉仓：为重复联系人合并增加快照留档、失败自动补偿回滚与 7 天内撤销；通讯渠道属性/受控区块损坏时显式报错并给出恢复指引，不再静默降级为空数组；修正 1933/2060 农历表（60 个公历日错一天）；同步 lv-kit 2026.12.57 与 `check-redlines` 门禁。不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据。
+
+- **合并快照、失败回滚与 7 天撤销（PR #73）**：新增 `src/domain/merge-snapshot.ts` 与 `src/services/merge-snapshot.ts`；合并任何写操作之前落盘 `contact-merge-snapshots.json`（主次人物摘要、24 个插件自管 JSON 存储键原始值与存在标记、人物文档自定义属性；合并失败自动补偿回滚并标记 `rolled_back` / `rollback_failed`）；成功后保留 7 天、最多 12 条，设置页「合并撤销（7 天内）」列出可撤销合并并二次确认撤销，亦可通过 `listContactMergeUndos` / `undoContactMerge` 调用；i18n 新增 12 条中英键。
+- **渠道损坏显式恢复（PR #73）**：`src/domain/person-channels.ts` 新增 `parseChannelsAttribute`（兼容 URL 编码与原始 JSON）与 `PersonChannelsCorruptError`；非法 JSON/非数组时抛出带修复与备份恢复指引的错误，不静默返回空数组、不覆盖原数据。
+- **农历表 1933/2060 修正（PR #74）**：`src/domain/lunar.ts` 修正 1933 `0x06e95 → 0x16a95` 与 2060 `0x0a2e0 → 0x092e0`，修复 `1933-07-22..08-20` 与 `2060-04-30..05-29` 共 60 个公历日转农历错一天；`tests/lunar.test.ts` 新增权威表 60 天 + 4 边界日双向回归。
+- **lv-kit 同步、红线门禁与发布工作流对齐（PR #75）**：同步 `.lv-kit.lock.json`、`lv-encrypted-notebook`（共享 `sqlAll` / `sqlChunked` 显式 LIMIT ≤64 分页，存在加密本时块归属查询失败 fail-closed 为 `unverified_block`）、`lv-ui` 清理与 `lv-kit-vault.js`，接入 `scripts/check-redlines.mjs` 与 `linux-zip-preflight.yml` Node 24；`release.yml` 的 `plugin-name` 更正为 `siyuan-contacts`。
+- **单测**：`tests/contact-write-services.test.ts` 覆盖合并快照/回滚/撤销、`tests/person-channels.test.ts` 覆盖损坏显式报错、`tests/c0-contacts-emergency.test.ts` 更新回归；`tests/lunar.test.ts` 覆盖 1933/2060 权威 60 天与边界。
+- **本地构建（2026-12-29）**：`dist/index.js` 2200210 B（gzip 670429 B）、`dist/index.css` 605398 B、`dist/kernel.js` 80386 B、`dist/plugin.json` 2272 B（version 2026.12.57）、`package.zip` 2962332 B / SHA-256 `aff64edb40d6e25129fae65ae00835aa1f7fdda10e154408f4c5df7d62382e8a`（本地 Windows 快照留档；`package.zip.sha256` 保持 v2026.12.56 官方 sidecar 不动）；`check:bundle` PASS（670429 ≤ 721162，余 50733 B）。
+- **本地验证（2026-12-29）**：`pnpm check` 0 errors（既有 Svelte deprecation warnings）；完整 `pnpm test` PASS（unit 2071/2071 + 生态可靠性 81/81）；`pnpm build` PASS；`pnpm check:bundle` PASS（670429 ≤ 721162，余 50733 B）；`node scripts/check-release.mjs` PASS（构建后 sidecar 校验通过，tracked `package.zip.sha256` 已恢复官方 v2026.12.56 sidecar）；`pnpm run audit:tokens` PASS；`node scripts/check-redlines.mjs` 0 违规；`bazaar-release-preflight --tag v2026.12.57` `BAZAAR_PREFLIGHT_OK`（listed=2026.12.56，zip=2962332B）；devkit `bazaar-check` `BAZAAR_GATE_OK`（issues 0，entries 32）。
+- **验证与发布**：最终发行资产以 `v2026.12.57` tag CI Release 为准并另行回写；`pnpm test:ui` / `test:ui:mobile` 由 CI 复验。
+
 ## v2026.12.56 - 2026-12-29
 
 ### vCard/ICS 互通修复与移动新建联系人按钮无障碍
