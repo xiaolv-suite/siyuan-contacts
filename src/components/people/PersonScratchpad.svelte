@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import {
         newScratchpadId,
         type PersonScratchpadItem,
@@ -131,7 +132,7 @@
     let rootEl: HTMLDivElement | undefined = $state();
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && adding) {
             const ownPanel = rootEl?.closest(".lvct-dialog-panel");
             const ownHost = ownPanel ?? rootEl?.closest(".b3-dialog");

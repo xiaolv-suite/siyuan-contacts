@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** 组织资料编辑器原型：可嵌入新建/编辑组织页面。保存由宿主通过 onSave 接入，组件不直接写入内核。 */
     import { Plus, Trash2, Upload, X } from "@lucide/svelte";
     import { onDestroy, tick } from "svelte";
@@ -156,7 +157,7 @@
 
     function cancelPresetPreview(): void { pendingPresetId = ""; }
     function onPresetPreviewKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape") { event.preventDefault(); cancelPresetPreview(); }
     }
 
@@ -173,7 +174,7 @@
     }
     function cancelDepartmentDelete(): void { pendingDepartmentDelete = null; }
     function onDepartmentDeleteKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape") { event.preventDefault(); cancelDepartmentDelete(); }
     }
     function confirmDepartmentDelete(): void {
@@ -339,6 +340,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             if (!saving && !readOnly && !logoReading) {

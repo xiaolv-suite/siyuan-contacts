@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onDestroy, tick, untrack } from "svelte";
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import {
         MAX_PERSON_FIELDS_ITEMS,
         MAX_PERSON_FIELD_LABEL_LENGTH,
@@ -390,6 +391,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && editing) {
             event.preventDefault();
             if (!busy && dirty && !pendingDeleteId) {

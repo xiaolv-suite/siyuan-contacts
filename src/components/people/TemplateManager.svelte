@@ -1,5 +1,6 @@
 <script lang="ts">
     /** 本地草稿带编辑基线保存；冲突/未知保留输入，重读仅作核对，不自动换基线。 */
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { newTemplateId, TEMPLATES_LIMIT, TEMPLATE_PLACEHOLDERS, getDefaultTemplates, insertPlaceholderToContent, resolveTemplateType } from "../../domain/interaction-templates";
     import type { NoteTemplate } from "../../domain/interaction-templates";
     import { INTERACTION_TYPES, INTERACTION_TYPE_LABELS, INTERACTION_DIRECTION_LABELS, supportsInteractionDirection, interactionTypeLabel } from "../../domain/interactions";
@@ -108,6 +109,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             if (!busy) void save();

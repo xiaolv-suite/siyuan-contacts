@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import {
         newItineraryId,
         newChecklistId,
@@ -407,7 +408,7 @@
                             type="text"
                             bind:value={newChecklistText}
                             placeholder={text("newChecklistPlaceholder", "添加准备项（如：携带商业计划书 BP）")}
-                            onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); addChecklistItem(); } }}
+                            onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === 'Enter') { e.preventDefault(); addChecklistItem(); } }}
                             disabled={busy}
                         />
                         <button

@@ -1,4 +1,5 @@
 <script module lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     export interface QuickRecordFollowUpDraft {
         title: string;
         dueDate: string;
@@ -396,7 +397,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         if (event.key === "Escape") {
             if (mode === "full" && onClose) {
                 event.preventDefault();

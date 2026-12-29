@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { requestErrorMessage } from "../../shared/error-presenter";
     /** 新建联系人弹窗 */
     import { ContactCreationError, ContactNameAmbiguityError, createContact } from "../../services/contacts";
@@ -582,7 +583,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         const shortcut = (event.ctrlKey || event.metaKey) && event.key === "Enter";
         const plainEnter = event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
         if (!shortcut && !plainEnter) return;

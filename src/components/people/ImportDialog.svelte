@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { requestErrorMessage } from "../../shared/error-presenter";
     /** 存量文档收编：选笔记本 → 勾选"人名"文档 → 批量绑定为联系人 */
     import { listImportNotebooks } from "../../services/contacts";
@@ -223,7 +224,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             const ownPanel = rootEl?.closest(".lvct-dialog-panel");
             const ownHost = ownPanel ?? rootEl?.closest(".b3-dialog");

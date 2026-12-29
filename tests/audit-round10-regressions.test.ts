@@ -367,10 +367,10 @@ test("R10 UI/安全回归静态门禁：弹窗守卫/快捷键/转义/对比度/
     assert.ok(dialogSrc.includes(".lvct-card-viewer-modal"));
 
     const qrSrc = readFileSync(path.join(SRC, "components", "people", "QuickRecordComposer.svelte"), "utf8");
-    assert.ok(qrSrc.includes("event.isComposing || event.keyCode === 229"));
+    assert.ok(qrSrc.includes("isImeComposing(event)"));
 
     const selSrc = readFileSync(path.join(SRC, "components", "capture", "SelectionToInteractionModal.svelte"), "utf8");
-    assert.ok(selSrc.includes("e.isComposing || e.keyCode === 229"));
+    assert.ok(selSrc.includes("isImeComposing(e)"));
 
     const confirmSrc = readFileSync(path.join(SRC, "libs", "confirm-dialog.ts"), "utf8");
     assert.ok(confirmSrc.includes("escapeHtml(options.message)"));

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** 编辑资料：全字段更新（空值清空对应单元格） */
     import { retryContactFields, updateContactFields } from "../../services/contacts";
     import type { ContactWriteReport, WritableContactField } from "../../domain/contact-write.ts";
@@ -1160,7 +1161,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         const shortcut = (event.ctrlKey || event.metaKey) && event.key === "Enter";
         const plainEnter = event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
         if (!shortcut && !plainEnter) return;

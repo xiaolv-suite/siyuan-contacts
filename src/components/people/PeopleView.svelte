@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** 联系人视图：未过滤名册渐进读取，搜索与筛选共用本地投影；详情弹窗由 Workbench 统一承载 */
     import { queryBlocksMeta } from "../../api/sql-coalescer";
     import { readMediaAttributesFromIal } from "../../domain/media-reference";
@@ -709,7 +710,7 @@ let demoActionError = $state("");
     }
 
     function handleMobileSheetKeydown(event: KeyboardEvent) {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape") {
             // 更多筛选、视图和列设置是挂在底部弹层里的独立浮层。
             // 先让最内层浮层的全局处理器收起自身，避免一次 Esc 把外层也带走。
@@ -2555,7 +2556,7 @@ let demoActionError = $state("");
                                 {/each}
                             </div>
                         {/if}
-                        <label class="lvct-form__item">{text("c3_peopleViewFilterOccupationSkill", "筛选职业／技能")}<input class="b3-text-field" type="text" maxlength="30" placeholder="输入职业或技能后回车添加，如：电工" value={occupationInput} oninput={(event) => (occupationInput = event.currentTarget.value)} onkeydown={(event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); addOccupationToken(occupationInput); } }} /></label>
+                        <label class="lvct-form__item">{text("c3_peopleViewFilterOccupationSkill", "筛选职业／技能")}<input class="b3-text-field" type="text" maxlength="30" placeholder="输入职业或技能后回车添加，如：电工" value={occupationInput} oninput={(event) => (occupationInput = event.currentTarget.value)} onkeydown={(event) => { if (event.key === "Enter" && !isImeComposing(event)) { event.preventDefault(); addOccupationToken(occupationInput); } }} /></label>
                         {#if (extraFilter.occupation?.length ?? 0) >= 2}
                             <div class="lvct-people__moremenu-match" role="group" aria-label="职业／技能匹配方式">
                                 <button type="button" class="lvct-people__filter" class:lvct-people__filter--active={(extraFilter.occupationMatch ?? "all") === "all"} aria-pressed={(extraFilter.occupationMatch ?? "all") === "all"} onclick={() => { extraFilter = { ...extraFilter, occupationMatch: "all" }; visibleCount = PAGE_SIZE; }}>{text("c3_peopleViewMatchAll", "同时满足全部")}</button>
@@ -2691,7 +2692,7 @@ let demoActionError = $state("");
                     value={searchInput}
                     oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                     onkeydown={(event) => {
-                        if (event.isComposing || event.keyCode === 229) return;
+                        if (isImeComposing(event)) return;
                         if (event.key === "Enter" && filtered.length === 1 && searchInput.trim()) {
                             event.preventDefault();
                             onOpenDetail(filtered[0]);
@@ -2739,7 +2740,7 @@ let demoActionError = $state("");
                 value={searchInput}
                 oninput={(event) => handleSearchInput((event.currentTarget as HTMLInputElement).value)}
                 onkeydown={(event) => {
-                    if (event.isComposing || event.keyCode === 229) return;
+                    if (isImeComposing(event)) return;
                     if (event.key === "Escape") {
                         if (searchInput) {
                             event.preventDefault();

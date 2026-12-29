@@ -563,15 +563,15 @@ test("任务三：AI 隐私统一闸门、去向标签与弹窗焦点陷阱/IME 
 
     // 4. 焦点陷阱 & IME 守卫源码契约检查
     const lvctDialogSrc = readFileSync(path.join(ROOT, "src", "components", "LvctDialog.svelte"), "utf8");
-    assert.match(lvctDialogSrc, /function handleKeydown\(event: KeyboardEvent\) \{\s*\/\/[^\n]*\n\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return;/);
+    assert.match(lvctDialogSrc, /function handleKeydown\(event: KeyboardEvent\) \{\s*\/\/[^\n]*\n\s*if \(isImeComposing\(event\)\) return;/);
     assert.match(lvctDialogSrc, /\.b3-menu, #commonMenu, \.protyle-hint/);
 
     const dialogTsSrc = readFileSync(path.join(ROOT, "src", "libs", "dialog.ts"), "utf8");
     assert.match(dialogTsSrc, /createFocusTrap/);
-    assert.match(dialogTsSrc, /isComposing \|\| kb\.keyCode === 229/);
+    assert.match(dialogTsSrc, /if \(isImeComposing\(kb\)\) return;/);
 
     const closeGuardSrc = readFileSync(path.join(ROOT, "src", "components", "close-guard.ts"), "utf8");
-    assert.match(closeGuardSrc, /if \(event\.isComposing \|\| event\.keyCode === 229\) return;/);
+    assert.match(closeGuardSrc, /if \(isImeComposing\(event\)\) return;/);
 
     const readmeSrc = readFileSync(path.join(ROOT, "README.md"), "utf8");
     assert.match(readmeSrc, /\/data\/storage\/petal\/xiaolv-suite\/vault\/devices\//);

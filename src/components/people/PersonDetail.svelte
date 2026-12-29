@@ -1,6 +1,6 @@
 <script lang="ts">
     import { requestErrorMessage } from "../../shared/error-presenter";
-    import { isImeComposingEvent } from "../../libs/ime";
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** 人物详情窗口：档案字段、互动与关系列表（增删，内核自动维护双向回链） */
     import { onDestroy, tick, untrack } from "svelte";
     import {
@@ -5499,14 +5499,14 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             return;
         }
         if (addingChannel && event.key === "Escape") {
-            if (event.isComposing || event.keyCode === 229) return;
+            if (isImeComposing(event)) return;
             event.preventDefault();
             addingChannel = false;
             channelsError = "";
             return;
         }
         if (editingChannelId && event.key === "Escape") {
-            if (event.isComposing || event.keyCode === 229) return;
+            if (isImeComposing(event)) return;
             event.preventDefault();
             editingChannelId = null;
             channelsError = "";
@@ -5739,7 +5739,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 disabled={adoptingTags || busy}
                                 bind:value={newTagDraft}
                                 onkeydown={(e) => {
-                                    if (e.isComposing || e.keyCode === 229) return;
+                                    if (isImeComposing(e)) return;
                                     if (e.key === "Enter") { e.preventDefault(); void handleAddCustomTag(); }
                                     else if (e.key === "Escape") { e.stopPropagation(); tagAddOpen = false; }
                                 }}
@@ -6582,7 +6582,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                             aria-label="互动内容"
                                             aria-invalid={timelineEditError ? "true" : undefined}
                                             aria-describedby={timelineEditError ? `lvct-timeline-edit-error-${item.eventId}` : undefined}
-                                            onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commitEditTimelineItem(); } else if (event.key === "Escape") { event.stopPropagation(); editingTimeline = null; } }}
+                                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commitEditTimelineItem(); } else if (event.key === "Escape") { event.stopPropagation(); editingTimeline = null; } }}
                                         ></textarea>
                                         {#if timelineEditError}
                                             <div class="lvct-detail__timeline-edit-error" id={`lvct-timeline-edit-error-${item.eventId}`} role="alert">{timelineEditError}</div>
@@ -7130,7 +7130,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             </div>
                             <div class="lvct-channel-form__row">
                                 <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="条目标签" placeholder="标签名称" bind:value={draftLabel} />
-                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`${CHANNEL_TYPE_MAP[draftType].label}内容`} maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
+                                <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`${CHANNEL_TYPE_MAP[draftType].label}内容`} maxlength={draftType === "address" ? 200 : 500} placeholder={CHANNEL_TYPE_MAP[draftType].placeholder} bind:value={draftValue} oninput={(e) => handleAddressTextInput("draft", e.currentTarget.value)} onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") void handleSaveNewChannel(); }} />
                                 <label class="fn__flex lvct-channel-form__primary-toggle" style="align-items: center; gap: 4px;"><input type="checkbox" bind:checked={draftIsPrimary} /><span>{text("c3_personDetailSetAsPrimary", "设为主条目")}</span></label>
                             </div>
                             {#if draftType === "address"}
@@ -7155,7 +7155,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             <div class="lvct-channel-form-card lvct-channel-form-card--edit">
                                 <div class="lvct-channel-form__row lvct-channel-form__row--edit">
                                     <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__label-input" aria-label="编辑条目标签" bind:value={editLabel} />
-                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`编辑${CHANNEL_TYPE_MAP[editType].label}内容`} maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
+                                    <input type="text" class="b3-text-field b3-text-field--small lvct-channel-form__value-input fn__flex-1" aria-label={`编辑${CHANNEL_TYPE_MAP[editType].label}内容`} maxlength={editType === "address" ? 200 : 500} bind:value={editValue} oninput={(e) => handleAddressTextInput("edit", e.currentTarget.value)} onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") void handleSaveEditedChannel(ch.id); }} />
                                     <button type="button" class="b3-button b3-button--primary b3-button--small" disabled={channelsSaving} onclick={() => void handleSaveEditedChannel(ch.id)}>{text("orgMemberSave", "保存")}</button>
                                     <button type="button" class="b3-button b3-button--cancel b3-button--small" disabled={channelsSaving} onclick={() => { editingChannelId = null; editPickedLocation = undefined; editPickedAddress = ""; }}>{text("dashCancel", "取消")}</button>
                                 </div>
@@ -7743,7 +7743,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                     {#if editingMemoryId === item.id}
                                         <div class="fn__flex" style="gap: 6px; align-items: center; flex-wrap: wrap;">
                                             <input class="b3-text-field fn__flex-1" style="min-width: 120px; min-height: 44px;" type="text" bind:value={editingMemoryText} disabled={Boolean(memoryActionBusy)} aria-label={text("wd1_memoryEditAria", "编辑要点内容")}
-                                                onkeydown={(event) => { if (isImeComposingEvent(event)) return; if (event.key === "Enter") { event.preventDefault(); void saveMemoryEdit(item); } else if (event.key === "Escape") { event.preventDefault(); cancelEditMemory(); } }} />
+                                                onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void saveMemoryEdit(item); } else if (event.key === "Escape") { event.preventDefault(); cancelEditMemory(); } }} />
                                             <button type="button" class="b3-button b3-button--primary b3-button--small" style="min-height: 44px;" disabled={Boolean(memoryActionBusy)} onclick={() => void saveMemoryEdit(item)}>{text("commonSave", "保存")}</button>
                                             <button type="button" class="b3-button b3-button--cancel b3-button--small" style="min-height: 44px;" disabled={Boolean(memoryActionBusy)} onclick={cancelEditMemory}>{text("commonCancel", "取消")}</button>
                                         </div>
@@ -7807,7 +7807,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         placeholder={newFactCategory === "quote" ? "记录金句或观点…" : newFactCategory === "preference" ? "记录饮食忌口或偏好…" : "记录背景或关键事实…"}
                         bind:value={newFactText}
                         disabled={factsSaving}
-                        onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter" && newFactText.trim()) { e.preventDefault(); void handleAddFact(); } }}
+                        onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter" && newFactText.trim()) { e.preventDefault(); void handleAddFact(); } }}
                     />
                     <div class="fn__flex" style="gap: 8px; align-items: center;">
                         <input class="b3-text-field" style="flex: 1; font-size: 12px;" aria-label="事实出处（可选）" placeholder="出处（可选）" bind:value={newFactSource} disabled={factsSaving} />
@@ -7865,7 +7865,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             aria-label={text("topicsAddAria", "")}
                             bind:value={newTopicText}
                             disabled={addingTopic || topicsLoading}
-                            onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") { event.preventDefault(); void handleAddTopic(); } }}
+                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void handleAddTopic(); } }}
                         />
                         <button type="button" class="b3-button b3-button--outline" disabled={addingTopic || topicsLoading || !newTopicText.trim()} onclick={handleAddTopic}>
                             {addingTopic ? text("topicsAdding", "") : text("topicsAddBtn", "")}
@@ -7952,7 +7952,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             aria-label={text("giftsTitleAria", "")}
                             bind:value={newGiftTitle}
                             disabled={addingGift || giftIdeasLoading}
-                            onkeydown={(event) => { if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") { event.preventDefault(); void handleAddGiftIdea(); } }}
+                            onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void handleAddGiftIdea(); } }}
                         />
                         {#if newGiftType === "idea"}
                             <input class="b3-text-field" style="width: 80px;" type="number" inputMode="numeric" min="0" placeholder="预算￥" bind:value={newGiftPrice} disabled={addingGift || giftIdeasLoading} />
@@ -8041,7 +8041,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             aria-label="纪念日名称"
                             bind:value={newAnnivTitle}
                             disabled={addingAnniv || anniversariesLoading}
-                            onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") { e.preventDefault(); void handleAddAnniversary(); } }}
+                            onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") { e.preventDefault(); void handleAddAnniversary(); } }}
                         />
                         <select class="b3-select" aria-label="纪念日分类" bind:value={newAnnivCategory} disabled={addingAnniv || anniversariesLoading}>
                             {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
@@ -8125,7 +8125,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                             placeholder="项目或主题名称"
                             bind:value={newProjTitle}
                             disabled={addingProj || projectsLoading}
-                            onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") { e.preventDefault(); void handleAddProject(); } }}
+                            onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") { e.preventDefault(); void handleAddProject(); } }}
                         />
                         <input class="b3-text-field" type="text" style="width: 120px;" placeholder="角色分工（可选）" bind:value={newProjRole} disabled={addingProj || projectsLoading} />
                         <div class="lvct-detail__project-doc-picker" style="flex: 1 1 180px; min-width: 0; position: relative;">

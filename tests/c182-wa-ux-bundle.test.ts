@@ -38,7 +38,7 @@ test("弹窗与浮层：focusTrap 在挂载后激活、遮罩/关闭走 canDismi
     const coordinator = read("src/panels/ui-coordinator.ts");
     assert.match(coordinator, /min-width:44px;min-height:44px;width:44px;height:44px/);
     const popover = read("src/libs/popover.ts");
-    assert.match(popover, /const onKeyDown = \(event: KeyboardEvent\) => \{[\s\S]{0,120}event\.isComposing \|\| event\.keyCode === 229/);
+    assert.match(popover, /const onKeyDown = \(event: KeyboardEvent\) => \{[\s\S]{0,120}isImeComposing\(event\)/);
 });
 
 test("Doctor 预算常量与 bundle-budget.json 同源", () => {

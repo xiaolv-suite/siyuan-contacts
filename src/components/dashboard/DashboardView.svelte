@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /** 首页仪表盘：统计 + 近期生日（公/农历）+ 久未联系 */
     import type { ContactsPluginFacade } from "../../types";
     import {
@@ -328,7 +329,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     }
 
     function handleGlobalKeydown(event: KeyboardEvent): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Escape" && moreToolsOpen) {
             event.preventDefault();
             event.stopPropagation();
@@ -978,7 +979,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
     }
 
     function handleQuickRecordKeydown(event: KeyboardEvent, person: ContactSummary): void {
-        if (event.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === "Enter") {
             event.preventDefault();
             if (!quickBusy) void recordQuick(person);

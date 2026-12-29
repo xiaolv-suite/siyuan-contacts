@@ -106,7 +106,7 @@ function makeMemoryPlugin(store = new Map<string, unknown>()): Plugin & Record<s
 test("R11 P1: PersonScratchpad Ctrl+Enter 具备 defaultPrevented/IME/顶层面板/遮挡弹窗守卫", () => {
     const src = readFileSync(path.join(SRC, "components", "people", "PersonScratchpad.svelte"), "utf8");
     assert.match(src, /bind:this=\{rootEl\}/);
-    assert.match(src, /event\.defaultPrevented\s*\|\|\s*event\.isComposing\s*\|\|\s*event\.keyCode\s*===\s*229/);
+    assert.match(src, /event\.defaultPrevented\s*\|\|\s*isImeComposing\(event\)/);
     assert.match(src, /rootEl\?\.closest\("\.lvct-dialog-panel"\)/);
     assert.match(src, /ownPanel\s*!==\s*topPanel/);
     assert.match(src, /\.b3-dialog,\s*\.lvct-confirm-dialog-root/);
@@ -138,11 +138,11 @@ test("R11 P2: RegionExplorerDialog 补齐 try/catch 与错误反馈，ImportDial
     assert.match(regionSrc, /async function handleCreateTripDoc[\s\S]*?catch \(err\)[\s\S]*?actionError\s*=/);
     assert.match(regionSrc, /async function handleSyncCityDoc[\s\S]*?catch \(err\)[\s\S]*?actionError\s*=/);
     assert.match(regionSrc, /\{#if actionError\}[\s\S]*?role="alert"/);
-    assert.match(regionSrc, /event\.defaultPrevented\s*\|\|\s*event\.isComposing\s*\|\|\s*event\.keyCode\s*===\s*229/);
+    assert.match(regionSrc, /event\.defaultPrevented\s*\|\|\s*isImeComposing\(event\)/);
 
     const importSrc = readFileSync(path.join(SRC, "components", "people", "ImportDialog.svelte"), "utf8");
     assert.match(importSrc, /bind:this=\{rootEl\}/);
-    assert.match(importSrc, /event\.defaultPrevented\s*\|\|\s*event\.isComposing\s*\|\|\s*event\.keyCode\s*===\s*229/);
+    assert.match(importSrc, /event\.defaultPrevented\s*\|\|\s*isImeComposing\(event\)/);
     assert.match(importSrc, /rootEl\?\.closest\("\.lvct-dialog-panel"\)/);
     assert.match(importSrc, /ownPanel\s*!==\s*topPanel/);
     assert.match(importSrc, /\.b3-dialog,\s*\.lvct-confirm-dialog-root/);

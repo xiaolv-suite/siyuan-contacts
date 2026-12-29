@@ -422,7 +422,7 @@ test("P-04 地图图层抽屉 Esc/焦点管理与画布操作说明可访问", (
     assert.match(src, /getFocusableElements\(controlsDrawerEl\)/);
     assert.match(src, /layersDrawerOpen = false;\s*layersToggleEl\?\.focus|layersToggleEl\?\.focus\(\{ preventScroll: true \}\)/);
     assert.match(src, /event\.defaultPrevented/);
-    assert.match(src, /event\.isComposing \|\| event\.keyCode === 229/);
+    assert.match(src, /isImeComposing\(event\)/);
     assert.match(src, /lvct-dialog-panel/);
     assert.match(src, /aria-describedby="lvct-map-canvas-help"/);
     assert.match(src, /id="lvct-map-canvas-help"/);

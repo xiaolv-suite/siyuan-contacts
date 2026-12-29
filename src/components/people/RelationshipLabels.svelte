@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     import { onDestroy, untrack, tick } from "svelte";
     import type { PersonRelationshipLabels } from "../../domain/person-relationship-labels";
     import type { RelationshipLabelEditorState } from "../../services/people-profiles";
@@ -134,7 +135,7 @@
                 bind:value={draft}
                 disabled={busy || unknown}
                 maxlength="1600"
-                onkeydown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter" && dirty && !busy && !unknown) { e.preventDefault(); void save(); } }}
+                onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter" && dirty && !busy && !unknown) { e.preventDefault(); void save(); } }}
             />
             <button
                 bind:this={saveButtonElement}

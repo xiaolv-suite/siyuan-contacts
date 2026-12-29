@@ -1,3 +1,4 @@
+import { isImeComposing } from "./core/lv-ime";
 import { confirm as siyuanConfirm, Dialog } from "siyuan";
 import { lvLaunchpad } from "./lv-notice-kit";
 
@@ -77,7 +78,7 @@ export function promptDialog(options: PromptDialogOptions): Promise<string | nul
             cancelBtn?.addEventListener("click", cancel);
             okBtn?.addEventListener("click", submit);
             inputEl?.addEventListener("keydown", (e) => {
-                if (e.isComposing || e.keyCode === 229) return;
+                if (isImeComposing(e)) return;
                 if (e.key === "Enter") {
                     e.preventDefault();
                     submit();
@@ -142,7 +143,7 @@ function confirmWithDialog(options: ConfirmDialogOptions): Promise<boolean> {
         cancelBtn?.addEventListener("click", () => finish(false));
         okBtn?.addEventListener("click", () => finish(true));
         dlg.element.addEventListener("keydown", (e) => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (isImeComposing(e)) return;
             if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();

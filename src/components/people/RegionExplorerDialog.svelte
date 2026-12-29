@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isImeComposing } from "../../libs/core/lv-ime";
     /**
      * 城市/地域人脉探索与出差助手对话框 (RegionExplorerDialog)
      * 帮助用户按城市热度探索人脉分布、计划出差行程、发现周边省市联系人、并一键导出出差拜访清单。
@@ -109,7 +110,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             if (currentContacts.length > 0) {

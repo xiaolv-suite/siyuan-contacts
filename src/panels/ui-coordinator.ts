@@ -1,3 +1,4 @@
+import { isImeComposing } from "../libs/core/lv-ime";
 /**
  * 界面弹窗、菜单与罗盘 UI 交互协调器 (uiCoordinatorMethods)
  *
@@ -1330,7 +1331,7 @@ export const uiCoordinatorMethods = {
             const target = event.target as HTMLElement | null;
             if (event.type === "keydown") {
                 const kb = event as KeyboardEvent;
-                if (kb.isComposing || kb.keyCode === 229 || kb.key !== "Escape") return;
+                if (isImeComposing(kb) || kb.key !== "Escape") return;
                 if (!target || !dialog.element.contains(target)) return;
                 const closeScope = dialogEscapeScope(target);
                 if (closeScope) {

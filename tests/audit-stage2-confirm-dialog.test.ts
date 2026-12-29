@@ -26,7 +26,7 @@ test("Stage2 安全边界：确认框使用自建 DOM Dialog，默认焦点取�
     const fallbackEnd = source.indexOf("/**", fallbackStart + 10);
     const fallback = source.slice(fallbackStart, fallbackEnd > fallbackStart ? fallbackEnd : undefined);
     assert.ok(fallback.length > 0, "缺少 confirmWithDialog 实现");
-    assert.match(fallback, /e\.isComposing \|\| e\.keyCode === 229/);
+    assert.match(fallback, /isImeComposing\(e\)/);
     assert.match(fallback, /e\.key === "Escape"[\s\S]*?finish\(false\)/);
     assert.match(fallback, /cancelBtn\?\.addEventListener\("click", \(\) => finish\(false\)\)/);
     assert.match(fallback, /okBtn\?\.addEventListener\("click", \(\) => finish\(true\)\)/);

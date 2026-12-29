@@ -71,9 +71,9 @@ test("E3-5 共享焦点陷阱保持 kit 精确投影，IME 判定迁出为本地
     assert.doesNotMatch(focusTrap, /export function isImeComposingEvent/);
     assert.match(focusTrap, /^function isImeComposingEvent\(e: KeyboardEvent\): boolean \{/m);
     const ime = read("src/libs/ime.ts");
-    assert.match(ime, /export function isImeComposingEvent\(e: KeyboardEvent\): boolean/);
+    assert.match(ime, /export \{ isImeComposing, isImeComposing as isImeComposingEvent \} from "\.\/core\/lv-ime";/);
     const detail = read("src/components/people/PersonDetail.svelte");
-    assert.match(detail, /import \{ isImeComposingEvent \} from "\.\.\/\.\.\/libs\/ime";/);
+    assert.match(detail, /import \{ isImeComposing \} from "\.\.\/\.\.\/libs\/core\/lv-ime";/);
     assert.doesNotMatch(detail, /from "\.\.\/\.\.\/libs\/lv-focus-trap"/);
 });
 

@@ -1,6 +1,7 @@
 <script lang="ts">
     /** E-30 群体活动与场合实体向导对话框。 */
     import { onDestroy, onMount, tick } from "svelte";
+    import { isImeComposing } from "../libs/core/lv-ime";
     import { toLocalDateKey } from "../domain/interactions";
     import { translateText } from "../domain/translation";
     import { requestErrorMessage } from "../shared/error-presenter";
@@ -503,6 +504,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
+        if (isImeComposing(event)) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             void handleSave();
@@ -723,6 +725,7 @@
                                 bind:value={newName}
                                 oninput={() => { newError = ""; }}
                                 onkeydown={(event) => {
+                                    if (isImeComposing(event)) return;
                                     if (event.key === "Enter") { event.preventDefault(); void createNewContact(); }
                                 }}
                                 disabled={creatingAttendee || submitting}
@@ -962,6 +965,7 @@
                             if (docSearch.trim() && !sourceDocId.trim() && !normalizeManualDocId(docSearch) && docResults.length === 0) handleDocInput();
                         }}
                         onkeydown={(event) => {
+                            if (isImeComposing(event)) return;
                             if (event.key === "Escape" && docPickerOpen) {
                                 event.preventDefault();
                                 event.stopPropagation();
