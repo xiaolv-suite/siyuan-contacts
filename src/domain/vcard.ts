@@ -255,7 +255,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
     // frequently emitted by Xiaomi/Android contact exports) to serve as fallback.
     const fn = first("FN").trim();
     const nickname = first("NICKNAME").trim();
-    const orgRaw = first("ORG").trim();
+    const orgRaw = rawFirst("ORG").trim();
     const orgParts = orgRaw ? splitUnescaped(orgRaw, ";").map((p) => unescapeVcf(p).trim()) : [];
     const org = orgParts[0] || "";
     const orgDept = orgParts.slice(1).filter(Boolean).join(" · ");
@@ -264,9 +264,14 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         title = orgDept;
     }
 
-    const phones = all("TEL")
-        .map((value) => normalizeTelephoneValue(value))
-        .filter((value) => value.length > 0);
+    const telEntries = props
+        .filter((prop) => prop.name === "TEL")
+        .map((prop) => ({
+            value: normalizeTelephoneValue(prop.value),
+            type: prop.types.map((type) => type.trim()).filter(Boolean).join(","),
+        }))
+        .filter((entry) => entry.value.length > 0);
+    const phones = telEntries.map((entry) => entry.value);
     const emails = all("EMAIL").map((value) => unescapeVcf(value).trim()).filter((value) => value.length > 0);
 
     let name = fn || structuredName(rawFirst("N")).trim() || nickname || org;
@@ -321,7 +326,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
 
     const wechat = first("X-WECHAT").trim();
     const rawNote = unescapeVcf(rawFirst("NOTE")).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-    const adr = first("ADR").trim();
+    const adr = rawFirst("ADR").trim();
     let city = "";
     if (adr) {
         const parts = splitUnescaped(adr, ";").map((p) => unescapeVcf(p).trim());
@@ -341,6 +346,7 @@ function contactFromCard(lines: string[], options: ContactFromCardOptions = {}):
         name,
         phone: uniquePhones.join(" / "),
         ...(phones.length > 1 ? { phoneValues: phones } : {}),
+        ...(phones.length > 1 ? { extraPhones: telEntries.map(({value, type}) => ({value, ...(type ? {type} : {})})) } : {}),
         email: emails[0] ?? "",
         ...(emails.length > 1 ? { emailValues: emails } : {}),
         website: websites[0] ?? "",
@@ -602,8 +608,11 @@ export function serializeVcf(people: readonly VCardContact[]): string {
             for (const ep of person.extraPhones) {
                 const val = ep.value.trim();
                 if (!val) continue;
-                const typeTag = ep.type?.trim().toUpperCase() || "CELL";
-                lines.push(`TEL;TYPE=${escapeVcf(typeTag)}:${escapeVcf(val)}`);
+                const typeTag = (ep.type?.trim() || "CELL").split(",")
+                    .map((part) => escapeVcf(part.trim().toUpperCase()))
+                    .filter(Boolean)
+                    .join(",") || "CELL";
+                lines.push(`TEL;TYPE=${typeTag}:${escapeVcf(val)}`);
             }
         } else {
             const phone = person.phone.trim();

@@ -38,7 +38,7 @@ export function escapeIcsText(text: string): string {
         .replace(/\\/g, "\\\\")
         .replace(/;/g, "\\;")
         .replace(/,/g, "\\,")
-        .replace(/\r?\n/g, "\\n");
+        .replace(/\r\n|\r|\n/g, "\\n");
 }
 
 /** RFC 5545 规定单行不可超过 75 字节（UTF-8 octets），超长需 CRLF + 空格折行 */

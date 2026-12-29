@@ -164,6 +164,11 @@ test("ical-export domain: foldIcsLine 按 UTF-8 octets ≤75 折行且不劈开 
     assert.ok(foldIcsLine("SUMMARY:" + "a".repeat(68)).includes("\r\n "), "76 B 必须折行");
 });
 
+test("F3: escapeIcsText 将 CR、CRLF、LF 统一转义为 \\n", () => {
+    assert.equal(escapeIcsText("甲\r乙\r\n丙\n丁"), "甲\\n乙\\n丙\\n丁");
+    assert.equal(escapeIcsText("no-break"), "no-break");
+});
+
 test("ical-export domain: CATEGORIES 逐项转义后用未转义逗号连接", () => {
     const events: IcsEventItem[] = [
         {uid: "ev-cat-1", summary: "分类", startDateStr: "20260101", isAllDay: true, isYearly: false, categories: ["生日", "人脉"]},
