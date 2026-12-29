@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     normalizeChannels,
+    parseChannelsAttribute,
     alignChannelsWithContact,
     getChannelActionHref,
     CHANNEL_TYPES,
@@ -156,4 +157,16 @@ test("person-channels: channelsSectionMarkdown 与 parseChannelsSectionMarkdown 
     // 空条目返回空串
     assert.equal(channelsSectionMarkdown([]), "");
     assert.deepEqual(parseChannelsSectionMarkdown(""), []);
+});
+
+test("parseChannelsAttribute：合法 URL 编码/原始 JSON 正常解析，非数组与坏 JSON 抛恢复错误", () => {
+    const valid = [{ id: "c-1", type: "phone", label: "手机", value: "13800000000", isPrimary: true }];
+    const encoded = parseChannelsAttribute(encodeURIComponent(JSON.stringify(valid)));
+    assert.equal(encoded.length, 1);
+    assert.equal(encoded[0].value, "13800000000");
+    const raw = parseChannelsAttribute(JSON.stringify(valid));
+    assert.equal(raw[0].type, "phone");
+    assert.throws(() => parseChannelsAttribute(JSON.stringify({ bad: true })), /JSON 数组/);
+    assert.throws(() => parseChannelsAttribute("{broken"), /合法 JSON/);
+    assert.deepEqual(parseChannelsAttribute(""), []);
 });

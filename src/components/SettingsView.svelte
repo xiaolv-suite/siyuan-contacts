@@ -25,6 +25,7 @@ import type { ViewPreferences } from "../domain/preferences";
     import type { AnyReminderDismissal } from "../domain/reminder-dismissals";
     import type { TrashContactEntry } from "../domain/trash";
     import { daysUntilTrashExpiration } from "../domain/trash";
+    import type { MergeUndoSummary } from "../domain/merge-snapshot";
     import { isUnorganizedPerson } from "../domain/unorganized-tidy";
     import { filterIgnoredDuplicatePairs, findDuplicatePairs } from "../domain/duplicate-check";
     import { loadDuplicateIgnoredPairKeys } from "../shared/duplicate-ignore";
@@ -635,7 +636,59 @@ import type { ManagedSectionReviewAction, ManagedSectionReviewResult } from "../
     let trashError = $state("");
     let trashMessage = $state("");
     let trashRequest = 0;
-    onDestroy(() => { trashRequest += 1; });
+    onDestroy(() => { trashRequest += 1; mergeUndoRequest += 1; });
+    // E-31 合并快照撤销（7 天内）
+    let mergeUndoEntries: MergeUndoSummary[] = $state([]);
+    let mergeUndoLoading = $state(false);
+    let mergeUndoBusy = $state<string | null>(null);
+    let mergeUndoError = $state("");
+    let mergeUndoMessage = $state("");
+    let mergeUndoRequest = 0;
+    async function loadMergeUndos(): Promise<void> {
+        if (!facade.listContactMergeUndos || mergeUndoLoading) return;
+        const request = ++mergeUndoRequest;
+        mergeUndoLoading = true;
+        mergeUndoError = "";
+        try {
+            const result = await facade.listContactMergeUndos();
+            if (!selfAlive || request !== mergeUndoRequest) return;
+            mergeUndoEntries = result;
+        } catch (error) {
+            if (selfAlive && request === mergeUndoRequest) mergeUndoError = requestErrorMessage(error);
+        } finally {
+            if (selfAlive) mergeUndoLoading = false;
+        }
+    }
+    async function undoMergeSnapshot(entry: MergeUndoSummary): Promise<void> {
+        if (!facade.undoContactMerge || mergeUndoBusy) return;
+        const confirmed = await confirmDialog({
+            title: text("c3_1256_contacts_mergeUndoConfirmTitle", "撤销合并"),
+            message: text("c3_1256_contacts_mergeUndoConfirmMsg", "将恢复「{secondary}」并撤销之前并入「{primary}」的合并，主次人物资料与迁移的关联数据会回到合并前状态。确定继续吗？", {
+                primary: entry.primaryName,
+                secondary: entry.secondaryName,
+            }),
+            confirmLabel: text("c3_1256_contacts_mergeUndoConfirmBtn", "撤销合并"),
+            cancelLabel: text("commonCancel", "取消"),
+            danger: true,
+        });
+        if (!confirmed) return;
+        mergeUndoBusy = entry.id;
+        mergeUndoError = "";
+        mergeUndoMessage = "";
+        try {
+            await facade.undoContactMerge(entry.id);
+            emitDataChanged({ topics: ["people", "memberships"], docIds: [entry.primaryDocId, entry.secondaryDocId] });
+            const result = facade.listContactMergeUndos ? await facade.listContactMergeUndos() : [];
+            if (!selfAlive) return;
+            mergeUndoEntries = result;
+            mergeUndoMessage = text("c3_1256_contacts_mergeUndoDone", "已撤销合并，主次人物资料与关联数据已恢复到合并前状态。");
+        } catch (error) {
+            if (selfAlive) mergeUndoError = requestErrorMessage(error);
+        } finally {
+            if (selfAlive) mergeUndoBusy = null;
+        }
+    }
+    onMount(() => { void loadMergeUndos(); });
     async function loadTrash(): Promise<void> {
         if (!facade.listTrash || trashLoading || trashBusy) return;
         const request = ++trashRequest;
@@ -3119,6 +3172,45 @@ const interactionWriteOptions = [
                     {/if}
 
 
+                        </div>
+                        <div data-testid="data-merge-undo-section" style="margin-top: 16px;">
+                            <div class="lvct-settings__sub-heading">
+                                <b>{text("c3_1256_contacts_mergeUndoSectionTitle", "合并撤销（7 天内）")}</b>
+                                <button class="b3-button b3-button--outline" type="button" onclick={() => void loadMergeUndos()} disabled={!facade.listContactMergeUndos || mergeUndoLoading || mergeUndoBusy !== null}>
+                                    {mergeUndoLoading ? text("commonLoading", "读取中…") : text("refreshList", "刷新列表")}
+                                </button>
+                            </div>
+                            <p class="lvct-settings__fine-print">{text("c3_1256_contacts_mergeUndoSectionDesc", "重复联系人合并成功后 7 天内可在此撤销：恢复合并前的主次人物资料与已迁移的关联数据。")}</p>
+                            {#if mergeUndoError}<div class="lvct-form__error" role="alert">{mergeUndoError}</div>{/if}
+                            {#if mergeUndoMessage}<StatusNotice message={mergeUndoMessage} onDismiss={() => (mergeUndoMessage = "")} {i18n} />{/if}
+                            {#if !facade.listContactMergeUndos}
+                                <p class="lvct-settings__inline-hint">{text("c3_1256_contacts_mergeUndoUnavailable", "当前版本未提供合并撤销能力。")}</p>
+                            {:else if mergeUndoEntries.length === 0}
+                                <p class="lvct-settings__inline-hint" role="status">{text("c3_1256_contacts_mergeUndoEmpty", "近 7 天内没有可撤销的合并记录。")}</p>
+                            {:else}
+                                <ul class="lvct-settings__missing">
+                                    {#each mergeUndoEntries as entry (entry.id)}
+                                        <li>
+                                            <div>
+                                                <b>{entry.primaryName} ← {entry.secondaryName}</b>
+                                                <span class="lvct-chip font-size-10" style="padding: 1px 6px; margin-left: 6px; background: var(--lv-brand-soft); color: var(--lvct-accent-text);">
+                                                    {text("c3_1256_contacts_mergeUndoRemaining", "剩余 {n} 天", { n: Math.max(1, Math.ceil((entry.expiresAt - Date.now()) / 86400000)) })}
+                                                </span>
+                                            </div>
+                                            <div class="ft__smaller ft__on-surface">
+                                                {text("c3_1256_contacts_mergeUndoEntryMeta", "合并快照：{id}", { id: entry.id })}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                class="b3-button b3-button--outline"
+                                                style="min-height: 44px;"
+                                                disabled={mergeUndoBusy !== null || !facade.undoContactMerge}
+                                                onclick={() => void undoMergeSnapshot(entry)}
+                                            ><RotateCcw size={12} strokeWidth={1.6} class="lvct-icon-inline" style="margin-right: 4px;" />{mergeUndoBusy === entry.id ? text("c3_1256_contacts_mergeUndoBusy", "撤销中…") : text("c3_1256_contacts_mergeUndoBtn", "撤销合并")}</button>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
                         </div>
                     </section>                </section>
             {:else if activeSection === "reminder"}

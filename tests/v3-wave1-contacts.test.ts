@@ -771,7 +771,8 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
     assert.match(bridgeEntry, /:\s*PLUGIN_VERSION;/);
     const bridgeSvc = readFileSync(path.join(SRC, "services", "external-bridge.ts"), "utf8");
     assert.match(bridgeSvc, /LVCONTACTS_BRIDGE_VERSION\s*=\s*PLUGIN_VERSION;/);
-    assert.equal(PLUGIN_VERSION, "2026.12.56");
+    const packageVersion = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+    assert.equal(PLUGIN_VERSION, packageVersion, "PLUGIN_VERSION 应动态对齐 package.json.version");
 
     // P2-3: e2e-isolated.mjs 对齐 3 页签
     const e2eScript = readFileSync(path.join(ROOT, "scripts", "e2e", "e2e-isolated.mjs"), "utf8");
@@ -779,3 +780,22 @@ test("v3-Neon-Walkthrough-Fixes (4P1+3P2): 城市专题/Lute 写后核验、首�
 });
 
 void LUNAR_BIRTHDAY_ATTR;
+
+test("T-W1-06 merge snapshot: SettingsView 7 天撤销入口与 facade 暴露静态守卫", () => {
+    const settingsSrc = readFileSync(path.join(SRC, "components", "SettingsView.svelte"), "utf8");
+    assert.match(settingsSrc, /data-testid="data-merge-undo-section"/);
+    assert.match(settingsSrc, /facade\.listContactMergeUndos/);
+    assert.match(settingsSrc, /facade\.undoContactMerge/);
+    assert.match(settingsSrc, /合并撤销（7 天内）/);
+    assert.match(settingsSrc, /mergeUndoConfirmTitle/);
+    const facadeSrc = readFileSync(path.join(SRC, "services", "contact-facade-methods.ts"), "utf8");
+    assert.match(facadeSrc, /async listContactMergeUndos/);
+    assert.match(facadeSrc, /async undoContactMerge/);
+    const typesSrc = readFileSync(path.join(SRC, "types.ts"), "utf8");
+    assert.match(typesSrc, /listContactMergeUndos\?/);
+    assert.match(typesSrc, /undoContactMerge\?/);
+    const dupSrc = readFileSync(path.join(SRC, "services", "duplicate-merge.ts"), "utf8");
+    assert.match(dupSrc, /captureContactMergeSnapshot/);
+    assert.match(dupSrc, /rollbackMergeSnapshot/);
+    assert.match(dupSrc, /markMergeSnapshotCommitted/);
+});

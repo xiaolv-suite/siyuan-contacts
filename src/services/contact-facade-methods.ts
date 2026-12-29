@@ -136,6 +136,7 @@ import {
 import { listPersonAliases, addPersonAlias, removePersonAlias, resolveAlias } from "./person-aliases";
 import { listTrash, restoreContactFromTrash, removeContactToTrash, removeContactsToTrash, emptyTrash, findTrashRestoreDuplicates, type RestoreTrashOptions, type RemoveContactOptions } from "./trash";
 import { executeContactMerge } from "./duplicate-merge";
+import { listMergeUndoEntries, undoContactMerge as undoContactMergeSnapshot } from "./merge-snapshot";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
 import {
@@ -179,7 +180,7 @@ import {
     updatePersonScratchpad,
     removePersonScratchpad,
 } from "../data/person-scratchpad.ts";
-import { normalizeChannels, type ContactChannel } from "../domain/person-channels.ts";
+import { normalizeChannels, parseChannelsAttribute, PersonChannelsCorruptError, type ContactChannel } from "../domain/person-channels.ts";
 import {
     loadPersonSocialPreferences,
     addPersonSocialPreference,
@@ -814,14 +815,9 @@ export const contactFacadeMethods = {
                 if (m) attrs["custom-lvct-channels"] = m[1];
             }
             const raw = attrs["custom-lvct-channels"];
-            if (raw) {
-                try {
-                    fromAttrs = normalizeChannels(JSON.parse(decodeURIComponent(raw)));
-                } catch {
-                    try {
-                        fromAttrs = normalizeChannels(JSON.parse(raw));
-                    } catch {}
-                }
+            if (raw && raw.trim()) {
+                // 损坏 JSON 必须显式报恢复提示并保留原属性，禁止静默降级成 [] 让用户误以为没有渠道
+                fromAttrs = parseChannelsAttribute(raw, `人物 ${personDocId} 的 custom-lvct-channels`);
             }
         }
         if (fromAttrs.length > 0) return fromAttrs;
@@ -833,7 +829,11 @@ export const contactFacadeMethods = {
                 void setBlockAttrs(personDocId, { "custom-lvct-channels": encoded }).catch(() => {});
                 return fromDoc;
             }
-        } catch {}
+        } catch (err) {
+            throw new PersonChannelsCorruptError(
+                `读取人物 ${personDocId} 的「通讯与联系」受控区块失败（${err instanceof Error ? err.message : String(err)}）`,
+            );
+        }
 
         return [];
     },
@@ -1434,6 +1434,18 @@ export const contactFacadeMethods = {
     async executeContactMerge(this: any, plan: any) {
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return executeContactMerge(this, this.settings, plan);
+    },
+
+    async listContactMergeUndos(this: any) {
+        return listMergeUndoEntries(this);
+    },
+
+    async undoContactMerge(this: any, snapshotId: string) {
+        if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
+        const token = this.lifecycleToken;
+        const result = await undoContactMergeSnapshot(this, this.settings, snapshotId);
+        emitDataChanged({ topics: ["people", "memberships"], docIds: [result.primaryDocId, result.secondaryDocId] }, token);
+        return result;
     },
 
     async loadPersonGiftIdeas(this: any, personDocId: string) {

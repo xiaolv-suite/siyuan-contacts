@@ -187,6 +187,9 @@ export interface ContactsPluginFacade extends ContactsPluginContext {
     emptyTrash?(): Promise<void>;
     /** E-31 重复联系人字段级安全合并并迁移关联自管数据 */
     executeContactMerge?(plan: import("./domain/duplicate-merge").ContactMergePlan): Promise<import("./services/duplicate-merge").ExecuteMergeResult>;
+    /** E-31 合并快照撤销（7 天内）：列出可撤销合并并恢复合并前数据 */
+    listContactMergeUndos?(): Promise<import("./domain/merge-snapshot").MergeUndoSummary[]>;
+    undoContactMerge?(snapshotId: string): Promise<import("./services/merge-snapshot").UndoContactMergeResult>;
     /** E-26：礼物点子与偏好清单（Gift Ideas & Preferences） */
     loadPersonGiftIdeas?(personDocId: string): Promise<import("./domain/gift-ideas").GiftIdeaItem[]>;
     addPersonGiftIdea?(item: import("./domain/gift-ideas").GiftIdeaItem): Promise<import("./domain/gift-ideas").GiftIdeaItem[]>;

@@ -4473,5 +4473,17 @@
   "c3_1255_contacts_factCategoryQuote": "Insight",
   "c3_1255_contacts_factCategoryPreference": "Preference / taboo",
   "c3_1255_contacts_factCategoryBackground": "Background",
-  "c3_1255_contacts_factCategoryFact": "Key fact"
+  "c3_1255_contacts_factCategoryFact": "Key fact",
+  "c3_1256_contacts_mergeUndoSectionTitle": "Undo merge (within 7 days)",
+  "c3_1256_contacts_mergeUndoSectionDesc": "After merging duplicate contacts successfully, undo is available here for 7 days: restores both contacts and migrated linked data to their pre-merge state.",
+  "c3_1256_contacts_mergeUndoUnavailable": "Merge undo is not available in this version.",
+  "c3_1256_contacts_mergeUndoEmpty": "No merges can be undone within the last 7 days.",
+  "c3_1256_contacts_mergeUndoRemaining": "{n} day(s) left",
+  "c3_1256_contacts_mergeUndoEntryMeta": "Merge snapshot: {id}",
+  "c3_1256_contacts_mergeUndoBusy": "Undoing…",
+  "c3_1256_contacts_mergeUndoBtn": "Undo merge",
+  "c3_1256_contacts_mergeUndoConfirmTitle": "Undo merge",
+  "c3_1256_contacts_mergeUndoConfirmMsg": "Restore \"{secondary}\" and undo its merge into \"{primary}\"? Both contacts and migrated linked data will return to their pre-merge state.",
+  "c3_1256_contacts_mergeUndoConfirmBtn": "Undo merge",
+  "c3_1256_contacts_mergeUndoDone": "Merge undone. Both contacts and linked data have been restored to their pre-merge state."
 }
