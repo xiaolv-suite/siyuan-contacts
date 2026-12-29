@@ -100,7 +100,11 @@ test("内核网络请求只能出现在 api/ 层", () => {
         // 小驴生态共享标准库（由快门同步分发、严禁本地改动）：其唯一网络请求是外部
         // AI 网关端点（用户自配 endpoint，非思源内核路由），因此豁免裸 fetch 检查，
         // 但仍禁止导入内核传输函数。
-        const isSharedKit = path.relative(SRC, file).replace(/\\/g, "/") === "libs/lv-notice-kit.ts";
+        const rel = path.relative(SRC, file).replace(/\\/g, "/");
+        // 小驴生态共享 kit 投影文件（唯一事实源同步，严禁本地改动）：
+        // lv-notice-kit 的 AI 网关请求与 core/lv-kernel-readonly 的注入式只读传输（仅调用注入的 api.client.fetch）
+        // 不属于本仓业务层直连内核；业务引用仍须经 api/ 适配器。
+        const isSharedKit = rel === "libs/lv-notice-kit.ts" || rel === "libs/core/lv-kernel-readonly.ts";
         const directNetworkCall = !isSharedKit && /\b(?:fetch|fetchPost|fetchSync)\s*\(/.test(content);
         assert.ok(
             !directNetworkCall && !importsKernelTransport,
