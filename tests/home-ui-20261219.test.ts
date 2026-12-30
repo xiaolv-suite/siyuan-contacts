@@ -55,7 +55,8 @@ test("批注2 + 小改动：人脉统计默认展开；手机端保留紧凑统�
     assert.ok(mobileBlockStart > 0, "应存在手机/粗指针 44px 规则块");
     const mobileBlock = scss.slice(mobileBlockStart, mobileBlockStart + 2200);
     assert.match(mobileBlock, /\.lvct-dash__temp-tile \{\s*min-height: 44px;/, "手机温度分类磁贴 44px");
-    assert.match(mobileBlock, /\.lvct-dash__city-chip \{\s*min-height: 44px;/, "手机城市胶囊 44px");
+    assert.match(mobileBlock, /\.lvct-dash__city-chip \{\s*position: relative;\s*min-height: 32px;/, "手机城市胶囊视觉 32px");
+    assert.match(mobileBlock, /\.lvct-dash__city-chip::after \{[\s\S]*?height: 44px;/, "手机城市胶囊保留 44px 透明热区");
     assert.match(mobileBlock, /\.lvct-dash__trend-month \{\s*min-height: 44px;/, "手机趋势月份按钮 44px");
 });
 

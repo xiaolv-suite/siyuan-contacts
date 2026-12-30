@@ -1319,7 +1319,7 @@
                     aria-pressed={perspective === p.id}
                     title={p.hint}
                     onclick={() => { perspective = p.id; selectedPersonDocId = ""; }}
-                >{p.label}</button>
+                ><span class="lvct-offline-map__pill-text">{p.label}</span></button>
             {/each}
         </div>
         <div class="lvct-offline-map__filters">

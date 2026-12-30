@@ -248,7 +248,8 @@ test("D1 真核实拍修复：图谱工具栏/路径文案、详情锚点条、�
     const css = read("src/index.scss");
     assert.match(css, /\.lvct-graph-timeline-player \{[\s\S]*?flex-wrap: wrap;[\s\S]*?\.lvct-graph-timeline-archive-hint \{[\s\S]*?white-space: normal;/);
     assert.match(css, /\.lvct-detail__anchor-pill \{[\s\S]*?flex: 0 0 auto;/);
-    assert.match(css, /\.lvct-detail__anchor-pill \{[\s\S]*?min-height: 44px;/);
+    assert.match(css, /\.lvct-detail__anchor-pill \{[\s\S]*?min-height: 32px;/);
+    assert.match(css, /\.lvct-detail__anchor-pill::after \{[\s\S]*?height: 44px;/);
     const people = read("src/components/people/PeopleView.svelte");
     assert.equal((people.match(/lvct-people__savedviews-manage/g) ?? []).length, 1, "已保存视图条只保留 toolbar 下快捷芯片一处");
     const anniv = read("src/components/dashboard/AnniversariesHubDialog.svelte");

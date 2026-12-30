@@ -155,10 +155,11 @@ test("CT-B1 移动地图首屏收拢：图层与底图抽屉默认关闭，移�
         assert.match(body, /\.lvct-offline-map__controls-drawer\.is-open\s*\{\s*display:\s*flex;/);
         assert.match(body, /grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/, "视角胶囊单行四等分，避免折两行占用首屏");
         assert.match(body, /\.lvct-offline-map__stats-scope\s*\{\s*display:\s*none;/, "长口径移入抽屉，首屏统计只留一行");
-        assert.match(body, /\.lvct-offline-map__pill[\s\S]*?height:\s*44px;/, "移动端视角/筛选按钮触控高度");
+        assert.match(body, /\.lvct-offline-map__perspectives \.lvct-offline-map__pill[\s\S]*?position:\s*relative;[\s\S]*?height:\s*32px;\s*min-height:\s*32px;/, "移动端视角按钮视觉收 32px");
         assert.match(body, /\.lvct-offline-map__filters\s*>\s*\.lvct-offline-map__pill,\s*\.lvct-offline-map__filters\s*>\s*\.b3-select\.lvct-offline-map__group-select,\s*\.lvct-offline-map__filters\s*>\s*\.lvct-offline-map__stats-text\s*>\s*\.b3-button--small\s*\{\s*display:\s*none;/, "首屏隐藏重联/分组/未定位按钮，移入抽屉筛选行");
         assert.match(body, /\.lvct-offline-map__drawer-filters\s*\{\s*display:\s*flex;/, "抽屉展开后显示筛选行");
     }
+    assert.match(scss, /\.lvct-offline-map--mobile \.lvct-offline-map__perspectives \.lvct-offline-map__pill::after \{[\s\S]*?height:\s*44px;/, "移动端视角胶囊保留 44px 透明热区");
 });
 
 test("CT-B3 Key 面板说明：区分地址搜索 Web 服务 Key 与在线底图 Web 端 JS API Key，给出 3 步获取指引且不自动外链", () => {

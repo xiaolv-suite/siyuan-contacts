@@ -645,8 +645,9 @@
         gap: 8px;
     }
     .lvct-quick-composer .b3-chip {
+        position: relative;
         border-radius: var(--lv-r-pill, 9999px);
-        min-height: 44px;
+        min-height: 32px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -729,9 +730,21 @@
         min-width: 135px;
     }
     @media (max-width: 640px) {
-        .lvct-quick-composer .b3-chip,
         .lvct-quick-composer .b3-button {
             min-height: 44px;
+        }
+        .lvct-quick-composer .b3-chip {
+            min-height: 32px;
+        }
+        .lvct-quick-composer .b3-chip::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
         }
     }
 </style>

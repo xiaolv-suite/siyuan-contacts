@@ -36,7 +36,8 @@ test("M-Contacts: composer chips/date rows are single-line horizontal scroll and
     assert.match(composer, /class="lvct-form__item lvct-quick-composer__direction-row"[^>]*style="[^"]*flex-direction: row;/);
     assert.match(scss, /\.lvct-quick-composer__chips,\s*\n\s*\.lvct-quick-composer__date-row \{[\s\S]*?flex-wrap:\s*nowrap !important;[\s\S]*?overflow-x:\s*auto;[\s\S]*?scrollbar-width:\s*none;/);
     assert.match(scss, /\.lvct-quick-composer__chips::-webkit-scrollbar,\s*\n\s*\.lvct-quick-composer__date-row::-webkit-scrollbar \{ display: none; \}/);
-    assert.match(scss, /\.lvct-quick-composer__chips > \.b3-chip,\s*\n\s*\.lvct-quick-composer__date-row > \.b3-chip \{[\s\S]*?min-width:\s*44px;[\s\S]*?min-height:\s*44px;/);
+    assert.match(scss, /\.lvct-quick-composer__chips > \.b3-chip,\s*\n\s*\.lvct-quick-composer__date-row > \.b3-chip \{[\s\S]*?min-width:\s*44px;[\s\S]*?min-height:\s*32px;/);
+    assert.match(scss, /\.lvct-quick-composer__chips > \.b3-chip::after,\s*\n\s*\.lvct-quick-composer__date-row > \.b3-chip::after \{[\s\S]*?height:\s*44px;/);
     assert.match(scss, /\.lvct-quick-composer__date-row > span \{ display: none !important; \}/);
     assert.match(scss, /\.lvct-quick-composer__date-row > input\[type="date"\] \{\s*flex:\s*1 0 128px;/, "date input must keep its 128px basis and scroll instead of squishing at 300px");
     assert.doesNotMatch(scss, /\.lvct-quick-composer__date-row > input\[type="date"\] \{\s*flex:\s*1 1 128px;/, "date input must not shrink below 128px");
