@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.64** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.64](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64)
+**当前版本：v2026.12.65** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.65](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.65)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,19 +28,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.64 · 移动端 44px 胶囊瘦身、DOM id 命名空间隔离与 Stage B 共享底座 44px）
+## 🚀 本次更新要点（v2026.12.65 · README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B 动作坞顺序修复）
 
-> 本版承接 v2026.12.63 紧急热修，汇总 Wave 4 / topic#203 收口：移动端次级胶囊/标签/徽标按「视觉 28–34px + 透明 ::after 44px 热区」收紧；chunk loader DOM id 加 `siyuan-contacts-chunk-*` 前缀避免与闪卡/考试互删节点；同步根仓 lv-kit 44px（`lv-kit@30d1624d`）的罗盘/胶囊/触钮与 `lv-ui` 托管资产（`.lv-kit.lock.json generated=42`）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
+> 本版承接 v2026.12.64：中英文 README 顶部互链根仓 MCP 指南；修正 v2026.12.64 发布回执中 `release-provenance.json` 的 SHA-256 笔误（改为 Release 实测 `…d442…`）；同步根仓 `11d555b8`（PR #43）Stage B 的 `public/lv-kit-compass.js`（「都显示」布局下快捷动作坞恢复到插件磁贴上方，tabs 不变）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
 
-- **移动端 44px 调优（PR #100）**：详情标签/迷你胶囊/锚点胶囊、首页城市/队列胶囊、快捷记录 chips、离线地图视角/隐私/图层胶囊、图谱寻路胶囊与关系边分段按钮、组织多选删除徽标与恢复胶囊视觉收 28–34px，并以透明 `::after`/内层 span 保留 44px 触控热区；主按钮/下拉/输入仍 ≥44px；新增 `tests/topic203-contacts-44px-compact.test.ts`。
-- **DOM id 命名空间隔离（PR #99）**：`src/libs/chunk-loader.ts` 新增 `CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk"` 与 `contactsChunkDomId()`，`invalidateContactsChunk` / `injectCssLink` / `injectChunkScript` 改用 `siyuan-contacts-chunk-js|css-<name>`，不再移除闪卡/考试的 `lv-chunk-js-*` / `lv-chunk-css-*` 节点；新增跨插件 DOM id 隔离回归。
-- **Stage B sync-kit（PR #101，根仓 `30d1624d`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass{-dock,-settings}.js`、`src/libs/ui/lv-ui.{css,ts}` 同步 lv-kit 44px；compass `d699580c…` / compass-dock `3d175846…` / compass-settings `d6c3e4bc…` / lv-ui.css `c8699879…` / lv-ui.ts `c0dca306…`。
-- **本地构建（2026-12-30，Windows，v2026.12.64 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.64）、`package.zip` 2790338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.63 官方 sidecar 等 Linux Release 回写）。
-- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.64` 与 devkit `bazaar-check --version 2026.12.64` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.64` tag CI Release 实际资产为准。
-
+- **README MCP 互链（PR #104）**：中英文 README 顶部新增根仓 `docs/MCP-GUIDE.md` 统一指南链接。
+- **文档 SHA 笔误修正（PR #104）**：`CHANGELOG.md` / `docs/CURRENT-STATUS.md` 的 v2026.12.64 `release-provenance.json` SHA-256 更正为 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432`（`…d442…`），旧误值全仓零残留。
+- **Stage B sync-kit（PR #105，根仓 `11d555b8`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass.js` 同步新 compass chunk（raw 301239 B / SHA-256 `513df13b…`）：桌面 popover dock 回到磁贴上方、移动 sheet dock 回到 grid 上方；tabs 模式与其余 41 项 lock 不变。
+- **本地构建（2026-12-30，Windows，v2026.12.65 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.65）、`package.zip` 2790053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.64 官方 sidecar 等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.65` 与 devkit `bazaar-check --version 2026.12.65` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.65` tag CI Release 实际资产为准。
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.64**：移动端 44px 胶囊瘦身、chunk DOM id `siyuan-contacts-chunk-*` 前缀与 Stage B lv-kit 44px 同步（PR #99/#100/#101）；并修正 v12.64 回执 provenance SHA 笔误（更正为实测 `…d442…`）。
 - **v2026.12.63**：紧急热修——分包注册表键迁移到 `siyuan-contacts:*` 专属命名空间，修复与闪卡/考试/拾遗 `__lvChunks` 裸键 `libs/hub/settings` 冲突导致的工作台/关系图谱/组织页加载失败；新增跨插件回归测试。
 - **v2026.12.62**：Wave 4——新增 `__lvContactsShared` 共享域与 `chunks/libs` 两层 IIFE 去重；`siyuan` 1.2.7→1.3.0、`npm-run-all2@^9.1.0`；MCP 写令牌/回滚跨重载持久化；Stage A0/B 42 项 lv-kit 同步（罗盘主区默认都显示/可分标签、记事页紧凑胶囊）。
 - **v2026.12.61**：Wave 3——`PersonDetail` 拆 8 个子视图并接入 `RequestScope`；`src/index.scss` 等价去重 −26.48%（非 kit `!important` 696→664）；vCard `rawExt`/ICS VALARM、MCP 写状态跨重启持久化、MiniRelationRadar 移动 44px；确定性 jszip 打包与 Stage B 42 项 lv-kit 同步。

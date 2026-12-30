@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.64** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.65** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.65) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,19 +26,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.64 (Mobile 44px compact pills, chunk DOM id namespace & Stage B 44px shared base)
+## 🚀 What's New in v2026.12.65 (README MCP interlink, v12.64 provenance SHA typo fix & Stage B dock order fix)
 
-> Continuing the v2026.12.63 hotfix, this release collects the Wave 4 / topic#203 close-out: mobile secondary pills/tags/badges are compacted to 28–34px visual with transparent 44px hit areas; chunk loader DOM ids now use the prefixed `siyuan-contacts-chunk-*` namespace so they never remove Lv Cards/Exam nodes; and the lv-kit 44px assets from root `30d1624d` (`.lv-kit.lock.json generated=42`) sync Compass/capsule/touch-button and `lv-ui`. User Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
+> Continuing v2026.12.64, this release links the root `docs/MCP-GUIDE.md` guide from both READMEs; corrects the v2026.12.64 release receipt SHA-256 typo for `release-provenance.json` (corrected to measured `…d442…`); and syncs the Stage B `public/lv-kit-compass.js` from root `11d555b8` (PR #43: quick-action dock restored above plugin tiles in the "show all" layout, tabs unchanged). User Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
 
-- **Mobile 44px tuning (PR #100)**: detail tags/mini pills/anchor pills, dashboard city/queue pills, quick-record chips, offline-map perspective/privacy/layer pills, graph pathbar pills and edge segmented buttons, org multi-select remove badges and recovery pill now render at 28–34px with transparent `::after` / inner-span 44px hit areas; primary buttons/selects/inputs stay ≥44px; adds `tests/topic203-contacts-44px-compact.test.ts`.
-- **DOM id namespace isolation (PR #99)**: `src/libs/chunk-loader.ts` adds `CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk"` and `contactsChunkDomId()`; invalidate/CSS/script injection use `siyuan-contacts-chunk-js|css-<name>` and no longer touch `lv-chunk-js-*` / `lv-chunk-css-*` from other plugins; adds cross-plugin DOM id regression coverage.
-- **Stage B sync-kit (PR #101, root `30d1624d`)**: syncs `.lv-kit.lock.json` (generated=42), `public/lv-kit-compass{-dock,-settings}.js` and `src/libs/ui/lv-ui.{css,ts}` to the lv-kit 44px baseline.
-- **Local build (2026-12-30, Windows, v2026.12.64 release prep)**: `dist/index.js` 2,286,643 B (gzip 700,069 B; ratchet 721,162 B / hard 760,000 B), `dist/index.css` 570,794 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.64), `package.zip` 2,790,338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.63 official sidecar until Linux Release writeback).
-- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm test:ui`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.64` and devkit `bazaar-check --version 2026.12.64` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.64` tag CI Release.
-
+- **README MCP interlink (PR #104)**: both READMEs link the root `docs/MCP-GUIDE.md` unified guide below the version line.
+- **Docs SHA typo fix (PR #104)**: `CHANGELOG.md` / `docs/CURRENT-STATUS.md` now record the measured v2026.12.64 `release-provenance.json` SHA-256 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432` (`…d442…`); repository-wide occurrence check confirms the old typo value is gone.
+- **Stage B sync-kit (PR #105, root `11d555b8`)**: `.lv-kit.lock.json` (generated=42) and `public/lv-kit-compass.js` move to the new compass chunk (raw 301239 B / SHA-256 `513df13b…`): desktop popover dock returns above tiles and the mobile sheet dock returns above the grid; tabs mode and the other 41 lock entries stay unchanged.
+- **Local build (2026-12-30, Windows, v2026.12.65 release prep)**: `dist/index.js` 2,286,643 B (gzip 700,069 B; ratchet 721,162 B / hard 760,000 B; slightly above the 700,000 B warn threshold but within limits), `dist/index.css` 570,794 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.65), `package.zip` 2,790,053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.64 official sidecar until Linux Release writeback).
+- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm test:ui`, `pnpm build`, `pnpm check:bundle`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.65` and devkit `bazaar-check --version 2026.12.65` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.65` tag CI Release.
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.64**: mobile 44px compact pills, `siyuan-contacts-chunk-*` DOM id prefix and Stage B lv-kit 44px sync (PR #99/#100/#101); v12.64 receipt provenance SHA typo corrected (corrected to measured `…d442…`).
 - **v2026.12.63**: emergency hotfix — chunk registry keys migrated to the dedicated `siyuan-contacts:*` namespace, fixing workspace/graph/org load failures from bare `__lvChunks` `libs/hub/settings` collisions with Lv Cards/Exam/Glean; adds cross-plugin regression tests.
 - **v2026.12.62**: Wave 4 — adds the `__lvContactsShared` shared domain and `chunks/libs` two-layer IIFE dedupe; `siyuan` 1.2.7→1.3.0 and `npm-run-all2@^9.1.0`; MCP write tokens/rollback persisted across restarts; Stage A0/B 42-entry lv-kit sync (Compass main area defaults to show-all/tabbed, compact quick-note capsules).
 - **v2026.12.61**: Wave 3 — `PersonDetail` split into 8 subviews with `RequestScope`; `src/index.scss` deduped by −26.48% (non-kit `!important` 696→664); vCard `rawExt`/ICS VALARM, MCP write state persisted across restarts, MiniRelationRadar mobile 44px; deterministic jszip packaging and Wave 3 Stage B 42 lv-kit lock entries.
