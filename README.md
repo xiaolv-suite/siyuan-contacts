@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.65** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.65](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.65)
+**当前版本：v2026.12.66** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.66](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.66)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,18 +28,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.65 · README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B 动作坞顺序修复）
+## 🚀 本次更新要点（v2026.12.66 · 微核 shim 接入、axe-core 无障碍门禁与 Stage B Doctor 反馈闭环）
 
-> 本版承接 v2026.12.64：中英文 README 顶部互链根仓 MCP 指南；修正 v2026.12.64 发布回执中 `release-provenance.json` 的 SHA-256 笔误（改为 Release 实测 `…d442…`）；同步根仓 `11d555b8`（PR #43）Stage B 的 `public/lv-kit-compass.js`（「都显示」布局下快捷动作坞恢复到插件磁贴上方，tabs 不变）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
+> 本版为 2026.12.66 统一发版之人脉仓：接入共享微核 shim（`lv-kit-shim.ts` / `wave4-canary-shim.ts` + 外置 `public/lv-kit-runtime.js`）；接入 `axe-core` 无障碍审计（20 场景，桌面/移动 × 浅/深，critical/serious=0）并修复 5 处真实违例；同步根仓 `88387c20`（PR #45 / T-W4-08）Stage B 的 `public/lv-kit-compass-settings.js`（8 仓 SLA 反馈闭环、390×844 移动适配与对比度修复）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
 
-- **README MCP 互链（PR #104）**：中英文 README 顶部新增根仓 `docs/MCP-GUIDE.md` 统一指南链接。
-- **文档 SHA 笔误修正（PR #104）**：`CHANGELOG.md` / `docs/CURRENT-STATUS.md` 的 v2026.12.64 `release-provenance.json` SHA-256 更正为 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432`（`…d442…`），旧误值全仓零残留。
-- **Stage B sync-kit（PR #105，根仓 `11d555b8`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass.js` 同步新 compass chunk（raw 301239 B / SHA-256 `513df13b…`）：桌面 popover dock 回到磁贴上方、移动 sheet dock 回到 grid 上方；tabs 模式与其余 41 项 lock 不变。
-- **本地构建（2026-12-30，Windows，v2026.12.65 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.65）、`package.zip` 2790053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.64 官方 sidecar 等 Linux Release 回写）。
-- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.65` 与 devkit `bazaar-check --version 2026.12.65` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.65` tag CI Release 实际资产为准。
+- **微核 shim 金丝雀接入（PR #109 / W5-B1）**：新增 `src/libs/lv-kit-shim.ts`（471 行）、`src/libs/wave4-canary-shim.ts`（210 行）与 `public/lv-kit-runtime.js`（11,618 B raw / 3,766 B gzip；`plugin.json` publish.resources 登记）；`src/index.ts` 接入 `initWave4CanaryShim` / `disposeWave4CanaryShim`；`scripts/check-release.mjs` 允许新 runtime 资产；新增 `tests/wave4-canary-shim.test.mjs` 6 tests。
+- **axe-core 无障碍审计（PR #108 / W5-A2）**：新增 `scripts/e2e/ui-axe.mjs` / `scripts/e2e/ui/axe-audit.js` / `scripts/e2e/ui/axe.html`，在桌面/移动 × 浅/深 4 通道扫描首页、联系人列表、联系人详情、设置页与捕获弹窗共 20 场景，critical/serious 必须为 0；CI 增加 `pnpm test:axe` 与 `tests/w5-contacts-axe-contract.test.mjs`；修复 `PersonCard` 详情按钮 `aria-label`、`PeopleView` tablist 子项 `role=tab`/`aria-selected`、`PersonDetail` 隐私盾与联系节奏进度条可访问名称、`QuickRecordComposer` 选人器 `aria-label`。
+- **Stage B sync-kit（PR #110，根仓 `88387c20`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass-settings.js` 同步 T-W4-08 新 chunk（129,884 B raw / 40,170 B gzip / SHA-256 `1e2f4ff6…`）：8 仓 SLA 映射、4 类 Bug 模板直达、URL 控长 ≤3800、白名单 Fail-Closed、0-Key/0-正文脱敏、390×844 反馈行纵向铺满与 axe 对比度修复；其余 41 项 lock 不变。
+- **验证口径**：`pnpm check`、完整 `pnpm test`、`pnpm test:ui`、`pnpm test:axe`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 由 PR CI 复核；制品体积与散列以 `v2026.12.66` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.65**：README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B compass 动作坞顺序修复（PR #104/#105）。
 - **v2026.12.64**：移动端 44px 胶囊瘦身、chunk DOM id `siyuan-contacts-chunk-*` 前缀与 Stage B lv-kit 44px 同步（PR #99/#100/#101）；并修正 v12.64 回执 provenance SHA 笔误（更正为实测 `…d442…`）。
 - **v2026.12.63**：紧急热修——分包注册表键迁移到 `siyuan-contacts:*` 专属命名空间，修复与闪卡/考试/拾遗 `__lvChunks` 裸键 `libs/hub/settings` 冲突导致的工作台/关系图谱/组织页加载失败；新增跨插件回归测试。
 - **v2026.12.62**：Wave 4——新增 `__lvContactsShared` 共享域与 `chunks/libs` 两层 IIFE 去重；`siyuan` 1.2.7→1.3.0、`npm-run-all2@^9.1.0`；MCP 写令牌/回滚跨重载持久化；Stage A0/B 42 项 lv-kit 同步（罗盘主区默认都显示/可分标签、记事页紧凑胶囊）。
