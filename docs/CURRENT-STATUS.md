@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.63 发版准备记录（未发布）
+
+- 源码版本：`2026.12.63`（发版准备中，未发布）。
+- 变更范围：紧急热修（仅 contacts 单仓）——分包注册表命名空间隔离，修复 v2026.12.62 引入的 `window.__lvChunks` 裸键跨插件冲突（闪卡/考试 `libs`、闪卡 `hub`、拾遗 `settings`），解决同窗口先打开闪卡/考试后打开人脉工作台/关系图谱/组织页报「人脉共享分包 libs 未就绪（缺少：__lvContactsLibs）」与 `Cannot read properties of undefined (reading 'hubTabOverview')`；PR #96 已合入（`998adaf3`）；不改 lv-kit、预算 JSON、用户 Markdown、schema、数据模型；tracked `package.zip.sha256` 保持 v2026.12.62 官方 sidecar 等 Linux Release 回写。
+- 本地构建（2026-12-30，Windows，v2026.12.63 发版准备）：`dist/index.js` 2286599 B（gzip 700064 B，ratchet 721162 B 余 21098 B，hard 760000 B 余 59936 B；略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 568802 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.63）、`package.zip` 2789137 B / SHA-256 `6753c6d5abecad2b69950cd896010d1bc029094fae90d347fdf20f37c58489cf`（本地 Windows 快照留档）。
+- 本地验证（2026-12-30）：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.63`（BAZAAR_PREFLIGHT_OK）与 devkit `bazaar-check --version 2026.12.63`（BAZAAR_GATE_OK）见实际执行结果；`pnpm check:release` 本地仅因 tracked `package.zip.sha256` 保持 v2026.12.62 官方值报散列差异（以 tag CI Linux 构建回写为准）。
+
 ## v2026.12.62 发布记录（已发布 GitHub Release id `503384113`）
 
 - 源码版本：`2026.12.62`（已发布 GitHub Release id `503384113`，published `2026-12-30T03:40:37Z`）。
