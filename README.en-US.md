@@ -14,6 +14,8 @@
 
 **Latest stable release: v2026.12.64** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
+**MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
+
 English | [简体中文](README.md)
 
 <br/>
