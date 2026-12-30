@@ -1,5 +1,11 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.62 发版准备记录（未发布）
+
+- 源码版本：`2026.12.62`（发版准备中，未发布）。
+- 变更范围：PR #88（共享 domain 与组件 IIFE 两层去重 `__lvContactsShared` + `chunks/libs`、发布资源与 check-release 登记）、PR #87（恢复 closeguard `layer-ok` 注释）、PR #90（MCP-WRITE 跨重载令牌/回滚口径对齐）、PR #91（siyuan 1.2.7→1.3.0）、PR #92（npm-run-all→npm-run-all2@^9.1.0）、PR #89/#93（Stage A0/B sync-kit 42 项）；不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据；tracked `package.zip.sha256` 保持 v2026.12.61 官方 sidecar 等 Linux Release 回写。
+- 本地验证（2026-12-30）：`pnpm check` PASS（tsc 双配置 + svelte-check 0 errors / 447 warnings）、`pnpm build` PASS、`pnpm check:bundle` PASS（700005 ≤ 721162，略超 warn 700000 阈值但仍在有效上限内）、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 全绿 0 新增违规、`bazaar-release-preflight --tag v2026.12.62`（BAZAAR_PREFLIGHT_OK 2788085 B）、devkit `bazaar-check --version 2026.12.62`（BAZAAR_GATE_OK issues=0 entries=37）；`pnpm check:release` 本地仅因 tracked `package.zip.sha256` 保持 v2026.12.61 官方 sidecar 报 SHA-256 差异（CI 构建回写后通过）；全量 `pnpm test` PASS（unit 2088 passed / 0 failed + ecosystem-reliability 81/81）。
+
 ## v2026.12.61 发布记录（已发布 GitHub Release id `503122970`）
 
 - 源码版本：`2026.12.61`（已发布 GitHub Release id `503122970`，published `2026-12-29T22:37:30Z`）。
