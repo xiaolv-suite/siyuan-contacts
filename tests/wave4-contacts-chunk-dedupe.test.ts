@@ -28,6 +28,7 @@ import {
 } from "../src/libs/contacts-shared-host.ts";
 import { configureContactsI18n } from "../src/shared/i18n-runtime.ts";
 import {
+    contactsChunkDomId,
     contactsChunkRegistryKey,
     invalidateContactsChunk,
     loadContactsChunk,
@@ -379,6 +380,48 @@ test("跨插件共享 __lvChunks 命名冲突：闪卡/考试 libs、闪卡 hub�
         assert.equal(typeof dataIoMod.mount, "function");
         assert.deepEqual(injected, ["libs", "hub", "settings", "data-io"]);
         assert.equal(win.__lvChunks.settings, gleanSettings, "加载联系人分包不得删除/覆盖拾遗 settings 键");
+    });
+});
+
+test("DOM id 跨插件隔离：contacts 使用 siyuan-contacts-chunk-* 前缀，invalidate 不摘除闪卡/考试节点", async () => {
+    await withChunkSandbox(async () => {
+        const seen: string[] = [];
+        const removed: string[] = [];
+        const foreignJs = { id: "lv-chunk-js-hub", remove: () => removed.push("lv-chunk-js-hub") };
+        const foreignCss = { id: "lv-chunk-css-hub", remove: () => removed.push("lv-chunk-css-hub") };
+        const ownJs = { id: contactsChunkDomId("js", "hub"), remove: () => removed.push(ownJs.id) };
+        const ownCss = { id: contactsChunkDomId("css", "hub"), remove: () => removed.push(ownCss.id) };
+        const map = new Map<string, unknown>([
+            [foreignJs.id, foreignJs],
+            [foreignCss.id, foreignCss],
+            [ownJs.id, ownJs],
+            [ownCss.id, ownCss],
+        ]);
+        const baseDoc = (globalThis as any).document;
+        (globalThis as any).document = {
+            ...baseDoc,
+            getElementById: (id: string) => {
+                seen.push(id);
+                return map.get(id) ?? null;
+            },
+        };
+
+        invalidateContactsChunk("hub");
+        assert.ok(seen.includes(contactsChunkDomId("js", "hub")), "必须查询 contacts 专属 js id");
+        assert.ok(seen.includes(contactsChunkDomId("css", "hub")), "必须查询 contacts 专属 css id");
+        assert.equal(seen.includes("lv-chunk-js-hub"), false, "不得触碰闪卡/考试裸 js id");
+        assert.equal(seen.includes("lv-chunk-css-hub"), false, "不得触碰闪卡/人脉裸 css id");
+        assert.deepEqual(
+            [...removed].sort(),
+            [contactsChunkDomId("js", "hub"), contactsChunkDomId("css", "hub")].sort(),
+            "invalidate 只移除 contacts 自身命名空间节点",
+        );
+
+        const src = readFileSync(path.join(SRC_ROOT, "libs/chunk-loader.ts"), "utf8");
+        assert.equal(src.includes("lv-chunk-js-${name}"), false, "loader 不得再硬编码裸 js DOM id");
+        assert.equal(src.includes("lv-chunk-css-${name}"), false, "loader 不得再硬编码裸 css DOM id");
+        assert.ok(src.includes('contactsChunkDomId("js", name)'), "脚本注入/清理必须走 contactsChunkDomId");
+        assert.ok(src.includes('contactsChunkDomId("css", name)'), "样式注入/清理必须走 contactsChunkDomId");
     });
 });
 

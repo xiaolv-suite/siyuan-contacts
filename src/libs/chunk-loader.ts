@@ -21,6 +21,16 @@ export function contactsChunkRegistryKey(name: ContactsChunkName): string {
     return `${CONTACTS_CHUNK_REGISTRY_PREFIX}${name}`;
 }
 
+/**
+ * 共享 DOM 中的脚本/样式节点 id 专属前缀：
+ * 闪卡/考试/人脉 loader 均曾使用裸 id lv-chunk-js-<name> / lv-chunk-css-<name>；
+ * 同 id 不同 src/href 时后加载者会 existing.remove() 摘掉对方节点（如 hub.css 链接互删）。
+ */
+export const CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk";
+export function contactsChunkDomId(kind: "js" | "css", name: ContactsChunkName): string {
+    return `${CONTACTS_CHUNK_DOM_ID_PREFIX}-${kind}-${name}`;
+}
+
 const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["libs", "relation-graph", "settings", "data-io", "hub"]);
 /** 三组低频组件共用同一份全局低频样式（由 settings 分包产出）；首开任一组都先注入共享 CSS。 */
 const SHARED_CSS_CHUNK: Partial<Record<ContactsChunkName, ContactsChunkName>> = {
@@ -91,8 +101,8 @@ export function buildContactsChunkBaseCandidates(): string[] {
 export function invalidateContactsChunk(name: ContactsChunkName): void {
     delete pending[name];
     if (typeof document !== "undefined" && typeof document.getElementById === "function") {
-        document.getElementById(`lv-chunk-js-${name}`)?.remove();
-        document.getElementById(`lv-chunk-css-${name}`)?.remove();
+        document.getElementById(contactsChunkDomId("js", name))?.remove();
+        document.getElementById(contactsChunkDomId("css", name))?.remove();
     }
     const registryKey = contactsChunkRegistryKey(name);
     const windowRegistry = typeof window !== "undefined"
@@ -109,7 +119,7 @@ export function invalidateContactsChunk(name: ContactsChunkName): void {
 
 function injectCssLink(name: ContactsChunkName, baseUrl: string, version: string): void {
     if (typeof document === "undefined" || typeof document.getElementById !== "function") return;
-    const id = `lv-chunk-css-${name}`;
+    const id = contactsChunkDomId("css", name);
     const href = `${baseUrl}chunks/${name}.css?v=${encodeURIComponent(version)}`;
     const existing = document.getElementById(id) as HTMLLinkElement | null;
     if (existing) {
@@ -154,7 +164,7 @@ function injectChunkScript(
             reject(new Error(`页面容器不可用，无法挂载分包脚本：${name}`));
             return;
         }
-        const id = `lv-chunk-js-${name}`;
+        const id = contactsChunkDomId("js", name);
         const registryKey = contactsChunkRegistryKey(name);
         const src = `${baseUrl}chunks/${name}.js?v=${encodeURIComponent(version)}`;
         const existing = document.getElementById(id) as HTMLScriptElement | null;
