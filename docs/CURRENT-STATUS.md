@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.67 发版准备记录（未发布）
+
+- 源码版本：`2026.12.67`（发版准备中，未发布）。
+- 变更范围：PR #113（Stage B sync-kit：根仓 `794fb398`，同步 `.lv-kit.lock.json` / `public/lv-kit-compass-settings.js` / `public/lv-kit-compass.js` / `tests/ecosystem-reliability.test.cjs`，并更新 vendored `lv-kit-shim.ts` / `wave4-canary-shim.ts` / `public/lv-kit-runtime.js` 11,839 B 与金丝雀测试常量）；含 12.67-A 版本注入 + 微核 runtime 去重、12.67-B 设置台/Doctor a11y、experience-gate 44px 伪元素热区门禁修复；不改用户 Markdown、schema、数据模型、预算 JSON；tracked `package.zip.sha256` 保持 v2026.12.66 官方 sidecar 等 Linux Release 回写。
+- 版本与验证：`package.json` / `plugin.json` / `src/domain/app-version.ts` / `src/domain/model.ts` 同步 `2026.12.67`；`pnpm check`、完整 `pnpm test`、`pnpm test:ui`、`pnpm test:axe`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 由 PR CI 复核；制品与散列以 `v2026.12.67` tag CI Release 实际资产为准（本轮不改预算/基线/sidecar，不预写未发布散列）。
+
+
 ## v2026.12.66 发布记录（已发布 GitHub Release id `504107691`）
 
 - 源码版本：`2026.12.66`（已发布 GitHub Release id `504107691`，published `2026-12-30T15:13:11Z`）。
