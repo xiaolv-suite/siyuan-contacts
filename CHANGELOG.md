@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.63 - 2026-12-30
+
+### 紧急热修：分包注册表命名空间隔离，修复与闪卡/考试/拾遗的 __lvChunks 跨插件冲突导致工作台/关系图谱/组织页加载失败
+
+> 承接 `v2026.12.62`。本版为 contacts 单仓紧急热修：将全部 IIFE 分包在共享 `window.__lvChunks` 注册表中的键统一迁移到专属命名空间 `siyuan-contacts:<name>`（`libs` / `relation-graph` / `offline-map` / `settings` / `data-io` / `hub`），不再读写其它插件使用的裸键 `libs` / `hub` / `settings`；修复同一窗口先打开闪卡或考试后，打开人脉工作台/关系图谱/组织页报「人脉共享分包 libs 未就绪（缺少：__lvContactsLibs）」及 `Cannot read properties of undefined (reading 'hubTabOverview')` 的加载失败。不改用户原始 Markdown、schema、数据模型、预算 JSON、lv-kit 与 tracked `package.zip.sha256`，不删字段、不迁移旧数据。
+
+- **根因**：多插件共享 `window.__lvChunks`；闪卡与考试都注册裸键 `libs`（闪卡还注册 `hub`，拾遗注册 `settings`）。v2026.12.62 新增共享 `chunks/libs.js` 前置加载后，`loadContactsChunk("libs")` 看到已存在的 `__lvChunks.libs` 即提前返回，跳过人脉自己的 libs 脚本；随后 `assertContactsLibsReady()` 因 `__lvContactsLibs` 缺失抛错，重试仍命中。v2026.12.61 无 libs 前置链路，故此前未暴露；同类 `hub` / `settings` 冲突也一并消除。
+- **修复（PR #96）**：`src/libs/chunk-loader.ts` 新增 `CONTACTS_CHUNK_REGISTRY_PREFIX = "siyuan-contacts:"` 与 `contactsChunkRegistryKey()`，所有读取/删除/复用判断改走命名空间键；`src/chunks/{libs,relation-graph,offline-map,settings,data-io,hub}.ts` 按键合并注册到 `__lvChunks["siyuan-contacts:<name>"]`；`src/libs/contacts-shared-manifest.ts` readiness 读取与 `src/index.ts` Doctor 探针同步；`scripts/e2e/ui/lowfreq-chunk-dev.js` 与相关测试契约同步。
+- **回归测试**：`tests/wave4-contacts-chunk-dedupe.test.ts` 新增跨插件命名冲突用例，预置闪卡/考试 `__lvChunks.libs`、闪卡 `__lvChunks.hub`、拾遗 `__lvChunks.settings` 后再加载人脉 `hub` / `settings` / `data-io`，断言仍先加载人脉自身 libs、不误用/覆盖他插件模块且 `__lvContactsLibs` 就绪。
+- **兼容性**：保留 `window.__lvChunks` 按键合并语义与其它插件键值不动；旧版本已缓存分包不依赖裸键，本修复无需数据迁移。
+- **本地构建（2026-12-30，Windows，v2026.12.63 发版准备）**：`dist/index.js` 2286599 B（gzip 700064 B，ratchet 721162 B 余 21098 B，hard 760000 B 余 59936 B；700064 略高于 700000 warn 阈值，仍在有效上限内）、`dist/index.css` 568802 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.63）、`package.zip` 2789137 B / SHA-256 `6753c6d5abecad2b69950cd896010d1bc029094fae90d347fdf20f37c58489cf`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.62 官方 sidecar 等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.63` 与 devkit `bazaar-check --version 2026.12.63`（BAZAAR_GATE_OK）结果见 `docs/CURRENT-STATUS.md`；本地 `pnpm check:release` 因 tracked `package.zip.sha256` 保持 v2026.12.62 官方值而仅报本地构建散列差异，发布资产以 `v2026.12.63` tag CI Release 实际资产及回写为准。
+
 ## v2026.12.62 - 2026-12-30
 
 ### Wave 4 共享 domain 与组件 IIFE 两层去重、思源 1.3.0、MCP 语义对齐与 Stage B 基线
