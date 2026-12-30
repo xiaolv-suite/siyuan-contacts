@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.61** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.62** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.62) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,17 +24,21 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.61 (Wave 3: PersonDetail Subviews, SCSS Dedupe -26.5%, Deterministic Zip & Stage B Baseline)
+## 🚀 What's New in v2026.12.62 (Wave 4: Shared Domain & Component IIFE Dedupe, SiYuan 1.3.0, MCP Semantics & Stage B Baseline)
 
-> This 2026.12.61 unified release for Lv Contacts splits the `PersonDetail.svelte` monolith into 8 Svelte 5 subviews with an AbortController-backed `RequestScope` eliminating cross-person/refresh races; deduplicates `src/index.scss` from 548,202 to 403,050 B (−26.48%, non-kit `!important` 696→664); preserves vCard `rawExt` (with injection/binary guards) and adds ICS `VALARM`; persists MCP write confirmToken/baseline/rollback tokens across restarts; upgrades MiniRelationRadar mobile 44px/accessibility; and switches to deterministic jszip packaging plus Wave 3 Stage B lv-kit (42 lock entries), `check-redlines.mjs` and `important-baseline.json`. User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
+> This 2026.12.62 unified release for Lv Contacts delivers Wave 4: adds the `__lvContactsShared` shared domain and `chunks/libs` two-layer IIFE dedupe, extracting duplicated domain/component code into a registered publish chunk; upgrades `siyuan` from 1.2.7 to 1.3.0 (single variable) and switches `npm-run-all` to `npm-run-all2@^9.1.0`; restores the `.lvct-closeguard` `layer-ok` annotation and aligns `MCP-WRITE.md` token/rollback persistence semantics; and syncs Wave 4 Stage A0/B shared `lv-kit` (42 lock entries: Compass main area defaults to "show all"/tabbed option, compact quick-note capsules and × overlap fix, mobile tile CSS regression fix, notice-kit `compassMainLayout`). User Markdown, schema, data model and budget JSON are unchanged; no field removals or data migrations.
 
-- **PersonDetail split & request race frontier (T-W3-07)**: `PersonDetail.svelte` 8,658 → 7,709 lines with 8 subviews under `src/components/people/detail/`; adds `src/domain/request-scope.ts` (AbortController-backed RequestScope) across async loaders so old requests cancel on contact switch or refresh.
-- **SCSS dedupe, vCard/ICS & MCP persistence (T-W3-07)**: `src/index.scss` 548,202 → 403,050 B (−26.48%), non-kit `!important` 696→664, compiled `dist/index.css` 605.98→568.80 kB with zero visual/mobile/dark regressions; vCard preserves unmapped extended `rawExt` (injection/binary guards + `custom-lvct-vcard-rawext` IAL projection) and adds RFC 5545 VALARM; MCP writes persist confirmToken/PendingBaseline/rollbackToken across kernel restarts; `MiniRelationRadar.svelte` localizes aria-label, ≥12px type and mobile 44px touch rows.
-- **Deterministic zip & Stage B baseline (T-W3-03 / Stage B)**: replaces the zip plugin with `scripts/deterministic-zip.mjs` (SOURCE_DATE_EPOCH priority, CalVer 12:00Z fallback, deterministic buildId, byte-identical consecutive builds); syncs 42 lv-kit lock entries plus verbatim `scripts/check-redlines.mjs` and `scripts/important-baseline.json`.
-- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.61` and devkit `bazaar-check --version 2026.12.61` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.61` tag CI Release.
+- **Shared domain & component IIFE two-layer dedupe (PR #88)**: adds `src/chunks/libs.ts`, `src/libs/contacts-shared-host.ts`, `contacts-shared-manifest(.json|.ts)` and the `__lvContactsShared` runtime shared layer; `vite.config.ts` / `chunk-loader.ts` integrate the independent `chunks/libs.js|css` IIFE chunk registered in `plugin.json publish.resources` and `scripts/check-release.mjs`; adds `tests/wave4-contacts-chunk-dedupe.test.ts` (458 lines).
+- **Toolchain upgrade (T-W4-02)**: `siyuan` 1.2.7 → 1.3.0 single-variable upgrade with `pnpm-lock.yaml` synced; `npm-run-all` replaced by `npm-run-all2@^9.1.0` (lockfile convergence); other dependencies, version/tag/sidecar/budget and lv-kit source unchanged.
+- **Fixes & docs semantics (PR #87 / #90)**: restores the `.lvct-closeguard.layer-ok` annotation in `src/index.scss`; aligns `docs/MCP-WRITE.md` with `confirmToken`/`PendingBaseline`/`rollbackToken` cross-restart persistence and rollback semantics.
+- **Stage A0/B shared base (PR #89 / #93)**: `sync-kit --emit-lock` syncs 42 generated assets and lock entries; updates `lv-storage-layers`, `lv-sync-safe-persist`, `lv-notice-kit` (`compassMainLayout` default `both`), `public/lv-kit-compass.js` (300,102 B), `public/lv-kit-compass-settings.js` (121,535 B) and `public/lv-kit-capture.js` (57,473 B).
+- **Local build (2026-12-30, Windows, v2026.12.62 release prep)**: `dist/index.js` 2,286,464 B (gzip 700,005 B; ratchet 721,162 B / hard 760,000 B; 700,005 is just above the 700,000 warn threshold but within the effective cap), `dist/index.css` 568,802 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.62), `package.zip` 2,788,085 B / SHA-256 `817e67a9e80fab65ed455ae156fd18f36a1057bdf03418656574dc89f4087737` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.61 official sidecar until the Linux Release rewrites it, entries=37); `pnpm check`, `pnpm build`, `pnpm check:bundle`, `pnpm audit:tokens`, `check-redlines` 0 new violations, `bazaar-release-preflight --tag v2026.12.62` (BAZAAR_PREFLIGHT_OK) and devkit `bazaar-check --version 2026.12.62` (BAZAAR_GATE_OK, issues=0, entries=37) pass; local `pnpm check:release` only reports the checksum diff because the tracked sidecar stays at the v2026.12.61 official value and CI rewrites it after build
+- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.62` and devkit `bazaar-check --version 2026.12.62` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.62` tag CI Release.
+
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.61**: Wave 3 — `PersonDetail` split into 8 subviews with `RequestScope`; `src/index.scss` deduped by −26.48% (non-kit `!important` 696→664); vCard `rawExt`/ICS VALARM, MCP write state persisted across restarts, MiniRelationRadar mobile 44px; deterministic jszip packaging and Wave 3 Stage B 42 lv-kit lock entries.
 - **v2026.12.60**: Wave 2 36-entry shared base / 6 core primitives with `check-redlines`; Svelte/shared runtime externalization and `settings`/`data-io`/`hub` low-frequency chunks; one-click demo roster creation/clearance; shared `isImeComposing` and `core/lv-lunar` single source.
 - **v2026.12.57 (2026-12-29)**: merge snapshots / rollback / 7-day undo, explicit channel corruption recovery, 1933/2060 lunar table fix (60 days), and lv-kit 2026.12.57 sync plus the `check-redlines` gate; user Markdown, schema, data model and budget JSON unchanged.
 - **v2026.12.56 (2026-12-29)**: vCard/ICS interop fixes (TEL URI `tel:` normalization, UTF-8 byte-aware ICS line folding and per-item CATEGORIES escaping, vCard ORG/ADR escaped-semicolon splitting and multi-TEL round-trips, lone CR escaping) and mobile add-contact `+` button accessibility; user Markdown, data model and budget JSON unchanged.
@@ -137,7 +141,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.61](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.61).
+1. Download `package.zip` from the [latest stable Release v2026.12.62](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.62).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.62 - 2026-12-30
+
+### Wave 4 共享 domain 与组件 IIFE 两层去重、思源 1.3.0、MCP 语义对齐与 Stage B 基线
+
+> 承接 `v2026.12.61`。本版为 2026.12.62 统一发版之人脉仓（Wave 4）：新增 `__lvContactsShared` 共享域与 `chunks/libs` 两层 IIFE 去重并登记发布资源；`siyuan` 1.2.7 → 1.3.0 单变量升级，`npm-run-all` 切换 `npm-run-all2@^9.1.0`；恢复 `.lvct-closeguard` 的 `layer-ok` 声明注释并对齐 `MCP-WRITE.md` 跨重载令牌/回滚语义；同步 Wave 4 Stage A0/B 共享 `lv-kit`（42 项 lock：罗盘主区默认都显示/可分标签、记事页紧凑胶囊与 × 修复、移动磁贴 CSS 回归修复、通知配置 `compassMainLayout`）。不改用户原始 Markdown、schema、数据模型与预算 JSON，不删字段、不迁移旧数据。
+
+- **共享 domain 与组件 IIFE 两层去重（PR #88）**：新增 `src/chunks/libs.ts`、`src/libs/contacts-shared-host.ts`、`contacts-shared-manifest(.json|.ts)` 与 `__lvContactsShared` 运行时共享层；`vite.config.ts` / `chunk-loader.ts` 接入 `chunks/libs.js|css` IIFE 分包并在 `plugin.json publish.resources` 与 `scripts/check-release.mjs` 登记；新增 `tests/wave4-contacts-chunk-dedupe.test.ts`。
+- **工具链升级（T-W4-02）**：`siyuan` 1.2.7 → 1.3.0（单变量）+ 锁文件同步；`npm-run-all` → `npm-run-all2@^9.1.0`；不升其它依赖，不改版本/预算/lv-kit 源码。
+- **修复与文档口径（PR #87 / #90）**：恢复 `src/index.scss` `.lvct-closeguard.layer-ok` 声明注释；`docs/MCP-WRITE.md` 对齐 `confirmToken`/`PendingBaseline`/`rollbackToken` 跨重启持久化与回滚语义。
+- **Stage A0/B 共享底座（PR #89 / #93）**：`sync-kit --emit-lock` 42 项同步；`lv-storage-layers` / `lv-sync-safe-persist` / `lv-notice-kit`（`compassMainLayout` 默认 `both`）与 `public/lv-kit-compass.js`（300,102 B）、`public/lv-kit-compass-settings.js`（121,535 B）、`public/lv-kit-capture.js`（57,473 B）更新。
+- **本地构建（2026-12-30，Windows，v2026.12.62 发版准备）**：`dist/index.js` 2286464 B（gzip 700005 B，ratchet 721162 B 余 21157 B，hard 760000 B 余 59995 B；700005 略高于 700000 warn 阈值，仍在有效上限内）、`dist/index.css` 568802 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.62）、`package.zip` 2788085 B / SHA-256 `817e67a9e80fab65ed455ae156fd18f36a1057bdf03418656574dc89f4087737`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.61 官方 sidecar 等 Linux Release 回写，entries=37）；`pnpm check` PASS（tsc 双配置 + svelte-check 0 errors / 447 warnings）、`pnpm build` PASS、`pnpm check:bundle` PASS（700005 ≤ 721162，WARN 仅超 warn 阈值）、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 全绿 0 新增违规、`bazaar-release-preflight --tag v2026.12.62`（BAZAAR_PREFLIGHT_OK 2788085 B）与 devkit `bazaar-check --version 2026.12.62`（BAZAAR_GATE_OK，issues=0，entries=37）通过；`pnpm check:release` 仅因 tracked sidecar 保持 v2026.12.61 官方值而在本地报 checksum 差异，CI 构建回写后通过
+- **文档与验证**：`package.json` / `plugin.json` / `src/domain/app-version.ts` / `src/domain/model.ts`、双语 README、CHANGELOG 与 `docs/CURRENT-STATUS.md` 同步 2026.12.62；README 仅最新 `v2026.12.62` 直显、`v2026.12.61` 及历史并入唯一折叠区；`pnpm check`、完整 `pnpm test`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs`、`bazaar-release-preflight --tag v2026.12.62` 与 devkit `bazaar-check --version 2026.12.62` 结果见 `docs/CURRENT-STATUS.md`。
+
 ## v2026.12.61 - 2026-12-30
 
 ### Wave 3 PersonDetail 子视图拆分、SCSS 去重 26.5%、确定性打包与 Stage B 基线
