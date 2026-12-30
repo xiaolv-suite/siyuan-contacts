@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.67** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.67](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.67)
+**当前版本：v2026.12.68** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.68](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.68)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,18 +28,20 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.67 · 微核版本注入与 runtime 去重、设置台 a11y 与 Stage B 共享底座）
+## 🚀 本次更新要点（v2026.12.68 · 分包导出全局泄漏修复、Doctor 结果卡片对比度与 Stage B sync-kit）
 
-> 本版为 2026.12.67 统一发版之人脉仓：同步根仓 `794fb398`（12.67-A 真实版本注入 Doctor/关于页 + 微核 runtime 注入去重；12.67-B 设置台与 Doctor 区 a11y 修复；experience-gate 44px 伪元素热区静态门禁修复）；Stage B 同步 `public/lv-kit-compass-settings.js`（130,844 B raw / 40,400 B gzip）、`public/lv-kit-compass.js`、`.lv-kit.lock.json` 与 vendored `lv-kit-shim.ts` / `wave4-canary-shim.ts`、`public/lv-kit-runtime.js`（11,839 B raw / 3,823 B gzip）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
+> 本版为 2026.12.68 统一发版之人脉仓：同步根仓 `526bf5dc`（W5-B3 P0：8 个 `public/lv-kit-*.js` 外层 IIFE 去 `__LV_KIT_CHUNK_EXPORT__` 全局泄漏；#53 Doctor 结果卡片对比度；`lv-notice-kit.ts` 顶栏哨兵改名）；Stage B 同步 `.lv-kit.lock.json`、8 个分包与 notice-kit 投影（PR #116），并适配 KIT-08 分包测试读取 `window.__LV_KIT_CHUNKS__` entry。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
 
-- **Stage B sync-kit（PR #113，根仓 `794fb398`）**：`.lv-kit.lock.json`（generated=42）同步 `public/lv-kit-compass-settings.js`（130,844 B raw / 40,400 B gzip，SHA-256 `de9a25c7…`，含 12.67-A 版本解析与 12.67-B 设置台/Doctor a11y）与 `public/lv-kit-compass.js`（301,547 B，SHA-256 `de6f3fdc…`），并同步 `tests/ecosystem-reliability.test.cjs`。
-- **微核版本注入与注入去重（12.67-A / root #50）**：更新 vendored `src/libs/lv-kit-shim.ts`（`Symbol.for("xiaolv.kit.version")` 真实版本发布、轻壳可读）与 `src/libs/wave4-canary-shim.ts`（DOM `script#lv-kit-runtime-script` + 宿主 Symbol Promise 单例去重，8 并发仅 1 script）；更新 `public/lv-kit-runtime.js`（11,839 B raw / 3,823 B gzip，SHA-256 `2f1c60c6…`）；`tests/wave4-canary-shim.test.mjs` runtime SHA/bytes 常量同步实测。
-- **设置台 a11y 与门禁（root #48/#49/#51）**：设置台与 Doctor 区补齐 ARIA label 与 WCAG AA 语义颜色 token（随 `lv-kit-compass-settings.js` 同步）；根仓 experience-gate 修复 44px 伪元素热区静态误报并接入 root-governance CI（不改插件运行时代码）。
-- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md` 与 `docs/CURRENT-STATUS.md` 同步 `2026.12.67`。
-- **验证口径**：`pnpm check`、完整 `pnpm test`、`pnpm test:ui`、`pnpm test:axe`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 由 PR CI 复核；制品体积与散列以 `v2026.12.67` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
+- **Stage B sync-kit（PR #116，根仓 `526bf5dc`）**：`.lv-kit.lock.json`（generated=42）同步 8 个 `public/lv-kit-*.js`（compass 301,535 B / 85,944 B gzip、compass-settings 130,956 / 40,411、dock 132,075 / 38,016、capture 57,461 / 16,425、vault 84,628 / 30,857、ai-hub 92,237 / 29,619、ba-store 213,288 / 60,655、reconcile 157,105 / 40,161）与 `src/libs/lv-notice-kit.ts` 投影；`tests/kit08-ai-hub-route.test.mjs` 改从 `window.__LV_KIT_CHUNKS__["lv-kit-ai-hub"].init(env)` 取分包并断言无旧全局导出。
+- **分包导出去全局泄漏（W5-B3 P0 / root #54）**：`build-chunks.mjs` 改为外层 `;(function(){ ... })();` IIFE 包裹 + 局部 `lvKitChunkExport`，footer 在函数作用域内回填 `window.__LV_KIT_CHUNKS__[name]` 与 Node `module.exports`，不再产生全局 `var __LV_KIT_CHUNK_EXPORT__`；保留分包加载器与 Node `require` 契约并补 root 契约测试。
+- **Doctor 结果卡片对比度（root #53）**：浅色 `--lv-lp-text-sub` #64748b→#475569、`--lv-lp-warn` #b45309→#92400e；Doctor 状态胶囊、摘要/详情/结论行与体检失败提示改走语义 token（随 `lv-kit-compass.js` / `lv-kit-compass-settings.js` 同步）。
+- **非全局噪音清理（root #54）**：顶栏瞬态哨兵 `__LV_NONE__`→`lv-topbar-display-none`、`__LV_ABSENT__`→`lv-topbar-pinned-absent`（仅 DOM 属性内部值，非全局键）；运行时共享键本轮未改。
+- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md` 与 `docs/CURRENT-STATUS.md` 同步 `2026.12.68`；README 仅最新 `v2026.12.68` 直显，`v2026.12.67` 及历史移入唯一折叠区。
+- **验证口径**：`pnpm check`、完整 `pnpm test`、`pnpm test:ui`、`pnpm test:axe`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 由 PR CI 复核；制品体积与散列以 `v2026.12.68` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.67**：微核版本注入与 runtime 去重、设置台 a11y 与 Stage B 共享底座（PR #113）。
 - **v2026.12.66**：微核 shim 接入、axe-core 无障碍审计与 Stage B Doctor 反馈闭环（PR #108/#109/#110）。
 - **v2026.12.65**：README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B compass 动作坞顺序修复（PR #104/#105）。
 - **v2026.12.64**：移动端 44px 胶囊瘦身、chunk DOM id `siyuan-contacts-chunk-*` 前缀与 Stage B lv-kit 44px 同步（PR #99/#100/#101）；并修正 v12.64 回执 provenance SHA 笔误（更正为实测 `…d442…`）。
