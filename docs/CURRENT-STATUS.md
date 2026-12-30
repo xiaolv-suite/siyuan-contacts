@@ -1,5 +1,13 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.65 发版准备记录（未发布）
+
+- 源码版本：`2026.12.65`（发版准备中，未发布）。
+- 变更范围：PR #104（中英文 README 顶部互链根仓 docs/MCP-GUIDE.md；修正 v2026.12.64 发布回执 release-provenance.json SHA-256 笔误→实测 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432`，旧误值全仓零残留）、PR #105（Stage B sync-kit：根仓 11d555b8，public/lv-kit-compass.js 与 lock 同步，动作坞恢复到磁贴上方）；不改用户 Markdown、schema、数据模型、预算 JSON；tracked `package.zip.sha256` 保持 v2026.12.64 官方 sidecar 等 Linux Release 回写。
+- 本地构建（2026-12-30，Windows，v2026.12.65 发版准备）：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.65）、`package.zip` 2790053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01`（本地 Windows 快照留档）。
+- 本地验证（2026-12-30）：`pnpm check` PASS、`pnpm build` PASS、`pnpm check:bundle` PASS（WARN 700069 ≤ 721162）；全量 `pnpm test`、`pnpm test:ui`、`pnpm test:ecosystem:reliability` 81/81、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规与 bazaar preflight/bazaar-check 见实际执行/CI 结果；`pnpm check:release` 本地因 tracked `package.zip.sha256` 保持 v2026.12.64 官方值报本地散列差异（以 tag CI Linux 构建回写为准）。
+
+
 ## v2026.12.64 发布记录（已发布 GitHub Release id `503613656`）
 
 - 源码版本：`2026.12.64`（已发布 GitHub Release id `503613656`，published `2026-12-30T08:09:37Z`）。

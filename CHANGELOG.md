@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.65 - 2026-12-30
+
+### README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B 动作坞顺序修复
+
+> 承接 `v2026.12.64`。本版为 2026.12.65 统一发版之人脉仓：中英文 README 顶部互链根仓 MCP 指南；修正 v2026.12.64 发布回执中 `release-provenance.json` 的 SHA-256 笔误（改为 Release 实测 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432`）；同步根仓 `11d555b8`（PR #43）Stage B 的 `public/lv-kit-compass.js`（「都显示」布局下快捷动作坞恢复到插件磁贴上方）。不改用户原始 Markdown、schema、数据模型、预算 JSON、lv-kit 业务逻辑与 tracked `package.zip.sha256`（保持 v2026.12.64 官方值），不删字段、不迁移旧数据。
+
+- **README MCP 互链（PR #104 / T-W4-04）**：`README.md` / `README.en-US.md` 顶部版本行下方新增根仓 `docs/MCP-GUIDE.md` 指南链接，中英文对齐。
+- **v2026.12.64 文档 SHA 笔误修正（PR #104）**：`CHANGELOG.md` / `docs/CURRENT-STATUS.md` 中 `release-provenance.json` SHA-256 更正为 Release 资产实测 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432`（旧误值全仓零残留）。
+- **Stage B sync-kit（PR #105，根仓 `11d555b8`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass.js` 同步新 compass chunk（SHA-256 `513df13b23f3f502b76d5ce5a630e8ed7fd50369e344737098e70f6820fc528e`，raw 301239 B）：桌面 popover 动作坞恢复到磁贴上方、移动 sheet 动作坞恢复到 grid 上方；其余 41 项 lock 不变。
+- **本地构建（2026-12-30，Windows，v2026.12.65 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.65）、`package.zip` 2790053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.64 官方 sidecar `f7f3813c…` 等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.65` 与 devkit `bazaar-check --version 2026.12.65` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.65` tag CI Release 实际资产为准。
+
 ## v2026.12.64 - 2026-12-30
 
 ### 移动端 44px 胶囊瘦身、chunk DOM id 前缀与 Stage B 共享底座 44px
