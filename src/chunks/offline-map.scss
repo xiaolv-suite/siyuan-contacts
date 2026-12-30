@@ -1496,8 +1496,20 @@
 
 @media (max-width: 640px), (pointer: coarse) {
     .lvct-offline-map__pill {
+            position: relative;
+            height: 32px;
+            min-height: 32px;
+        }
+
+    .lvct-offline-map__pill::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
             height: 44px;
-            min-height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
         }
 
     .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
@@ -1513,8 +1525,21 @@
 
     .lvct-offline-map__privacy-btn,
         .lvct-offline-map__layer-chip {
-            min-height: 44px;
-            padding: 6px 12px;
+            position: relative;
+            min-height: 30px;
+            padding: 3px 10px;
+        }
+
+    .lvct-offline-map__privacy-btn::after,
+        .lvct-offline-map__layer-chip::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
         }
 
     .lvct-offline-map__online-toggle,
@@ -1987,13 +2012,25 @@
         }
 
     .lvct-offline-map__perspectives .lvct-offline-map__pill {
+            position: relative;
             width: 100%;
             min-width: 0;
-            height: 44px;
-            min-height: 44px;
+            height: 32px;
+            min-height: 32px;
             padding: 0 4px;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+    .lvct-offline-map__perspectives .lvct-offline-map__pill::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
         }
 
     .lvct-offline-map__filters {
@@ -2058,15 +2095,29 @@
     .lvct-offline-map__privacy-btn,
         .lvct-offline-map__layer-chip,
         .lvct-offline-map__nearby-chip,
-        .lvct-offline-map__role-chip,
-        .lvct-offline-map__person-actions :is(.b3-button, button),
-        .lvct-offline-map__drawer-actions :is(.b3-button, button) {
-            min-height: 44px;
+        .lvct-offline-map__role-chip {
+            position: relative;
+            min-height: 30px;
+            padding: 3px 10px;
         }
 
-    .lvct-offline-map__privacy-btn,
-        .lvct-offline-map__layer-chip {
-            padding: 6px 12px;
+    .lvct-offline-map__privacy-btn::after,
+        .lvct-offline-map__layer-chip::after,
+        .lvct-offline-map__nearby-chip::after,
+        .lvct-offline-map__role-chip::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
+        }
+
+    .lvct-offline-map__person-actions :is(.b3-button, button),
+        .lvct-offline-map__drawer-actions :is(.b3-button, button) {
+            min-height: 44px;
         }
 
     .lvct-offline-map__online-toggle,
@@ -2142,10 +2193,11 @@
     }
 
     .lvct-offline-map__perspectives .lvct-offline-map__pill {
+        position: relative;
         width: 100%;
         min-width: 0;
-        height: 44px;
-        min-height: 44px;
+        height: 32px;
+        min-height: 32px;
         padding: 0 4px;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -2210,7 +2262,26 @@
     .lvct-offline-map__privacy-btn,
     .lvct-offline-map__layer-chip,
     .lvct-offline-map__nearby-chip,
-    .lvct-offline-map__role-chip,
+    .lvct-offline-map__role-chip {
+        position: relative;
+        min-height: 30px;
+        padding: 3px 10px;
+    }
+
+    .lvct-offline-map__privacy-btn::after,
+    .lvct-offline-map__layer-chip::after,
+    .lvct-offline-map__nearby-chip::after,
+    .lvct-offline-map__role-chip::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 44px;
+        transform: translateY(-50%);
+        border-radius: inherit;
+    }
+
     .lvct-offline-map__person-actions :is(.b3-button, button),
     .lvct-offline-map__drawer-actions :is(.b3-button, button),
     .lvct-offline-map__online-toggle,
@@ -2248,8 +2319,12 @@
 }
 
 @media (max-width: 640px), (pointer: coarse) {
-    .lvct-offline-map__pill,
-        .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
+    .lvct-offline-map__pill {
+            height: 32px;
+            min-height: 32px;
+        }
+
+    .lvct-offline-map__filters > .b3-select.lvct-offline-map__group-select {
             height: 44px;
             min-height: 44px;
             max-height: 44px;
@@ -2267,4 +2342,26 @@
 
 .lvct-offline-map .lvct-offline-map__controls-drawer.is-open {
     display: flex;
+}
+
+/* topic#203：视角胶囊溢出省略改由内层 span 承担，按钮本体 overflow: visible 以保留 44px 透明 ::after 热区 */
+.lvct-offline-map__perspectives .lvct-offline-map__pill {
+    overflow: visible;
+}
+.lvct-offline-map__perspectives .lvct-offline-map__pill-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.lvct-offline-map--mobile .lvct-offline-map__perspectives .lvct-offline-map__pill::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 44px;
+    transform: translateY(-50%);
+    border-radius: inherit;
 }

@@ -407,13 +407,24 @@
         color: var(--lvct-text-3);
     }
     .lvct-org-recovery__pill-btn {
+        position: relative;
         display: inline-flex;
         align-items: center;
         gap: 5px;
         border-radius: var(--lv-r-pill, 9999px) !important;
-        padding: 4px 14px;
-        min-height: 44px;
+        padding: 4px 12px;
+        min-height: 32px;
         font-size: 12px;
         transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+    .lvct-org-recovery__pill-btn::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 44px;
+        transform: translateY(-50%);
+        border-radius: inherit;
     }
 </style>

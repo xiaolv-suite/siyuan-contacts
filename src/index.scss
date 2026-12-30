@@ -9012,7 +9012,17 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     &::-webkit-scrollbar { display: none; }
   }
   .lvct-detail__anchor-pills { flex-wrap: nowrap; min-width: max-content; }
-  .lvct-detail__anchor-pill { flex: 0 0 auto; min-height: 44px; padding: 6px 12px; white-space: nowrap; }
+  .lvct-detail__anchor-pill { position: relative; flex: 0 0 auto; min-height: 32px; padding: 4px 10px; white-space: nowrap; }
+  .lvct-detail__anchor-pill::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 44px;
+    transform: translateY(-50%);
+    border-radius: inherit;
+  }
 }
 /* 2026-12-05 P1-2（msg#8891）：桌面中等宽度底栏导航竖排回退。
    工作台宽度进入 641–760px（例如 900px 窗口里 580px 的停靠工作台）时，
@@ -9117,7 +9127,18 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     textarea { min-height: 44px; }
     .b3-button { min-width: 44px; min-height: 44px; }
     .b3-button--small { height: auto !important; min-height: 44px !important; font-size: 12px !important; }
-    .b3-chip { min-height: 44px !important; font-size: 12px !important; }
+    /* topic#203：移动端次级胶囊/标签视觉收 32px，借透明 ::after 保留 44px 触控热区 */
+    .b3-chip { position: relative; min-height: 32px !important; font-size: 12px !important; }
+    .b3-chip::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 44px;
+      transform: translateY(-50%);
+      border-radius: inherit;
+    }
     .lv-dialog-title-badge,
     .lvct-p-role-chip { font-size: 12px !important; }
     .lvct-dialog-panel__body { scroll-padding-bottom: 72px; }
@@ -9167,33 +9188,75 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
       min-width: 44px !important;
       min-height: 44px !important;
     }
-    .lvct-detail__tag-chip { min-height: 44px !important; padding: 2px 4px 2px 10px !important; font-size: 12px !important; }
+    .lvct-detail__tag-chip { min-height: 30px !important; padding: 2px 4px 2px 10px !important; font-size: 12px !important; }
     .lvct-detail__tag-remove {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 44px !important;
-      min-height: 44px !important;
+      min-width: 28px !important;
+      min-height: 28px !important;
       padding: 0 !important;
-      font-size: 16px !important;
+      font-size: 15px !important;
     }
-    .lvct-detail__tag-add-btn { min-height: 44px !important; padding: 8px 12px !important; font-size: 12px !important; }
+    .lvct-detail__tag-remove::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+    }
+    .lvct-detail__tag-add-btn { position: relative; min-height: 32px !important; padding: 4px 10px !important; font-size: 12px !important; }
+    .lvct-detail__tag-add-btn::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 44px;
+      transform: translateY(-50%);
+      border-radius: inherit;
+    }
     .lvct-detail__tab-num { font-size: 12px !important; }
     .lvct-detail__tabs button { min-width: 44px !important; min-height: 44px !important; }
-    .lvct-detail__mobile-quick-pill { min-height: 44px !important; font-size: 12px !important; }
+    .lvct-detail__mobile-quick-pill { position: relative; min-height: 32px !important; font-size: 12px !important; }
+    .lvct-detail__mobile-quick-pill::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 44px;
+      transform: translateY(-50%);
+      border-radius: inherit;
+    }
     .lvct-detail__link-action { min-width: 44px !important; min-height: 44px !important; padding: 8px !important; }
     .lvct-detail__quick-note-wrap,
     .lvct-detail__quick-note-input { min-height: 44px !important; }
     .lvct-detail__quick-note-enter { min-width: 44px !important; min-height: 44px !important; font-size: 12px !important; }
     .lvct-detail__quick-date { min-height: 44px; }
     .lvct-detail__mini-pill {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       min-width: 44px !important;
-      min-height: 44px !important;
-      padding: 8px 10px !important;
+      min-height: 32px !important;
+      padding: 4px 10px !important;
       font-size: 12px !important;
+    }
+    .lvct-detail__mini-pill::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 44px;
+      transform: translateY(-50%);
+      border-radius: inherit;
     }
     .lvct-detail__fact-toggle { min-height: 44px; gap: 8px; }
     .lvct-detail__icon-toggle { justify-content: center; min-width: 44px !important; min-height: 44px !important; font-size: 12px !important; }
@@ -9580,7 +9643,17 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
 }
 @media (width < 761px), (pointer: coarse) {
   .lvct-dash__action-row .lvct-dash__row-main { min-height: 44px; }
-  .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills .b3-chip { min-height: 44px !important; height: 44px; padding: 0 14px; font-size: 12px; }
+  .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills .b3-chip { position: relative; min-height: 34px !important; height: 34px; padding: 0 12px; font-size: 12px; }
+  .lvct-dash .lvct-dash__actions .lvct-dash__queue-pills .b3-chip::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 44px;
+    transform: translateY(-50%);
+    border-radius: inherit;
+  }
   .lvct-dash__rail-input-row .b3-text-field,
   .lvct-dash__rail-input-row .b3-button {
     height: 44px;
@@ -9595,7 +9668,17 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     padding-inline: 4px;
   }
   .lvct-dash__temp-tile { min-height: 44px; }
-  .lvct-dash__city-chip { min-height: 44px; padding: 0 14px; }
+  .lvct-dash__city-chip { position: relative; min-height: 32px; padding: 0 11px; }
+  .lvct-dash__city-chip::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 44px;
+    transform: translateY(-50%);
+    border-radius: inherit;
+  }
   .lvct-dash__trend-month { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 /* 人脉-15（2026-12-19）：地图页桌面默认折叠控制台，首屏优先露出地图画布（≥400px） */
@@ -10043,12 +10126,24 @@ body[data-theme-mode="dark"] .b3-dialog.lvct-dialog-host,
     .lvct-quick-composer__date-row::-webkit-scrollbar { display: none; }
     .lvct-quick-composer__chips > .b3-chip,
     .lvct-quick-composer__date-row > .b3-chip {
+      position: relative;
       flex: 0 0 auto;
       min-width: 44px;
-      min-height: 44px;
+      min-height: 32px;
       padding: 0 10px !important;
       font-size: 12px;
       white-space: nowrap;
+    }
+    .lvct-quick-composer__chips > .b3-chip::after,
+    .lvct-quick-composer__date-row > .b3-chip::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 44px;
+      transform: translateY(-50%);
+      border-radius: inherit;
     }
     .lvct-quick-composer__date-row > span { display: none !important; }
     .lvct-quick-composer__date-row > input[type="date"] {

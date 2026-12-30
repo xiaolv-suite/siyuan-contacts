@@ -187,5 +187,17 @@
     .lvct-org-multi__footer { border-top: 1px solid var(--lvct-border-subtle); padding-top: 8px; }
     .lvct-org-multi__footer button { white-space: normal; overflow-wrap: anywhere; border-radius: var(--lv-r-pill, 9999px); }
     .lvct-org-multi__summary { margin-top: 6px; }
-    @media (max-width: 640px) { .lvct-org-multi__chip button { width: 44px; height: 44px; } }
+    @media (max-width: 640px) {
+        .lvct-org-multi__chip button { position: relative; width: 28px; height: 28px; }
+        .lvct-org-multi__chip button::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            right: 0;
+            width: 44px;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: 999px;
+        }
+    }
 </style>

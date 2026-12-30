@@ -132,10 +132,14 @@ test("Q-02：粗指针/窄屏媒体块内 notice 与离线地图控件 ≥44px�
         /@media \(max-width: 640px\), \(pointer: coarse\) \{\s*\.lvct-notice \{[\s\S]*?\.lvct-notice__action \{\s*min-height: 44px;[\s\S]*?\.lvct-notice__dismiss-btn \{\s*min-width: 44px;\s*min-height: 44px;/,
     );
 
-    // 窄屏/粗指针：离线地图视角胶囊与分组下拉 ≥44px
+    // 窄屏/粗指针：离线地图视角胶囊视觉收 32px，借透明 ::after 保留 44px 热区；分组下拉仍 ≥44px
     assert.match(
         scss,
-        /@media \(max-width: 640px\), \(pointer: coarse\) \{\s*\.lvct-offline-map__pill \{\s*height: 44px;\s*min-height: 44px;\s*\}\s*\.lvct-offline-map__filters > \.b3-select\.lvct-offline-map__group-select \{\s*height: 44px;\s*min-height: 44px;\s*max-height: 44px;\s*line-height: 42px;/,
+        /@media \(max-width: 640px\), \(pointer: coarse\) \{\s*\.lvct-offline-map__pill \{\s*position: relative;\s*height: 32px;\s*min-height: 32px;\s*\}\s*\.lvct-offline-map__pill::after \{[\s\S]*?height: 44px;/,
+    );
+    assert.match(
+        scss,
+        /\.lvct-offline-map__filters > \.b3-select\.lvct-offline-map__group-select \{\s*height: 44px;\s*min-height: 44px;\s*max-height: 44px;\s*line-height: 42px;/,
     );
 
     // 反向断言：桌面基础块保持原视觉尺寸

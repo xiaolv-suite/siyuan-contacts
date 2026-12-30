@@ -2712,7 +2712,21 @@
     .lvct-edge-dialog__foot { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
     .lvct-edge-dialog__danger { color: var(--lvct-danger, #b42318); }
     @media (max-width: 640px) {
-        .lvct-graph-pathbar__chip, .lvct-graph-pathbar__hop, .lvct-edge-dialog__seg-btn, .lvct-edge-dialog__foot > .b3-button { min-height: 44px; }
+        .lvct-edge-dialog__foot > .b3-button { min-height: 44px; }
+        .lvct-graph-pathbar__chip, .lvct-graph-pathbar__hop, .lvct-edge-dialog__seg-btn {
+            position: relative;
+            min-height: 32px;
+        }
+        .lvct-graph-pathbar__chip::after, .lvct-graph-pathbar__hop::after, .lvct-edge-dialog__seg-btn::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 44px;
+            transform: translateY(-50%);
+            border-radius: inherit;
+        }
         .lvct-graph-pathbar__source, .lvct-graph-pathbar__target { max-width: none; flex-basis: 100%; }
         .lvct-graph-pathbar__chips, .lvct-graph-pathbar__hops { flex: 1 1 100%; }
     }
