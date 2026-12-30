@@ -30,6 +30,7 @@ import { installLvNoticeRuntime, lvNotify, lvActivity, lvBackup, lvOmnisearch, l
 import { installLvAiGateRuntime } from "./libs/lv-ai-gate";
 import { installLvAiRouterRuntime } from "./libs/lv-ai-router";
 import { installLvUiPrefsRuntime } from "./libs/lv-ui-prefs";
+import { disposeWave4CanaryShim, initWave4CanaryShim } from "./libs/wave4-canary-shim";
 import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./services/snapshot-vault";
 import { LV_CONTACTS_ICONS } from "./libs/plugin-icons";
 import { registerRaikiriWidget } from "./panels/raikiri-widget";
@@ -54,7 +55,7 @@ import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/d
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
 import { requestErrorMessage } from "./shared/error-presenter";
-import type { ContactsSettings } from "./domain/model";
+import { PLUGIN_VERSION, type ContactsSettings } from "./domain/model";
 import type { ContactSummary } from "./domain/person";
 import { DEFAULT_VIEW_PREFERENCES, type ViewPreferences } from "./domain/preferences";
 import { createLifecycleToken, type LifecycleToken } from "./domain/lifecycle";
@@ -251,6 +252,13 @@ export default class LvContactsPlugin extends Plugin {
         this.disposer.add(installLvAiRouterRuntime("siyuan-contacts"));
         this.disposer.add(installLvUiPrefsRuntime("siyuan-contacts"));
         this.disposer.add(installLvNoticeRuntime("siyuan-contacts"));
+        // 启动接入不阻塞 onload：有 runtime 共享、缺失/异常静默降级。
+        void initWave4CanaryShim({
+            pluginId: this.name || "siyuan-contacts",
+            pluginVersion: PLUGIN_VERSION,
+            kitVersion: PLUGIN_VERSION,
+        }).catch(() => undefined);
+        this.disposer.add(() => disposeWave4CanaryShim());
         this.stripController = new StripController(
             () => ({ plugin: this, settings: this.settings, i18n: this.i18n, lifecycleToken: this.lifecycleToken, stripController: this.stripController }),
             updateStrip,
@@ -445,6 +453,7 @@ export default class LvContactsPlugin extends Plugin {
     }
 
     private disposeLifecycle(): void {
+        try { disposeWave4CanaryShim(); } catch { /* ignore */ }
         const d = this.disposer;
         if (d.isDisposed) {
             this.layoutReady = false;
