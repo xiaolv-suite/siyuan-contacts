@@ -61,8 +61,10 @@ globalThis.fetch = async () => { fetchCalled = true; throw new Error("raw fetch 
 
 const code = fs.readFileSync(new URL("../public/lv-kit-ai-hub.js", import.meta.url), "utf8");
 vm.runInThisContext(code, { filename: "lv-kit-ai-hub.js" });
-const exportObj = globalThis.__LV_KIT_CHUNK_EXPORT__;
-assert.ok(exportObj && typeof exportObj.createAiHubChunk === "function");
+const exportObj = globalThis.window.__LV_KIT_CHUNKS__ && globalThis.window.__LV_KIT_CHUNKS__["lv-kit-ai-hub"];
+assert.ok(exportObj && typeof exportObj.init === "function");
+assert.equal(exportObj.protocol, 210);
+assert.equal(globalThis.__LV_KIT_CHUNK_EXPORT__, undefined, "chunk must not leak legacy global export");
 const env = {
     window: globalThis.window,
     document: globalThis.document,
@@ -79,7 +81,7 @@ const env = {
     injectChunkStyles() {},
     escapeHtml(value) { return String(value ?? ""); },
 };
-const chunk = exportObj.createAiHubChunk(env);
+const chunk = exportObj.init(env);
 assert.equal(typeof chunk.persistSecretToSiyuanSlot, "function");
 
 const res1 = await chunk.persistSecretToSiyuanSlot("  chunk-secret-123  ");
@@ -105,7 +107,7 @@ assert.equal(routeQueries[routeQueries.length - 1].source, "siyuan-lv-cards");
 
 // service unavailable must fail explicitly, never fallback to direct POST
 globalThis.window.__LV_SECRET_HOST_SERVICE__ = null;
-const freshChunk = exportObj.createAiHubChunk(env);
+const freshChunk = exportObj.init(env);
 const res3 = await freshChunk.persistSecretToSiyuanSlot("x");
 assert.equal(res3.ok, false);
 assert.equal(res3.reason, "secret_host_unavailable");
