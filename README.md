@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.63** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.63](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.63)
+**当前版本：v2026.12.64** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.64](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64)
 
 [![CI](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaolv-suite/siyuan-contacts/actions/workflows/ci.yml)
 [![最新版本](https://img.shields.io/github/v/release/xiaolv-suite/siyuan-contacts?label=最新版本)](https://github.com/xiaolv-suite/siyuan-contacts/releases)
@@ -26,19 +26,20 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.63 · 紧急热修：分包注册表命名空间隔离，修复跨插件冲突导致的工作台/关系图谱/组织页加载失败）
+## 🚀 本次更新要点（v2026.12.64 · 移动端 44px 胶囊瘦身、DOM id 命名空间隔离与 Stage B 共享底座 44px）
 
-> 本版为 contacts 单仓紧急热修：将全部 IIFE 分包在共享 `window.__lvChunks` 注册表中的键统一迁移到专属命名空间 `siyuan-contacts:<name>`（`libs` / `relation-graph` / `offline-map` / `settings` / `data-io` / `hub`），不再读写其它插件使用的裸键 `libs` / `hub` / `settings`；修复同一窗口先打开闪卡或考试后，打开人脉工作台/关系图谱/组织页报「人脉共享分包 libs 未就绪（缺少：__lvContactsLibs）」及 `Cannot read properties of undefined (reading 'hubTabOverview')` 的加载失败。不改用户原始 Markdown、schema、数据模型、预算 JSON、lv-kit 与 tracked `package.zip.sha256`。
+> 本版承接 v2026.12.63 紧急热修，汇总 Wave 4 / topic#203 收口：移动端次级胶囊/标签/徽标按「视觉 28–34px + 透明 ::after 44px 热区」收紧；chunk loader DOM id 加 `siyuan-contacts-chunk-*` 前缀避免与闪卡/考试互删节点；同步根仓 lv-kit 44px（`lv-kit@30d1624d`）的罗盘/胶囊/触钮与 `lv-ui` 托管资产（`.lv-kit.lock.json generated=42`）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`。
 
-- **根因**：多插件共享 `window.__lvChunks`；闪卡与考试都注册裸键 `libs`（闪卡还注册 `hub`，拾遗注册 `settings`）。v2026.12.62 新增共享 `chunks/libs.js` 前置加载后，`loadContactsChunk("libs")` 看到已存在的 `__lvChunks.libs` 即提前返回，跳过人脉自己的 libs 脚本；随后 `assertContactsLibsReady()` 因 `__lvContactsLibs` 缺失抛错，重试仍命中。v2026.12.61 无 libs 前置链路，故此前未暴露；同类 `hub` / `settings` 冲突也一并消除。
-- **修复（PR #96）**：`src/libs/chunk-loader.ts` 新增 `CONTACTS_CHUNK_REGISTRY_PREFIX = "siyuan-contacts:"` 与 `contactsChunkRegistryKey()`，所有读取/删除/复用判断改走命名空间键；`src/chunks/{libs,relation-graph,offline-map,settings,data-io,hub}.ts` 按键合并注册到 `__lvChunks["siyuan-contacts:<name>"]`；`src/libs/contacts-shared-manifest.ts` readiness 读取与 `src/index.ts` Doctor 探针同步；`scripts/e2e/ui/lowfreq-chunk-dev.js` 与相关测试契约同步。
-- **回归测试**：`tests/wave4-contacts-chunk-dedupe.test.ts` 新增跨插件命名冲突用例，预置闪卡/考试 `__lvChunks.libs`、闪卡 `__lvChunks.hub`、拾遗 `__lvChunks.settings` 后再加载人脉 `hub` / `settings` / `data-io`，断言仍先加载人脉自身 libs、不误用/覆盖他插件模块且 `__lvContactsLibs` 就绪。
-- **本地构建（2026-12-30，Windows，v2026.12.63 发版准备）**：`dist/index.js` 2286599 B（gzip 700064 B，ratchet 721162 B 余 21098 B，hard 760000 B 余 59936 B；700064 略高于 700000 warn 阈值，仍在有效上限内）、`dist/index.css` 568802 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.63）、`package.zip` 2789137 B / SHA-256 `6753c6d5abecad2b69950cd896010d1bc029094fae90d347fdf20f37c58489cf`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.62 官方 sidecar 等 Linux Release 回写）。
-- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.63` 与 devkit `bazaar-check --version 2026.12.63`（BAZAAR_GATE_OK）结果见 `docs/CURRENT-STATUS.md`；本地 `pnpm check:release` 因 tracked `package.zip.sha256` 保持 v2026.12.62 官方值而仅报本地构建散列差异，发布资产以 `v2026.12.63` tag CI Release 实际资产及回写为准。
+- **移动端 44px 调优（PR #100）**：详情标签/迷你胶囊/锚点胶囊、首页城市/队列胶囊、快捷记录 chips、离线地图视角/隐私/图层胶囊、图谱寻路胶囊与关系边分段按钮、组织多选删除徽标与恢复胶囊视觉收 28–34px，并以透明 `::after`/内层 span 保留 44px 触控热区；主按钮/下拉/输入仍 ≥44px；新增 `tests/topic203-contacts-44px-compact.test.ts`。
+- **DOM id 命名空间隔离（PR #99）**：`src/libs/chunk-loader.ts` 新增 `CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk"` 与 `contactsChunkDomId()`，`invalidateContactsChunk` / `injectCssLink` / `injectChunkScript` 改用 `siyuan-contacts-chunk-js|css-<name>`，不再移除闪卡/考试的 `lv-chunk-js-*` / `lv-chunk-css-*` 节点；新增跨插件 DOM id 隔离回归。
+- **Stage B sync-kit（PR #101，根仓 `30d1624d`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass{-dock,-settings}.js`、`src/libs/ui/lv-ui.{css,ts}` 同步 lv-kit 44px；compass `d699580c…` / compass-dock `3d175846…` / compass-settings `d6c3e4bc…` / lv-ui.css `c8699879…` / lv-ui.ts `c0dca306…`。
+- **本地构建（2026-12-30，Windows，v2026.12.64 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.64）、`package.zip` 2790338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.63 官方 sidecar 等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.64` 与 devkit `bazaar-check --version 2026.12.64` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.64` tag CI Release 实际资产为准。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.63**：紧急热修——分包注册表键迁移到 `siyuan-contacts:*` 专属命名空间，修复与闪卡/考试/拾遗 `__lvChunks` 裸键 `libs/hub/settings` 冲突导致的工作台/关系图谱/组织页加载失败；新增跨插件回归测试。
 - **v2026.12.62**：Wave 4——新增 `__lvContactsShared` 共享域与 `chunks/libs` 两层 IIFE 去重；`siyuan` 1.2.7→1.3.0、`npm-run-all2@^9.1.0`；MCP 写令牌/回滚跨重载持久化；Stage A0/B 42 项 lv-kit 同步（罗盘主区默认都显示/可分标签、记事页紧凑胶囊）。
 - **v2026.12.61**：Wave 3——`PersonDetail` 拆 8 个子视图并接入 `RequestScope`；`src/index.scss` 等价去重 −26.48%（非 kit `!important` 696→664）；vCard `rawExt`/ICS VALARM、MCP 写状态跨重启持久化、MiniRelationRadar 移动 44px；确定性 jszip 打包与 Stage B 42 项 lv-kit 同步。
 - **v2026.12.60**：Wave 2 共享底座 36 项/6 个 core 原语与 `check-redlines`；Svelte 与共享运行时外置、`settings`/`data-io`/`hub` 三组低频分包；一键体验/清除 3 位虚拟人脉；共享 `isImeComposing` 与 `core/lv-lunar` 唯一事实源。
@@ -172,7 +173,7 @@
 ## 📦 安装方式
 
 1. **思源集市安装（推荐）**：打开思源笔记 `设置` → `集市` → `插件`，搜索 **「小驴人脉」**（或 `siyuan-contacts`），点击安装并启用；
-2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.63](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.63) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
+2. **GitHub Release 手动安装**：从 [最新稳定版 Release v2026.12.64](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64) 下载 `package.zip`，解压至思源工作空间目录：`data/plugins/siyuan-contacts/`；
 3. 重启思源笔记，在“设置 → 集市 → 已安装”中确认启用即可。
 
 > 宿主要求：思源笔记 **v3.8.5 或更高版本**（全面兼容桌面端与移动端）。

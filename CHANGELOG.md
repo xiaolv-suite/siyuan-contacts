@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.64 - 2026-12-30
+
+### 移动端 44px 胶囊瘦身、chunk DOM id 前缀与 Stage B 共享底座 44px
+
+> 承接 `v2026.12.63`。本版为 2026.12.64 统一发版之人脉仓：移动端次级胶囊/标签/徽标按「视觉 28–34px + 透明 ::after 44px 热区」收紧；chunk DOM id 迁移到 `siyuan-contacts-chunk-*` 专属前缀；同步根仓 `30d1624d`（lv-kit 44px）的罗盘/胶囊/触钮与 `lv-ui` 托管资产。不改用户原始 Markdown、schema、数据模型、预算 JSON、lv-kit 业务逻辑与 tracked `package.zip.sha256`（保持 v2026.12.63 官方值），不删字段、不迁移旧数据。
+
+- **移动端 44px 调优（PR #100）**：`src/index.scss`、`src/chunks/offline-map.scss`、`RelationGraph.svelte`、`OrgMultiSelect.svelte`、`OrgOperationRecovery.svelte`、`QuickRecordComposer.svelte`、`OfflineContactsMap.svelte` 将详情标签/迷你胶囊/锚点胶囊、首页城市/队列胶囊、快捷记录 chips、离线地图视角/隐私/图层/筛选胶囊、图谱寻路胶囊与关系边分段按钮、组织多选删除徽标与恢复胶囊视觉收 28–34px 并以透明 `::after`（视角胶囊文本改内层 span 溢出省略）保留 44px 热区；主按钮/下拉/输入仍 ≥44px；更新 5 个既有 44px 契约测试并新增 `tests/topic203-contacts-44px-compact.test.ts`。
+- **DOM id 命名空间隔离（PR #99）**：`src/libs/chunk-loader.ts` 新增 `CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk"` 与 `contactsChunkDomId()`，`invalidateContactsChunk` / `injectCssLink` / `injectChunkScript` 改用 `siyuan-contacts-chunk-js|css-<name>`，不再摘除闪卡/考试的 `lv-chunk-js-*` / `lv-chunk-css-*` 节点（含 hub.css 互删）；`tests/wave4-contacts-chunk-dedupe.test.ts` 新增 DOM id 跨插件隔离回归与源码守卫。
+- **Stage B sync-kit（PR #101，根仓 30d1624d）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass{-dock,-settings}.js`、`src/libs/ui/lv-ui.{css,ts}` 同步 lv-kit 44px；compass `d699580c…` / compass-dock `3d175846…` / compass-settings `d6c3e4bc…` / lv-ui.css `c8699879…` / lv-ui.ts `c0dca306…`。
+- **本地构建（2026-12-30，Windows，v2026.12.64 发版准备）**：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B；700069 略高于 700000 warn 阈值但仍在有效上限内）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.64）、`package.zip` 2790338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持 v2026.12.63 官方 sidecar 等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm check:release`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.64` 与 devkit `bazaar-check --version 2026.12.64` 结果见 `docs/CURRENT-STATUS.md`；发布资产以 `v2026.12.64` tag CI Release 实际资产为准。
+
 ## v2026.12.63 - 2026-12-30
 
 ### 紧急热修：分包注册表命名空间隔离，修复与闪卡/考试/拾遗的 __lvChunks 跨插件冲突导致工作台/关系图谱/组织页加载失败
