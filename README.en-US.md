@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.65** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.65) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.66** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.66) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,18 +26,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.65 (README MCP interlink, v12.64 provenance SHA typo fix & Stage B dock order fix)
+## 🚀 What's New in v2026.12.66 (microkernel shim, axe-core accessibility audit & Stage B Doctor feedback loop)
 
-> Continuing v2026.12.64, this release links the root `docs/MCP-GUIDE.md` guide from both READMEs; corrects the v2026.12.64 release receipt SHA-256 typo for `release-provenance.json` (corrected to measured `…d442…`); and syncs the Stage B `public/lv-kit-compass.js` from root `11d555b8` (PR #43: quick-action dock restored above plugin tiles in the "show all" layout, tabs unchanged). User Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
+> This 2026.12.66 unified release for Lv Contacts adds the shared microkernel shim (`lv-kit-shim.ts` / `wave4-canary-shim.ts` + external `public/lv-kit-runtime.js`); wires an `axe-core` accessibility audit across 20 scenarios in desktop/mobile × light/dark (critical/serious = 0) and fixes five real a11y issues; and syncs the Stage B `public/lv-kit-compass-settings.js` from root `88387c20` (PR #45 / T-W4-08: 8-repo SLA feedback loop, 390×844 layout and contrast fixes). User Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
 
-- **README MCP interlink (PR #104)**: both READMEs link the root `docs/MCP-GUIDE.md` unified guide below the version line.
-- **Docs SHA typo fix (PR #104)**: `CHANGELOG.md` / `docs/CURRENT-STATUS.md` now record the measured v2026.12.64 `release-provenance.json` SHA-256 `cefa93eabf846ceb1c7cb9d4428150eaa6b2b777fca1f6e7aa5def39ffedb432` (`…d442…`); repository-wide occurrence check confirms the old typo value is gone.
-- **Stage B sync-kit (PR #105, root `11d555b8`)**: `.lv-kit.lock.json` (generated=42) and `public/lv-kit-compass.js` move to the new compass chunk (raw 301239 B / SHA-256 `513df13b…`): desktop popover dock returns above tiles and the mobile sheet dock returns above the grid; tabs mode and the other 41 lock entries stay unchanged.
-- **Local build (2026-12-30, Windows, v2026.12.65 release prep)**: `dist/index.js` 2,286,643 B (gzip 700,069 B; ratchet 721,162 B / hard 760,000 B; slightly above the 700,000 B warn threshold but within limits), `dist/index.css` 570,794 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.65), `package.zip` 2,790,053 B / SHA-256 `90406d57b2672cb139417502de72cf443e77ac6f974468abe40a125626272a01` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.64 official sidecar until Linux Release writeback).
-- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm test:ui`, `pnpm build`, `pnpm check:bundle`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.65` and devkit `bazaar-check --version 2026.12.65` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.65` tag CI Release.
+- **Microkernel shim canary (PR #109 / W5-B1)**: adds `src/libs/lv-kit-shim.ts` (471 lines), `src/libs/wave4-canary-shim.ts` (210 lines) and `public/lv-kit-runtime.js` (11,618 B raw / 3,766 B gzip, declared in `plugin.json` publish.resources); `src/index.ts` wires `initWave4CanaryShim` / `disposeWave4CanaryShim`; `scripts/check-release.mjs` allows the runtime asset; adds 6 tests in `tests/wave4-canary-shim.test.mjs`.
+- **axe-core accessibility audit (PR #108 / W5-A2)**: adds `scripts/e2e/ui-axe.mjs`, `scripts/e2e/ui/axe-audit.js` and `scripts/e2e/ui/axe.html` covering home, people list/detail, settings and capture modal across desktop/mobile × light/dark (20 scenarios; zero critical/serious); CI adds `pnpm test:axe` and `tests/w5-contacts-axe-contract.test.mjs`; fixes `PersonCard` details `aria-label`, `PeopleView` tablist roles, `PersonDetail` privacy-shield and progress accessible names, and `QuickRecordComposer` `aria-label`.
+- **Stage B sync-kit (PR #110, root `88387c20`)**: `.lv-kit.lock.json` (generated=42) and `public/lv-kit-compass-settings.js` move to the T-W4-08 chunk (129,884 B raw / 40,170 B gzip / SHA-256 `1e2f4ff6…`): 8-repo SLA mapping, four bug-template modes, URL cap ≤3800, allow-list fail-closed, 0-key/0-body redaction, 390×844 feedback-row layout and axe contrast fixes; the other 41 lock entries stay unchanged.
+- **Verification**: `pnpm check`, full `pnpm test`, `pnpm test:ui`, `pnpm test:axe`, `pnpm build`, `pnpm check:bundle`, `pnpm audit:tokens` and `node scripts/check-redlines.mjs` are verified by PR CI; artifact sizes/digests follow the actual `v2026.12.66` tag CI Release (no budget/baseline/sidecar changes in this bump).
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.65**: README MCP interlinks, v12.64 provenance SHA typo fix and Stage B compass dock order fix (PR #104/#105).
 - **v2026.12.64**: mobile 44px compact pills, `siyuan-contacts-chunk-*` DOM id prefix and Stage B lv-kit 44px sync (PR #99/#100/#101); v12.64 receipt provenance SHA typo corrected (corrected to measured `…d442…`).
 - **v2026.12.63**: emergency hotfix — chunk registry keys migrated to the dedicated `siyuan-contacts:*` namespace, fixing workspace/graph/org load failures from bare `__lvChunks` `libs/hub/settings` collisions with Lv Cards/Exam/Glean; adds cross-plugin regression tests.
 - **v2026.12.62**: Wave 4 — adds the `__lvContactsShared` shared domain and `chunks/libs` two-layer IIFE dedupe; `siyuan` 1.2.7→1.3.0 and `npm-run-all2@^9.1.0`; MCP write tokens/rollback persisted across restarts; Stage A0/B 42-entry lv-kit sync (Compass main area defaults to show-all/tabbed, compact quick-note capsules).

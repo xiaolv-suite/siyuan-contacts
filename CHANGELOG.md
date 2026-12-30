@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.66 - 2026-12-30
+
+### 微核 shim 接入、axe-core 无障碍门禁与 Stage B 罗盘设置 Doctor 反馈闭环
+
+> 承接 `v2026.12.65`。本版为 2026.12.66 统一发版之人脉仓：接入共享微核 shim 金丝雀（`lv-kit-shim.ts` / `wave4-canary-shim.ts` + 外置 `public/lv-kit-runtime.js`）；接入 `axe-core` 无障碍审计（首页/联系人列表/详情/设置/捕获弹窗共 20 场景，桌面/移动 × 浅/深，critical/serious=0）并修复 5 处真实 a11y 违例；同步根仓 `88387c20`（PR #45 / T-W4-08）Stage B 的 `public/lv-kit-compass-settings.js`（8 仓 SLA 反馈闭环、390×844 移动适配与对比度修复）。不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`（保持 v2026.12.65 官方值），不删字段、不迁移旧数据。
+
+- **微核 shim 金丝雀接入（PR #109 / W5-B1）**：新增 `src/libs/lv-kit-shim.ts`（471 行）、`src/libs/wave4-canary-shim.ts`（210 行）与 `public/lv-kit-runtime.js`（11,618 B raw / 3,766 B gzip，`plugin.json` publish.resources 登记）；`src/index.ts` 接入 `initWave4CanaryShim` / `disposeWave4CanaryShim`；`scripts/check-release.mjs` 允许新 runtime 资产；新增 `tests/wave4-canary-shim.test.mjs` 6 tests（共享接入/轻壳降级/卸载退任/legacy 只读桥）。
+- **axe-core 无障碍门禁（PR #108 / W5-A2）**：复用 `ui-smoke` 的 Vite + Chrome raw CDP 隔离环境，新增 `scripts/e2e/ui-axe.mjs`、`scripts/e2e/ui/axe-audit.js` 与 `scripts/e2e/ui/axe.html`，在桌面/移动 × 浅/深 4 通道扫描首页、联系人列表、联系人详情、设置页与捕获弹窗共 20 个场景，critical/serious 必须为 0；CI `ui-regression-commands` 增加 `pnpm test:axe` 并新增静态契约测试 `tests/w5-contacts-axe-contract.test.mjs`；修复 `PersonCard` 详情按钮 `aria-label` 与可见文本不一致、`PeopleView` tablist 子项补 `role=tab`/`aria-selected`、`PersonDetail` 隐私盾 `aria-label` 包含可见文本并给联系节奏进度条补可访问名称、`QuickRecordComposer` 选人器 `aria-label` 包含可见占位/选中文本。
+- **Stage B sync-kit（PR #110，根仓 `88387c20`）**：`.lv-kit.lock.json`（generated=42）与 `public/lv-kit-compass-settings.js` 同步 T-W4-08 新 chunk（129,884 B raw / 40,170 B gzip，SHA-256 `1e2f4ff6f63d303b6d23d59dd1e4b7fad57e3c8a2b3248b0a0d421bc6dfe25dc`）：8 仓 SLA 映射、4 类 Bug 模板直达、URL 控长 ≤3800、白名单 Fail-Closed、0-Key/0-正文脱敏、390×844 反馈行纵向铺满与 axe 对比度修复；其余 41 项 lock 不变。
+- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md`、`docs/CURRENT-STATUS.md` 同步 `2026.12.66`；README 仅最新 `v2026.12.66` 直显，`v2026.12.65` 及历史移入唯一折叠区。
+- **验证口径**：`pnpm check`、完整 `pnpm test`、`pnpm test:ui`、`pnpm test:axe`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 由 PR CI 复核；制品体积与散列以 `v2026.12.66` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 tracked sidecar，不预写未发布散列）。
+
 ## v2026.12.65 - 2026-12-30
 
 ### README MCP 互链、12.64 provenance SHA 笔误修正与 Stage B 动作坞顺序修复
