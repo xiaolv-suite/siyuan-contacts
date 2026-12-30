@@ -41,3 +41,4 @@ jobs:
       ui-regression-commands: |-
         pnpm test:ui
         pnpm test:ui:mobile
+        pnpm test:axe

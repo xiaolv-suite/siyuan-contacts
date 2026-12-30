@@ -2887,7 +2887,7 @@ let demoActionError = $state("");
                 <MapIcon size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMap", "")}
             </button>
             {#if onOpenOrgs}
-                <button type="button" class="lvct-people__group-tab" onclick={() => onOpenOrgs?.()}>
+                <button type="button" role="tab" aria-selected="false" class="lvct-people__group-tab" onclick={() => onOpenOrgs?.()}>
                     <Building2 size={12} strokeWidth={1.6} class="lvct-icon-inline" /> {text("peopleMobileOrgs", "")}
                 </button>
             {/if}
@@ -2903,6 +2903,8 @@ let demoActionError = $state("");
                     {#if starredCount > 0}
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={filterStarredOnly}
                             class="lvct-people__group-tab lvct-people__group-tab--starred"
                             class:lvct-people__group-tab--active={filterStarredOnly}
                             onclick={() => { filterStarredOnly = !filterStarredOnly; visibleCount = PAGE_SIZE; }}
@@ -2912,6 +2914,8 @@ let demoActionError = $state("");
                     {#if overduePeopleCount > 0}
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={extraFilter.heatLevel === "overdue"}
                             class="lvct-people__group-tab lvct-people__group-tab--overdue"
                             class:lvct-people__group-tab--active={extraFilter.heatLevel === "overdue"}
                             onclick={() => {
@@ -2927,6 +2931,8 @@ let demoActionError = $state("");
                     {/if}
                     <button
                         type="button"
+                        role="tab"
+                        aria-selected={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
                         class="lvct-people__group-tab"
                         class:lvct-people__group-tab--active={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
                         onclick={() => { groupFilter = ""; filterStarredOnly = false; if (extraFilter.heatLevel === "overdue") extraFilter = { ...extraFilter, heatLevel: "" }; visibleCount = PAGE_SIZE; }}
@@ -2935,6 +2941,8 @@ let demoActionError = $state("");
                         {@const count = people.filter((p) => p.group === g).length}
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={groupFilter === g && !filterStarredOnly}
                             class="lvct-people__group-tab"
                             class:lvct-people__group-tab--active={groupFilter === g && !filterStarredOnly}
                             onclick={() => { groupFilter = groupFilter === g ? "" : g; filterStarredOnly = false; visibleCount = PAGE_SIZE; }}
