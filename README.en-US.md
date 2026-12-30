@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.63** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.63) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.64** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 English | [简体中文](README.md)
 
@@ -24,19 +24,20 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.63 (Hotfix: namespace-isolated chunk registry keys, fixing cross-plugin workspace/graph/org load failures)
+## 🚀 What's New in v2026.12.64 (Mobile 44px compact pills, chunk DOM id namespace & Stage B 44px shared base)
 
-> Emergency single-repo hotfix for Lv Contacts: all IIFE chunks now register in the shared `window.__lvChunks` registry under the dedicated namespace `siyuan-contacts:<name>` (`libs` / `relation-graph` / `offline-map` / `settings` / `data-io` / `hub`) instead of generic keys `libs` / `hub` / `settings` used by other plugins. This fixes the load failures after Lv Cards or Exam has been opened in the same window: "shared chunk libs not ready (missing: __lvContactsLibs)" and `Cannot read properties of undefined (reading 'hubTabOverview')` on the workspace, relationship graph and org pages. User Markdown, schema, data model, budget JSON, lv-kit and the tracked `package.zip.sha256` are unchanged.
+> Continuing the v2026.12.63 hotfix, this release collects the Wave 4 / topic#203 close-out: mobile secondary pills/tags/badges are compacted to 28–34px visual with transparent 44px hit areas; chunk loader DOM ids now use the prefixed `siyuan-contacts-chunk-*` namespace so they never remove Lv Cards/Exam nodes; and the lv-kit 44px assets from root `30d1624d` (`.lv-kit.lock.json generated=42`) sync Compass/capsule/touch-button and `lv-ui`. User Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
 
-- **Root cause**: multiple plugins share `window.__lvChunks`; both Lv Cards and Exam register the bare `libs` key (Lv Cards also registers `hub`, Glean registers `settings`). Since v2026.12.62 added the shared `chunks/libs.js` prerequisite, `loadContactsChunk("libs")` saw an existing `__lvChunks.libs` and returned early without loading Contacts' own libs script; `assertContactsLibsReady()` then threw because `__lvContactsLibs` was missing, and retries hit the same path. v2026.12.61 had no libs prerequisite so the bug was not exposed; the same `hub` / `settings` conflicts are eliminated as well.
-- **Fix (PR #96)**: `src/libs/chunk-loader.ts` adds `CONTACTS_CHUNK_REGISTRY_PREFIX = "siyuan-contacts:"` and `contactsChunkRegistryKey()` so all reads/deletes/reuse checks use namespaced keys; `src/chunks/{libs,relation-graph,offline-map,settings,data-io,hub}.ts` register by key merge into `__lvChunks["siyuan-contacts:<name>"]`; `src/libs/contacts-shared-manifest.ts` readiness checks, the `src/index.ts` Doctor probe, `scripts/e2e/ui/lowfreq-chunk-dev.js` and related test contracts are aligned.
-- **Regression test**: `tests/wave4-contacts-chunk-dedupe.test.ts` adds a cross-plugin collision case that pre-populates Lv Cards/Exam `__lvChunks.libs`, Lv Cards `__lvChunks.hub` and Glean `__lvChunks.settings`, then loads Contacts `hub` / `settings` / `data-io`; it asserts Contacts still loads its own libs first, never reuses or overwrites other plugins' modules, and `__lvContactsLibs` becomes ready.
-- **Local build (2026-12-30, Windows, v2026.12.63 release prep)**: `dist/index.js` 2,286,599 B (gzip 700,064 B; ratchet 721,162 B / hard 760,000 B; 700,064 is just above the 700,000 warn threshold but within the effective cap), `dist/index.css` 568,802 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.63), `package.zip` 2,789,137 B / SHA-256 `6753c6d5abecad2b69950cd896010d1bc029094fae90d347fdf20f37c58489cf` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.62 official sidecar until the Linux Release rewrites it).
-- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm test:ui`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.63` and devkit `bazaar-check --version 2026.12.63` (BAZAAR_GATE_OK) results are recorded in `docs/CURRENT-STATUS.md`; local `pnpm check:release` only reports a checksum diff because the tracked sidecar stays at v2026.12.62 until the `v2026.12.63` tag CI Release and writeback.
+- **Mobile 44px tuning (PR #100)**: detail tags/mini pills/anchor pills, dashboard city/queue pills, quick-record chips, offline-map perspective/privacy/layer pills, graph pathbar pills and edge segmented buttons, org multi-select remove badges and recovery pill now render at 28–34px with transparent `::after` / inner-span 44px hit areas; primary buttons/selects/inputs stay ≥44px; adds `tests/topic203-contacts-44px-compact.test.ts`.
+- **DOM id namespace isolation (PR #99)**: `src/libs/chunk-loader.ts` adds `CONTACTS_CHUNK_DOM_ID_PREFIX = "siyuan-contacts-chunk"` and `contactsChunkDomId()`; invalidate/CSS/script injection use `siyuan-contacts-chunk-js|css-<name>` and no longer touch `lv-chunk-js-*` / `lv-chunk-css-*` from other plugins; adds cross-plugin DOM id regression coverage.
+- **Stage B sync-kit (PR #101, root `30d1624d`)**: syncs `.lv-kit.lock.json` (generated=42), `public/lv-kit-compass{-dock,-settings}.js` and `src/libs/ui/lv-ui.{css,ts}` to the lv-kit 44px baseline.
+- **Local build (2026-12-30, Windows, v2026.12.64 release prep)**: `dist/index.js` 2,286,643 B (gzip 700,069 B; ratchet 721,162 B / hard 760,000 B), `dist/index.css` 570,794 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,668 B (version 2026.12.64), `package.zip` 2,790,338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.63 official sidecar until Linux Release writeback).
+- **Verification**: `pnpm check`, full `pnpm test` (unit + 81/81 ecosystem reliability), `pnpm test:ui`, `pnpm build`, `pnpm check:bundle`, `pnpm check:release`, `pnpm audit:tokens`, `node scripts/check-redlines.mjs` 0 violations, `bazaar-release-preflight --tag v2026.12.64` and devkit `bazaar-check --version 2026.12.64` results are recorded in `docs/CURRENT-STATUS.md`; release artifacts follow the actual `v2026.12.64` tag CI Release.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.63**: emergency hotfix — chunk registry keys migrated to the dedicated `siyuan-contacts:*` namespace, fixing workspace/graph/org load failures from bare `__lvChunks` `libs/hub/settings` collisions with Lv Cards/Exam/Glean; adds cross-plugin regression tests.
 - **v2026.12.62**: Wave 4 — adds the `__lvContactsShared` shared domain and `chunks/libs` two-layer IIFE dedupe; `siyuan` 1.2.7→1.3.0 and `npm-run-all2@^9.1.0`; MCP write tokens/rollback persisted across restarts; Stage A0/B 42-entry lv-kit sync (Compass main area defaults to show-all/tabbed, compact quick-note capsules).
 - **v2026.12.61**: Wave 3 — `PersonDetail` split into 8 subviews with `RequestScope`; `src/index.scss` deduped by −26.48% (non-kit `!important` 696→664); vCard `rawExt`/ICS VALARM, MCP write state persisted across restarts, MiniRelationRadar mobile 44px; deterministic jszip packaging and Wave 3 Stage B 42 lv-kit lock entries.
 - **v2026.12.60**: Wave 2 36-entry shared base / 6 core primitives with `check-redlines`; Svelte/shared runtime externalization and `settings`/`data-io`/`hub` low-frequency chunks; one-click demo roster creation/clearance; shared `isImeComposing` and `core/lv-lunar` single source.
@@ -141,7 +142,7 @@ Lv Contacts is a **Local-First**, **privacy-centric**, and **bi-directionally li
 
 Manual installation from GitHub Releases is currently recommended:
 
-1. Download `package.zip` from the [latest stable Release v2026.12.63](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.63).
+1. Download `package.zip` from the [latest stable Release v2026.12.64](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.64).
 2. Extract its contents into `data/plugins/siyuan-contacts/` in your SiYuan workspace. `plugin.json` must be at that directory root.
 3. Restart SiYuan and enable **Lv Contacts** under **Settings → Marketplace → Installed**.
 

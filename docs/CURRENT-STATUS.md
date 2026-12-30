@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.64 发版准备记录（未发布）
+
+- 源码版本：`2026.12.64`（发版准备中，未发布）。
+- 变更范围：PR #99（chunk DOM id 改 `siyuan-contacts-chunk-*` 专属前缀）、PR #100（移动端 44px 胶囊/标签视觉收 28–34px + 透明 44px 热区）、PR #101（Stage B sync-kit：根仓 30d1624d，lv-kit 44px 罗盘/胶囊/触钮与 lv-ui，lock generated=42）；不改用户 Markdown、schema、数据模型、预算 JSON；tracked `package.zip.sha256` 保持 v2026.12.63 官方 sidecar 等 Linux Release 回写。
+- 本地构建（2026-12-30，Windows，v2026.12.64 发版准备）：`dist/index.js` 2286643 B（gzip 700069 B，ratchet 721162 B 余 21093 B，hard 760000 B 余 59931 B）、`dist/index.css` 570794 B、`dist/kernel.js` 90411 B、`dist/plugin.json` 2668 B（version 2026.12.64）、`package.zip` 2790338 B / SHA-256 `eb002637e3f20a9c3d2ce61503f44cb081f87759b51c9ff7bb0aa12f75a54e5e`（本地 Windows 快照留档）。
+- 本地验证（2026-12-30）：`pnpm check`、完整 `pnpm test`（unit + ecosystem-reliability 81/81）、`pnpm test:ui`、`pnpm build`、`pnpm check:bundle`、`pnpm audit:tokens`、`node scripts/check-redlines.mjs` 0 违规、`bazaar-release-preflight --tag v2026.12.64` 与 devkit `bazaar-check --version 2026.12.64` 见实际执行结果；`pnpm check:release` 本地因 tracked `package.zip.sha256` 保持 v2026.12.63 官方值报本地散列差异（以 tag CI Linux 构建回写为准）。
+
 ## v2026.12.63 发布记录（已发布 GitHub Release id `503511699`）
 
 - 源码版本：`2026.12.63`（已发布 GitHub Release id `503511699`，published `2026-12-30T06:19:28Z`）。
