@@ -28,7 +28,6 @@ if (typeof window !== "undefined") {
 import "./index.scss";
 import { installLvNoticeRuntime, lvNotify, lvActivity, lvBackup, lvOmnisearch, lvSnapshotVault } from "./libs/lv-notice-kit";
 import { installLvAiGateRuntime } from "./libs/lv-ai-gate";
-import { installLvAiRouterRuntime } from "./libs/lv-ai-router";
 import { installLvUiPrefsRuntime } from "./libs/lv-ui-prefs";
 import { disposeWave4CanaryShim, initWave4CanaryShim } from "./libs/wave4-canary-shim";
 import { registerContactsSnapshotVault, scheduleContactsAutoBackup } from "./services/snapshot-vault";
@@ -249,7 +248,6 @@ export default class LvContactsPlugin extends Plugin {
         this.disposer = new DisposerRegistry();
         // KIT-10：共享 kit 显式 owner 安装（随 disposer 统一释放）
         this.disposer.add(installLvAiGateRuntime("siyuan-contacts"));
-        this.disposer.add(installLvAiRouterRuntime("siyuan-contacts"));
         this.disposer.add(installLvUiPrefsRuntime("siyuan-contacts"));
         this.disposer.add(installLvNoticeRuntime("siyuan-contacts"));
         // 启动接入不阻塞 onload：有 runtime 共享、缺失/异常静默降级。
