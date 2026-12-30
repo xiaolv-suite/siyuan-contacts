@@ -36,4 +36,4 @@ const module: ContactsChunkMount & { services: MigrationChunkServices } = {
 };
 
 const w = window as unknown as { __lvChunks?: Record<string, unknown> };
-(w.__lvChunks ??= {})["data-io"] = module;
+(w.__lvChunks ??= {})["siyuan-contacts:data-io"] = module;

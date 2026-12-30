@@ -26,7 +26,7 @@ function createModule(Host, services) {
 
 window.__lvChunks = {
     ...(window.__lvChunks ?? {}),
-    "settings": createModule(SettingsChunkHost),
-    "data-io": createModule(DataIoChunkHost, { exportMigrationBundle, importMigrationBundle, previewMigrationImport }),
-    "hub": createModule(HubChunkHost),
+    "siyuan-contacts:settings": createModule(SettingsChunkHost),
+    "siyuan-contacts:data-io": createModule(DataIoChunkHost, { exportMigrationBundle, importMigrationBundle, previewMigrationImport }),
+    "siyuan-contacts:hub": createModule(HubChunkHost),
 };

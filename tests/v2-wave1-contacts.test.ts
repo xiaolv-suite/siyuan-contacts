@@ -71,7 +71,7 @@ const { createContactsVaultAdapter } = await import("../src/services/snapshot-va
 const { exportMigrationBundle, importMigrationBundle, previewMigrationImport } = await import("../src/services/migration-bundle.ts");
 /* RM4：迁移实现已下沉到 data-io 分包；Node 侧用同一注册表模拟分包已加载。 */
 (globalThis as { __lvChunks?: Record<string, unknown> }).__lvChunks = {
-    "data-io": {
+    "siyuan-contacts:data-io": {
         mount: () => ({ destroy() {} }),
         services: { exportMigrationBundle, importMigrationBundle, previewMigrationImport },
     },

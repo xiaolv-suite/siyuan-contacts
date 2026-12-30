@@ -84,7 +84,7 @@ test("低频分包：三组 dist 产物存在、为纯 IIFE 且按键合并注�
         const chunkCode = readFileSync(chunkPath, "utf8");
         assert.equal([...chunkCode.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].length, 0, `${name} 分包必须 0 require`);
         assert.match(chunkCode, /__lvChunks/, "分包必须按键合并注册");
-        assert.match(chunkCode, new RegExp(`\["${name}"\]`), `分包必须注册 ${name} 键`);
+        assert.ok(chunkCode.includes(`siyuan-contacts:${name}`), `分包必须注册 siyuan-contacts:${name} 键`);
         assert.match(chunkCode, /__lvContactsSvelte/, "分包必须读取宿主 __lvContactsSvelte 桥");
         assert.equal(chunkCode.includes("invalid_bundler_config"), false, `${name} 分包不得内嵌 Svelte 客户端运行时`);
         assert.ok(existsSync(path.join(ROOT, `dist/chunks/${name}.css`)), `${name} 分包样式必须随包发布`);

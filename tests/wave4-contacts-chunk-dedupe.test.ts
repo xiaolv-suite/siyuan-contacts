@@ -28,6 +28,7 @@ import {
 } from "../src/libs/contacts-shared-host.ts";
 import { configureContactsI18n } from "../src/shared/i18n-runtime.ts";
 import {
+    contactsChunkRegistryKey,
     invalidateContactsChunk,
     loadContactsChunk,
     type ContactsChunkName,
@@ -293,7 +294,7 @@ test("chunk 加载顺序强守卫：宿主桥缺失或 libs 未就绪时 fail-cl
                 scriptInjector: async (name) => {
                     injected.push(name);
                     if (name === "libs") {
-                        win.__lvChunks.libs = { shared: [] }; // 伪造空注册表
+                        win.__lvChunks[contactsChunkRegistryKey("libs")] = { shared: [] }; // 伪造联系人空注册表（命名空间键）
                     }
                 },
                 cssInjector: () => {},
@@ -337,6 +338,50 @@ test("chunk 加载顺序强守卫：宿主桥缺失或 libs 未就绪时 fail-cl
     });
 });
 
+test("跨插件共享 __lvChunks 命名冲突：闪卡/考试 libs、闪卡 hub、拾遗 settings 已占用时联系人仍加载自身分包", async () => {
+    await withChunkSandbox(async ({ win }) => {
+        const cardsLibs = { shared: Array.from({ length: 12 }, (_, i) => `cardsShared${i}`) };
+        const cardsHub = { mount() { throw new Error("不得误挂载闪卡 hub"); } };
+        const gleanSettings = { mount() { throw new Error("不得误挂载拾遗 settings"); } };
+        // 模拟同窗口先打开过闪卡/考试/拾遗：它们会把通用键 libs/hub/settings 写进同一个 __lvChunks。
+        win.__lvChunks.libs = cardsLibs;
+        win.__lvChunks.hub = cardsHub;
+        win.__lvChunks.settings = gleanSettings;
+        installContactsSharedHost();
+
+        const codeByName: Record<string, string> = {};
+        for (const name of ["libs", "hub", "settings", "data-io"] as const) {
+            codeByName[name] = readFileSync(path.join(ROOT, `dist/chunks/${name}.js`), "utf8");
+        }
+        const injected: string[] = [];
+        const options = {
+            baseCandidates: ["/plugins/siyuan-contacts/"],
+            scriptInjector: async (name: ContactsChunkName) => {
+                injected.push(name);
+                new Function(codeByName[name])();
+            },
+            cssInjector: () => {},
+        };
+
+        const hubMod = await loadContactsChunk("hub", options);
+        assert.notEqual(hubMod, cardsHub, "不得把闪卡 __lvChunks.hub 误当联系人 hub 分包");
+        assert.equal(typeof hubMod.mount, "function");
+        assert.deepEqual(injected, ["libs", "hub"], "闪卡 libs 已占用时仍必须先加载联系人自己的 libs 再加载 hub");
+        assert.ok(win.__lvContactsLibs && typeof win.__lvContactsLibs === "object");
+        assert.equal(Array.isArray(win.__lvChunks[contactsChunkRegistryKey("libs")]?.shared), true);
+        assert.equal(win.__lvChunks.libs, cardsLibs, "不得覆盖闪卡注册的 __lvChunks.libs");
+        assert.equal(win.__lvChunks.hub, cardsHub, "不得覆盖闪卡注册的 __lvChunks.hub");
+        assert.equal(win.__lvChunks.settings, gleanSettings, "不得覆盖拾遗注册的 __lvChunks.settings");
+
+        const settingsMod = await loadContactsChunk("settings", options);
+        assert.notEqual(settingsMod, gleanSettings, "不得把拾遗 __lvChunks.settings 误当联系人 settings 分包");
+        const dataIoMod = await loadContactsChunk("data-io", options);
+        assert.equal(typeof dataIoMod.mount, "function");
+        assert.deepEqual(injected, ["libs", "hub", "settings", "data-io"]);
+        assert.equal(win.__lvChunks.settings, gleanSettings, "加载联系人分包不得删除/覆盖拾遗 settings 键");
+    });
+});
+
 test("smoke-dist 实跑：6 个真实 IIFE 分包支持独立加载、正序与逆序共存且 0 require / 0 undefined", async () => {
     const allChunks: readonly ContactsChunkName[] = ["libs", ...FEATURE_CHUNKS];
     const codes = new Map<ContactsChunkName, string>();
@@ -350,7 +395,7 @@ test("smoke-dist 实跑：6 个真实 IIFE 分包支持独立加载、正序与�
 
     const assertValidFeatureRegistry = (win: Record<string, any>, name: ContactsChunkName) => {
         assert.equal(win.__lvChunks.existingSentinel?.ok, true, `${name} 不得整表覆盖 __lvChunks`);
-        const mod = win.__lvChunks[name];
+        const mod = win.__lvChunks[contactsChunkRegistryKey(name)];
         assert.equal(typeof mod?.mount, "function", `${name} 必须导出 mount 函数`);
         if (name === "data-io") {
             assert.equal(typeof mod?.services?.exportMigrationBundle, "function");
@@ -363,9 +408,9 @@ test("smoke-dist 实跑：6 个真实 IIFE 分包支持独立加载、正序与�
         const libsReg = (globalThis as any)[CONTACTS_SHARED_LIBS_GLOBAL] as Record<string, unknown>;
         assert.ok(libsReg && typeof libsReg === "object");
         assert.deepEqual(
-            [...(win.__lvChunks.libs?.shared ?? [])].sort(),
+            [...(win.__lvChunks[contactsChunkRegistryKey("libs")]?.shared ?? [])].sort(),
             manifest.libsModules.map((m) => m.key).sort(),
-            "__lvChunks.libs.shared 必须与 manifest.libsModules 逐项一致",
+            "__lvChunks[\"siyuan-contacts:libs\"].shared 必须与 manifest.libsModules 逐项一致",
         );
         for (const entry of manifest.libsModules) {
             const val = libsReg[entry.key];

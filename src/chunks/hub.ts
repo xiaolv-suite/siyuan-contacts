@@ -31,4 +31,4 @@ const module: ContactsChunkMount = {
 };
 
 const w = window as unknown as { __lvChunks?: Record<string, unknown> };
-(w.__lvChunks ??= {})["hub"] = module;
+(w.__lvChunks ??= {})["siyuan-contacts:hub"] = module;

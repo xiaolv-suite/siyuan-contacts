@@ -87,9 +87,10 @@ export function inspectContactsLibsReadiness(
         return { ok: false, missingLibsKeys };
     }
     const record = libs as Record<string, unknown>;
-    const chunks = readScopeValue(scope, "__lvChunks") as { libs?: { shared?: unknown } } | undefined;
-    const declaredKeys = Array.isArray(chunks?.libs?.shared)
-        ? chunks.libs.shared.filter((k): k is string => typeof k === "string" && k.length > 0)
+    const chunks = readScopeValue(scope, "__lvChunks") as { "siyuan-contacts:libs"?: { shared?: unknown } } | undefined;
+    const libsRegistry = chunks?.["siyuan-contacts:libs"];
+    const declaredKeys = Array.isArray(libsRegistry?.shared)
+        ? libsRegistry.shared.filter((k): k is string => typeof k === "string" && k.length > 0)
         : Object.keys(record);
     if (declaredKeys.length < CONTACTS_SHARED_LIBS_MIN_KEYS) {
         missingLibsKeys.push(`${CONTACTS_SHARED_LIBS_GLOBAL}(expected>=${CONTACTS_SHARED_LIBS_MIN_KEYS},got=${declaredKeys.length})`);

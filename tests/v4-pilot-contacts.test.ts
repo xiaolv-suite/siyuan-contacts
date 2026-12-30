@@ -564,11 +564,11 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         const libsChunkPath = path.join(ROOT, "dist/chunks/libs.js");
         assert.equal(existsSync(libsChunkPath), true, "dist/chunks/libs.js 必须存在（请先 pnpm build）");
         new Function(readFileSync(libsChunkPath, "utf8"))();
-        assert.equal(Array.isArray(fakeWin.__lvChunks.libs?.shared), true, "必须先按契约注册 __lvChunks.libs.shared");
+        assert.equal(Array.isArray(fakeWin.__lvChunks["siyuan-contacts:libs"]?.shared), true, "必须先按契约注册 __lvChunks[\"siyuan-contacts:libs\"].shared");
         const chunkCode = readFileSync(graphChunkPath, "utf8");
         new Function(chunkCode)();
         assert.equal(fakeWin.__lvChunks.existingSentinel?.ok, true, "IIFE 分包不得整表覆盖 __lvChunks");
-        assert.equal(typeof fakeWin.__lvChunks["relation-graph"]?.mount, "function", "必须注册 __lvChunks['relation-graph'].mount");
+        assert.equal(typeof fakeWin.__lvChunks["siyuan-contacts:relation-graph"]?.mount, "function", "必须注册 __lvChunks['siyuan-contacts:relation-graph'].mount");
 
         // 3. chunk-loader 路径兼容（Electron 根绝对 + 移动/相对路径回退）与负向降级测试
         const candidates = buildContactsChunkBaseCandidates();
@@ -578,7 +578,7 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
 
         // 3a. 负向测试：全部候选路径加载失败 -> 抛出明确错误，且清理 pending 允许后续重试
         invalidateContactsChunk("relation-graph");
-        delete fakeWin.__lvChunks["relation-graph"];
+        delete fakeWin.__lvChunks["siyuan-contacts:relation-graph"];
         const triedBases: string[] = [];
         await assert.rejects(
             loadContactsChunk("relation-graph", {
@@ -593,7 +593,7 @@ test("v4.0 Pilot IIFE 分包与产物验证：拆分收益下限与主包上限�
         );
         assert.deepEqual(triedBases, ["/plugins/siyuan-contacts/", "./plugins/siyuan-contacts/"]);
 
-        // 3b. 负向测试：脚本执行成功但未按契约注册 __lvChunks["relation-graph"] -> 诚实报错而非静默空态
+        // 3b. 负向测试：脚本执行成功但未按契约注册 __lvChunks["siyuan-contacts:relation-graph"] -> 诚实报错而非静默空态
         invalidateContactsChunk("relation-graph");
         await assert.rejects(
             loadContactsChunk("relation-graph", {

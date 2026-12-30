@@ -32,4 +32,4 @@ const module: ContactsChunkMount = {
 };
 
 const w = window as unknown as { __lvChunks?: Record<string, unknown> };
-(w.__lvChunks ??= {})["settings"] = module;
+(w.__lvChunks ??= {})["siyuan-contacts:settings"] = module;

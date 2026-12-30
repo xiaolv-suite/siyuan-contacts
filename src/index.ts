@@ -218,7 +218,7 @@ export default class LvContactsPlugin extends Plugin {
                 id: "contacts-graph-chunk",
                 title: "图谱分包",
                 run: () => {
-                    const loaded = Boolean((window as any).__lvChunks?.["relation-graph"]);
+                    const loaded = Boolean((window as any).__lvChunks?.["siyuan-contacts:relation-graph"]);
                     return {
                         id: "contacts-graph-chunk", title: "图谱分包",
                         status: loaded ? "ok" : "skipped",

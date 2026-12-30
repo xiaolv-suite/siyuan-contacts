@@ -11,6 +11,16 @@ import { assertContactsHostBridgeReady, assertContactsLibsReady } from "./contac
 
 export type ContactsChunkName = "libs" | "relation-graph" | "offline-map" | "settings" | "data-io" | "hub";
 
+/**
+ * 共享 window.__lvChunks 中的联系人专属键前缀：
+ * - 闪卡/考试也使用同一 window.__lvChunks 注册表，且都有 libs（闪卡还有 hub）；
+ * - 拾遗也有 settings；因此联系人分包不得复用裸键 libs/hub/settings，否则会误把别的插件的模块当成自己的。
+ */
+export const CONTACTS_CHUNK_REGISTRY_PREFIX = "siyuan-contacts:";
+export function contactsChunkRegistryKey(name: ContactsChunkName): string {
+    return `${CONTACTS_CHUNK_REGISTRY_PREFIX}${name}`;
+}
+
 const CHUNKS_WITH_CSS = new Set<ContactsChunkName>(["libs", "relation-graph", "settings", "data-io", "hub"]);
 /** 三组低频组件共用同一份全局低频样式（由 settings 分包产出）；首开任一组都先注入共享 CSS。 */
 const SHARED_CSS_CHUNK: Partial<Record<ContactsChunkName, ContactsChunkName>> = {
@@ -84,9 +94,13 @@ export function invalidateContactsChunk(name: ContactsChunkName): void {
         document.getElementById(`lv-chunk-js-${name}`)?.remove();
         document.getElementById(`lv-chunk-css-${name}`)?.remove();
     }
-    if (typeof window !== "undefined" && window.__lvChunks) {
-        delete window.__lvChunks[name];
-    }
+    const registryKey = contactsChunkRegistryKey(name);
+    const windowRegistry = typeof window !== "undefined"
+        ? (window as unknown as { __lvChunks?: Record<string, unknown> }).__lvChunks
+        : undefined;
+    if (windowRegistry) delete windowRegistry[registryKey];
+    const globalRegistry = (globalThis as { __lvChunks?: Record<string, unknown> }).__lvChunks;
+    if (globalRegistry) delete globalRegistry[registryKey];
     if (name === "libs") {
         if (typeof window !== "undefined") delete window.__lvContactsLibs;
         delete (globalThis as { __lvContactsLibs?: Record<string, unknown> }).__lvContactsLibs;
@@ -141,6 +155,7 @@ function injectChunkScript(
             return;
         }
         const id = `lv-chunk-js-${name}`;
+        const registryKey = contactsChunkRegistryKey(name);
         const src = `${baseUrl}chunks/${name}.js?v=${encodeURIComponent(version)}`;
         const existing = document.getElementById(id) as HTMLScriptElement | null;
         if (existing) {
@@ -151,13 +166,14 @@ function injectChunkScript(
                     sameSrc = new URL(currentSrc, document.baseURI).href === new URL(src, document.baseURI).href;
                 } catch {}
             }
-            if (sameSrc && window.__lvChunks?.[name]) {
+            const windowRegistry = (window as unknown as { __lvChunks?: Record<string, unknown> }).__lvChunks;
+            if (sameSrc && windowRegistry?.[registryKey]) {
                 resolve();
                 return;
             }
             existing.remove();
-            if (window.__lvChunks) {
-                delete window.__lvChunks[name];
+            if (windowRegistry) {
+                delete windowRegistry[registryKey];
             }
         }
         const script = document.createElement("script");
@@ -193,10 +209,12 @@ export function loadContactsChunk<T extends ContactsChunkName>(
     name: T,
     options: LoadContactsChunkOptions = {},
 ): Promise<ContactsChunkModuleMap[T]> {
-    const registry = (typeof window !== "undefined" ? window.__lvChunks : undefined)
-        ?? (globalThis as { __lvChunks?: Partial<ContactsChunkModuleMap> }).__lvChunks;
-    if (registry?.[name] && typeof registry[name] === "object") {
-        return Promise.resolve(registry[name] as ContactsChunkModuleMap[T]);
+    const registry = ((typeof window !== "undefined"
+        ? (window as unknown as { __lvChunks?: Record<string, unknown> }).__lvChunks
+        : undefined) ?? (globalThis as { __lvChunks?: Record<string, unknown> }).__lvChunks);
+    const registryKey = contactsChunkRegistryKey(name);
+    if (registry?.[registryKey] && typeof registry[registryKey] === "object") {
+        return Promise.resolve(registry[registryKey] as ContactsChunkModuleMap[T]);
     }
     return (pending[name] ??= (async () => {
         // 严守 chunk 加载顺序：注入任何 IIFE 分包脚本前必须确认主包共享桥已就绪，
@@ -220,9 +238,10 @@ export function loadContactsChunk<T extends ContactsChunkName>(
         for (const baseUrl of bases) {
             try {
                 await runScript(name, baseUrl, version, timeoutMs);
-                const reg = (typeof window !== "undefined" ? window.__lvChunks : undefined)
-                    ?? (globalThis as { __lvChunks?: Partial<ContactsChunkModuleMap> }).__lvChunks;
-                const mod = reg?.[name];
+                const reg = ((typeof window !== "undefined"
+                    ? (window as unknown as { __lvChunks?: Record<string, unknown> }).__lvChunks
+                    : undefined) ?? (globalThis as { __lvChunks?: Record<string, unknown> }).__lvChunks);
+                const mod = reg?.[registryKey];
                 const isValid = name === "libs"
                     ? Boolean(mod && typeof mod === "object" && Array.isArray((mod as ContactsLibsChunkModule).shared))
                     : Boolean(mod && typeof mod === "object" && typeof (mod as ContactsChunkMount).mount === "function");
