@@ -40,4 +40,4 @@ const offlineMapModule: ContactsChunkMount = {
 };
 
 const w = window as unknown as { __lvChunks?: Record<string, unknown> };
-(w.__lvChunks ??= {})["offline-map"] = offlineMapModule;
+(w.__lvChunks ??= {})["siyuan-contacts:offline-map"] = offlineMapModule;

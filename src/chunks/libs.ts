@@ -5,7 +5,7 @@
  *   domain/api/services/data/libs 模块及共享 Svelte 子组件，经 `window.__lvContactsLibs` 暴露；
  * - 核心有状态单例（china-regions / i18n-runtime / lv-lunar / close-guard / api/client 等）
  *   进一步外置到主包 `window.__lvContactsShared`，确保全插件仅保留单一实例；
- * - 按键合并注册到 `__lvContactsLibs` 与 `__lvChunks.libs`，严禁整表覆盖。
+ * - 按键合并注册到 `__lvContactsLibs` 与 `__lvChunks["siyuan-contacts:libs"]`，严禁整表覆盖。
  */
 import { ATTRIBUTE_VIEW_BATCH_SIZE as _apiAv_0, bindDocsAsRows as _apiAv_1, mapBoundDocIds as _apiAv_2, renderView as _apiAv_3, setCell as _apiAv_4 } from "../api/av.ts";
 import { VCARD_REQUEST_ATTR as _apiBlocks_0, appendBlockMd as _apiBlocks_1, deleteBlock as _apiBlocks_2, diaryZoneKernelPost as _apiBlocks_3, documentExists as _apiBlocks_4, fetchDocMarkdown as _apiBlocks_5, findBlockIdByCustomAttr as _apiBlocks_6, findDailyNoteDocument as _apiBlocks_7, findDocumentByHPath as _apiBlocks_8, flushBlockIndex as _apiBlocks_9, getBlockAttrs as _apiBlocks_10, insertBlockAfterMd as _apiBlocks_11, markedBlockContent as _apiBlocks_12, normalizeLuteComparableMarkdown as _apiBlocks_13, readDocumentLocation as _apiBlocks_14, readMarkedBlocks as _apiBlocks_15, readMarkedBlocksByRoots as _apiBlocks_16, readNotebookDocument as _apiBlocks_17, readPersonNoteBlocks as _apiBlocks_18, readPersonNoteSourceBlock as _apiBlocks_19, setBlockAttrs as _apiBlocks_20, updateBlockMd as _apiBlocks_21, upsertMarkedBlock as _apiBlocks_22, upsertPersonNoteBlock as _apiBlocks_23 } from "../api/blocks.ts";
@@ -291,7 +291,7 @@ g[CONTACTS_SHARED_LIBS_GLOBAL] = merged;
 const prevChunks = w.__lvChunks ?? g.__lvChunks ?? {};
 const nextChunks = {
     ...prevChunks,
-    libs: {
+    "siyuan-contacts:libs": {
         shared: Object.keys(registry),
     },
 };

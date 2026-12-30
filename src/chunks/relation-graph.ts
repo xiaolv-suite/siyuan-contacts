@@ -24,4 +24,4 @@ const relationGraphModule: ContactsChunkMount = {
 };
 
 const w = window as unknown as { __lvChunks?: Record<string, unknown> };
-(w.__lvChunks ??= {})["relation-graph"] = relationGraphModule;
+(w.__lvChunks ??= {})["siyuan-contacts:relation-graph"] = relationGraphModule;
