@@ -444,7 +444,9 @@
                 placeholder={text("quickRecordPickPlaceholder", "")}
                 emptyText={text("quickRecordPickEmpty", "")}
                 searchText={text("quickRecordPickSearch", "")}
-                ariaLabel={text("quickRecordPickAria", "")}
+                ariaLabel={selectedPerson
+                    ? `${text("quickRecordPickAria", "")}：${selectedPerson.name}`
+                    : `${text("quickRecordPickAria", "")}：${text("quickRecordPickPlaceholder", "")}`}
                 disabled={busy || interactionRecorded}
                 i18n={i18n}
                 onSelect={selectPerson}

@@ -240,7 +240,7 @@
                         />
                     </label>
                 {/if}
-                <button type="button" class="lvct-person-card__compact-open" aria-label={`查看 ${person.name} 的详情`} onclick={(event) => { event.stopPropagation(); onOpen(person); }}>
+                <button type="button" class="lvct-person-card__compact-open" onclick={(event) => { event.stopPropagation(); onOpen(person); }}>
                     <span class="lvct-person-card__avatar lvct-person-card__avatar--sm" data-group={person.group || "未分组"}>
                         {#if person.avatar}
                             <img src={resolveAvatarUrl(person.avatar)} alt="" class="lvct-avatar-img" />
@@ -301,7 +301,7 @@
                     />
                 </label>
             {/if}
-            <button type="button" class="lvct-person-card__details" aria-label={`查看 ${person.name} 的详情`} onclick={(event) => { event.stopPropagation(); onOpen(person); }}>
+            <button type="button" class="lvct-person-card__details" onclick={(event) => { event.stopPropagation(); onOpen(person); }}>
                 <span class="lvct-person-card__avatar" data-group={person.group || "未分组"}>
                     {#if person.avatar}
                         <img src={resolveAvatarUrl(person.avatar)} alt="" class="lvct-avatar-img" />

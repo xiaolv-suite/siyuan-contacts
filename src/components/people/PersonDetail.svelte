@@ -5661,11 +5661,15 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                 class="lvct-detail__icon-toggle lvct-privacy-shield-btn"
                                 class:is-on={privacyMaskActive && revealSeconds === 0}
                                 aria-pressed={privacyMaskActive}
-                                aria-label={!privacyMaskActive
+                                aria-label={`${!privacyMaskActive
                                     ? text("detailPrivacyMaskTip", "")
                                     : revealSeconds > 0
                                         ? text("detailPrivacyClickToRemask", "")
-                                        : text("detailPrivacyLongPressHint", "")}
+                                        : text("detailPrivacyLongPressHint", "")} · ${!privacyMaskActive
+                                    ? text("c3_personDetailMask", "遮蔽")
+                                    : revealSeconds > 0
+                                        ? `${revealSeconds}s`
+                                        : text("c3_personDetailMasked", "保护中")}`}
                                 title={!privacyMaskActive
                                     ? text("detailPrivacyMaskTip", "")
                                     : revealSeconds > 0
@@ -5835,7 +5839,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         </strong>
                         <span>{cadenceMode === "paused" || relationshipHealth.elapsedDays == null ? "—" : rhythmProgressPct + "%"}</span>
                     </div>
-                    <div class="lvct-detail__rhythm-track" role="progressbar" aria-valuenow={rhythmProgressPct} aria-valuemin={0} aria-valuemax={100}>
+                    <div class="lvct-detail__rhythm-track" role="progressbar" aria-label={text("cadenceSectionTitle", "联系节奏")} aria-valuenow={rhythmProgressPct} aria-valuemin={0} aria-valuemax={100}>
                         <div class="lvct-detail__rhythm-fill" class:is-overdue={relationshipHealth.overdue} style={"width: " + rhythmProgressPct + "%;"}></div>
                     </div>
                     <p class="lvct-detail__rhythm-caption">{rhythmStatusText}</p>
