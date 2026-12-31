@@ -1,5 +1,23 @@
 # 更新日志 / Changelog
 
+## v2026.12.72 - 2027-01-01
+
+### T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳与 12.72 sync-kit
+
+> 承接 `v2026.12.71`。本版为 2026.12.72 统一发版之人脉仓：完成 T-W2-16 API 传输默认 fetch 超时与 Phase 2 共享 `lv-ial`/`lv-http` 投影接入、T-W3-03 `repro:audit` 双构建审计尾项、T-W2-17 wave2 `kernel-readonly`/GH6 薄适配器、T-W2-13 keyed `{#each}` 清零、图谱时间轴跨年修复与 T-W4-02 `ecosystem-reliability` 分片 sync-kit（lock generated=55）。不改用户原始 Markdown、schema、数据模型、预算阈值、lv-kit 托管内容与 tracked `package.zip.sha256`。
+
+- **T-W2-16 fetch 超时（PR #134）**：`src/api/assets.ts` / `map-asset.ts` / `client.ts` 的 `createHttpKernelTransport` 增加默认 `AbortController` 超时并 abort 底层 fetch、`finally clearTimeout`；保留外部 signal 合并；新增 `tests/w5-t216-fetch-timeout.test.ts`。kernel capability 运行在 goja，不改 `kernel-readonly`/`kernel-write`。
+- **T-W2-16 Phase 2（PR #136）**：接入共享 `lv-http.ts` / `lv-ial.ts` / `lv-pinyin.ts` / `lv-kernel-readonly.ts` 投影与 `public/asset/pinyin-dict.json`；api 传输与 `doc-section` / `flashcards` / `pre-meeting-brief` 改用共享 IAL/HTTP 原语；新增 `tests/w5-t216-phase2-ial-http.test.ts`。
+- **T-W2-17 wave2（PR #137）**：本地 `kernel-readonly` transport 与 GH6/3.8 host 适配器收敛为共享 lv-kit 投影薄适配器，保留既有导出名、传输形态与错误文案；同步 `.lv-kit.lock.json`（generated=55，sourceCommit `2397956b`）与投影。
+- **T-W3-03 确定性打包尾项（PR #135）**：新增 `scripts/reproducible-build-audit.cjs`（`dist/index.js` / `dist/index.css` / `package.zip` 双构建字节与 SHA 比对）与 `pnpm run repro:audit`，CI `post-test-commands` 接线；新增 `tests/wave5-deterministic-zip.test.mjs` 守卫。
+- **T-W2-13 无障碍（PR #131）**：59 处未带 key 的 `{#each}` 全部补稳定键（达到 0），新增 `tests/t-w2-13-keyed-each.test.ts` 静态守门。
+- **图谱时间轴跨年修复（PR #132）**：`src/domain/graph.ts` 时间轴跨年边界跟随节点日期并支持注入 `now`；新增/更新 `tests/graph-timeline.test.ts`。
+- **T-W4-02 共享测试分片（PR #133）**：`ecosystem-reliability` 拆为 5 分片 + `_helpers` + 薄 shim，`.gitattributes` 补齐生成标记；不新增 public 文件名。
+- **T-W3-11 / T-W2-12 / T-W4-07 生态基线**：WP2 A 类白名单清理按根仓统一基线执行（本仓无新增白名单）；T-W2-12 sync-safe 为生态共享能力（本仓本轮无独立改动）；根仓 T-W4-07 API 契约基线与 `--live`/`--compare-schema`、纯离线 0 外网 guard 纳入 12.72 生态基线（根仓 PR #85/#86/#87）。
+- **本地构建（2027-01-01，Windows，v2026.12.72 发版准备）**：`dist/index.js` 2,238,604 B（gzip 684,933 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.72）、`package.zip` 2,851,460 B / SHA-256 `06058938fc36a9b5401b25a1afda5e689aee366d8118d8ac7cfa8750e7a77188`（本地 Windows 快照；tracked `package.zip.sha256` 保持最新 main 值等 Linux Release 回写）；dist JS+CSS 合计 6,868,715 B raw / 1,910,231 B gzip；`pnpm build` PASS。
+- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md`、`docs/CURRENT-STATUS.md`、`docs/releases/release-notes-2026.12.72.md`、`docs/v2026.12.72-change-log.md` 同步 `2026.12.72`；README 仅最新 `v2026.12.72` 直显，`v2026.12.71` 移入折叠区。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 由 PR CI 复核；发布资产以 `v2026.12.72` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
+
 ## v2026.12.71 - 2026-12-31
 
 ### W5-B3 P3-2a–2g sharedSlots 迁移与 12.71 Stage B sync-kit
