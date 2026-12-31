@@ -30,6 +30,7 @@ import {
     type LightweightAffiliation,
 } from "./lightweight-org.ts";
 import { isOrgAffiliationKind, type OrgAffiliationKind } from "./org-membership.ts";
+import { formatIalLine } from "../libs/core/lv-ial.ts";
 
 export const RELATED_SECTION_ATTR = "custom-lvct-related";
 export const INTERACTIONS_SECTION_ATTR = "custom-lvct-interactions";
@@ -229,8 +230,13 @@ export function followupsSectionMarkdown(items: readonly FollowUpItem[], personD
         const title = cleanMarkdownLine(item.title) || "保持联系";
         const status = item.status === "done" ? "done" : "todo";
         const cleanName = personName ? escapeLinkLabel(personName) : "";
-        const remarkAttr = personDocId ? ` custom-remark="(( ${personDocId} '${cleanName}名片' ))"` : "";
-        lines.push(`- ${checked} 📅${item.dueDate} ${title} {: custom-status="${status}" custom-priority="medium" custom-completion-time="${item.dueDate}"${remarkAttr} }`);
+        const attrs: Record<string, unknown> = {
+            "custom-status": status,
+            "custom-priority": "medium",
+            "custom-completion-time": item.dueDate,
+        };
+        if (personDocId) attrs["custom-remark"] = `(( ${personDocId} '${cleanName}名片' ))`;
+        lines.push(`- ${checked} 📅${item.dueDate} ${title} ${formatIalLine(attrs)}`);
     }
     return lines.join("\n");
 }
@@ -428,7 +434,7 @@ export function channelsSectionMarkdown(channels: readonly ContactChannel[]): st
         const primaryTag = ch.isPrimary ? " *(主)*" : "";
         // HTML 注释会被思源 Lute 转义并显示出来。每条单独成列表块，使用块 IAL
         // 隐藏保存条目 ID；正文仍只呈现可读内容，并可在缺少文档属性时稳定回读。
-        const channelIdIal = ch.id ? `\n{: custom-lvct-channel-id="${ch.id}"}\n` : "";
+        const channelIdIal = ch.id ? `\n${formatIalLine({ "custom-lvct-channel-id": ch.id })}\n` : "";
         lines.push(`- ${icon} **${typeLabel}**${tag}：${ch.value.trim()}${primaryTag}${channelIdIal}`);
     }
     if (lines.length <= 2) return "";

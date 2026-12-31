@@ -22,6 +22,7 @@ import type { OrganizationFact } from "../domain/organization-operations.ts";
 import { buildPersonNoteDom, PERSON_NOTE_ATTR, PERSON_NOTE_DETACHED_ATTR, PERSON_NOTE_FORMAT_ATTR } from "../domain/person-note.ts";
 import type { PersonNoteBlock } from "../domain/person-note.ts";
 import { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
+import { formatIalLine } from "../libs/core/lv-ial.ts";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 
 export { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search.ts";
@@ -841,7 +842,7 @@ export async function upsertMarkedBlock(
 ): Promise<void> {
     if (!/^[\w-]+$/.test(attrValue)) throw new Error(tError("blocks.invalidAttrValue", "attrValue 只允许字母数字下划线连字符"));
     const atomicBody = markdown.length > 0 ? wrapMultiBlockMarkdown(markdown) : "";
-    const marked = atomicBody.length > 0 ? `${atomicBody}\n{: ${attrName}="${attrValue}"}` : "";
+    const marked = atomicBody.length > 0 ? `${atomicBody}\n${formatIalLine({ [attrName]: attrValue })}` : "";
     if (!marked) {
         if (existingId) await deleteBlock(existingId);
         await verifyMarkedBlockWrite(rootId, attrName, "");

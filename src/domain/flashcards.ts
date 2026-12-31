@@ -9,6 +9,7 @@ import type { ContactSummary } from "./person.ts";
 import type { PersonFactItem } from "./doc-section.ts";
 import type { PersonTopicItem } from "./topics.ts";
 import { escapeLinkLabel } from "./format.ts";
+import { formatIalLine } from "../libs/core/lv-ial.ts";
 
 export type FlashcardCategory =
     | "profile"
@@ -167,12 +168,12 @@ export function buildFlashcardDocumentMarkdown(
     for (const card of cards) {
         lines.push(`### 🎴 ${card.title}`);
         lines.push("");
-        const cleanPrompt = card.prompt.replace(/\r?\n/g, " ").replace(/"/g, "&quot;");
+        const cleanPrompt = card.prompt;
         lines.push(card.prompt);
-        lines.push(`{: custom-riff-title="${cleanPrompt}" }`);
+        lines.push(formatIalLine({ "custom-riff-title": cleanPrompt }));
         lines.push("?");
         lines.push(card.answer);
-        lines.push(`{: custom-riff-decks="${deckName}" }`);
+        lines.push(formatIalLine({ "custom-riff-decks": deckName }));
         lines.push("");
     }
 
@@ -232,12 +233,12 @@ export function buildBatchFlashcardsDocumentMarkdown(
         for (const card of entry.cards) {
             lines.push(`### 🎴 ${card.title}（${cleanName}）`);
             lines.push("");
-            const cleanPrompt = card.prompt.replace(/\r?\n/g, " ").replace(/"/g, "&quot;");
+            const cleanPrompt = card.prompt;
             lines.push(card.prompt);
-            lines.push(`{: custom-riff-title="${cleanPrompt}" }`);
+            lines.push(formatIalLine({ "custom-riff-title": cleanPrompt }));
             lines.push("?");
             lines.push(card.answer);
-            lines.push(`{: custom-riff-decks="${deckName}" }`);
+            lines.push(formatIalLine({ "custom-riff-decks": deckName }));
             lines.push("");
         }
     }

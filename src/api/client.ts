@@ -12,6 +12,7 @@ import {
     isEncryptedNotebookBlocked,
 } from "../libs/lv-encrypted-notebook.ts";
 import { parseAvIdFromBlockMarkdown } from "../domain/init-plan.ts";
+import { createLinkedTimeoutSignal } from "../libs/core/lv-http.ts";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import {
     assertKernelArray,
@@ -76,21 +77,7 @@ export function createHttpKernelTransport(options: HttpKernelTransportOptions): 
             const timeoutMs = typeof requestOptions.timeoutMs === "number" && requestOptions.timeoutMs > 0
                 ? requestOptions.timeoutMs
                 : kernelConfig.timeoutMs;
-            const controller = typeof AbortController === "function" ? new AbortController() : null;
-            const externalSignal = requestOptions.signal;
-            const onExternalAbort = () => controller?.abort();
-            if (controller && externalSignal) {
-                if (externalSignal.aborted) controller.abort();
-                else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
-            }
-            let timedOut = false;
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            if (controller) {
-                timer = setTimeout(() => {
-                    timedOut = true;
-                    controller.abort();
-                }, timeoutMs);
-            }
+            const linked = createLinkedTimeoutSignal(requestOptions.signal, timeoutMs);
             const timeoutError = () => new KernelTransportError(route, new Error(`请求超时（${timeoutMs}ms）`));
             try {
                 let response: Response;
@@ -103,22 +90,21 @@ export function createHttpKernelTransport(options: HttpKernelTransportOptions): 
                             ...(options.headers ?? {}),
                         },
                         body: JSON.stringify(body ?? {}),
-                        signal: controller?.signal ?? externalSignal,
+                        signal: linked.signal,
                     });
                 } catch (error) {
-                    if (timedOut) throw timeoutError();
+                    if (linked.timedOut()) throw timeoutError();
                     throw new KernelTransportError(route, error);
                 }
                 if (!response.ok) throw new KernelTransportError(route, `HTTP ${response.status}`);
                 try {
                     return await response.json();
                 } catch (error) {
-                    if (timedOut) throw timeoutError();
+                    if (linked.timedOut()) throw timeoutError();
                     throw new KernelTransportError(route, error);
                 }
             } finally {
-                if (timer) clearTimeout(timer);
-                if (externalSignal) externalSignal.removeEventListener?.("abort", onExternalAbort);
+                linked.cleanup();
             }
         },
     };

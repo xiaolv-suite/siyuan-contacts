@@ -7,6 +7,7 @@
  * - 本模块是唯一发送 `/api/asset/*` 请求的地方（api/ 边界）。
  */
 import { isManagedAssetPath, splitEmbeddedImageDataUrl } from "../domain/media-reference.ts";
+import { fetchWithTimeout } from "../libs/core/lv-http.ts";
 
 /** 单张图片写入资源文件的上限；头像/名片/Logo 压缩后远小于该值。 */
 export const MAX_ASSET_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -37,24 +38,11 @@ async function fetchWithAbortTimeout(
     init: RequestInit,
     timeoutMs: number,
 ): Promise<Response> {
-    const controller = typeof AbortController === "function" ? new AbortController() : null;
     const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : ASSET_FETCH_TIMEOUT_MS;
-    let timedOut = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (controller) {
-        timer = setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-        }, effectiveTimeout);
-    }
-    try {
-        return await fetchImpl(input, controller ? {...init, signal: controller.signal} : init);
-    } catch (error) {
-        if (timedOut) throw new Error(`请求超时（${effectiveTimeout}ms）`, { cause: error });
-        throw error;
-    } finally {
-        if (timer) clearTimeout(timer);
-    }
+    return fetchWithTimeout(input, init, {
+        timeoutMs: effectiveTimeout,
+        fetchFn: fetchImpl,
+    });
 }
 
 function errorMessage(error: unknown): string {

@@ -13,6 +13,7 @@ import {
     type AmapTipHit,
 } from "../domain/amap-search.ts";
 import { normalizeAmapAddressKeyword } from "../domain/amap-uri.ts";
+import { fetchWithTimeout } from "../libs/core/lv-http.ts";
 
 const AMAP_REQUEST_TIMEOUT_MS = 8000;
 
@@ -38,15 +39,13 @@ export async function searchAmapAddressTips(
     const query = normalizeAmapAddressKeyword(keyword);
     if (!query || !canUseAmapSearch(true, options.key)) return [];
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? AMAP_REQUEST_TIMEOUT_MS);
-    const onAbort = () => controller.abort();
-    options.signal?.addEventListener("abort", onAbort, { once: true });
     try {
-        const response = await fetch(buildAmapInputTipsUrl({ keyword: query, key: options.key, city: options.city }), {
+        const response = await fetchWithTimeout(buildAmapInputTipsUrl({ keyword: query, key: options.key, city: options.city }), {
             method: "GET",
             headers: { Accept: "application/json" },
-            signal: controller.signal,
+        }, {
+            timeoutMs: options.timeoutMs ?? AMAP_REQUEST_TIMEOUT_MS,
+            signal: options.signal,
         });
         if (!response.ok) throw new AmapSearchError();
         const payload: unknown = await response.json();
@@ -55,8 +54,5 @@ export async function searchAmapAddressTips(
         if (error instanceof AmapSearchError) throw error;
         // AbortError/网络/CORS/JSON 解析统一降级，绝不回传底层 URL 或 Key。
         throw new AmapSearchError();
-    } finally {
-        clearTimeout(timeout);
-        options.signal?.removeEventListener("abort", onAbort);
     }
 }
