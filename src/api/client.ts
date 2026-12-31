@@ -73,26 +73,52 @@ export function createHttpKernelTransport(options: HttpKernelTransportOptions): 
     return {
         async post(route, body, requestOptions = {}) {
             const url = `${baseUrl}${route.startsWith("/") ? route : `/${route}`}`;
-            let response: Response;
-            try {
-                response = await fetchImpl(url, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: auth,
-                        ...(options.headers ?? {}),
-                    },
-                    body: JSON.stringify(body ?? {}),
-                    signal: requestOptions.signal,
-                });
-            } catch (error) {
-                throw new KernelTransportError(route, error);
+            const timeoutMs = typeof requestOptions.timeoutMs === "number" && requestOptions.timeoutMs > 0
+                ? requestOptions.timeoutMs
+                : kernelConfig.timeoutMs;
+            const controller = typeof AbortController === "function" ? new AbortController() : null;
+            const externalSignal = requestOptions.signal;
+            const onExternalAbort = () => controller?.abort();
+            if (controller && externalSignal) {
+                if (externalSignal.aborted) controller.abort();
+                else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
             }
-            if (!response.ok) throw new KernelTransportError(route, `HTTP ${response.status}`);
+            let timedOut = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            if (controller) {
+                timer = setTimeout(() => {
+                    timedOut = true;
+                    controller.abort();
+                }, timeoutMs);
+            }
+            const timeoutError = () => new KernelTransportError(route, new Error(`请求超时（${timeoutMs}ms）`));
             try {
-                return await response.json();
-            } catch (error) {
-                throw new KernelTransportError(route, error);
+                let response: Response;
+                try {
+                    response = await fetchImpl(url, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Authorization: auth,
+                            ...(options.headers ?? {}),
+                        },
+                        body: JSON.stringify(body ?? {}),
+                        signal: controller?.signal ?? externalSignal,
+                    });
+                } catch (error) {
+                    if (timedOut) throw timeoutError();
+                    throw new KernelTransportError(route, error);
+                }
+                if (!response.ok) throw new KernelTransportError(route, `HTTP ${response.status}`);
+                try {
+                    return await response.json();
+                } catch (error) {
+                    if (timedOut) throw timeoutError();
+                    throw new KernelTransportError(route, error);
+                }
+            } finally {
+                if (timer) clearTimeout(timer);
+                if (externalSignal) externalSignal.removeEventListener?.("abort", onExternalAbort);
             }
         },
     };
