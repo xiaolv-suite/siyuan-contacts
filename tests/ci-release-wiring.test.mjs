@@ -9,6 +9,16 @@ const packageJson = JSON.parse(read("package.json"));
 const ci = read(".github/workflows/ci.yml");
 const release = read(".github/workflows/release.yml");
 const cjsSuite = read("tests/ecosystem-reliability.test.cjs");
+const cjsShardDir = path.join(root, "tests", "ecosystem-reliability");
+const cjsAllText = [
+    cjsSuite,
+    ...(fs.existsSync(cjsShardDir)
+        ? fs.readdirSync(cjsShardDir)
+            .filter((name) => name.endsWith(".cjs"))
+            .sort()
+            .map((name) => fs.readFileSync(path.join(cjsShardDir, name), "utf8"))
+        : []),
+].join("\n");
 
 const stepBlock = (workflow, name) => {
     const marker = `- name: ${name}`;
@@ -33,7 +43,7 @@ test("默认 pnpm test 显式覆盖独立 .cjs 生态可靠性用例", () => {
     assert.match(packageJson.scripts["test:unit"], /tests\/\*\*\/\*\.test\.ts/);
     assert.match(packageJson.scripts["test:unit"], /tests\/\*\*\/\*\.test\.mjs/);
     assert.equal(packageJson.scripts["test:ecosystem:reliability"], "node scripts/run-ecosystem-tests.mjs");
-    const topLevelCases = [...cjsSuite.matchAll(/^test\(/gm)].length;
+    const topLevelCases = [...cjsAllText.matchAll(/^test\(/gm)].length;
     assert.equal(topLevelCases, 75, `生态可靠性用例应为 75 项，当前 ${topLevelCases} 项；变更时同步 CI/发布 step 文案`);
 });
 
