@@ -420,7 +420,7 @@
     <!-- 热门城市快捷 Chips -->
     <div class="lvct-region-dialog__quick-chips">
         <span class="lvct-region-dialog__chips-label">{text("c3_1254_contacts_c2_052", "常去与聚居城市：")}</span>
-        {#each hotCities as hot}
+        {#each hotCities as hot (hot)}
             {@const group = regionGroups.find((g) => g.city === hot)}
             <button
                 type="button"
@@ -592,7 +592,7 @@
                 <!-- 行程类型快速切换胶囊栏 -->
                 <div class="lvct-region-dialog__trip-contexts">
                     <span class="lvct-region-dialog__trip-contexts-label">{text("c3_1254_contacts_c2_067", "行程类型：")}</span>
-                    {#each TRIP_CONTEXTS as ctx}
+                    {#each TRIP_CONTEXTS as ctx (ctx.id)}
                         {@const TripContextIcon = ctx.icon}
                         <button
                             type="button"

@@ -3204,14 +3204,14 @@
                     <span class="ft__smaller ft__on-surface">{text("wb1_pathOrgsAutoShow", "共同组织已同步开启组织节点")}</span>
                 {/if}
                 <div class="lvct-graph-pathbar__hops" role="group" aria-label="关系跳数">
-                    {#each [1, 2, 3] as hop}
+                    {#each [1, 2, 3] as hop (hop)}
                         <button type="button" class="lvct-graph-pathbar__hop" class:is-on={pathMaxHops === hop} aria-pressed={pathMaxHops === hop} onclick={() => (pathMaxHops = hop as 1 | 2 | 3)}>{text("graphPathHop", "{hop}跳", { hop })}</button>
                     {/each}
                 </div>
                 {#if compareId && pathSourceId}
                     <div class="lvct-graph-pathbar__result" role="status">
                         {#if pathIds.length > 0}
-                            {#each pathIds as id, index}
+                            {#each pathIds as id, index (id + ":" + index)}
                                 {#if index > 0}
                                     {@const hop = pathWithEdges.hops[index - 1]}
                                     <span class="lvct-graph-pathbar__arrow" aria-hidden="true" title={hop ? formatHopDetail(hop) : undefined}>→</span>
@@ -3261,11 +3261,11 @@
                 {/each}
             </ul>
             <h3>{text("graphTextEdges", "")}（{displayGraph.edges.length}）</h3>
-            <ul>{#each displayGraph.edges.slice(0, textLimit) as edge}
+            <ul>{#each displayGraph.edges.slice(0, textLimit) as edge, i (edge.source + "->" + edge.target + ":" + edge.kind + ":" + i)}
                 {@const edgeMeta = relationMeta[relationEdgeKey(edge.source, edge.target)]}
                 <li title={`${edge.source} — ${edge.target}（无向展示）`}>{nodeName(edge.source)} — {nodeName(edge.target)} · {graphEdgeLabel(edge.kind, edge.memberStatus)}{#if edgeMeta?.type} · {relationEdgeTypeLabel(edgeMeta.type)}{/if}{#if edgeMeta?.closeness} · {relationClosenessLabel(edgeMeta.closeness)}{/if}{edge.coCount ? `（同场 ${edge.coCount} 次）` : ""}</li>
             {/each}</ul>
-            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id}<li title={id}>{pathNodeLabel(id)}</li>{/each}</ol>{/if}
+            {#if snapshot.result.pathIds.length}<h3>{text("graphTextPath", "")}</h3><ol>{#each snapshot.result.pathIds as id, i (id + ":" + i)}<li title={id}>{pathNodeLabel(id)}</li>{/each}</ol>{/if}
             <p role="status">{text("c3_1252_contacts_0003", "文本已列出")} {Math.min(textLimit, displayGraph.nodes.length)} / {displayGraph.nodes.length} {text("c3_1252_contacts_0004", "节点，")}{Math.min(textLimit, displayGraph.edges.length)} / {displayGraph.edges.length} {text("c3_1252_contacts_0005", "边；导出包含完整展示快照。")}</p>
             {#if textLimit < Math.max(displayGraph.nodes.length, displayGraph.edges.length)}<button class="b3-button b3-button--outline" onclick={() => (textLimit += 100)}>{text("graphTextMore", "")}</button>{/if}
         </section>
@@ -3987,7 +3987,7 @@
         {#if snapshot.result.status !== "none"}<p role={snapshot.result.status === "unknown" || snapshot.result.status === "center_missing" ? "alert" : "status"}>{snapshot.result.reason}</p>{/if}
         {#if snapshot.diagnostics.length}<details class="lvct-graph-diagnostics" open={snapshot.state === "unknown" || snapshot.state === "center_missing"}>
             <summary>{text("graphDiagnostics", "")}（{snapshot.diagnostics.length}）</summary>
-            <ul>{#each snapshot.diagnostics as diagnostic}<li>{diagnostic.message}</li>{/each}</ul>
+            <ul>{#each snapshot.diagnostics as diagnostic, i (diagnostic.code + ":" + (diagnostic.id ?? "") + ":" + i)}<li>{diagnostic.message}</li>{/each}</ul>
         </details>{/if}
         {#if preferenceError}
             <div class="lvct-form__error" role="alert">

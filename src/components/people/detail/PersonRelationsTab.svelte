@@ -330,7 +330,7 @@
                                 <User size={13} class="lvct-icon-inline" /> {tie.targetPerson.name}
                             </button>
                             <div class="lvct-detail__tie-reasons">
-                                {#each tie.reasons as reason}
+                                {#each tie.reasons as reason, i (reason + ":" + i)}
                                     <span class="lvct-chip lvct-chip--tag font-size-11">{reason}</span>
                                 {/each}
                             </div>

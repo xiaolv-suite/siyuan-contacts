@@ -212,7 +212,7 @@
         <div class="lvct-heatmap__months">
             <div class="lvct-heatmap__weekday-spacer"></div>
             <div class="lvct-heatmap__months-track">
-                {#each data.months as m}
+                {#each data.months as m (m.label + ":" + m.weekIndex)}
                     <span
                         class="lvct-heatmap__month-label"
                         style={`grid-column-start: ${m.weekIndex + 1}`}
@@ -310,7 +310,7 @@
                 </div>
                 {#if hoveredDay.personNames && hoveredDay.personNames.length > 0}
                     <div class="lvct-heatmap__tooltip-names">
-                        {#each hoveredDay.personNames as name}
+                        {#each hoveredDay.personNames as name (name)}
                             <span class="lvct-heatmap__tooltip-chip">{name}</span>
                         {/each}
                         {#if hoveredDay.peopleCount > hoveredDay.personNames.length}

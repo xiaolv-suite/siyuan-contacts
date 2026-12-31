@@ -2124,7 +2124,7 @@ const interactionWriteOptions = [
                             </span>
                             <div class="lvct-settings__brand-avatar-actions">
                                 <div class="lvct-settings__brand-avatar-presets" role="group" aria-label="头像文字预设">
-                                    {#each ["驴", "我", "人"] as preset}
+                                    {#each ["驴", "我", "人"] as preset (preset)}
                                         <button type="button" class="b3-button b3-button--text" class:lvct-settings__brand-avatar-preset-active={!draft.brandAvatarImage && draft.brandAvatar === preset}
                                             onclick={() => setBrandAvatarPreset(preset)} disabled={savingPreferences}>{preset}</button>
                                     {/each}
@@ -2333,7 +2333,7 @@ const interactionWriteOptions = [
                             <div class="ft__smaller ft__on-surface">{text("c3_settingsViewChooseAuxiliaryFieldsToAlwaysShowOnRoster", "选择在名册卡片常驻展示的辅助字段，满足销售、HR、校友多场景诉求")}</div>
                         </div>
                         <div style="display: flex; flex-wrap: wrap; gap: 12px 16px;">
-                            {#each cardFieldOptions as opt}
+                            {#each cardFieldOptions as opt (opt.key)}
                                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; user-select: none;">
                                     <input
                                         type="checkbox"
@@ -2642,7 +2642,7 @@ const interactionWriteOptions = [
                                 <p class="lvct-settings__inline-hint">{text("c3_settingsViewDocumentsAddedOrMovedDuringTheScanMay", "扫描期间新增或移动的文档，可能需要重新扫描才能完整核实。")}</p>
                                 {#if anchorScan.issues.length > 0}
                                     <ul class="lvct-settings__missing">
-                                        {#each anchorScan.issues as issue}
+                                        {#each anchorScan.issues as issue, i (issue.kind + ":" + issue.notebookId + ":" + (issue.avId ?? issue.hostDocId ?? "") + ":" + i)}
                                             <li><small class="ft__smaller ft__on-surface">{issue.notebookName}：{issue.message}</small></li>
                                         {/each}
                                     </ul>

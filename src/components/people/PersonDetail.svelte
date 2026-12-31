@@ -6004,7 +6004,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <span class="lvct-twenty-activity-freq">{text("c3_personDetailMonthlyPeakP0Times", "月峰值: {p0} 次", { p0: trend12m.maxCount })}</span>
             </div>
             <div class="lvct-twenty-activity-spark">
-                {#each trend12m.months as month}
+                {#each trend12m.months as month (month.monthKey)}
                     {@const heightPercent = trend12m.maxCount > 0 ? Math.max(10, Math.round((month.count / trend12m.maxCount) * 100)) : 10}
                     <div class="lvct-twenty-spark-bar-wrap" title={`${month.monthKey}：${month.count}次互动`}>
                         <div class="lvct-twenty-spark-bar" style={`height: ${heightPercent}%;`} class:lvct-twenty-spark-bar--active={month.count > 0}></div>
@@ -6042,7 +6042,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 aria-selected={activityType === "all"}
                 onclick={() => { activityType = "all"; activityLimit = 20; }}
             >{text("graphTimelineAll", "全部")}</button>
-            {#each INTERACTION_TYPES as itype}
+            {#each INTERACTION_TYPES as itype (itype)}
                 <button
                     type="button"
                     role="tab"
@@ -6117,7 +6117,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                                         <div class="lvct-detail__timeline-edit-row">
                                             <input class="b3-text-field" type="date" required bind:value={editingTimeline.date} aria-label="互动日期" max={toLocalDateKey(new Date())} />
                                             <select class="b3-select" bind:value={editingTimeline.type} aria-label="互动类型">
-                                                {#each INTERACTION_TYPES as itype}
+                                                {#each INTERACTION_TYPES as itype (itype)}
                                                     <option value={itype}>{INTERACTION_TYPE_LABELS[itype].icon} {INTERACTION_TYPE_LABELS[itype].label}</option>
                                                 {/each}
                                             </select>
@@ -6270,7 +6270,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 </button>
             </div>
             <div class="lvct-cadence-tiers" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
-                {#each CADENCE_TIERS as tier}
+                {#each CADENCE_TIERS as tier (tier.key)}
                     <button
                         type="button"
                         class="b3-chip font-size-11 lvct-cadence-tier-btn"
@@ -6418,7 +6418,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     {#if addingChannel}
                         <div class="lvct-channel-form-card" role="region" aria-label="添加新条目">
                             <div class="lvct-channel-form__types">
-                                {#each CHANNEL_TYPES as meta}
+                                {#each CHANNEL_TYPES as meta (meta.type)}
                                     <button type="button" class="b3-chip font-size-11 lvct-channel-type-btn {draftType === meta.type ? 'is-active' : ''}" onclick={() => changeDraftType(meta.type)}>{meta.label}</button>
                                 {/each}
                             </div>
@@ -6985,7 +6985,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                     <span class="ft__smaller" style="color: var(--lvct-accent-text, #4756bc); display: inline-flex; align-items: center; gap: 3px;">
                         <Sparkles size={11} /> {text("suggTagsLabel", "推荐标签：")}
                     </span>
-                    {#each detailSuggestedTags as stag}
+                    {#each detailSuggestedTags as stag, i (stag + ":" + i)}
                         <button type="button" class="b3-chip font-size-11" disabled={adoptingTags} onclick={() => void handleAdoptTag(stag)}>+ {stag}</button>
                     {/each}
                     {#if detailSuggestedTags.length > 1}
@@ -7083,7 +7083,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                 <div class="lvct-facts-form">
                     {#if factsSaveError}<div class="lvct-form__error" role="alert">{factsSaveError}</div>{/if}
                     <div class="lvct-facts-form__cats">
-                        {#each (["quote", "preference", "background", "fact"] as const) as cat}
+                        {#each (["quote", "preference", "background", "fact"] as const) as cat (cat)}
                             <button type="button" class="b3-chip" class:b3-chip--primary={newFactCategory === cat} onclick={() => { newFactCategory = cat; if (cat !== "preference") newFactIsTaboo = false; }}>
                                 {FACT_CATEGORY_META[cat].label}
                             </button>

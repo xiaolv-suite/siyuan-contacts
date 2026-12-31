@@ -211,7 +211,7 @@
             onkeydown={(e) => { if (isImeComposing(e)) return; if (e.key === "Enter") { e.preventDefault(); void handleAddAnniversary(); } }}
         />
         <select class="b3-select" aria-label="纪念日分类" bind:value={newAnnivCategory} disabled={addingAnniv || loading}>
-            {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
+            {#each ANNIVERSARY_CATEGORIES as cat (cat)}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
         </select>
         <input class="b3-text-field" type="date" aria-label="纪念日日期" bind:value={newAnnivDate} disabled={addingAnniv || loading} />
         <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;">
@@ -225,7 +225,7 @@
             </label>
         {/if}
         <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="提前筹备档位">
-            {#each [30, 14, 7, 1] as offset}
+            {#each [30, 14, 7, 1] as offset (offset)}
                 <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
                     <input type="checkbox" checked={newAnnivOffsets.includes(offset)} disabled={addingAnniv || loading} onchange={() => toggleAnnivOffset("new", offset)} />
                     <span>{text("c3_personDetailP0DaysAgo", "{p0}天前", { p0: offset })}</span>
@@ -242,7 +242,7 @@
                         <div class="lvct-detail__anniv-edit" style="display: flex; flex-wrap: wrap; gap: 6px; width: 100%;">
                             <input class="b3-text-field fn__flex-1" bind:value={editAnnivTitle} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日名称" />
                             <select class="b3-select" bind:value={editAnnivCategory} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日分类">
-                                {#each ANNIVERSARY_CATEGORIES as cat}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
+                                {#each ANNIVERSARY_CATEGORIES as cat (cat)}<option value={cat}>{ANNIVERSARY_CATEGORY_LABELS[cat].label}</option>{/each}
                             </select>
                             <input class="b3-text-field" type="date" bind:value={editAnnivDate} disabled={Boolean(busyAnnivId)} aria-label="编辑纪念日日期" />
                             <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunar} disabled={Boolean(busyAnnivId)} /><span>{text("formLunar", "农历")}</span></label>
@@ -250,7 +250,7 @@
                                 <label class="fn__flex" style="align-items: center; gap: 4px; font-size: 12px;"><input type="checkbox" bind:checked={editAnnivLunarLeap} disabled={Boolean(busyAnnivId)} /><span>{text("wb2_mergeLunarLeap", "闰月")}</span></label>
                             {/if}
                             <div class="lvct-detail__anniv-offsets" style="display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%;" role="group" aria-label="编辑提前筹备档位">
-                                {#each [30, 14, 7, 1] as offset}
+                                {#each [30, 14, 7, 1] as offset (offset)}
                                     <label class="fn__flex" style="align-items: center; gap: 3px; font-size: 12px;">
                                         <input type="checkbox" checked={editAnnivOffsets.includes(offset)} disabled={Boolean(busyAnnivId)} onchange={() => toggleAnnivOffset("edit", offset)} />
                                         <span>{text("c3_personDetailP0DaysAgo", "{p0}天前", { p0: offset })}</span>

@@ -278,7 +278,7 @@
                     <p class="ft__smaller ft__on-surface">{text("wb2_reviewPreviewSummary", "共涉及 {count} 项；{impact} 确认前不会写入任何数据。", { count: previewTotal, impact: auditPreviewIssue.repair.impact })}</p>
                     {#if previewLabels.length > 0}
                         <ul class="lvct-audit-preview-targets">
-                            {#each previewLabels as label, idx}
+                            {#each previewLabels as label, idx (label + ":" + idx)}
                                 <li>
                                     <span>{label}</span>
                                     <div style="display: flex; gap: 4px;">

@@ -432,7 +432,7 @@
                 {/if}
             </div>
             <ul style="margin:0 0 8px;padding-left:18px;">
-                {#each incomplete.failures as failure}
+                {#each incomplete.failures as failure, i (failure.label + ":" + i)}
                     <li class="ft__smaller lvct-text-danger"><b>{failure.label}</b>：{failure.message}</li>
                 {/each}
             </ul>

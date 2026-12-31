@@ -218,7 +218,7 @@
                     disabled={busy}
                 >
                     <option value="">{text("tplTypeAuto", "未指定（按名称/内容推断）")}</option>
-                    {#each INTERACTION_TYPES as itype}
+                    {#each INTERACTION_TYPES as itype (itype)}
                         <option value={itype}>{INTERACTION_TYPE_LABELS[itype].label}</option>
                     {/each}
                 </select>
@@ -246,7 +246,7 @@
             </div>
             <div class="lvct-templates__var-toolbar">
                 <span class="ft__smaller ft__on-surface">{text("tplInsertVarTip", "插入变量：")}</span>
-                {#each TEMPLATE_PLACEHOLDERS as placeholder}
+                {#each TEMPLATE_PLACEHOLDERS as placeholder (placeholder.key)}
                     <button
                         type="button"
                         class="lvct-templates__var-chip"

@@ -2378,7 +2378,7 @@ let demoActionError = $state("");
             <p class="ft__smaller" style="margin:0;">{mergeReceipt.migratedSummary}</p>
             {#if mergeReceipt.warnings.length > 0}
                 <ul class="ft__smaller lvct-text-danger" style="margin:0; padding-left:18px;">
-                    {#each mergeReceipt.warnings as warning}
+                    {#each mergeReceipt.warnings as warning, i (warning + ":" + i)}
                         <li>{warning}</li>
                     {/each}
                 </ul>
@@ -2937,7 +2937,7 @@ let demoActionError = $state("");
                         class:lvct-people__group-tab--active={groupFilter === "" && !filterStarredOnly && extraFilter.heatLevel !== "overdue"}
                         onclick={() => { groupFilter = ""; filterStarredOnly = false; if (extraFilter.heatLevel === "overdue") extraFilter = { ...extraFilter, heatLevel: "" }; visibleCount = PAGE_SIZE; }}
                     >{text("allGroupTab", "", { n: people.length })}</button>
-                    {#each groups as g}
+                    {#each groups as g (g)}
                         {@const count = people.filter((p) => p.group === g).length}
                         <button
                             type="button"
@@ -2983,7 +2983,7 @@ let demoActionError = $state("");
                     onclick={clearLetterFilter}
                     title={text("alphabetAllTip", "")}
                 >A-Z</button>
-                {#each ALPHABET_LETTERS as letter}
+                {#each ALPHABET_LETTERS as letter (letter)}
                     {@const hasItems = alphabetData.activeLetters.has(letter)}
                     <button
                         type="button"
@@ -3800,7 +3800,7 @@ let demoActionError = $state("");
                     {text("wd1_batchCadenceDesc", "为选中的 {n} 位联系人统一设置联系节奏；暂停仅关闭久未联系提醒，不删除互动历史。", { n: selectedIds.length })}
                 </p>
                 <div class="fn__flex" role="radiogroup" aria-label={text("wd1_batchCadenceChoiceAria", "选择联系节奏")} style="gap: 8px; flex-wrap: wrap;">
-                    {#each [{ key: "7", label: text("wd1_batchCadence7", "每 7 天") }, { key: "14", label: text("wd1_batchCadence14", "每 14 天") }, { key: "30", label: text("wd1_batchCadence30", "每 30 天") }, { key: "90", label: text("wd1_batchCadence90", "每 90 天") }, { key: "pause", label: text("wd1_batchCadencePause", "暂停提醒") }, { key: "clear", label: text("wd1_batchCadenceClear", "恢复跟随全局") }] as option}
+                    {#each [{ key: "7", label: text("wd1_batchCadence7", "每 7 天") }, { key: "14", label: text("wd1_batchCadence14", "每 14 天") }, { key: "30", label: text("wd1_batchCadence30", "每 30 天") }, { key: "90", label: text("wd1_batchCadence90", "每 90 天") }, { key: "pause", label: text("wd1_batchCadencePause", "暂停提醒") }, { key: "clear", label: text("wd1_batchCadenceClear", "恢复跟随全局") }] as option (option.key)}
                         <button type="button" class="b3-chip font-size-11" style="min-height: 44px;" class:b3-chip--primary={batchCadenceChoice === option.key} role="radio" aria-checked={batchCadenceChoice === option.key} disabled={batchCadenceBusy} onclick={() => (batchCadenceChoice = option.key as "7" | "14" | "30" | "90" | "pause" | "clear")}>{option.label}</button>
                     {/each}
                 </div>

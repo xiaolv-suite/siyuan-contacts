@@ -199,15 +199,15 @@
             <select class="b3-select" aria-label="农历年份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarUnknownYear ? "0" : (lunarYear || "")} onchange={(event) => updateLunarPart("year", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
                 <option value="">{text("c3_1252_contacts_0008", "年")}</option>
                 <option value="0">{text("c3_1254_contacts_c2_083", "未知年份")}</option>
-                {#each years as year}<option value={year}>{year}{text("c3_1252_contacts_0008", "年")}</option>{/each}
+                {#each years as year (year)}<option value={year}>{year}{text("c3_1252_contacts_0008", "年")}</option>{/each}
             </select>
             <select class="b3-select" aria-label="农历月份" aria-invalid={invalid} aria-describedby={describedBy} value={lunarMonth || ""} onchange={(event) => updateLunarPart("month", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
                 <option value="">{text("c3_1252_contacts_0009", "月")}</option>
-                {#each LUNAR_MONTH_NAMES as name, index}<option value={index + 1}>{name}{text("c3_1252_contacts_0009", "月")}</option>{/each}
+                {#each LUNAR_MONTH_NAMES as name, index (name)}<option value={index + 1}>{name}{text("c3_1252_contacts_0009", "月")}</option>{/each}
             </select>
             <select class="b3-select" aria-label="农历日期" aria-invalid={invalid} aria-describedby={describedBy} value={lunarDay || ""} onchange={(event) => updateLunarPart("day", (event.currentTarget as HTMLSelectElement).value)} {disabled}>
                 <option value="">{text("c3_1254_contacts_c2_084", "日")}</option>
-                {#each validLunarDays as day}<option value={day}>{LUNAR_DAY_NAMES[day - 1]}</option>{/each}
+                {#each validLunarDays as day (day)}<option value={day}>{LUNAR_DAY_NAMES[day - 1]}</option>{/each}
             </select>
             {#if canBeLeapMonth || lunarLeap}
                 <label class="lvct-birthday-field__leap" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap;">
