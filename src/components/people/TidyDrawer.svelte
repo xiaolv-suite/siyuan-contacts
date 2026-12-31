@@ -186,7 +186,7 @@
                             <div class="suggestion-row">
                                 <span class="sugg-label ft__smaller">{text("suggTagsLabel", "推荐标签：")}</span>
                                 <div class="tags-pill-wrap">
-                                    {#each item.suggestedTags as stag}
+                                    {#each item.suggestedTags as stag, i (stag + ":" + i)}
                                         {@const isTagged = d.tags.includes(stag)}
                                         <button
                                             type="button"

@@ -1236,7 +1236,7 @@
                         <span class="ft__smaller" style="color: var(--lvct-text-3); display: inline-flex; align-items: center; gap: 3px;">
                             <Sparkles size={11} strokeWidth={1.6} /> {text("c3_1252_contacts_0069", "智能推断建议：")}
                         </span>
-                        {#each suggestedTags as stag}
+                        {#each suggestedTags as stag, i (stag + ":" + i)}
                             <button
                                 type="button"
                                 class="b3-chip font-size-11"

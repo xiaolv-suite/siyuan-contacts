@@ -364,7 +364,7 @@
 
                             {#if item.person.tags && item.person.tags.length > 0}
                                 <div class="tags-row">
-                                    {#each item.person.tags.slice(0, 3) as tag}
+                                    {#each item.person.tags.slice(0, 3) as tag, i (tag + ":" + i)}
                                         <span class="lvct-chip lvct-chip--tag">#{tag}</span>
                                     {/each}
                                     {#if item.person.tags.length > 3}

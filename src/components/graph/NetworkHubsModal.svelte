@@ -194,7 +194,7 @@
                                     {text("bridgedGroupsLabel", "横跨圈层：")}
                                 </span>
                                 <div class="circles-row">
-                                    {#each item.bridgedGroups as grp, idx}
+                                    {#each item.bridgedGroups as grp, idx (grp + ":" + idx)}
                                         {#if idx > 0}
                                             <span class="arrow-sep">↔</span>
                                         {/if}
@@ -212,7 +212,7 @@
                                     {text("bridgedCitiesLabel", "关联城市：")}
                                 </span>
                                 <div class="circles-row">
-                                    {#each item.bridgedCities as city}
+                                    {#each item.bridgedCities as city, i (city + ":" + i)}
                                         {#if onExploreCity}
                                             <button
                                                 type="button"

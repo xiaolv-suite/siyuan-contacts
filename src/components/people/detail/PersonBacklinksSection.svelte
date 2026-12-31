@@ -363,7 +363,7 @@
                                     aria-label="互动发生日期"
                                 />
                                 <select class="b3-select" bind:value={editingBacklink.type} aria-label="互动类型">
-                                    {#each INTERACTION_TYPES as itype}
+                                    {#each INTERACTION_TYPES as itype (itype)}
                                         <option value={itype}>{INTERACTION_TYPE_LABELS[itype].icon} {INTERACTION_TYPE_LABELS[itype].label}</option>
                                     {/each}
                                 </select>

@@ -112,7 +112,7 @@
         <div class="fn__flex" style="align-items: center; gap: 8px; flex-wrap: wrap;">
             <h4 style="margin: 0;">{text("c3_1254_contacts_relationship_title", "与我的关系")}</h4>
             {#if (snapshot?.record?.labels ?? []).length > 0}
-                {#each snapshot?.record?.labels ?? [] as label}
+                {#each snapshot?.record?.labels ?? [] as label, i (label + ":" + i)}
                     <span class="lvct-chip lvct-chip--group font-size-11" style="border-radius: var(--lv-r-pill, 9999px);">
                         {label}
                     </span>

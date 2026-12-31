@@ -723,7 +723,7 @@
                         >
                             {text("graphTimelineAll", "全部")} <b>{activeOrgMembers.length}</b>
                         </button>
-                        {#each departmentStats as dept}
+                        {#each departmentStats as dept (dept.name)}
                             <button
                                 type="button"
                                 class="b3-chip font-size-11"

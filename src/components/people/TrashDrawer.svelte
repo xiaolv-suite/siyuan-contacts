@@ -379,7 +379,7 @@
                                 </div>
                                 {#if entry.snapshot.tags && entry.snapshot.tags.length > 0}
                                     <div class="trash-item-tags">
-                                        {#each entry.snapshot.tags as tag}
+                                        {#each entry.snapshot.tags as tag, i (tag + ":" + i)}
                                             <span class="lvct-chip lvct-chip--tag font-size-11">#{tag}</span>
                                         {/each}
                                     </div>

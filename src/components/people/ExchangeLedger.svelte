@@ -315,7 +315,7 @@
         {#if stats.isMultiCurrency}
             <div class="lvct-exchange-multi-currency-hint ft__smaller ft__on-surface" style="margin: -6px 0 10px; display: flex; flex-wrap: wrap; gap: 6px;">
                 <span>{text("c3_1254_contacts_c2_093", "其他币种：")}</span>
-                {#each stats.currencies.filter(c => c.currency !== stats.primary.currency) as c}
+                {#each stats.currencies.filter(c => c.currency !== stats.primary.currency) as c (c.currency)}
                     <span class="lvct-chip lvct-chip--tag">
                         {c.currency}{text("c3_1254_contacts_c2_094", ": 待收")} {formatExchangeAmount(c.receivable, c.currency, 2)} {text("c3_1254_contacts_c2_095", "· 待还")} {formatExchangeAmount(c.payable, c.currency, 2)}
                     </span>

@@ -470,7 +470,7 @@
             <div class="lvct-form__item fn__flex-1" style="margin: 0;">
                 <span class="ft__smaller ft__on-surface" style="margin-bottom: 4px; display: block;">{text("dialogType", "")}</span>
                 <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                    {#each INTERACTION_TYPES as itype}
+                    {#each INTERACTION_TYPES as itype (itype)}
                         <button type="button" class="b3-chip font-size-11" style="border-radius: var(--lv-r-pill, 9999px); gap: 4px;" class:b3-chip--primary={type === itype} disabled={busy} onclick={() => setType(itype)}>
                             {#if itype === "meeting"}<Users size={11} strokeWidth={1.6} />{:else if itype === "call"}<Phone size={11} strokeWidth={1.6} />{:else if itype === "message"}<MessageCircle size={11} strokeWidth={1.6} />{:else if itype === "email"}<Mail size={11} strokeWidth={1.6} />{:else if itype === "meal"}<Utensils size={11} strokeWidth={1.6} />{:else if itype === "gift"}<Gift size={11} strokeWidth={1.6} />{:else}<FileText size={11} strokeWidth={1.6} />{/if}
                             <span>{INTERACTION_TYPE_LABELS[itype].label}</span>
@@ -482,7 +482,7 @@
     {:else}
         <div class="lvct-quick-composer__compact-controls">
             <div class="lvct-quick-composer__chips" role="group" aria-label={text("dialogType", "")}>
-                {#each INTERACTION_TYPES as itype}
+                {#each INTERACTION_TYPES as itype (itype)}
                     <button type="button" class="b3-chip font-size-11" class:b3-chip--primary={type === itype} disabled={busy} onclick={() => setType(itype)}>
                         {INTERACTION_TYPE_LABELS[itype].label}
                     </button>

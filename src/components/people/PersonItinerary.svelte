@@ -517,7 +517,7 @@
                                 {text("checklistHeader", "行前核验准备：")}
                             </div>
                             <div class="checklist-grid">
-                                {#each item.checklists as chk}
+                                {#each item.checklists as chk (chk.id)}
                                     <button
                                         type="button"
                                         class="checklist-chip {chk.done ? 'is-done' : ''}"

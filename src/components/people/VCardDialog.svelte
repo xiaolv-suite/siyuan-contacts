@@ -517,10 +517,10 @@
                 <details open class="lvct-vcard__loss-report">
                     <summary>{text("c3_1252_contacts_0132", "联系方式写入范围（未写入项保留在本窗口）")}</summary>
                     <p class="ft__smaller ft__on-surface">{text("c3_1252_contacts_0133", "以下是本次确认的字段选择。联系人是否保存成功，以上方逐项结果为准；未写入值未保存在联系人中，请保留源文件。")}</p>
-                    <ul>{#each methodReport as item}
+                    <ul>{#each methodReport as item (item.planIndex + ":" + item.label)}
                         <li>{text("c3_1252_contacts_0134", "卡片")} {item.planIndex + 1} · {item.name} · {item.label}：{item.value || "（留空）"}
                             {#if item.compatibility}<p>{text("c3_1252_contacts_0135", "多个电话合并为一个文本字段；类型标签和独立条目不会保存。")}</p>{/if}
-                            {#if item.omitted.length}<ul>{#each item.omitted as candidate}<li>{text("c3_1252_contacts_0136", "未写入")} {candidate.property} #{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""}：{candidate.value || "（空值）"}</li>{/each}</ul>{/if}
+                            {#if item.omitted.length}<ul>{#each item.omitted as candidate, i (candidate.property + ":" + candidate.sourceIndex + ":" + i)}<li>{text("c3_1252_contacts_0136", "未写入")} {candidate.property} #{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""}：{candidate.value || "（空值）"}</li>{/each}</ul>{/if}
                         </li>
                     {/each}</ul>
                 </details>
@@ -602,7 +602,7 @@
                     <span class="ft__smaller ft__on-surface lvct-import__path">
                         {primaryValue(plan, index, "phone") || "—"}{plan.contact.birthday ? ` · ${formatBirthdayDisplay(plan.contact.birthday, plan.contact.isLunar, Boolean(plan.contact.lunarLeap))}` : ""}
                     </span>
-                    {#each multiFields as spec}
+                    {#each multiFields as spec (spec.field)}
                         {@const candidates = multiCandidates(plan, spec.field)}
                         {#if candidates.length > 1}
                         <div class="lvct-vcard__multi-choice">
@@ -610,11 +610,11 @@
                                 <span>{spec.label} {candidates.length} {text("c3_1252_contacts_0149", "项 · 本次写入值")}</span>
                                 <select class="b3-select" aria-label={`第 ${index + 1} 张卡片的${spec.label}主值`} value={String(primaryIndex(index, spec.field))} disabled={!selected[index]} onchange={(event) => choosePrimary(index, spec.field, Number((event.currentTarget as HTMLSelectElement).value))}>
                                     {#if spec.field === "phone"}<option value="-1">{text("c3_1252_contacts_0150", "沿用兼容合并值：")}{plan.contact.phone}</option>{/if}
-                                    {#each candidates as candidate, valueIndex}<option value={String(valueIndex)} disabled={candidate.disabled}>#{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""} · {candidate.value || "（空值）"}</option>{/each}
+                                    {#each candidates as candidate, valueIndex (candidate.sourceIndex + ":" + valueIndex)}<option value={String(valueIndex)} disabled={candidate.disabled}>#{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""} · {candidate.value || "（空值）"}</option>{/each}
                                 </select>
                             </label>
                             <ul aria-label={`第 ${index + 1} 张卡片的${spec.label}候选`}>
-                                {#each candidates as candidate, candidateIndex}
+                                {#each candidates as candidate, candidateIndex (candidate.sourceIndex + ":" + candidateIndex)}
                                     <li>#{candidate.sourceIndex}{candidate.types.length ? ` · ${candidate.types.join(", ")}` : ""} · {candidate.value || "（空值）"} <b>（{candidateOutcome(index, candidate, candidateIndex)}）</b></li>
                                 {/each}
                             </ul>

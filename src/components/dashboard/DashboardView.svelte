@@ -2307,7 +2307,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                             </div>
                             <div class="lvct-dash__trend-chart">
                                 <svg viewBox={`0 0 ${trendChart.width} ${trendChart.height}`} role="img" aria-label={text("dashTrendChartAria", "")}>
-                                    {#each trendChart.ticks as tick}
+                                    {#each trendChart.ticks as tick (tick.value + ":" + tick.y)}
                                         <line class="lvct-dash__trend-grid" x1={trendChart.left} y1={tick.y} x2={trendChart.width - trendChart.right} y2={tick.y} />
                                         <text class="lvct-dash__trend-axis" x={trendChart.left - 5} y={tick.y + 4} text-anchor="end">{tick.value}</text>
                                     {/each}
@@ -2348,7 +2348,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 <button type="button" class="lvct-dash__link-btn" onclick={() => (regionExplorerOpen = true)}>{text("dashCityOpenMap", "")}</button>
                             </div>
                             <div class="lvct-dash__city-chips">
-                                {#each data.topRegions.slice(0, 4) as reg}
+                                {#each data.topRegions.slice(0, 4) as reg (reg.city)}
                                     {@const isUnknown = reg.city === "未知"}
                                     <button
                                         type="button"
@@ -2508,7 +2508,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
                                 </button>
                             </div>
                             <div class="lvct-discovery-reasons">
-                                {#each pair.reasons as reason}
+                                {#each pair.reasons as reason, i (reason + ":" + i)}
                                     <span class="lvct-chip lvct-chip--tag">{reason}</span>
                                 {/each}
                             </div>

@@ -509,7 +509,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
             {#if result.checkpoint}
             <div class="lvct-capture__checkpoint" aria-live="polite">
                 <p class="ft__smaller"><b>{text("captureCheckpointTitle", "逐人处理结果")}</b></p>
-                {#each result.checkpoint.people as person}
+                {#each result.checkpoint.people as person (person.key)}
                     <p class="ft__smaller">
                         {person.name}：{text("captureCheckpointContact", "建档 {status}", { status: stageText(person.contact.status) })}，{text("captureCheckpointInteraction", "互动 {status}", { status: stageText(person.interaction.status) })}
                         {#if person.contact.message || person.interaction.message}<span class="lvct-text-danger">（{person.contact.message || person.interaction.message}）</span>{/if}
@@ -524,7 +524,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 <p class="lvct-capture__done-line"><Sparkles size={14}/> {text("captureAiExtrasDone", "AI 候选的资料补充与建跟进已完成")}</p>
             {/if}
             {#if extrasError}<p class="ft__smaller lvct-text-danger" role="alert">{extrasError}</p>{/if}
-            {#each [...aiProfileCandidates, ...aiFollowUpCandidates] as candidate}
+            {#each [...aiProfileCandidates, ...aiFollowUpCandidates] as candidate (candidate.id)}
                 {#if candidate.checked}
                     <div class="lvct-capture__candidate">
                         <p class="ft__smaller">{text("c3_1254_contacts_c4_037", "AI 已接受草稿 ·")} {candidate.personName} · {candidate.kind === "profile" ? `${candidate.field}：${candidate.value}` : `${candidate.title} · ${candidate.dueDate}`} · {stageText(candidate.status)}</p>
@@ -652,7 +652,7 @@ const allCandidates = $derived.by<ContactSummary[]>(() => {
                 <label class="lvct-import__row"><input type="checkbox" bind:checked={aiRemoveContacts} onchange={invalidatePreflight} disabled={aiRunning} />{text("captureAiRemoveContactsLabel", "去除可识别电话/邮箱（默认）")}</label>
                 <fieldset class="lvct-capture__fields">
                     <legend>{text("captureAiAllowedFieldsLegend", "允许的候选字段")}</legend>
-                    {#each AI_CANDIDATE_FIELDS as field}
+                    {#each AI_CANDIDATE_FIELDS as field (field)}
                         <label><input type="checkbox" value={field} bind:group={aiFields} onchange={invalidatePreflight} disabled={aiRunning} />{field}</label>
                     {/each}
                 </fieldset>
