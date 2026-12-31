@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.71** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.70) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.72** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.70) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,19 +26,22 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.71 (W5-B3 P3-2a–2g sharedSlots migration and 12.71 Stage B sync-kit)
+## 🚀 What's New in v2026.12.72 (T-W2-16 fetch timeouts / lv-ial+lv-http Phase 2, T-W3-03 deterministic zip tail, T-W2-17 kernel-readonly thin adapters and 12.72 sync-kit)
 
-> This 2026.12.71 unified release for Lv Contacts syncs W5-B3 P3-2a–2g, migrating 55 legacy globals into canonical sharedSlots (P3-0 dead cleanup was already included in 12.70), and runs Stage B `sync-kit --emit-lock` from the frozen root master `4dd62d07` (PR #128): `.lv-kit.lock.json` (generated=45) syncs `lv-notice-kit.ts` / `core/lv-doctor.ts` / `core/lv-shared-slots.ts` and six rebuilt chunks (ai-hub/ba-store/compass/compass-settings/daily/dock), with no new public filenames and `plugin.json` unchanged (`publish.resources` stays at 25 entries). User raw Markdown, schema, data model, budget JSON and tracked `package.zip.sha256` are unchanged.
+> This 2026.12.72 unified release for Lv Contacts completes T-W2-16 default fetch timeouts in API transports and Phase 2 adoption of shared `lv-ial`/`lv-http` projections, the T-W3-03 `repro:audit` double-build audit tail, T-W2-17 wave2 thin `kernel-readonly`/GH6 adapters, T-W2-13 keyed `{#each}` cleanup, the graph-timeline cross-year fix and T-W4-02 `ecosystem-reliability` sharded sync-kit (lock generated=55). User raw Markdown, schema, data model, budget thresholds, lv-kit managed content and tracked `package.zip.sha256` are unchanged.
 
-- **W5-B3 P3-2a–2g sharedSlots migration (root PR #69/#70/#71/#72/#74/#75)**: migrates 55 keys into canonical sharedSlots across notice-kit / lv-doctor / ai-hub / ba-store / compass / compass-dock / compass-daily / compass-settings (legacy mirror retained so old plugins can still read/write `__LV_*__`); P3-0 dead cleanup was already included in 12.70.
-- **Stage B sync-kit (PR #128, root `4dd62d07`)**: `.lv-kit.lock.json` generated=45 (sourceCommit `2397956b`); updates `public/lv-kit-ai-hub.js` / `lv-kit-ba-store.js` / `lv-kit-compass.js` / `lv-kit-compass-daily.js` / `lv-kit-compass-dock.js` / `lv-kit-compass-settings.js` and `src/libs/lv-notice-kit.ts` / `src/libs/core/lv-doctor.ts` / `src/libs/core/lv-shared-slots.ts`; no new public filenames, `plugin.json` unchanged; capture / reconcile / vault chunk bytes unchanged.
-- **Shared 12.71 base**: measured kit chunks (raw / gzip): `lv-kit-ai-hub.js` 98,589→100,939 (+2,350/+652), `lv-kit-ba-store.js` 213,288→221,067 (+7,779/+2,680), `lv-kit-compass.js` 270,666→272,596 (+1,930/+565), `lv-kit-compass-daily.js` 47,518→54,891 (+7,373/+2,584), `lv-kit-compass-dock.js` 132,075→139,478 (+7,403/+2,686), `lv-kit-compass-settings.js` 136,529→138,593 (+2,064/+571); budget thresholds are unchanged.
-- **Local build (2026-12-31, Windows, v2026.12.71 release prep)**: `dist/index.js` 2,235,112 B (gzip 683,702 B; ratchet 721,162 B / hard 760,000 B), `dist/index.css` 570,794 B, `dist/kernel.js` 90,411 B, `dist/plugin.json` 2,728 B (version 2026.12.71), `package.zip` 2,800,092 B / SHA-256 `e9ea28435e82d2eb1e5de3a1c8d7862a54e7ffe39cf3a6519170b5be4627d5fd` (local Windows snapshot; tracked `package.zip.sha256` stays at the v2026.12.70 official sidecar until Linux Release writeback).
-- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `node scripts/check-release.mjs`, `pnpm test:ui`, `pnpm test:ui:mobile`, `pnpm test:axe` and `node scripts/check-redlines.mjs` are verified by PR CI; artifact sizes/digests follow the actual `v2026.12.71` tag CI Release (no budget/baseline/sidecar changes, no unpublished hashes pre-written).
+- **T-W2-16 fetch timeouts / Phase 2 (PR #134/#136)**: `createHttpKernelTransport` in `assets` / `map-asset` / `client` adds a default `AbortController` timeout and aborts the underlying fetch; shared `lv-http` / `lv-ial` / `lv-pinyin` / `lv-kernel-readonly` projections adopted; API transports plus `doc-section` / `flashcards` / `pre-meeting-brief` now use shared IAL/HTTP primitives.
+- **T-W2-17 wave2 (PR #137)**: local `kernel-readonly` transport and GH6/3.8 host adapters become thin adapters over shared lv-kit projections, keeping export names, transport shapes and error wording.
+- **T-W3-03 deterministic zip tail (PR #135)**: adds `scripts/reproducible-build-audit.cjs` (two production builds compared across `dist/index.js` / `dist/index.css` / `package.zip`), `pnpm run repro:audit` and CI wiring, plus `tests/wave5-deterministic-zip.test.mjs`.
+- **T-W2-13 / graph timeline (PR #131/#132)**: all 59 unkeyed `{#each}` sites now use stable keys with a static guard; the graph timeline cross-year boundary follows node dates and accepts injected `now`.
+- **T-W4-02 / T-W2-12 / T-W3-11 / T-W4-07**: `ecosystem-reliability` split into 5 shards + helpers + thin shim (lock generated=55, sourceCommit `2397956b`); T-W2-12 sync-safe is a shared ecosystem feature (no repo-local change); WP2 A-class cleanup follows the ecosystem baseline (no new whitelist entries); root API-contract baselines, `--live`/`--compare-schema` reports and offline network guard (PR #85/#86/#87) are part of the 12.72 ecosystem baseline.
+- **Local build (2027-01-01, Windows, v2026.12.72 release prep)**: `dist/index.js` 2,238,604 B (gzip 684,933 B; ratchet 721,162 B / hard 760,000 B), `dist/index.css` 570,794 B, `dist/kernel.js` 91,817 B, `dist/plugin.json` 2,728 B (version 2026.12.72), `package.zip` 2,851,460 B / SHA-256 `06058938fc36a9b5401b25a1afda5e689aee366d8118d8ac7cfa8750e7a77188` (local Windows snapshot; tracked `package.zip.sha256` keeps the latest main value until Linux Release writeback).
+- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `node scripts/check-release.mjs`, `node scripts/check-redlines.mjs`, `pnpm audit:tokens`, `pnpm test:ui`, `pnpm test:ui:mobile`, `pnpm test:axe` are verified by PR CI; artifact sizes/digests follow the actual `v2026.12.72` tag CI Release (no budget/baseline/sidecar changes, no unpublished hashes pre-written).
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.71**: W5-B3 P3-2a–2g sharedSlots migration (55 keys) and 12.71 Stage B sync-kit (PR #128).
 - **v2026.12.70**: W5-B2 Path C round-3 dedupe (libs reuse main-bundle `lv-ai-gate` sharedSlots, PR #124), compass-daily chunk and Stage B sync-kit (PR #125).
 - **v2026.12.69**: W5-B3 sharedSlots migration (P1 canonical registry + P2 three waves) and Stage B sync-kit (PR #121).
 - **v2026.12.67**: microkernel version injection & runtime dedupe, settings a11y and Stage B shared base (PR #113).

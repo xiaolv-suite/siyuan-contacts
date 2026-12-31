@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.72 发版准备（未发布）
+
+- 源码版本：`2026.12.72`（发版准备，待 tag CI Release 后回写实际资产）。
+- 变更范围：T-W2-16 API 传输默认 fetch 超时（PR #134）与 Phase 2 共享 `lv-ial`/`lv-http`/`lv-pinyin`/`lv-kernel-readonly` 投影接入（PR #136）；T-W3-03 `repro:audit` 双构建审计尾项与接线守卫（PR #135）；T-W2-17 wave2 `kernel-readonly`/GH6 薄适配器（PR #137）；T-W2-13 keyed `{#each}` 59→0（PR #131）；图谱时间轴跨年边界修复（PR #132）；T-W4-02 `ecosystem-reliability` 分片 sync-kit（PR #133，lock generated=55）；不改用户原始 Markdown、schema、数据模型、预算阈值与 tracked `package.zip.sha256`。
+- 本地构建（2027-01-01，Windows，v2026.12.72 发版准备）：`dist/index.js` 2,238,604 B（gzip 684,933 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.72）、`package.zip` 2,851,460 B / SHA-256 `06058938fc36a9b5401b25a1afda5e689aee366d8118d8ac7cfa8750e7a77188`（本地 Windows 快照）；dist JS+CSS 合计 6,868,715 B raw / 1,910,231 B gzip；`pnpm build` PASS。
+- 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 由 PR CI 复核；制品与散列以 `v2026.12.72` tag CI Release 实际资产为准。
+
 ## v2026.12.71 发布记录（已发布 GitHub Release id `505421443`）
 
 - 源码版本：`2026.12.71`（已发布 GitHub Release id `505421443`，published `2026-12-31T13:53:07Z`）。
