@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.71 发版准备（未发布）
+
+- 源码版本：`2026.12.71`（发版准备，待 tag CI Release 后回写实际资产）。
+- 变更范围：PR #128（Stage B sync-kit：根仓 `4dd62d07`，`.lv-kit.lock.json` generated=45 / sourceCommit `2397956b`，同步 `lv-notice-kit.ts` / `core/lv-doctor.ts` / `core/lv-shared-slots.ts` 与 6 个重建 chunk ai-hub/ba-store/compass/compass-settings/daily/dock；无新增 public 文件名，`plugin.json` 未改）；含 12.71 公共底座（W5-B3 P3-2a–2g 累计 55 键迁入 sharedSlots，P3-0 死清理已含于 12.70）；不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`（保持 v2026.12.70 官方资产回写值）。
+- 本地构建（2026-12-31，Windows，v2026.12.71 发版准备）：`dist/index.js` 2,235,112 B（gzip 683,702 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 90,411 B、`dist/plugin.json` 2,728 B（version 2026.12.71）、`package.zip` 2,800,092 B / SHA-256 `e9ea28435e82d2eb1e5de3a1c8d7862a54e7ffe39cf3a6519170b5be4627d5fd`（本地 Windows 快照）。
+- 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`node scripts/check-release.mjs`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 与 `node scripts/check-redlines.mjs` 由 PR CI 复核；制品与散列以 `v2026.12.71` tag CI Release 实际资产为准。
+
 ## v2026.12.70 发布记录（已发布 GitHub Release id `505190566`）
 
 - 源码版本：`2026.12.70`（已发布 GitHub Release id `505190566`，published `2026-12-31T10:02:38Z`）。
