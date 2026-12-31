@@ -10,6 +10,8 @@ import { isManagedAssetPath, splitEmbeddedImageDataUrl } from "../domain/media-r
 
 /** 单张图片写入资源文件的上限；头像/名片/Logo 压缩后远小于该值。 */
 export const MAX_ASSET_IMAGE_BYTES = 8 * 1024 * 1024;
+/** 资源上传/回读默认超时；避免宿主无响应时引用切换永久挂起。 */
+export const ASSET_FETCH_TIMEOUT_MS = 15_000;
 
 const EXTENSION_BY_MIME: Record<string, string> = {
     "image/png": "png",
@@ -25,6 +27,34 @@ export interface UploadImageAssetOptions {
     namePrefix?: string;
     /** 宿主/测试替换用；默认使用同源 fetch。 */
     fetchImpl?: typeof fetch;
+    /** 单次上传/回读请求超时（毫秒），默认 ASSET_FETCH_TIMEOUT_MS。 */
+    timeoutMs?: number;
+}
+
+async function fetchWithAbortTimeout(
+    fetchImpl: typeof fetch,
+    input: string,
+    init: RequestInit,
+    timeoutMs: number,
+): Promise<Response> {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : ASSET_FETCH_TIMEOUT_MS;
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (controller) {
+        timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, effectiveTimeout);
+    }
+    try {
+        return await fetchImpl(input, controller ? {...init, signal: controller.signal} : init);
+    } catch (error) {
+        if (timedOut) throw new Error(`请求超时（${effectiveTimeout}ms）`, { cause: error });
+        throw error;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
 }
 
 function errorMessage(error: unknown): string {
@@ -64,10 +94,15 @@ export function decodeAssetUploadPath(payload: unknown): string {
 }
 
 /** GET 回读资源，要求 HTTP 成功且字节数与写入内容一致。 */
-async function readBackAsset(path: string, expectedBytes: number, fetchImpl: typeof fetch): Promise<void> {
+async function readBackAsset(path: string, expectedBytes: number, fetchImpl: typeof fetch, timeoutMs: number): Promise<void> {
     let response: Response;
     try {
-        response = await fetchImpl(encodeURI(`/${path}`) + `?rm6=${Date.now().toString(36)}`, { method: "GET", cache: "no-store" });
+        response = await fetchWithAbortTimeout(
+            fetchImpl,
+            encodeURI(`/${path}`) + `?rm6=${Date.now().toString(36)}`,
+            { method: "GET", cache: "no-store" },
+            timeoutMs,
+        );
     } catch (error) {
         throw new Error(`资源回读失败，已保留原图：${errorMessage(error)}`, { cause: error });
     }
@@ -111,8 +146,9 @@ export async function uploadImageAsset(dataUrl: string, options: UploadImageAsse
     form.append("file[]", new Blob([buffer], { type: decoded.mime }), fileName);
 
     let response: Response;
+    const timeoutMs = options.timeoutMs ?? ASSET_FETCH_TIMEOUT_MS;
     try {
-        response = await fetchImpl("/api/asset/upload", { method: "POST", body: form });
+        response = await fetchWithAbortTimeout(fetchImpl, "/api/asset/upload", { method: "POST", body: form }, timeoutMs);
     } catch (error) {
         throw new Error(`图片写入资源文件失败，已保留原图：${errorMessage(error)}`, { cause: error });
     }
@@ -130,18 +166,18 @@ export async function uploadImageAsset(dataUrl: string, options: UploadImageAsse
             : "未返回受信任的资源路径";
         throw new Error(`图片写入资源文件失败（${message}），已保留原图`);
     }
-    await readBackAsset(path, bytes.byteLength, fetchImpl);
+    await readBackAsset(path, bytes.byteLength, fetchImpl, timeoutMs);
     return path;
 }
 
 /** 已有资源文件在切换引用前先回读核实；失败抛错，调用方保留原引用。 */
 export async function verifyManagedAssetReadable(
     path: string,
-    options: { fetchImpl?: typeof fetch } = {},
+    options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<void> {
     const clean = typeof path === "string" ? path.trim().replace(/^\/+/, "") : "";
     if (!isManagedAssetPath(clean)) throw new Error("资源路径不是受信任的工作区资源文件，未切换引用");
     const fetchImpl = options.fetchImpl ?? (typeof fetch === "function" ? fetch : undefined);
     if (!fetchImpl) throw new Error("当前环境不支持资源文件回读，未切换引用");
-    await readBackAsset(clean, -1, fetchImpl);
+    await readBackAsset(clean, -1, fetchImpl, options.timeoutMs ?? ASSET_FETCH_TIMEOUT_MS);
 }
