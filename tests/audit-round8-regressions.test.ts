@@ -658,7 +658,12 @@ test("P2-9: 全部 P2 细节修复回归验证", async () => {
     compassCtx.window = compassCtx;
     vm.createContext(compassCtx);
     vm.runInContext(compassSrc, compassCtx);
-    (globalThis as any).__LV_KIT_CHUNKS__ = { ...(prevChunks || {}), "lv-kit-compass": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass"] };
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "public", "lv-kit-compass-daily.js"), "utf8"), compassCtx);
+    (globalThis as any).__LV_KIT_CHUNKS__ = {
+        ...(prevChunks || {}),
+        "lv-kit-compass": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass"],
+        "lv-kit-compass-daily": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass-daily"],
+    };
 
     const today = new Date();
     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

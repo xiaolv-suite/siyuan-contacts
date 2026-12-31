@@ -19,6 +19,13 @@ function readSrc(rel: string): string {
     return fs.readFileSync(path.join(SRC, rel), "utf8");
 }
 
+function setTestWindow(win: Record<string, any>): void {
+    const g = globalThis as any;
+    if (!win.__LV_KIT_CHUNKS__) win.__LV_KIT_CHUNKS__ = g.__LV_KIT_CHUNKS__;
+    if (g.__LV_KIT_CHUNK_INSTANCES__ && !win.__LV_KIT_CHUNK_INSTANCES__) win.__LV_KIT_CHUNK_INSTANCES__ = g.__LV_KIT_CHUNK_INSTANCES__;
+    g.window = win;
+}
+
 // 注册轻量 siyuan 与 .ts 解析钩子，以便直接实例化真实服务层做端到端契约测试
 interface KernelCall {
     route: string;
@@ -129,9 +136,11 @@ const prevGlobalKitChunks = (globalThis as any).__LV_KIT_CHUNKS__;
     compassCtx.window = compassCtx;
     vm.createContext(compassCtx);
     vm.runInContext(compassSrc, compassCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "public", "lv-kit-compass-daily.js"), "utf8"), compassCtx);
     (globalThis as any).__LV_KIT_CHUNKS__ = {
         ...(prevGlobalKitChunks || {}),
         "lv-kit-compass": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass"],
+        "lv-kit-compass-daily": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass-daily"],
     };
 }
 const { invalidateTodayDailyNoteCache } = await import("../src/libs/lv-notice-kit.ts");
@@ -758,7 +767,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
         for (const allowedNbName of ["Homework", "个人空间"]) {
             invalidateTodayDailyNoteCache();
             kernelCalls.length = 0;
-            (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": dailyNbId } } };
+            setTestWindow({ siyuan: { storage: { "local-dailynoteid": dailyNbId } } });
             kernelHandler = (route, body) => {
                 if (route === "/api/notebook/lsNotebooks") {
                     return {
@@ -814,7 +823,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
         // local-dailynoteid 误指向生态本「小驴人脉」时必须 fail-closed 拦截
         invalidateTodayDailyNoteCache();
         kernelCalls.length = 0;
-        (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": contactsNbId } } };
+        setTestWindow({ siyuan: { storage: { "local-dailynoteid": contactsNbId } } });
         kernelHandler = (route) => {
             if (route === "/api/notebook/lsNotebooks") {
                 return {
@@ -854,7 +863,7 @@ test("止血1-A · 当日日记彻底走 lv-kit 三态探针，无合法非生�
         ]) {
             invalidateTodayDailyNoteCache();
             kernelCalls.length = 0;
-            (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": dailyNbId } } };
+            setTestWindow({ siyuan: { storage: { "local-dailynoteid": dailyNbId } } });
             kernelHandler = (route) => {
                 if (route === "/api/notebook/lsNotebooks") return failCase.res;
                 if (route === "/api/query/sql") return { code: 0, msg: "", data: [] };
@@ -1165,7 +1174,7 @@ test("日记写入失败可区分原因：创建失败 / 写入失败，不再�
         return null;
     };
     try {
-        (globalThis as any).window = { siyuan: { storage: { "local-dailynoteid": dailyNbId } } };
+        setTestWindow({ siyuan: { storage: { "local-dailynoteid": dailyNbId } } });
         invalidateTodayDailyNoteCache();
         kernelCalls.length = 0;
         kernelHandler = (route) => {

@@ -35,6 +35,17 @@ const server = await createServer({
     plugins: [svelte(), hostBaselinePlugin(), {
         name: "isolated-ui-report",
         configureServer(server) {
+            // W5-B3 分包化后 lv-kit-compass-daily 由运行期按相对 URL 注入；
+            // publicDir=false 的隔离服务需把 public/lv-kit-*.js 映射到同源脚本路径。
+            server.middlewares.use((request, response, next) => {
+                const pathname = String(request.url || "").split("?")[0];
+                const matched = pathname.match(/^(?:\/scripts\/e2e\/ui\/|\/plugins\/[^/]+\/)(lv-kit-[a-z0-9-]+\.js|lv-sponsor-card\.png)$/);
+                if (!matched) return next();
+                const file = resolve(root, "public", matched[1]);
+                if (!existsSync(file)) return next();
+                response.setHeader("Content-Type", matched[1].endsWith(".js") ? "application/javascript; charset=utf-8" : "image/png");
+                response.end(readFileSync(file));
+            });
             server.middlewares.use("/__ui_report", (request, response) => {
                 let body = "";
                 request.on("data", (chunk) => { body += chunk; });
