@@ -127,6 +127,7 @@ export default defineConfig(buildTarget === "kernel" ? {
                     "src/kernel.ts",
                     "src/libs/lv-kernel-mcp.ts",
                     "src/api/kernel-readonly.ts",
+                    "src/libs/core/lv-kernel-readonly.ts",
                 ]),
             ] : [
                 /* T-W3-03：package.zip 由 kernel 构建在全部前端/分包产物写入 dist 后统一确定性打包；

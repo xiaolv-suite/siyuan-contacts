@@ -124,7 +124,6 @@ export const REDLINE_BASELINE = {
             "src/api/client.ts": 9,
             "src/api/followup-tasks.ts": 11,
             "src/api/graph.ts": 1,
-            "src/api/kernel-readonly.ts": 2,
             "src/api/organization.ts": 4,
             "src/api/person-fields.ts": 9,
             "src/services/contact-facade-methods.ts": 1,
