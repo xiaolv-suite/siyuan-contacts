@@ -9,6 +9,7 @@ import * as svelteInternalClientNamespace from "svelte/internal/client";
 import * as svelteReactivityNamespace from "svelte/reactivity";
 import * as lvNoticeKitNamespace from "./libs/lv-notice-kit";
 import { installContactsSharedHost } from "./libs/contacts-shared-host";
+import "./libs/shared-kit-shell-share";
 const contactsSharedGlobals = {
     __lvSiyuan: siyuanNamespace,
     __lvContactsNoticeKit: lvNoticeKitNamespace,

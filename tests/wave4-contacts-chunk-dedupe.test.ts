@@ -34,6 +34,8 @@ import {
     loadContactsChunk,
     type ContactsChunkName,
 } from "../src/libs/chunk-loader.ts";
+import { writeSharedSlot } from "../src/libs/core/lv-shared-slots.ts";
+import { CONTACTS_AI_GATE_SHARED_SLOT } from "../src/libs/shared-kit-shared-slot.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_ROOT = path.join(ROOT, "src");
@@ -141,6 +143,11 @@ async function withChunkSandbox(run: (ctx: { win: Record<string, any> }) => Prom
     for (const k of savedKeys) {
         snapshot.set(k, { has: Object.prototype.hasOwnProperty.call(g, k), value: g[k] });
     }
+    // W5-B2 路径 C 三轮：libs 分包经 canonical sharedSlots 读取主包写入的 lv-ai-gate；
+    // smoke 单跑 libs（不跑主包 index.js）时在此按契约 seed 该槽，并保存/恢复 canonical 状态 Symbol。
+    const runtimeStateSymbol = Symbol.for("xiaolv.runtime.v2");
+    const hadRuntimeState = Object.prototype.hasOwnProperty.call(g, runtimeStateSymbol);
+    const prevRuntimeState = g[runtimeStateSymbol];
 
     class FakeNode {
         get firstChild(): null { return null; }
@@ -176,6 +183,13 @@ async function withChunkSandbox(run: (ctx: { win: Record<string, any> }) => Prom
     delete g[CONTACTS_SHARED_LIBS_GLOBAL];
     delete win[CONTACTS_SHARED_HOST_GLOBAL];
     delete win[CONTACTS_SHARED_LIBS_GLOBAL];
+    delete g[runtimeStateSymbol];
+    writeSharedSlot(g as Record<string | symbol, any>, CONTACTS_AI_GATE_SHARED_SLOT, {
+        LvAiPolicyBlockedError: class SmokeGateError extends Error {},
+        assertLvAiChannelAllowed: () => undefined,
+        isLvPluginSharedKeyAllowed: () => true,
+        resolveLvAiDestinationLabel: () => "",
+    }, { ownerId: "smoke-test", version: 1 });
 
     for (const name of ["libs", ...FEATURE_CHUNKS] as const) {
         invalidateContactsChunk(name);
@@ -191,6 +205,8 @@ async function withChunkSandbox(run: (ctx: { win: Record<string, any> }) => Prom
             if (prev.has) g[k] = prev.value;
             else delete g[k];
         }
+        if (hadRuntimeState) g[runtimeStateSymbol] = prevRuntimeState;
+        else delete g[runtimeStateSymbol];
     }
 }
 
