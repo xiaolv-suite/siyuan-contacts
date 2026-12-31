@@ -256,7 +256,7 @@ function fixture(options: { wrappedSetterResponse?: boolean; pageCap?: number; u
         if (route === "/api/block/insertBlock") {
             state.blockSeq += 1;
             const raw = String(body.data ?? "");
-            const attr = raw.match(/\{: (custom-[a-z0-9-]+)="1"\}\s*$/)?.[1] ?? "";
+            const attr = raw.match(/\{: (custom-[a-z0-9-]+)="1"\s*\}\s*$/)?.[1] ?? "";
             const id = `20261004000000-blk${String(state.blockSeq).padStart(4, "0")}`;
             if (attr) state.markedBlocks.set(`${body.parentID}:${attr}`, { id, markdown: raw, attr });
             return accepted([{ doOperations: [{ id, action: "insert" }] }]);

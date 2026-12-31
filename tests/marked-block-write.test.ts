@@ -91,7 +91,7 @@ test("标记块写入会核验多行正文，响应成功但正文未收敛时�
     const state = fixture();
     const markdown = "**相关人物**：甲\n第二行备注";
     await upsertMarkedBlock(docId, attrName, markdown);
-    assert.equal(state.blocks[0].markdown, `${markdown}\n{: ${attrName}=\"1\"}`);
+    assert.equal(state.blocks[0].markdown, `${markdown}\n{: ${attrName}="1" }`);
 
     state.staleWrite = true;
     await assert.rejects(

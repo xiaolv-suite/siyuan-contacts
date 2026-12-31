@@ -12,6 +12,7 @@ import type { PersonPromiseItem } from "./promises.ts";
 import type { PersonTopicItem } from "./topics.ts";
 import type { ExchangeRecord } from "./exchanges.ts";
 import { computeRelationshipHealth } from "./cadence.ts";
+import { formatIalLine } from "../libs/core/lv-ial.ts";
 
 export interface RecentInteractionBriefItem {
     id: string;
@@ -382,6 +383,6 @@ export function formatPreMeetingBriefDailyNote(brief: PreMeetingBrief): string {
         lines.push(`- 👥 **共同熟人**：${brief.sharedNetwork.join("、")}`);
     }
 
-    lines.push(`{: custom-type="meeting-brief" custom-person="${safeName.replace(/"/g, "")}" }`);
+    lines.push(formatIalLine({ "custom-type": "meeting-brief", "custom-person": safeName }));
     return lines.join("\n");
 }

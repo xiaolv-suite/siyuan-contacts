@@ -1,6 +1,8 @@
 /**
  * 本地离线地图静态资源读取（严格置于 api/ 层遵守架构边界约束）。
  */
+import { fetchWithTimeout } from "../libs/core/lv-http.ts";
+
 export const MAP_ASSET_FETCH_TIMEOUT_MS = 15_000;
 
 export interface FetchLocalMapAssetOptions {
@@ -19,26 +21,18 @@ export async function fetchLocalMapAssetJson(
         : MAP_ASSET_FETCH_TIMEOUT_MS;
     let lastErr: unknown;
     for (const url of candidateUrls) {
-        const controller = typeof AbortController === "function" ? new AbortController() : null;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let timedOut = false;
-        if (controller) {
-            timer = setTimeout(() => {
-                timedOut = true;
-                controller.abort();
-            }, timeoutMs);
-        }
         try {
-            const res = await fetchImpl(url, controller ? { cache: "force-cache", signal: controller.signal } : { cache: "force-cache" });
+            const res = await fetchWithTimeout(url, { cache: "force-cache" }, {
+                timeoutMs,
+                fetchFn: fetchImpl,
+            });
             if (!res.ok) {
                 lastErr = new Error(`HTTP ${res.status} (${url})`);
                 continue;
             }
             return await res.json();
         } catch (err) {
-            lastErr = timedOut ? new Error(`请求超时（${timeoutMs}ms） (${url})`, { cause: err }) : err;
-        } finally {
-            if (timer) clearTimeout(timer);
+            lastErr = err;
         }
     }
     throw lastErr instanceof Error ? lastErr : new Error("离线地图数据加载失败");

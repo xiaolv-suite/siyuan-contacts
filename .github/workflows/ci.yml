@@ -33,6 +33,7 @@ jobs:
       test-command: pnpm test:unit
       post-test-commands: |-
         pnpm test:ecosystem:reliability
+        pnpm run repro:audit
         node scripts/check-release.mjs
       artifact-path: |-
         dist/
