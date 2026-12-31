@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## v2026.12.70 - 2026-12-31
+
+### W5-B2 三轮去重与 12.70 Stage B sync-kit
+
+> 承接 `v2026.12.69`。本版为 2026.12.70 统一发版之人脉仓：合入 W5-B2 路径 C 第三轮 libs 复用主包 `lv-ai-gate` sharedSlots（PR #124）；基于根仓冻结 master `7bee932a` 执行 Stage B `sync-kit --emit-lock`（PR #125），`.lv-kit.lock.json`（generated=45）新增 `public/lv-kit-compass-daily.js` 分包，同步 notice-kit #67 host bridge `extractAppendIds` 修复、P2 第四波 6 键与 P3-0 死清理；不改用户原始 Markdown、schema、数据模型、预算 JSON 与 tracked `package.zip.sha256`（保持 v2026.12.69 官方 sidecar 等 Linux Release 回写）。
+
+- **W5-B2 路径 C 第三轮（PR #124）**：`chunks/libs.js` 经 canonical sharedSlots 槽 `plugin.siyuan-contacts.lv-ai-gate` 复用主包 `lv-ai-gate` 4 个导出，新增 `externalizeContactsSharedKitSlots()` 构建期代理；dist gzip 1,881,338→1,879,086（-2,252）、`package.zip` 2,784,244→2,782,040（-2,204）。
+- **Stage B sync-kit（PR #125，根仓 `7bee932a`）**：`.lv-kit.lock.json` generated=45（新增 `public/lv-kit-compass-daily.js` 47,518 B raw / 17,056 B gzip）；同步 `public/lv-kit-ai-hub.js` / `lv-kit-compass.js` / `lv-kit-compass-settings.js` 与 `src/libs/core/lv-shared-slots.ts` / `lv-focus-trap.ts` / `lv-notice-kit.ts` / `lv-safe-mode.ts`；`plugin.json` `publish.resources` 收录 daily；`scripts/check-release.mjs` required/ALLOWED 补 daily，Node 单测 preload 与 compass VM 夹具预注册 daily、隔离 UI 服务映射 `public/lv-kit-*.js`。
+- **12.70 公共底座**：随锁同步 P2 第四波 6 键（`__LV_SAFE_MODE__` / `__LV_SAFE_MODE_RECOVER__` / `__LV_FOCUS_TRAP_STACK__` / `__LV_PORTAL_CLOSERS__` / `__LV_ECOSYSTEM_TOGGLES_CACHE_V1__` / `__LV_MUTE_SYNC_BAG__`）迁入 sharedSlots、P3-0 死清理与 #67 `buildChunkHostBridge` 修复；未改预算阈值。
+- **本地构建（2026-12-31，Windows，v2026.12.70 发版准备）**：`dist/index.js` 2,232,045 B（gzip 682,505 B；ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 90,411 B、`dist/plugin.json` 2,728 B（version 2026.12.70）、`package.zip` 2,788,848 B / SHA-256 `ecb1e0aaa3a7d485e694a85e337608d680f9b7cbbfde10ea25d9f80d9b8ebfcf`（本地 Windows 快照；tracked `package.zip.sha256` 保持 v2026.12.69 官方 sidecar 等 Linux Release 回写）。
+- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md`、`docs/CURRENT-STATUS.md` 同步 `2026.12.70`；README 仅最新 `v2026.12.70` 直显，旧版保留在折叠区。
+- **验证口径**：`pnpm check`、`pnpm test:unit`（2,108）、`pnpm test:ecosystem:reliability`（81/81）、`pnpm build`、`pnpm check:bundle`、`node scripts/check-release.mjs`、`pnpm test:ui`（543/543）、`pnpm test:ui:mobile`（543/543）、`pnpm test:axe`（20/20 场景 critical/serious=0）与 `node scripts/check-redlines.mjs` 由 PR CI 复核；制品与散列以 `v2026.12.70` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
+
 ## v2026.12.69 - 2026-12-31
 
 ### W5-B3 sharedSlots 迁移与 Stage B sync-kit

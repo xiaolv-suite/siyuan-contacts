@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.70 发版准备记录（未发布）
+
+- 源码版本：`2026.12.70`（发版准备中，未发布）。
+- 变更范围：PR #124（W5-B2 路径 C 第三轮 `chunks/libs.js` 经 canonical sharedSlots 槽 `plugin.siyuan-contacts.lv-ai-gate` 复用主包 `lv-ai-gate`，dist gzip -2,252、`package.zip` -2,204）；PR #125（Stage B sync-kit：根仓 `7bee932a`，`.lv-kit.lock.json` generated=45 新增 `public/lv-kit-compass-daily.js`，同步 kit 源与 notice-kit #67 host bridge 修复，`scripts/check-release.mjs` / Node 夹具 / 隔离 UI 服务适配 daily）；不改用户原始 Markdown、schema、数据模型、预算 JSON；tracked `package.zip.sha256` 保持 v2026.12.69 官方 sidecar 等 Linux Release 回写。
+- 本地构建（2026-12-31，Windows，v2026.12.70 发版准备）：`dist/index.js` 2,232,045 B（gzip 682,505 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 90,411 B、`dist/plugin.json` 2,728 B（version 2026.12.70）、`package.zip` 2,788,848 B / SHA-256 `ecb1e0aaa3a7d485e694a85e337608d680f9b7cbbfde10ea25d9f80d9b8ebfcf`（本地 Windows 快照）。
+- 版本与验证：`package.json` / `plugin.json` / `src/domain/app-version.ts` / `src/domain/model.ts` / 中英文 README / `CHANGELOG.md` 同步 `2026.12.70`；`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`node scripts/check-release.mjs`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`node scripts/check-redlines.mjs` 由 PR CI 复核；发布资产以 `v2026.12.70` tag CI Release 实际资产为准（本轮不改预算/基线/sidecar，不预写未发布散列）。
+
 ## v2026.12.69 发布记录（已发布 GitHub Release id `504795029`）
 
 - 源码版本：`2026.12.69`（已发布 GitHub Release id `504795029`，published `2026-12-31T02:09:18Z`）。
