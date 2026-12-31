@@ -8979,6 +8979,9 @@ await test("G-16 关系图谱：时间轴演化回放滑块（Timeline Evolution
 
     assert(fixture.textContent.includes("2022"), "滑轨未包含起始年份 2022");
     assert(fixture.textContent.includes("2026"), "滑轨未包含结束年份 2026");
+    const slider = fixture.querySelector(".lvct-graph-timeline-slider");
+    assert(slider, "未找到时间演化滑轨");
+    assert(slider.min === "2022" && slider.max === "2026", `滑轨年份范围应严格匹配节点 [2022, 2026]，实际 [${slider.min}, ${slider.max}]`);
 
     const playBtn = fixture.querySelector(".lvct-graph-timeline-play-btn");
     assert(playBtn, "未找到播放按钮");

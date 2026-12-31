@@ -351,23 +351,23 @@ export interface GraphTimeSpan {
     years: number[];
 }
 
-export function parseYearFromId(id: string): number {
-    if (!id || typeof id !== "string") return new Date().getFullYear();
+export function parseYearFromId(id: string, now: Date = new Date()): number {
+    if (!id || typeof id !== "string") return now.getFullYear();
     const prefix = id.slice(0, 4);
     const parsed = parseInt(prefix, 10);
     if (!Number.isNaN(parsed) && parsed >= 1990 && parsed <= 2100) {
         return parsed;
     }
-    return new Date().getFullYear();
+    return now.getFullYear();
 }
 
-export function parseDateKeyFromId(id: string): string {
-    if (!id || typeof id !== "string") return toLocalDateKey(new Date());
+export function parseDateKeyFromId(id: string, now: Date = new Date()): string {
+    if (!id || typeof id !== "string") return toLocalDateKey(now);
     const match = id.match(/^(\d{4})(\d{2})(\d{2})/);
     if (match) {
         return `${match[1]}-${match[2]}-${match[3]}`;
     }
-    return toLocalDateKey(new Date());
+    return toLocalDateKey(now);
 }
 
 export function parseMonthKeyFromId(id: string): string {
@@ -441,8 +441,8 @@ export function resolveGraphNodeDates(
     return resolved;
 }
 
-function resolvedGraphDateKey(id: string, overrides?: ReadonlyMap<string, string>): string {
-    return overrides?.get(id) ?? parseDateKeyFromId(id);
+function resolvedGraphDateKey(id: string, overrides?: ReadonlyMap<string, string>, now: Date = new Date()): string {
+    return overrides?.get(id) ?? parseDateKeyFromId(id, now);
 }
 
 /**
@@ -451,14 +451,15 @@ function resolvedGraphDateKey(id: string, overrides?: ReadonlyMap<string, string
 export function extractDetailedGraphTimeSpan(
     graph: PersonGraph,
     nodeDateOverrides?: ReadonlyMap<string, string>,
+    now: Date = new Date(),
 ): DetailedGraphTimeSpan {
     const yearsOverride = nodeDateOverrides
         ? new Map([...nodeDateOverrides]
             .map(([id, dateKey]) => [id, Number(dateKey.slice(0, 4))] as [string, number])
             .filter(([, year]) => Number.isFinite(year) && year >= 1900 && year <= 2100))
         : undefined;
-    const base = extractGraphTimeSpan(graph, yearsOverride);
-    const today = toLocalDateKey(new Date());
+    const base = extractGraphTimeSpan(graph, yearsOverride, now);
+    const today = toLocalDateKey(now);
     if (graph.nodes.length === 0) {
         return {
             ...base,
@@ -473,7 +474,7 @@ export function extractDetailedGraphTimeSpan(
     let maxDate = "0000-00-00";
 
     for (const node of graph.nodes) {
-        const d = resolvedGraphDateKey(node.id, nodeDateOverrides);
+        const d = resolvedGraphDateKey(node.id, nodeDateOverrides, now);
         if (d < minDate) minDate = d;
         if (d > maxDate) maxDate = d;
     }
@@ -510,19 +511,26 @@ export function extractDetailedGraphTimeSpan(
 export function extractGraphTimeSpan(
     graph: PersonGraph,
     nodeYearsOverride?: ReadonlyMap<string, number>,
+    now: Date = new Date(),
 ): GraphTimeSpan {
-    const currentYear = new Date().getFullYear();
+    const currentYear = now.getFullYear();
     if (graph.nodes.length === 0) {
         return { minYear: currentYear, maxYear: currentYear, years: [currentYear] };
     }
 
-    let min = currentYear;
-    let max = currentYear;
+    let min = Infinity;
+    let max = -Infinity;
 
     for (const node of graph.nodes) {
-        const y = nodeYearsOverride?.get(node.id) ?? parseYearFromId(node.id);
+        const rawYear = nodeYearsOverride?.get(node.id);
+        const y = rawYear !== undefined && Number.isFinite(rawYear) ? rawYear : parseYearFromId(node.id, now);
         if (y < min) min = y;
         if (y > max) max = y;
+    }
+
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+        min = currentYear;
+        max = currentYear;
     }
 
     const years: number[] = [];

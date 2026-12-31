@@ -103,3 +103,68 @@ test("图1 演化粒度扩展：extractDetailedGraphTimeSpan 与 filterGraphByMa
     assert.equal(gDay.nodes.length, 1);
     assert.equal(gDay.nodes[0].label, "甲");
 });
+
+test("跨年边界回归（2026-12-31 / 2027-01-01）：年份区间严格跟随节点，空图与非法 ID 回退注入 now", async () => {
+    const { extractDetailedGraphTimeSpan } = await import("../src/domain/graph.ts");
+    const endOf2026 = new Date(2026, 11, 31, 23, 59, 59);
+    const startOf2027 = new Date(2027, 0, 1, 0, 0, 1);
+
+    const historicalGraph: PersonGraph = {
+        nodes: [
+            { id: "20220101000000-doc1", label: "小张", group: "校友", degree: 0 },
+            { id: "20240101000000-doc2", label: "老王", group: "同事", degree: 0 },
+            { id: "20260101000000-doc3", label: "李总", group: "业务", degree: 0 },
+        ],
+        edges: [],
+    };
+    for (const now of [endOf2026, startOf2027]) {
+        const span = extractGraphTimeSpan(historicalGraph, undefined, now);
+        assert.deepEqual(span, { minYear: 2022, maxYear: 2026, years: [2022, 2023, 2024, 2025, 2026] });
+        const detailed = extractDetailedGraphTimeSpan(historicalGraph, undefined, now);
+        assert.equal(detailed.minYear, 2022);
+        assert.equal(detailed.maxYear, 2026);
+        assert.equal(detailed.minDateKey, "2022-01-01");
+        assert.equal(detailed.maxDateKey, "2026-01-01");
+    }
+
+    const futureGraph: PersonGraph = {
+        nodes: [{ id: "20280315000000-doc9", label: "未来", group: "", degree: 0 }],
+        edges: [],
+    };
+    assert.deepEqual(extractGraphTimeSpan(futureGraph, undefined, startOf2027), {
+        minYear: 2028,
+        maxYear: 2028,
+        years: [2028],
+    });
+
+    const emptyGraph: PersonGraph = { nodes: [], edges: [] };
+    assert.deepEqual(extractGraphTimeSpan(emptyGraph, undefined, endOf2026), {
+        minYear: 2026,
+        maxYear: 2026,
+        years: [2026],
+    });
+    assert.deepEqual(extractGraphTimeSpan(emptyGraph, undefined, startOf2027), {
+        minYear: 2027,
+        maxYear: 2027,
+        years: [2027],
+    });
+    assert.equal(extractDetailedGraphTimeSpan(emptyGraph, undefined, endOf2026).maxDateKey, "2026-12-31");
+    assert.equal(extractDetailedGraphTimeSpan(emptyGraph, undefined, startOf2027).maxDateKey, "2027-01-01");
+
+    const invalidIdGraph: PersonGraph = {
+        nodes: [{ id: "invalid-id", label: "未知", group: "", degree: 0 }],
+        edges: [],
+    };
+    assert.equal(parseYearFromId("invalid-id", endOf2026), 2026);
+    assert.equal(parseYearFromId("invalid-id", startOf2027), 2027);
+    assert.deepEqual(extractGraphTimeSpan(invalidIdGraph, undefined, endOf2026), {
+        minYear: 2026,
+        maxYear: 2026,
+        years: [2026],
+    });
+    assert.deepEqual(extractGraphTimeSpan(invalidIdGraph, undefined, startOf2027), {
+        minYear: 2027,
+        maxYear: 2027,
+        years: [2027],
+    });
+});
