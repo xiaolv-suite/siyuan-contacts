@@ -76,9 +76,11 @@ const prevGlobalKitChunks = (globalThis as any).__LV_KIT_CHUNKS__;
     compassCtx.window = compassCtx;
     vm.createContext(compassCtx);
     vm.runInContext(compassSrc, compassCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "public", "lv-kit-compass-daily.js"), "utf8"), compassCtx);
     (globalThis as any).__LV_KIT_CHUNKS__ = {
         ...(prevGlobalKitChunks || {}),
         "lv-kit-compass": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass"],
+        "lv-kit-compass-daily": compassCtx.__LV_KIT_CHUNKS__["lv-kit-compass-daily"],
     };
 }
 test.after(() => {
