@@ -44,8 +44,8 @@ test("弹窗与浮层：focusTrap 在挂载后激活、遮罩/关闭走 canDismi
 test("Doctor 预算常量与 bundle-budget.json 同源", () => {
     const index = read("src/index.ts");
     const budget = JSON.parse(read("bundle-budget.json"));
-    assert.equal(budget.ratchetBaselineBytes, 707022);
-    assert.match(index, /const ratchetBytes = Math\.floor\(707022 \* 1\.02\);/);
+    assert.equal(budget.ratchetBaselineBytes, 686065);
+    assert.match(index, /const ratchetBytes = Math\.floor\(686065 \* 1\.02\);/);
     assert.doesNotMatch(index, /686751/);
 });
 
