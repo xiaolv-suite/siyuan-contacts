@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.75** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
+**当前版本：v2027.1.0** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,17 +28,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.75 · B3 批量 SQL keyset 分页防截断与底座同步）
+## 🚀 本次更新要点（v2027.1.0 · SQL 无 LIMIT 清零 + 四原语首批接入）
 
-> 本版为 `v2026.12.75` 统一发版之人脉仓（PR #144 + 根仓 PR #94/#95）：修复批量读取标记块、重复块检测与出链查询的无 LIMIT 64 行截断风险，消除迁移/回填后段文档误判缺失导致的重写问题；同步共享底座 `lv-sync-safe-persist` / `lv-http` / `lv-batch-write`（`generated=55`）。不改用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`。
+> 本版为 `v2027.1.0` 统一发版之人脉仓（PR #147–#150）：清零剩余 13 处 SQL 无 LIMIT 查询并纳入 O6 默认 strict 门禁；同步 2027.1.0 共享底座（四原语加固 + B8 写调用 `unknown` fail-closed）；首批接入宿主只读守卫与有界日志；同步 `!important` 基线 6,697/138。不改用户原始 Markdown、schema 与预算阈值。
 
-- **B3 keyset 分页防截断（PR #144）**：`src/api/blocks.ts` `readMarkedBlocksByRoots`（分片 `200→64`）、`findDuplicateMarkedAttrs`、`findOutgoingLinkRoots` 统一改 `ORDER BY ... LIMIT 64` 分页；补 200 篇文档假内核截断回归。
-- **底座同步与门禁（根仓 PR #94/#95）**：同步 `lv-sync-safe-persist`（卸载冲刷 + 60s 看门狗）、`lv-http`（错误体超时）、`lv-batch-write`（去硬编码/默认告警/摘要去重）；根仓新增 O6 SQL 无 LIMIT 静态门禁（默认 warn）。
-- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2026.12.75` tag CI Release 为准。
+- **SQL 无 LIMIT 清零 + O6 strict（PR #148）**：9 个模块共 13 处分片 `<=64` / keyset 分页 + 显式 `LIMIT`；新增 `tests/w5-contacts-sql-limit.test.ts`；O6 默认 strict 下 0 命中。
+- **四原语首批接入（PR #150）**：新增 `host-write-guard.ts`，`client.ts` / `mcp-write.ts` / `kernel-contacts-write.ts` 与各领域写入口统一只读拦截（本地 `saveData` 不受拦）；MCP 审计/备份/pending 令牌接入有界裁剪；kernel goja 构建隔离 `globalThis/window`。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2027.1.0` tag CI Release 为准。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.75**：B3 批量 SQL keyset 分页防 64 行截断与共享底座同步（PR #144）。
 - **v2026.12.74**：WP2 共享 kit 浅色 muted 对比度加深（`#26262eb0`）与 `notice-kit` 7 处小字号统一 `12px`（PR #141）。
 - **v2026.12.73**：补发修复 `release.yml` 包布局检查（允许 `asset/pinyin-dict.json`），承接 12.72 全部功能（PR #131–#139）。
 - **v2026.12.72**：T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳、T-W2-13 keyed each 与图谱时间轴修复（PR #131–#137；tag 未生成 Release，由 v2026.12.73 补发）。
