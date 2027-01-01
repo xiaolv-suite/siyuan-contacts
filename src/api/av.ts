@@ -22,6 +22,7 @@ import type { AvFieldType, FieldSpec } from "../domain/fields";
 
 /** 思源节点 ID 形状（DATA-CONTRACT §4：进 SQL 的值仅限严格校验过的 ID） */
 const ID_PATTERN = /^\d{14}-[0-9a-z]{7}$/;
+const SQL_ROUTE = "/api/query/sql";
 
 const ATTRIBUTE_VIEW_CARRIER_MISSING_PATTERN = /^resolve attribute view carrier:\s*block\s+\[(\d{14}-[0-9a-z]{7})\]\s+not found$/i;
 
@@ -293,23 +294,37 @@ export interface AvBlockRef {
  */
 export async function findAvBlocksInDoc(docId: string): Promise<AvBlockRef[]> {
     if (!ID_PATTERN.test(docId)) throw new Error("docId 不是合法的思源 ID");
-    const rows = await querySql<unknown>(
-        `SELECT id, parent_id, markdown FROM blocks WHERE parent_id = '${docId}' AND type = 'av'`,
-    );
     const refs: AvBlockRef[] = [];
-    for (const raw of rows) {
-        const row = assertKernelRecord("/api/query/sql", raw);
-        if (typeof row.id !== "string" || !ID_PATTERN.test(row.id)
-            || typeof row.parent_id !== "string" || !ID_PATTERN.test(row.parent_id)
-            || typeof row.markdown !== "string") {
-            throw new KernelProtocolError("/api/query/sql", "数据库块扫描返回异常形状，未继续选择锚点");
+    const PAGE_SIZE = 64;
+    const MAX_PAGES = 500;
+    let afterId = "";
+    for (let page = 0; page < MAX_PAGES; page++) {
+        const afterClause = afterId ? ` AND id > '${afterId}'` : "";
+        const rows = await querySql<unknown>(
+            `SELECT id, parent_id, markdown FROM blocks WHERE parent_id = '${docId}' AND type = 'av'${afterClause} ORDER BY id LIMIT ${PAGE_SIZE}`,
+        );
+        if (rows.length === 0) break;
+        let lastId = "";
+        for (const raw of rows) {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.id !== "string" || !ID_PATTERN.test(row.id)
+                || typeof row.parent_id !== "string" || !ID_PATTERN.test(row.parent_id)
+                || typeof row.markdown !== "string") {
+                throw new KernelProtocolError("/api/query/sql", "数据库块扫描返回异常形状，未继续选择锚点");
+            }
+            if (row.parent_id !== docId) {
+                throw new KernelProtocolError(SQL_ROUTE, "数据库块扫描返回了错误父文档，未继续选择锚点");
+            }
+            if (afterId && row.id <= afterId || lastId && row.id <= lastId) {
+                throw new KernelProtocolError(SQL_ROUTE, "数据库块扫描分页游标未前进");
+            }
+            lastId = row.id;
+            const avId = parseAvIdFromBlockMarkdown(row.markdown);
+            if (!avId) continue;
+            refs.push({ dbBlockId: row.id, hostDocId: row.parent_id, avId });
         }
-        if (row.parent_id !== docId) {
-            throw new KernelProtocolError("/api/query/sql", "数据库块扫描返回了错误父文档，未继续选择锚点");
-        }
-        const avId = parseAvIdFromBlockMarkdown(row.markdown);
-        if (!avId) continue;
-        refs.push({ dbBlockId: row.id, hostDocId: row.parent_id, avId });
+        if (rows.length < PAGE_SIZE || !lastId || lastId === afterId) break;
+        afterId = lastId;
     }
     return refs;
 }

@@ -47,9 +47,15 @@ export async function scanImportCandidates(
             Object.assign(bindings, await mapBoundDocIds(settings.avId, ids));
             const unbound = ids.filter((docId) => !bindings[docId]);
             unbound.forEach((id) => assertSafeBlockId(id, "候选文档 ID"));
-            const orgs = unbound.length ? await querySql<{ root_id: unknown }>(
-                `SELECT DISTINCT root_id FROM blocks WHERE root_id IN (${unbound.map((docId) => `'${docId}'`).join(",")}) AND ial LIKE '%custom-lvct-org="%'`,
-            ) : [];
+            const orgRows: Array<{ root_id: unknown }> = [];
+            for (let i = 0; i < unbound.length; i += 64) {
+                const chunk = unbound.slice(i, i + 64);
+                const chunkRows = await querySql<{ root_id: unknown }>(
+                    `SELECT DISTINCT root_id FROM blocks WHERE root_id IN (${chunk.map((docId) => `'${docId}'`).join(",")}) AND ial LIKE '%custom-lvct-org="%' LIMIT ${chunk.length}`,
+                );
+                orgRows.push(...chunkRows);
+            }
+            const orgs = orgRows;
             if (orgs.some((row) => typeof row.root_id !== "string" || !unbound.includes(row.root_id))) throw new Error("组织标记读取形状异常，候选范围尚未核实");
             const orgIds = new Set(orgs.map((row) => row.root_id));
             const seen = new Set(snapshot.candidates.map((candidate) => candidate.docId));

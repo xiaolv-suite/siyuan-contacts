@@ -135,11 +135,11 @@ export async function enrichContactLocationsAndChannels(
         const docIds = [...new Set(people.map((p) => p.docId).filter(Boolean))];
         if (docIds.length === 0) return people;
         const resultCache = new Map<string, DocIalProjection>();
-        for (let i = 0; i < docIds.length; i += 500) {
-            const batch = docIds.slice(i, i + 500);
+        for (let i = 0; i < docIds.length; i += 64) {
+            const batch = docIds.slice(i, i + 64);
             const inClause = batch.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const rows = await querySql<{ id: string; ial: string }>(
-                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%' OR ial LIKE '%${VCARD_RAW_EXT_ATTR}%')`,
+                `SELECT id, ial FROM blocks WHERE id IN (${inClause}) AND (ial LIKE '%custom-lvct-channels%' OR ial LIKE '%custom-lv-locations%' OR ial LIKE '%custom-lvct-locations%' OR ial LIKE '%${LUNAR_BIRTHDAY_ATTR}%' OR ial LIKE '%${LIGHTWEIGHT_ORGS_ATTR}%' OR ial LIKE '%${OCCUPATIONS_ATTR}%' OR ial LIKE '%${VCARD_RAW_EXT_ATTR}%') LIMIT ${batch.length}`,
                 { dedupe: false },
             );
             parseLocationsAndChannelsFromRows(rows, resultCache);

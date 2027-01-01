@@ -476,7 +476,14 @@ function configureAnchorScanKernel(documents, options = {}) {
         if (route === "/api/notebook/lsNotebooks") return { notebooks: state.notebooks };
         if (route === "/api/query/sql") {
             const stmt = payload.stmt;
-            if (stmt.includes("type = 'av'")) return state.avBlocks;
+            if (stmt.includes("type = 'av'")) {
+                const afterId = /AND id > '([^']+)'/.exec(stmt)?.[1] ?? "";
+                const limit = Number(/LIMIT\s+(\d+)/i.exec(stmt)?.[1] ?? 64);
+                return state.avBlocks
+                    .filter((block) => !afterId || block.id > afterId)
+                    .sort((a, b) => a.id.localeCompare(b.id))
+                    .slice(0, limit);
+            }
             const notebookId = /box='([^']+)'/.exec(stmt)?.[1];
             assert(documents.has(notebookId), `扫描访问未知笔记本：${stmt}`);
             const docs = documents.get(notebookId);
@@ -3518,7 +3525,13 @@ await test("FUNC-01.8a 锚点消歧：首 AV 无关不采纳按字段证据取�
             const stmt = String(body?.stmt ?? "");
             if (stmt.includes("type='d'")) return [{ id: hostDocId, content: "联系人总表", hpath: "/联系人总表" }];
             if (stmt.includes("type = 'av'")) {
-                return Object.entries(avBlocks).map(([id, block]) => ({ id, parent_id: hostDocId, markdown: block.markdown }));
+                const afterId = /AND id > '([^']+)'/.exec(stmt)?.[1] ?? "";
+                const limit = Number(/LIMIT\s+(\d+)/i.exec(stmt)?.[1] ?? 64);
+                return Object.entries(avBlocks)
+                    .filter(([id]) => !afterId || id > afterId)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .slice(0, limit)
+                    .map(([id, block]) => ({ id, parent_id: hostDocId, markdown: block.markdown }));
             }
             return [];
         }

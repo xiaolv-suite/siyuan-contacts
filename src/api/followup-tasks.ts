@@ -92,7 +92,7 @@ export async function writeFollowUpTask(rootId: string, item: FollowUpItem, bloc
 
     if (!contentMatches) {
         const childRows = await querySql<unknown>(
-            `SELECT id, type FROM blocks WHERE parent_id = '${blockId}' ORDER BY sort, id`,
+            `SELECT id, type FROM blocks WHERE parent_id = '${blockId}' ORDER BY sort, id LIMIT 1`,
         );
         if (childRows.length === 0) {
             throw new KernelProtocolError("/api/query/sql", "跟进任务块缺失子块结构（无首段落），已取消写入");

@@ -30,6 +30,7 @@ export { buildDocumentSearchSql, escapeSqlLike } from "../domain/document-search
 export class OrganizationWriteNotSentError extends Error {}
 
 const NODE_ID = /^\d{14}-[0-9a-z]{7}$/;
+const BLOCKS_SQL_ROUTE = "/api/query/sql";
 function assertNodeId(value: string, label = runtimeText("blocks.label.blockId", "块 ID")): void {
     if (typeof value !== "string" || !NODE_ID.test(value)) throw new Error(tError("blocks.invalidNodeId", "{label}不是合法的思源 ID", { label }));
 }
@@ -38,7 +39,7 @@ export async function readOrganizationFact(docId: string): Promise<OrganizationF
     if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error(tError("blocks.invalidOrgDocId", "组织文档 ID 非法"));
     await flushBlockIndex();
     const rows = await querySql<unknown>(`SELECT id, content, box, path FROM blocks WHERE type='d' AND id='${docId}'`);
-    const doc = rows.length === 1 ? assertKernelRecord("/api/query/sql", rows[0]) : null;
+    const doc = rows.length === 1 ? assertKernelRecord(BLOCKS_SQL_ROUTE, rows[0]) : null;
     if (!doc || doc.id !== docId || typeof doc.content !== "string" || !doc.content.trim()
         || typeof doc.box !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(doc.box)
         || typeof doc.path !== "string" || !/^\/(?:\d{14}-[0-9a-z]{7}\/)*\d{14}-[0-9a-z]{7}\.sy$/.test(doc.path)
@@ -736,9 +737,14 @@ export async function loadBlockAncestorIndex(blockIds: readonly string[]): Promi
         for (const id of ids) owners.set(id, new Set([id]));
         for (let depth = 0; depth < 24 && owners.size > 0; depth++) {
             const frontier = [...owners.keys()];
-            const rows = await querySql<unknown>(
-                `SELECT id, parent_id FROM blocks WHERE id IN (${frontier.map((id) => `'${id}'`).join(",")})`,
-            );
+            const rows: unknown[] = [];
+            for (let i = 0; i < frontier.length; i += 64) {
+                const chunk = frontier.slice(i, i + 64);
+                const chunkRows = await querySql<unknown>(
+                    `SELECT id, parent_id FROM blocks WHERE id IN (${chunk.map((id) => `'${id}'`).join(",")}) LIMIT ${chunk.length}`,
+                );
+                rows.push(...chunkRows);
+            }
             const nextOwners = new Map<string, Set<string>>();
             for (const raw of rows) {
                 const row = assertKernelRecord("/api/query/sql", raw);
@@ -928,24 +934,38 @@ export async function findFollowUpTaskBlocks(
     rootId: string,
 ): Promise<Array<{ blockId: string; followUpId: string; markdown: string }>> {
     if (!/^\d{14}-[0-9a-z]{7}$/.test(rootId)) throw new Error(tError("blocks.invalidRootId", "rootId 不是合法的思源 ID"));
-    const rows = await querySql<unknown>(
-        `SELECT id, ial, markdown FROM blocks WHERE root_id = '${rootId}' AND type = 'i' AND subtype = 't' AND ial LIKE '%${FOLLOW_UP_ATTR}="%'`,
-    );
     const result: Array<{ blockId: string; followUpId: string; markdown: string }> = [];
-    for (const raw of rows) {
-        const row = assertKernelRecord("/api/query/sql", raw);
-        if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)
-            || typeof row.markdown !== "string") {
-            throw new KernelProtocolError("/api/query/sql", tError("blocks.followUpQueryShapeInvalid", "跟进任务查询返回异常形状"));
+    const PAGE_SIZE = 64;
+    const MAX_PAGES = 500;
+    let afterId = "";
+    for (let page = 0; page < MAX_PAGES; page++) {
+        const afterClause = afterId ? ` AND id > '${afterId}'` : "";
+        const rows = await querySql<unknown>(
+            `SELECT id, ial, markdown FROM blocks WHERE root_id = '${rootId}' AND type = 'i' AND subtype = 't' AND ial LIKE '%${FOLLOW_UP_ATTR}="%'${afterClause} ORDER BY id LIMIT ${PAGE_SIZE}`,
+        );
+        if (rows.length === 0) break;
+        let lastId = "";
+        for (const raw of rows) {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)
+                || typeof row.markdown !== "string") {
+                throw new KernelProtocolError("/api/query/sql", tError("blocks.followUpQueryShapeInvalid", "跟进任务查询返回异常形状"));
+            }
+            if (afterId && row.id <= afterId || lastId && row.id <= lastId) {
+                throw new KernelProtocolError(BLOCKS_SQL_ROUTE, tError("blocks.followUpQueryShapeInvalid", "跟进任务查询分页游标未前进"));
+            }
+            lastId = row.id;
+            let followUpId = "";
+            if (typeof row.ial === "string") {
+                const match = row.ial.match(new RegExp(`${FOLLOW_UP_ATTR}="([^"]+)"`));
+                if (match?.[1]) followUpId = match[1];
+            } else if (row.ial && typeof row.ial === "object") {
+                followUpId = String((row.ial as Record<string, unknown>)[FOLLOW_UP_ATTR] || "");
+            }
+            if (followUpId) result.push({ blockId: row.id, followUpId, markdown: row.markdown });
         }
-        let followUpId = "";
-        if (typeof row.ial === "string") {
-            const match = row.ial.match(new RegExp(`${FOLLOW_UP_ATTR}="([^"]+)"`));
-            if (match?.[1]) followUpId = match[1];
-        } else if (row.ial && typeof row.ial === "object") {
-            followUpId = String((row.ial as Record<string, unknown>)[FOLLOW_UP_ATTR] || "");
-        }
-        if (followUpId) result.push({ blockId: row.id, followUpId, markdown: row.markdown });
+        if (rows.length < PAGE_SIZE || !lastId || lastId === afterId) break;
+        afterId = lastId;
     }
     return result;
 }

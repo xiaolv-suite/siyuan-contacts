@@ -533,6 +533,8 @@ async function assertNotebooksWritableForWrite(notebookIDs: readonly string[], a
 }
 
 type AdmissionBlock = { id: string; box: string; type: string; parent_id?: string; markdown?: string };
+/** 写入准入主键 IN 查询分片上限（≤64，附显式 LIMIT，避免内核默认截断与变量上限）。 */
+const WRITE_ADMISSION_ID_CHUNK = 64;
 
 async function readBlocksForWrite(stmt: string, action: string): Promise<AdmissionBlock[]> {
     try {
@@ -576,17 +578,24 @@ async function readBlocksWithIndexRetry(
     return rows;
 }
 
+async function readBlocksByIdChunks(ids: readonly string[], action: string): Promise<AdmissionBlock[]> {
+    const uniqueIds = [...new Set(ids)];
+    const rows: AdmissionBlock[] = [];
+    for (let i = 0; i < uniqueIds.length; i += WRITE_ADMISSION_ID_CHUNK) {
+        const chunk = uniqueIds.slice(i, i + WRITE_ADMISSION_ID_CHUNK);
+        const stmt = `SELECT id, box, type FROM blocks WHERE id IN (${chunk.map((id) => `'${id}'`).join(", ")}) LIMIT ${chunk.length}`;
+        rows.push(...await readBlocksWithIndexRetry(stmt, chunk, action));
+    }
+    return rows;
+}
+
 export async function assertBlocksWritableForWrite(blockIDs: readonly string[], action: string, requiredType?: string): Promise<void> {
     if (!hasSiYuanRuntime()) return;
     const ids = [...new Set(blockIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
     if (ids.length === 0 || ids.some((id) => !NODE_ID_RE.test(id))) {
         throw writeAdmissionFailure(action, tError("admission.detail.blockIdInvalid", "块 ID 缺失或格式异常"));
     }
-    const rows = await readBlocksWithIndexRetry(
-        `SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`,
-        ids,
-        action,
-    );
+    const rows = await readBlocksByIdChunks(ids, action);
     const notebooks: string[] = [];
     for (const id of ids) {
         const matches = rows.filter((row) => row.id === id);
@@ -605,7 +614,7 @@ export async function assertNotebookWritableForWrite(notebookID: string, action:
 
 async function lookupAttributeViewNotebook(avID: string, expectedCarrierID: string | undefined, action: string): Promise<string> {
     if (!NODE_ID_RE.test(avID)) throw writeAdmissionFailure(action, tError("admission.detail.avIdInvalid", "AV ID 格式异常"));
-    const carrierStatement = `SELECT id, box, type, parent_id, markdown FROM blocks WHERE type = 'av' AND markdown LIKE '%data-av-id="${avID}"%'`;
+    const carrierStatement = `SELECT id, box, type, parent_id, markdown FROM blocks WHERE type = 'av' AND markdown LIKE '%data-av-id="${avID}"%' ORDER BY id LIMIT 64`;
     let rows = await readBlocksForWrite(carrierStatement, action);
     // 新建数据库块时 markdown 可能晚于事务提交才进入索引；只对“暂时查不到”做有界等待，
     // 一旦出现多个载体立即按身份不明拒绝。
@@ -670,7 +679,7 @@ async function assertWriteAdmission(route: string, body: Record<string, unknown>
             if (!Array.isArray(paths) || paths.length === 0) throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocsMissing", "来源文档缺失"));
             const ids = paths.map((value) => typeof value === "string" ? /(?:^|\/)(\d{14}-[a-z0-9]{7})\.sy$/.exec(value)?.[1] ?? "" : "");
             if (ids.some((id) => !id)) throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocPathUnverified", "来源文档路径未核实"));
-            const rows = await readBlocksWithIndexRetry(`SELECT id, box, type FROM blocks WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`, ids, runtimeText("err.admission.action.moveDocs", "移动文档"));
+            const rows = await readBlocksByIdChunks(ids, runtimeText("err.admission.action.moveDocs", "移动文档"));
             if (ids.some((id) => rows.filter((row) => row.id === id).length !== 1 || rows.find((row) => row.id === id)?.type !== "d")) {
                 throw writeAdmissionFailure(runtimeText("err.admission.action.moveDocs", "移动文档"), tError("admission.detail.sourceDocOwnershipUnverified", "来源文档归属未核实"));
             }

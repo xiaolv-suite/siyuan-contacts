@@ -56,5 +56,13 @@ export async function readOrganizationDocuments(docIds: readonly string[]): Prom
         throw new Error("组织文档 ID 集合无效");
     }
     if (docIds.length === 0) return [];
-    return querySql<unknown>(`SELECT id, content, hpath, box FROM blocks WHERE type='d' AND id IN (${docIds.map((docId) => `'${docId}'`).join(",")})`);
+    const rows: unknown[] = [];
+    for (let i = 0; i < docIds.length; i += 64) {
+        const chunk = docIds.slice(i, i + 64);
+        const chunkRows = await querySql<unknown>(
+            `SELECT id, content, hpath, box FROM blocks WHERE type='d' AND id IN (${chunk.map((docId) => `'${docId}'`).join(",")}) LIMIT ${chunk.length}`,
+        );
+        rows.push(...chunkRows);
+    }
+    return rows;
 }
