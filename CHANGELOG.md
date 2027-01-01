@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2026.12.73 - 2027-01-01
+
+### v2026.12.73 · 补发（人脉）：release.yml 布局检查修复（允许 asset/pinyin-dict.json）与 12.72 改动承接
+
+> 承接 `v2026.12.72`（其 tag 保留不动、未生成 Release，不复用）。本版仅修复发布工作流：T-W2-17 拼音迁移后包内包含合法 `asset/pinyin-dict.json`，通用发布模板默认 `reject-^asset/` 检查会误拦；现将 `verify-archive-layout: false`（与 `siyuan-home` 同口径并补注释），`bazaar-release-preflight.mjs` 仍强制包根必要文件与 dot-prefixed 检查。其余功能/源码/依赖/kit 投影/预算阈值与 12.72 一致；不改用户原始 Markdown、schema、数据模型、lv-kit 托管内容与 tracked `package.zip.sha256`。
+
+- **发布工作流修复**：`.github/workflows/release.yml` 的 `verify-archive-layout` 由 `true` 改为 `false`，允许 `public/asset/pinyin-dict.json` 复制到包内 `asset/pinyin-dict.json`；bazaar preflight 仍无条件校验非空 package.zip、包根 `README.md`/`plugin.json`/`index.js` 与 dot-prefixed 条目。
+- **承接 v2026.12.72 全部改动**：T-W2-16 API 传输默认 fetch 超时（PR #134）与 Phase 2 `lv-ial`/`lv-http`/`lv-pinyin`/`lv-kernel-readonly` 共享投影（PR #136）；T-W3-03 `repro:audit` 双构建审计尾项（PR #135）；T-W2-17 wave2 `kernel-readonly`/GH6 薄适配器（PR #137）；T-W2-13 keyed `{#each}` 59→0（PR #131）；图谱时间轴跨年修复（PR #132）；T-W4-02 `ecosystem-reliability` 分片 sync-kit（PR #133，lock generated=55）；T-W2-12/T-W3-11/T-W4-07 生态基线。
+- **本地构建（2027-01-01，Windows，v2026.12.73 发版准备）**：`dist/index.js` 2,238,604 B（gzip 684,933 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.73）、`package.zip` 2,851,871 B / SHA-256 `5ea2aaa8f18237123bfba3b91b799dba8dd456f51bb306195bd5b5935385d37b`（本地 Windows 快照；tracked `package.zip.sha256` 保持最新 main 值等 Linux Release 回写）；dist JS+CSS 合计 6,868,715 B raw / 1,910,232 B gzip；`pnpm build` PASS。
+- **版本与文档**：`package.json`、`plugin.json`、`src/domain/app-version.ts`、`src/domain/model.ts`、中英文 README、`CHANGELOG.md`、`docs/CURRENT-STATUS.md`、`docs/releases/release-notes-2026.12.73.md`、`docs/v2026.12.73-change-log.md` 同步 `2026.12.73`；README 仅最新 `v2026.12.73` 直显，`v2026.12.72` 移入折叠区。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 与 PR CI 复核；发布资产以 `v2026.12.73` tag CI Release 实际资产为准。
+
 ## v2026.12.72 - 2027-01-01
 
 ### T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳与 12.72 sync-kit

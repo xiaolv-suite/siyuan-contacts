@@ -41,7 +41,11 @@ jobs:
         pnpm test:unit
         pnpm test:ecosystem:reliability
       post-verify-commands: node scripts/check-release.mjs
-      verify-archive-layout: true
+      # src/libs/core/lv-pinyin.ts loads asset/pinyin-dict.json at runtime (public/asset copied to dist/asset),
+      # so template's reject-^asset/ check must be disabled here; bazaar-release-preflight.mjs
+      # still unconditionally enforces non-empty package.zip, root README.md/plugin.json/index.js,
+      # and rejects dot-prefixed entries.
+      verify-archive-layout: false
       release-notes-mode: changelog
       timeout-minutes: 30
       # Manual workflow_dispatch runs always execute as dry-run (cannot cut a Release from main).
