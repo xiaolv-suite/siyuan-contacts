@@ -4,12 +4,13 @@
 
 ### v2026.12.75 · B3 批量 SQL keyset 分页防 64 行截断与底座同步（人脉）
 
-> 承接 `v2026.12.74`。本版为 `v2026.12.75` 统一发版之人脉仓（PR #144 + 根仓 PR #94/#95）：`readMarkedBlocksByRoots` 由每片 200 无 LIMIT 改为分片 `<=64` + keyset 分页（`ORDER BY id LIMIT 64`），`findDuplicateMarkedAttrs` 与 `findOutgoingLinkRoots` 同步补 keyset 分页与显式 `LIMIT`，消除后段文档误判缺失导致的重复重写及会前速查漏资料风险；同步共享底座 `lv-sync-safe-persist`（B1）/ `lv-http`（B9）/ `lv-batch-write`（B10）。不改用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`。
+> 承接 `v2026.12.74`。本版为 `v2026.12.75` 统一发版之人脉仓（PR #144 + 根仓 PR #94/#95）：`readMarkedBlocksByRoots` 由每片 200 无 LIMIT 改为分片 `<=64` + keyset 分页（`ORDER BY id LIMIT 64`），`findDuplicateMarkedAttrs` 与 `findOutgoingLinkRoots` 同步补 keyset 分页与显式 `LIMIT`，消除后段文档误判缺失导致的重复重写及会前速查漏资料风险；同步共享底座 `lv-sync-safe-persist`（B1）/ `lv-http`（B9）/ `lv-batch-write`（B10）。不改用户原始 Markdown、schema 与预算阈值；`package.zip.sha256` 与发布说明已按 Release 实际资产回写。
 
 - **B3 批量标记块分页（PR #144）**：`src/api/blocks.ts` `readMarkedBlocksByRoots` 分片 `200→64` 且使用 `id > ? ORDER BY id LIMIT 64` keyset 分页；同步修复 `findDuplicateMarkedAttrs` 与 `findOutgoingLinkRoots` 无界查询；新增 `tests/w5-b3-sql-pagination.test.ts`（200 篇文档假内核 64 行截断回归）并适配 `tests/rm3-migration-rollback.test.ts`。
 - **调用方核验**：确认 `one-doc-migration.inspectExistingSectionAttrs` 未命中时会触发 `missing*Block=true` 并跳过指纹守卫进入写/重写分支；修复后第 65 篇起既有受控区块可被正确识别并跳过，`data-sovereignty-backfill` 不再误报缺失，`pre-meeting` 不再漏读第 64 行后联系人。
 - **底座同步与生态项（根仓 PR #94/#95）**：同步 `lv-sync-safe-persist.ts`（B1 卸载冲刷 + 60s 看门狗）、`lv-http.ts`（B9 错误体超时）、`lv-batch-write.ts`（B10 去硬编码/告警/摘要去重），`.lv-kit.lock.json` `generated=55`；根仓新增 O6 SQL 无 LIMIT 静态门禁（默认 warn）与 O2 文档清理。
-- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2026.12.75` tag CI Release 实际资产为准。
+- **Release 实际构建（2027-01-01，v2026.12.75 tag CI Linux，release id `506317583`，published `2027-01-01T09:32:28Z`）**：`package.zip` 2,851,239 B / SHA-256 `5e4f393d838bc3d1162701379a470a9f1445ee4a03f4aab1ebae26b167f7bad8`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `607f55eb5165f2ec6eff4a58b86d5b42f1f243050b63cb5bdd7faa7119460f59`）；Release 另含 `release-provenance.json` 10,187 B / SHA-256 `cf51ecd49adc53f8eee4f2388759e892351d24665b6f0320d122fd0d63d6f007`。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；`v2026.12.75` 已发布 GitHub Release（release id `506317583`，published `2027-01-01T09:32:28Z`）。
 
 ## v2026.12.74 - 2027-01-01
 
