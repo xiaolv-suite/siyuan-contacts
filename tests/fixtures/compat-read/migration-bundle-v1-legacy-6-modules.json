@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": "2026-10-05T00:00:00.000Z",
+  "storageKey": "lvct-migration-bundle",
+  "modules": {
+    "interactions": {
+      "schemaVersion": 1,
+      "exportedAt": "2027-01-01T19:09:13.589Z",
+      "storageKey": "interaction-events.json",
+      "rawStore": {
+        "schemaVersion": 1,
+        "events": [
+          {
+            "id": "ev-20261201-0001",
+            "personDocId": "20261202000000-mig0001",
+            "type": "call",
+            "occurredAt": 1764518400000,
+            "localDate": "2026-12-01",
+            "source": "manual",
+            "note": "聊成都茶馆"
+          }
+        ],
+        "tombstones": [
+          "ev-deleted-0001"
+        ]
+      },
+      "events": [
+        {
+          "id": "ev-20261201-0001",
+          "personDocId": "20261202000000-mig0001",
+          "type": "call",
+          "occurredAt": 1764518400000,
+          "localDate": "2026-12-01",
+          "source": "manual",
+          "note": "聊成都茶馆"
+        }
+      ],
+      "tombstones": [
+        "ev-deleted-0001"
+      ]
+    },
+    "followUps": {
+      "schemaVersion": 1,
+      "exportedAt": "2027-01-01T19:09:13.589Z",
+      "storageKey": "follow-ups.json",
+      "rawStore": null,
+      "items": []
+    },
+    "cadences": {
+      "schemaVersion": 1,
+      "cadences": {}
+    },
+    "reminderDismissals": {
+      "schemaVersion": 1,
+      "dismissals": []
+    },
+    "registry": {
+      "schemaVersion": 1,
+      "registeredAt": {}
+    },
+    "templates": {
+      "schemaVersion": 1,
+      "templates": []
+    }
+  }
+}

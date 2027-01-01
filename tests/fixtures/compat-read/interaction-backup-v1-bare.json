@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "events": [
+    {
+      "id": "ev-20261201-0001",
+      "personDocId": "20261202000000-mig0001",
+      "type": "call",
+      "occurredAt": 1764518400000,
+      "localDate": "2026-12-01",
+      "source": "manual",
+      "note": "聊成都茶馆"
+    }
+  ],
+  "tombstones": [
+    "ev-deleted-0001"
+  ]
+}

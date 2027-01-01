@@ -8,6 +8,11 @@
 
 import { sha256Hex } from "./sha256.ts";
 import {
+    parseMigrationBackupCompat,
+    parseMigrationManifestCompat,
+    type CompatGateOptions,
+} from "./compat-read-gate.ts";
+import {
     extractLocationsFromPerson,
     type Person,
 } from "./region.ts";
@@ -223,10 +228,15 @@ const VALID_STATES = new Set<OneDocMigrationState>([
     "ROLLBACK_RESTORED",
 ]);
 
-export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifest {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyMigrationManifest();
-    const rec = raw as Partial<OneDocMigrationManifest>;
-    if (rec.schemaVersion !== ONE_DOC_MIGRATION_SCHEMA_VERSION) return emptyMigrationManifest();
+export function normalizeMigrationManifest(raw: unknown, options: CompatGateOptions = {}): OneDocMigrationManifest {
+    if (raw == null || raw === "") return emptyMigrationManifest();
+    const parsed = parseMigrationManifestCompat(raw, options);
+    if (!parsed.ok || !parsed.value) return emptyMigrationManifest();
+    return normalizeParsedMigrationManifest(parsed.value);
+}
+
+function normalizeParsedMigrationManifest(raw: Partial<OneDocMigrationManifest>): OneDocMigrationManifest {
+    const rec = raw;
     const state: OneDocMigrationState = typeof rec.state === "string" && VALID_STATES.has(rec.state as OneDocMigrationState)
         ? rec.state as OneDocMigrationState
         : "IDLE";
@@ -291,16 +301,20 @@ export function normalizeMigrationManifest(raw: unknown): OneDocMigrationManifes
     };
 }
 
-export function normalizeMigrationManifestForWrite(raw: unknown): OneDocMigrationManifest {
+export function normalizeMigrationManifestForWrite(raw: unknown, options: CompatGateOptions = {}): OneDocMigrationManifest {
     if (raw == null || raw === "") return emptyMigrationManifest();
     if (typeof raw !== "object" || Array.isArray(raw)) {
         throw new Error("迁移清单 migration-manifest 格式损坏，拒绝覆盖");
     }
     const rec = raw as Partial<OneDocMigrationManifest>;
-    if (rec.schemaVersion !== ONE_DOC_MIGRATION_SCHEMA_VERSION) {
-        throw new Error(`迁移清单版本不受支持：${String(rec.schemaVersion)}`);
+    const parsed = parseMigrationManifestCompat(raw, options);
+    if (!parsed.ok || !parsed.value) {
+        if (rec.schemaVersion !== ONE_DOC_MIGRATION_SCHEMA_VERSION) {
+            throw new Error(`迁移清单版本不受支持：${String(rec.schemaVersion)}`);
+        }
+        throw new Error("迁移清单 migration-manifest 格式损坏，拒绝覆盖");
     }
-    return normalizeMigrationManifest(raw);
+    return normalizeParsedMigrationManifest(parsed.value);
 }
 
 /**
@@ -389,24 +403,20 @@ export function buildMigrationBackupEnvelope(
     };
 }
 
-export function verifyMigrationBackupEnvelope(raw: unknown, now = Date.now()): OneDocMigrationBackupEnvelope {
-    let parsed: unknown = raw;
-    if (typeof raw === "string" && raw.trim()) {
-        try { parsed = JSON.parse(raw); } catch { parsed = null; }
+export function verifyMigrationBackupEnvelope(raw: unknown, now = Date.now(), options: CompatGateOptions = {}): OneDocMigrationBackupEnvelope {
+    let candidate: unknown = raw;
+    if (typeof raw === "string") {
+        if (!raw.trim()) throw new Error("未找到有效的 30 天迁移备份 (.migrated.bak)");
+        try { candidate = JSON.parse(raw); } catch { candidate = null; }
     }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
         throw new Error("未找到有效的 30 天迁移备份 (.migrated.bak)");
     }
-    const env = parsed as Partial<OneDocMigrationBackupEnvelope>;
-    if (
-        env.schemaVersion !== ONE_DOC_MIGRATION_SCHEMA_VERSION
-        || env.storageKey !== MIGRATION_BACKUP_KEY
-        || typeof env.sha256 !== "string"
-        || !env.payload
-        || typeof env.payload !== "object"
-    ) {
+    const parsed = parseMigrationBackupCompat(candidate, options);
+    if (!parsed.ok || !parsed.value) {
         throw new Error("迁移备份包结构或版本损坏，已中止回滚（Fail-Closed）");
     }
+    const env = parsed.value;
     const computed = sha256Hex(JSON.stringify(env.payload));
     if (computed !== env.sha256) {
         throw new Error("迁移备份包 SHA-256 校验失败，可能已损坏或被篡改，已中止回滚");
@@ -414,5 +424,5 @@ export function verifyMigrationBackupEnvelope(raw: unknown, now = Date.now()): O
     if (typeof env.expiresAt === "number" && now > env.expiresAt) {
         throw new Error("该迁移备份已超过 30 天保留期");
     }
-    return env as OneDocMigrationBackupEnvelope;
+    return env;
 }

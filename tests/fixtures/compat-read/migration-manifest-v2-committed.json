@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "state": "COMMITTED_SCHEMA_V2",
+  "updatedAt": 1735689600000,
+  "lastBackupKey": "legacy-one-doc.migrated.bak",
+  "lastBackupSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "lastBackupExpiresAt": 1738281600000,
+  "pendingCursor": {
+    "processedDocIds": [
+      "20261202000000-mig0001"
+    ],
+    "failedDocIds": {},
+    "chunkIndex": 1
+  },
+  "completedDocIds": {
+    "20261202000000-mig0001": {
+      "docId": "20261202000000-mig0001",
+      "name": "张三",
+      "fingerprint": "fnv1a-12345678",
+      "migratedLocationsAttr": "{\"resident\":{\"provinceName\":\"四川省\",\"cityName\":\"成都市\"},\"hometown\":{\"provinceName\":\"四川省\",\"cityName\":\"泸州市\"}}",
+      "locationsWriteState": "verified",
+      "blockHashes": {
+        "custom-lvct-projects": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "migratedAt": 1735689600000,
+      "legacyId": "legacy-0123456789abcdef"
+    }
+  }
+}

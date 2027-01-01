@@ -1,5 +1,6 @@
 import { normalizeInteractionStore, normalizeInteractionStoreForWrite } from "./interactions.ts";
 import type { InteractionEvent, InteractionStore } from "./interactions";
+import { parseInteractionBackupCompat, type CompatGateOptions } from "./compat-read-gate.ts";
 
 export interface InteractionImportSummary {
     added: number;
@@ -8,14 +9,16 @@ export interface InteractionImportSummary {
     tombstonesAdded: number;
 }
 
-export function parseInteractionBackup(text: string): InteractionStore {
-    let raw: unknown;
-    try { raw = JSON.parse(text); } catch { throw new Error("备份不是有效的 JSON 文件"); }
-    if (raw === null || typeof raw !== "object" || (raw as { schemaVersion?: unknown }).schemaVersion !== 1) {
+export function parseInteractionBackup(text: string, options: CompatGateOptions = {}): InteractionStore {
+    const parsed = parseInteractionBackupCompat(text, options);
+    if (!parsed.ok || !parsed.value) {
+        if (parsed.code === "invalid-json" || parsed.code === "empty") {
+            throw new Error("备份不是有效的 JSON 文件");
+        }
         throw new Error("备份格式或版本不兼容");
     }
-    const envelope = raw as Record<string, unknown>;
-    return normalizeInteractionStoreForWrite(Object.hasOwn(envelope, "rawStore") ? envelope.rawStore : raw);
+    const envelope = parsed.value;
+    return normalizeInteractionStoreForWrite(Object.hasOwn(envelope, "rawStore") ? envelope.rawStore : envelope);
 }
 
 /** 现有记录优先，双方墓碑先合并，避免备份复活已删除事件。 */

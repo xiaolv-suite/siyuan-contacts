@@ -8,6 +8,7 @@ import { loadTemplatesStoreStrict, mergeTemplatesStore, TEMPLATES_STORAGE_KEY } 
 import { normalizeTemplatesForWrite } from "../domain/interaction-templates";
 import { INTERACTION_STORAGE_KEY } from "../data/interactions";
 import { mergeInteractionBackup, parseInteractionBackup } from "../domain/interaction-backup";
+import { parseMigrationBundleCompat, type CompatGateOptions } from "../domain/compat-read-gate";
 import { mergeFollowUpStore } from "../data/followups";
 import { syncFollowUpTasksToDoc } from "./followup-sync";
 import { EXCHANGE_STORAGE_KEY, loadExchangeStore, mergeExchangeStore } from "../data/exchanges";
@@ -214,21 +215,18 @@ function validateBundleModules(value: unknown): asserts value is BundleModules {
     }
 }
 
-function parseBundle(text: string): MigrationBundle {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(text);
-    } catch {
-        throw new Error("迁移包不是合法 JSON");
-    }
-    const bundle = parsed as MigrationBundle;
-    if (!isRecord(bundle) || bundle.schemaVersion !== BUNDLE_SCHEMA_VERSION
-        || bundle.storageKey !== MIGRATION_BUNDLE_STORAGE_KEY || typeof bundle.modules !== "object" || bundle.modules === null) {
+function parseBundle(text: string, options: CompatGateOptions = {}): MigrationBundle {
+    const parsed = parseMigrationBundleCompat(text, options);
+    if (!parsed.ok || !parsed.value) {
+        if (parsed.code === "invalid-json" || parsed.code === "empty") {
+            throw new Error("迁移包不是合法 JSON");
+        }
+        if (parsed.issues.some((issue) => issue.path === "$.exportedAt")) {
+            throw new Error("迁移包导出时间字段损坏，拒绝导入");
+        }
         throw new Error("迁移包格式或版本不兼容，拒绝导入");
     }
-    if (bundle.exportedAt !== undefined && typeof bundle.exportedAt !== "string") {
-        throw new Error("迁移包导出时间字段损坏，拒绝导入");
-    }
+    const bundle = parsed.value as MigrationBundle;
     validateBundleModules(bundle.modules);
     return bundle;
 }

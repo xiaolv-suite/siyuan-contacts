@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "exportedAt": "2027-01-01T00:00:00.000Z",
+  "configuredSecretSlots": [
+    "siyuan-contacts.ai.apiKey"
+  ],
+  "pluginChecksums": {
+    "siyuan-contacts": "2c7b6a5a5bbd665a94eb7a9e95d2884bdbd5a7a29d2a2402519655f2a706f640"
+  },
+  "refMapDigest": "8dc2ad3a73befa54f5a97d66034993345ffc57d195226cd89def67ade441e0f2",
+  "plugins": {
+    "siyuan-contacts": {
+      "schemaVersion": 2,
+      "people": {},
+      "settings": {
+        "region": "成都"
+      }
+    }
+  },
+  "bundleSha256": "02516f9c9623c22653e1ab2a92daad18ed4f145b7c0ba2f2d16b78437bbec1a8"
+}
