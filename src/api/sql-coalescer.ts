@@ -4,7 +4,7 @@
  * 核心契约与安全机制：
  * 1. 微任务批合并 (queueMicrotask)：聚合并发单卡/单行属性查询，N 次调用自动合并为单次 `WHERE id IN (...)` 查询；
  * 2. 单引号安全转义：对所有输入 ID 严格执行 `.replace(/'/g, "''")`，防止 SQL 注入与特殊字符截断；
- * 3. MAX_BATCH_SIZE=100 分批保护：超过 100 个 ID 时自动切片，避免超出 SQLite 变量与 SQL 语句长度上限；
+ * 3. MAX_BATCH_SIZE=64 分批保护：超过 64 个 ID 时自动切片，避免超出 SQLite 变量与 SQL 语句长度上限；
  * 4. 3000ms 超时熔断保护：查询耗时超 3000ms 自动熔断超时；
  * 5. 有界并发逐项降级：批量 IN 查询发生错误或超时时，自动降级为限制并发（默认 3）的单行逐项重试，
  *    单个异常或不存在的 ID 绝不拖垮同批其他正常查询；单条降级使用收紧后的超时，避免锁表长时间阻塞；
@@ -14,6 +14,7 @@
  */
 
 import { querySql } from "./client";
+import { SQL_CHUNK_LIMIT } from "../libs/core/lv-concurrency";
 
 export interface BlockIalRecord {
     id: string;
@@ -75,7 +76,7 @@ function abortError(): Error {
     return error;
 }
 
-export const MAX_BATCH_SIZE = 100;
+export const MAX_BATCH_SIZE = SQL_CHUNK_LIMIT;
 export const DEFAULT_TIMEOUT_MS = 3000;
 export const DEFAULT_FALLBACK_TIMEOUT_MS = 1200;
 export const DEFAULT_CACHE_TTL = 3000;
@@ -109,7 +110,7 @@ export class SQLQueryCoalescer {
         this.fallbackTimeoutMs = options?.fallbackTimeoutMs ?? Math.min(this.timeoutMs, DEFAULT_FALLBACK_TIMEOUT_MS);
         this.cacheTTL = options?.cacheTTL ?? DEFAULT_CACHE_TTL;
         this.cacheMaxEntries = Math.max(1, options?.cacheMaxEntries ?? DEFAULT_CACHE_MAX_ENTRIES);
-        this.maxBatchSize = options?.maxBatchSize ?? MAX_BATCH_SIZE;
+        this.maxBatchSize = Math.max(1, Math.min(SQL_CHUNK_LIMIT, options?.maxBatchSize ?? MAX_BATCH_SIZE));
         this.fallbackConcurrency = Math.max(1, options?.fallbackConcurrency ?? DEFAULT_FALLBACK_CONCURRENCY);
         this.chunkConcurrency = Math.max(1, Math.min(3, options?.chunkConcurrency ?? DEFAULT_CHUNK_CONCURRENCY));
         this.abortSignal = options?.signal;
@@ -320,7 +321,7 @@ export class SQLQueryCoalescer {
             const inList = uniqueIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
             const selectFull = active.some((entry) => entry.full);
             const columns = selectFull ? "id, ial, content, updated, created" : "id, ial";
-            const stmt = `SELECT ${columns} FROM blocks WHERE id IN (${inList}) AND type = 'd'`;
+            const stmt = `SELECT ${columns} FROM blocks WHERE id IN (${inList}) AND type = 'd' LIMIT ${uniqueIds.length}`;
 
             const rows = await this.withTimeout(
                 this.sqlExecutor<{ id: string; ial?: string; content?: string; updated?: string; created?: string }>(

@@ -104,14 +104,14 @@ test("SQLQueryCoalescer: 单引号 SQL 转义防御", async () => {
     assert.equal(res, "safe-ial");
 });
 
-test("SQLQueryCoalescer: MAX_BATCH_SIZE=100 自动分批切片保护", async () => {
+test("SQLQueryCoalescer: MAX_BATCH_SIZE=64 自动分批切片保护", async () => {
     let executionCount = 0;
     const batchSizes: number[] = [];
 
     const coalescer = new SQLQueryCoalescer({
-        maxBatchSize: 100,
         sqlExecutor: async (stmt: string) => {
             executionCount += 1;
+            assert.match(stmt, /LIMIT\s+\d+/i, "批查 SQL 必须带显式 LIMIT");
             // 提取 IN 列表中的 ID 数量
             const match = stmt.match(/WHERE id IN \(([^)]+)\)/);
             if (match) {
@@ -130,9 +130,23 @@ test("SQLQueryCoalescer: MAX_BATCH_SIZE=100 自动分批切片保护", async () 
 
     await Promise.all(promises);
 
-    // 断言：235 个查询应被切为 3 个批次：100, 100, 35
-    assert.equal(executionCount, 3);
-    assert.deepEqual(batchSizes, [100, 100, 35]);
+    // 断言：235 个查询应被切为 4 个批次：64, 64, 64, 43
+    assert.equal(executionCount, 4);
+    assert.deepEqual(batchSizes, [64, 64, 64, 43]);
+});
+
+test("SQLQueryCoalescer: 显式 maxBatchSize 超过 64 时钳制为 64", async () => {
+    const batchSizes: number[] = [];
+    const coalescer = new SQLQueryCoalescer({
+        maxBatchSize: 100,
+        sqlExecutor: async (stmt: string) => {
+            const match = stmt.match(/WHERE id IN \(([^)]+)\)/);
+            if (match) batchSizes.push(match[1].split(",").length);
+            return [];
+        },
+    });
+    await Promise.all(Array.from({ length: 130 }, (_, i) => coalescer.queryBlockIal(`doc-${i}`)));
+    assert.deepEqual(batchSizes, [64, 64, 2]);
 });
 
 test("SQLQueryCoalescer: 3000ms 超时熔断保护", async () => {

@@ -88,22 +88,25 @@ export interface ContactPageOptions {
 
 /** 批量装配联系人头像照片（从人物文档属性 custom-lvct-avatar / icon 回读） */
 export async function enrichContactAvatars(people: ContactSummary[]): Promise<ContactSummary[]> {
-    const docIds = people.map((p) => p.docId).filter(Boolean);
+    const docIds = [...new Set(people.map((p) => p.docId).filter(Boolean))];
     if (docIds.length === 0) return people;
     try {
-        const inList = [...new Set(docIds)].map((id) => `'${id}'`).join(",");
-        const rows = await querySql<unknown>(`SELECT id, ial FROM blocks WHERE id IN (${inList}) AND type = 'd'`);
-        if (!Array.isArray(rows) || rows.length === 0) return people;
         const avatarMap = new Map<string, string>();
-        for (const r of rows) {
-            try {
-                const rec = assertKernelRecord("/api/query/sql", r);
-                if (typeof rec.id === "string" && typeof rec.ial === "string") {
-                    const attrs = readMediaAttributesFromIal(rec.ial);
-                    const av = attrs["custom-lvct-avatar"] || attrs["icon"];
-                    if (av) avatarMap.set(rec.id, av);
-                }
-            } catch {}
+        for (let i = 0; i < docIds.length; i += 64) {
+            const chunk = docIds.slice(i, i + 64);
+            const inList = chunk.map((id) => `'${id}'`).join(",");
+            const rows = await querySql<unknown>(`SELECT id, ial FROM blocks WHERE id IN (${inList}) AND type = 'd' LIMIT ${chunk.length}`);
+            if (!Array.isArray(rows) || rows.length === 0) continue;
+            for (const r of rows) {
+                try {
+                    const rec = assertKernelRecord("/api/query/sql", r);
+                    if (typeof rec.id === "string" && typeof rec.ial === "string") {
+                        const attrs = readMediaAttributesFromIal(rec.ial);
+                        const av = attrs["custom-lvct-avatar"] || attrs["icon"];
+                        if (av) avatarMap.set(rec.id, av);
+                    }
+                } catch {}
+            }
         }
         if (avatarMap.size === 0) return people;
         return people.map((person) => {
