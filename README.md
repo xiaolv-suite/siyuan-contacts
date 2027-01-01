@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.74** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
+**当前版本：v2026.12.75** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,17 +28,18 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.74 · WP2 共享 kit 对比度与 12px 字号收口）
+## 🚀 本次更新要点（v2026.12.75 · B3 批量 SQL keyset 分页防截断与底座同步）
 
-> 本版为 `v2026.12.74` 统一发版之人脉仓：同步根仓 PR #90（PR #141），加深共享 `lv-ui` 浅色 `--lvx-text-muted` 至 `#26262eb0`，并将 `lv-notice-kit.ts` 7 处 `<12px` 字号统一抬至 `12px`；根仓 `wp2-whitelist.json` 已由 8 条清至 4 条已批准例外（PR #91）。不改业务功能、用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`。
+> 本版为 `v2026.12.75` 统一发版之人脉仓（PR #144 + 根仓 PR #94/#95）：修复批量读取标记块、重复块检测与出链查询的无 LIMIT 64 行截断风险，消除迁移/回填后段文档误判缺失导致的重写问题；同步共享底座 `lv-sync-safe-persist` / `lv-http` / `lv-batch-write`（`generated=55`）。不改用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`。
 
-- **浅色 muted 对比度加深（PR #141）**：`src/libs/ui/lv-ui.{css,ts}` 同步 `#26262ea3`→`#26262eb0`（canvas 4.48→5.23、surface 4.63→5.44、sunken 4.30→4.99；暗色不变）。
-- **通知 kit 字号下限 12px（PR #141）**：`src/libs/lv-notice-kit.ts` 7 处 `<12px` 统一为 `12px`；`.lv-kit.lock.json` 同步（`generated=55`）。
-- **验证口径**：8/8 仓 `wp2-gates` 0/0、通用夹具 30→10（0 回归）；`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2026.12.74` tag CI Release 为准。
+- **B3 keyset 分页防截断（PR #144）**：`src/api/blocks.ts` `readMarkedBlocksByRoots`（分片 `200→64`）、`findDuplicateMarkedAttrs`、`findOutgoingLinkRoots` 统一改 `ORDER BY ... LIMIT 64` 分页；补 200 篇文档假内核截断回归。
+- **底座同步与门禁（根仓 PR #94/#95）**：同步 `lv-sync-safe-persist`（卸载冲刷 + 60s 看门狗）、`lv-http`（错误体超时）、`lv-batch-write`（去硬编码/默认告警/摘要去重）；根仓新增 O6 SQL 无 LIMIT 静态门禁（默认 warn）。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2026.12.75` tag CI Release 为准。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.74**：WP2 共享 kit 浅色 muted 对比度加深（`#26262eb0`）与 `notice-kit` 7 处小字号统一 `12px`（PR #141）。
 - **v2026.12.73**：补发修复 `release.yml` 包布局检查（允许 `asset/pinyin-dict.json`），承接 12.72 全部功能（PR #131–#139）。
 - **v2026.12.72**：T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳、T-W2-13 keyed each 与图谱时间轴修复（PR #131–#137；tag 未生成 Release，由 v2026.12.73 补发）。
 - **v2026.12.71**：W5-B3 P3-2a–2g sharedSlots 迁移（55 键）与 12.71 Stage B sync-kit（PR #128）。
