@@ -280,7 +280,7 @@ export async function readMarkedBlocks(rootId: string, attrName: string): Promis
     });
 }
 
-/** 批量读取多篇人物文档中带指定 custom-* 标记的首个区块正文（单次 SQL，仅限合法节点 ID）。 */
+/** 批量读取多篇人物文档中带指定 custom-* 标记的首个区块正文（分片 ≤64 且 keyset 分页 + 显式 LIMIT，规避内核默认 64 行截断）。 */
 export async function readMarkedBlocksByRoots(
     rootIds: readonly string[],
     attrName: string,
@@ -289,24 +289,35 @@ export async function readMarkedBlocksByRoots(
     const validIds = [...new Set(rootIds.filter((id) => /^\d{14}-[0-9a-z]{7}$/.test(id)))];
     if (validIds.length === 0) return {};
     const out: Record<string, string> = {};
-    const CHUNK = 200;
+    const CHUNK = 64;
+    const PAGE_SIZE = 64;
+    const MAX_PAGES_PER_CHUNK = 500;
     for (let i = 0; i < validIds.length; i += CHUNK) {
         const slice = validIds.slice(i, i + CHUNK);
         const inList = slice.map((id) => `'${id}'`).join(",");
-        const rows = await querySql<unknown>(
-            `SELECT root_id, markdown FROM blocks WHERE root_id IN (${inList}) AND ial LIKE '%${attrName}="%' ORDER BY id`,
-        );
-        for (const raw of rows) {
-            const row = assertKernelRecord("/api/query/sql", raw);
-            if (typeof row.root_id === "string" && typeof row.markdown === "string" && !(row.root_id in out)) {
-                out[row.root_id] = row.markdown;
+        let afterId = "";
+        for (let page = 0; page < MAX_PAGES_PER_CHUNK; page++) {
+            const afterClause = afterId ? ` AND id > '${escapeSqlString(afterId)}'` : "";
+            const rows = await querySql<unknown>(
+                `SELECT id, root_id, markdown FROM blocks WHERE root_id IN (${inList}) AND ial LIKE '%${attrName}="%'${afterClause} ORDER BY id LIMIT ${PAGE_SIZE}`,
+            );
+            if (rows.length === 0) break;
+            let lastId = "";
+            for (const raw of rows) {
+                const row = assertKernelRecord("/api/query/sql", raw);
+                if (typeof row.id === "string" && row.id.length > 0) lastId = row.id;
+                if (typeof row.root_id === "string" && typeof row.markdown === "string" && !(row.root_id in out)) {
+                    out[row.root_id] = row.markdown;
+                }
             }
+            if (rows.length < PAGE_SIZE || !lastId || lastId === afterId) break;
+            afterId = lastId;
         }
     }
     return out;
 }
 
-/** 单次 flush + 单次 SQL 批量核对同一文档内多个受控属性的重复块，供全量同步收尾使用。 */
+/** 单次 flush + keyset 分页 SQL 批量核对同一文档内多个受控属性的重复块（规避内核默认 64 行截断），供全量同步收尾使用。 */
 export async function findDuplicateMarkedAttrs(
     rootId: string,
     attrNames: readonly string[],
@@ -319,20 +330,31 @@ export async function findDuplicateMarkedAttrs(
     if (roots.length !== 1 || assertKernelRecord("/api/query/sql", roots[0]).id !== rootId) {
         throw new Error(tError("blocks.markedDocUnreachable", "目标文档不可达，标记区块尚未核实"));
     }
-    const rows = await querySql<unknown>(
-        `SELECT id, ial FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%custom-lvct-%' ORDER BY id`,
-    );
     const found = new Map<string, string[]>();
-    for (const raw of rows) {
-        const row = assertKernelRecord("/api/query/sql", raw);
-        if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)) continue;
-        if (typeof row.ial !== "string") continue;
-        let parsed: Record<string, string> = {};
-        try { parsed = organizationIalAttributes(row.ial); } catch { continue; }
-        for (const attrName of attrs) {
-            if (typeof parsed[attrName] !== "string" || !parsed[attrName]) continue;
-            found.set(attrName, [...(found.get(attrName) ?? []), row.id]);
+    const PAGE_SIZE = 64;
+    const MAX_PAGES = 500;
+    let afterId = "";
+    for (let page = 0; page < MAX_PAGES; page++) {
+        const afterClause = afterId ? ` AND id > '${escapeSqlString(afterId)}'` : "";
+        const rows = await querySql<unknown>(
+            `SELECT id, ial FROM blocks WHERE root_id = '${rootId}' AND ial LIKE '%custom-lvct-%'${afterClause} ORDER BY id LIMIT ${PAGE_SIZE}`,
+        );
+        if (rows.length === 0) break;
+        let lastId = "";
+        for (const raw of rows) {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.id === "string" && row.id.length > 0) lastId = row.id;
+            if (typeof row.id !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.id)) continue;
+            if (typeof row.ial !== "string") continue;
+            let parsed: Record<string, string> = {};
+            try { parsed = organizationIalAttributes(row.ial); } catch { continue; }
+            for (const attrName of attrs) {
+                if (typeof parsed[attrName] !== "string" || !parsed[attrName]) continue;
+                found.set(attrName, [...(found.get(attrName) ?? []), row.id]);
+            }
         }
+        if (rows.length < PAGE_SIZE || !lastId || lastId === afterId) break;
+        afterId = lastId;
     }
     return [...found.entries()]
         .filter(([, blockIds]) => blockIds.length > 1)
@@ -541,16 +563,29 @@ export async function upsertPersonNoteBlock(rootId: string, note: string, existi
  */
 export async function findOutgoingLinkRoots(rootId: string): Promise<string[]> {
     assertSafeBlockId(rootId, "rootId");
-    const rows = await querySql<unknown>(
-        `SELECT DISTINCT def_block_root_id AS docId FROM refs WHERE root_id = '${rootId}' AND def_block_root_id != ''`,
-    );
-    return rows.map((raw) => {
-        const row = assertKernelRecord("/api/query/sql", raw);
-        if (typeof row.docId !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.docId)) {
-            throw new KernelProtocolError("/api/query/sql", tError("blocks.outgoingLinksInvalidDocId", "出链查询返回非法目标文档 ID"));
+    const out: string[] = [];
+    const PAGE_SIZE = 64;
+    const MAX_PAGES = 500;
+    let afterId = "";
+    for (let page = 0; page < MAX_PAGES; page++) {
+        const afterClause = afterId ? ` AND def_block_root_id > '${escapeSqlString(afterId)}'` : "";
+        const rows = await querySql<unknown>(
+            `SELECT DISTINCT def_block_root_id AS docId FROM refs WHERE root_id = '${rootId}' AND def_block_root_id != ''${afterClause} ORDER BY def_block_root_id LIMIT ${PAGE_SIZE}`,
+        );
+        if (rows.length === 0) break;
+        let lastDocId = "";
+        for (const raw of rows) {
+            const row = assertKernelRecord("/api/query/sql", raw);
+            if (typeof row.docId !== "string" || !/^\d{14}-[0-9a-z]{7}$/.test(row.docId)) {
+                throw new KernelProtocolError("/api/query/sql", tError("blocks.outgoingLinksInvalidDocId", "出链查询返回非法目标文档 ID"));
+            }
+            lastDocId = row.docId;
+            out.push(row.docId);
         }
-        return row.docId;
-    });
+        if (rows.length < PAGE_SIZE || !lastDocId || lastDocId === afterId) break;
+        afterId = lastDocId;
+    }
+    return out;
 }
 
 export interface BacklinkMentionItem {
