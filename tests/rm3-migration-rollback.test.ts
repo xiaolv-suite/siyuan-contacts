@@ -227,14 +227,33 @@ class Kernel {
             const hit = [...this.blocks.values()].filter((block) => block.rootId === single[1] && block.attr === single[2]).sort((a, b) => a.id.localeCompare(b.id))[0];
             return hit ? [{ id: hit.id, markdown: hit.markdown }] : [];
         }
-        const multi = stmt.match(/SELECT root_id, markdown FROM blocks WHERE root_id IN \(([^)]+)\) AND ial LIKE '%([^="%]+)="%'/);
+        // B3：readMarkedBlocksByRoots 使用 keyset 分页（SELECT id, root_id, markdown ... AND id > ... ORDER BY id LIMIT N）
+        const multi = stmt.match(/SELECT id, root_id, markdown FROM blocks WHERE root_id IN \(([^)]+)\) AND ial LIKE '%([^="%]+)="%'/);
         if (multi) {
             const roots = new Set([...multi[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
             const attr = multi[2];
-            return [...this.blocks.values()]
+            const afterId = stmt.match(/AND id > '([^']+)'/)?.[1] ?? "";
+            const limit = Number(stmt.match(/LIMIT (\d+)/)?.[1] ?? "0");
+            let rows = [...this.blocks.values()]
                 .filter((block) => roots.has(block.rootId) && block.attr === attr)
                 .sort((a, b) => a.id.localeCompare(b.id))
-                .map((block) => ({ root_id: block.rootId, markdown: block.markdown }));
+                .map((block) => ({ id: block.id, root_id: block.rootId, markdown: block.markdown }));
+            if (afterId) rows = rows.filter((row) => row.id > afterId);
+            if (limit > 0) rows = rows.slice(0, limit);
+            return rows;
+        }
+        // B3：findDuplicateMarkedAttrs 使用 keyset 分页（SELECT id, ial FROM blocks WHERE root_id = ... AND ial LIKE '%custom-lvct-%' ...）
+        const dup = stmt.match(/SELECT id, ial FROM blocks WHERE root_id = '([^']+)' AND ial LIKE '%custom-lvct-%'/);
+        if (dup) {
+            const afterId = stmt.match(/AND id > '([^']+)'/)?.[1] ?? "";
+            const limit = Number(stmt.match(/LIMIT (\d+)/)?.[1] ?? "0");
+            let rows = [...this.blocks.values()]
+                .filter((block) => block.rootId === dup[1] && block.attr.startsWith("custom-lvct-"))
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .map((block) => ({ id: block.id, ial: `{: ${block.attr}="1"}` }));
+            if (afterId) rows = rows.filter((row) => row.id > afterId);
+            if (limit > 0) rows = rows.slice(0, limit);
+            return rows;
         }
         return [];
     }
