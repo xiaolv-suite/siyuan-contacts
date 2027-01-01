@@ -75,7 +75,7 @@ import { addRelation, removeRelation, discoverConnections } from "./relations";
 import { ensureSelfIdentity, designateSelfIdentity, previewSelfIdentityChange, applySelfIdentityChange } from "./self-identity";
 import { loadSelfIdentity } from "../data/self-identity";
 import {
-    callBridge,
+    callBridgeOutcome,
     type HomeBridgeApi,
 } from "../libs/ecosystem-bridge-kit";
 import { getContactsBridgeCallerProof } from "./bridge-caller-proof";
@@ -1839,18 +1839,18 @@ export const contactFacadeMethods = {
     },
 
     async sendGreetingReminderToHome(this: any, personName: string, daysOverdue: number): Promise<boolean> {
+        if (isHostWriteBlocked()) return false;
         const today = toLocalDateKey(new Date());
-        return callBridge<HomeBridgeApi, boolean>(
+        const outcome = await callBridgeOutcome<HomeBridgeApi, boolean>(
             "home",
             "memo",
             async (home) => {
                 await home.addMemo(runtimeText("facade.homeGreetingMemo", "问候联系人：{name}（已逾期 {days} 天未联络）", { name: personName, days: daysOverdue }), today);
                 return true;
             },
-            () => false,
-            2500,
-            { callerProof: getContactsBridgeCallerProof() },
+            { timeoutMs: 2500, accessMode: "write", callerProof: getContactsBridgeCallerProof() },
         );
+        return outcome.state === "applied" && outcome.data === true;
     },
 
     async syncAnniversariesToHome(this: any, title: string, dueDate: string, dedupeKey?: string): Promise<boolean> {
@@ -1861,17 +1861,16 @@ export const contactFacadeMethods = {
             const cached = homeAnniversarySyncKeys.get(this)?.get(cleanKey);
             if (cached === signature) return true;
         }
-        const ok = await callBridge<HomeBridgeApi, boolean>(
+        const outcome = await callBridgeOutcome<HomeBridgeApi, boolean>(
             "home",
             "memo",
             async (home) => {
                 await home.addMemo(runtimeText("facade.homeAnniversaryMemo", "[人脉纪念日] {title}", { title }), dueDate);
                 return true;
             },
-            () => false,
-            2500,
-            { callerProof: getContactsBridgeCallerProof() },
+            { timeoutMs: 2500, accessMode: "write", callerProof: getContactsBridgeCallerProof() },
         );
+        const ok = outcome.state === "applied" && outcome.data === true;
         if (ok && cleanKey) {
             let cache = homeAnniversarySyncKeys.get(this);
             if (!cache) {

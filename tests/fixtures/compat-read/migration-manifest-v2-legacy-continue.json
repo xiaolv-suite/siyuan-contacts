@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "state": "MIGRATING_CHUNK",
+  "lastBackupKey": "legacy-one-doc.migrated.bak",
+  "pendingCursor": {
+    "totalPeople": 1,
+    "processedDocIds": []
+  },
+  "updatedAt": 1000
+}

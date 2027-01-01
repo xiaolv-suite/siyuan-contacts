@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 2,
+  "storageKey": "legacy-one-doc.migrated.bak",
+  "createdAt": 1735689600000,
+  "expiresAt": 1738281600000,
+  "sha256": "ab2350759d920c1b22d824e49ff81d4bdd0cc3cd402d9892e56380198d8b5c01",
+  "payload": {
+    "schemaVersion": 2,
+    "createdAt": 1735689600000,
+    "expiresAt": 1738281600000,
+    "people": {
+      "20261202000000-mig0001": {
+        "docId": "20261202000000-mig0001",
+        "name": "张三",
+        "previousLocationsAttr": "",
+        "existingSectionAttrs": []
+      }
+    },
+    "projectsStore": {
+      "schemaVersion": 1,
+      "projects": {}
+    },
+    "topicsStore": {
+      "schemaVersion": 1,
+      "topics": {}
+    },
+    "giftIdeasStore": {
+      "schemaVersion": 1,
+      "ideas": {}
+    },
+    "scratchpadStore": {
+      "schemaVersion": 1,
+      "notes": {}
+    }
+  }
+}

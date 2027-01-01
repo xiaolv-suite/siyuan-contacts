@@ -52,7 +52,9 @@ test("domain 层保持纯净（无 svelte / siyuan / 上层依赖）", () => {
             // T-W3-13 四原语：有界日志裁剪与宿主只读探测由 sync-kit 投射在 src/libs/core/（零依赖纯函数）。
             const sharedBoundedLog = imported === "../libs/core/lv-bounded-log.ts";
             const sharedHostReadonly = imported === "../libs/core/lv-host-readonly.ts";
-            const upward = imported.startsWith("..") && !imported.startsWith("../domain") && !sharedCoreLunar && !sharedIal && !sharedBoundedLog && !sharedHostReadonly;
+            // Wave5 兼容读门禁：持久化边界 schema 门禁由 sync-kit 投射至 src/libs/core/lv-boundary-schema.ts。
+            const sharedBoundarySchema = imported === "../libs/core/lv-boundary-schema.ts";
+            const upward = imported.startsWith("..") && !imported.startsWith("../domain") && !sharedCoreLunar && !sharedIal && !sharedBoundedLog && !sharedHostReadonly && !sharedBoundarySchema;
             assert.ok(
                 !external && !upward,
                 `${file} 违规依赖了 ${imported}；domain 层只允许相对引用自身`,

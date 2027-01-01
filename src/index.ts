@@ -49,7 +49,7 @@ import { initExternalBridge, disposeExternalBridge } from "./bridge/external-bri
 import { MCP_CONTACTS_CHANGED_EVENT, isMcpContactsChangedNotice } from "./domain/mcp-write";
 import { StripController } from "./panels/strip-controller";
 import { updateStrip } from "./panels/person-panel";
-import { emitDataChanged, emitWorkspaceState, subscribeDataChanged, type DataChangeDetail } from "./libs/data-events";
+import { disposeDataEventsBridge, emitDataChanged, emitWorkspaceState, subscribeDataChanged, type DataChangeDetail } from "./libs/data-events";
 import { DisposerRegistry } from "./libs/disposer";
 import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/doc-mirror";
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal } from "./services/data-sovereignty-backfill";
@@ -478,6 +478,7 @@ export default class LvContactsPlugin extends Plugin {
             this.syncRetryTimer = 0;
             this.syncRetryAttempts = 0;
             disposeExternalBridge();
+            disposeDataEventsBridge();
             this.unbindMcpWriteSync();
             clearContactsBridgeCallerProof(this);
             this.eventCleanup?.();
