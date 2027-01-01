@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.73** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.70) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.74** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,19 +26,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.73 (Replacement release: release.yml archive-layout fix + all 12.72 changes)
+## 🚀 What's New in v2026.12.74 (WP2 Shared Kit Contrast & 12px Font Floor)
 
-> This is a replacement release for v2026.12.72 (the v2026.12.72 tag is kept untouched and produced no Release). It only fixes `.github/workflows/release.yml` by setting `verify-archive-layout: false` (same as `siyuan-home`) so the legitimate `asset/pinyin-dict.json` from the T-W2-17 pinyin migration is not rejected by the generic template's `reject-^asset/` guard; `bazaar-release-preflight.mjs` still enforces root README.md/plugin.json/index.js, non-empty zip and dot-prefixed entry checks. All T-W2-16 fetch timeouts + `lv-ial`/`lv-http` Phase 2, T-W3-03 deterministic zip tail, T-W2-17 wave2 `kernel-readonly` thin adapters, T-W2-13 keyed each, graph-timeline fix and T-W4-02 sharded sync-kit changes from 12.72 are included unchanged. User raw Markdown, schema, data model, budget thresholds, lv-kit managed content and tracked `package.zip.sha256` are unchanged.
+> This `v2026.12.74` unified release for Lv Contacts syncs root PR #90 (PR #141): deepens light-theme `--lvx-text-muted` to `#26262eb0` in `lv-ui` and raises all 7 `<12px` sizes in `lv-notice-kit.ts` to `12px`. Root `wp2-whitelist.json` is reduced from 8 to 4 approved exceptions (PR #91). Business logic, user Markdown, schema, budget thresholds and tracked `package.zip.sha256` are unchanged.
 
-- **Release workflow fix**: `release.yml` disables the generic template's `reject-^asset/` false positive; bazaar preflight still enforces required root files (`README.md`/`plugin.json`/`index.js`), non-empty zip and dot-prefixed entry checks.
-- **T-W2-16 / T-W2-17 / T-W3-03 / T-W2-13**: default fetch timeouts in API transports and shared `lv-ial`/`lv-http`/`lv-pinyin`/`lv-kernel-readonly` projections; wave2 `kernel-readonly`/GH6 thin adapters; `repro:audit` double-build audit (3/3 matching) and CI guard; all 59 unkeyed `{#each}` sites fixed; graph-timeline cross-year boundary fix.
-- **T-W4-02 / T-W2-12 / T-W3-11 / T-W4-07**: `ecosystem-reliability` split into 5 shards + helpers + thin shim (lock generated=55); T-W2-12 sync-safe and WP2 A-class follow the ecosystem baseline; root API-contract baselines, `--live`/`--compare-schema` reports and offline network guard are part of the ecosystem baseline.
-- **Local build (2027-01-01, Windows, v2026.12.73 release prep)**: `dist/index.js` 2,238,604 B (gzip 684,933 B; ratchet 721,162 B / hard 760,000 B), `dist/index.css` 570,794 B, `dist/kernel.js` 91,817 B, `dist/plugin.json` 2,728 B (version 2026.12.73), `package.zip` 2,851,871 B / SHA-256 `5ea2aaa8f18237123bfba3b91b799dba8dd456f51bb306195bd5b5935385d37b` (local Windows snapshot; tracked `package.zip.sha256` keeps the latest main value until Linux Release writeback).
-- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `node scripts/check-release.mjs`, `node scripts/check-redlines.mjs`, `pnpm audit:tokens`, `pnpm test:ui`, `pnpm test:ui:mobile`, `pnpm test:axe` are verified by PR CI; artifact sizes/digests follow the actual `v2026.12.73` tag CI Release.
+- **Light muted contrast fix (PR #141)**: updates `src/libs/ui/lv-ui.{css,ts}` from `#26262ea3` to `#26262eb0` (canvas 4.48→5.23, surface 4.63→5.44, sunken 4.30→4.99; dark theme unchanged).
+- **12px notice-kit font floor (PR #141)**: raises 7 `<12px` declarations in `src/libs/lv-notice-kit.ts` to `12px`; syncs `.lv-kit.lock.json` (`generated=55`).
+- **Verification**: 8/8 `wp2-gates` 0 failures / 0 unused, 8-repo fixtures 30→10 (0 regressions); `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `check-release`, `check-redlines`, `audit:tokens`, `test:ui`/`test:ui:mobile`/`test:axe`, `bazaar-release-preflight`, `bazaar-check` and PR CI; release artifacts follow the actual `v2026.12.74` tag CI Release.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.73**: Replacement release fixing `release.yml` archive-layout check for `asset/pinyin-dict.json`, carrying all 12.72 changes (PR #131–#139).
 - **v2026.12.72**: T-W2-16 fetch timeouts / lv-ial+lv-http Phase 2, T-W3-03 deterministic zip tail, T-W2-17 kernel-readonly thin adapters, T-W2-13 keyed each and graph-timeline fix (PR #131–#137; tag produced no Release and is superseded by v2026.12.73).
 - **v2026.12.71**: W5-B3 P3-2a–2g sharedSlots migration (55 keys) and 12.71 Stage B sync-kit (PR #128).
 - **v2026.12.70**: W5-B2 Path C round-3 dedupe (libs reuse main-bundle `lv-ai-gate` sharedSlots, PR #124), compass-daily chunk and Stage B sync-kit (PR #125).

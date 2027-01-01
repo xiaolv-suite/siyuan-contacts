@@ -1,5 +1,11 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.74 发版准备（未发布）
+
+- 源码版本：`2026.12.74`（发版准备，待 tag CI Release 后回写实际资产）。
+- 变更范围：PR #141（WP2 Stage B sync-kit，根仓 PR #90）：共享 `lv-ui` 浅色 `--lvx-text-muted` `#26262ea3`→`#26262eb0`（暗色 `#ececf3a8` 不变）；`src/libs/lv-notice-kit.ts` 7 处 `<12px`→`12px`；`.lv-kit.lock.json` 同步（`generated=55`）；根仓 PR #91 将 `wp2-whitelist.json` 从 8 条清至 4 条已批准例外。不改业务功能、用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`（保持 v2026.12.73 官方资产回写值）。
+- 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；制品与散列以 `v2026.12.74` tag CI Release 实际资产为准。
+
 ## v2026.12.73 发布记录（已发布 GitHub Release id `505980022`）
 
 - 源码版本：`2026.12.73`（已发布 GitHub Release id `505980022`，published `2027-01-01T00:38:50Z`；`v2026.12.72` tag 因 `release.yml` 布局检查拦截保留不动、不复用）。
