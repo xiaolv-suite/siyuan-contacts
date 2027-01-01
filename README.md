@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2026.12.72** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.70](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.70)
+**当前版本：v2026.12.73** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装 v2026.12.70](https://github.com/xiaolv-suite/siyuan-contacts/releases/tag/v2026.12.70)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,21 +28,20 @@
 
 ---
 
-## 🚀 本次更新要点（v2026.12.72 · T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳与 12.72 sync-kit）
+## 🚀 本次更新要点（v2026.12.73 · 补发：release.yml 布局检查修复 + 12.72 全部功能）
 
-> 本版为 2026.12.72 统一发版：人脉仓完成 T-W2-16 API 传输默认 fetch 超时与 Phase 2 共享 `lv-ial`/`lv-http` 投影接入、T-W3-03 `repro:audit` 双构建审计尾项、T-W2-17 wave2 `kernel-readonly`/GH6 薄适配器、T-W2-13 keyed `{#each}` 清零、图谱时间轴跨年修复与 T-W4-02 `ecosystem-reliability` 分片 sync-kit（lock generated=55）。不改用户原始 Markdown、schema、数据模型、预算阈值、lv-kit 托管内容与 tracked `package.zip.sha256`。
+> 本版为 v2026.12.72 的补发版本（v2026.12.72 tag 保留不动、未生成 Release）：仅修复 `.github/workflows/release.yml` 的布局检查（`verify-archive-layout: false`，允许 T-W2-17 拼音迁移带来的合法 `asset/pinyin-dict.json`，与 `siyuan-home` 同口径），其余 T-W2-16 fetch 超时 + `lv-ial`/`lv-http` Phase 2、T-W3-03 确定性打包尾项、T-W2-17 wave2 `kernel-readonly` 薄适配器、T-W2-13 keyed each、图谱时间轴修复与 T-W4-02 分片 sync-kit 等改动全部承接。不改用户原始 Markdown、schema、数据模型、预算阈值、lv-kit 托管内容与 tracked `package.zip.sha256`。
 
-- **T-W2-16 fetch 超时 / Phase 2（PR #134/#136）**：`assets` / `map-asset` / `client` 的 `createHttpKernelTransport` 增加默认 `AbortController` 超时并 abort 底层 fetch；接入共享 `lv-http` / `lv-ial` / `lv-pinyin` / `lv-kernel-readonly` 投影，api 传输与 `doc-section` / `flashcards` / `pre-meeting-brief` 改用共享 IAL/HTTP 原语。
-- **T-W2-17 wave2（PR #137）**：本地 `kernel-readonly` transport 与 GH6/3.8 host 适配器收敛为共享 lv-kit 投影薄适配器，保留既有导出名、传输形态与错误文案。
-- **T-W3-03 确定性打包尾项（PR #135）**：新增 `scripts/reproducible-build-audit.cjs`（双构建比对 `dist/index.js` / `dist/index.css` / `package.zip`）、`pnpm run repro:audit` 与 CI 接线守卫，新增 `tests/wave5-deterministic-zip.test.mjs`。
-- **T-W2-13 / 图谱时间轴（PR #131/#132）**：59 处未带 key 的 `{#each}` 清零并新增静态守门；图谱时间轴跨年边界改为跟随节点日期并支持注入 `now`。
-- **T-W4-02 / T-W2-12 / T-W3-11 / T-W4-07**：`ecosystem-reliability` 拆为 5 分片 + helpers + 薄 shim（lock generated=55，sourceCommit `2397956b`）；T-W2-12 sync-safe 为生态共享能力（本仓无独立改动）；WP2 A 类清理沿用生态基线（本仓无新增白名单）；根仓 API 契约、`--live`/`--compare-schema` 与纯离线 0 外网 guard（PR #85/#86/#87）纳入 12.72 生态基线。
-- **本地构建（2027-01-01，Windows，v2026.12.72 发版准备）**：`dist/index.js` 2,238,604 B（gzip 684,933 B；ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.72）、`package.zip` 2,851,460 B / SHA-256 `06058938fc36a9b5401b25a1afda5e689aee366d8118d8ac7cfa8750e7a77188`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持最新 main 值等 Linux Release 回写）。
-- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 由 PR CI 复核；制品体积与散列以 `v2026.12.72` tag CI Release 实际资产为准（本轮不改预算 JSON、基线或 sidecar，不预写未发布散列）。
+- **发布工作流修复**：`release.yml` 关闭通用模板 `reject-^asset/` 布局误拦，`bazaar-release-preflight.mjs` 仍强制包根必要文件（`README.md`/`plugin.json`/`index.js`）、非空 zip 与 dot-prefixed 检查。
+- **T-W2-16 / T-W2-17 / T-W3-03 / T-W2-13**：API 传输默认 fetch 超时与共享 `lv-ial`/`lv-http`/`lv-pinyin`/`lv-kernel-readonly` 投影；wave2 `kernel-readonly`/GH6 薄适配器；`repro:audit` 双构建审计（3/3 一致）与 CI 守卫；59 处未带 key 的 `{#each}` 清零；图谱时间轴跨年修复。
+- **T-W4-02 / T-W2-12 / T-W3-11 / T-W4-07**：`ecosystem-reliability` 拆为 5 分片 + helpers + 薄 shim（lock generated=55）；T-W2-12 sync-safe 与 WP2 A 类沿用生态基线；根仓 API 契约、`--live`/`--compare-schema` 与纯离线 0 外网 guard 纳入生态基线。
+- **本地构建（2027-01-01，Windows，v2026.12.73 发版准备）**：`dist/index.js` 2,238,604 B（gzip 684,933 B；ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.73）、`package.zip` 2,851,871 B / SHA-256 `5ea2aaa8f18237123bfba3b91b799dba8dd456f51bb306195bd5b5935385d37b`（本地 Windows 快照留档；tracked `package.zip.sha256` 保持最新 main 值等 Linux Release 回写）。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 由 PR CI 复核；制品体积与散列以 `v2026.12.73` tag CI Release 实际资产为准。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2026.12.72**：T-W2-16 fetch 超时 / lv-ial+lv-http Phase 2、T-W3-03 确定性打包尾项、T-W2-17 kernel-readonly 薄壳、T-W2-13 keyed each 与图谱时间轴修复（PR #131–#137；tag 未生成 Release，由 v2026.12.73 补发）。
 - **v2026.12.71**：W5-B3 P3-2a–2g sharedSlots 迁移（55 键）与 12.71 Stage B sync-kit（PR #128）。
 - **v2026.12.70**：W5-B2 路径 C 第三轮去重（libs 复用主包 `lv-ai-gate` sharedSlots，PR #124）、compass-daily 分包与 Stage B sync-kit（PR #125）。
 - **v2026.12.69**：W5-B3 sharedSlots 迁移（P1 canonical 注册表 + P2 三波旧全局）与 Stage B sync-kit（PR #121）。

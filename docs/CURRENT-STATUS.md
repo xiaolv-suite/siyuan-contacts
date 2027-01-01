@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2026.12.73 发版准备（未发布，v2026.12.72 补发）
+
+- 源码版本：`2026.12.73`（补发版本；`v2026.12.72` tag 因 `release.yml` 布局检查拦截保留不动、不复用）。
+- 变更范围：仅修复 `.github/workflows/release.yml`（`verify-archive-layout: false` + 注释，允许 T-W2-17 拼音 `asset/pinyin-dict.json` 合法目录，与 `siyuan-home` 同口径）；其余 T-W2-16 fetch 超时/`lv-ial`/`lv-http` Phase 2、T-W3-03 `repro:audit`、T-W2-17 wave2 薄适配、T-W2-13 keyed each、图谱时间轴修复、T-W4-02 分片 sync-kit（lock=55）等改动与 v2026.12.72 一致；不改用户原始 Markdown、schema、数据模型、预算阈值与 tracked `package.zip.sha256`。
+- 本地构建（2027-01-01，Windows，v2026.12.73 发版准备）：`dist/index.js` 2,238,604 B（gzip 684,933 B，ratchet 721,162 B / hard 760,000 B）、`dist/index.css` 570,794 B、`dist/kernel.js` 91,817 B、`dist/plugin.json` 2,728 B（version 2026.12.73）、`package.zip` 2,851,871 B / SHA-256 `5ea2aaa8f18237123bfba3b91b799dba8dd456f51bb306195bd5b5935385d37b`（本地 Windows 快照）；dist JS+CSS 合计 6,868,715 B raw / 1,910,232 B gzip；`pnpm build` PASS。
+- 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe` 由 PR CI 复核；制品与散列以 `v2026.12.73` tag CI Release 实际资产为准。
+
 ## v2026.12.72 发版准备（未发布）
 
 - 源码版本：`2026.12.72`（发版准备，待 tag CI Release 后回写实际资产）。
