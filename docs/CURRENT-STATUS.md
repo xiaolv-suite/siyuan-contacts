@@ -1,9 +1,10 @@
 # 当前开发状态（唯一短摘要）
 
-## v2027.1.0 发版准备（未发布）
+## v2027.1.0 发布记录（已发布 GitHub Release id `506656257`）
 
-- 源码版本：`2027.1.0`（发版准备，待 tag CI Release 后回写实际资产）。
-- 变更范围：PR #147–#150（根仓 PR #98–#103）：同步 2027.1.0 lv-kit 投影（四原语加固 + `ecosystem-bridge-kit` B8 写调用 `unknown` fail-closed，`.lv-kit.lock.json` `generated=55`）；9 模块 13 处 SQL 无 LIMIT 清零（分片 `<=64` / keyset / 显式 `LIMIT`，O6 默认 strict 0 命中）；新增 `host-write-guard.ts`，`client.ts` 请求前拒绝写路由、`mcp-write.ts`/`kernel-contacts-write.ts` 返回 `HOST_READ_ONLY`、各领域写入口只读拦截（本地 `saveData` 保持可用）；MCP 审计 200 条/备份保留 active/非 active 50 条/pending 令牌 TTL+容量裁剪；`vite.config.ts` kernel goja 只读虚拟模块；`!important` 基线 6,697/138。不改用户原始 Markdown、schema 与预算阈值；tracked `package.zip.sha256` 保持 v2026.12.75 官方资产回写值。
+- 源码版本：`2027.1.0`（已发布 GitHub Release id `506656257`，published `2027-01-01T16:20:33Z`）。
+- 变更范围：PR #147–#150（根仓 PR #98–#103）：同步 2027.1.0 lv-kit 投影（四原语加固 + `ecosystem-bridge-kit` B8 写调用 `unknown` fail-closed，`.lv-kit.lock.json` `generated=55`）；9 模块 13 处 SQL 无 LIMIT 清零（分片 `<=64` / keyset / 显式 `LIMIT`，O6 默认 strict 0 命中）；新增 `host-write-guard.ts`，`client.ts` 请求前拒绝写路由、`mcp-write.ts`/`kernel-contacts-write.ts` 返回 `HOST_READ_ONLY`、各领域写入口只读拦截（本地 `saveData` 保持可用）；MCP 审计 200 条/备份保留 active/非 active 50 条/pending 令牌 TTL+容量裁剪；`vite.config.ts` kernel goja 只读虚拟模块；`!important` 基线 6,697/138。不改用户原始 Markdown、schema 与预算阈值；`package.zip.sha256` 已按 Release 实际资产回写（78 B，asset SHA-256 `8e940b61e5cdb5df1daa6f0732f8f6734b1103a92cf983ac0355b7c243e9f4ec`）。
+- Release 实际构建（2027-01-01，v2027.1.0 tag CI Linux，release id `506656257`，published `2027-01-01T16:20:33Z`）：`package.zip` 2,853,932 B / SHA-256 `c1463866fdbf80aacffcfac6d64b65b49f9f47ae1c8775b8fa71c4a1686347fd`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `8e940b61e5cdb5df1daa6f0732f8f6734b1103a92cf983ac0355b7c243e9f4ec`）；Release 另含 `release-provenance.json` 10,183 B / SHA-256 `0becf26924f3d787b09aa0a296669efc5e4353113385ff91bd1aa8731fee123a`。
 - 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；制品与散列以 `v2027.1.0` tag CI Release 实际资产为准。
 
 ## v2026.12.75 发布记录（已发布 GitHub Release id `506317583`）

@@ -13,11 +13,14 @@
 - **共享底座**：`lv-host-readonly` / `lv-window-bus` / `lv-bounded-log` / `lv-boundary-schema` / `ecosystem-bridge-kit` 同步 2027.1.0 投影（`generated=55`，B8 写调用 `unknown` fail-closed）。
 - **红线基线**：`!important` / `position:fixed` 同步 6,697/138。
 
-不改用户原始 Markdown、schema 与预算阈值；tracked `package.zip.sha256` 保持 `v2026.12.75` 官方 sidecar，发布后按 Release 实际资产回写。
+不改用户原始 Markdown、schema 与预算阈值；发布后 `package.zip.sha256` 已按 Release 实际资产回写。
 
 ## 产物
 
-- 正式发行资产大小与 SHA-256 以 `v2027.1.0` tag CI GitHub Release 及其 `package.zip.sha256` 为准。
+- 大小：2,853,932 bytes（GitHub Release 实际资产，release id `506656257`，published `2027-01-01T16:20:33Z`）
+- SHA-256：`c1463866fdbf80aacffcfac6d64b65b49f9f47ae1c8775b8fa71c4a1686347fd`（`package.zip.sha256` 已按 Release 实际资产回写）
+- `package.zip.sha256`：78 B / asset SHA-256 `8e940b61e5cdb5df1daa6f0732f8f6734b1103a92cf983ac0355b7c243e9f4ec`
+- `release-provenance.json`：10,183 B / SHA-256 `0becf26924f3d787b09aa0a296669efc5e4353113385ff91bd1aa8731fee123a`
 
 ## 验证
 
