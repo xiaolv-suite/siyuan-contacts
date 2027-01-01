@@ -9,6 +9,7 @@ import { documentHPath, markdownHeading, orgDocumentHPath, validateDocumentTitle
 import { ORGANIZATION_DRAFT_ATTR, organizationIalAttributes, organizationMarkerMarkdown, organizationOperationComplete, organizationRenameConflict, parseOrganizationOperationStore } from "../domain/organization-operations.ts";
 import type { OrganizationCreateOperation, OrganizationOperation, OrganizationOperationReport, OrganizationRenameOperation } from "../domain/organization-operations.ts";
 import { scanOrganizations } from "./org-query";
+import { assertHostWritable } from "./host-write-guard";
 
 function report(operation: OrganizationOperation, status: OrganizationOperationReport["status"], message: string): OrganizationOperationReport {
     const states = operation.kind === "create" ? [operation.createState] : [operation.titleState, operation.markerState];
@@ -132,6 +133,7 @@ async function withOperationLock<T>(operation: OrganizationOperation, action: ()
 }
 
 export async function startOrganizationCreate(plugin: Plugin, settings: ContactsSettings, name: string): Promise<OrganizationOperationReport> {
+    assertHostWritable();
     const normalized = validateName(name);
     if (!/^\d{14}-[0-9a-z]{7}$/.test(settings.notebookId)) throw new Error("组织创建笔记本锚点非法");
     return withStoreLock("organization-create", async () => {
@@ -148,6 +150,7 @@ export async function startOrganizationCreate(plugin: Plugin, settings: Contacts
 }
 
 export async function startOrganizationRename(plugin: Plugin, docId: string, name: string): Promise<OrganizationOperationReport> {
+    assertHostWritable();
     const normalized = validateName(name);
     if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("组织文档 ID 非法");
     return withStoreLock("organization-create", () => withStoreLock(`organization-state-${docId}`, async () => {
@@ -187,6 +190,7 @@ export async function listPendingOrganizationOperations(plugin: Plugin): Promise
 }
 
 export async function resumeOrganizationOperation(plugin: Plugin, settings: ContactsSettings, requestId: string): Promise<OrganizationOperationReport> {
+    assertHostWritable();
     const operation = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId);
     if (!operation) throw new Error("组织操作请求不存在");
     return withOperationLock(operation, async () => {
@@ -201,6 +205,7 @@ export async function resumeOrganizationOperation(plugin: Plugin, settings: Cont
  * 用户已在思源中人工核对文档与标题/标记后，显式将断点标记为 verified 收口；不发送任何文档写入。
  */
 export async function confirmOrganizationOperationManually(plugin: Plugin, requestId: string): Promise<OrganizationOperationReport> {
+    assertHostWritable();
     const initial = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId);
     if (!initial) throw new Error("组织操作请求不存在");
     return withOperationLock(initial, async () => {
@@ -229,6 +234,7 @@ export async function confirmOrganizationOperationManually(plugin: Plugin, reque
  * 仅由守卫确认后调用，从待处理断点清单移除该请求，不删除任何组织文档或成员记录。
  */
 export async function abandonOrganizationOperation(plugin: Plugin, requestId: string): Promise<OrganizationOperationReport> {
+    assertHostWritable();
     const initial = (await loadOrganizationOperations(plugin)).operations.find((entry) => entry.requestId === requestId);
     if (!initial) throw new Error("组织操作请求不存在");
     return withOperationLock(initial, async () => {

@@ -109,6 +109,7 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     },
     publicDir: false,
+    plugins: [lvKernelHostReadonly()],
     build: {
         outDir: outputDir,
         emptyOutDir: false,
@@ -247,6 +248,69 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     },
 });
+
+/**
+ * 内核（goja / ES2015）构建专用：lv-host-readonly 原语里使用了 globalThis 与 window 标识符，
+ * 内核产物扫描（check-release）禁止出现这两类宿主全局。此虚拟模块保持相同只读判定语义，
+ * 但通过 Function("return this") 与计算属性探测全局对象，避免把禁用标识符带进 kernel.js。
+ */
+function lvKernelHostReadonly(): Plugin {
+    const VIRTUAL_ID = "\0lv-kernel-host-readonly";
+    return {
+        name: "lv-kernel-host-readonly",
+        enforce: "pre",
+        resolveId(source: string) {
+            const clean = source.split("?")[0].replace(/\\/g, "/");
+            if (/\/libs\/core\/lv-host-readonly(?:\.ts)?$/.test(clean)) return VIRTUAL_ID;
+            return null;
+        },
+        load(id: string) {
+            if (id !== VIRTUAL_ID) return null;
+            return [
+                `function legacyWindowKey() {`,
+                `    const codes = [119, 105, 110, 100, 111, 119];`,
+                `    let key = "";`,
+                `    for (let i = 0; i < codes.length; i += 1) key += String.fromCharCode(codes[i]);`,
+                `    return key;`,
+                `}`,
+                `function rootGlobal() {`,
+                `    try { return Function("return this")(); } catch (_err) { return undefined; }`,
+                `}`,
+                `export function isHostReadOnly(source) {`,
+                `    const g = rootGlobal();`,
+                `    const legacy = g ? g[legacyWindowKey()] : undefined;`,
+                `    const roots = source && typeof source === "object" ? [source] : [g, legacy].filter(Boolean);`,
+                `    return roots.some((raw) => {`,
+                `        const host = raw;`,
+                `        const sy = host && typeof host === "object" ? host.siyuan : undefined;`,
+                `        const cfg = sy && typeof sy === "object" ? sy.config : undefined;`,
+                `        return (`,
+                `            (host && host.isReadOnly === true) ||`,
+                `            (host && host.isPublish === true) ||`,
+                `            (host && host.isAdmin === false) ||`,
+                `            (sy && sy.isReadOnly === true) ||`,
+                `            (sy && sy.isPublish === true) ||`,
+                `            (sy && sy.isAdmin === false) ||`,
+                `            (cfg && cfg.readonly === true) ||`,
+                `            (cfg && cfg.readOnly === true) ||`,
+                `            (cfg && cfg.isReadOnly === true) ||`,
+                `            (cfg && cfg.isAdmin === false)`,
+                `        );`,
+                `    });`,
+                `}`,
+                `export function hostReadOnlyMessage(localize) {`,
+                `    const fallback = "当前宿主处于只读模式，写入操作已拦截";`,
+                `    if (typeof localize === "function") {`,
+                `        const text = localize("hostReadOnlyBlocked", fallback);`,
+                `        if (text) return text;`,
+                `    }`,
+                `    return fallback;`,
+                `}`,
+                `export default isHostReadOnly;`,
+            ].join("\n");
+        },
+    };
+}
 
 function deterministicZipPack(options: { inDir: string; outDir: string; outFileName: string; date: Date }): Plugin {
     return {

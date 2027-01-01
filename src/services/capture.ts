@@ -28,6 +28,7 @@ import type { CaptureCheckpoint, CapturePersonCheckpoint, CaptureProjectionCheck
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import type { Plugin } from "siyuan";
 import type { ContactsSettings } from "../domain/model";
+import { assertHostWritable } from "./host-write-guard";
 
 export const ATTENDEES_SECTION_ATTR = "custom-lvct-attendees";
 
@@ -275,6 +276,7 @@ export async function captureFromDoc(
     docId: string,
     options: CaptureOptions,
 ): Promise<CaptureResult> {
+    assertHostWritable();
     if (!/^\d{14}-[0-9a-z]{7}$/.test(docId)) throw new Error("笔记 ID 不是合法的思源 ID");
     const occurredAt = birthdayToMs(options.date);
     if (occurredAt === null) throw new Error("场合日期必须是有效的 YYYY-MM-DD 公历日期");

@@ -22,6 +22,7 @@ import {
     extractMcpValuesFromCells,
     isMcpContactsChangedNotice,
     maskMcpValue,
+    normalizeMcpAuditLog,
     normalizeMcpBackups,
     updateMcpBackupStatus,
     validateMcpWritePatch,
@@ -264,22 +265,58 @@ test("纯逻辑：单元格值构造、行投影与脱敏 diff/掩码", () => {
     assert.equal(diffMcpWriteValues(before, before).noChange, true);
 });
 
-test("纯逻辑：审计 200 条/备份 50 条有界与状态更新、通知契约", () => {
+test("纯逻辑：审计 200 条有界、活动备份不裁剪/非活动备份 50 条有界、状态更新与通知契约", () => {
     let audit: McpAuditEntry[] = [];
     for (let i = 0; i < 210; i++) {
         audit = appendMcpAuditLog(audit, { id: `au_${i}`, ts: i, phase: "dryRun", action: "update_person", by: "mcp:lv_contacts_write", result: "ok" });
     }
     assert.equal(audit.length, 200);
     assert.equal(audit[0].id, "au_10");
+    // 过滤保留有效审计记录，按 ts 时间戳裁剪
+    const filtered = normalizeMcpAuditLog([
+        ...audit,
+        { id: "bad-ts", ts: "not-a-number", phase: "dryRun", action: "update_person", by: "mcp", result: "ok" },
+        { id: "bad-action", ts: 300, phase: "dryRun", action: 42, by: "mcp", result: "ok" },
+        null,
+        "corrupt",
+    ]);
+    assert.equal(filtered.length, 200);
+    assert.equal(filtered[0].id, "au_10");
+    assert.equal(filtered[199].id, "au_209");
+    assert.equal(filtered.some((entry) => entry.id === "bad-action"), false);
+
     let backups: McpBackupRecord[] = [];
     for (let i = 0; i < 55; i++) {
         backups = appendMcpBackupRecord(backups, { backupId: `wb_${i}`, ts: i, action: "update_person", notebookId: NB_OPEN, avId: AV_ID, dbBlockId: DB_BLOCK, docId: DOC_LIN, itemId: ITEM_LIN, fields: [], status: "active" });
     }
-    assert.equal(backups.length, 50);
-    assert.equal(backups[0].backupId, "wb_5");
+    // status=active 是未回滚写入的唯一恢复依据，永远不因条数上限被裁剪
+    assert.equal(backups.length, 55);
+    assert.equal(backups[0].backupId, "wb_0");
+
+    // 混合：55 条 active 全保留，非 active 仅保留最新 50 条（按 ts），且不破坏 active 的相对顺序
+    const mixed: McpBackupRecord[] = [];
+    for (let i = 0; i < 55; i++) {
+        mixed.push({ backupId: `act_${i}`, ts: 1000 + i, action: "update_person", notebookId: NB_OPEN, avId: AV_ID, dbBlockId: DB_BLOCK, docId: DOC_LIN, itemId: ITEM_LIN, fields: [], status: "active" });
+    }
+    for (let i = 0; i < 60; i++) {
+        mixed.push({ backupId: `done_${i}`, ts: 2000 + i, action: "update_person", notebookId: NB_OPEN, avId: AV_ID, dbBlockId: DB_BLOCK, docId: DOC_LIN, itemId: ITEM_LIN, fields: [], status: i % 2 === 0 ? "rolled_back" : "rollback_failed" });
+    }
+    const trimmedMixed = normalizeMcpBackups(mixed);
+    assert.equal(trimmedMixed.filter((r) => r.status === "active").length, 55);
+    assert.equal(trimmedMixed.filter((r) => r.status !== "active").length, 50);
+    assert.equal(trimmedMixed.some((r) => r.backupId === "done_9"), false);
+    assert.equal(trimmedMixed.some((r) => r.backupId === "done_10"), true);
+    assert.equal(trimmedMixed.some((r) => r.backupId === "done_59"), true);
+    assert.deepEqual(
+        trimmedMixed.filter((r) => r.status === "active").map((r) => r.backupId),
+        Array.from({ length: 55 }, (_, i) => `act_${i}`),
+    );
+
     const updated = updateMcpBackupStatus(backups, "wb_54", "rolled_back", { rolledBackAt: 999 });
     assert.equal(updated.find((r) => r.backupId === "wb_54")?.status, "rolled_back");
     assert.equal(updated.find((r) => r.backupId === "wb_54")?.rolledBackAt, 999);
+    // 回滚状态更新后（非 active 仅 1 条）不影响其余 active 备份
+    assert.equal(updated.filter((r) => r.status === "active").length, 54);
     assert.equal(normalizeMcpBackups("corrupt").length, 0);
     const notice = buildMcpContactsChangedNotice("update_person", DOC_LIN, ["phone", "tags"], 12345);
     assert.equal(isMcpContactsChangedNotice(notice), true);
@@ -736,4 +773,97 @@ test("前端/文档契约：设置页有 mcp-write-gate 开关与独立 facade �
         assert.equal(typeof zh[key], "string", `zh 缺 ${key}`);
         assert.equal(typeof en[key], "string", `en 缺 ${key}`);
     }
+});
+
+/* ============================== 宿主只读 fail-closed ============================== */
+
+async function withHostReadOnly<T>(fn: () => Promise<T> | T): Promise<T> {
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { siyuan: { isReadOnly: true } };
+    try {
+        return await fn();
+    } finally {
+        if (originalWindow === undefined) delete (globalThis as { window?: unknown }).window;
+        else (globalThis as { window?: unknown }).window = originalWindow;
+    }
+}
+
+test("只读宿主：validateMcpWritePatch 返回 HOST_READ_ONLY，MCP 预览/确认/回滚全部拦截且零写入零状态变更", async () => {
+    await withHostReadOnly(async () => {
+        const validation = validateMcpWritePatch({ phone: "13900139000" });
+        assert.equal(validation.ok, false);
+        if (!validation.ok) assert.equal(validation.code, "HOST_READ_ONLY");
+    });
+
+    const h = makeHarness();
+    const pre = await previewOk(h, { phone: "13900139000" });
+    const confirmed = await confirmOk(h, { phone: "13900139000" }, pre.confirmToken);
+    assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
+    const rollbackToken = (confirmed.data as any).rollbackToken as string;
+    const pendingPre = await previewOk(h, { phone: "13700137000" });
+    const writeCountBefore = h.writeCalls.length;
+    const rowBefore = { ...h.row(DOC_LIN).values };
+    const backupsBefore = h.files.get(MCP_WRITE_BACKUP_FILE);
+    const stateBefore = h.files.get("mcp-write-state.json");
+
+    await withHostReadOnly(async () => {
+        const preview = await h.call({ action: "update_person", docId: DOC_LIN, fields: { phone: "13700137000" } });
+        assert.equal(preview.ok, false);
+        assert.equal(preview.error?.code, "HOST_READ_ONLY");
+        assert.equal(preview.error?.message, "当前宿主处于只读模式，写入操作已拦截");
+
+        const confirm = await h.call({
+            action: "update_person", docId: DOC_LIN, fields: { phone: "13700137000" },
+            dryRun: false, confirmToken: pendingPre.confirmToken,
+        });
+        assert.equal(confirm.ok, false);
+        assert.equal(confirm.error?.code, "HOST_READ_ONLY");
+
+        const rollback = await h.call({ action: "rollback_write", rollbackToken });
+        assert.equal(rollback.ok, false);
+        assert.equal(rollback.error?.code, "HOST_READ_ONLY");
+    });
+
+    assert.equal(h.writeCalls.length, writeCountBefore);
+    assert.deepEqual(h.row(DOC_LIN).values, rowBefore);
+    assert.equal(h.files.get(MCP_WRITE_BACKUP_FILE), backupsBefore);
+    assert.equal(h.files.get("mcp-write-state.json"), stateBefore);
+    await h.flush();
+    const audit = h.fileJson<McpAuditEntry[]>(MCP_WRITE_AUDIT_FILE) ?? [];
+    const rejected = audit.filter((entry) => entry.result === "HOST_READ_ONLY");
+    assert.ok(rejected.length >= 3, "被拦截的预览/确认/回滚应记录 HOST_READ_ONLY 审计");
+    assert.equal(rejected.some((entry) => "fields" in entry), false, "拦截审计不得包含字段/敏感值");
+});
+
+test("只读宿主：createLvContactsWriteRuntime 在读取/写入存储前统一返回 HOST_READ_ONLY", async () => {
+    const { createLvContactsWriteRuntime } = await import("../src/kernel-contacts-write.ts");
+    let touched = 0;
+    const readonlyTransport: KernelReadonlyTransport = {
+        async storageJson() { touched += 1; return null; },
+        async sqlRows() { touched += 1; return []; },
+        async notebooks() { touched += 1; return new Map(); },
+        async renderAttributeView() { touched += 1; return { columns: [], rows: [] }; },
+        async attributeViewKeys() { touched += 1; return []; },
+    };
+    const writeTransport: KernelWriteTransport = {
+        async setCellValue() { touched += 1; return null; },
+    };
+    const storage: WriteStorageLike = {
+        async get() { touched += 1; return { async text() { return ""; } }; },
+        async put() { touched += 1; },
+    };
+    const runtime = createLvContactsWriteRuntime(readonlyTransport, writeTransport, { storage });
+    await withHostReadOnly(async () => {
+        for (const input of [
+            { action: "update_person", docId: DOC_LIN, fields: { phone: "13900139000" } },
+            { action: "update_person", docId: DOC_LIN, fields: { phone: "13900139000" }, dryRun: false, confirmToken: "cfm_x" },
+            { action: "rollback_write", rollbackToken: "rb_x" },
+        ]) {
+            const res = await runtime.handler(input);
+            assert.equal(res.ok, false);
+            assert.equal(res.error?.code, "HOST_READ_ONLY");
+            assert.equal(res.error?.message, "当前宿主处于只读模式，写入操作已拦截");
+        }
+    });
+    assert.equal(touched, 0, "只读拦截必须发生在任何存储/内核访问之前");
 });

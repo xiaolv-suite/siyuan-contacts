@@ -6,6 +6,7 @@
  */
 
 import { withStoreLock } from "../data/storage";
+import { assertHostWritable, isHostWriteBlocked } from "./host-write-guard";
 import { amendInteraction, deleteInteraction, recordInteractionWithResult, loadInteractionStoreStrict } from "../data/interactions";
 import { saveInteractionWriteTarget } from "./interaction-write-target";
 import { saveExternalBridgeGate, saveMcpWriteGate } from "./external-bridge-settings";
@@ -1146,6 +1147,7 @@ export const contactFacadeMethods = {
     },
 
     async importMigrationBundle(this: any, text: string) {
+        assertHostWritable();
         return (await loadMigrationChunkServices()).importMigrationBundle(this, text);
     },
 
@@ -1232,6 +1234,7 @@ export const contactFacadeMethods = {
     },
 
     async savePersonFields(this: any, personDocId: string, snapshot: PersonFieldsSnapshot, expected: PersonFieldsState) {
+        assertHostWritable();
         const token = this.lifecycleToken;
         const saved = await savePersonFields(personDocId, snapshot, expected);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
@@ -1239,12 +1242,14 @@ export const contactFacadeMethods = {
     },
 
     async savePersonNote(this: any, personDocId: string, note: string, expected?: string) {
+        assertHostWritable();
         const saved = await savePersonNote(personDocId, note, expected);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] });
         return saved;
     },
 
     async createFollowUp(this: any, personDocId: string, title: string, dueDate: string, requestId = newFollowUpRequestId()) {
+        assertHostWritable();
         const token = this.lifecycleToken;
         const item = await createFollowUp(this, { requestId, personDocId, title, dueDate });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
@@ -1252,6 +1257,7 @@ export const contactFacadeMethods = {
     },
 
     async retryCreateFollowUp(this: any, requestId: string, personDocId: string, title: string, dueDate: string) {
+        assertHostWritable();
         if (!this.isLifecycleActive()) throw new Error(tError("facade.lifecycleEndedRetryFollowUp", "插件生命周期已结束，未重试跟进创建"));
         const item = await createFollowUp(this, { requestId, personDocId, title, dueDate });
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, this.lifecycleToken);
@@ -1417,6 +1423,7 @@ export const contactFacadeMethods = {
     },
 
     async restoreContactFromTrash(this: any, entryId: string, options?: RestoreTrashOptions) {
+        assertHostWritable();
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await restoreContactFromTrash(this, this.settings, entryId, options);
@@ -1442,6 +1449,7 @@ export const contactFacadeMethods = {
     },
 
     async undoContactMerge(this: any, snapshotId: string) {
+        assertHostWritable();
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         const token = this.lifecycleToken;
         const result = await undoContactMergeSnapshot(this, this.settings, snapshotId);
@@ -1794,6 +1802,9 @@ export const contactFacadeMethods = {
     },
 
     async syncOccasionsToCheckin(this: any, options?: { force?: boolean; docIds?: string[] }) {
+        if (isHostWriteBlocked()) {
+            return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "host_read_only" };
+        }
         const enabled = options?.force === true || this.viewPreferences?.syncOccasionsToCheckin === true;
         if (!enabled) {
             return { ok: false, birthdaysSynced: 0, anniversariesPushed: 0, skipped: "disabled" };
@@ -1843,6 +1854,7 @@ export const contactFacadeMethods = {
     },
 
     async syncAnniversariesToHome(this: any, title: string, dueDate: string, dedupeKey?: string): Promise<boolean> {
+        if (isHostWriteBlocked()) return false;
         const cleanKey = typeof dedupeKey === "string" ? dedupeKey.trim() : "";
         const signature = `${title}\u0000${dueDate}`;
         if (cleanKey) {
@@ -1876,6 +1888,7 @@ export const contactFacadeMethods = {
     },
 
     async syncUpcomingAnniversariesToHome(this: any, windowDays = 90): Promise<{ synced: number; failed: number; skipped?: string }> {
+        if (isHostWriteBlocked()) return { synced: 0, failed: 0, skipped: "host_read_only" };
         let store: { anniversaries?: Record<string, any[]> };
         try {
             store = await loadAnniversaryStoreStrict(this);
@@ -1917,12 +1930,14 @@ export const contactFacadeMethods = {
     },
 
     async savePersonFacts(this: any, personDocId: string, items: readonly any[]) {
+        assertHostWritable();
         const token = this.lifecycleToken;
         await savePersonFactsToDoc(personDocId, items);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
     },
 
     async appendPersonFact(this: any, personDocId: string, fact: import("../domain/doc-section").PersonFactDraft) {
+        assertHostWritable();
         const token = this.lifecycleToken;
         const result = await appendPersonFactToDoc(this, personDocId, fact);
         if (result.appended) emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);
@@ -1934,6 +1949,7 @@ export const contactFacadeMethods = {
         personDocId: string,
         mutator: (current: readonly import("../domain/doc-section").PersonFactItem[]) => readonly import("../domain/doc-section").PersonFactItem[] | Promise<readonly import("../domain/doc-section").PersonFactItem[]>,
     ) {
+        assertHostWritable();
         const token = this.lifecycleToken;
         const items = await updatePersonFactsInDoc(this, personDocId, mutator);
         emitDataChanged({ topics: ["people"], docIds: [personDocId] }, token);

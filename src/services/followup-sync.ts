@@ -9,6 +9,7 @@ import type { FollowUpItem, FollowUpStore } from "../domain/followups";
 import { FOLLOW_UP_STORAGE_KEY } from "../data/followups";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import { loadSettings } from "./init";
+import { assertHostWritable } from "./host-write-guard";
 
 export interface FollowUpSyncFailure {
     followUpId: string;
@@ -92,6 +93,7 @@ async function prepare(
 export async function syncFollowUpTasksToDoc(
     plugin: Plugin, personDocId: string, options: FollowUpTaskOptions = {},
 ): Promise<FollowUpSyncReport> {
+    assertHostWritable();
     return withStoreLock(`follow-up-tasks:${personDocId}`, async () => {
         const report = emptyReport();
         const prepared = await prepare(plugin, personDocId, report, options);
@@ -169,6 +171,7 @@ export async function syncFollowUpTasksToDoc(
 export async function reconcileFollowUpTaskReport(
     plugin: Plugin, personDocId: string, options: FollowUpTaskOptions = {},
 ): Promise<FollowUpSyncReport> {
+    assertHostWritable();
     return withStoreLock(`follow-up-tasks:${personDocId}`, async () => {
         const report = emptyReport();
         const prepared = await prepare(plugin, personDocId, report, options);

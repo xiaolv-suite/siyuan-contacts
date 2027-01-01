@@ -12,6 +12,7 @@ import {
 } from "../domain/person-note";
 import type { LegacyPersonNoteSnapshot } from "../domain/person-note";
 import { withStoreLock } from "../data/storage";
+import { assertHostWritable } from "./host-write-guard";
 
 export class PersonNoteProjectionUnknownError extends Error {}
 /** 同窗口保留已发送请求；未知结果只读核实，不因暂未发现而重写。 */
@@ -76,6 +77,7 @@ async function verifyLegacyDetached(docId: string, expected: LegacyPersonNoteSna
 
 /** 仅解除已确认旧末段标记；不改正文、不删除、不拼接，也不建立新备注。 */
 export async function detachLegacyPersonNote(docId: string, expected: LegacyPersonNoteSnapshot): Promise<void> {
+    assertHostWritable();
     assertPersonDocId(docId);
     const baseline = normalizeLegacyPersonNoteSnapshot(expected);
     if (baseline.blockId === docId) throw new Error("旧备注块不能替代人物文档");
@@ -111,6 +113,7 @@ export async function detachLegacyPersonNote(docId: string, expected: LegacyPers
 }
 
 export async function savePersonNote(personDocId: string, value: string, expected?: string): Promise<string> {
+    assertHostWritable();
     return withStoreLock(`person-note:${personDocId}`, async () => {
         const current = await readSingleNote(personDocId);
         const next = normalizePersonNote(value);

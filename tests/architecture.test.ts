@@ -49,7 +49,10 @@ test("domain 层保持纯净（无 svelte / siyuan / 上层依赖）", () => {
             const sharedCoreLunar = path.basename(file) === "lunar.ts" && imported === "../libs/core/lv-lunar.ts";
             // T-W2-16 Phase 2 ②：共享 IAL 纯函数原语由 sync-kit 投射在 src/libs/core/lv-ial.ts（零依赖纯函数）。
             const sharedIal = imported === "../libs/core/lv-ial.ts";
-            const upward = imported.startsWith("..") && !imported.startsWith("../domain") && !sharedCoreLunar && !sharedIal;
+            // T-W3-13 四原语：有界日志裁剪与宿主只读探测由 sync-kit 投射在 src/libs/core/（零依赖纯函数）。
+            const sharedBoundedLog = imported === "../libs/core/lv-bounded-log.ts";
+            const sharedHostReadonly = imported === "../libs/core/lv-host-readonly.ts";
+            const upward = imported.startsWith("..") && !imported.startsWith("../domain") && !sharedCoreLunar && !sharedIal && !sharedBoundedLog && !sharedHostReadonly;
             assert.ok(
                 !external && !upward,
                 `${file} 违规依赖了 ${imported}；domain 层只允许相对引用自身`,
