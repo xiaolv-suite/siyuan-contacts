@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2026.12.74** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2026.12.75** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,17 +26,18 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2026.12.74 (WP2 Shared Kit Contrast & 12px Font Floor)
+## 🚀 What's New in v2026.12.75 (B3 Keyset SQL Pagination & Shared Base Sync)
 
-> This `v2026.12.74` unified release for Lv Contacts syncs root PR #90 (PR #141): deepens light-theme `--lvx-text-muted` to `#26262eb0` in `lv-ui` and raises all 7 `<12px` sizes in `lv-notice-kit.ts` to `12px`. Root `wp2-whitelist.json` is reduced from 8 to 4 approved exceptions (PR #91). Business logic, user Markdown, schema, budget thresholds and tracked `package.zip.sha256` are unchanged.
+> This `v2026.12.75` unified release for Lv Contacts (PR #144 + root PR #94/#95) fixes unbounded SQL queries subject to SiYuan's 64-row cap in marked-block batch reads, duplicate detection and outgoing link lookup, preventing false-missing section rewrites beyond document 64; syncs updated `lv-sync-safe-persist` / `lv-http` / `lv-batch-write` (`generated=55`). User Markdown, schema, budget thresholds and tracked `package.zip.sha256` are unchanged.
 
-- **Light muted contrast fix (PR #141)**: updates `src/libs/ui/lv-ui.{css,ts}` from `#26262ea3` to `#26262eb0` (canvas 4.48→5.23, surface 4.63→5.44, sunken 4.30→4.99; dark theme unchanged).
-- **12px notice-kit font floor (PR #141)**: raises 7 `<12px` declarations in `src/libs/lv-notice-kit.ts` to `12px`; syncs `.lv-kit.lock.json` (`generated=55`).
-- **Verification**: 8/8 `wp2-gates` 0 failures / 0 unused, 8-repo fixtures 30→10 (0 regressions); `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `check-release`, `check-redlines`, `audit:tokens`, `test:ui`/`test:ui:mobile`/`test:axe`, `bazaar-release-preflight`, `bazaar-check` and PR CI; release artifacts follow the actual `v2026.12.74` tag CI Release.
+- **B3 keyset SQL pagination (PR #144)**: updates `readMarkedBlocksByRoots` (chunk `200→64`), `findDuplicateMarkedAttrs`, and `findOutgoingLinkRoots` in `src/api/blocks.ts` to keyset pagination with explicit `LIMIT 64`; adds 200-doc 64-row-cap regression tests.
+- **Shared base & gate (root PR #94/#95)**: syncs `lv-sync-safe-persist` (flush on unload + 60s watchdog), `lv-http` (error body timeout), and `lv-batch-write` (labels/warn/digest dedupe); root adds O6 SQL-without-LIMIT static gate (warn mode).
+- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `check-release`, `check-redlines`, `audit:tokens`, `test:ui`/`test:ui:mobile`/`test:axe`, `bazaar-release-preflight`, `bazaar-check` and PR CI; release artifacts follow the actual `v2026.12.75` tag CI Release.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2026.12.74**: WP2 shared kit light muted contrast (`#26262eb0`) and `notice-kit` 12px font floor (PR #141).
 - **v2026.12.73**: Replacement release fixing `release.yml` archive-layout check for `asset/pinyin-dict.json`, carrying all 12.72 changes (PR #131–#139).
 - **v2026.12.72**: T-W2-16 fetch timeouts / lv-ial+lv-http Phase 2, T-W3-03 deterministic zip tail, T-W2-17 kernel-readonly thin adapters, T-W2-13 keyed each and graph-timeline fix (PR #131–#137; tag produced no Release and is superseded by v2026.12.73).
 - **v2026.12.71**: W5-B3 P3-2a–2g sharedSlots migration (55 keys) and 12.71 Stage B sync-kit (PR #128).
