@@ -4,12 +4,13 @@
 
 ### v2026.12.74 · WP2 共享 kit 浅色对比度加深与 `notice-kit` 字号下限 12px（人脉）
 
-> 承接 `v2026.12.73`。本版为 `v2026.12.74` 统一发版之人脉仓：同步根仓 PR #90（Stage B PR #141），将共享 `lv-ui` 浅色 `--lvx-text-muted` 由 `#26262ea3` 加深至 `#26262eb0`（canvas 4.48→5.23、surface 4.63→5.44、sunken 4.30→4.99；暗色 `#ececf3a8` 不变），并将 `lv-notice-kit.ts` 7 处 `<12px` 字号统一抬至 `12px`。根仓 `wp2-whitelist.json` 已从 8 条清至仅剩 4 条已批准例外（PR #91）。不改业务功能、用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`。
+> 承接 `v2026.12.73`。本版为 `v2026.12.74` 统一发版之人脉仓：同步根仓 PR #90（Stage B PR #141），将共享 `lv-ui` 浅色 `--lvx-text-muted` 由 `#26262ea3` 加深至 `#26262eb0`（canvas 4.48→5.23、surface 4.63→5.44、sunken 4.30→4.99；暗色 `#ececf3a8` 不变），并将 `lv-notice-kit.ts` 7 处 `<12px` 字号统一抬至 `12px`。根仓 `wp2-whitelist.json` 已从 8 条清至仅剩 4 条已批准例外（PR #91）。不改业务功能、用户原始 Markdown、schema 与预算阈值；`package.zip.sha256` 与发布说明已按 Release 实际资产回写。
 
 - **共享 `lv-ui` muted 对比度加深（PR #141 / 根仓 PR #90）**：`src/libs/ui/lv-ui.css` 与 `src/libs/ui/lv-ui.ts` 浅色 `--lvx-text-muted` `#26262ea3` → `#26262eb0`（暗色不变）。
 - **共享 `lv-notice-kit.ts` 字号下限 12px（PR #141 / 根仓 PR #90）**：`src/libs/lv-notice-kit.ts` 7 处 `<12px` 统一抬至 `12px`；`.lv-kit.lock.json` 同步（`generated=55`）。
 - **WP2 验证与收口（根仓 PR #91）**：8/8 仓 `wp2-gates` 0 失败 / 0 失效（白名单 8→4）；8 仓通用夹具 findings 30→10（0 回归）。
-- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2026.12.74` tag CI Release 实际资产为准。
+- **Release 实际构建（2027-01-01，v2026.12.74 tag CI Linux，release id `506137803`，published `2027-01-01T04:50:46Z`）**：`package.zip` 2,850,687 B / SHA-256 `4bdd24722a6b7094f3f7bcdab4f313afd13fadd4870a372283cae2d372fa71e9`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `28f29e7df410f9afbd5d90fa658b69a6975935ca02be6e493dd205395e6f25d7`）；Release 另含 `release-provenance.json` 10,187 B / SHA-256 `5db7b9774931df10e1ca18a4e695771808f27da7b66da13b14213b4a7f640926`。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；`v2026.12.74` 已发布 GitHub Release（release id `506137803`，published `2027-01-01T04:50:46Z`）。
 
 ## v2026.12.73 - 2027-01-01
 
