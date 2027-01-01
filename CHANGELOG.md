@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## v2027.1.0 - 2027-01-01
+
+### v2027.1.0 · SQL 无 LIMIT 清零 + O6 strict、四原语加固与首批接入（人脉）
+> 承接 `v2026.12.75`。本版为 `v2027.1.0` 统一发版之人脉仓（PR #147–#150）：同步根仓 2027.1.0 lv-kit 投影（四原语加固 + `ecosystem-bridge-kit` B8 写调用 `unknown` fail-closed 与默认串行）；清零剩余 13 处 SQL 无 LIMIT 查询（含 B3 后继模块）并纳入 O6 默认 strict 门禁（0 命中）；首批接入宿主只读守卫（写客户端/写准入/MCP 写/领域写入口统一拦截并保留本地设置保存）与有界日志（MCP 审计/备份/pending 令牌统一 `trimBoundedLogEntries`）；同步 `!important` 基线 6,697/138。不改用户原始 Markdown、schema 与预算阈值。
+
+- **SQL 无 LIMIT 清零 + O6 strict（PR #148）**：`av.ts`、`blocks.ts`、`client.ts`、`followup-tasks.ts`、`organization.ts`、`sql-coalescer.ts`、`contacts.ts`、`import-scan.ts`、`roster.ts` 共 13 处分片 `<=64` / keyset 分页 + 显式 `LIMIT`；新增 `tests/w5-contacts-sql-limit.test.ts`（410 行）并扩展 `tests/sql-coalescer.test.ts`；O6 默认 strict 下 0 命中。
+- **四原语加固与 kit 投影（PR #148/#149）**：`src/libs/core/{lv-host-readonly,lv-window-bus,lv-bounded-log,lv-boundary-schema}.ts`、`src/libs/ecosystem-bridge-kit.ts`、`src/libs/lv-ai-router.ts`、`src/libs/lv-secret-host.ts` 同步 2027.1.0 投影（`.lv-kit.lock.json` `generated=55`）。
+- **宿主只读首批接入（PR #150）**：新增 `src/services/host-write-guard.ts`；`src/api/client.ts` 请求前拒绝写路由并放行只读非内容路由；`mcp-write.ts` / `kernel-contacts-write.ts` 入口与 preview/backup/run/rollback 返回 `HOST_READ_ONLY`；文档区块、人物字段、备注、跟进、组织写、捕获、迁移包、快照恢复与门面写入口统一只读拦截（零写入零状态变更）；`vite.config.ts` 为 kernel goja 构建提供只读虚拟模块；本地 `plugin.saveData` 保持可用；新增 `i18n` key `hostReadOnlyBlocked`。
+- **有界日志首批接入（PR #150）**：`src/domain/mcp-write.ts` 审计日志按 `ts` 裁剪 200（旧→新）；备份裁剪保留全部 `status=active` 记录，非 active 保留最新 50；`pendingTokens`/`pendingBaselines` 统一 TTL + 容量裁剪。
+- **红线基线（PR #147）**：同步根仓 `!important`/`position:fixed` 基线至 6,697/138。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2027.1.0` tag CI Release 实际资产为准。
+
 ## v2026.12.75 - 2027-01-01
 
 ### v2026.12.75 · B3 批量 SQL keyset 分页防 64 行截断与底座同步（人脉）
