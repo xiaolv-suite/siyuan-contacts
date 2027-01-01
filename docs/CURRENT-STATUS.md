@@ -1,9 +1,10 @@
 # 当前开发状态（唯一短摘要）
 
-## v2026.12.75 发版准备（未发布）
+## v2026.12.75 发布记录（已发布 GitHub Release id `506317583`）
 
-- 源码版本：`2026.12.75`（发版准备，待 tag CI Release 后回写实际资产）。
-- 变更范围：PR #144（根仓 PR #94/#95）：`src/api/blocks.ts` `readMarkedBlocksByRoots` 分片 `200→64` + keyset 分页（`LIMIT 64`），同步修复 `findDuplicateMarkedAttrs` 与 `findOutgoingLinkRoots`；同步 `lv-sync-safe-persist.ts`（B1）、`lv-http.ts`（B9）、`lv-batch-write.ts`（B10），`.lv-kit.lock.json` `generated=55`。不改用户原始 Markdown、schema、预算阈值与 tracked `package.zip.sha256`（保持 v2026.12.74 官方资产回写值）。
+- 源码版本：`2026.12.75`（已发布 GitHub Release id `506317583`，published `2027-01-01T09:32:28Z`）。
+- 变更范围：PR #144（根仓 PR #94/#95）：`src/api/blocks.ts` `readMarkedBlocksByRoots` 分片 `200→64` + keyset 分页（`LIMIT 64`），同步修复 `findDuplicateMarkedAttrs` 与 `findOutgoingLinkRoots`；同步 `lv-sync-safe-persist.ts`（B1）、`lv-http.ts`（B9）、`lv-batch-write.ts`（B10），`.lv-kit.lock.json` `generated=55`。不改用户原始 Markdown、schema 与预算阈值；`package.zip.sha256` 已按 Release 实际资产回写（78 B，asset SHA-256 `607f55eb5165f2ec6eff4a58b86d5b42f1f243050b63cb5bdd7faa7119460f59`）。
+- Release 实际构建（2027-01-01，v2026.12.75 tag CI Linux，release id `506317583`，published `2027-01-01T09:32:28Z`）：`package.zip` 2,851,239 B / SHA-256 `5e4f393d838bc3d1162701379a470a9f1445ee4a03f4aab1ebae26b167f7bad8`；`package.zip.sha256` 已按 Release 实际资产回写（78 B asset SHA-256 `607f55eb5165f2ec6eff4a58b86d5b42f1f243050b63cb5bdd7faa7119460f59`）；Release 另含 `release-provenance.json` 10,187 B / SHA-256 `cf51ecd49adc53f8eee4f2388759e892351d24665b6f0320d122fd0d63d6f007`。
 - 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；制品与散列以 `v2026.12.75` tag CI Release 实际资产为准。
 
 ## v2026.12.74 发布记录（已发布 GitHub Release id `506137803`）
