@@ -16,13 +16,20 @@
   - **T-W4-02 共享测试分片**：`ecosystem-reliability` 拆为 5 分片 + helpers + 薄 shim（lock generated=55）。
   - **T-W4-07 根仓护栏**：API 契约基线、`--live`/`--compare-schema` 兼容报告与纯离线 0 外网 guard 纳入生态基线。
 
+## Release 实际资产（2027-01-01，v2026.12.73 tag CI Linux）
+
+- Release id：`505980022`，published `2027-01-01T00:38:50Z`
+- `package.zip`：`2,851,617` B / SHA-256 `3e82d82cda27766262755fc386059dbfcefc405a78148fa22dcb0d126c97f783`
+- `package.zip.sha256`：`78` B / asset SHA-256 `c3c5d572df67acce310ae01a0593c90502f66acf2e3d34fa08da5dab62336894`（tracked sidecar 已回写）
+- `release-provenance.json`：`10,187` B / SHA-256 `d53ce143386bd36ebd7473ed3be73082a1bc4d0bd9e52f393b508b3b30895f4f`
+
 ## 本地构建快照（2027-01-01，Windows，非常规发布资产）
 
 - `dist/index.js` 2,238,604 B（gzip 684,933 B；ratchet 721,162 B / hard 760,000 B）
 - `dist/index.css` 570,794 B；`dist/kernel.js` 91,817 B；`dist/plugin.json` 2,728 B（version `2026.12.73`）
 - `package.zip` 2,851,871 B / SHA-256 `5ea2aaa8f18237123bfba3b91b799dba8dd456f51bb306195bd5b5935385d37b`（发版准备首轮快照）
 - dist JS+CSS 合计 6,868,715 B raw / 1,910,232 B gzip（gzip level 6）
-- tracked `package.zip.sha256` 保持最新 main 值不变，正式发版资产以 `v2026.12.73` tag CI Linux Release 实测为准
+- tracked `package.zip.sha256` 已按 `v2026.12.73` tag CI Linux Release 实际资产回写
 
 ## 验证清单
 
