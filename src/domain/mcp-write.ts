@@ -10,6 +10,8 @@
  */
 
 export const MCP_WRITE_FIELDS = ["phone", "email", "wechat", "group", "tags"] as const;
+import { trimBoundedLogEntries } from "../libs/core/lv-bounded-log.ts";
+import { isHostReadOnly, hostReadOnlyMessage } from "../libs/core/lv-host-readonly.ts";
 export type McpWriteField = (typeof MCP_WRITE_FIELDS)[number];
 
 export const MCP_WRITE_FIELD_LABELS: Readonly<Record<McpWriteField, string>> = {
@@ -64,7 +66,7 @@ export interface McpFieldDiff {
 
 export type McpWriteValidation =
     | { ok: true; patch: McpWritePatch }
-    | { ok: false; code: "FIELD_NOT_WRITABLE" | "INVALID_ARGUMENT"; message: string };
+    | { ok: false; code: "FIELD_NOT_WRITABLE" | "INVALID_ARGUMENT" | "HOST_READ_ONLY"; message: string };
 
 export type McpAuditPhase = "dryRun" | "confirm" | "rollback" | "reject";
 export type McpAuditResult = "ok" | "noChange" | string;
@@ -161,6 +163,7 @@ function cleanText(value: unknown): string {
 
 /** 校验并归一 fields 补丁：只允许 5 个白名单字段，逐字段校验，未知字段一律 FIELD_NOT_WRITABLE。 */
 export function validateMcpWritePatch(raw: unknown): McpWriteValidation {
+    if (isHostReadOnly()) return { ok: false, code: "HOST_READ_ONLY", message: hostReadOnlyMessage() };
     if (!isRecord(raw)) return { ok: false, code: "INVALID_ARGUMENT", message: "fields 必须是对象" };
     const keys = Object.keys(raw);
     if (keys.length === 0) return { ok: false, code: "INVALID_ARGUMENT", message: "fields 至少包含一个可写字段" };
@@ -344,28 +347,48 @@ export function extractMcpValuesFromCells(
 
 /* ------------------------------ 审计 / 备份存储规整 ------------------------------ */
 
-function boundedArray(raw: unknown, limit: number): unknown[] {
-    return Array.isArray(raw) ? raw.slice(-limit) : [];
-}
-
 export function normalizeMcpAuditLog(raw: unknown): McpAuditEntry[] {
-    return boundedArray(raw, MCP_WRITE_AUDIT_LIMIT).filter((entry): entry is McpAuditEntry => isRecord(entry) && typeof entry.ts === "number" && typeof entry.action === "string");
+    if (!Array.isArray(raw)) return [];
+    const filtered = raw.filter((entry): entry is McpAuditEntry => isRecord(entry) && typeof entry.ts === "number" && typeof entry.action === "string");
+    return trimBoundedLogEntries(filtered, {
+        maxEntries: MCP_WRITE_AUDIT_LIMIT,
+        order: "oldest-first",
+        timestampKeys: ["ts"],
+        missingTimestampPolicy: "oldest",
+    });
 }
 
 export function appendMcpAuditLog(raw: unknown, entry: McpAuditEntry): McpAuditEntry[] {
-    const list = normalizeMcpAuditLog(raw);
-    list.push(entry);
-    return list.length > MCP_WRITE_AUDIT_LIMIT ? list.slice(-MCP_WRITE_AUDIT_LIMIT) : list;
+    return normalizeMcpAuditLog([...normalizeMcpAuditLog(raw), entry]);
+}
+
+function trimMcpBackups(records: McpBackupRecord[]): McpBackupRecord[] {
+    // status=active 的备份是未回滚写入的唯一恢复依据：永不因条数或时间被裁剪。
+    if (records.length <= MCP_WRITE_BACKUP_LIMIT) return records;
+    const nonActiveIndexes: number[] = [];
+    for (let index = 0; index < records.length; index += 1) {
+        if (records[index].status !== "active") nonActiveIndexes.push(index);
+    }
+    if (nonActiveIndexes.length <= MCP_WRITE_BACKUP_LIMIT) return records;
+    const keptNonActive = new Set<number>();
+    const trimmedNonActive = trimBoundedLogEntries(nonActiveIndexes.map((index) => ({ index, ts: records[index].ts })), {
+        maxEntries: MCP_WRITE_BACKUP_LIMIT,
+        order: "oldest-first",
+        timestampKeys: ["ts"],
+        missingTimestampPolicy: "oldest",
+    });
+    for (const item of trimmedNonActive) keptNonActive.add(item.index);
+    return records.filter((record, index) => record.status === "active" || keptNonActive.has(index));
 }
 
 export function normalizeMcpBackups(raw: unknown): McpBackupRecord[] {
-    return boundedArray(raw, MCP_WRITE_BACKUP_LIMIT).filter((record): record is McpBackupRecord => isRecord(record) && typeof record.backupId === "string" && Array.isArray(record.fields));
+    if (!Array.isArray(raw)) return [];
+    const filtered = raw.filter((record): record is McpBackupRecord => isRecord(record) && typeof record.backupId === "string" && Array.isArray(record.fields));
+    return trimMcpBackups(filtered);
 }
 
 export function appendMcpBackupRecord(raw: unknown, record: McpBackupRecord): McpBackupRecord[] {
-    const list = normalizeMcpBackups(raw);
-    list.push(record);
-    return list.length > MCP_WRITE_BACKUP_LIMIT ? list.slice(-MCP_WRITE_BACKUP_LIMIT) : list;
+    return normalizeMcpBackups([...normalizeMcpBackups(raw), record]);
 }
 
 export function updateMcpBackupStatus(
@@ -488,8 +511,18 @@ export function normalizeMcpWriteState(
 
     return {
         schemaVersion: 1,
-        pendingTokens: tokens.slice(-MCP_WRITE_PENDING_LIMIT),
-        pendingBaselines: baselines.slice(-MCP_WRITE_PENDING_LIMIT),
+        pendingTokens: trimBoundedLogEntries(tokens, {
+            maxEntries: MCP_WRITE_PENDING_LIMIT,
+            order: "oldest-first",
+            timestampKeys: ["expiresAt"],
+            missingTimestampPolicy: "oldest",
+        }),
+        pendingBaselines: trimBoundedLogEntries(baselines, {
+            maxEntries: MCP_WRITE_PENDING_LIMIT,
+            order: "oldest-first",
+            timestampKeys: ["at"],
+            missingTimestampPolicy: "oldest",
+        }),
     };
 }
 
@@ -504,7 +537,12 @@ export function upsertMcpPersistedToken(
     filtered.push({ ...entry });
     return {
         schemaVersion: 1,
-        pendingTokens: filtered.slice(-MCP_WRITE_PENDING_LIMIT),
+        pendingTokens: trimBoundedLogEntries(filtered, {
+            maxEntries: MCP_WRITE_PENDING_LIMIT,
+            order: "oldest-first",
+            timestampKeys: ["expiresAt"],
+            missingTimestampPolicy: "oldest",
+        }),
         pendingBaselines: state.pendingBaselines,
     };
 }
@@ -534,7 +572,12 @@ export function consumeMcpPersistedToken(
     return {
         state: {
             schemaVersion: 1,
-            pendingTokens: remaining.slice(-MCP_WRITE_PENDING_LIMIT),
+            pendingTokens: trimBoundedLogEntries(remaining, {
+                maxEntries: MCP_WRITE_PENDING_LIMIT,
+                order: "oldest-first",
+                timestampKeys: ["expiresAt"],
+                missingTimestampPolicy: "oldest",
+            }),
             pendingBaselines: baseState.pendingBaselines,
         },
         entry: matched,
@@ -559,7 +602,12 @@ export function upsertMcpPersistedBaseline(
     return {
         schemaVersion: 1,
         pendingTokens: state.pendingTokens,
-        pendingBaselines: filtered.slice(-MCP_WRITE_PENDING_LIMIT),
+        pendingBaselines: trimBoundedLogEntries(filtered, {
+            maxEntries: MCP_WRITE_PENDING_LIMIT,
+            order: "oldest-first",
+            timestampKeys: ["at"],
+            missingTimestampPolicy: "oldest",
+        }),
     };
 }
 

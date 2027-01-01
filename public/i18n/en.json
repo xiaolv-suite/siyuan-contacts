@@ -1,6 +1,7 @@
 {
   "openWorkbench": "Open Lv Contacts",
   "tabTitle": "Lv Contacts",
+  "hostReadOnlyBlocked": "The host is in read-only mode; write operations are blocked",
   "captureFromNote": "Lv Contacts: capture people from this note",
   "helloPlugin": "Lv Contacts loaded",
   "byePlugin": "Lv Contacts unloaded",

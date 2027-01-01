@@ -2,6 +2,7 @@
 import { allocatePersonFieldsBlockId, readPersonFieldsBlocks, writePersonFieldsBlock } from "../api/person-fields";
 import { KernelPermissionError, KernelResponseError } from "../api/client";
 import { withStoreLock } from "../data/storage";
+import { assertHostWritable } from "./host-write-guard";
 import {
     buildPersonFieldsDom,
     emptyPersonFields,
@@ -56,6 +57,7 @@ export async function savePersonFields(
     snapshot: PersonFieldsSnapshot,
     expected: PersonFieldsState,
 ): Promise<PersonFieldsState> {
+    assertHostWritable();
     assertDocId(docId);
     // Validate and clone before entering a request state. Invalid input never
     // becomes an unknown write and cannot poison the next valid submission.

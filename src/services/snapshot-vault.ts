@@ -24,6 +24,7 @@ import {
 } from "../domain/migration-bundle-meta";
 import { loadMigrationChunkServices } from "./migration-chunk-client";
 import { invalidateRoster } from "./roster";
+import { isHostWriteBlocked } from "./host-write-guard";
 
 export interface ContactsVaultStatus {
     enabled: boolean;
@@ -103,6 +104,7 @@ export function createContactsVaultAdapter(
             };
         },
         async importMerge(incoming: Record<string, unknown>): Promise<boolean> {
+            if (isHostWriteBlocked()) return false;
             const bundleText = normalizeVaultSnapshotToBundleText(incoming);
             vaultMergeInProgress = true;
             try {
@@ -137,7 +139,7 @@ export function registerContactsSnapshotVault(
 }
 
 export function scheduleContactsAutoBackup(delayMs = 60000): void {
-    if (vaultMergeInProgress) return;
+    if (vaultMergeInProgress || isHostWriteBlocked()) return;
     try {
         if (!getLvEcosystemToggles().autoSnapshotVault) return;
         lvSnapshotVault.scheduleAutoBackup(VAULT_PLUGIN_ID, delayMs);
@@ -201,6 +203,7 @@ export async function syncContactsVaultNow(opts?: { force?: boolean }): Promise<
     pointerDocId?: string;
     reason?: string;
 }> {
+    if (isHostWriteBlocked()) return { ok: false, reason: "host_read_only" };
     return await lvSnapshotVault.runBackupNow(VAULT_PLUGIN_ID, opts);
 }
 

@@ -20,6 +20,7 @@ import {
 import { checkpointFollowUpCreate, clearPendingFollowUpCreate } from "../data/follow-up-requests";
 import { syncFollowUpTasksToDoc } from "./followup-sync";
 import type { FollowUpSyncReport } from "./followup-sync";
+import { assertHostWritable } from "./host-write-guard";
 
 export type { FollowUpItem, FollowUpStatus, SnoozeOption } from "../domain/followups";
 
@@ -55,6 +56,7 @@ export async function createFollowUp(
     plugin: Plugin,
     input: { requestId: string; personDocId: string; title?: string; dueDate: string },
 ): Promise<FollowUpItem> {
+    assertHostWritable();
     if (!input.personDocId) throw new Error("缺少人物文档 ID");
     assertDateKey(input.dueDate, "计划");
     const request = { requestId: input.requestId, personDocId: input.personDocId, title: input.title?.trim() ?? "", dueDate: input.dueDate };
@@ -77,6 +79,7 @@ export async function createFollowUp(
 }
 
 export async function setFollowUpStatus(plugin: Plugin, id: string, status: FollowUpItem["status"]): Promise<FollowUpItem> {
+    assertHostWritable();
     const item = await updateFollowUpRecord(plugin, id, { status });
     await syncAfterIdChange(plugin, id);
     return item;
@@ -84,6 +87,7 @@ export async function setFollowUpStatus(plugin: Plugin, id: string, status: Foll
 
 /** 语义化推迟：日期以本地今天为基准计算；custom 需合法日期，否则拒绝 */
 export async function snoozeFollowUp(plugin: Plugin, id: string, option: SnoozeOption, customDate?: string): Promise<FollowUpItem> {
+    assertHostWritable();
     const due = snoozedDueDate(option, toLocalDateKey(new Date()), customDate);
     if (!due) throw new Error("指定日期无效：需要真实存在的公历日期（YYYY-MM-DD）");
     const item = await updateFollowUpRecord(plugin, id, { dueDate: due });
@@ -143,6 +147,7 @@ export async function previewFollowUpsImport(plugin: Plugin, text: string): Prom
 
 /** 合并导入：现状优先按 id，其余追加；确认时锁内重读，损坏当前库拒绝覆盖 */
 export async function importFollowUpsJson(plugin: Plugin, text: string): Promise<FollowUpImportPreview> {
+    assertHostWritable();
     const incoming = parseFollowUpBackup(text);
     return mergeFollowUpStore(plugin, incoming);
 }

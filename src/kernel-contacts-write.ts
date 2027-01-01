@@ -30,6 +30,7 @@ import type {
     KernelReadonlyTransport,
 } from "./api/kernel-readonly";
 import { type KernelWriteTransport } from "./api/kernel-write";
+import { isHostReadOnly, hostReadOnlyMessage } from "./libs/core/lv-host-readonly";
 import {
     MCP_WRITE_ACTION,
     MCP_WRITE_AUDIT_FILE,
@@ -182,6 +183,10 @@ export function createLvContactsWriteDefinition(
     let backupSeq = 0;
     let auditQueue: Promise<void> = Promise.resolve();
     let stateQueue: Promise<void> = Promise.resolve();
+
+    function assertHostWritable(): void {
+        if (isHostReadOnly()) throw new McpToolError("HOST_READ_ONLY", hostReadOnlyMessage());
+    }
 
     function logWarn(message: string): void {
         if (options.logger && typeof options.logger.warn === "function") {
@@ -556,6 +561,7 @@ export function createLvContactsWriteDefinition(
                 write: true,
                 required: ["docId", "fields"],
                 preview: async (args, ctx) => {
+                    assertHostWritable();
                     const docId = cleanText(args.docId);
                     const validation = validateMcpWritePatch(args.fields);
                     if (!validation.ok) throw new McpToolError(validation.code, validation.message);
@@ -612,6 +618,7 @@ export function createLvContactsWriteDefinition(
                     };
                 },
                 backup: async (args, ctx) => {
+                    assertHostWritable();
                     const docId = cleanText(args.docId);
                     const validation = validateMcpWritePatch(args.fields);
                     if (!validation.ok) throw new McpToolError(validation.code, validation.message);
@@ -682,6 +689,7 @@ export function createLvContactsWriteDefinition(
                     }
                 },
                 run: async (args) => {
+                    assertHostWritable();
                     const docId = cleanText(args.docId);
                     const validation = validateMcpWritePatch(args.fields);
                     if (!validation.ok) throw new McpToolError(validation.code, validation.message);
@@ -780,6 +788,7 @@ export function createLvContactsWriteDefinition(
                     }
                 },
                 rollback: async (_args, ctx, record: McpRollbackRecord) => {
+                    assertHostWritable();
                     const backup = isRecord(record.backup) ? record.backup : null;
                     const backupId = backup && typeof backup.backupId === "string" ? backup.backupId : "";
                     if (!backupId) throw new McpToolError("ROLLBACK_FAILED", "回滚令牌缺少备份凭据");
@@ -985,6 +994,9 @@ export function createLvContactsWriteRuntime(
         raw: Record<string, unknown>,
         originalRes: McpToolEnvelope,
     ): Promise<McpToolEnvelope> {
+        if (isHostReadOnly()) {
+            return { ok: false, action: MCP_WRITE_ACTION, error: { code: "HOST_READ_ONLY", message: hostReadOnlyMessage() } };
+        }
         if (!(await runtime.isWriteEnabled())) {
             return { ok: false, action: MCP_WRITE_ACTION, error: { code: "MCP_WRITES_DISABLED", message: writeDisabledMessage } };
         }
@@ -1046,6 +1058,9 @@ export function createLvContactsWriteRuntime(
         raw: Record<string, unknown>,
         originalRes: McpToolEnvelope,
     ): Promise<McpToolEnvelope> {
+        if (isHostReadOnly()) {
+            return { ok: false, action: rollbackActionName, error: { code: "HOST_READ_ONLY", message: hostReadOnlyMessage() } };
+        }
         if (!(await runtime.isWriteEnabled())) {
             return { ok: false, action: rollbackActionName, error: { code: "MCP_WRITES_DISABLED", message: writeDisabledMessage } };
         }
@@ -1091,6 +1106,9 @@ export function createLvContactsWriteRuntime(
     async function handler(rawInput: Record<string, unknown>): Promise<McpToolEnvelope> {
         const raw = isRecord(rawInput) ? rawInput : {};
         const action = typeof raw.action === "string" ? raw.action.trim() : "";
+        if (isHostReadOnly()) {
+            return { ok: false, action: action || MCP_WRITE_ACTION, error: { code: "HOST_READ_ONLY", message: hostReadOnlyMessage() } };
+        }
         const res = await runtime.handler(rawInput);
 
         if (action === MCP_WRITE_ACTION) {

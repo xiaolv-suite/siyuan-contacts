@@ -13,6 +13,7 @@ import { notifyDocSectionCard, withDocSectionLock } from "./doc-section-seam";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import { loadInteractionStore } from "../data/interactions";
 import { loadJsonStrict } from "../data/storage";
+import { assertHostWritable } from "./host-write-guard";
 import { normalizeSettings, SETTINGS_STORAGE_KEY } from "../domain/model";
 import { loadExchangeStore } from "../data/exchanges";
 import { loadAnniversaryStore } from "../data/anniversaries";
@@ -432,6 +433,7 @@ async function writeManagedSectionGuarded(
     existing: Array<{ id: string; markdown: string }>,
     options: { approvedExistingHash?: string; forceAdoptHash?: boolean } = {},
 ): Promise<void> {
+    assertHostWritable();
     const recordedHash = await getManagedSectionHash(plugin, docId, attrName).catch(() => null);
     const forceAdopt = options.forceAdoptHash === true || forceAdoptDocs.has(docId) || forceAdoptAttrDocs.get(docId)?.has(attrName) === true;
     const destructive = markdown === "" || existing.length > 1;
@@ -1506,6 +1508,7 @@ async function savePersonFactsToDocUnlocked(personDocId: string, items: readonly
 
 /** 保存/更新人物文档中的谈资与关键事实区块（受 withDocLock 互斥排队保护；旧整段覆盖入口，保留兼容） */
 export async function savePersonFactsToDoc(personDocId: string, items: readonly PersonFactItem[]): Promise<void> {
+    assertHostWritable();
     if (!personDocId) return;
     return withDocSectionLock(personDocId, () => savePersonFactsToDocUnlocked(personDocId, items));
 }
@@ -1519,6 +1522,7 @@ export async function updatePersonFacts(
     personDocId: string,
     mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>,
 ): Promise<PersonFactItem[]> {
+    assertHostWritable();
     if (!personDocId) throw new Error(tError("docSection.personDocIdMissingUpdate", "人物文档 ID 为空，事实未更新"));
     if (typeof mutator !== "function") throw new Error(tError("docSection.factMutatorMissing", "缺少事实更新函数"));
     return withDocSectionLock(personDocId, async () => {
@@ -1552,6 +1556,7 @@ export async function appendPersonFact(
     personDocId: string,
     input: PersonFactDraft,
 ): Promise<AppendPersonFactResult> {
+    assertHostWritable();
     if (!personDocId) throw new Error(tError("docSection.personDocIdMissingAppend", "人物文档 ID 为空，事实未追加"));
     const text = input && typeof input.text === "string" ? input.text.trim() : "";
     if (!text) throw new Error(tError("docSection.factTextEmpty", "事实内容不能为空"));
@@ -1719,6 +1724,7 @@ export async function syncFullPersonDocument(
 
 /** 同步某人物文档的相关人物区块（related 为解析好姓名的对方联系人，受 withDocLock 保护） */
 export async function syncRelatedSection(person: ContactSummary, related: readonly ContactSummary[]): Promise<void> {
+    assertHostWritable();
     if (!person.docId) return;
     return withDocSectionLock(person.docId, async () => {
         const existing = await readMarkedBlocks(person.docId, RELATED_SECTION_ATTR);

@@ -13,6 +13,7 @@ import {
 } from "../libs/lv-encrypted-notebook.ts";
 import { parseAvIdFromBlockMarkdown } from "../domain/init-plan.ts";
 import { createLinkedTimeoutSignal } from "../libs/core/lv-http.ts";
+import { isHostReadOnly, hostReadOnlyMessage } from "../libs/core/lv-host-readonly";
 import { t as runtimeText, tError } from "../shared/i18n-runtime";
 import {
     assertKernelArray,
@@ -222,6 +223,16 @@ function isSafeRead(route: string, body: Record<string, unknown>): boolean {
     return true;
 }
 
+/** 宿主只读时仍放行的只读/非内容路由（写路由一律在发请求前拒绝）。 */
+function isHostReadOnlyAllowedRoute(route: string, body: Record<string, unknown>): boolean {
+    if (isSafeRead(route, body)) return true;
+    return NON_CONTENT_WRITE_ROUTES.has(route) && route !== "/api/notebook/createNotebook";
+}
+
+function hostReadOnlyError(): Error {
+    return new Error(hostReadOnlyMessage((key, fallback) => runtimeText(key, fallback)));
+}
+
 function waitBeforeRetry(route: string, delayMs: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) return Promise.reject(new AsyncAbortError(route));
     return new Promise((resolve, reject) => {
@@ -254,6 +265,9 @@ function kernelPost<T>(
     if (options.signal?.aborted) return Promise.reject(new AsyncAbortError(route));
     const timeoutMs = options.timeoutMs ?? kernelConfig.timeoutMs;
     const safeRead = isSafeRead(route, body);
+    if (!isHostReadOnlyAllowedRoute(route, body) && isHostReadOnly()) {
+        return Promise.reject(hostReadOnlyError());
+    }
     // A caller-supplied signal belongs to that consumer. It cannot safely control a
     // request shared with other readers, so signalled reads stay independent.
     const canShareRead = safeRead && options.dedupe !== false && !options.signal;
@@ -590,6 +604,7 @@ async function readBlocksByIdChunks(ids: readonly string[], action: string): Pro
 }
 
 export async function assertBlocksWritableForWrite(blockIDs: readonly string[], action: string, requiredType?: string): Promise<void> {
+    if (isHostReadOnly()) throw hostReadOnlyError();
     if (!hasSiYuanRuntime()) return;
     const ids = [...new Set(blockIDs.map((id) => String(id ?? "").trim()).filter(Boolean))];
     if (ids.length === 0 || ids.some((id) => !NODE_ID_RE.test(id))) {
@@ -608,6 +623,7 @@ export async function assertBlocksWritableForWrite(blockIDs: readonly string[], 
 }
 
 export async function assertNotebookWritableForWrite(notebookID: string, action: string): Promise<void> {
+    if (isHostReadOnly()) throw hostReadOnlyError();
     if (!hasSiYuanRuntime()) return;
     await assertNotebooksWritableForWrite([notebookID], action);
 }
@@ -654,6 +670,7 @@ async function assertAttributeViewRowsWritable(body: Record<string, unknown>, ac
 }
 
 async function assertWriteAdmission(route: string, body: Record<string, unknown>): Promise<void> {
+    if (isHostReadOnly()) throw hostReadOnlyError();
     const action = runtimeText("err.admission.action.genericWrite", "写入");
     switch (route) {
         case "/api/filetree/createDocWithMd":

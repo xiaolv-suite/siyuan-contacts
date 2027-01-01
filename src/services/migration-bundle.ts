@@ -38,6 +38,7 @@ import { loadOrgMembershipStore, mergeOrgMembershipStore, ORG_MEMBERSHIP_STORAGE
 import { normalizeOrgMembershipStoreForWrite } from "../domain/org-membership";
 import type { OrgMembershipStore } from "../domain/org-membership";
 import { scanOrganizations } from "./org";
+import { assertHostWritable } from "./host-write-guard";
 import { loadRelationshipLabelStore, mergeRelationshipLabelStore, RELATIONSHIP_LABEL_STORAGE_KEY } from "../data/person-relationship-labels";
 import { parsePersonRelationshipLabelStore } from "../domain/person-relationship-labels";
 import type { PersonRelationshipLabelStore } from "../domain/person-relationship-labels";
@@ -426,6 +427,7 @@ export interface MigrationImportResult {
 
 /** 确认导入：逐模块合并（互动/跟进复用既有合并纪律），失败模块记录原因不阻断其他模块 */
 export async function importMigrationBundle(plugin: Plugin, text: string): Promise<MigrationImportResult> {
+    assertHostWritable();
     previewMigrationImport(text); /* 合并前再校验一次包合法性 */
     const modules = parseBundle(text).modules as BundleModules;
     const result: MigrationImportResult = { modules: [], failed: [], skipped: { followUps: 0, interactions: 0 }, issues: [], affectedDocIds: [], missingAssets: [] };

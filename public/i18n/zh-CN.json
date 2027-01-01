@@ -1,6 +1,7 @@
 {
   "openWorkbench": "打开小驴人脉",
   "tabTitle": "小驴人脉",
+  "hostReadOnlyBlocked": "当前宿主处于只读模式，写入操作已拦截",
   "captureFromNote": "人脉：捕获本文人员",
   "helloPlugin": "小驴人脉已加载",
   "byePlugin": "小驴人脉已卸载",
