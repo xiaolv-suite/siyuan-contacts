@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## v2027.1.1 - 2027-01-02
+
+### v2027.1.1 · 收尾版：兼容读门禁、窗口失效总线、内核端点契约与预算收紧（人脉）
+> 承接 `v2027.1.0`。本版为 2027.1.1 收尾版之人脉仓：新增 `src/domain/compat-read-gate.ts` 接入 `lv-boundary-schema`，覆盖迁移清单 v2 / 迁移备份 v2 / 迁移包 v1 / 交互备份 v1 / 联合灾备包 v2 五个持久化边界，配 8 份真实历史快照 fixtures、当前读写链、未来版本 fail-closed 与串行迁移链回归；`data-events.ts` 跨窗口失效迁移至 `lv-window-bus` `createWindowInvalidationBus`（保留本地 CustomEvent 与可销毁订阅语义，`onunload` 释放桥）；门面问值/纪念日桥写迁移 `callBridgeOutcome`（显式 `accessMode: "write"`）；接入 T-W4-07 PR4 共享内核端点契约（3.9 全量零 diff、4.0 字段级 diff）；收紧 contacts bundle ratchet 基线 `707022 -> 686065`；同步根仓 #109 kit 投影（日志有界裁剪）。不改用户原始 Markdown、schema、数据模型、预算阈值与 tag；tracked `package.zip.sha256` 保持 `v2027.1.0` 官方 sidecar。
+
+- **兼容读门禁（PR #156）**：新增 `src/domain/compat-read-gate.ts`（398 行），接入 `lv-boundary-schema`：`migrationManifest`（v2）、`migrationBackup`（v2）、`migrationBundle`（v1）、`interactionBackup`（v1）、`drBundle`（v2）；接入 `one-doc-migration.ts`、`migration-bundle.ts`、`interaction-backup.ts`；未来/未知版本 fail-closed；新增 `tests/compat-read-gate.test.ts` 与 `tests/fixtures/compat-read/` 8 份历史快照夹具（README 记录来源）；`tests/architecture.test.ts` 白名单新增 `lv-boundary-schema`。
+- **窗口失效总线（PR #156）**：`src/libs/data-events.ts` 迁移至 `lv-window-bus` `createWindowInvalidationBus`（BroadcastChannel → localStorage/storage 事件降级 → no-op），保留本地 `CustomEvent` 派发与可销毁订阅语义；`src/index.ts` 卸载时调用 `disposeDataEventsBridge()`；新增 `tests/data-events-window-bus.test.ts`。
+- **legacy 桥写迁移 B8（PR #156）**：`src/services/contact-facade-methods.ts` 问值/纪念日桥写迁移到 `callBridgeOutcome` 并显式 `accessMode: "write"`，`unknown` 不盲目重试；新增 `tests/home-bridge-write-b8.test.ts`。
+- **T-W4-07 PR4 共享内核端点契约（PR #153）**：新增 `scripts/kernel-contract-probe.cjs`、`tests/kernel-endpoint-contract.test.mjs` 与共享 `tests/fixtures/siyuan-api-contract.json`（39 端点 / 4 nonKernel，3.9 全量零 diff、4.0 七类字段级 diff）。
+- **预算 ratchet 收紧（PR #154）**：`bundle-budget.json` `ratchetBaselineBytes` `707022 -> 686065`（updatedAt 2027-01-02）；`src/index.ts` Doctor 预算常量同步 `Math.floor(686065 * 1.02) = 699786`；`tests/c182-wa-ux-bundle.test.ts` 同源断言同步；`hardMaxBytes` / `warnAtBytes` / `ratchetMaxGrowthPercent` 未改。
+- **kit 投影同步（PR #155）**：同步根仓 #109 T-W3-13 PR2：`src/libs/lv-notice-kit.ts` 只读判定统一到 `isHostReadOnly`；`src/libs/lv-kernel-mcp.ts` / `src/libs/lv-secret-host.ts` / `src/libs/ecosystem-bridge-kit.ts` 日志改用 `trimBoundedLogEntries` 有界裁剪；`.lv-kit.lock.json` 同步哈希。
+- **v2027.1.0 收口（PR #152）**：回写 `v2027.1.0` Release 实际 sidecar 与发布说明。
+- **版本与文档**：`package.json` / `plugin.json` / `src/domain/app-version.ts` / `src/domain/model.ts`、双语 README、`CHANGELOG.md`、`docs/CURRENT-STATUS.md` 与新增 `docs/releases/release-notes-2027.1.1.md` / `docs/v2027.1.1-change-log.md` 同步为 `2027.1.1`。
+- **本地构建快照（2027-01-02，Windows，v2027.1.1 发版准备）**：`dist/index.js` 2,252,650 B（gzip 689,890 B，ratchet 686,065 → 上限 699,786 B / hard 760,000 B）、`dist/index.css` 570,794 B（gzip 73,773 B）、`dist/kernel.js` 95,324 B、`dist/plugin.json` 2,726 B（version `2027.1.1`）；`package.zip` 2,863,038 B / SHA-256 `b686c1184a0980db52641b9493fff0ecd1245f5b95fc9edc4bf8d4ddcfa70c63`（本地 Windows 快照）；tracked `package.zip.sha256` 保持 `v2027.1.0` 官方 sidecar 不回写
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2027.1.1` tag CI Release 为准。
+
 ## v2027.1.0 - 2027-01-01
 
 ### v2027.1.0 · SQL 无 LIMIT 清零 + O6 strict、四原语加固与首批接入（人脉）
