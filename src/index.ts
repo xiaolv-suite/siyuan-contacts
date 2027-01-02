@@ -99,6 +99,7 @@ export default class LvContactsPlugin extends Plugin {
     followupDueCount = 0;
     lastRosterForCitySync: ContactSummary[] = [];
     topBarElement?: HTMLElement;
+    sandboxTopBarElement?: HTMLElement;
 
     private disposer = new DisposerRegistry();
     ownedDialogDisposers = new Set<() => void>();
@@ -465,6 +466,40 @@ export default class LvContactsPlugin extends Plugin {
         safePerfMeasure("lvct-onload-total", "lvct-onload-start", "lvct-onload-end");
     }
 
+    /** T-P1-09：沙盒激活时在宿主顶栏常驻「一键清空」入口，未激活时移除。 */
+    async syncSandboxTopbar(): Promise<void> {
+        try {
+            const active = await (this as any).hasDemoContacts?.();
+            if (active && !this.sandboxTopBarElement && this.isLifecycleActive()) {
+                this.sandboxTopBarElement = this.addTopBar({
+                    icon: "iconLvContacts",
+                    title: this.i18n.sandboxTopbarClear ?? "30 秒体验沙盒进行中 · 点击一键彻底清空",
+                    position: "right",
+                    callback: () => { void this.clearSandboxFromTopbar(); },
+                });
+                this.sandboxTopBarElement?.setAttribute?.("data-lvct-sandbox-clear", "true");
+            } else if (!active && this.sandboxTopBarElement) {
+                try { this.sandboxTopBarElement.remove?.(); } catch { /* ignore */ }
+                this.sandboxTopBarElement = undefined;
+            }
+        } catch { /* 顶栏同步失败不影响沙盒主流程 */ }
+    }
+
+    private async clearSandboxFromTopbar(): Promise<void> {
+        try {
+            const res = await (this as any).clearSandbox?.();
+            if (res && Array.isArray(res.warnings) && res.warnings.length > 0) {
+                notify(String(this.i18n.sandboxClearFailed ?? "清空体验沙盒未完全成功，请重试"), 3600, "error");
+            } else {
+                notify(String(this.i18n.sandboxCleared ?? "体验沙盒已彻底清空，真实数据未受影响"), 2600);
+            }
+        } catch (e) {
+            notify(String(this.i18n.sandboxClearFailed ?? "清空体验沙盒失败，请重试"), 3600, "error");
+        } finally {
+            void this.syncSandboxTopbar();
+        }
+    }
+
     onLayoutReady() {
         if (!this.isLifecycleActive() || !this.preferencesActive) return;
         const lifecycleToken = this.lifecycleToken;
@@ -477,6 +512,7 @@ export default class LvContactsPlugin extends Plugin {
             });
             this.registerLaunchpad();
         }
+        void this.syncSandboxTopbar();
         this.layoutReady = true;
         const unregisterRaikiri = registerRaikiriWidget(this as unknown as ContactsPluginFacade);
         const currentCleanup = this.eventCleanup;
@@ -534,6 +570,8 @@ export default class LvContactsPlugin extends Plugin {
             this.layoutReady = false;
             try { this.topBarElement?.remove?.(); } catch {}
             this.topBarElement = undefined;
+            try { this.sandboxTopBarElement?.remove?.(); } catch {}
+            this.sandboxTopBarElement = undefined;
             this.preferencesActive = false;
             this.preferencesEpoch += 1;
             this.preferenceRequests?.invalidate();

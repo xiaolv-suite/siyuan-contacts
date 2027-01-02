@@ -111,5 +111,5 @@ test("topic#195 新增文案：中英词条齐全、英文无中文，并连续�
     const c31255Added = Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_"));
     const simplifyAfter = zhKeys.slice(zhKeys.indexOf(anchor) + 1 + zhAdded.length);
     assert.deepEqual(simplifyAfter.slice(0, c31255Added.length), c31255Added, "后续波次键只应追加在 c3_1254 之后");
-    assert.ok(simplifyAfter.slice(c31255Added.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople")), "c3_1254 之后仍只允许后续波次 c3_ 键");
+    assert.ok(simplifyAfter.slice(c31255Added.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople") || key.startsWith("sandbox")), "c3_1254 之后仍只允许后续波次 c3_ 键");
 });

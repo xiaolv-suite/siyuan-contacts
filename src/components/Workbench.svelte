@@ -509,6 +509,20 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     let regionExplorerInitialCity = $state("");
     let dataRevision = $state(0);
     let demoContactsSeeded = $state(false);
+    let sandboxClearBusy = $state(false);
+    async function clearSandboxFromHeader() {
+        if (!facade.clearSandbox || sandboxClearBusy) return;
+        sandboxClearBusy = true;
+        try {
+            await facade.clearSandbox();
+            demoContactsSeeded = await facade.hasDemoContacts?.().catch(() => false) ?? false;
+            dataRevision += 1;
+        } catch (error) {
+            navigationError = text("sandboxClearFailed", "清空体验沙盒失败：{error}", { error: error instanceof Error ? error.message : String(error) });
+        } finally {
+            sandboxClearBusy = false;
+        }
+    }
     let peopleFocusIds: string[] = $state([]);
     let peopleFocusLabel = $state("");
     let peopleFocusSort: PeopleSortMode | undefined = $state(undefined);
@@ -1019,6 +1033,16 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
                         onclick={() => void selectSourceViewport("creators")}
                     >{text("viewportCreators", "信任博主（信息源）")}</button>
                 </div>
+                {#if demoContactsSeeded}
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline"
+                        data-testid="sandbox-clear-workbench"
+                        title={text("sandboxTopbarClear", "30 秒体验沙盒进行中 · 点击一键彻底清空")}
+                        disabled={sandboxClearBusy}
+                        onclick={() => void clearSandboxFromHeader()}
+                    >{sandboxClearBusy ? text("sandboxClearing", "正在清空…") : text("sandboxClear", "一键清空沙盒")}</button>
+                {/if}
                 {#if current === "home"}<div class="lvct-workbench__header-actions">
                     <input class="b3-text-field" type="search" aria-label={text("homeSearchPlaceholder", "搜索联系人")} placeholder={text("homeSearchPlaceholder", "搜索联系人")} bind:value={globalSearch}
                         onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void submitGlobalSearch(); } }} />

@@ -325,4 +325,8 @@ export interface ContactsPluginContext
     hasDemoContacts?(): Promise<boolean>;
     seedDemoContacts?(): Promise<import("../services/demo-people").DemoSeedResult>;
     clearDemoContacts?(): Promise<import("../services/demo-people").DemoClearResult>;
+    /** T-P1-09：30 秒可逆体验沙盒（默认关闭；一键进入/一键清空，零残留）。 */
+    isSandboxActive?(): Promise<boolean>;
+    enterSandbox?(): Promise<import("../services/demo-people").DemoSeedResult>;
+    clearSandbox?(): Promise<import("../services/demo-people").DemoClearResult>;
 }

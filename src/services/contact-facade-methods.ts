@@ -140,7 +140,7 @@ import { executeContactMerge } from "./duplicate-merge";
 import { listMergeUndoEntries, undoContactMerge as undoContactMergeSnapshot } from "./merge-snapshot";
 import { loadPersonGiftIdeas, addPersonGiftIdea, updatePersonGiftIdea, removePersonGiftIdea } from "../data/gift-ideas";
 import { listOccasions, createOccasion, deleteOccasion } from "./occasions";
-import { seedDemoContacts as seedDemoContactsService, clearDemoContacts as clearDemoContactsService, hasDemoContacts as hasDemoContactsService } from "./demo-people";
+import { seedDemoContacts as seedDemoContactsService, clearDemoContacts as clearDemoContactsService, hasDemoContacts as hasDemoContactsService, isSandboxActive as isSandboxActiveService, enterSandbox as enterSandboxService, clearSandbox as clearSandboxService } from "./demo-people";
 import {
     loadPersonAnniversaries,
     addPersonAnniversary,
@@ -2306,6 +2306,7 @@ export const contactFacadeMethods = {
         if (!this.settings) throw new Error("工作空间尚未初始化，无法创建虚拟人脉");
         const res = await seedDemoContactsService(this, this.settings);
         emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
+        void this.syncSandboxTopbar?.();
         return res;
     },
 
@@ -2313,6 +2314,27 @@ export const contactFacadeMethods = {
         if (!this.settings) return { removedRows: 0, removedDocs: 0, warnings: [] };
         const res = await clearDemoContactsService(this, this.settings);
         emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
+        void this.syncSandboxTopbar?.();
+        return res;
+    },
+
+    async isSandboxActive(this: any): Promise<boolean> {
+        return isSandboxActiveService(this);
+    },
+
+    async enterSandbox(this: any) {
+        if (!this.settings) throw new Error("工作空间尚未初始化，无法进入体验沙盒");
+        const res = await enterSandboxService(this, this.settings);
+        emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
+        void this.syncSandboxTopbar?.();
+        return res;
+    },
+
+    async clearSandbox(this: any) {
+        if (!this.settings) return { removedRows: 0, removedDocs: 0, warnings: [] };
+        const res = await clearSandboxService(this, this.settings);
+        emitDataChanged({ topics: ["people"] }, this.lifecycleToken);
+        void this.syncSandboxTopbar?.();
         return res;
     },
 };
