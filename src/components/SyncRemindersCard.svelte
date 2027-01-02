@@ -10,6 +10,7 @@
     import type { ContactSummary } from "../domain/person";
     import type { ViewPreferences } from "../domain/preferences";
     import { translateText } from "../domain/translation";
+    import { resolvePortalRoot } from "../libs/core/lv-window-bus";
     import { formatSyncReminderTime, type CheckinSyncLog, type HomeSyncLog, type IcsExportLog } from "../domain/sync-reminders";
     import { detectCheckinBridgeCapabilities, type CheckinBridgeCapabilities } from "../bridge/checkin";
     import { detectHomeSyncBridge, openHomeReminders, type HomeBridgeStatus } from "../bridge/home";
@@ -289,12 +290,14 @@
             const res = await facade.exportAllAnniversariesIcs();
             const blob = new Blob([res.content], { type: "text/calendar;charset=utf-8" });
             const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
+            const portalRoot = resolvePortalRoot();
+            const ownerDoc = portalRoot.ownerDocument ?? document;
+            const anchor = ownerDoc.createElement("a");
             anchor.href = url;
             anchor.download = res.filename;
-            document.body.appendChild(anchor);
+            portalRoot.appendChild(anchor);
             anchor.click();
-            document.body.removeChild(anchor);
+            portalRoot.removeChild(anchor);
             setTimeout(() => URL.revokeObjectURL(url), 0);
             recordIcsExport(res.filename);
             log = loadSyncReminderLog();

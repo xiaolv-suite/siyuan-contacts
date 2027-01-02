@@ -2,6 +2,7 @@
     import { onDestroy, tick, untrack } from "svelte";
     import type { ActivityHeatmapData, HeatmapDay } from "../../domain/activity-heatmap.ts";
     import { translateText } from "../../domain/translation";
+    import { resolvePortalRoot } from "../../libs/core/lv-window-bus";
 
     let {
         data,
@@ -171,8 +172,10 @@
 
     /** 热力图提示浮层迁入 body：祖先弹窗的 transform/filter 会让 fixed 定位偏移。 */
     function portalTooltip(node: HTMLElement) {
-        if (typeof document === "undefined" || !document.body) return;
-        document.body.appendChild(node);
+        if (typeof document === "undefined") return;
+        const portalRoot = resolvePortalRoot(node);
+        if (!portalRoot) return;
+        portalRoot.appendChild(node);
         node.classList.add("lvct-popover-portal");
         return {
             destroy() {

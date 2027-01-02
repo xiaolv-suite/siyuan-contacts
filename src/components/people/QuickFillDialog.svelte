@@ -7,6 +7,7 @@
     import { quickFillDefaultIndexes } from "../../domain/import.ts";
     import LvctDialog from "../LvctDialog.svelte";
     import { checkCloseGuardItem, useCloseGuard } from "../close-guard";
+    import { copyPlainText } from "../../shared/clipboard";
     import { translateText } from "../../domain/translation";
     import { Copy, Check } from "@lucide/svelte";
     import { onDestroy, tick } from "svelte";
@@ -68,7 +69,7 @@
         copyingTemplate = true;
         templateCopyError = "";
         try {
-            await navigator.clipboard.writeText(CONTACT_TEMPLATE);
+            await copyPlainText(CONTACT_TEMPLATE);
             templateCopied = true;
             clearTimeout(templateTimer);
             templateTimer = setTimeout(() => (templateCopied = false), 2000);

@@ -1,4 +1,5 @@
 import { isImeComposing } from "../libs/core/lv-ime";
+import { resolvePortalRoot } from "../libs/core/lv-window-bus";
 /**
  * 关闭守卫（B06 重做）：拦截未保存修改，给出「保存并离开 / 放弃并离开 / 取消」
  * 三选一与改动明细，替代宿主原生 confirm（原生框说不清改了什么、也没有保存出口）。
@@ -354,23 +355,27 @@ export type CloseGuardChoice = "save" | "discard" | "cancel";
 let closeGuardBusyHintTimer: ReturnType<typeof setTimeout> | null = null;
 /** busy 阻断关闭时给轻量可见提示，避免用户点关闭/遮罩后毫无反馈（不阻塞交互、不写业务数据）。 */
 function showCloseGuardBusyHint(): void {
-    if (typeof document === "undefined" || !document.body) return;
-    let hint = document.getElementById("lvct-closeguard-busy-hint");
+    if (typeof document === "undefined") return;
+    const activeAnchor = (document.activeElement as HTMLElement | null) ?? null;
+    const ownerDoc = activeAnchor?.ownerDocument ?? document;
+    const portalRoot = resolvePortalRoot(activeAnchor);
+    if (!portalRoot) return;
+    let hint = ownerDoc.getElementById("lvct-closeguard-busy-hint");
     if (!hint) {
-        hint = document.createElement("div");
+        hint = ownerDoc.createElement("div");
         hint.id = "lvct-closeguard-busy-hint";
         hint.className = "lvct-closeguard-busy-hint";
         hint.setAttribute("role", "status");
         hint.setAttribute("aria-live", "polite");
         /* layer-ok: 关闭守卫需高于确认框(1350)防遮蔽锁死 */
         hint.style.cssText = "position:fixed;left:50%;bottom:max(24px,calc(12px + env(safe-area-inset-bottom,0px)));transform:translateX(-50%);z-index:1361;max-width:min(92vw,360px);padding:8px 14px;border-radius:999px;background:var(--b3-theme-surface,#ffffff);color:var(--b3-theme-on-surface,#0f172a);border:1px solid var(--b3-border-color,rgba(15,23,42,0.16));box-shadow:0 8px 24px rgba(15,23,42,0.18);font-size:13px;line-height:1.4;text-align:center;pointer-events:none;";
-        document.body.appendChild(hint);
+        portalRoot.appendChild(hint);
     }
     hint.textContent = text("guardBusyHint", "正在处理中，请稍候再关闭…");
     if (closeGuardBusyHintTimer) clearTimeout(closeGuardBusyHintTimer);
     closeGuardBusyHintTimer = setTimeout(() => {
         closeGuardBusyHintTimer = null;
-        try { document.getElementById("lvct-closeguard-busy-hint")?.remove(); } catch { /* ignore */ }
+        try { ownerDoc.getElementById("lvct-closeguard-busy-hint")?.remove(); } catch { /* ignore */ }
     }, 2200);
 }
 
@@ -401,6 +406,8 @@ export function disposeActiveCloseGuards(): void {
 function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Promise<CloseGuardChoice> {
     return new Promise((resolve) => {
         const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const ownerDoc = previousActive?.ownerDocument ?? document;
+        const portalRoot = resolvePortalRoot(previousActive);
         let finished = false;
         let cleanupRef: (() => void) | null = null;
         const onKeydown = (event: KeyboardEvent) => {
@@ -439,6 +446,7 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
             finished = true;
             if (cleanupRef) activeCloseGuardCleanups.delete(cleanupRef);
             document.removeEventListener("keydown", onKeydown, true);
+            ownerDoc.removeEventListener("keydown", onKeydown, true);
             for (const item of isolatedSiblings) {
                 if (!item.element.isConnected) continue;
                 if (item.hadAriaHidden && item.oldAriaHidden !== null) {
@@ -457,7 +465,7 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
         cleanupRef = () => finish("cancel");
         activeCloseGuardCleanups.add(cleanupRef);
 
-        const overlay = document.createElement("div");
+        const overlay = ownerDoc.createElement("div");
         overlay.className = "lvct-dialog-root lvct-closeguard";
         const changesHtml = summary.changes
             .map((change) => `<li>${escapeHtml(change)}</li>`)
@@ -478,10 +486,10 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
                         ${escapeHtml(text("guardSave", "保存并离开"))}</button>
                 </div>
             </div>`;
-        document.body.appendChild(overlay);
+        portalRoot.appendChild(overlay);
 
         /* D-18：背景元素焦点与辅助技术隔离，避免读屏读到遮罩下方背景内容 */
-        for (const child of document.body.children) {
+        for (const child of portalRoot.children) {
             if (child !== overlay && child instanceof HTMLElement) {
                 isolatedSiblings.push({
                     element: child,
@@ -499,7 +507,7 @@ function openGuardDialog(summary: { changes: string[]; canSave: boolean }): Prom
             button.addEventListener("click", () => finish(button.dataset.choice as CloseGuardChoice));
         }
         overlay.querySelector(".lvct-closeguard__mask")!.addEventListener("click", () => finish("cancel"));
-        document.addEventListener("keydown", onKeydown, true);
+        ownerDoc.addEventListener("keydown", onKeydown, true);
         /* 无保存出口时默认焦点必须落在取消，绝不聚焦破坏性的「放弃并离开」 */
         const defaultFocusChoice: CloseGuardChoice = summary.canSave ? "save" : "cancel";
         (overlay.querySelector(`button[data-choice='${defaultFocusChoice}']`) as HTMLElement | null)?.focus();

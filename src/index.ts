@@ -40,6 +40,8 @@ import { bindOrgMembershipStorage } from "./data/org-membership";
 import { bindPeopleProfileStorage } from "./services/people-profiles";
 import { bindContactAliasStorage } from "./services/contact-aliases";
 import { readSettingsState } from "./services/init";
+import { runSyncHotRefresh, type SyncHotRefreshResult } from "./services/sync-hot-refresh";
+import { onStorageConflict as subscribeStorageConflict, type StorageConflictInfo } from "./data/storage";
 import { registerDoctorBudgetFacts, registerDoctorChecks } from "./libs/lv-en-wire";
 import { contactEncryptedNotebooks } from "./services/encrypted-notebook";
 import { CADENCE_TIERS } from "./domain/cadence";
@@ -55,9 +57,9 @@ import { schedulePersonDocMirror, disposeDocMirrorScheduler } from "./services/d
 import { scheduleIdleDataSovereigntyAutoHeal, cancelIdleDataSovereigntyAutoHeal } from "./services/data-sovereignty-backfill";
 import { safePerfMark, safePerfMeasure } from "./shared/perf";
 import { requestErrorMessage } from "./shared/error-presenter";
-import { PLUGIN_VERSION, type ContactsSettings } from "./domain/model";
+import { PLUGIN_VERSION, SETTINGS_STORAGE_KEY, type ContactsSettings } from "./domain/model";
 import type { ContactSummary } from "./domain/person";
-import { DEFAULT_VIEW_PREFERENCES, type ViewPreferences } from "./domain/preferences";
+import { DEFAULT_VIEW_PREFERENCES, VIEW_PREFERENCES_STORAGE_KEY, type ViewPreferences } from "./domain/preferences";
 import { createLifecycleToken, type LifecycleToken } from "./domain/lifecycle";
 import type { ContactsPluginFacade, WorkbenchView } from "./types";
 import type { WorkspaceState } from "./domain/workspace-state";
@@ -125,6 +127,53 @@ export default class LvContactsPlugin extends Plugin {
     private workspaceStateReloadVersion = 0;
     private syncRetryTimer = 0;
     private syncRetryAttempts = 0;
+    private syncRefreshInFlight: Promise<SyncHotRefreshResult> | null = null;
+    private lastStorageConflictToastAt = 0;
+
+    /** 写前乐观锁冲突：自动触发 sync-end 指纹热刷新，并节流提示用户已拦截旧数据覆盖。 */
+    private readonly onStorageConflict = (info: StorageConflictInfo): void => {
+        const lifecycleToken = this.lifecycleToken;
+        if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
+        void this.handleSyncEnd().catch((err) => console.warn("[LvContacts] 冲突后热刷新失败:", err));
+        const now = Date.now();
+        if (now - this.lastStorageConflictToastAt > 5000) {
+            this.lastStorageConflictToastAt = now;
+            lvNotify.capsule({
+                source: "小驴人脉",
+                message: `检测到另一设备已更新「${info.key}」，已拦截本次旧数据写入并自动刷新`,
+                duration: 3800,
+            });
+        }
+    };
+
+    /** 同步结束/失败后的业务级热刷新：只对磁盘指纹确实变化的键刷新，无变化 0 重载 0 广播。 */
+    handleSyncEnd(): Promise<SyncHotRefreshResult> {
+        const lifecycleToken = this.lifecycleToken;
+        if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) {
+            return Promise.resolve({ refreshedKeys: [], unchangedKeys: [] });
+        }
+        if (this.syncRefreshInFlight) return this.syncRefreshInFlight;
+        const run = runSyncHotRefresh(this, {
+            isActive: () => this.isLifecycleActive(lifecycleToken) && this.preferencesActive,
+            onRefresh: async (_changes, changedKeys) => {
+                if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
+                invalidateRoster();
+                const changedSet = new Set(changedKeys);
+                if (changedSet.has(SETTINGS_STORAGE_KEY)) {
+                    await this.reloadWorkspaceState();
+                }
+                if (changedSet.has(VIEW_PREFERENCES_STORAGE_KEY)) {
+                    await this.loadViewPreferences();
+                }
+                if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
+                this.emitDataChanged({ topics: ["all"], preferencesRevision: this.viewPreferences.revision });
+            },
+        }).finally(() => {
+            if (this.syncRefreshInFlight === run) this.syncRefreshInFlight = null;
+        });
+        this.syncRefreshInFlight = run;
+        return run;
+    }
 
     emitDataChanged(payload: Omit<DataChangeDetail, "revision"> = {}) {
         if (this.isLifecycleActive(this.lifecycleToken)) emitDataChanged(payload, this.lifecycleToken);
@@ -286,6 +335,23 @@ export default class LvContactsPlugin extends Plugin {
         };
         window.addEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview);
         lifecycleToken.onDispose(() => window.removeEventListener("lvct:managed-section-review-open", handleOpenManagedSectionReview));
+
+        // T-P0-02c：写前乐观锁冲突回调 + sync-end / sync-fail 指纹热刷新（eventBus 与 window 双入口）。
+        lifecycleToken.onDispose(subscribeStorageConflict(this, this.onStorageConflict));
+        const onSyncSettled = () => {
+            if (!this.isLifecycleActive(lifecycleToken) || !this.preferencesActive) return;
+            void this.handleSyncEnd().catch((err) => console.warn("[LvContacts] 同步结束热刷新异常", err));
+        };
+        for (const eventName of ["sync-end", "sync-fail"] as const) {
+            if (typeof this.eventBus?.on === "function") this.eventBus.on(eventName, onSyncSettled);
+            if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+                window.addEventListener(eventName, onSyncSettled);
+            }
+            lifecycleToken.onDispose(() => {
+                try { this.eventBus?.off?.(eventName, onSyncSettled); } catch { /* ignore */ }
+                try { if (typeof window !== "undefined") window.removeEventListener(eventName, onSyncSettled); } catch { /* ignore */ }
+            });
+        }
 
         this.backupCleaner = lvBackup.register("siyuan-contacts", async () => this.dumpData(), async (data) => this.restoreData(data));
         lifecycleToken.onDispose(() => { this.backupCleaner?.(); this.backupCleaner = undefined; });
@@ -482,6 +548,7 @@ export default class LvContactsPlugin extends Plugin {
             this.dataChangeTimer = 0;
             this.syncRetryTimer = 0;
             this.syncRetryAttempts = 0;
+            this.syncRefreshInFlight = null;
             disposeExternalBridge();
             disposeDataEventsBridge();
             this.unbindMcpWriteSync();

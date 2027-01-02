@@ -15,6 +15,7 @@ import { isImeComposing } from "./core/lv-ime";
  */
 
 import { registerDialogEscapeScope } from "./dialog-escape-scope.ts";
+import { resolvePortalRoot } from "./core/lv-window-bus.ts";
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 4;
@@ -55,6 +56,7 @@ export function attachPopover(
     options: PopoverOptions = {},
 ): () => void {
     let placeholder: Comment | null = null;
+    let portalRoot: HTMLElement | null = null;
     let prevTheme: string | null = null;
     let prevZIndex = "";
     let themeCopied = false;
@@ -64,8 +66,11 @@ export function attachPopover(
     // 弹窗容器常带 transform/filter，absolute/fixed 子元素会随之偏移；位于宿主弹窗内时默认迁入 body。
     const portalToBody = options.portalToBody
         ?? Boolean(wrap.closest?.(".b3-dialog__container, .b3-dialog, .lvct-dialog-root, .lvct-mobile-dialog"));
-    if (portalToBody && typeof document !== "undefined" && document.body && panel.parentNode && panel.parentNode !== document.body) {
-        placeholder = document.createComment("lvct-popover");
+    const ownerDocument = (wrap as Element & { ownerDocument?: Document | null }).ownerDocument
+        ?? (typeof document !== "undefined" ? document : null);
+    portalRoot = ownerDocument ? resolvePortalRoot(wrap) : null;
+    if (portalToBody && portalRoot && ownerDocument && panel.parentNode && panel.parentNode !== portalRoot) {
+        placeholder = ownerDocument.createComment("lvct-popover");
         panel.parentNode.insertBefore(placeholder, panel);
         const themed = (wrap as Element & { closest?: (s: string) => Element | null }).closest?.("[data-lvct-theme]");
         const themeVal = themed?.getAttribute("data-lvct-theme");
@@ -80,11 +85,11 @@ export function attachPopover(
             panel.classList?.add?.("lvct-popover-portal");
             portalClassAdded = true;
         }
-        const root = document.documentElement;
-        const body = document.body;
-        const mode = root.getAttribute("data-theme-mode")
-            ?? body.getAttribute("data-theme-mode")
-            ?? (root.classList.contains("dark") || body.classList.contains("body--dark") || body.classList.contains("theme--dark") ? "dark" : null);
+        const root = ownerDocument.documentElement ?? portalRoot;
+        const body = ownerDocument.body ?? portalRoot;
+        const mode = root.getAttribute?.("data-theme-mode")
+            ?? body.getAttribute?.("data-theme-mode")
+            ?? (root.classList?.contains?.("dark") || body.classList?.contains?.("body--dark") || body.classList?.contains?.("theme--dark") ? "dark" : null);
         if (mode) {
             prevThemeMode = panel.getAttribute("data-theme-mode");
             panel.setAttribute("data-theme-mode", mode);
@@ -93,7 +98,7 @@ export function attachPopover(
         prevZIndex = panel.style.zIndex;
         const hostZ = Number((window as unknown as { siyuan?: { zIndex?: number } })?.siyuan?.zIndex) || 0;
         panel.style.zIndex = String(resolvePopoverZIndex(hostZ));
-        document.body.appendChild(panel);
+        portalRoot.appendChild(panel);
     }
     // 面板可能被 portal 到 body，宿主 Esc 作用域从焦点向上找不到 wrap；
     // 把关闭作用域注册在面板本身，保证嵌套浮层关闭顺序与宿主弹窗一致。
@@ -247,7 +252,7 @@ export function attachPopover(
             // 条件块卸载浮层时，Svelte 会先移除面板节点再执行 effect teardown。
             // 此时面板已不在 body：把脱离文档的节点塞回占位符会留下无法回收的
             // 幽灵浮层（多个下拉同时展开、点不掉）。仅在面板仍在挂载位置时才归位。
-            if (panel.parentNode === document.body && marker.parentNode) {
+            if (panel.parentNode === portalRoot && marker.parentNode) {
                 marker.parentNode.replaceChild(panel, marker);
             } else {
                 marker.remove();

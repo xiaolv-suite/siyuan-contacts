@@ -117,7 +117,8 @@ test("加密/日记/门户/标题与死开关的源码回归", () => {
     assert.match(popover, /wrap\.closest\?\.\("\.b3-dialog__container/);
     const heatmap = read("src/components/dashboard/ActivityHeatmap.svelte");
     assert.match(heatmap, /use:portalTooltip/);
-    assert.match(heatmap, /document\.body\.appendChild\(node\)/);
+    assert.match(heatmap, /resolvePortalRoot\(node\)/);
+    assert.match(heatmap, /portalRoot\.appendChild\(node\)/);
 
     const blocks = read("src/api/blocks.ts");
     assert.match(blocks, /AS docTitle/);
