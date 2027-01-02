@@ -5,7 +5,7 @@
  */
 import type { FieldKey } from "./fields";
 
-export const PLUGIN_VERSION = "2027.1.0";
+export const PLUGIN_VERSION = "2027.1.1";
 export const SETTINGS_STORE_VERSION = 1;
 export const SETTINGS_STORAGE_KEY = "contacts-settings.json";
 

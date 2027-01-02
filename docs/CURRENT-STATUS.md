@@ -1,5 +1,12 @@
 # 当前开发状态（唯一短摘要）
 
+## v2027.1.1 发版准备（未发布）
+
+- 源码版本：`2027.1.1`（发版准备，待 tag CI Release 后回写实际资产）。
+- 变更范围：PR #153–#156（根仓 #109 等）：PR #156 Wave5 四原语二批——新增 `src/domain/compat-read-gate.ts` 接入 `lv-boundary-schema`（迁移清单 v2 / 迁移备份 v2 / 迁移包 v1 / 交互备份 v1 / 联合灾备包 v2 五边界 + 8 份真实历史快照 fixtures + 未来版本 fail-closed + 串行迁移链测试）；`src/libs/data-events.ts` 跨窗口失效迁移 `lv-window-bus` `createWindowInvalidationBus`（保留本地 CustomEvent/可销毁订阅语义，`onunload` 释放）；`src/services/contact-facade-methods.ts` 问值/纪念日桥写迁移 `callBridgeOutcome`（显式 `accessMode: "write"`，B8）；PR #155 同步根仓 #109 kit 投影（`lv-notice-kit` 只读判定统一、`lv-kernel-mcp`/`lv-secret-host`/`ecosystem-bridge-kit` 日志 `trimBoundedLogEntries`）；PR #153 T-W4-07 PR4 共享内核端点契约；PR #154 收紧 bundle ratchet 基线 `707022 -> 686065`（Doctor 常量同步 `699786`）；PR #152 回写 v2027.1.0 Release sidecar。本升版 PR 仅同步版本与发布文档，不改业务逻辑、用户原始 Markdown、schema、数据模型、预算阈值与 tracked `package.zip.sha256`（保持 `v2027.1.0` 官方 sidecar）。
+- 本地构建快照（2027-01-02，Windows，v2027.1.1 发版准备）：`dist/index.js` 2,252,650 B（gzip 689,890 B，ratchet 686,065 → 上限 699,786 B / hard 760,000 B）、`dist/index.css` 570,794 B（gzip 73,773 B）、`dist/kernel.js` 95,324 B、`dist/plugin.json` 2,726 B（version `2027.1.1`）、`package.zip` 2,863,038 B / SHA-256 `b686c1184a0980db52641b9493fff0ecd1245f5b95fc9edc4bf8d4ddcfa70c63`（本地 Windows 快照）；tracked `package.zip.sha256` 保持 `v2027.1.0` 官方 sidecar 不回写
+- 验证口径：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`node scripts/check-release.mjs`、`node scripts/check-redlines.mjs`、`pnpm audit:tokens`、`pnpm test:ui`、`pnpm test:ui:mobile`、`pnpm test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；制品与散列以 `v2027.1.1` tag CI Release 实际资产为准。
+
 ## v2027.1.0 发布记录（已发布 GitHub Release id `506656257`）
 
 - 源码版本：`2027.1.0`（已发布 GitHub Release id `506656257`，published `2027-01-01T16:20:33Z`）。

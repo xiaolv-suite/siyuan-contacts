@@ -12,7 +12,7 @@
 
 **Manage people, relationships, organizations, and milestones in SiYuan: person records are documents backed by a native SiYuan database.**
 
-**Latest stable release: v2027.1.0** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
+**Latest stable release: v2027.1.1** · [📖 Official Docs](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) · [Download and install](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest) · [Open an issue](https://github.com/xiaolv-suite/siyuan-contacts/issues)
 
 **MCP Integration**: [Xiaolv SiYuan Suite — Unified 7-Plugin MCP Spec & Integration Guide](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -26,17 +26,19 @@ English | [简体中文](README.md)
 
 ---
 
-## 🚀 What's New in v2027.1.0 (SQL no-LIMIT Cleanup & First-Wave Primitives Integration)
+## 🚀 What's New in v2027.1.1 (Compat-Read Gate, Window Invalidation Bus & Budget Ratchet)
 
-> This `v2027.1.0` unified release for Lv Contacts (PR #147–#150) clears the remaining 13 SQL queries without LIMIT under the O6 gate now defaulting to strict; syncs the 2027.1.0 shared base (hardened four primitives + B8 write-call `unknown` fail-closed); integrates the host read-only guard and bounded-log first wave; and syncs the `!important` baseline to 6,697/138. User Markdown, schema and budget thresholds are unchanged.
+> This `v2027.1.1` closeout release for Lv Contacts (PR #153–#156) adds a persistence-boundary compat-read gate built on `lv-boundary-schema` (five boundaries + 8 real historical snapshot fixtures, fail-closed on future versions); migrates cross-window data invalidation in `data-events` to `lv-window-bus`; moves the facade card-value/anniversary bridge write to `callBridgeOutcome` (B8); integrates the shared kernel endpoint contract; tightens the bundle ratchet baseline from 707022 to 686065; and syncs the kit #109 projection (bounded log trimming). User Markdown, schema, data model and budget thresholds are unchanged; the tracked `package.zip.sha256` keeps the `v2027.1.0` official sidecar.
 
-- **SQL no-LIMIT cleanup + O6 strict (PR #148)**: 13 call sites across 9 modules now use `<=64` chunks / keyset pagination with explicit `LIMIT`; adds `tests/w5-contacts-sql-limit.test.ts`; Contacts reports 0 O6 hits under default strict.
-- **First-wave primitives integration (PR #150)**: adds `host-write-guard.ts`; unifies host read-only blocking across `client.ts`, `mcp-write.ts`, `kernel-contacts-write.ts` and domain write entries (local `saveData` remains available); migrates MCP audit/backups/pending tokens onto bounded trimming; isolates kernel goja build from `globalThis/window`.
-- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `check-release`, `check-redlines`, `audit:tokens`, `test:ui`/`test:ui:mobile`/`test:axe`, `bazaar-release-preflight`, `bazaar-check` and PR CI; release artifacts follow the actual `v2027.1.0` tag CI Release.
+- **Compat-read gate (PR #156)**: adds `src/domain/compat-read-gate.ts` covering migration manifest v2 / migration backup v2 / migration bundle v1 / interaction backup v1 / DR bundle v2 with fail-closed handling for future or unknown versions; adds `tests/compat-read-gate.test.ts` and 8 real historical snapshot fixtures.
+- **Window invalidation bus & B8 bridge write (PR #156)**: `src/libs/data-events.ts` moves onto `lv-window-bus` `createWindowInvalidationBus` (keeping local CustomEvent and disposable subscription semantics, released on unload); the facade card-value/anniversary bridge write moves to `callBridgeOutcome` with explicit `accessMode: "write"`.
+- **Kernel endpoint contract & budget (PR #153 / #154)**: integrates `scripts/kernel-contract-probe.cjs` and the shared `siyuan-api-contract.json` fixture; tightens the `bundle-budget.json` ratchet baseline to `686065` and syncs the Doctor budget constant to `699786`.
+- **Verification**: `pnpm check`, `pnpm test:unit`, `pnpm test:ecosystem:reliability`, `pnpm build`, `pnpm check:bundle`, `pnpm run repro:audit`, `check-release`, `check-redlines`, `audit:tokens`, `test:ui`/`test:ui:mobile`/`test:axe`, `bazaar-release-preflight`, `bazaar-check` and PR CI; release artifacts follow the actual `v2027.1.1` tag CI Release.
 
 <details>
 <summary>📜 Historical Release Notes Summary (click to expand / collapse)</summary>
 
+- **v2027.1.0**: SQL no-LIMIT cleanup + O6 strict and first-wave four primitives (PR #147–#150).
 - **v2026.12.75**: B3 keyset SQL pagination and shared base sync (PR #144).
 - **v2026.12.74**: WP2 shared kit light muted contrast (`#26262eb0`) and `notice-kit` 12px font floor (PR #141).
 - **v2026.12.73**: Replacement release fixing `release.yml` archive-layout check for `asset/pinyin-dict.json`, carrying all 12.72 changes (PR #131–#139).

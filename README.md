@@ -8,7 +8,7 @@
 
 一人一文档 · 原生属性视图 · 圈层联络周期 · 会前3分钟破冰备忘 · 关系引荐图谱
 
-**当前版本：v2027.1.0** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
+**当前版本：v2027.1.1** ｜ [📖 官网文档](https://docs.68298100.xyz/30-人脉/30.1-人脉-介绍篇) ｜ [English Documentation](README.en-US.md) ｜ [更新日志](CHANGELOG.md) ｜ [⬇️ 下载安装最新版](https://github.com/xiaolv-suite/siyuan-contacts/releases/latest)
 
 **MCP 接入**：[小驴生态 7 仓 MCP 统一规范与双语接入指南](https://github.com/xiaolv-suite/xiaolv-ecosystem-workspace/blob/master/docs/MCP-GUIDE.md)
 
@@ -28,17 +28,19 @@
 
 ---
 
-## 🚀 本次更新要点（v2027.1.0 · SQL 无 LIMIT 清零 + 四原语首批接入）
+## 🚀 本次更新要点（v2027.1.1 · 兼容读门禁 + 窗口失效总线 + 预算收紧）
 
-> 本版为 `v2027.1.0` 统一发版之人脉仓（PR #147–#150）：清零剩余 13 处 SQL 无 LIMIT 查询并纳入 O6 默认 strict 门禁；同步 2027.1.0 共享底座（四原语加固 + B8 写调用 `unknown` fail-closed）；首批接入宿主只读守卫与有界日志；同步 `!important` 基线 6,697/138。不改用户原始 Markdown、schema 与预算阈值。
+> 本版为 `v2027.1.1` 收尾版之人脉仓（PR #153–#156）：新增接入 `lv-boundary-schema` 的持久化边界兼容读门禁（5 边界 + 8 份真实快照 fixtures，未来版本 fail-closed）；`data-events` 跨窗口失效迁移至 `lv-window-bus`；门面问值/纪念日桥写迁移 `callBridgeOutcome`（B8）；接入共享内核端点契约；收紧 bundle ratchet 基线 `707022 -> 686065`；同步 kit #109 投影（日志有界裁剪）。不改用户原始 Markdown、schema、数据模型与预算阈值；tracked `package.zip.sha256` 保持 `v2027.1.0` 官方 sidecar。
 
-- **SQL 无 LIMIT 清零 + O6 strict（PR #148）**：9 个模块共 13 处分片 `<=64` / keyset 分页 + 显式 `LIMIT`；新增 `tests/w5-contacts-sql-limit.test.ts`；O6 默认 strict 下 0 命中。
-- **四原语首批接入（PR #150）**：新增 `host-write-guard.ts`，`client.ts` / `mcp-write.ts` / `kernel-contacts-write.ts` 与各领域写入口统一只读拦截（本地 `saveData` 不受拦）；MCP 审计/备份/pending 令牌接入有界裁剪；kernel goja 构建隔离 `globalThis/window`。
-- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2027.1.0` tag CI Release 为准。
+- **兼容读门禁（PR #156）**：新增 `src/domain/compat-read-gate.ts`，覆盖迁移清单 v2 / 迁移备份 v2 / 迁移包 v1 / 交互备份 v1 / 联合灾备包 v2 五个边界；未来/未知版本 fail-closed；新增 `tests/compat-read-gate.test.ts` 与 8 份真实历史快照 fixtures。
+- **窗口失效总线与 B8 桥写（PR #156）**：`src/libs/data-events.ts` 迁移至 `lv-window-bus` `createWindowInvalidationBus`（保留本地 CustomEvent 与可销毁订阅语义，`onunload` 释放）；`contact-facade-methods.ts` 问值/纪念日桥写迁移 `callBridgeOutcome` 并显式 `accessMode: "write"`。
+- **内核端点契约与预算（PR #153 / #154）**：接入 `scripts/kernel-contract-probe.cjs` 与共享 `siyuan-api-contract.json` fixture；`bundle-budget.json` ratchet 基线收紧至 `686065`，Doctor 预算常量同步 `699786`。
+- **验证口径**：`pnpm check`、`pnpm test:unit`、`pnpm test:ecosystem:reliability`、`pnpm build`、`pnpm check:bundle`、`pnpm run repro:audit`、`check-release`、`check-redlines`、`audit:tokens`、`test:ui`/`test:ui:mobile`/`test:axe`、`bazaar-release-preflight`、`bazaar-check` 与 PR CI 复核；发行资产以 `v2027.1.1` tag CI Release 为准。
 
 <details>
 <summary>📜 历史版本更新日志摘要（点击展开 / 收起）</summary>
 
+- **v2027.1.0**：SQL 无 LIMIT 清零 + O6 strict、四原语首批接入（PR #147–#150）。
 - **v2026.12.75**：B3 批量 SQL keyset 分页防 64 行截断与共享底座同步（PR #144）。
 - **v2026.12.74**：WP2 共享 kit 浅色 muted 对比度加深（`#26262eb0`）与 `notice-kit` 7 处小字号统一 `12px`（PR #141）。
 - **v2026.12.73**：补发修复 `release.yml` 包布局检查（允许 `asset/pinyin-dict.json`），承接 12.72 全部功能（PR #131–#139）。
