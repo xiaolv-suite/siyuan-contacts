@@ -46,6 +46,7 @@ for (const file of [
     "chunks/data-io.css",
     "chunks/hub.js",
     "chunks/hub.css",
+    "chunks/diary-footprint.js",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
     "lvct-occupations.json",
@@ -67,6 +68,7 @@ for (const requiredResource of [
     "chunks/data-io.css",
     "chunks/hub.js",
     "chunks/hub.css",
+    "chunks/diary-footprint.js",
     "lvct-china-regions.json",
     "lvct-china-map-data.json",
     "lvct-occupations.json",
@@ -199,14 +201,14 @@ const chunkFiles = fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir) : [];
    同款规则已在 dist/index.css 中，chunk-loader 的 CHUNKS_WITH_CSS 不含 offline-map，运行期不注入）。
    若将来把 offline-map 加进 CHUNKS_WITH_CSS，必须同时把 chunks/offline-map.css 写进
    plugin.json publish.resources，否则集市安装副本缺该文件会 404。 */
-const ALLOWED_CHUNK_FILES = new Set(["libs.js", "libs.css", "relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css", "settings.js", "settings.css", "data-io.js", "data-io.css", "hub.js", "hub.css"]);
+const ALLOWED_CHUNK_FILES = new Set(["libs.js", "libs.css", "relation-graph.js", "relation-graph.css", "offline-map.js", "offline-map.css", "settings.js", "settings.css", "data-io.js", "data-io.css", "hub.js", "hub.css", "diary-footprint.js"]);
 const unexpectedChunkFiles = chunkFiles.filter((name) => !ALLOWED_CHUNK_FILES.has(name));
 check("dist/chunks 仅含白名单 IIFE 分包", unexpectedChunkFiles.length === 0, unexpectedChunkFiles.join(",") || chunkFiles.join(","));
 const indexJs = fs.readFileSync(path.join(dist, "index.js"), "utf8");
 const requiredIds = [...indexJs.matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)].map((match) => match[2]);
 const foreignRequires = [...new Set(requiredIds.filter((id) => id !== "siyuan"))];
 check("index.js require 仅限 siyuan", foreignRequires.length === 0, foreignRequires.join(",") || `共 ${requiredIds.length} 处均为 siyuan`);
-for (const chunkJsName of ["libs.js", "relation-graph.js", "offline-map.js", "settings.js", "data-io.js", "hub.js"]) {
+for (const chunkJsName of ["libs.js", "relation-graph.js", "offline-map.js", "settings.js", "data-io.js", "hub.js", "diary-footprint.js"]) {
     const chunkJsPath = path.join(chunksDir, chunkJsName);
     if (fs.existsSync(chunkJsPath)) {
         const chunkJs = fs.readFileSync(chunkJsPath, "utf8");

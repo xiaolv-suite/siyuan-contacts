@@ -9,7 +9,7 @@ import { resolveLvAssetBase } from "./lv-asset-base.ts";
 import { resolveContactsChunkVersion } from "../domain/chunk-version.ts";
 import { assertContactsHostBridgeReady, assertContactsLibsReady } from "./contacts-shared-manifest.ts";
 
-export type ContactsChunkName = "libs" | "relation-graph" | "offline-map" | "settings" | "data-io" | "hub";
+export type ContactsChunkName = "libs" | "relation-graph" | "offline-map" | "settings" | "data-io" | "hub" | "diary-footprint";
 
 /**
  * 共享 window.__lvChunks 中的联系人专属键前缀：
@@ -66,6 +66,7 @@ export interface ContactsChunkModuleMap {
     "data-io": ContactsChunkMount;
     /** 人物/组织/场合/仪表盘弹窗与抽屉类低频组件 */
     "hub": ContactsChunkMount;
+    "diary-footprint": ContactsChunkMount;
 }
 
 declare global {
