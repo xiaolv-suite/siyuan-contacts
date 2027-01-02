@@ -5,10 +5,17 @@
      * 零新增样式块字节：复用全局 b3 样式 + CSS 变量内联，颜色不使用硬编码色值。
      */
     import { onMount } from "svelte";
+    import type { Plugin } from "siyuan";
     import type { ContactsPluginContext } from "../core/context";
     import { translateText } from "../domain/translation";
     import { confirmDialog } from "../libs/confirm-dialog";
     import { toLocalDateKey } from "../domain/date-key.ts";
+    import {
+        loadCreatorTrustSnapshot,
+        saveCreatorTrustRecord,
+        deleteCreatorTrustRecord,
+        type CreatorTrustSnapshot,
+    } from "../services/creator-trust";
     import {
         CREATOR_PLATFORMS,
         CREATOR_TRUST_LEVELS,
@@ -17,7 +24,6 @@
         type CreatorTrustRecord,
         type CreatorVerificationEvent,
     } from "../domain/creator-trust.ts";
-    import type { CreatorTrustSnapshot } from "../services/creator-trust";
 
     let {
         facade,
@@ -28,6 +34,7 @@
     } = $props();
 
     const messages = $derived(facade.i18n);
+    const plugin = $derived(facade as unknown as Plugin);
     const text = (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(messages, key, fallback, values);
 
@@ -133,9 +140,7 @@
     async function reload(): Promise<void> {
         loading = true;
         try {
-            const next = await facade.loadCreatorTrustSnapshot?.();
-            if (!next) throw new Error("creator trust service unavailable");
-            snapshot = next;
+            snapshot = await loadCreatorTrustSnapshot(plugin);
         } catch (cause) {
             error = text("creatorLoadFailed", "信任博主加载失败：{error}", { error: cause instanceof Error ? cause.message : String(cause) });
         } finally {
@@ -270,7 +275,8 @@
         error = "";
         notice = "";
         try {
-            await facade.saveCreatorTrustRecord?.({
+            if (!facade.settings) throw new Error("workspace not ready");
+            await saveCreatorTrustRecord(plugin, facade.settings, {
                 ...(editingId ? { id: editingId } : {}),
                 name,
                 accounts: parseAccountLines(formAccounts),
@@ -305,7 +311,7 @@
         error = "";
         notice = "";
         try {
-            await facade.deleteCreatorTrustRecord?.(record.id);
+            await deleteCreatorTrustRecord(plugin, record.id);
             notice = text("creatorDeleted", "已删除信任博主记录");
             if (editingId === record.id) closeForm();
             await reload();
@@ -318,11 +324,12 @@
         error = "";
         notice = "";
         try {
-            await facade.saveCreatorTrustRecord?.({
+            if (!facade.settings) throw new Error("workspace not ready");
+            await saveCreatorTrustRecord(plugin, facade.settings, {
                 ...record,
                 lastVerifiedDate: toLocalDateKey(new Date()),
                 verificationReminderEnabled: true,
-            });
+            } as any);
             notice = text("creatorSaved", "已保存到思源文档（一人一档纯 Markdown）");
             await reload();
         } catch (cause) {
