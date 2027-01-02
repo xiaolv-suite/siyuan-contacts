@@ -1100,7 +1100,7 @@
     border-radius: 6px;
     background: var(--lvct-bg-canvas);
     color: var(--lvct-text-1);
-    font-family: monospace;
+    font-family: var(--lvct-font-code, var(--b3-font-family-code, monospace));
     font-size: 13px;
     line-height: 1.4;
     letter-spacing: 1px;
@@ -1202,7 +1202,7 @@
         border-radius: 4px;
         background: var(--lvct-bg-canvas);
         color: var(--lvct-text-2);
-        font-family: monospace;
+        font-family: var(--lvct-font-code, var(--b3-font-family-code, monospace));
         font-size: 12px;
         overflow-wrap: anywhere;
     }

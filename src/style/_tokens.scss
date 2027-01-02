@@ -38,14 +38,7 @@
     --lvct-color-ink-700: #4A505E; /* 次级深灰 */
     --lvct-color-ink-500: #5A6275; /* 静谧辅助灰 (WCAG >= 4.5:1) */
     --lvct-color-ink-400: #626A7A; /* 弱提示文字（WCAG >= 4.5:1） */
-    --lvct-color-brand-500: var(--lv-brand);
-    --lvct-color-brand-700: var(--lv-brand-hover);
-    --lvct-color-brand-800: var(--lv-brand-hover);
-    --lvct-color-brand-soft: color-mix(in srgb, var(--lv-brand) 10%, transparent);
     --lvct-color-border-200: rgba(15, 23, 42, 0.08); /* 极细通透中性分割线 */
-    --lvct-color-border-300: #D6DCE6;
-    --lvct-color-canvas: #F7F8FA; /* 极浅冷雾背景 */
-    --lvct-color-surface: #FFFFFF; /* 纯白主画布 */
     --lvct-color-danger: #B43C32;
     --lvct-color-success: #2A7A56;
     --lvct-color-info: #2F699C;
@@ -59,7 +52,6 @@
     --lv-accent-cyan-soft: #EDF5FB;
     --lv-r-sm: 8px;
     --lv-r-md: 10px;
-    --lv-r-lg: 12px;
     --lv-r-pill: 9999px;
 
     /* 数据语义色 */
@@ -99,8 +91,6 @@
     --lvct-bg-elevated-glass: #FFFFFF;
     --lvct-bg-hover: #F5F7FA;
     --lvct-bg-active: #E8EBF0;
-    --lvct-bg-raised: var(--lvct-bg-elevated);
-    --lvct-bg-selected: var(--lvct-bg-active);
     --lvct-map-land: #E8EDF6;
     --lvct-map-stroke: #C7D1E2;
     /* 离线地图叠加角色图层与同城精确点（浅色底对比度均 >= 4.5:1） */
@@ -183,18 +173,21 @@
     --lvct-group-school-soft: color-mix(in srgb, var(--lvct-group-school) 11%, transparent);
     --lvct-group-other-soft: color-mix(in srgb, var(--lvct-group-other) 11%, transparent);
 
-    /* ---------- 7. 字体（字族跟随思源，只定义尺寸/字重梯度） ---------- */
-    --lvct-font-family: Inter, "PingFang SC", "Microsoft YaHei", var(--b3-font-family, ui-sans-serif), sans-serif;
+    /* ---------- 7. 字体（字族跟随思源，只定义尺寸/字重梯度） ----------
+     * 字族/字号均优先消费宿主变量：--b3-font-family / --b3-font-family-code /
+     * --b3-font-size；宿主未提供时按 16px 基准回退，保证默认视觉与历史一致。 */
+    --lvct-font-family: var(--b3-font-family, Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif);
     --lvct-font-code: var(--b3-font-family-code, monospace);
-    --lvct-fs-display: 20px;   /* 向导标题、页头问候 */
-    --lvct-fs-title: 20px;     /* 视图页头；与原型 page title 层级对齐 */
-    --lvct-fs-page-title: 20px; /* 工作台/设置页标题，对齐 Graphite Mist 家族阶梯 */
-    --lvct-fs-subtitle: 12px;  /* 页头副标题，对齐石墨清雾辅文层级 */
-    --lvct-fs-heading: 13.5px; /* 面板/弹窗标题 */
-    --lvct-fs-body: 13px;      /* 正文、列表主行 */
-    --lvct-fs-caption: 12px;   /* 次级信息、元数据 */
-    --lvct-fs-micro: 12px;     /* 分区标签、徽标 */
-    --lvct-fs-section-title: 16px; /* 区块标题 */
+    --lvf: var(--b3-font-size, 16px);
+    --lvct-fs-display: calc(var(--lvf) * 1.25);   /* 向导标题、页头问候（16px 基准下 20px） */
+    --lvct-fs-title: calc(var(--lvf) * 1.25);     /* 视图页头；与原型 page title 层级对齐 */
+    --lvct-fs-page-title: calc(var(--lvf) * 1.25); /* 工作台/设置页标题，对齐 Graphite Mist 家族阶梯 */
+    --lvct-fs-subtitle: calc(var(--lvf) * 0.75);  /* 页头副标题，对齐石墨清雾辅文层级 */
+    --lvct-fs-heading: calc(var(--lvf) * 0.84375); /* 面板/弹窗标题（16px 基准下 13.5px） */
+    --lvct-fs-body: calc(var(--lvf) * 0.8125);    /* 正文、列表主行（16px 基准下 13px） */
+    --lvct-fs-caption: calc(var(--lvf) * 0.75);   /* 次级信息、元数据（16px 基准下 12px） */
+    --lvct-fs-micro: calc(var(--lvf) * 0.75);     /* 分区标签、徽标 */
+    --lvct-fs-section-title: calc(var(--lvf) * 1); /* 区块标题（16px 基准下 16px） */
     /* 有限的字号梯度：display/title/section/body/caption/micro。历史别名
      * 保留用于兼容旧页面，新页面应优先使用这六档。 */
     --lvct-lh-display: 1.3;
@@ -207,7 +200,7 @@
     --lvct-lh-body: 1.65;
     --lvct-lh-tight: 1.35;
     --lvct-ls-micro: 0;
-    --lvct-fs-metric: 34px; /* 主数据大字号：与 12px 辅助文字形成近 3~4 倍尺寸落差 */
+    --lvct-fs-metric: calc(var(--lvf) * 2.125); /* 主数据大字号：16px 基准下 34px，与 12px 辅助文字形成近 3~4 倍尺寸落差 */
 
     /* ---------- 8. 间距（4pt 网格） ---------- */
     --lvct-sp-1: 4px;    /* 图标与文字间距、chip 内距 */
@@ -338,7 +331,7 @@
     .lvct-dialog,
     .b3-dialog__container.lvct-dialog,
     .lvct-confirm-dialog-root {
-        --lvct-fs-page-title: 20px;
+        --lvct-fs-page-title: calc(var(--lvf) * 1.25);
         --lvct-graph-height: clamp(400px, 58dvh, 640px);
         --lvct-graph-height-expanded: clamp(480px, 76dvh, 800px);
     }

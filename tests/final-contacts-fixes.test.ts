@@ -876,9 +876,9 @@ test("P1-A 接线守卫：PeopleView.removeSelected、Workbench 与 contactFacad
 test("ui-checker 石墨清雾家族像素对齐与 P0/P1 修复守卫", () => {
     const tokens = fs.readFileSync(path.join(SRC, "style", "_tokens.scss"), "utf8");
     assert.ok(tokens.includes("--lvct-sidebar-w: 204px;"), "侧栏宽必须对齐家族 204px");
-    assert.ok(tokens.includes("--lvct-fs-page-title: 20px;"), "主标题字号必须对齐家族 20px");
-    assert.ok(tokens.includes("--lvct-fs-body: 13px;"), "正文必须对齐家族 13px");
-    assert.ok(tokens.includes("--lvct-fs-caption: 12px;"), "辅文必须对齐家族 12px");
+    assert.ok(tokens.includes("--lvct-fs-page-title: calc(var(--lvf) * 1.25);"), "主标题字号必须对齐家族 20px（16px 基准 × 1.25）");
+    assert.ok(tokens.includes("--lvct-fs-body: calc(var(--lvf) * 0.8125);"), "正文必须对齐家族 13px（16px 基准 × 0.8125）");
+    assert.ok(tokens.includes("--lvct-fs-caption: calc(var(--lvf) * 0.75);"), "辅文必须对齐家族 12px（16px 基准 × 0.75）");
     assert.ok(tokens.includes("--lvct-r-card: 10px;"), "卡片圆角必须收敛至 10px");
     assert.ok(tokens.includes("--lvct-control-h: 36px;"), "主控件高度必须统一为 36px");
 
