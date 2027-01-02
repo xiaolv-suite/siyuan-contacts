@@ -4584,5 +4584,13 @@
   "sandboxClearing": "Clearing…",
   "sandboxCleared": "Sandbox cleared completely; real data untouched",
   "sandboxClearFailed": "Failed to clear sandbox, please retry",
-  "sandboxTopbarClear": "30-second sandbox active · click to clear completely"
+  "sandboxTopbarClear": "30-second sandbox active · click to clear completely",
+  "careerTimelineTitle": "Career history",
+  "careerTimelineUnit": "entries",
+  "careerTimelineCurrent": "Current",
+  "careerTimelineFormer": "Former",
+  "exchangeReciprocityTitle": "Gift balance",
+  "exchangeReciprocityOpen": "Owed to me / I owe",
+  "exchangeReciprocityTotals": "Active",
+  "exchangeReciprocitySettled": "Settled"
 }

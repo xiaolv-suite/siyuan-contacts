@@ -4584,5 +4584,13 @@
   "sandboxClearing": "正在清空…",
   "sandboxCleared": "体验沙盒已彻底清空，真实数据未受影响",
   "sandboxClearFailed": "清空体验沙盒失败，请重试",
-  "sandboxTopbarClear": "30 秒体验沙盒进行中 · 点击一键彻底清空"
+  "sandboxTopbarClear": "30 秒体验沙盒进行中 · 点击一键彻底清空",
+  "careerTimelineTitle": "换公司履历",
+  "careerTimelineUnit": "段经历",
+  "careerTimelineCurrent": "当前",
+  "careerTimelineFormer": "曾任",
+  "exchangeReciprocityTitle": "礼尚平衡",
+  "exchangeReciprocityOpen": "对方欠我 / 我欠对方",
+  "exchangeReciprocityTotals": "有效",
+  "exchangeReciprocitySettled": "结清"
 }

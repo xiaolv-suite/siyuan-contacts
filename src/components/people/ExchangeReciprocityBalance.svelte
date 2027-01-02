@@ -27,7 +27,7 @@
             <span class="lvct-reciprocity-balance__value">{reciprocity.openReceivableCount} / {reciprocity.openPayableCount} {text("c3_1254_contacts_c2_092", "笔")}</span>
         </div>
         <div class="lvct-reciprocity-balance__cell">
-            <span class="lvct-reciprocity-balance__label">{text("exchangeReciprocityTotals", "有效")} / {text("exchangeReciprocitySettled", "已结清")}</span>
+            <span class="lvct-reciprocity-balance__label">{text("exchangeReciprocityTotals", "有效")} / {text("exchangeReciprocitySettled", "结清")}</span>
             <span class="lvct-reciprocity-balance__value">{reciprocity.activeCount} / {reciprocity.settledCount} {text("c3_1254_contacts_c2_092", "笔")}</span>
         </div>
     </div>
