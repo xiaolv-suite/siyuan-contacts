@@ -100,6 +100,8 @@ export interface ContactSummary {
     tags: string[];
     /** 相关人 itemID 列表（M3 图谱直接消费） */
     relatedItemIds: string[];
+    /** T-P1-08：实体类型；缺省视为现实人脉，creator 永不进入降温/生日/往来/久未联系 */
+    entityKind?: "person" | "creator";
     /** B11：该条目是本人档案（名册投影时按 self-identity 标记） */
     isSelf?: boolean;
     /** 最近编辑更新时间戳（毫秒，由块表 updated 投影，非必填） */

@@ -278,6 +278,8 @@ export function lastInteractionByPerson(
     const today = startOfLocalDay(now);
     const result = new Map<string, StalenessInfo>();
     for (const person of people) {
+        /* T-P1-08 硬隔离：信任博主不进入久未联系 / 最近互动名册投影 */
+        if (person.entityKind === "creator") continue;
         const last = lastByDoc.get(person.docId);
         if (!last) {
             result.set(person.docId, { person });

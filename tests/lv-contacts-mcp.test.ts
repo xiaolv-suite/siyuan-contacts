@@ -383,6 +383,34 @@ function makeFixture() {
                 ],
             },
         },
+        "creator-trust.json": {
+            schemaVersion: 1,
+            records: [
+                {
+                    id: "creator-fixture-1",
+                    entityKind: "creator",
+                    name: "可信博主甲",
+                    accounts: [
+                        { id: "acc-1", platform: "bilibili", handle: "creator-a", url: "https://www.bilibili.com/@creator-a?spm=track", normalizedUrl: "bilibili.com/@creator-a", normalizedHandle: "creator-a" },
+                        { id: "acc-2", platform: "x", handle: "creator_a", url: "https://x.com/creator_a", normalizedUrl: "x.com/creator_a", normalizedHandle: "creator_a" },
+                    ],
+                    domains: ["AI", "财经"],
+                    trustLevel: "core",
+                    positioning: "长期跟踪 AI 产业",
+                    verificationTrail: [
+                        { id: "evt-1", date: "2026-12-01", summary: "连续 3 年可复核", blockRef: IDS.blockOpen, sourceUrl: "https://example.com/evidence" },
+                    ],
+                    sponsorshipNotes: "不接现金贷推广",
+                    representativeWorks: [{ id: "work-1", title: "代表作", url: "https://example.com/work" }],
+                    lastVerifiedDate: "2026-12-01",
+                    verificationReminderEnabled: true,
+                    docId: IDS.graceDoc,
+                    hpath: "/03-小驴人脉/信任博主/可信博主甲",
+                    createdAt: 1,
+                    updatedAt: 2,
+                },
+            ],
+        },
     };
 
     const render = {
@@ -505,10 +533,10 @@ function assertNoForbiddenReads(reads: string[]): void {
     assert.ok(reads.every((path) => path === "contacts-settings.json" || path.endsWith(".json")));
 }
 
-test("lv_contacts capability：四个只读 action、localRead effects、无写能力与严格 schema", async () => {
+test("lv_contacts capability：五个只读 action、localRead effects、无写能力与严格 schema", async () => {
     const { runtime, call } = setup();
     assert.equal(runtime.name, "lv_contacts");
-    assert.deepEqual(runtime.getActionNames().sort(), ["get_person", "search_people", "stats", "upcoming_occasions"]);
+    assert.deepEqual(runtime.getActionNames().sort(), ["get_person", "lookup_creator_trust", "search_people", "stats", "upcoming_occasions"]);
     assert.equal(runtime.config.effects.localRead, true);
     assert.equal(runtime.config.effects.localWrite, undefined);
     for (const action of runtime.getActionNames()) {
@@ -1260,4 +1288,48 @@ test("MINOR: sqlRows 拒绝 SQL 注释与空字节；kernel 构建锁定 ES2015 
     for (const marker of ['"TextEncoder"', '"new URL"', '"Intl."', "findClassFieldSample"]) {
         assert.ok(checkRelease.includes(marker), `check-release.mjs 应包含 ${marker}`);
     }
+});
+
+test("T-P1-08: lookup_creator_trust 只读查询信任博主，支持平台/规范化主页/名称并脱敏输出", async () => {
+    const { call } = setup();
+    const byName = await call("lookup_creator_trust", { name: "可信博主甲" });
+    assert.equal(byName.ok, true);
+    assert.equal(byName.data.found, true);
+    assert.equal(byName.data.record.entityKind, "creator");
+    assert.equal(byName.data.record.trustLevel, "core");
+    assert.match(byName.data.record.trustBadge, /核心信任/);
+    assert.equal(byName.data.record.verificationTrail[0].blockRef, IDS.blockOpen);
+    assert.equal(byName.data.record.sponsorshipNotes, "不接现金贷推广");
+
+    const byUrl = await call("lookup_creator_trust", { platform: "bilibili", accountId: "https://m.bilibili.com/@creator-a?utm_source=x" });
+    assert.equal(byUrl.ok, true);
+    assert.equal(byUrl.data.found, true);
+    assert.equal(byUrl.data.record.id, "creator-fixture-1");
+
+    const byHandle = await call("lookup_creator_trust", { platform: "x", accountId: "@Creator_A" });
+    assert.equal(byHandle.data.found, true);
+
+    const wrongPlatform = await call("lookup_creator_trust", { platform: "zhihu", accountId: "creator-a" });
+    assert.equal(wrongPlatform.ok, true);
+    assert.equal(wrongPlatform.data.found, false);
+    assert.equal(wrongPlatform.data.record, null);
+
+    const missing = await call("lookup_creator_trust", { name: "不存在的博主" });
+    assert.equal(missing.ok, true);
+    assert.equal(missing.data.found, false);
+
+    const empty = await call("lookup_creator_trust", {});
+    assert.equal(empty.ok, false);
+    assert.equal(empty.error.code, "INVALID_ARGUMENT");
+
+    const badType = await call("lookup_creator_trust", { platform: 123 });
+    assert.equal(badType.ok, false);
+    assert.equal(badType.error.code, "INVALID_ARGUMENT");
+
+    // 信任博主独立于现实人脉：MCP 人物查询与统计不混入
+    const search = await call("search_people", { keyword: "可信博主甲" });
+    assert.equal(search.data.total, 0);
+    const stats = await call("stats");
+    assert.equal(stats.data.personCount, 2);
+    assert.equal(stats.data.upcomingBirthdayCount, 1);
 });

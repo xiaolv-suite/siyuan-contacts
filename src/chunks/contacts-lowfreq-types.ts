@@ -30,7 +30,8 @@ export type ContactsLowFreqComponentName =
     | "selection-to-interaction"
     | "business-card"
     | "batch-lifecycle-stage"
-    | "contact-organization";
+    | "contact-organization"
+    | "creator-trust";
 
 export type ContactsLazyChunkName = "settings" | "data-io" | "hub";
 
@@ -66,12 +67,13 @@ export const CONTACTS_COMPONENT_CHUNK: Record<ContactsLowFreqComponentName, Cont
     "exchanges-hub": "hub",
     "batch-lifecycle-stage": "hub",
     "contact-organization": "hub",
+    "creator-trust": "hub",
 };
 
 export const CONTACTS_CHUNK_COMPONENTS: Record<ContactsLazyChunkName, readonly ContactsLowFreqComponentName[]> = {
     "settings": ["settings", "org-manager", "org-profile-editor", "person-fields", "occupation-editor", "region-explorer", "sync-reminders", "template-manager"],
     "data-io": ["vcard", "import-dialog", "capture", "selection-to-interaction", "business-card", "trash-drawer", "init-wizard", "profile-completion", "contact-merge-wizard"],
-    "hub": ["orgs-view", "add-person", "person-edit", "occasion", "anniversaries-hub", "occasions-hub", "review-report", "pre-meeting-hub", "cooling-radar", "quick-fill", "tidy-drawer", "exchanges-hub", "batch-lifecycle-stage", "contact-organization"],
+    "hub": ["orgs-view", "add-person", "person-edit", "occasion", "anniversaries-hub", "occasions-hub", "review-report", "pre-meeting-hub", "cooling-radar", "quick-fill", "tidy-drawer", "exchanges-hub", "batch-lifecycle-stage", "contact-organization", "creator-trust"],
 };
 
 export interface ContactsLowFreqChunkHostProps {

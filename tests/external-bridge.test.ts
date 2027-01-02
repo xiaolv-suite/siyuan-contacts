@@ -131,7 +131,7 @@ test("桥声明既有能力与只读纪念日能力，版本精确匹配且声�
     assert.equal(BRIDGE_PROTOCOL, 2);
     assert.equal(BRIDGE_STORAGE_KEY, "bridge-requests.json");
     assert.deepEqual(api.capabilities, getBridgeCapabilities());
-    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "getPersonProfile", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries", "getFacts", "appendFact", "recordExchange", "openContactPicker", "whenReady", "getOverview", "hasCapability", "profile.read", "anniversaries.read", "facts.read", "facts.append", "exchanges.write", "picker.open"]);
+    assert.deepEqual(api.capabilities, ["searchPeople", "getPerson", "getPersonProfile", "ensurePerson", "recordInteraction", "getUpcomingAnniversaries", "getFacts", "appendFact", "recordExchange", "openContactPicker", "whenReady", "getOverview", "hasCapability", "profile.read", "anniversaries.read", "facts.read", "facts.append", "exchanges.write", "picker.open", "lookupCreatorTrust", "creators.read"]);
     assert.equal(api.safety.unknownWrites, "verify_first");
     assert.ok(Object.isFrozen(api) && Object.isFrozen(api.capabilities) && Object.isFrozen(api.safety));
 });
@@ -791,4 +791,50 @@ test("只读纪念日桥：capability 别名、窗口钳制且不扩大 getPerso
     assert.equal(list[0].title, "结婚纪念日");
     assert.equal(JSON.stringify(list).includes("13800138000"), false);
     assert.equal(JSON.stringify(list).includes("地址"), false);
+});
+
+test("T-P1-08: lookupCreatorTrust 只读查询信任博主，参数校验与失败映射符合协议", async () => {
+    const { deps, state } = fixture();
+    const record = {
+        id: "creator-1",
+        entityKind: "creator" as const,
+        name: "可信博主甲",
+        accounts: [{ id: "acc-1", platform: "bilibili" as const, handle: "a", url: "https://www.bilibili.com/@a", normalizedUrl: "bilibili.com/@a", normalizedHandle: "a" }],
+        domains: ["AI"],
+        trustLevel: "core" as const,
+        positioning: "",
+        verificationTrail: [],
+        sponsorshipNotes: "",
+        representativeWorks: [],
+        lastVerifiedDate: "2026-12-01",
+        verificationReminderEnabled: true,
+        docId: "20261004000000-creat01",
+        hpath: "/03-小驴人脉/信任博主/可信博主甲",
+        createdAt: 1,
+        updatedAt: 2,
+    };
+    const seen: unknown[] = [];
+    const api = createExternalBridgeApi({
+        ...deps,
+        lookupCreatorTrust: async (query) => {
+            seen.push(query);
+            if ((query.accountId ?? "").includes("boom")) throw new Error("private failure");
+            return query.name === "可信博主甲" ? record : null;
+        },
+    });
+    assert.equal(api.hasCapability!("lookupCreatorTrust"), true);
+    assert.equal(api.hasCapability!("creators.read"), true);
+    assert.equal(api.hasCapability!("nonexistent.read"), false);
+    assert.equal(api.getOverview().capabilities.includes("creators.read"), true);
+
+    const found = await api.lookupCreatorTrust!({ platform: "bilibili", accountId: "@a", name: " 可信博主甲 " });
+    assert.deepEqual(found, record);
+    assert.deepEqual(seen[0], { platform: "bilibili", accountId: "@a", name: "可信博主甲" });
+    assert.equal(await api.lookupCreatorTrust!({ name: "查无此人" }), null);
+    await assert.rejects(() => api.lookupCreatorTrust!({ name: "  " }), (error: any) => error instanceof BridgeError && error.code === "invalid_input");
+    await assert.rejects(() => api.lookupCreatorTrust!(null as never), (error: any) => error instanceof BridgeError && error.code === "invalid_input");
+    await assert.rejects(() => api.lookupCreatorTrust!({}), (error: any) => error instanceof BridgeError && error.code === "invalid_input");
+    await assert.rejects(() => api.lookupCreatorTrust!({ accountId: " " }), (error: any) => error instanceof BridgeError && error.code === "invalid_input");
+    await assert.rejects(() => api.lookupCreatorTrust!({ accountId: "boom" }), (error: any) => error instanceof BridgeError && error.code === "unavailable");
+    assert.equal(state.creates, 0, "只读查询不得触发建人/写盘");
 });

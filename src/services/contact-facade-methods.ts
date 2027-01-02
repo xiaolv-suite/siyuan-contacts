@@ -199,6 +199,9 @@ import { createBriefingDoc } from "./briefing-doc.ts";
 import { createMilestonesDoc } from "./milestones-doc.ts";
 import { loadAllPreMeetingDossiers } from "./pre-meeting.ts";
 import { loadCoolingRadarSummary } from "./cooling-radar.ts";
+import {
+    queryCreatorTrust,
+} from "./creator-trust.ts";
 import { importInteractionJson, previewInteractionImport, previewInteractionImportDiff } from "./interaction-import";
 import {
     initializeWorkspace,
@@ -2066,6 +2069,11 @@ export const contactFacadeMethods = {
     async loadCoolingRadarSummary(this: any) {
         if (!this.settings) throw new Error(tError("workspaceNotReady", "人脉工作空间尚未初始化"));
         return loadCoolingRadarSummary(this, this.settings);
+    },
+
+    /** T-P1-08：信任博主（独立信息源视口）只读查询 */
+    async lookupCreatorTrust(this: any, query: unknown) {
+        return queryCreatorTrust(this, query);
     },
 
     async loadExportSummary(this: any) {

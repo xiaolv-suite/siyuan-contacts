@@ -161,6 +161,8 @@ export interface UpcomingBirthday {
 export function upcomingBirthdays(people: readonly ContactSummary[], now: Date = new Date()): UpcomingBirthday[] {
     const result: UpcomingBirthday[] = [];
     for (const person of people) {
+        /* T-P1-08 硬隔离：信任博主不产生生日提醒 */
+        if (person.entityKind === "creator") continue;
         if (!person.birthday) continue;
         const projection = nextBirthday(person.birthday, person.isLunar, now, Boolean(person.lunarLeap));
         if (!projection) continue;

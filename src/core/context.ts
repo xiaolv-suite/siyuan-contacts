@@ -293,6 +293,10 @@ export interface IWorkspaceManagementContext {
     createExchangesLedgerDoc?(options?: any): Promise<any>;
     loadAllPreMeetingDossiers?(): Promise<any>;
     loadCoolingRadarSummary?(): Promise<any>;
+    loadCreatorTrustSnapshot?(): Promise<any>;
+    saveCreatorTrustRecord?(input: any): Promise<any>;
+    deleteCreatorTrustRecord?(id: string): Promise<boolean>;
+    lookupCreatorTrust?(query: any): Promise<any>;
     buildReviewReport(from: string, to: string): Promise<any>;
     createReviewReportDoc?(range: any): Promise<any>;
     createWeeklyDigestDoc?(options?: any): Promise<any>;

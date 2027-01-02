@@ -65,6 +65,8 @@ export function buildCoolingRadarItems(options: BuildCoolingRadarOptions): Cooli
     const result: CoolingContactItem[] = [];
 
     for (const person of people) {
+        /* T-P1-08 硬隔离：信任博主（信息源）不进入关系降温雷达 */
+        if (person.entityKind === "creator") continue;
         const cadence = cadences[person.docId];
         if (cadence?.paused) continue;
 

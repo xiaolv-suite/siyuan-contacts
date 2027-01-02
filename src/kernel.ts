@@ -23,6 +23,7 @@ import { nextBirthday } from "./domain/occasions.ts";
 import { nextAnniversary, type AnniversaryItem } from "./domain/anniversaries.ts";
 import { decodeLunarBirthdayAttr } from "./domain/birth-date-codec.ts";
 import { lunarToSolar } from "./domain/lunar.ts";
+import { creatorTrustBadge, lookupCreatorTrust, normalizeCreatorTrustStore } from "./domain/creator-trust.ts";
 import { createKernelWriteTransport } from "./api/kernel-write.ts";
 import {
     createLvContactsWriteDefinition,
@@ -41,6 +42,7 @@ const PROMISES_FILE = "person-promises.json";
 const MEMBERSHIPS_FILE = "org-membership.json";
 const ANNIVERSARIES_FILE = "person-anniversaries.json";
 const ITINERARIES_FILE = "person-itineraries.json";
+const CREATOR_TRUST_FILE = "creator-trust.json";
 
 const MAX_LIMIT = 50;
 const DEFAULT_LIMIT = 20;
@@ -1366,11 +1368,78 @@ async function actionUpcomingOccasions(transport: KernelReadonlyTransport, input
     };
 }
 
+async function actionLookupCreatorTrust(transport: KernelReadonlyTransport, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const platform = readOptionalString(input, "platform", 40) ?? "";
+    const accountId = readOptionalString(input, "accountId", 500) ?? "";
+    const name = readOptionalString(input, "name", MAX_FILTER_LEN) ?? "";
+    if (!platform && !accountId && !name) {
+        throw new McpToolError("INVALID_ARGUMENT", "lookup_creator_trust 需要提供 platform、accountId 或 name");
+    }
+    const workspace = await loadWorkspace(transport);
+    requireAccessibleWorkspace(workspace);
+    let raw: unknown;
+    try {
+        raw = await transport.storageJson(CREATOR_TRUST_FILE);
+    } catch {
+        throw new McpToolError("DATA_UNAVAILABLE", `信任博主数据文件 ${CREATOR_TRUST_FILE} 无法读取，已停止返回结果`);
+    }
+    if (raw !== null && raw !== undefined && (!isRecord(raw) || (raw.records !== undefined && !Array.isArray(raw.records)))) {
+        throw new McpToolError("DATA_UNAVAILABLE", "creator-trust.json 格式异常，已拒绝查询");
+    }
+    const store = normalizeCreatorTrustStore(raw);
+    const record = lookupCreatorTrust(store, {
+        ...(platform ? { platform } : {}),
+        ...(accountId ? { accountId } : {}),
+        ...(name ? { name } : {}),
+    });
+    if (!record) return { found: false, record: null };
+    const clean = (value: string, maxLen: number) => sanitizeText(value, maxLen);
+    return {
+        found: true,
+        record: {
+            id: record.id,
+            entityKind: "creator",
+            name: clean(record.name, MAX_TITLE_CHARS),
+            accounts: record.accounts.map((account) => ({
+                id: account.id,
+                platform: account.platform,
+                handle: clean(account.handle, 120),
+                url: clean(account.url, 500),
+            })),
+            domains: record.domains.map((domain) => clean(domain, 60)),
+            trustLevel: record.trustLevel,
+            trustBadge: creatorTrustBadge(record),
+            positioning: clean(record.positioning, 500),
+            verificationTrail: record.verificationTrail.map((event) => ({
+                id: event.id,
+                date: event.date,
+                summary: clean(event.summary, 600),
+                ...(event.blockRef ? { blockRef: event.blockRef } : {}),
+                ...(event.sourceUrl ? { sourceUrl: clean(event.sourceUrl, 500) } : {}),
+            })),
+            sponsorshipNotes: clean(record.sponsorshipNotes, 1000),
+            representativeWorks: record.representativeWorks.map((work) => ({
+                id: work.id,
+                title: clean(work.title, 200),
+                url: clean(work.url, 500),
+            })),
+            lastVerifiedDate: record.lastVerifiedDate,
+            verificationReminderEnabled: record.verificationReminderEnabled,
+            docId: record.docId,
+            hpath: clean(record.hpath, 500),
+            updatedAt: record.updatedAt,
+        },
+    };
+}
+
 const PROPERTIES: Record<string, McpSchema> = {
     keyword: { type: "string", maxLength: MAX_QUERY_LEN, description: "检索关键字（匹配姓名/分组/标签/机构摘要，不检索受限联系方式）" },
     query: { type: "string", maxLength: MAX_QUERY_LEN, description: "keyword 的别名" },
     group: { type: "string", maxLength: MAX_FILTER_LEN, description: "按分组精确筛选" },
     tag: { type: "string", maxLength: MAX_FILTER_LEN, description: "按标签精确筛选" },
+    platform: { type: "string", maxLength: 40, description: "信任博主平台（wechat/bilibili/xiaohongshu/douyin/zhihu/x/youtube/blog/podcast/other）" },
+    accountId: { type: "string", maxLength: 500, description: "信任博主账号 ID、handle 或主页链接（按规范化 URL 查重匹配）" },
+    name: { type: "string", maxLength: MAX_FILTER_LEN, description: "信任博主名称（精确匹配）" },
     limit: { type: ["integer"], minimum: 1, maximum: MAX_LIMIT, description: "返回条数上限（1–50）" },
     offset: { type: ["integer"], minimum: 0, maximum: MAX_OFFSET, description: "偏移量（与 cursor 二选一）" },
     cursor: { type: "string", maxLength: MAX_CURSOR_LEN, description: "上一页返回的 nextCursor" },
@@ -1382,7 +1451,8 @@ const PROPERTIES: Record<string, McpSchema> = {
 
 const DESCRIPTION = [
     "[read] 小驴人脉（Lv Contacts）只读查询工具：读取 contacts-settings.json 指向的人脉笔记本中经实时 blocks.box 核验的数据库人物行、跟进/承诺/纪念日/行程等本地数据。",
-    "提供 stats、search_people、get_person、upcoming_occasions 四个只读 action；全部仅返回统一信封 {ok,action,data} 或 {ok:false,action,error}。",
+    "提供 stats、search_people、get_person、upcoming_occasions、lookup_creator_trust 五个只读 action；全部仅返回统一信封 {ok,action,data} 或 {ok:false,action,error}。",
+    "lookup_creator_trust 只读查询 creator-trust.json 中的信任博主（独立信息源，不混入现实人脉、降温雷达或生日提醒）。",
     "默认隐藏电话/邮箱/微信/生日/地址等联系资料，仅在设置启用 externalBridgeProfileEnabled 且 get_person 显式 includeProfile=true 时返回；不读取个人备注库、地图密钥或浏览器本地存储，不写任何数据。",
 ].join(" ");
 
@@ -1423,6 +1493,11 @@ export function createLvContactsMcpDefinition(
                 description: "[read] 查询近期纪念日/行程/生日提示（生日原始字段仅在启用扩展资料读取时返回）",
                 effects: { localRead: true },
                 run: async (input) => actionUpcomingOccasions(transport, input, now),
+            },
+            lookup_creator_trust: {
+                description: "[read] 按平台/账号或主页链接/名称只读查询信任博主（独立信息源，不返回现实人脉，不写任何数据）",
+                effects: { localRead: true },
+                run: async (input) => actionLookupCreatorTrust(transport, input),
             },
         },
     };

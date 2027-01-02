@@ -55,6 +55,8 @@ export function computeExchangesSummary(
 ): ExchangesSummary {
     const personMap = new Map<string, string>();
     for (const p of people) {
+        /* T-P1-08 硬隔离：信任博主不参与人情往来名册映射 */
+        if (p.entityKind === "creator") continue;
         if (p.docId && p.name) personMap.set(p.docId, p.name.trim());
     }
 

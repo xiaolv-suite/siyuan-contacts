@@ -13,6 +13,7 @@
     import ExchangesHubDialog from "../components/dashboard/ExchangesHubDialog.svelte";
     import BatchLifecycleStageModal from "../components/people/BatchLifecycleStageModal.svelte";
     import ContactOrganizationDialog from "../components/org/ContactOrganizationDialog.svelte";
+    import CreatorTrustView from "../components/CreatorTrustView.svelte";
     import type { ContactsLowFreqChunkHostProps } from "./contacts-lowfreq-types";
 
     let { initialProps }: { initialProps: ContactsLowFreqChunkHostProps } = $props();
@@ -80,4 +81,7 @@
 {:else if current.name === "contact-organization"}
     {@const chunkProps = current.props as any}
     <ContactOrganizationDialog {...chunkProps} />
+{:else if current.name === "creator-trust"}
+    {@const chunkProps = current.props as any}
+    <CreatorTrustView {...chunkProps} />
 {/if}

@@ -24,6 +24,7 @@ import type { BridgePerson } from "../domain/external-bridge.ts";
 import { personDocumentHPath } from "../domain/format.ts";
 import { emptyDraft } from "../domain/person.ts";
 import { invalidateRoster } from "../services/roster";
+import { queryCreatorTrust } from "../services/creator-trust";
 import type { ContactsSettings } from "../domain/model.ts";
 import { isExternalBridgeProfileEnabled, isExternalBridgeWriteEnabled, PLUGIN_VERSION } from "../domain/model.ts";
 import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
@@ -233,6 +234,7 @@ export function initExternalBridge(plugin: Plugin, getSettings: () => ContactsSe
             }
             return null;
         },
+        lookupCreatorTrust: async (query) => queryCreatorTrust(plugin, query),
         // 桥版本单一事实源：以运行时 manifest 为准，SiYuan Plugin 基类无 manifest 时回退到 PLUGIN_VERSION
         version: () => {
             const manifestVersion = (plugin as { manifest?: { version?: string } }).manifest?.version;

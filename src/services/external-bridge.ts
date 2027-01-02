@@ -17,6 +17,7 @@ import { isEncryptedNotebookError } from "../libs/lv-encrypted-notebook.ts";
 import type { ExchangeRecord } from "../domain/exchanges.ts";
 import type { PersonFactItem } from "../domain/doc-section.ts";
 import { dedupePersonFacts, findDuplicatePersonFact, normalizePersonFactCategory } from "../domain/doc-section.ts";
+import type { CreatorTrustLookupQuery, CreatorTrustRecord } from "../domain/creator-trust.ts";
 import { t as runtimeText } from "../shared/i18n-runtime";
 
 function encryptedNotebookCause(error: unknown): Error | null {
@@ -48,6 +49,8 @@ export interface BridgeDependencies {
     /** M-12：跨窗口/跨入口原子事实变更；真实接线指向 updatePersonFacts（withDocLock 内读改写+回读）。 */
     mutateFacts?(docId: string, mutator: (current: readonly PersonFactItem[]) => readonly PersonFactItem[] | Promise<readonly PersonFactItem[]>): Promise<PersonFactItem[]>;
     upcomingAnniversaries?(windowDays?: number): Promise<BridgeUpcomingAnniversary[]>;
+    /** T-P1-08：只读查询信任博主（独立信息源视口，不进入现实人脉） */
+    lookupCreatorTrust?(query: CreatorTrustLookupQuery): Promise<CreatorTrustRecord | null>;
     /** 运行期插件版本（来自 manifest）；缺省时回退到编译期常量 */
     version?(): string;
 }
@@ -95,6 +98,7 @@ export interface LvContactsBridgeApi {
     getUpcomingAnniversaries?(windowDays?: number): Promise<BridgeUpcomingAnniversary[]>;
     recordExchange?(input: BridgeExchangeInput): Promise<{ recorded: boolean; record: ExchangeRecord }>;
     openContactPicker?(options?: { title?: string; selectedDocId?: string }): Promise<BridgePerson | null>;
+    lookupCreatorTrust?(query: CreatorTrustLookupQuery): Promise<CreatorTrustRecord | null>;
 }
 
 function anchors(settings: ContactsSettings): BridgeAnchors {
@@ -536,6 +540,24 @@ export function createExternalBridgeApi(deps: BridgeDependencies): LvContactsBri
             if (!deps.pickContact) return null;
             const picked = await deps.pickContact(settings, options);
             return picked ? bridgePerson(picked) : null;
+        },
+        lookupCreatorTrust: async (query: CreatorTrustLookupQuery) => {
+            const settings = settingsFor("lookupCreatorTrust");
+            if (!query || typeof query !== "object") throw new BridgeError("invalid_input", "lookupCreatorTrust");
+            const cleaned: CreatorTrustLookupQuery = {};
+            if (typeof query.platform === "string" && query.platform.trim()) cleaned.platform = query.platform.trim();
+            if (typeof query.accountId === "string" && query.accountId.trim()) cleaned.accountId = query.accountId.trim();
+            if (typeof query.name === "string" && query.name.trim()) cleaned.name = query.name.trim();
+            if (!cleaned.platform && !cleaned.accountId && !cleaned.name) throw new BridgeError("invalid_input", "lookupCreatorTrust");
+            if (!deps.lookupCreatorTrust) return null;
+            try {
+                const record = await deps.lookupCreatorTrust(cleaned);
+                deps.guard(settings);
+                return record ?? null;
+            } catch (error) {
+                if (error instanceof BridgeError) throw error;
+                throw new BridgeError("unavailable", "lookupCreatorTrust");
+            }
         },
     };
     return Object.freeze(api);
