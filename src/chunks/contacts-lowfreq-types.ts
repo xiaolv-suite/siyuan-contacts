@@ -31,11 +31,13 @@ export type ContactsLowFreqComponentName =
     | "business-card"
     | "batch-lifecycle-stage"
     | "contact-organization"
-    | "creator-trust";
+    | "creator-trust"
+    | "c"
+    | "g";
 
 export type ContactsLazyChunkName = "settings" | "data-io" | "hub";
 
-export const CONTACTS_COMPONENT_CHUNK: Record<ContactsLowFreqComponentName, ContactsLazyChunkName> = {
+export const CONTACTS_COMPONENT_CHUNK: Partial<Record<ContactsLowFreqComponentName, ContactsLazyChunkName>> = {
     "settings": "settings",
     "org-manager": "settings",
     "org-profile-editor": "settings",
@@ -53,27 +55,12 @@ export const CONTACTS_COMPONENT_CHUNK: Record<ContactsLowFreqComponentName, Cont
     "init-wizard": "data-io",
     "profile-completion": "data-io",
     "contact-merge-wizard": "data-io",
-    "orgs-view": "hub",
-    "add-person": "hub",
-    "person-edit": "hub",
-    "occasion": "hub",
-    "anniversaries-hub": "hub",
-    "occasions-hub": "hub",
-    "review-report": "hub",
-    "pre-meeting-hub": "hub",
-    "cooling-radar": "hub",
-    "quick-fill": "hub",
-    "tidy-drawer": "hub",
-    "exchanges-hub": "hub",
-    "batch-lifecycle-stage": "hub",
-    "contact-organization": "hub",
-    "creator-trust": "hub",
 };
 
 export const CONTACTS_CHUNK_COMPONENTS: Record<ContactsLazyChunkName, readonly ContactsLowFreqComponentName[]> = {
     "settings": ["settings", "org-manager", "org-profile-editor", "person-fields", "occupation-editor", "region-explorer", "sync-reminders", "template-manager"],
     "data-io": ["vcard", "import-dialog", "capture", "selection-to-interaction", "business-card", "trash-drawer", "init-wizard", "profile-completion", "contact-merge-wizard"],
-    "hub": ["orgs-view", "add-person", "person-edit", "occasion", "anniversaries-hub", "occasions-hub", "review-report", "pre-meeting-hub", "cooling-radar", "quick-fill", "tidy-drawer", "exchanges-hub", "batch-lifecycle-stage", "contact-organization", "creator-trust"],
+    "hub": ["orgs-view", "add-person", "person-edit", "occasion", "anniversaries-hub", "occasions-hub", "review-report", "pre-meeting-hub", "cooling-radar", "quick-fill", "tidy-drawer", "exchanges-hub", "batch-lifecycle-stage", "contact-organization", "creator-trust", "c", "g"],
 };
 
 export interface ContactsLowFreqChunkHostProps {

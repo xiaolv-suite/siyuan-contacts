@@ -15,8 +15,8 @@
     let {
         name,
         props = {},
-        loadingTitle = "正在按需加载界面…",
-        loadingDescription = "首次打开时加载对应组件，之后复用已缓存的分包。",
+        loadingTitle = "正在加载界面…",
+        loadingDescription = "首次打开时加载，之后复用缓存。",
         errorTitle = "界面加载失败",
         i18n,
         ...rest
@@ -52,12 +52,7 @@
     }
 
     async function loadAndMount(): Promise<void> {
-        const chunkName = CONTACTS_COMPONENT_CHUNK[name];
-        if (!chunkName) {
-            loading = false;
-            error = `未知低频组件：${name}`;
-            return;
-        }
+        const chunkName = CONTACTS_COMPONENT_CHUNK[name] ?? "hub";
         if (loadedChunk === chunkName && mountedHandle && !error) return;
         const seq = ++loadSeq;
         requestedChunk = chunkName;
@@ -83,8 +78,7 @@
     }
 
     $effect(() => {
-        const chunkName = CONTACTS_COMPONENT_CHUNK[name];
-        if (!chunkName) return;
+        const chunkName = CONTACTS_COMPONENT_CHUNK[name] ?? "hub";
         const nextProps = buildChunkProps();
         if (mountedHandle && loadedChunk === chunkName && !loading && !error) {
             withRemoteGuardOwner(mountTarget, () => mountedHandle?.update?.(nextProps));

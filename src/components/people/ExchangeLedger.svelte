@@ -9,6 +9,7 @@
     import type { ExchangeDirection, ExchangeKind, ExchangeRecord, ExchangeStatus } from "../../domain/exchanges";
     import { translateText } from "../../domain/translation";
     import { confirmDialog } from "../../libs/confirm-dialog";
+    import LazyContactsLowFreq from "../LazyContactsLowFreq.svelte";
     import { formatExchangeAmount } from "../../domain/exchanges-summary";
 
     let {
@@ -324,6 +325,9 @@
         {/if}
     {/if}
 
+    {#if records.length > 0}
+        <LazyContactsLowFreq name="g" props={{ records, i18n }} />
+    {/if}
     {#if errorText}<div class="lvct-form__error" role="alert">{errorText}</div>{/if}
     <div class="lvct-form__grid">
         <label class="lvct-form__item">
