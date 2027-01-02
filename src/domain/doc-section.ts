@@ -31,6 +31,7 @@ import {
 } from "./lightweight-org.ts";
 import { isOrgAffiliationKind, type OrgAffiliationKind } from "./org-membership.ts";
 import { formatIalLine } from "../libs/core/lv-ial.ts";
+import { neutralizeImportedMarkdown as safeMd } from "./import-guards.ts";
 
 export const RELATED_SECTION_ATTR = "custom-lvct-related";
 export const INTERACTIONS_SECTION_ATTR = "custom-lvct-interactions";
@@ -118,16 +119,15 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
     if (residentText) lines.push(`- **常住地**：${residentText}`);
     if (hometownText) lines.push(`- **籍贯**：${hometownText}`);
     if (person.group) lines.push(`- **分组**：${person.group}`);
-    if (person.tags && person.tags.length > 0) lines.push(`- **标签**：${person.tags.map((t) => `#${t}`).join(" ")}`);
+    if (person.tags?.length) lines.push(`- **标签**：${person.tags.map((t) => `#${t}`).join(" ")}`);
     if (person.profile) {
         const work = profileText(person.profile, "work");
         const edu = profileText(person.profile, "education");
         const fam = profileText(person.profile, "family");
         const rel = profileText(person.profile, "relationship");
-        // 轻量单位只归「单位与职务（轻量记录）」区块，避免同一单位在基本档案重复出现；
-        // 这里只保留 profile 字段（正式/历史资料），两处不再各写一遍。
-        const workText = work && work !== "—" && work !== "未填写" && work !== "尚未核实" && work !== "组织归属尚未核实" ? work : "";
-        const eduText = edu && edu !== "—" && edu !== "未填写" && edu !== "尚未核实" && edu !== "组织归属尚未核实" ? edu : "";
+        const valid = (text: string) => text && text !== "—" && text !== "未填写" && text !== "尚未核实" && text !== "组织归属尚未核实" ? text : "";
+        const workText = valid(work);
+        const eduText = valid(edu);
         if (workText) lines.push(`- **工作单位**：${workText}`);
         if (eduText) lines.push(`- **学校**：${eduText}`);
         if (fam && fam !== "—") lines.push(`- **家庭**：${fam}`);
@@ -142,11 +142,11 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
         } else if (details.origin.introducedByName) {
             parts.push(`引荐人 ${escapeLinkLabel(details.origin.introducedByName)}`);
         }
-        if (parts.length > 0) {
+        if (parts.length) {
             lines.push(`- **初识与引荐**：${parts.join(" · ")}`);
         }
     }
-    if (details?.kinships && details.kinships.length > 0) {
+    if (details?.kinships?.length) {
         const roleLabels: Record<string, string> = {
             parent: "长辈",
             spouse: "配偶",
@@ -165,12 +165,12 @@ export function profileSectionMarkdown(person: ContactSummary, details?: Profile
         lines.push(`- **家庭亲属**：${kinItems.join(" · ")}`);
     }
     if (lines.length <= 2) return "";
-    return lines.join("\n");
+    return safeMd(lines.join("\n"));
 }
 
 function cleanMarkdownLine(text: string | undefined): string {
     if (!text) return "";
-    return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n+/g, " <br /> ").trim();
+    return safeMd(text.replace(/\r\n?/g, "\n")).replace(/\n+/g, " <br /> ").trim();
 }
 
 const INTERACTION_ICONS: Record<string, string> = {
@@ -186,7 +186,7 @@ const INTERACTION_ICONS: Record<string, string> = {
 };
 
 export function interactionSectionMarkdown(events: readonly InteractionEvent[]): string {
-    if (events.length === 0) return "";
+    if (!events.length) return "";
     const lines = ["## 往来记录", ""];
     for (const event of events) {
         const icon = (event.type && INTERACTION_ICONS[event.type]) ? INTERACTION_ICONS[event.type] : "📝";
@@ -195,10 +195,12 @@ export function interactionSectionMarkdown(events: readonly InteractionEvent[]):
         let note = cleanMarkdownLine(event.note);
         if (event.externalRef?.startsWith("block:")) {
             const blockId = event.externalRef.slice("block:".length);
-            if (/（源自笔记《(.*?)》）/.test(note)) {
-                note = note.replace(/（源自笔记《(.*?)》）/, `（源自笔记 [《$1》](siyuan://blocks/${blockId})）`);
-            } else if (!note.includes("siyuan://blocks/")) {
-                note = note ? `${note} [🔗 原文](siyuan://blocks/${blockId})` : `[🔗 原文](siyuan://blocks/${blockId})`;
+            if (/^\d{14}-[0-9a-z]{7}$/.test(blockId)) {
+                if (/（源自笔记《(.*?)》）/.test(note)) {
+                    note = note.replace(/（源自笔记《(.*?)》）/, `（源自笔记 [《$1》](siyuan://blocks/${blockId})）`);
+                } else if (!note.includes("siyuan://blocks/")) {
+                    note = note ? `${note} [🔗 原文](siyuan://blocks/${blockId})` : `[🔗 原文](siyuan://blocks/${blockId})`;
+                }
             }
         }
         const noteStr = note ? `：${note}` : "";
@@ -223,7 +225,7 @@ export function interactionSqlEmbedSectionMarkdown(personDocId: string): string 
 
 export function followupsSectionMarkdown(items: readonly FollowUpItem[], personDocId?: string, personName?: string): string {
     const valid = items.filter((item) => item.status !== "cancelled");
-    if (valid.length === 0) return "";
+    if (!valid.length) return "";
     const lines = ["## 待办跟进", ""];
     for (const item of valid) {
         const checked = item.status === "done" ? "[x]" : "[ ]";
@@ -253,13 +255,13 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function exchangesSectionMarkdown(items: readonly ExchangeRecord[]): string {
     const valid = items.filter((item) => item.status !== "cancelled");
-    if (valid.length === 0) return "";
+    if (!valid.length) return "";
     const lines = ["## 人情往来", ""];
     for (const item of valid) {
         const dir = DIRECTION_LABELS[item.direction] || "往来";
-        const amountStr = item.amount ? ` (${item.currency || "¥"}${item.amount})` : "";
+        const amountStr = item.amount ? ` (${safeMd(item.currency || "¥")}${item.amount})` : "";
         const statusStr = STATUS_LABELS[item.status] ? ` [${STATUS_LABELS[item.status]}]` : "";
-        const dateStr = item.occurredOn || item.dueOn || "";
+        const dateStr = safeMd(item.occurredOn || item.dueOn || "");
         const desc = cleanMarkdownLine(item.description);
         lines.push(`- ${dateStr} ${dir}：${desc}${amountStr}${statusStr}`);
     }
@@ -271,13 +273,13 @@ export function anniversariesSectionMarkdown(items: readonly AnniversaryItem[]):
     const lines = ["## 重要纪念日", ""];
     for (const item of items) {
         const lunarTag = item.isLunar ? "（农历）" : "";
-        lines.push(`- ${item.title}：${item.date}${lunarTag}`);
+        lines.push(`- ${safeMd(item.title)}：${item.date}${lunarTag}`);
     }
     return lines.join("\n");
 }
 
 export function relatedSectionMarkdown(related: readonly ContactSummary[]): string {
-    const links = related.map((item) => `((${item.docId} '${escapeLinkLabel(item.name)}'))`);
+    const links = related.map((item) => `((${item.docId} '${escapeLinkLabel(safeMd(item.name))}'))`);
     return `**相关人物**：${links.join("、")}`;
 }
 

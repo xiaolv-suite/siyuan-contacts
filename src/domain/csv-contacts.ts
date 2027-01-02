@@ -9,15 +9,38 @@ import type { ContactSummary } from "./person.ts";
 import { profileText } from "./people-profiles.ts";
 import { extractNormalizedRegion } from "./region.ts";
 import { formatOccupationsText } from "./occupations.ts";
+import {
+    assertImportTextSize,
+    IMPORT_CSV_MAX_CHARS,
+    IMPORT_CSV_MAX_COLUMNS,
+    IMPORT_CSV_MAX_FIELD_CHARS,
+    IMPORT_CSV_MAX_ROWS,
+    IMPORT_LIMIT_MSG,
+} from "./import-guards.ts";
 
 /** 解析标准 CSV 格式文本（处理双引号转义、逗号分隔、换行） */
 export function parseCsvRows(text: string): string[][] {
+    assertImportTextSize(text, IMPORT_CSV_MAX_CHARS);
     // 移除 UTF-8 BOM（若存在）
     const cleanText = text.replace(/^\uFEFF/, "");
     const rows: string[][] = [];
     let currentRow: string[] = [];
     let currentField = "";
     let inQuotes = false;
+
+    const pushField = () => {
+        currentRow.push(currentField.trim());
+        currentField = "";
+    };
+    const pushRow = () => {
+        pushField();
+        if (currentRow.length > IMPORT_CSV_MAX_COLUMNS) throw new Error(IMPORT_LIMIT_MSG);
+        if (currentRow.some((field) => field.length > 0)) {
+            if (rows.length >= IMPORT_CSV_MAX_ROWS) throw new Error(IMPORT_LIMIT_MSG);
+            rows.push(currentRow);
+        }
+        currentRow = [];
+    };
 
     for (let i = 0; i < cleanText.length; i++) {
         const char = cleanText[i];
@@ -36,38 +59,26 @@ export function parseCsvRows(text: string): string[][] {
             } else {
                 currentField += char;
             }
+            if (currentField.length > IMPORT_CSV_MAX_FIELD_CHARS) throw new Error(IMPORT_LIMIT_MSG);
         } else {
             if (char === '"') {
                 inQuotes = true;
             } else if (char === ",") {
-                currentRow.push(currentField.trim());
-                currentField = "";
+                pushField();
             } else if (char === "\r") {
                 if (nextChar === "\n") i++;
-                currentRow.push(currentField.trim());
-                if (currentRow.some((field) => field.length > 0)) {
-                    rows.push(currentRow);
-                }
-                currentRow = [];
-                currentField = "";
+                pushRow();
             } else if (char === "\n") {
-                currentRow.push(currentField.trim());
-                if (currentRow.some((field) => field.length > 0)) {
-                    rows.push(currentRow);
-                }
-                currentRow = [];
-                currentField = "";
+                pushRow();
             } else {
                 currentField += char;
+                if (currentField.length > IMPORT_CSV_MAX_FIELD_CHARS) throw new Error(IMPORT_LIMIT_MSG);
             }
         }
     }
 
     if (currentField.length > 0 || currentRow.length > 0) {
-        currentRow.push(currentField.trim());
-        if (currentRow.some((field) => field.length > 0)) {
-            rows.push(currentRow);
-        }
+        pushRow();
     }
 
     return rows;

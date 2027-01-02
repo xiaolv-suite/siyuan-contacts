@@ -32,6 +32,7 @@ import {
 } from "../libs/core/lv-boundary-schema.ts";
 import type { InteractionStore } from "./interactions.ts";
 import type { DrBundleV2 } from "../libs/core/lv-migration-dr.ts";
+import { IMPORT_LIMIT_MSG, importJsonSafe } from "./import-guards.ts";
 
 // 结构化镜像 one-doc-migration 的落盘类型，避免 compat-read-gate 反向依赖 one-doc-migration
 // 形成 madge 循环；字段与 OneDocMigrationManifest / OneDocMigrationBackupEnvelope 保持可赋值。
@@ -285,7 +286,11 @@ function parseCompat<T>(
     options: CompatGateOptions,
     defaultMigration?: LvBoundaryMigrator,
 ): LvBoundaryParseResult<T> {
-    return parseLvBoundaryJson<T>(toRawJson(raw), {
+    const rawJson = toRawJson(raw);
+    if (typeof rawJson === "string" && !importJsonSafe(rawJson)) {
+        return { ok: false, code: "invalid-json", error: IMPORT_LIMIT_MSG } as LvBoundaryParseResult<T>;
+    }
+    return parseLvBoundaryJson<T>(rawJson, {
         boundary: defaultBoundary,
         source: options.source ?? defaultSource,
         schema: options.schema ?? defaultSchema,
