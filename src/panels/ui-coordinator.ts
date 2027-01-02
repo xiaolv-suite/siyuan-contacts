@@ -17,6 +17,7 @@ import { extractRecognizeTextFromDoc } from "../services/recognize-document";
 import { contactMenuLabels } from "./menu-labels";
 import { t as runtimeText, t as tx, tError } from "../shared/i18n-runtime";
 import { invalidateRoster } from "../services/roster";
+import { resolvePortalRoot } from "../libs/core/lv-window-bus";
 import { parseOccupationQuickInputWithDictionary } from "../services/occupations";
 import { bindDocMirrorTypingListeners, unbindDocMirrorTypingListeners } from "../services/doc-mirror";
 import { disposeActiveCloseGuards } from "../components/close-guard";
@@ -303,9 +304,11 @@ export const uiCoordinatorMethods = {
         const existing = person
             ? { name: person.name, phone: person.phone, email: person.email, wechat: person.wechat, website: person.website, birthday: person.birthday, isLunar: person.isLunar, group: person.group, tags: person.tags }
             : { name: "", phone: "", email: "", wechat: "", website: "", birthday: "", group: "", tags: [] as string[] };
-        const container = document.createElement("div");
+        const activeAnchor = (document.activeElement as HTMLElement | null) ?? null;
+        const ownerDoc = activeAnchor?.ownerDocument ?? document;
+        const container = ownerDoc.createElement("div");
         container.className = "lvct-dialog-root";
-        document.body.appendChild(container);
+        resolvePortalRoot(activeAnchor).appendChild(container);
         const dialogToken = createLifecycleToken(lifecycleToken);
         let closed = false;
         let component: ReturnType<typeof mount> | null = null;
@@ -385,9 +388,10 @@ export const uiCoordinatorMethods = {
         if (!this.isLifecycleActive(lifecycleToken)) return;
 
         const isMobile = this.isMobile || lvLaunchpad.isMobileFrontend() || (typeof window !== "undefined" && window.innerWidth <= 640);
-        const container = document.createElement("div");
+        const ownerDoc = previousActive?.ownerDocument ?? document;
+        const container = ownerDoc.createElement("div");
         container.className = "lvct-dialog-root";
-        document.body.appendChild(container);
+        resolvePortalRoot(previousActive).appendChild(container);
 
         let closed = false;
         let component: ReturnType<typeof mount> | null = null;
