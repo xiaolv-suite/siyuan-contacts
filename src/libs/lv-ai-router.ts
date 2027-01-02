@@ -2746,7 +2746,7 @@ export class LvAiRouter {
             batchMutation: hubPayload?.batchMutation,
             batchAuth: hubPayload?.batchAuth,
         });
-        const card = {
+        const card: any = {
             templateId: resolveTemplateForTask(taskType),
             headline: (chatRes.content || "").slice(0, 40),
             state: chatRes.ok ? "done" : "failedFallback",
