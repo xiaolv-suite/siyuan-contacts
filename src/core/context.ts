@@ -293,9 +293,7 @@ export interface IWorkspaceManagementContext {
     createExchangesLedgerDoc?(options?: any): Promise<any>;
     loadAllPreMeetingDossiers?(): Promise<any>;
     loadCoolingRadarSummary?(): Promise<any>;
-    loadCreatorTrustSnapshot?(): Promise<any>;
-    saveCreatorTrustRecord?(input: any): Promise<any>;
-    deleteCreatorTrustRecord?(id: string): Promise<boolean>;
+    /** T-P1-08：信任博主（独立信息源视口）只读查询；列表读写由低频分包直接调用服务 */
     lookupCreatorTrust?(query: any): Promise<any>;
     buildReviewReport(from: string, to: string): Promise<any>;
     createReviewReportDoc?(range: any): Promise<any>;
