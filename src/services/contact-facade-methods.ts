@@ -2139,14 +2139,20 @@ export const contactFacadeMethods = {
                         label: runtimeText("facade.goRecord", "去记录"),
                         primary: true,
                         onClick: () => {
-                            if (this.isMobile && firstDocId) {
-                                this.openPersonDoc(firstDocId);
-                            } else {
-                                if (firstDocId) {
-                                    requestPersonNavigation(this, { docId: firstDocId, source: "document" }, this.lifecycleToken);
-                                }
-                                this.openWorkbench("people");
+                            /* FUNC-14：直达目标联系人的跟进区域并柔和高亮 3 秒；
+                               工作台已挂载时由页面导航事件直接定位，避免二次切换视图把详情关掉。 */
+                            if (firstDocId) {
+                                requestPersonNavigation(this, {
+                                    docId: firstDocId,
+                                    source: "document",
+                                    target: "followup",
+                                    highlightMs: 3000,
+                                }, this.lifecycleToken);
                             }
+                            const workbenchMounted = this.isMobile
+                                ? Boolean(this.workbenchDialog)
+                                : [...(this.tabMounts?.values?.() ?? [])].some((token: any) => token?.isAlive?.());
+                            if (!workbenchMounted) this.openWorkbench("people");
                         },
                     },
                 ],

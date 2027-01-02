@@ -295,6 +295,10 @@ export interface PersonNavigationRequest {
     docId: string;
     source: "document";
     trigger?: HTMLElement;
+    /** FUNC-14：打开详情后要精准定位并柔和高亮的区域（如 followup 跟进区）。 */
+    target?: "followup";
+    /** FUNC-14：高亮持续毫秒数；缺省 3000。 */
+    highlightMs?: number;
 }
 const pendingPersonNavigation = new WeakMap<object, { request: PersonNavigationRequest; token?: LifecycleToken; detach?: () => void }>();
 

@@ -44,6 +44,8 @@ export const simpleDialog = (args: {
     const popSurface = lvSurfaceStack.push({
         id: surfaceId,
         type: "dialog",
+        layer: "modal",
+        priority: 350,
         dismiss: () => {
             if (closed) return false;
             const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -52,10 +54,12 @@ export const simpleDialog = (args: {
                 const scope = dialogEscapeScope(active);
                 if (scope) {
                     scope();
-                    return true;
+                    return "keep";
                 }
             }
-            if (args.canDismiss && args.canDismiss() === false) return false;
+            // canDismiss=false 时由 svelteDialog 路由到 hostCloseChannel.request（守卫/确认），
+            // 返回 "keep" 保留本层并消费 Esc，避免通知 220 档或事件继续传播造成二次请求。
+            if (args.canDismiss && args.canDismiss() === false) return "keep";
             closed = true;
             dialog.destroy();
             return true;

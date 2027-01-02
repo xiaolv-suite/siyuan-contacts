@@ -30,6 +30,21 @@
     const text = $derived.by(() => (key: string, fallback: string, values?: Record<string, string | number>) =>
         translateText(i18n, key, fallback, values));
 
+    type ResultKind = "contact" | "interaction" | "org" | "other";
+
+    /** UI-13：按稳定 id 前缀识别结果类别，避免 en_US 下分类文案本地化后误判。 */
+    function resultKind(item: LvSearchResultItem): ResultKind {
+        const id = String(item.id ?? "");
+        if (id.startsWith("contact_")) return "contact";
+        if (id.startsWith("interaction_")) return "interaction";
+        if (id.startsWith("org_")) return "org";
+        const category = String(item.category ?? "").trim();
+        if (category === "联系人" || /^contact$/i.test(category)) return "contact";
+        if (category === "互动记录" || /^interaction$/i.test(category)) return "interaction";
+        if (category === "组织机构" || /^organi[sz]ation$/i.test(category)) return "org";
+        return "other";
+    }
+
     let keyword = $state("");
     let loading = $state(false);
     let searchError = $state("");
@@ -58,16 +73,22 @@
             .map((person) => {
                 const kinshipHits = findMatchedKinshipMembers(person, q);
                 const kinshipNote = kinshipHits.length > 0
-                    ? `亲属关联命中：${kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join("、")}`
+                    ? text("ui.omniKinshipHit", "亲属关联命中：{names}", {
+                        names: kinshipHits.map((k) => (k.relationLabel
+                            ? text("ui.omniKinshipMember", "{name}（{relation}）", { name: k.name, relation: k.relationLabel })
+                            : k.name)).join(text("ui.listSeparator", "、")),
+                    })
                     : "";
                 const snippet = [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · ");
                 return {
                     id: `contact_${person.docId}`,
-                    source: "人脉",
-                    category: "联系人",
+                    source: text("appNameShort", "人脉"),
+                    category: text("ui.omniCategoryContact", "联系人"),
                     title: person.name,
                     snippet,
-                    badge: kinshipNote && !person.group ? "亲属关联" : (person.group || "联系人"),
+                    badge: kinshipNote && !person.group
+                        ? text("ui.omniBadgeKinship", "亲属关联")
+                        : (person.group || text("ui.omniCategoryContact", "联系人")),
                     linkBlockId: person.docId,
                     onClick: () => onOpenPerson(person),
                 };
@@ -130,22 +151,23 @@
     }
 
     function handleSelectResult(item: LvSearchResultItem) {
+        const kind = resultKind(item);
         onClose();
-        if (item.category === "联系人" && item.linkBlockId) {
+        if (kind === "contact" && item.linkBlockId) {
             const matched = people.find((p) => p.docId === item.linkBlockId);
             if (matched) {
                 onOpenPerson(matched);
                 return;
             }
         }
-        if (item.category === "互动记录" && item.linkBlockId) {
+        if (kind === "interaction" && item.linkBlockId) {
             const matched = people.find((p) => p.docId === item.linkBlockId);
             if (matched) {
                 onOpenPersonActivity(matched);
                 return;
             }
         }
-        if (item.category === "组织机构") {
+        if (kind === "org") {
             if (item.linkBlockId && facade.openDoc) {
                 void facade.openDoc(item.linkBlockId);
                 return;
@@ -164,8 +186,8 @@
             bind:this={inputEl}
             class="b3-text-field fn__block"
             type="search"
-            aria-label="全局搜索联系人、组织与互动记录"
-            placeholder="搜索姓名、分组、电话、组织或互动内容…"
+            aria-label={text("ui.omniSearchAria", "全局搜索联系人、组织与互动记录")}
+            placeholder={text("ui.omniSearchPlaceholder", "搜索姓名、分组、电话、组织或互动内容…")}
             bind:value={keyword}
             oninput={handleInput}
             onkeydown={handleKeydown}
@@ -192,8 +214,8 @@
                     onclick={() => handleSelectResult(item)}
                 >
                     <span class="lvct-mobile-search__icon" aria-hidden="true">
-                        {#if item.category === "组织机构"}<Building2 size={14} strokeWidth={1.6} />
-                        {:else if item.category === "互动记录"}<MessageSquare size={14} strokeWidth={1.6} />
+                        {#if resultKind(item) === "org"}<Building2 size={14} strokeWidth={1.6} />
+                        {:else if resultKind(item) === "interaction"}<MessageSquare size={14} strokeWidth={1.6} />
                         {:else}<User size={14} strokeWidth={1.6} />{/if}
                     </span>
                     <span class="lvct-mobile-search__text">

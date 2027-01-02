@@ -931,17 +931,65 @@ export const uiCoordinatorMethods = {
     onWorkspaceReadyRefreshed(this: any): void {
         if (!this.isLifecycleActive()) return;
         this.registerLaunchpad();
-        void this.refreshFollowupDueCount();
+        // FUNC-14：workspace ready 后立即首跑一次跟进提醒（3s 内点亮罗盘徽章），不再等 1 小时整点心跳。
+        void this.checkFollowups(true);
+    },
+
+    /** FUNC-14：数据变更（建跟进/记互动等）后防抖刷新跟进徽章，避免列表与罗盘角标滞后。 */
+    scheduleFollowupBadgeRefresh(this: any, delayMs = 600): void {
+        if (typeof window === "undefined") return;
+        if (!this.isLifecycleActive()) return;
+        window.clearTimeout(this.followupBadgeTimer);
+        this.followupBadgeTimer = window.setTimeout(() => {
+            this.followupBadgeTimer = 0;
+            if (!this.isLifecycleActive() || !this.settings || this.workspaceState?.kind !== "ready") return;
+            void this.refreshFollowupDueCount();
+        }, delayMs);
     },
 
     closeWorkbenchDialog(this: any): void {
-        const close = () => this.workbenchDialog?.destroy();
         const request = this.workbenchHostCloseChannel?.request;
-        if (typeof request === "function") {
-            void Promise.resolve(request(close)).catch(() => {});
+        if (typeof request !== "function") {
+            this.workbenchDialog?.destroy();
             return;
         }
-        close();
+        void this.requestCloseWorkbenchDialog().catch(() => {});
+    },
+
+    /** UI-13：等待工作台真正关闭（或守卫取消）后再继续，避免移动端「全屏工作台 + 底层文档」双画布叠加。 */
+    requestCloseWorkbenchDialog(this: any): Promise<boolean> {
+        const dialog = this.workbenchDialog;
+        if (!dialog) return Promise.resolve(true);
+        const close = () => {
+            try { dialog.destroy(); } catch { /* ignore */ }
+        };
+        const request = this.workbenchHostCloseChannel?.request;
+        if (typeof request !== "function") {
+            close();
+            return Promise.resolve(true);
+        }
+        return new Promise((resolve) => {
+            let settled = false;
+            const waiters: Array<(closed: boolean) => void> | null = this.workbenchDialogWaiters ?? null;
+            const finish = (closed: boolean) => {
+                if (settled) return;
+                settled = true;
+                resolve(closed);
+            };
+            if (waiters) waiters.push((closed) => finish(closed));
+            try {
+                const outcome = (request as (cb: () => void) => unknown)(close);
+                if (outcome && typeof (outcome as PromiseLike<unknown>).then === "function") {
+                    void Promise.resolve(outcome).then((ok) => {
+                        finish(Boolean(ok));
+                    }).catch(() => finish(false));
+                } else {
+                    finish(!this.workbenchDialog);
+                }
+            } catch {
+                finish(false);
+            }
+        });
     },
 
     handleQuickAction(this: any, action: string): void {
@@ -1024,7 +1072,9 @@ export const uiCoordinatorMethods = {
                 const kinshipHits = findMatchedKinshipMembers(person, keyword);
                 const kinshipNote = kinshipHits.length > 0
                     ? runtimeText("ui.omniKinshipHit", "亲属关联命中：{names}", {
-                        names: kinshipHits.map((k) => (k.relationLabel ? `${k.name}（${k.relationLabel}）` : k.name)).join(runtimeText("ui.listSeparator", "、")),
+                        names: kinshipHits.map((k) => (k.relationLabel
+                            ? runtimeText("ui.omniKinshipMember", "{name}（{relation}）", { name: k.name, relation: k.relationLabel })
+                            : k.name)).join(runtimeText("ui.listSeparator", "、")),
                     })
                     : "";
                 const snippet = [kinshipNote, person.group, person.phone, person.wechat, ...person.tags].filter(Boolean).join(" · ");
@@ -1116,17 +1166,28 @@ export const uiCoordinatorMethods = {
 
     openDoc(this: any, docId: string, options?: OpenDocOptions) {
         if (!this.isLifecycleActive() || !docId) return;
-        if (this.isMobile && this.workbenchDialog) {
-            try {
-                this.closeWorkbenchDialog();
-            } catch { /* soft */ }
+        if (!this.settings) {
+            // 未初始化工作区（含恢复态）只走工作台向导，不直接切到宿主文档。
+            this.openWorkbench();
+            return;
         }
-        const opening = openSiYuanDocument(this.app, docId, options);
-        void opening.catch((error: unknown) => {
+        const openDocument = () => {
             if (!this.isLifecycleActive()) return;
-            notify((tx("toast.openDocFailed", "打开文档失败，请重试：${err}")).replace("${err}", requestErrorMessage(error)), 6000, "error");
-        });
-        return opening;
+            const opening = openSiYuanDocument(this.app, docId, options);
+            void opening.catch((error: unknown) => {
+                if (!this.isLifecycleActive()) return;
+                notify((tx("toast.openDocFailed", "打开文档失败，请重试：${err}")).replace("${err}", requestErrorMessage(error)), 6000, "error");
+            });
+            return opening;
+        };
+        if (this.isMobile && this.workbenchDialog) {
+            // 先等全屏工作台真正关闭（守卫取消则中止跳转），再切宿主文档，保持单画布。
+            return this.requestCloseWorkbenchDialog().then((closed: boolean) => {
+                if (!closed || !this.isLifecycleActive()) return;
+                return openDocument();
+            });
+        }
+        return openDocument();
     },
 
     openPersonDoc(this: any, docId: string, options?: OpenDocOptions) {
@@ -1237,6 +1298,8 @@ export const uiCoordinatorMethods = {
         this.workbenchDialogToken = dialogToken;
         const hostCloseChannel: { request?: (close: () => void) => void } = {};
         this.workbenchHostCloseChannel = hostCloseChannel;
+        const closeWaiters: Array<(closed: boolean) => void> = [];
+        this.workbenchDialogWaiters = closeWaiters;
         let unbindMobileViewport: (() => void) | null = null;
         this.workbenchDialog = new Dialog({
             title: this.i18n?.tabTitle ?? "小驴人脉",
@@ -1248,6 +1311,8 @@ export const uiCoordinatorMethods = {
                 unbindMobileViewport = null;
                 if (typeof document !== "undefined") document.documentElement.classList.remove("lvct-mobile-workbench-open");
                 if (this.workbenchHostCloseChannel === hostCloseChannel) this.workbenchHostCloseChannel = null;
+                if (this.workbenchDialogWaiters === closeWaiters) this.workbenchDialogWaiters = null;
+                for (const resolveClose of closeWaiters.splice(0)) resolveClose(true);
                 if (typeof document !== "undefined" && !document.querySelector(".b3-dialog.lvct-dialog-host, .lvct-mobile-dialog, .lvct-dialog-mask, .lvct-sheet")) {
                     document.getElementById("lvLaunchpadMobileEntry")?.classList.remove("lv-entry-suppressed");
                 }

@@ -306,6 +306,11 @@ export default class LvContactsPlugin extends Plugin {
         lifecycleToken.onDispose(subscribeDataChanged((change) => {
             if (change.docIds) change.docIds.forEach((docId) => schedulePersonDocMirror(this, docId));
             if (change.topics?.length || change.docIds?.length) scheduleContactsAutoBackup(60000);
+            if (this.isLifecycleActive(lifecycleToken) && this.preferencesActive
+                && this.settings && this.workspaceState.kind === "ready"
+                && (change.docIds?.length || change.topics?.some((topic) => topic === "people" || topic === "all"))) {
+                this.scheduleFollowupBadgeRefresh?.();
+            }
         }));
 
         this.addIcons(LV_CONTACTS_ICONS);
