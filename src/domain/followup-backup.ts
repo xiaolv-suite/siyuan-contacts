@@ -7,6 +7,7 @@
 import { FOLLOW_UP_STORE_VERSION, normalizeFollowUpStoreForWrite } from "./followups.ts";
 import type { FollowUpItem, FollowUpStore } from "./followups.ts";
 import { isPersonDocId } from "./cadence.ts";
+import { parseGuardedJson } from "./import-guards.ts";
 
 /** 包络级兼容检查：版本与 items 数组必须合法 */
 function isCompatibleStore(raw: unknown): boolean {
@@ -32,9 +33,10 @@ function parseItemsStrict(raw: unknown): FollowUpItem[] {
 export function parseFollowUpBackup(text: string): FollowUpItem[] {
     let raw: unknown;
     try {
-        raw = JSON.parse(text);
-    } catch {
-        throw new Error("备份文件不是有效的 JSON");
+        raw = parseGuardedJson(text);
+    } catch (error) {
+        if (error instanceof SyntaxError) throw new Error("备份文件不是有效的 JSON");
+        throw error;
     }
     if (raw === null || typeof raw !== "object") throw new Error("备份版本不兼容，已拒绝导入");
     const record = raw as Record<string, unknown>;
@@ -46,9 +48,10 @@ export function parseFollowUpBackup(text: string): FollowUpItem[] {
         if (typeof rawStore === "string") {
             let inner: unknown;
             try {
-                inner = JSON.parse(rawStore);
-            } catch {
-                throw new Error("备份中的原始快照损坏，已拒绝导入");
+                inner = parseGuardedJson(rawStore);
+            } catch (error) {
+                if (error instanceof SyntaxError) throw new Error("备份中的原始快照损坏，已拒绝导入");
+                throw error;
             }
             if (!isCompatibleStore(inner)) throw new Error("备份版本不兼容，已拒绝导入");
             return parseItemsStrict(inner);

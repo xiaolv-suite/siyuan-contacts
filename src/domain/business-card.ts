@@ -9,6 +9,18 @@ import type { ContactSummary } from "./person.ts";
 export type CardTheme = "brand" | "minimal" | "dark";
 export type CardOrientation = "horizontal" | "vertical";
 
+export const CARD_THEMES: readonly CardTheme[] = ["brand", "minimal", "dark"];
+export const CARD_ORIENTATIONS: readonly CardOrientation[] = ["horizontal", "vertical"];
+
+/** 运行时白名单：外部传入的主题/方向可能是任意值，绝不能拼进 SVG 的 id/url(#...) 引用。 */
+export function normalizeCardTheme(value: unknown): CardTheme {
+    return typeof value === "string" && (CARD_THEMES as readonly string[]).includes(value) ? value as CardTheme : "brand";
+}
+
+export function normalizeCardOrientation(value: unknown): CardOrientation {
+    return typeof value === "string" && (CARD_ORIENTATIONS as readonly string[]).includes(value) ? value as CardOrientation : "horizontal";
+}
+
 export interface BusinessCardInput {
     person: ContactSummary;
     orgAndTitle?: string;
@@ -44,10 +56,10 @@ export function generateBusinessCardSvg(input: BusinessCardInput): string {
         socialScore,
         tierLabel = "",
         stageLabel = "",
-        theme = "brand",
-        orientation = "horizontal",
     } = input;
 
+    const theme = normalizeCardTheme(input.theme);
+    const orientation = normalizeCardOrientation(input.orientation);
     const isVertical = orientation === "vertical";
     const width = isVertical ? 440 : 600;
     const height = isVertical ? 600 : 380;

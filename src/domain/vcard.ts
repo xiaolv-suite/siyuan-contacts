@@ -11,6 +11,12 @@ import { extractNormalizedRegion, extractCityFromAddress } from "./region.ts";
 import { formatContactLocation } from "./china-regions.ts";
 import { profileText } from "./people-profiles.ts";
 import { normalizeEmailKey, normalizePhoneKey } from "./duplicate-check.ts";
+import {
+    assertImportTextSize,
+    IMPORT_LIMIT_MSG,
+    IMPORT_VCARD_MAX_CARDS,
+    IMPORT_VCARD_MAX_CHARS,
+} from "./import-guards.ts";
 
 /** 源卡片中的联系方式候选；只供本次导入预览，不是持久条目身份。 */
 export interface VCardMethodPreview {
@@ -227,6 +233,7 @@ export function unfoldVcfLines(text: string): string[] {
 
 /** 解析 .vcf 文本为联系人列表；容错：坏行跳过，无姓名的卡片丢弃，永不抛错 */
 export function parseVcf(text: string, options: ContactFromCardOptions = {}): VCardContact[] {
+    if (typeof text !== "string" || text.length > IMPORT_VCARD_MAX_CHARS) return [];
     const lines = unfoldVcfLines(text);
     const cards: string[][] = [];
     let current: string[] | null = null;
@@ -252,6 +259,7 @@ export function parseVcf(text: string, options: ContactFromCardOptions = {}): VC
 }
 
 export function parseVcfForImport(text: string, options: ContactFromCardOptions = {}): VCardContact[] {
+    assertImportTextSize(text, IMPORT_VCARD_MAX_CHARS);
     if (!text.trim()) throw new Error("vCard 文件为空，请选择包含姓名的通讯录文件");
     let current: string[] | null = null;
     let cardNumber = 0;
@@ -262,6 +270,7 @@ export function parseVcfForImport(text: string, options: ContactFromCardOptions 
             if (current) throw new Error(`第 ${cardNumber} 张卡片缺少 END:VCARD，请修复文件后重试`);
             current = [];
             cardNumber += 1;
+            if (cardNumber > IMPORT_VCARD_MAX_CARDS) throw new Error(IMPORT_LIMIT_MSG);
         } else if (marker === "END:VCARD") {
             if (!current) throw new Error("vCard 的开始/结束标记不匹配，请修复文件后重试");
             const contact = contactFromCard(current, options);
