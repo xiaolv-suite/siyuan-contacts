@@ -64,6 +64,8 @@ export function buildActionCards(
 ): ActionCard[] {
     const cards: ActionCard[] = [];
     for (const input of inputs) {
+        /* T-P1-08 硬隔离：信任博主不产生生日 / 纪念日 / 跟进行动卡 */
+        if (input.person.entityKind === "creator") continue;
         const reasons: ActionReason[] = [];
         if (input.birthdayDaysUntil !== undefined && input.birthdayDaysUntil <= WEEK_HORIZON) {
             reasons.push({

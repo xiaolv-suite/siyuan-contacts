@@ -160,6 +160,8 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
 
     // svelte-ignore state_referenced_locally
     let current: ViewId = $state(initialView ?? historyEntry()?.view ?? preferences.defaultView);
+    /** T-P1-08 顶部双视口：现实人脉 ｜ 信任博主（信息源），数据与提醒硬隔离 */
+    let sourceViewport = $state<"people" | "creators">("people");
     // 组织页名册读取按需触发：只有从导航进入组织 tab（或宿主显式要求组织视图）才加载，避免文档直达人物详情时多读一次名册。
     // 恢复直达 "orgs"（本页历史或默认视图）时同样视为组织 tab 已激活。
     // svelte-ignore state_referenced_locally
@@ -514,7 +516,24 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     let detailInitialTab: "overview" | "activity" | "records" | "relations" = $state("overview");
     let detailHighlightTarget: "" | "followup" = $state("");
     let detailHighlightMs = $state(3000);
-    const currentMeta = $derived(viewMeta[current]);
+    const currentMeta = $derived(
+        current === "people" && sourceViewport === "creators"
+            ? {
+                title: text("creatorViewportTitle", "信任博主（信息源）"),
+                subtitle: text("creatorViewportSubtitle", "独立信息源视口：与降温雷达、生日提醒、人情往来完全硬隔离"),
+            }
+            : viewMeta[current],
+    );
+
+    async function selectSourceViewport(viewport: "people" | "creators"): Promise<void> {
+        if (viewport === "creators") {
+            if (current !== "people" && !(await selectView("people"))) return;
+            sourceViewport = "creators";
+            return;
+        }
+        sourceViewport = "people";
+        if (current !== "people") await selectView("people");
+    }
 
     async function openDetail(person: ContactSummary, initialTab: "overview" | "activity" | "records" | "relations" = "overview") {
         if (!lifecycleToken.isAlive()) return;
@@ -553,6 +572,7 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
         if (!lifecycleToken.isAlive()) return false;
         if (view === "orgs") orgsTabActivated = true;
         current = view;
+        sourceViewport = "people";
         if (options.history !== "none" && (view !== previousView || detailPerson || organizationOpen)) syncViewHistory(view, options.history ?? "push");
         detailPerson = null;
         detailReturn = null;
@@ -981,6 +1001,24 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
                 <p>{currentMeta.subtitle}</p>
             </div>
             <div class="lvct-workbench__header-side-tools" style="display: flex; align-items: center; gap: 8px;">
+                <div class="lvct-workbench__source-viewport" role="group" aria-label={text("viewportSwitchAria", "信息源视口切换")} style="display: inline-flex; align-items: center; gap: 4px;">
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline"
+                        data-testid="viewport-people"
+                        aria-pressed={current === "people" && sourceViewport === "people"}
+                        style={current === "people" && sourceViewport === "people" ? "border-color: var(--b3-theme-primary); color: var(--b3-theme-primary);" : ""}
+                        onclick={() => void selectSourceViewport("people")}
+                    >{text("viewportPeople", "现实人脉")}</button>
+                    <button
+                        type="button"
+                        class="b3-button b3-button--outline"
+                        data-testid="viewport-creators"
+                        aria-pressed={current === "people" && sourceViewport === "creators"}
+                        style={current === "people" && sourceViewport === "creators" ? "border-color: var(--b3-theme-primary); color: var(--b3-theme-primary);" : ""}
+                        onclick={() => void selectSourceViewport("creators")}
+                    >{text("viewportCreators", "信任博主（信息源）")}</button>
+                </div>
                 {#if current === "home"}<div class="lvct-workbench__header-actions">
                     <input class="b3-text-field" type="search" aria-label={text("homeSearchPlaceholder", "搜索联系人")} placeholder={text("homeSearchPlaceholder", "搜索联系人")} bind:value={globalSearch}
                         onkeydown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); void submitGlobalSearch(); } }} />
@@ -1003,7 +1041,14 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
             <button class="b3-button b3-button--outline" onclick={() => preferenceRequests.load().catch(() => {})}>{text("reloadPreferencesBtn", "重新读取偏好")}</button>
         {/if}
         <div class="lvct-workbench__body">
-            {#if current === "home"}
+            {#if current === "people" && sourceViewport === "creators"}
+                <LazyContactsLowFreq
+                    i18n={facade.i18n}
+                    name="creator-trust"
+                    loadingTitle="正在加载信任博主清单…"
+                    props={{ facade, isMobile }}
+                />
+            {:else if current === "home"}
                 <DashboardView
                     {facade}
                     revision={dataRevision}

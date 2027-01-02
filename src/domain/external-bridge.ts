@@ -26,6 +26,8 @@ export const BRIDGE_CAPABILITIES = Object.freeze([
     "facts.append",
     "exchanges.write",
     "picker.open",
+    "lookupCreatorTrust",
+    "creators.read",
 ] as const);
 export function getBridgeCapabilities(): readonly string[] {
     return BRIDGE_CAPABILITIES;

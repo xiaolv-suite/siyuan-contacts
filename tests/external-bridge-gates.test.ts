@@ -280,6 +280,7 @@ test("M-02 能力账本同源：getBridgeCapabilities / capabilities / getOvervi
         "getUpcomingAnniversaries", "getFacts", "appendFact", "recordExchange", "openContactPicker",
         "whenReady", "getOverview", "hasCapability", "profile.read", "anniversaries.read",
         "facts.read", "facts.append", "exchanges.write", "picker.open",
+        "lookupCreatorTrust", "creators.read",
     ];
     assert.deepEqual(getBridgeCapabilities(), expected);
     assert.equal(api.capabilities, getBridgeCapabilities());

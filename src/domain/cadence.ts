@@ -175,7 +175,7 @@ export interface RelationshipHealthDistribution {
  * 计算全库联系人的关系温度分布统计，供仪表盘图表与全局下钻联动消费
  */
 export function computeRelationshipHealthDistribution(
-    people: readonly { docId: string; itemId: string }[],
+    people: readonly { docId: string; itemId: string; entityKind?: "person" | "creator" }[],
     recentInteractions: Readonly<Record<string, { occurredAt: number }>>,
     cadences: Readonly<Record<string, PersonCadence>> = {},
     defaultCadenceDays = 30,
@@ -191,6 +191,7 @@ export function computeRelationshipHealthDistribution(
     };
 
     for (const person of people) {
+        if (person.entityKind === "creator") continue;
         const cadence = cadences[person.docId];
         const last = recentInteractions[person.docId]?.occurredAt;
         const health = computeRelationshipHealth({
@@ -202,7 +203,7 @@ export function computeRelationshipHealthDistribution(
         buckets[health.level].push(person.itemId);
     }
 
-    const total = people.length;
+    const total = buckets.hot.length + buckets.warm.length + buckets.cool.length + buckets.cold.length + buckets.paused.length + buckets.unknown.length;
     const calc = (level: RelationshipHeatLevel) => {
         const count = buckets[level].length;
         const percentage = total > 0 ? Math.round((count / total) * 100) : 0;

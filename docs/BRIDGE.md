@@ -36,6 +36,7 @@ if (!overview.writable) { /* 用户尚未开启写权限，改用本地手动流
 | `appendFact` | `facts.append` | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 文档锁内幂等追加事实项（同 `id`/`sourceRef` 去重） |
 | `recordExchange` | `exchanges.write` | 需 `externalBridgeWriteEnabled`，否则 `bridge_disabled` | 按 externalRef 记录往来账 |
 | `openContactPicker` | `picker.open` | 默认只读 | 手动选人器；返回值仅 5 摘要字段 |
+| `lookupCreatorTrust` | `creators.read` | 默认只读（不受写/资料门控限制） | 按平台、账号/主页链接或名称只读查询信任博主（独立信息源，不返回现实人脉） |
 | `whenReady` | — | 始终可用 | 就绪探针；卸载后 `disposed` |
 | `getOverview` | — | 始终可用 | 协议、能力、真实权限与安全元数据 |
 | `hasCapability` | — | 始终可用 | 查询能力账本是否声明某能力（不代表门控已开） |
