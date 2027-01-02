@@ -6417,6 +6417,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
                         {[unitCount > 0 ? `${unitCount} 个单位` : "", occupationsState.length > 0 ? `${occupationsState.length} 项职业/技能` : ""].filter(Boolean).join(" · ")}
                     </span>
                 </div>
+                <LazyContactsLowFreq name="c" props={{ memberships: orgMemberships, lightweight: lightweightOrgs, i18n }} />
                 {@render careerGroupBody()}
             </section>
         {/if}

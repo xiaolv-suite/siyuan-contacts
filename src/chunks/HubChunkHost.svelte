@@ -14,6 +14,8 @@
     import BatchLifecycleStageModal from "../components/people/BatchLifecycleStageModal.svelte";
     import ContactOrganizationDialog from "../components/org/ContactOrganizationDialog.svelte";
     import CreatorTrustView from "../components/CreatorTrustView.svelte";
+    import PersonCareerTimeline from "../components/people/PersonCareerTimeline.svelte";
+    import ExchangeReciprocityBalance from "../components/people/ExchangeReciprocityBalance.svelte";
     import type { ContactsLowFreqChunkHostProps } from "./contacts-lowfreq-types";
 
     let { initialProps }: { initialProps: ContactsLowFreqChunkHostProps } = $props();
@@ -84,4 +86,10 @@
 {:else if current.name === "creator-trust"}
     {@const chunkProps = current.props as any}
     <CreatorTrustView {...chunkProps} />
+{:else if current.name === "c"}
+    {@const chunkProps = current.props as any}
+    <PersonCareerTimeline {...chunkProps} />
+{:else if current.name === "g"}
+    {@const chunkProps = current.props as any}
+    <ExchangeReciprocityBalance {...chunkProps} />
 {/if}
