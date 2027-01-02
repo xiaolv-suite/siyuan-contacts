@@ -9,6 +9,7 @@
     import { toLocalDateKey } from "../../domain/interactions.ts";
     import { buildPreMeetingBrief } from "../../domain/pre-meeting-brief.ts";
     import type { BriefingExportInput } from "../../domain/briefing-export.ts";
+    import { buildBriefingInputFromDossier } from "../../domain/briefing-dossier-input.ts";
     import { translateText } from "../../domain/translation";
     import { requestErrorMessage } from "../../shared/error-presenter";
     import ViewState from "../ViewState.svelte";
@@ -80,19 +81,24 @@
             const now = new Date();
             const pad = (value: number) => String(value).padStart(2, "0");
             const generatedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-            const input: BriefingExportInput = {
-                person: item.person,
-                timeline: [],
-                followUps: [],
-                relatedNames: [],
-                coAttendance: [],
-                limit: 3,
-                generatedAt,
-                topics: [],
-                promises: [],
-                exchanges: [],
-                socialPreferences: [],
-            };
+            // T-P2-07：优先用完整会前档案生成简报（谈资/待兑现承诺/待还人情/社交禁忌），不再用全空数组造假简报
+            const allDossiers = await facade.loadAllPreMeetingDossiers?.();
+            const dossier = allDossiers?.find((d) => d.person.docId === item.person.docId) ?? null;
+            const input: BriefingExportInput = dossier
+                ? buildBriefingInputFromDossier(dossier, generatedAt, 3)
+                : {
+                    person: item.person,
+                    timeline: [],
+                    followUps: [],
+                    relatedNames: [],
+                    coAttendance: [],
+                    limit: 3,
+                    generatedAt,
+                    topics: [],
+                    promises: [],
+                    exchanges: [],
+                    socialPreferences: [],
+                };
             const result = await facade.createBriefingDoc(input);
             if (!alive) return;
             if (!result) {
