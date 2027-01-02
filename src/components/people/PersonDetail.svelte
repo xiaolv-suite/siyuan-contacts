@@ -203,6 +203,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onPreferencesChange,
         person,
         initialTab = "overview",
+        /** FUNC-14：「去记录」直达后柔和高亮的目标区域（followup=跟进区），缺省不启用。 */
+        highlightTarget = "",
+        highlightMs = 3000,
         availableGroups = [],
         /** FUNC-01.7-a：数据变化代际（Workbench 广播）；变化时原地重载洞察与跟进（写入/编辑中跳过） */
         revision = 0,
@@ -321,6 +324,10 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
         onPreferencesChange?: (preferences: ViewPreferences) => Promise<ViewPreferences>;
         person: ContactSummary;
         initialTab?: "overview" | "activity" | "records" | "relations";
+        /** FUNC-14：打开后柔和高亮的区域（followup=跟进区），缺省不高亮。 */
+        highlightTarget?: "" | "followup";
+        /** FUNC-14：高亮持续毫秒数，默认 3000。 */
+        highlightMs?: number;
         /** 当前名册中已使用的分组，供详情编辑复用已有选项。 */
         availableGroups?: readonly string[];
         revision?: number;
@@ -499,6 +506,8 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     onDestroy(() => {
         detailAlive = false;
         detailRequestScopes.abortAll();
+        if (followUpPulseTimer) clearTimeout(followUpPulseTimer);
+        followUpPulseTimer = null;
         othersRequest += 1;
         insightsRequest += 1;
         personNoteRequest += 1;
@@ -3280,6 +3289,30 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
 
     // ---- 跟进计划（F05） ----
     const followUpSupported = $derived(Boolean(onListFollowUps && onCreateFollowUp && onSetFollowUpStatus && onSnoozeFollowUp));
+    /* FUNC-14：从提醒/行动「去记录」进入时，切到互动页签 → 滚动到跟进区 → 柔和高亮 3 秒。 */
+    $effect(() => {
+        if (!detailAlive || highlightTarget !== "followup") return;
+        let cancelled = false;
+        const duration = Number.isFinite(highlightMs) && highlightMs > 0 ? highlightMs : 3000;
+        void (async () => {
+            activeTab = "activity";
+            activitySubTab = "log";
+            await tick();
+            await tick();
+            if (cancelled || !detailAlive) return;
+            pulsedFollowUpSection = true;
+            if (followUpPulseTimer) clearTimeout(followUpPulseTimer);
+            followUpPulseTimer = setTimeout(() => {
+                followUpPulseTimer = null;
+                if (detailAlive) pulsedFollowUpSection = false;
+            }, duration);
+            const el = detailRootEl?.querySelector<HTMLElement>("#lvct-detail-followups")
+                ?? (typeof document !== "undefined" ? document.getElementById("lvct-detail-followups") : null);
+            const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+            el?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" });
+        })();
+        return () => { cancelled = true; };
+    });
     /* B12：组织归属区块（onLoadOrgMemberships 接线即显示） */
     const orgSectionSupported = $derived(Boolean(onLoadOrgMemberships));
     let followUps: FollowUpItem[] = $state([]);
@@ -3299,6 +3332,9 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
     let followUpFailedRequest = $state<{ requestId: string; title: string; dueDate: string } | null>(null);
     let followUpRefreshWarning = $state("");
     let followUpRequest = 0;
+    /** FUNC-14：「去记录」到达后跟进区柔和高亮（默认 3 秒后自动消退）。 */
+    let pulsedFollowUpSection = $state(false);
+    let followUpPulseTimer: ReturnType<typeof setTimeout> | null = null;
     let followUpRequestId = $state("");
     let snoozeForId = $state("");
     let snoozeCustomDate = $state("");
@@ -6199,7 +6235,7 @@ import { discoverPersonTies, type PersonTieRecommendation } from "../../domain/c
             />
         {/if}
     </section>
-        <div class="lvct-detail__activity-followup-split">
+        <div id="lvct-detail-followups" class="lvct-detail__activity-followup-split" class:lvct-detail__section-pulsed={pulsedFollowUpSection}>
     {#if followUpSupported}
         <PersonFollowUpsSection
             {i18n}

@@ -477,6 +477,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         /* C07：默认标题「联系一下」+7 天（D-0020）；不自动为生日/久未联系批量生成 */
         alMessage = `已为「${person.name}」建跟进「联系一下」，到期 ${due}`;
         undoAction = null;
+        undoRecordPerson = null;
         rowMenuKey = "";
         await refresh();
     }
@@ -779,9 +780,12 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
     // C06：会话内撤销——只保留最近一次操作的反向闭包，跨刷新/重启不保留
     let undoAction: { run: () => Promise<void> } | null = $state(null);
-    function setUndo(message: string, run: () => Promise<void>): void {
+    /** FUNC-14：完成跟进撤销条旁的「+ 顺手记互动」目标联系人。 */
+    let undoRecordPerson: ContactSummary | null = $state(null);
+    function setUndo(message: string, run: () => Promise<void>, person?: ContactSummary | null): void {
         alMessage = message;
         undoAction = { run };
+        undoRecordPerson = person ?? null;
     }
     async function runUndo(): Promise<void> {
         const action = undoAction;
@@ -791,6 +795,7 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         try {
             await action.run();
             undoAction = null;
+            undoRecordPerson = null;
             alMessage = "已撤销";
             await refresh();
         } catch (error) {
@@ -798,6 +803,22 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
         } finally {
             alBusy = false;
         }
+    }
+    /** FUNC-14：完成跟进后顺手记一笔互动——复用统一速记弹窗，未接线时退回详情互动页签。 */
+    function quickRecordAfterFollowUp(): void {
+        const person = undoRecordPerson;
+        if (!person) return;
+        const f = facade as any;
+        if (typeof f.openQuickRecordDialog === "function") {
+            f.openQuickRecordDialog({
+                currentPerson: person,
+                people: data?.allPeople ?? [],
+                defaultType: "message",
+                onSaved: () => { void refresh(); },
+            });
+            return;
+        }
+        onOpenDetail(person, "activity");
     }
 
     async function enrichDashboardAvatars(docIds: (string | undefined)[]) {
@@ -1041,12 +1062,18 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             fuBusy = false;
         }
     }
-    const completeFollowUp = (id: string, title: string) => runFollowUp(async () => {
-        /* C06：完成可撤销（待办列表只列 open，恢复即重新打开） */
-        rowMenuKey = "";
-        await facade.setFollowUpStatus(id, "done");
-        setUndo(`已完成「${title}」`, () => facade.setFollowUpStatus(id, "open"));
-    }, `已完成「${title}」`);
+    const completeFollowUp = (id: string, title: string) => {
+        const card = data?.followUps?.find((entry) => entry.item.id === id);
+        const person = card?.person
+            ?? data?.allPeople?.find((p) => p.docId === (card?.item.personDocId ?? ""))
+            ?? null;
+        return runFollowUp(async () => {
+            /* C06：完成可撤销（待办列表只列 open，恢复即重新打开）；FUNC-14：撤销条旁顺手记互动 */
+            rowMenuKey = "";
+            await facade.setFollowUpStatus(id, "done");
+            setUndo(`已完成「${title}」`, () => facade.setFollowUpStatus(id, "open"), person);
+        }, `已完成「${title}」`);
+    };
     const skipFollowUp = (id: string, title: string) => runFollowUp(async () => {
         rowMenuKey = "";
         await facade.setFollowUpStatus(id, "cancelled");
@@ -1377,11 +1404,15 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
 
 <div class="lvct-dash" class:lvct-dash--rail-quick-collapsed={railQuickCollapsed} data-rail-quick-collapsed={railQuickCollapsed ? "true" : "false"}>
     {#if errorText}
-        <ViewState compact error title={text("dashLoadFailTitle", "")} description={errorText}>
-            <button class="b3-button b3-button--outline" disabled={refreshing} aria-busy={refreshing} onclick={refresh}>
-                {refreshing ? text("dashRefreshingReload", "") : text("dashReload", "")}
-            </button>
-        </ViewState>
+        <ViewState
+            compact
+            state="error"
+            title={text("dashLoadFailTitle", "")}
+            description={errorText}
+            onRetry={refresh}
+            retrying={refreshing}
+            retryLabel={refreshing ? text("dashRefreshingReload", "") : text("dashReload", "")}
+        />
     {/if}
     {#if data?.readFailures?.length}
         <StatusNotice
@@ -1826,17 +1857,25 @@ import type { OccasionEntity } from "../../domain/occasion-cluster.ts";
             {/if}
 
             <StatusNotice message={alError ? text("dashOpFailed", "", { msg: alError }) : ""} error {i18n} />
-            <StatusNotice message={alMessage} actionLabel={undoAction ? "撤销" : undefined} onAction={undoAction ? runUndo : undefined} onDismiss={() => { alMessage = ""; undoAction = null; }} {i18n} />
+            <StatusNotice
+                message={alMessage}
+                actionLabel={undoAction ? "撤销" : undefined}
+                onAction={undoAction ? runUndo : undefined}
+                secondaryActionLabel={undoAction && undoRecordPerson ? text("dashFollowUpQuickRecord", "+ 顺手记互动") : undefined}
+                onSecondaryAction={undoAction && undoRecordPerson ? quickRecordAfterFollowUp : undefined}
+                onDismiss={() => { alMessage = ""; undoAction = null; undoRecordPerson = null; }}
+                {i18n}
+            />
             <StatusNotice message={quickError ? text("dashRecordFail", "", { msg: quickError }) : ""} error {i18n} />
             <StatusNotice message={quickMessage} onDismiss={() => (quickMessage = "")} {i18n} />
             {#if data.ordinaryScopeUnknown}
-                <ViewState compact title={text("dashSelfUnverifiedTitle", "")} description={text("dashSelfUnverifiedDesc", "")} />
+                <ViewState compact state="unconfigured" icon="unconfigured" title={text("dashSelfUnverifiedTitle", "")} description={text("dashSelfUnverifiedDesc", "")} />
             {:else if filteredActions.length === 0}
-                    <ViewState compact icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "") : "可切换其他筛选胶囊或前往联系人列表。"}>
+                    <ViewState compact state="empty" icon="check" title={actionFilter === "all" ? text("dashActionsEmptyTitle", "") : "当前筛选下暂无待办事项"} description={actionFilter === "all" ? text("dashActionsEmptyDesc", "") : "可切换其他筛选胶囊或前往联系人列表。"}>
                     {#if actionFilter !== "all"}
-                        <button class="b3-button b3-button--outline" onclick={() => (actionFilter = "all")}>{text("dashViewAllActions", "查看全部行动")}</button>
+                        <button class="b3-button b3-button--primary" onclick={() => (actionFilter = "all")}>{text("dashViewAllActions", "查看全部行动")}</button>
                     {:else}
-                        <button class="b3-button b3-button--outline" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "")}</button>
+                        <button class="b3-button b3-button--primary" onclick={() => onOpenPeople()}>{text("dashBrowsePeople", "")}</button>
                     {/if}
                 </ViewState>
             {:else}

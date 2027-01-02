@@ -108,9 +108,12 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     onMount(() => {
         if (!hostCloseChannel) return;
         hostCloseChannel.request = (close) => {
-            void canLeave.requestClose().then((ok) => {
+            const pending = canLeave.requestClose().then((ok) => {
                 if (ok) close();
+                return ok;
             });
+            // 运行时向宿主回传关闭结果（类型仍保持 void 兼容），供移动端穿透搜索等待关闭后再切文档。
+            return pending as unknown as void;
         };
         return () => {
             if (hostCloseChannel) delete hostCloseChannel.request;
@@ -465,7 +468,7 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
         organizationDom = null;
     }
 
-    async function openPersonByDocId(docId: string, context?: PersonReturnContext, trigger?: HTMLElement) {
+    async function openPersonByDocId(docId: string, context?: PersonReturnContext, trigger?: HTMLElement, options?: { target?: "followup"; highlightMs?: number }) {
         if (!(await canLeave.requestClose()) || !lifecycleToken.isAlive()) return;
         const request = ++navigationRequest;
         const snapshot = detailPerson ? detailDom : captureReturn(trigger);
@@ -478,7 +481,12 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
                 detailDom = snapshot;
             }
             navigationError = "";
-            showDetail(person);
+            if (options?.target === "followup") {
+                detailInitialTab = "activity";
+                showDetail(person, "followup", options.highlightMs ?? 3000);
+            } else {
+                showDetail(person);
+            }
         } catch (error) {
             if (lifecycleToken.isAlive() && request === navigationRequest) navigationError = requestErrorMessage(error);
         }
@@ -504,6 +512,8 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
     let peopleFocusSort: PeopleSortMode | undefined = $state(undefined);
     let peopleFocusResetSeq = $state(0);
     let detailInitialTab: "overview" | "activity" | "records" | "relations" = $state("overview");
+    let detailHighlightTarget: "" | "followup" = $state("");
+    let detailHighlightMs = $state(3000);
     const currentMeta = $derived(viewMeta[current]);
 
     async function openDetail(person: ContactSummary, initialTab: "overview" | "activity" | "records" | "relations" = "overview") {
@@ -511,10 +521,11 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
         if (detailPerson && !(await canLeave.requestClose())) return;
         if (!lifecycleToken.isAlive()) return;
         detailInitialTab = initialTab;
+        detailHighlightTarget = "";
         showDetail(person);
     }
 
-    function showDetail(person: ContactSummary) {
+    function showDetail(person: ContactSummary, highlightTarget: "" | "followup" = "", highlightMs = 3000) {
         if (!lifecycleToken.isAlive()) return;
         navigationRequest += 1;
         peopleView?.cancelContactFocus();
@@ -522,6 +533,8 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
             detailReturn = personReturnContext(current);
             detailDom = captureReturn();
         }
+        detailHighlightTarget = highlightTarget;
+        detailHighlightMs = highlightMs > 0 ? highlightMs : 3000;
         detailPerson = person;
         detailKey += 1; // 同一人重复打开时重置内部状态
     }
@@ -672,7 +685,12 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
         const unsubscribePerson = subscribePersonNavigation(facade, (request) => {
             void (async () => {
                 if (!lifecycleToken.isAlive()) return;
-                await openPersonByDocId(request.docId, personReturnContext(current, { docId: request.docId }), request.trigger);
+                await openPersonByDocId(
+                    request.docId,
+                    personReturnContext(current, { docId: request.docId }),
+                    request.trigger,
+                    request.target === "followup" ? { target: "followup", highlightMs: request.highlightMs } : undefined,
+                );
             })();
         }, lifecycleToken);
         lifecycleToken.onDispose(unsubscribePerson);
@@ -1289,6 +1307,8 @@ import { mergeFactsWithoutDuplicates } from "../domain/note-fact-extract";
             onPreferencesChange={savePreferences}
             person={detailPerson}
             initialTab={detailInitialTab}
+            highlightTarget={detailHighlightTarget}
+            highlightMs={detailHighlightMs}
             availableGroups={peopleGroups}
             revision={dataRevision}
             collapsedSections={currentPreferences.detailCollapsedSections}

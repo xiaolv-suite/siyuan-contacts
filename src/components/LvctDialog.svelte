@@ -9,6 +9,7 @@
     import { translateText } from "../domain/translation";
     import { getContactsI18nMessages } from "../shared/i18n-runtime";
     import { dialogEscapeScope, registerDialogEscapeScope } from "../libs/dialog-escape-scope";
+    import { lvSurfaceStack } from "../libs/lv-notice-kit";
     import {
         applyResizeDelta,
         clampDialogSize,
@@ -71,6 +72,8 @@
     let viewportMaxHeight: string | undefined = $state();
     let activeResizeCleanup: (() => void) | null = null;
     let releaseEscapeScope: (() => void) | null = null;
+    let releaseSurface: (() => void) | null = null;
+    const surfaceId = `lvct_dialog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     const canClose = createCloseScope(() => panel);
     const titleId = `lvct-dialog-title-${Math.random().toString(36).slice(2)}`;
@@ -264,6 +267,65 @@
         handleKeydown(event);
     }
 
+    /**
+     * UI-11：lvSurfaceStack 350 档（弹窗 > 通知 220）。kit 的 window capture Esc 仲裁先命中
+     * dismissTop，这里必须完整复刻自身 Esc 语义：子作用域/最大化/关闭守卫任一未决时返回
+     * "keep" 保留在栈顶，防止通知条抢走弹窗 Esc 或守卫未决时误关下层。
+     */
+    /** 查找挂在 body 下、仍打开且注册了自身 Esc 作用域的子浮层（选人器等）。 */
+    function openChildPopoverScope(): (() => void) | undefined {
+        if (typeof document === "undefined") return undefined;
+        const candidates = document.querySelectorAll<HTMLElement>(
+            ".lvct-popover-portal, .lvct-picker__panel, [data-lvct-escape-scope]"
+        );
+        let found: (() => void) | undefined;
+        for (const el of candidates) {
+            if (!el.isConnected || el.classList.contains("fn__none") || el.closest(".fn__none, [hidden]")) continue;
+            if (el === panel) continue;
+            const scope = dialogEscapeScope(el);
+            if (scope && scope !== ownEscapeScope) found = scope;
+        }
+        return found;
+    }
+
+    function hasOpenTransientLayer(): boolean {
+        if (typeof document === "undefined") return false;
+        const layers = document.querySelectorAll<HTMLElement>(".b3-menu, #commonMenu, .protyle-hint, [role='menu']");
+        for (const layer of layers) {
+            if (!layer.isConnected || layer.classList.contains("fn__none") || layer.closest(".fn__none, [hidden]")) continue;
+            return true;
+        }
+        return false;
+    }
+
+    function dismissFromSurface(): boolean | "keep" {
+        if (closing) return "keep";
+        if (!panel || typeof document === "undefined") return false;
+        const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const activePanel = active ? active.closest(".lvct-dialog-panel") : null;
+        if (activePanel && activePanel !== panel) return false;
+        if (hasHigherBlockingOverlay()) return false;
+        const closeScope = active ? dialogEscapeScope(active) : undefined;
+        if (closeScope && closeScope !== ownEscapeScope) {
+            closeScope();
+            return "keep";
+        }
+        // 子浮层（如选人器）被 portal 到 body 时，焦点可能已回到弹窗内按钮；
+        // 仍需先收起最上层子浮层，再轮到弹窗自身，避免 Esc 一步关掉两层。
+        const childScope = openChildPopoverScope();
+        if (childScope) {
+            childScope();
+            return "keep";
+        }
+        if (hasOpenTransientLayer()) return false;
+        if (maximized && detectDesktop()) {
+            maximized = false;
+            return "keep";
+        }
+        void requestClose();
+        return "keep";
+    }
+
     function handleWindowCaptureEscape(event: KeyboardEvent) {
         if (event.key !== "Escape" || event.defaultPrevented || isImeComposing(event)) return;
         if (!maximized || !detectDesktop()) return;
@@ -309,6 +371,13 @@
             target?.focus();
         });
         if (panel) releaseEscapeScope = registerDialogEscapeScope(panel, ownEscapeScope);
+        releaseSurface = lvSurfaceStack.push({
+            id: surfaceId,
+            type: "dialog",
+            layer: "modal",
+            priority: 350,
+            dismiss: dismissFromSurface,
+        });
 
         const handleWindowResize = () => {
             isDesktop = detectDesktop();
@@ -352,6 +421,8 @@
             releaseEscapeScope?.();
             releaseEscapeScope = null;
             releaseModalClass();
+            releaseSurface?.();
+            releaseSurface = null;
             activeResizeCleanup?.();
             if (typeof window !== "undefined") {
                 window.removeEventListener("keydown", handleWindowCaptureEscape, true);
