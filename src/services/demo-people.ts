@@ -10,11 +10,14 @@ import { emptyDraft, type ContactDraft, type ContactSummary } from "../domain/pe
 import type { ContactsSettings } from "../domain/model";
 import { loadJsonStrict, saveJsonVerified, withStoreLock } from "../data/storage";
 import { createContact, removeContacts } from "./contacts";
-import { addRelation } from "./relations";
+import { addRelation, removeRelation } from "./relations";
+import { removeRelationEdgeMeta } from "./relation-meta";
 import { getRoster, invalidateRoster } from "./roster";
 
 export const DEMO_PEOPLE_STATE_KEY = "demo-people.json";
 export const DEMO_PEOPLE_ATTR = "custom-lvct-demo";
+/** T-P1-09：30 秒体验沙盒标记；清空时只删同时带 demo/沙盒标记的文档。 */
+export const SANDBOX_ATTR = "custom-lvct-sandbox";
 
 export interface DemoPersonRecord {
     docId: string;
@@ -58,6 +61,8 @@ export interface DemoPeopleDeps {
     deleteBlock: typeof deleteBlock;
     removeContacts: typeof removeContacts;
     getRoster: typeof getRoster;
+    removeRelation?: typeof removeRelation;
+    removeRelationEdgeMeta?: typeof removeRelationEdgeMeta;
 }
 
 const defaultDeps: DemoPeopleDeps = {
@@ -68,6 +73,8 @@ const defaultDeps: DemoPeopleDeps = {
     deleteBlock,
     removeContacts,
     getRoster,
+    removeRelation,
+    removeRelationEdgeMeta,
 };
 
 export interface DemoSeedResult {
@@ -139,7 +146,7 @@ export async function seedDemoContacts(
         for (const definition of DEMO_PEOPLE) {
             if (state.people.some((record) => record.name === definition.name)) continue;
             const summary = await deps.createContact(settings, { ...definition.draft, name: definition.name }, { allowSameName: true });
-            await deps.setBlockAttrs(summary.docId, { [DEMO_PEOPLE_ATTR]: "true" });
+            await deps.setBlockAttrs(summary.docId, { [DEMO_PEOPLE_ATTR]: "true", [SANDBOX_ATTR]: "true" });
             state.people.push({ docId: summary.docId, itemId: summary.itemId, name: definition.name });
             createdByDocId.set(summary.docId, summary);
             created = true;
@@ -162,6 +169,11 @@ export async function seedDemoContacts(
         };
     });
 }
+
+/** T-P1-09：30 秒可逆体验沙盒（默认关闭；进入/清空幂等且只作用于带标记的虚拟示例）。 */
+export const isSandboxActive = hasDemoContacts;
+export const enterSandbox = seedDemoContacts;
+export const clearSandbox = clearDemoContacts;
 
 export async function clearDemoContacts(
     plugin: Plugin,
@@ -186,7 +198,7 @@ export async function clearDemoContacts(
                 remaining.push(record);
                 continue;
             }
-            if (attrs[DEMO_PEOPLE_ATTR] !== "true") {
+            if (attrs[DEMO_PEOPLE_ATTR] !== "true" || (attrs[SANDBOX_ATTR] !== undefined && attrs[SANDBOX_ATTR] !== "true")) {
                 // 标记已丢失/被用户改动：只释放记录，不触碰文档与名册行。
                 warnings.push(`已跳过非示例标记文档：${record.name}`);
                 continue;
@@ -194,6 +206,33 @@ export async function clearDemoContacts(
             const current = byDocId.get(record.docId);
             if (current?.itemId) itemIds.add(current.itemId);
             marked.push(record);
+        }
+        // 先解除沙盒人物之间的关系并清掉关系边旁路元数据，保证清空后零残留。
+        if (typeof deps.removeRelation === "function") {
+            for (let i = 0; i < marked.length; i += 1) {
+                for (let j = i + 1; j < marked.length; j += 1) {
+                    const left = byDocId.get(marked[i].docId);
+                    const right = byDocId.get(marked[j].docId);
+                    if (!left || !right) continue;
+                    if (!(left.relatedItemIds ?? []).includes(right.itemId) && !(right.relatedItemIds ?? []).includes(left.itemId)) continue;
+                    try {
+                        await deps.removeRelation(settings, left, right, plugin);
+                    } catch {
+                        warnings.push(`虚拟人脉关系清理未完成：${marked[i].name} ↔ ${marked[j].name}`);
+                    }
+                }
+            }
+        }
+        if (typeof deps.removeRelationEdgeMeta === "function") {
+            for (let i = 0; i < marked.length; i += 1) {
+                for (let j = i + 1; j < marked.length; j += 1) {
+                    try {
+                        await deps.removeRelationEdgeMeta(plugin, marked[i].docId, marked[j].docId);
+                    } catch {
+                        warnings.push(`虚拟人脉关系边元数据清理未完成：${marked[i].name} ↔ ${marked[j].name}`);
+                    }
+                }
+            }
         }
         if (itemIds.size > 0) await deps.removeContacts(settings, [...itemIds]);
         let removedDocs = 0;

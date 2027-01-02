@@ -4577,5 +4577,12 @@
   "demoPeopleSeeded": "3 virtual contacts are ready to explore. Clear them anytime.",
   "c3_radarRegionAria": "Relationship radar centered on {name} ({count} related contacts)",
   "c3_radarNodeAria": "View related contact {name}{meta}",
-  "c3_radarMobileListAria": "Related contacts for {name}"
+  "c3_radarMobileListAria": "Related contacts for {name}",
+  "sandboxEnter": "Enter 30-second sandbox",
+  "sandboxEnterHint": "Reversible 30-second sandbox: sample data only, clear it from the top bar in one click with zero residue",
+  "sandboxClear": "Clear sandbox",
+  "sandboxClearing": "Clearing…",
+  "sandboxCleared": "Sandbox cleared completely; real data untouched",
+  "sandboxClearFailed": "Failed to clear sandbox, please retry",
+  "sandboxTopbarClear": "30-second sandbox active · click to clear completely"
 }

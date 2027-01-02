@@ -3311,7 +3311,7 @@ let demoActionError = $state("");
             </span>
             {#if demoActionError}<span class="lvct-people__demo-error" role="alert">{demoActionError}</span>{/if}
             {#if demoContactsSeeded}
-                <button type="button" class="b3-button b3-button--outline" disabled={demoClearBusy || demoSeedBusy} onclick={() => void handleClearDemoContacts()}>
+                <button type="button" class="b3-button b3-button--outline" data-testid="sandbox-clear-people" disabled={demoClearBusy || demoSeedBusy} onclick={() => void handleClearDemoContacts()}>
                     {demoClearBusy ? text("demoPeopleClearing", "正在清除虚拟人脉…") : text("demoPeopleClear", "一键清除虚拟人脉")}
                 </button>
             {/if}
@@ -3365,7 +3365,7 @@ let demoActionError = $state("");
                     <button class="b3-button b3-button--outline" onclick={() => (importing = true)}>{text("peopleEmptyCollectDocs", "")}</button>
                     <button class="b3-button b3-button--outline" onclick={() => (vcarding = true)}>{text("peopleEmptyImportVcard", "")}</button>
                     {#if onSeedDemoContacts}
-                        <button class="b3-button b3-button--outline" disabled={demoSeedBusy || demoClearBusy} onclick={() => void handleSeedDemoContacts()}>
+                        <button class="b3-button b3-button--outline" data-testid="sandbox-enter-people" title={text("sandboxEnterHint", "30 秒可逆体验沙盒：仅创建示例数据，可随时在顶栏一键清空且零残留")} disabled={demoSeedBusy || demoClearBusy} onclick={() => void handleSeedDemoContacts()}>
                             <Sparkles size={15} strokeWidth={1.6} /> {demoSeedBusy ? text("demoPeopleSeeding", "正在创建虚拟人脉…") : text("demoPeopleSeed", "一键体验 3 位虚拟人脉")}
                         </button>
                     {/if}

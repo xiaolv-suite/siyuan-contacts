@@ -87,5 +87,5 @@ test("topic#195 ③ 新增核心/更多资料文案中英齐备并追加在词�
     const noteAdded = Object.keys(zh).filter((key) => key.startsWith("c3_1255_contacts_noteExtract") || key.startsWith("c3_1255_contacts_factCategory"));
     const profileAfter = zhKeys.slice(zhKeys.indexOf(anchor) + added.length);
     assert.deepEqual(profileAfter.slice(0, noteAdded.length), noteAdded, "后续波次键只应追加在 profile 键之后");
-    assert.ok(profileAfter.slice(noteAdded.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople")), "profile 之后仍只允许后续波次 c3_ 键");
+    assert.ok(profileAfter.slice(noteAdded.length).every((key) => key.startsWith("c3_") || key.startsWith("demoPeople") || key.startsWith("sandbox")), "profile 之后仍只允许后续波次 c3_ 键");
 });

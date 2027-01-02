@@ -4577,5 +4577,12 @@
   "demoPeopleSeeded": "已创建 3 位虚拟人脉用于体验，可随时一键清除。",
   "c3_radarRegionAria": "以 {name} 为核心的关系雷达（{count} 位关联联系人）",
   "c3_radarNodeAria": "查看关联联系人 {name}{meta}",
-  "c3_radarMobileListAria": "{name} 的关联联系人列表"
+  "c3_radarMobileListAria": "{name} 的关联联系人列表",
+  "sandboxEnter": "进入 30 秒体验沙盒",
+  "sandboxEnterHint": "30 秒可逆体验沙盒：仅创建示例数据，可随时在顶栏一键清空且零残留",
+  "sandboxClear": "一键清空沙盒",
+  "sandboxClearing": "正在清空…",
+  "sandboxCleared": "体验沙盒已彻底清空，真实数据未受影响",
+  "sandboxClearFailed": "清空体验沙盒失败，请重试",
+  "sandboxTopbarClear": "30 秒体验沙盒进行中 · 点击一键彻底清空"
 }
