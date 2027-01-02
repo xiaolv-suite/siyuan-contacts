@@ -13,7 +13,7 @@
   },
   "scripts": {
     "test:ecosystem:reliability": "node scripts/run-ecosystem-tests.mjs",
-    "dev": "run-s dev:chunk:libs dev:chunk:graph dev:chunk:map dev:chunk:settings dev:chunk:dataio dev:chunk:hub dev:shell",
+    "dev": "run-s dev:chunk:libs dev:chunk:graph dev:chunk:map dev:chunk:settings dev:chunk:dataio dev:chunk:hub dev:chunk:footprint dev:shell",
     "dev:chunk:libs": "cross-env NODE_ENV=development VITE_CHUNK=libs vite build",
     "dev:chunk:graph": "cross-env NODE_ENV=development VITE_CHUNK=relation-graph vite build",
     "dev:chunk:map": "cross-env NODE_ENV=development VITE_CHUNK=offline-map vite build",
@@ -23,7 +23,7 @@
     "dev:shell": "cross-env NODE_ENV=development VITE_SOURCEMAP=inline vite build --watch",
     "build": "run-s clean build:app build:kernel build:checksum",
     "repro:audit": "node scripts/reproducible-build-audit.cjs",
-    "build:app": "run-s build:chunk:libs build:chunk:graph build:chunk:map build:chunk:settings build:chunk:dataio build:chunk:hub build:shell",
+    "build:app": "run-s build:chunk:libs build:chunk:graph build:chunk:map build:chunk:settings build:chunk:dataio build:chunk:hub build:chunk:footprint build:shell",
     "build:chunk:libs": "cross-env NODE_ENV=production VITE_CHUNK=libs vite build",
     "build:chunk:graph": "cross-env NODE_ENV=production VITE_CHUNK=relation-graph vite build",
     "build:chunk:map": "cross-env NODE_ENV=production VITE_CHUNK=offline-map vite build",
@@ -59,7 +59,9 @@
     "spike:b13": "node scripts/spike/b13-org-spike.mjs",
     "spike:b14": "node scripts/spike/b14-graph-spike.mjs",
     "spike:task": "node scripts/spike/task-item-spike.mjs",
-    "spike:scale": "node --expose-gc scripts/spike/scale-baseline-spike.mjs"
+    "spike:scale": "node --expose-gc scripts/spike/scale-baseline-spike.mjs",
+    "dev:chunk:footprint": "cross-env NODE_ENV=development VITE_CHUNK=diary-footprint vite build",
+    "build:chunk:footprint": "cross-env NODE_ENV=production VITE_CHUNK=diary-footprint vite build"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

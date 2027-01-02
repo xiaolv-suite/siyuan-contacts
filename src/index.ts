@@ -10,6 +10,7 @@ import * as svelteReactivityNamespace from "svelte/reactivity";
 import * as lvNoticeKitNamespace from "./libs/lv-notice-kit";
 import { installContactsSharedHost } from "./libs/contacts-shared-host";
 import "./libs/shared-kit-shell-share";
+import { loadContactsChunk } from "./libs/chunk-loader";
 const contactsSharedGlobals = {
     __lvSiyuan: siyuanNamespace,
     __lvContactsNoticeKit: lvNoticeKitNamespace,
@@ -292,6 +293,9 @@ export default class LvContactsPlugin extends Plugin {
     }
 
     async onload() {
+        if (typeof document !== "undefined" && document.head && typeof document.head.appendChild === "function") {
+            void loadContactsChunk("diary-footprint").catch(() => undefined);
+        }
         safePerfMark("lvct-onload-start");
         configureContactsI18n(this.i18n);
         this.disposeLifecycle();

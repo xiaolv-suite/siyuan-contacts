@@ -16,7 +16,7 @@ const env = process.env;
 const isSrcmap = env.VITE_SOURCEMAP === "inline";
 const isDev = env.NODE_ENV === "development";
 const outputDir = isDev ? "dev" : "dist";
-const ALLOWED_CHUNKS = ["libs", "relation-graph", "offline-map", "settings", "data-io", "hub"];
+const ALLOWED_CHUNKS = ["libs", "relation-graph", "offline-map", "settings", "data-io", "hub", "diary-footprint"];
 const chunkTarget = ALLOWED_CHUNKS.includes(env.VITE_CHUNK ?? "") ? env.VITE_CHUNK! : "";
 const SVELTE_CHUNK_EXTERNALS = {
     "svelte": "lv-contacts-svelte",

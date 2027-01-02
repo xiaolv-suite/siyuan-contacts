@@ -19,6 +19,7 @@
       "chunks/data-io.css",
       "chunks/hub.js",
       "chunks/hub.css",
+      "chunks/diary-footprint.js",
       "lvct-china-regions.json",
       "lvct-china-map-data.json",
       "lvct-occupations.json",
